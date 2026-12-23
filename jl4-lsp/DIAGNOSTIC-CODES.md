@@ -153,6 +153,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/and-or-same-indentation`         | `linter` | AND and OR at one indentation.                                                             |
 | `lint/annotation-not-attached`         | `parser` | An `@nlg` attached to nothing.                                                             |
 | `lint/annotation-without-location`     | `parser` | An annotation with no source location: a bug.                                              |
+| `lint/arithmetic-layout-changed`       | `parser` | Arithmetic over several lines that its layout groups otherwise than on one line.           |
 | `lint/clause-arity-changed`            | `check`  | A definition after clauses that is not another clause.                                     |
 | `lint/empty-nlg`                       | `parser` | An `@nlg` with no text.                                                                    |
 | `lint/export-untyped-given`            | `export` | An `@export` with a GIVEN that has no written type.                                        |

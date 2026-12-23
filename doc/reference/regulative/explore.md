@@ -668,6 +668,109 @@ For every breached state of those contracts, and of the 29 corpus files where an
 For each of those contracts it also requires the graph under regions to have the same breach verdicts as a graph that tries every day (`--grid 1 --until 20`), where the clock tells states apart, and that the three orders of `two clocks` are three states.
 It does not replay the other paths into a merged state one by one: an edge says where it goes, not which of its source's merged positions it was taken from, so the evaluator cannot be asked about each.
 
+## What a party can bring about: `--by`
+
+The graph shows every move. `--by NAME` asks a narrower question: what can this one party, NAME, make happen, whatever the others do?
+A tenant wants to know whether they can be sure the repair is made, or only if the landlord lets them, or not at all.
+
+```sh
+l4 explore jl4/tests-cli/fixtures/explore-cure/lease.l4 --contract lease --by Lessee --goal 'the repair was made'
+```
+
+```text
+By Lessee, goal: the repair was made:
+  NEEDS COOPERATION: Lessee can reach it only if the others let it happen, in the model
+  The acts taken as Lessee's: PARTY Lessee DOES repair
+```
+
+The answer is one of three fixed words, or `unknown`.
+
+| answer            | means                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| UNILATERAL        | NAME can make sure of the goal, whatever the others do                                                                     |
+| NEEDS COOPERATION | some course of events reaches the goal, but the others can stand in the way, so NAME needs them                            |
+| OUT OF REACH      | no course of events reaches it, whoever moves                                                                              |
+| unknown           | the graph leaves out something the answer depends on; the output says what, and `--chains` or a bigger bound may settle it |
+
+"Whatever the others do" is read as a game.
+At every position the others move first, by any acts they can do and as many as they like.
+Then NAME acts, or lets the next deadline pass, one deadline at a time.
+Then the others move again.
+NAME is sure of the goal only if it can get there however the others play.
+The others going round in circles for ever, switching a porch light on and off, do not stop NAME: NAME can act at any point on the circle.
+Waiting is NAME's own choice, so a party can always let a deadline pass.
+
+### Choosing the goal
+
+`--goal` says what NAME is after.
+
+- **a boolean decision of the module**, such as `the repair was made`: NAME reaches a position where it is true, or there is a breach and the verdict on it does not name NAME.
+  The verdict is the one the evaluator gives: the earliest failure decides, and a tie names all of those at that moment.
+  A breach at the same moment as NAME's own is a loss.
+- **`unblamed`**: NAME can make sure it is never named in a breach.
+- **`fulfilled`**: NAME can make sure nobody ever is in breach.
+
+With no `--goal`, `--by` means `unblamed`, and the output says "(assumed, not ruled)".
+
+When the others can end the contract in a breach that is not NAME's, and NAME is still unblamed, the output says so:
+
+```text
+By Lessor, goal: unblamed (assumed, not ruled):
+  UNILATERAL: Lessor can make sure of it, whatever the others do, in the model
+  The win rests on another's breach in some of the others' plays: they can end this in a breach that is not Lessor's, and Lessor is unblamed all the same.
+  The acts taken as Lessor's: PARTY Lessor DOES `pay fine`; PARTY Lessor DOES lock
+```
+
+The line is printed when NAME can make sure it is unblamed and cannot make sure nobody is ever in breach: whatever NAME does, some play of the others ends in a breach, and it is not NAME's.
+It does not say that NAME's own route involves a breach: if the others do their part, nobody need be in breach at all.
+
+NAME's acts are found as `--fair` finds an actor: a party, an act's constructor, or the first words of a constructor's name.
+A name that is written in backticks in the file can be given with or without them.
+Parties built by one constructor, `Person OF Ann` and `Person OF Bob`, are one party to `--by Person`; `--by 'Person OF Ann'` names Ann alone.
+The output lists the acts it took, so a name that matches too much shows.
+A name that matches no act of a graph that is complete, and that no breach names, is refused, exit 1.
+A party with no act of its own, such as a guarantor who is only ever named in a breach, is not refused.
+A graph that was cut short may have left out every act of a real party, so there the name is not refused and the answer is `unknown`.
+
+### When the graph is not finished
+
+The answer is about the graph, and a graph can leave things out: acts the explorer did not try at some instant, ticks past `--until`, a position cut at a bound, a norm it could not draw.
+A reader takes the answer and skips a note, so an answer is given only where what was left out cannot change it.
+UNILATERAL stands only if NAME's winning route never passes through a position with moves that were not drawn, and OUT OF REACH never stands over a position that can still be reached.
+Otherwise the answer is `unknown`, and says what was left out:
+
+```text
+By Lessee, goal: the repair was made:
+  unknown: Lessee is not settled on the graph drawn
+  The acts taken as Lessee's: PARTY Lessee DOES repair
+  Not settled: the graph has 16 state(s) with moves the explorer did not draw (ties through chains of acts, for PARTY Lessor DOES `switch off`, PARTY Lessor DOES `switch on`), and the answer turns on it.
+```
+
+That is the porch contract of `jl4/tests-cli/fixtures/explore-cure/porch.l4`, where the landlord switches a light on and off, with the run exiting 2 for the same untried ties.
+With `--chains`, which tries those ties, the graph is complete and the answer is UNILATERAL.
+A rent paid again and again for ever is `unknown` for `unblamed`, because nothing in the graph shows time passing.
+The same holds, more cautiously than it needs to, where an act of NAME's can be repeated with no deadline passing in between and NAME also needs that act once on the way into a loop that does have a deadline in it: the answer is `unknown`, and the exit status 5.
+A goal that is a decision of the module is `unknown` where the decision could not be worked out in some state (it divides by zero there, or reads a cell written to different ledgers in different states): those states are counted open and named.
+A contract after its last deadline, where a breach names nobody, is `unknown` too:
+
+```text
+By Buyer, goal: unblamed (assumed, not ruled):
+  unknown: Buyer is not settled on the graph drawn
+  The graph has no act left in it, so none of Buyer's is.
+  Not settled: the graph has a breach that names nobody, so no party is blamed for it, and the answer turns on it.
+```
+
+### What it does not say
+
+- It reads the graph the explorer drew, at the instants it tried. `--grid` tries more.
+- It treats everyone but NAME as one player who chooses against NAME. A contract whose other parties are known to cooperate is not modelled; that is what NEEDS COOPERATION says.
+- It does not print the route that wins. It says when some plays of the others end in a breach that is not NAME's, and does not show which.
+- With `--dot` the graph is the output, so the answer is written to standard error, as the coverage line is. With `--json` it is under `by`, with `openStates` (how many states the answer could not read) and `graphComplete`.
+
+The exit status is the run's, as in the table above: 2 where something was left untried, 3 where a bound stopped the run.
+Status 5 is also given where the answer at the outset is `unknown` and nothing else is wrong.
+The rulings behind the answers, and the cases checked, are in [`specs/todo/EXPLORER-BY-SPEC.md`](../../../specs/todo/EXPLORER-BY-SPEC.md).
+
 ## Handing the graph to other tools
 
 `--json` prints the graph as JSON, one object per contract explored: `contract`, `at`, `states` (each with `id`, `depth`, `path`, `residual`, `ledger`, `terminal`, `breached` and `breach`, and for a breached state `failures` and `decisive`, and `provisional` when it is true), `transitions` (`from`, `to`, `label`, and `kind`: `act`, `tick` or `terminal`, with the keys below for an act or a tick) and `coverage`.

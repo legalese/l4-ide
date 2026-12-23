@@ -1,0 +1,43 @@
+IMPORT prelude
+
+-- The lessee may repair within 30; nothing stands in the way.
+-- The lessor may switch the porch light on, and then off, and then on again.
+DECLARE Party IS ONE OF Lessee, Lessor
+DECLARE Act IS ONE OF repair, `switch on`, `switch off`
+DECLARE Repair IS ONE OF repaired
+
+GIVEN `repair record` IS A LIST OF Repair
+GIVETH A BOOLEAN
+`the repair was made` MEANS elem repaired `repair record`
+
+GIVETH A DEONTIC Party Act
+lease MEANS `the repair` RAND `the light is off`
+
+GIVETH A DEONTIC Party Act
+`the repair` MEANS
+    PARTY Lessee
+    MAY   repair
+    WITHIN 30
+    HENCE COMMIT `repair record` IS repaired
+          HENCE FULFILLED
+    LEST  FULFILLED
+
+GIVETH A DEONTIC Party Act
+`the light is off` MEANS
+    PARTY Lessor
+    MAY   `switch on`
+    WITHIN 10
+    HENCE `the light is on`
+    LEST  FULFILLED
+
+GIVETH A DEONTIC Party Act
+`the light is on` MEANS
+    PARTY Lessor
+    MAY   `switch off`
+    WITHIN 10
+    HENCE `the light is off`
+    LEST  FULFILLED
+
+#TRACE lease AT 0 WITH
+  PARTY Lessor DOES `switch on` AT 1
+  PARTY Lessee DOES repair AT 2

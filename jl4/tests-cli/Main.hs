@@ -95,6 +95,7 @@ import qualified CliTest.RunImported as RunImported
 import qualified CliTest.Budgets as Budgets
 import qualified CliTest.Deploy as Deploy
 import qualified CliTest.JsonDecode as JsonDecode
+import qualified CliTest.ArithLayout as ArithLayout
 import qualified CliTest.HistoryNote as HistoryNote
 import qualified CliTest.SiblingReads as SiblingReads
 import qualified CliTest.WithOverride as WithOverride
@@ -1375,6 +1376,7 @@ runSuite = do
          , CoverageDayNumbers.fixtures
          , Explore.fixtures
          , RunImported.fixtures
+         , ArithLayout.fixtures
          , HistoryNote.fixtures
          , SiblingReads.fixtures
          , BreachText.fixtures
@@ -10170,6 +10172,142 @@ spec bin = do
       hasRow "must Pay (3, recorded as balance) within 14."
       renderRows >>= (`shouldSatisfy` all (not . ("((" `isInfixOf`)))
 
+  -- `l4 explore --by NAME [--goal P]`: what one party can bring about, on
+  -- the graph drawn. Each row is a case of the Cure Rulings bench (C1 to C3
+  -- and NL6), with the answer the card's own words give, written before the
+  -- run: the porch light that the others switch for ever (a circle the party
+  -- cannot be stopped on), a lock that opens only when a deadline passes, a
+  -- fine paid for a lock, a rent paid again and again (not settled), a breach
+  -- that names nobody.
+  describe "l4 explore --by says what a party can bring about" $ do
+    let cureDir = fixtureDir </> "explore-cure"
+        classOf out = case [ takeWhile (/= ':') (drop 2 l) | l <- lines (filter (/= '\r') out)
+                           , any (`isPrefixOf` drop 2 l) ["UNILATERAL:", "NEEDS COOPERATION:", "OUT OF REACH:", "unknown:"]
+                           , "  " `isPrefixOf` l ] of
+          (c : _) -> c
+          [] -> "(no answer)"
+        answerOf file args = do
+          Output _ sout _ <- runL4 bin (["explore", cureDir </> file] <> args)
+          pure sout
+        row what file args want rests = it what do
+          sout <- answerOf file args
+          classOf sout `shouldBe` want
+          ("The win rests on another's breach" `isInfixOf` sout) `shouldBe` rests
+        repairMade = ["--goal", "the repair was made"]
+    -- day 0, from the outset
+    -- the porch graphs are complete only with --chains: without it the ties
+    -- through chains of the lessor's acts are untried, and the answer turns on
+    -- them (the next block)
+    row "porch: the lessee alone can make the repair, whatever the lessor does with the light" "porch.l4"
+      (["--contract", "lease", "--chains", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+    row "porch, one toggle button: the same" "porch-one-act.l4"
+      (["--contract", "lease", "--chains", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+    row "porch, switched on and off a finite number of times: the same" "porch-once.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+    row "porch: the lessee is never blamed, whatever the lessor does with the light (the default goal)" "porch.l4"
+      ["--contract", "lease", "--chains", "--by", "Lessee"] "UNILATERAL" False
+    row "porch: the lessor cannot make the repair, and needs the lessee to" "porch.l4"
+      (["--contract", "lease", "--chains", "--by", "Lessor"] <> repairMade) "NEEDS COOPERATION" False
+    row "lease: the repair needs access, which only the lessor can grant" "lease.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "lease with a deposit and a lock: still needs the lessor" "lease4.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "a lock that opens only when a deadline passes: needs the lessor" "latelock.l4"
+      (["--contract", "lease", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "a fine for a lock: the lessor is not blamed, and the win rests on the lessee's breach" "t2-shant-fine.l4"
+      ["--contract", "deal", "--by", "Lessor"] "UNILATERAL" True
+    row "a fine for a lock: the lessee still needs the lessor to leave the door unlocked" "t2-shant-fine.l4"
+      (["--contract", "deal", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "rent paid again and again, for ever: nothing shows that time passes, so it is not settled" "rent.l4"
+      ["--contract", "tenancy", "--by", "Tenant"] "unknown" False
+    row "a MAY with a deadline and a bare BREACH: the buyer can simply pay" "nameless.l4"
+      ["--contract", "deal", "--by", "Buyer"] "UNILATERAL" False
+    -- the relay: Pat must hand the job over, which needs Ann's step and then Bob's; the earliest breach decides
+    row "relay, after Ann's step on day 2: Bob's breach (day 23) comes before Pat's (day 28), so Pat is not blamed" "relay-seq-breach.l4"
+      (["--from-trace", "--events", "1", "--by", "Pat", "--goal", "the job was done"]) "UNILATERAL" True
+    row "relay, at the outset: Ann can step on day 21 and Bob then has until day 42, after Pat's day 28" "relay-seq-breach.l4"
+      (["--from-trace", "--events", "0", "--by", "Pat", "--goal", "the job was done"]) "NEEDS COOPERATION" False
+    row "relay, side by side: Ann's and Bob's breaches (day 21) both come before Pat's" "relay-par-breach.l4"
+      (["--from-trace", "--events", "0", "--by", "Pat", "--goal", "the job was done"]) "UNILATERAL" True
+    row "relay, after Ann's step on day 7: Bob's breach ties with Pat's on day 28, and a tie is a loss" "relay-seq-day7.l4"
+      (["--from-trace", "--events", "1", "--by", "Pat", "--goal", "the job was done"]) "NEEDS COOPERATION" False
+    -- a party written in backticks is the party a breach names, however `--by` spells it
+    row "a party written in backticks is blamed as itself: the landlord can declare it in default" "backticked-party.l4"
+      ["--contract", "lease", "--by", "the tenant"] "NEEDS COOPERATION" False
+    row "the same with the backticks in the name given to --by" "backticked-party.l4"
+      ["--contract", "lease", "--by", "`the tenant`"] "NEEDS COOPERATION" False
+    -- parties built by one constructor are one party to --by Person, and --by 'Person OF Ann' names one of them
+    row "Ann and Bob built by one constructor are one party to --by Person, so Bob's choice is the party's" "constructor-parties.l4"
+      ["--contract", "deal", "--by", "Person"] "UNILATERAL" False
+    row "--by 'Person OF Ann' takes Ann alone: Bob can declare her in default whatever she does" "constructor-parties.l4"
+      ["--contract", "deal", "--by", "Person OF Ann"] "NEEDS COOPERATION" False
+    -- a party with no act of its own is still a party
+    row "a guarantor with no act of its own cannot stop the call, so needs the lender" "guarantor.l4"
+      ["--contract", "guarantee", "--by", "Guarantor"] "NEEDS COOPERATION" False
+    -- from a position in the history
+    row "lease, after the lessor grants access: the lessee can now make the repair alone" "lease.l4"
+      (["--from-trace", "--events", "1", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
+    row "lease, at day 6 with no access granted: it can no longer happen" "lease.l4"
+      (["--from-trace", "--events", "0", "--now", "6", "--by", "Lessee"] <> repairMade) "OUT OF REACH" False
+    row "lease with a deposit, after the deposit is paid: the lessor may lock, so still needs the lessor" "lease4.l4"
+      (["--from-trace", "--events", "1", "--by", "Lessee"] <> repairMade) "NEEDS COOPERATION" False
+    row "a bare BREACH after the deadline: nobody is named, so no answer is given about blame" "nameless.l4"
+      ["--from-trace", "--events", "0", "--now", "11", "--by", "Buyer"] "unknown" False
+    row "the same, for the goal that nobody is in breach: out of reach" "nameless.l4"
+      ["--from-trace", "--events", "0", "--now", "11", "--by", "Buyer", "--goal", "fulfilled"] "OUT OF REACH" False
+
+    it "does not give a verdict the untried part could change, and names what is untried" $ do
+      -- the same porch without --chains: the ties through chains of the lessor's acts are not tried
+      sout <- answerOf "porch.l4" (["--contract", "lease", "--by", "Lessee"] <> repairMade)
+      classOf sout `shouldBe` "unknown"
+      sout `shouldSatisfy` ("Not settled: the graph has" `isInfixOf`)
+      sout `shouldSatisfy` ("ties through chains of acts" `isInfixOf`)
+
+    it "says a win rests on another's breach only for the plays of the others that end in one" $ do
+      -- two independent duties: the buyer is unblamed by paying; if the seller delivers nobody is in breach at all
+      sout <- answerOf "independent-duties.l4" ["--contract", "sale", "--by", "Buyer"]
+      classOf sout `shouldBe` "UNILATERAL"
+      sout `shouldSatisfy` ("The win rests on another's breach in some of the others' plays" `isInfixOf`)
+
+    it "does not guess where the goal cannot be worked out in a state" $ do
+      sout <- answerOf "goal-error.l4" ["--contract", "house", "--by", "Tenant", "--goal", "the goal"]
+      classOf sout `shouldBe` "unknown"
+      sout `shouldSatisfy` ("where the goal could not be worked out" `isInfixOf`)
+
+    it "does not take a graph that was cut short for a typo in the name" $ do
+      Output code sout _ <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--max-depth", "1", "--by", "Lessee", "--goal", "the repair was made"]
+      code `shouldNotBe` ExitFailure 1
+      classOf sout `shouldBe` "unknown"
+
+    it "prints the answer to stderr with --dot, which has nowhere to carry it" $ do
+      Output _ _ serr <- runL4 bin ["explore", cureDir </> "rent.l4", "--contract", "tenancy", "--by", "Tenant", "--dot"]
+      serr `shouldSatisfy` ("By Tenant, goal: unblamed" `isInfixOf`)
+
+    it "refuses a party that no act of the graph is spelled like, and says so" $ do
+      Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--by", "Lessees"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("--by Lessees: names no party" `isInfixOf`)
+
+    it "says the graph has no act left where nothing can happen any more, and names the breach that names nobody" $ do
+      sout <- answerOf "nameless.l4" ["--from-trace", "--events", "0", "--now", "11", "--by", "Buyer"]
+      sout `shouldSatisfy` ("The graph has no act left in it, so none of Buyer's is." `isInfixOf`)
+      sout `shouldSatisfy` ("a breach that names nobody" `isInfixOf`)
+
+    it "refuses --goal without --by" $ do
+      Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--goal", "fulfilled"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("--goal says what --by NAME is after" `isInfixOf`)
+
+    it "says which acts it took as the party's, and what it is not settled on" $ do
+      sout <- answerOf "porch.l4" (["--contract", "lease", "--by", "Lessor"] <> repairMade)
+      sout `shouldSatisfy` ("The acts taken as Lessor's:" `isInfixOf`)
+      sout `shouldSatisfy` ("Not settled:" `isInfixOf`)
+
+    it "puts the answer in the JSON under by, with the acts it took and whether the graph was complete" $ do
+      sout <- answerOf "lease.l4" ["--contract", "lease", "--by", "Lessee", "--goal", "the repair was made", "--json"]
+      sout `shouldSatisfy` ("\"class\": \"NEEDS COOPERATION\"" `isInfixOf`)
+      sout `shouldSatisfy` ("\"graphComplete\": true" `isInfixOf`)
+
   -- smucclaw/l4-ide#1068: clause columns decide which rule a HENCE or LEST
   -- belongs to. A nested rule keeps one written at its own clauses, and ends
   -- at one written at the clauses of the rule it is nested in. Before, the
@@ -11123,6 +11261,7 @@ spec bin = do
   CoverageDayNumbers.spec bin
   Explore.spec bin
   RunImported.spec bin
+  ArithLayout.spec bin
   HistoryNote.spec bin
   SiblingReads.spec bin
   BreachText.spec bin

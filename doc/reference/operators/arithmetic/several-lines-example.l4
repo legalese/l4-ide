@@ -1,0 +1,45 @@
+-- A sum over several lines: how the layout groups it, and two safe ways to write it.
+-- The rules marked WARNS draw `lint/arithmetic-layout-changed` from `l4 check` and `l4 run`:
+-- the layout groups them otherwise than precedence would, as on one line, and the value differs.
+
+-- On one line the usual precedence applies: TIMES before PLUS.
+`on one line` MEANS 200 TIMES 1 PLUS 7
+
+-- WARNS: an operator at the end of a line takes what follows first, so this is 200 TIMES (1 PLUS 7).
+`operator at the end of a line` MEANS
+    200 TIMES 1 PLUS
+    7
+
+-- WARNS: a line indented further right than the line above takes its neighbours first.
+`second line indented further` MEANS
+    200 TIMES 1
+          PLUS 7
+
+-- Safe: each operator is at the start of its line, all in one column, so the usual precedence applies.
+`operators in one column` MEANS
+    200
+    TIMES 1
+    PLUS 7
+
+-- Safe: brackets say what is meant, wherever the lines break.
+`with brackets` MEANS
+    (200 TIMES 1) PLUS
+    7
+
+-- WARNS: two deductions, the second operand on the next line, are 100 MINUS (10 MINUS 5).
+`two deductions` MEANS
+    100 MINUS 10 MINUS
+    5
+
+-- Safe: the same value either way (a sum and a deduction), so there is no warning.
+`a sum and a deduction` MEANS
+    100 PLUS 10 MINUS
+    5
+
+#EVAL `on one line`                    -- 207
+#EVAL `operator at the end of a line`  -- 1600
+#EVAL `second line indented further`   -- 1600
+#EVAL `operators in one column`        -- 207
+#EVAL `with brackets`                  -- 207
+#EVAL `two deductions`                 -- 95; on one line, 85
+#EVAL `a sum and a deduction`          -- 105

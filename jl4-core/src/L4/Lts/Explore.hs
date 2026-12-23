@@ -125,6 +125,7 @@ module L4.Lts.Explore
   , UntriedNote (..)
   , explore
   , coverageComplete
+  , openStates
   , replayPath
   , positionAlong
   , FromNote (..)
@@ -501,6 +502,11 @@ data Graph = MkGraph
     -- wherever it was written, so positions that differ in it may be one
     -- state ("L4.Lts.Explore.Check" labels nothing by such a cell)
   , gCoverage    :: !Coverage
+  , gOpenAt      :: !(Map Int Text)
+    -- ^ the states with moves the explorer did not draw, and why, apart from
+    -- what the untried notes place ('openStates'): a state at the depth bound
+    -- left unexpanded, one whose successor the state bound kept out, one with
+    -- ticks past the clock bound, one with a refusal
   }
 
 data StateNode = MkStateNode
@@ -866,8 +872,22 @@ data UntriedNote = MkUntriedNote
   { unWhat   :: !Text
   , unWhy    :: !Text
   , unStates :: !Int
+  , unAt     :: !(Maybe [Int])
+    -- ^ the states it is about; 'Nothing' where it cannot be placed in one
+    -- (the offsets were too many to list), which leaves every state open
   }
   deriving stock (Eq, Show)
+
+-- | The states whose moves are not all drawn, each with why, and the reasons
+-- that leave every state open. A claim about what a party can bring about may
+-- rely on a state only if it is not here, since a move that was not drawn can
+-- be the others' (and spoil the claim) or the party's (and make one).
+openStates :: Graph -> (Map Int [Text], [Text])
+openStates g =
+  ( Map.fromListWith (flip (<>)) $
+      [ (i, [why]) | (i, why) <- Map.toList g.gOpenAt ]
+      <> [ (i, [u.unWhat]) | u <- g.gCoverage.cvUntried, Just is <- [u.unAt], i <- is ]
+  , [ u.unWhat | u <- g.gCoverage.cvUntried, isNothing u.unAt ] )
 
 -- | Nothing refused, nothing untried, the frontier exhausted. What a CI job
 -- may read as a complete exploration; anything else exits non-zero.
@@ -1946,6 +1966,8 @@ data Accum = MkAccum
     -- takes some of them according to where the clock is)
   , acDepthCutIds :: !(Set Int)
     -- ^ the states at the depth bound with something left to try
+  , acCutFrom    :: !(Set Int)
+    -- ^ the states a successor of which the state bound kept out
   , acCutKeys    :: !(Set StateKey)
     -- ^ the states the state bound kept out, each once: what the line says is a
     -- number of states, and a state reached by ten moves is one state
@@ -2031,7 +2053,7 @@ exploreFrom opts sites rig0 start = case opts.eoTime of
               after = actPools g records pools
               missing = (if opts.eoChains then [] else chainsLeftOut after)
                 <> [ MkUntriedNote "ties through chains of acts"
-                       "the sums of offsets along the paths of acts were too many to list (20000 for one state), so the ties through the ones left out were not searched" 1
+                       "the sums of offsets along the paths of acts were too many to list (20000 for one state), so the ties through the ones left out were not searched" 1 Nothing
                    | cut ]
                 <> lateClockNotes g datedAt armed late
           pure (Right (g {gCoverage = g.gCoverage {cvUntried = g.gCoverage.cvUntried <> missing}}, hintsOf after))
@@ -2051,7 +2073,7 @@ exploreFrom opts sites rig0 start = case opts.eoTime of
               { gCoverage = g.gCoverage
                   { cvUntried = g.gCoverage.cvUntried <>
                       [ MkUntriedNote "ties through chains of acts"
-                          "the offsets by which acts start deadlines were still growing after three passes, so the last pass searched ties with what the one before had learned" 1 ] } })
+                          "the offsets by which acts start deadlines were still growing after three passes, so the last pass searched ties with what the one before had learned" 1 Nothing ] } })
           | otherwise -> passes (Map.unionWith (\ (a, b) (c, d) -> (a <> c, b <> d)) hint learned) (left - 1)
 
 -- | For each state, what the acts that start there and after it were found to
@@ -2118,6 +2140,7 @@ chainsLeftOut after =
          <> " (an OF anchor, running or not, or the cure a lapse will arm),"
          <> " nor one with the cure of a second lapse in a row, for an act done before the first lapse: --grid 1 tries every whole instant up to a deadline or --until")
       (Set.size (Set.fromList [ st | (st, _, _) <- short ]))
+      (Just (nubOrd [ st | (st, _, _) <- short ]))
   | not (null short) ]
   where
     perRecord =
@@ -2153,11 +2176,13 @@ lateClockNotes g datedAt armed late =
          <> Text.intercalate ", " (map prettyRatio (take 4 instants)) <> (if length instants > 4 then ", …" else "")
          <> " was still ahead at the clock explored; --grid 1 with --until keeps them apart")
       (length ahead)
+      (Just [ j | (j, _) <- aheadAt ])
   | not (null ahead) ]
   where
-    ahead = [ fs | (j, c) <- Map.toList late
-                 , let fs = Set.filter (>= c) (armed <> Map.findWithDefault Set.empty j reachable)
-                 , not (Set.null fs) ]
+    aheadAt = [ (j, fs) | (j, c) <- Map.toList late
+                        , let fs = Set.filter (>= c) (armed <> Map.findWithDefault Set.empty j reachable)
+                        , not (Set.null fs) ]
+    ahead = map snd aheadAt
     instants = Set.toAscList (Set.unions ahead)
     -- per state, the dated instants held there or anywhere after it
     reachable = close datedAt
@@ -2204,6 +2229,7 @@ exploreWith ex = do
               , acFiredAt = Map.empty
               , acBeyondAt = Map.empty
               , acDepthCutIds = Set.empty
+              , acCutFrom = Set.empty
               , acCutKeys = Set.empty
               , acUntriedAt = Map.empty
               , acRefused = []
@@ -2454,7 +2480,7 @@ record ex node acc = \ case
             else acc1 {acDepthCutIds = Set.insert j acc1.acDepthCutIds}
       Nothing
         | Map.size acc.acSeen >= ex.exOptions.eoMaxStates ->
-            pure acc {acCutKeys = Set.insert key acc.acCutKeys}
+            pure acc {acCutKeys = Set.insert key acc.acCutKeys, acCutFrom = Set.insert node.ndId acc.acCutFrom}
         | otherwise -> do
             let j = acc.acNext
                 events = node.ndEvents <> [event]
@@ -2524,12 +2550,13 @@ finish ex acc = MkGraph
       , cvStops = [ StopDepth ex.exOptions.eoMaxDepth depthCut | depthCut > 0 ]
                <> [ StopStates ex.exOptions.eoMaxStates (Set.size acc.acCutKeys) | not (Set.null acc.acCutKeys) ]
       , cvRefused = acc.acRefused
-      , cvUntried = [ MkUntriedNote what why n
-                    | ((what, why), n) <- Map.toList (Map.fromListWith (+) [ ((l, why'), 1 :: Int) | ((_, l), whys) <- Map.toList acc.acUntriedAt, why' <- whys ]) ]
+      , cvUntried = [ MkUntriedNote what why n (Just (nubOrd ids))
+                    | ((what, why), (n, ids)) <- Map.toList (Map.fromListWith (\ (a, as) (b, bs) -> (a + b, as <> bs)) [ ((l, why'), (1 :: Int, [i])) | ((i, l), whys) <- Map.toList acc.acUntriedAt, why' <- whys ]) ]
                  <> [ MkUntriedNote "positions that differ only in what a name stands for"
                         ("what " <> Text.intercalate ", " [ "`" <> n <> "`" | n <- Set.toList acc.acMerged ]
                            <> " holds could not be compared in full (it is handed on or built up more than " <> textShow depthLimit <> " links deep, or it is a breach or an environment, which has no text that two runs agree on), so positions that differ in it were taken for one state and the graph may be missing positions")
                         (Set.size acc.acMergedKeys)
+                        (Just [ i | k <- Set.toList acc.acMergedKeys, Just i <- [Map.lookup k acc.acSeen] ])
                     | not (Set.null acc.acMerged) ]
       , cvPassedOver = sum [ Set.size (ps `Set.difference` Map.findWithDefault Set.empty i acc.acFiredAt) | (i, ps) <- Map.toList acc.acPassedAt ]
       , cvDropped = Set.toList acc.acDropped
@@ -2541,8 +2568,14 @@ finish ex acc = MkGraph
       , cvInstants = acc.acInstants
       , cvFrom = Nothing
       }
+  , gOpenAt = Map.fromListWith (\ a b -> a <> "; " <> b) $
+      [ (i, "the depth bound left it unexpanded") | i <- Set.toList (acc.acDepthCutIds `Set.difference` terminals) ]
+      <> [ (i, "the state bound kept a successor out") | i <- Set.toList acc.acCutFrom ]
+      <> [ (i, "a tick past the clock bound was not taken") | (i, n) <- Map.toList acc.acBeyondAt, n > 0 ]
+      <> [ (i, "an act was refused") | (i, _) <- Set.toList acc.acRefusedSeen ]
   }
   where
+    terminals = Set.fromList [ st.snId | st <- acc.acNodes, st.snTerminal ]
     -- a state that was cut and then found to be terminal had nothing left to try
     depthCut = Set.size (acc.acDepthCutIds `Set.difference` Set.fromList [ st.snId | st <- acc.acNodes, st.snTerminal ])
 
