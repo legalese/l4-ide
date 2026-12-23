@@ -348,7 +348,7 @@ spec bin = describe "l4 coverage" $ do
   -- whatever it gives, and after 8 the check stops (decided by Claude
   -- 2026-12-23, pending Meng's review). The leaf level then gives way to the
   -- rungs, which are covered here: the first arm's conditions are one rung.
-  it "stops the check after 8 evaluations of its own that take more than 1000 steps, and does not leave the leaf level for nothing" $ do
+  it "stops the check after 8 evaluations of its own that take more than 1000 steps, and does not leave the leaf level for nothing" $ withZ3 $ do
     let file = "examples/coverage-report/later-arm-compared.l4"
     Output code sout _ <- runL4 bin ["coverage", "--decision", "slow compared conditions", file]
     code `shouldBe` ExitFailure 3
@@ -366,7 +366,7 @@ spec bin = describe "l4 coverage" $ do
   -- says that the condition was evaluated on its own, and not as if L4
   -- evaluated it (C3 of the adversarial pass; a limit of the check, decided
   -- by Claude 2026-12-23, pending Meng's review).
-  it "says that a compared condition that L4 skips went over the bound on its own" $ do
+  it "says that a compared condition that L4 skips went over the bound on its own" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["coverage", "--max-steps", "5000", "--decision", "a condition that L4 skips", "examples/coverage-report/later-arm-compared.l4"]
     code `shouldBe` ExitFailure 3
     sout `shouldSatisfy` ("AT RUNG LEVEL: the cover points below are the conditions as written" `isInfixOf`)
