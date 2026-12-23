@@ -260,7 +260,7 @@ The exit status is the same with or without the recording.
 Start a **fresh session** — one that has not seen your encoding — give it the brief and the sources, and have it decide what the answers should be **before** it opens the encoding. Only then does it read the encoding for names and write `tests-independent.l4` asserting those answers.
 Every assertion that fails, or that the encoding refuses (a warning, with exit code 0), is a disagreement between two readings of the source.
 **Do not settle those yourself, and do not let the test author do it:** give them to a third session that writes its own answer first.
-In the encodings that step 3 speaks of, encoders settled their own disagreements; in about a quarter of the cases where they gave way and a third session was sure of the answer, they had given up the right one (in most of the others giving way was right).
+In the encodings that step 3 speaks of, encoders settled their own disagreements; in about a fifth of the cases where they gave way and a third session was sure of the answer (54 of 279), they had given up the right one (in most of the others giving way was right).
 Prompts for this, for an optional adversarial reviewer and for an optional critique pass that lists the source's silences as opportunities are in [`references/second-pass.md`](references/second-pass.md).
 
 ### 9. Write NOTES.md
