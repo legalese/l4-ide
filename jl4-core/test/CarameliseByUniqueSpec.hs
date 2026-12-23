@@ -157,8 +157,10 @@ inertSpec = describe "the context of an inert text, read back" $ do
     byIdentity `shouldBe` [InertCtxOr]
     byName `shouldBe` [InertCtxNone]
   it "is kept by identity under an AND and an IMPLIES as the checker gave it" $ do
+    -- The NOT of the text is bracketed on its own: unbracketed, before IMPLIES it is the
+    -- spelling check/not-label-needs-bracket refuses (SET-OPERATORS-SPEC §18.4.2); the tree is the same.
     (byNameAnd, byIdentityAnd, writtenAnd) <- contexts (withHolds [ "c AND `holds` (NOT \"the default applies\")" ])
     (writtenAnd, byIdentityAnd, byNameAnd) `shouldBe` ([InertCtxAnd], [InertCtxAnd], [InertCtxNone])
-    (byNameImp, byIdentityImp, writtenImp) <- contexts (withHolds [ "c AND (NOT \"the default applies\" IMPLIES c)" ])
+    (byNameImp, byIdentityImp, writtenImp) <- contexts (withHolds [ "c AND ((NOT \"the default applies\") IMPLIES c)" ])
     (writtenImp, byIdentityImp) `shouldBe` ([InertCtxAnd], [InertCtxAnd])
     byNameImp `shouldBe` [InertCtxNone]
