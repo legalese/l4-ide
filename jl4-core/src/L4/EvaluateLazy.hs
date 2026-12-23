@@ -524,6 +524,11 @@ nfDirectiveAnswer whnf
   | answersWithCheckpoint whnf = pure Nothing
   | otherwise                  = Just <$> nfAnswer whnf
 
+-- | 'nfDirective', optionally with the deontic step log captured for the
+-- directive (P2b). The log is switched on around the evaluation only — the
+-- normal-form pass runs inside it too, because forcing the residual can run
+-- nothing regulative — and it is off again before the ledger is snapshotted.
+-- With the flag off this IS 'nfDirective': the same code path, an empty list.
 nfDirectiveWith :: LedgerDisplay -> Bool -> EvalDirective -> Eval (EvalDirectiveResult, [DeonticStep])
 nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk) = withFreshLedger $ local (\ st -> st {traceClock = clk}) $ do
   -- T6: open a fresh, directive-local context-read span. (Exceptional

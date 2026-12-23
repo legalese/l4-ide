@@ -1479,9 +1479,10 @@ isCheckpoint = \ case
 -- part neither fails nor is fulfilled. It leaves out of the compound's list what
 -- the join would have armed, and the failure of a side that the group is an
 -- alternative to; all of that was left out before anything was held, and none
--- of it decides the compound, which is lost already. And it keeps the breach
--- marked as provisional until its instant has passed, because the part is not
--- known to be over.
+-- of it decides the compound, which is lost already. And it keeps a breach
+-- that is marked as provisional marked so, because the part is not known to be
+-- over, until something else in the compound reads a later event; when nothing
+-- else in it runs, the mark stays.
 --
 -- An @ROR@ that is still open must not be read this way: there the group may
 -- have won, or have failed, and what follows turns on it ('lostJoinRefusal').

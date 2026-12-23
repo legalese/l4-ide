@@ -872,6 +872,12 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
         , "#EVAL " <> inCalls "`group`" [["(WAITUNTIL 1)"], ["(EVENT P x 2)", "(EVENT Q x 2)"], ["(WAITUNTIL 3)"]] [[1], [2, 2], [3]] ])
       let (whole, cut) = splitAt 2 (map verdictOf rs)
       whole `shouldBe` [Fulfilled, Fulfilled]
+      -- a traced run that stops so keeps its trace
+      cfg <- resolveEvalConfig (Just fixedNow) tracedPolicy
+      traced <- case checkWithImports (vfsFromList []) (rule <> "#EVALTRACE " <> inCalls "`group`" [["(EVENT P x 1)"], ["(EVENT Q x 2)"]] [[1], [2]] <> "\n") of
+        Left errs -> [] <$ expectationFailure ("typecheck failed: " <> show errs)
+        Right r -> snd <$> execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+      [ maybe False (not . traceUnavailable) res.trace | res <- traced ] `shouldBe` [True]
       [ "still waiting for its members" `Text.isInfixOf` t | Other t <- cut ] `shouldBe` [True, True, True]
     it "what a group leaves beside a breach does not stop a later call, and a failed group is weighed in a choice as one run weighs it" do
       let rule = Text.unlines
