@@ -524,7 +524,9 @@ spec bin = describe "l4 prove" $ do
       Output code _ _ <- runL4 bin ["prove", integersFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
       files <- sort <$> listDirectory dir
-      length files `shouldBe` 6
+      -- one script for each obligation, and beside it, where the assertion
+      -- has premises, a script that asks whether the premises can hold
+      length (filter (not . ("-premises.smt2" `isSuffixOf`)) files) `shouldBe` 6
       forM_ files \f -> do
         script <- readFile (dir </> f)
         script `shouldSatisfy` ("(declare-const |l4_x| Real)" `isInfixOf`)
@@ -539,10 +541,10 @@ spec bin = describe "l4 prove" $ do
     -- 2, not 4: the replay agrees, so no ENCODING DEFECT
     code `shouldBe` ExitFailure 2
     -- the deck's worked number, decided by the evaluator and not the solver
-    verdictOf 62 sout `shouldBe` "decided"
-    unwords (rowFor 62 sout) `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
-    verdictOf 66 sout `shouldBe` "decided"
-    forM_ [76, 80] \n -> do
+    verdictOf 63 sout `shouldBe` "decided"
+    unwords (rowFor 63 sout) `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+    verdictOf 67 sout `shouldBe` "decided"
+    forM_ [77, 81] \n -> do
       verdictOf n sout `shouldBe` "refuted"
       unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
     sout `shouldSatisfy` ("coverage: 4 #ASSERT: 2 decided by evaluation, not re-proved; 2 obligations: 0 proved, 2 refuted, 0 unknown" `isInfixOf`)
@@ -551,9 +553,9 @@ spec bin = describe "l4 prove" $ do
     Output code sout _ <- runL4 bin ["prove", rebateFixedFixture]
     code `shouldBe` ExitSuccess
     -- the deck's worked number again: 560 where the buggy form pays 630
-    verdictOf 60 sout `shouldBe` "decided"
-    unwords (rowFor 60 sout) `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
-    forM_ [75, 79, 85] \n -> verdictOf n sout `shouldBe` "proved"
+    verdictOf 74 sout `shouldBe` "decided"
+    unwords (rowFor 74 sout) `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+    forM_ [89, 93, 99] \n -> verdictOf n sout `shouldBe` "proved"
     sout `shouldSatisfy` ("coverage: 5 #ASSERT: 2 decided by evaluation, not re-proved; 3 obligations: 3 proved, 0 refuted, 0 unknown" `isInfixOf`)
 
   -- Monotonicity cannot tell the two forms apart, because the bug is in the
@@ -562,11 +564,11 @@ spec bin = describe "l4 prove" $ do
   it "proves monotonicity of both rates-rebate forms, so only the ceiling finds the bug" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", rebateNoFloorFixture]
     code `shouldBe` ExitFailure 2
-    verdictOf 73 sout `shouldBe` "proved"
-    verdictOf 76 sout `shouldBe` "proved"
-    verdictOf 79 sout `shouldBe` "refuted"
-    unwords (rowFor 79 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
-    verdictOf 82 sout `shouldBe` "proved"
+    verdictOf 75 sout `shouldBe` "proved"
+    verdictOf 78 sout `shouldBe` "proved"
+    verdictOf 81 sout `shouldBe` "refuted"
+    unwords (rowFor 81 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+    verdictOf 84 sout `shouldBe` "proved"
     sout `shouldSatisfy` ("coverage: 4 #ASSERT: 0 decided by evaluation, not re-proved; 4 obligations: 3 proved, 1 refuted, 0 unknown" `isInfixOf`)
 
   it "fails with a named reason when Z3_EXE names a file that does not exist" $ do

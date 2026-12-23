@@ -1,9 +1,23 @@
 -- The New Zealand rates rebate as the deck "20190514 Multilateral Isomorphism
 -- in L4" encodes it: the FIXED form.
 -- Its rule is that of rates-rebate-buggy.l4 with one change, the clamp on the
--- income excess, which is the deck's "Bug fix by @Br3nda and @Verbman".
--- No section of the Act is cited here, because none has been checked against
--- the Act; the formula and the parameters are the deck's.
+-- income excess, which the deck calls a bug fix, by two contributors to its
+-- OpenFisca code.
+--
+-- Checked on 2026-12-23 against the Rates Rebate Act 1973 as at 2026-07-01
+-- (legalese/commons, subjects/nz/rates-rebate-act-1973).
+-- Section 3(1) of the Act says "$1 for each $8 by which the ratepayer's income
+-- ... exceeded" the threshold, increased by $500 for each dependant: an income at or under
+-- the threshold takes nothing off, which this clamp does and the buggy form
+-- does not.
+-- Two-thirds of the amount by which the rates exceed $160, "whichever amount
+-- is smaller" than the maximum, and never more than the rates, are the Act's.
+-- The Act says nothing of a rebate below 0; the outer `max 0` is the reading
+-- of the deck's charts.
+-- The numbers are the deck's, of 2019: a threshold of 25180 and a maximum of
+-- 630. The Act as at 2026-07-01 has 33,210 (46,400 for a SuperGold Card
+-- cardholder; section 3(1AA)) and 830, and an Order in Council can change
+-- them, so these are an older year's.
 --
 -- The deck's worked number: rates 1000, income 20000, no dependants pays 560
 -- here and 630 in the buggy form.
@@ -70,7 +84,7 @@ GIVETH A NUMBER
           later      IS A NUMBER
 
 -- proved: the rule's own words, as the deck renders them: "two-thirds of
--- the amount by which the rates exceed $160, reduced by ...", so a
+-- the amount by which those rates exceed 160.00 reduced by ...", so a
 -- reduction cannot lift the rebate above two-thirds of the rates excess
 #ASSERT `rebate` rates income dependants AT MOST (2 TIMES `rates excess` rates) DIVIDED BY 3
 

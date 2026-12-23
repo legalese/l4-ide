@@ -3,6 +3,8 @@
 -- the income excess: it is $1 for every $8, fractions included.
 -- The deck's own comment on the FLOOR in the OpenFisca code: "non legislative
 -- and only to conform output of variable with existing infrastracture".
+-- The Act (section 3(1)(a)(ii)) says "$1 for each $8", which reads as whole
+-- dollars, as the FLOOR does; this file is the other reading.
 --
 -- Why this file exists: "the rebate does not rise when income rises" is the
 -- first assertion a tester would write, and it holds of the BUGGY form too, so
@@ -13,7 +15,7 @@
 -- z3 4.16.0 with no cvc5, while the fixed form is proved in about a second.
 -- A test must not depend on a solver's patience, so that case is not a
 -- fixture.
--- The assertion that does find the bug is the ceiling, last in this file.
+-- The assertion that does find the bug is the ceiling of the buggy form, below.
 --
 -- The helpers are top-level rules, one for each clause of the rule as the
 -- deck words it (written when `l4 prove` still crashed on a WHERE binding

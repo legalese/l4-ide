@@ -1,8 +1,9 @@
 -- The New Zealand rates rebate as the deck "20190514 Multilateral Isomorphism
 -- in L4" encodes it: the BUGGY form, kept so that `l4 prove` has a real
 -- defect to find.
--- No section of the Act is cited here, because none has been checked against
--- the Act; the formula and the parameters are the deck's.
+-- The rule is that of section 3(1) of the Rates Rebate Act 1973, checked on
+-- 2026-12-23 against the Act as at 2026-07-01 (see rates-rebate-fixed.l4);
+-- its numbers are the deck's.
 --
 -- The bug: the income excess is a bare MINUS.
 -- For a ratepayer whose income is BELOW the allowable income it comes out
@@ -71,7 +72,7 @@ GIVETH A NUMBER
           dependants IS A NUMBER
 
 -- refuted: the rule's own words, as the deck renders them: "two-thirds of
--- the amount by which the rates exceed $160, reduced by ...", so a
+-- the amount by which those rates exceed 160.00 reduced by ...", so a
 -- reduction cannot lift the rebate above two-thirds of the rates excess
 #ASSERT `rebate` rates income dependants AT MOST (2 TIMES `rates excess` rates) DIVIDED BY 3
 

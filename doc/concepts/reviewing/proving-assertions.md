@@ -528,11 +528,15 @@ The deck's rendering, with its spacing tidied, is:
 
 > so much of the rates payable for that rating year in respect of the property as represents two-thirds of the amount by which those rates exceed 160.00 reduced by $1 for each $8 by which the ratepayer's income for the preceding tax year exceeded 25180.00, that last-mentioned amount being increased by 500.00 in respect of each person who was a dependant of the ratepayer; or 630.00, whichever amount is smaller
 
-The rule in this example, and every number in it, is the deck's.
-The wording above has not been checked against the Act, so no section of the Act is named here.
+The rule is section 3(1) of the Rates Rebate Act 1973.
+It was checked on 2026-12-23 against the text of the Act as at 1 July 2026 (`subjects/nz/rates-rebate-act-1973` in `legalese/commons`): two-thirds of the amount by which the rates exceed $160, reduced by $1 for each $8 by which the income exceeds a threshold that grows by $500 for each dependant, "whichever amount is smaller" than a maximum, and never more than the rates.
+The Act does not say that a rebate cannot be below 0, so the outer `max 0` of the example is the deck's charts' reading and not the Act's.
+The numbers are the deck's, of 2019, and are not today's: the Act as at 1 July 2026 has a threshold of $33,210 ($46,400 for a SuperGold Card cardholder) and a maximum of $830, and an Order in Council can change them.
+With the Act's numbers in their place (checked on 2026-12-23 on copies of the two files) the solver's verdicts are the same, the buggy rule refuted twice and the fixed rule proved three times, and the figures that the two assertions decided by evaluation check change.
+The example leaves out the rest of the Act (who is a dependant, what counts as income), so a rebate it computes is not what a council would pay.
 
 The deck starts from code that had a bug, which it found by charting the rule's output.
-You can see the bug in one clause of that wording: "reduced by $1 for each $8 by which the income _exceeded_ 25180".
+You can see the bug in one clause of that wording: "reduced by $1 for each $8 by which the ratepayer's income ... _exceeded_ 25180.00".
 A ratepayer with an income of 20000 has not exceeded 25180, so nothing should be taken off.
 The buggy code took off a _negative_ amount, which adds to the rebate:
 
@@ -563,7 +567,7 @@ Write that wording down as an assertion about _any_ ratepayer, by making the rat
 Then one command, `l4 prove rates-rebate-buggy.l4`, a file in L4's own tests (`jl4/tests-cli/fixtures/prove/`):
 
 ```
-  refuted  rates-rebate-buggy.l4:76:1-93  #ASSERT (rebate OF rates, income, dependants) AT MOST ((2 TIMES (`rates excess` OF rates)) DIVIDED BY 3)
+  refuted  rates-rebate-buggy.l4:77:1-93  #ASSERT (rebate OF rates, income, dependants) AT MOST ((2 TIMES (`rates excess` OF rates)) DIVIDED BY 3)
       counterexample: rates = 160.25, income = 23898, dependants = 0
       the evaluator agrees: the assertion is FALSE there
 ```
