@@ -135,6 +135,7 @@ module L4.Lts.WhatIf
   ) where
 
 import Base
+import Control.Exception (handle)
 import Data.Char (isAlpha, isAlphaNum)
 import qualified Base.Map as Map
 import qualified Base.Set as Set
@@ -161,6 +162,7 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
+import L4.EvaluateLazy.Exceptions (LimitStopped (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleOf)
 import L4.Lts.Marking
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -2472,20 +2474,46 @@ reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
 -- with the evaluator's own "Internal error: who is not in scope"
 -- (legalese/l4-ide#1193). The name is now replaced by the expression it is
 -- bound to, read back in that binding's own environment, to a depth of 8 (a
--- chain of rules each handing the next a call on its own input). Where that
--- expression is a closed call that reads nothing a run supplies, it is worked
--- out, so that the act is spelled by who does it (@PARTY Ann@, not
--- @PARTY other OF Bob@), as an act of a party that was forced is. A name that
--- cannot be read back that way is refused with a reason, as an action's is
--- ('closedAction').
+-- chain of rules each handing the next a call on its own input) and to
+-- 1000 replacements in all (the read-back shares nothing, so a chain that
+-- hands on several calls over several inputs would otherwise grow as their
+-- number to the power of the depth).
+--
+-- What it does not read back is refused with a reason, as an action's is
+-- ('closedAction'), and not left for the replay to fail on: a name still
+-- unforced when the depth or the budget is spent, a function the rule holds
+-- (applied in the party, where 'reifyExpr' never looks: an application's head
+-- is a name, not an expression), and a closure.
+--
+-- A call that reads a section @GIVEN@ a @WITH@ may supply, directly or through
+-- a rule, is refused too, where a name was replaced: the replay works the call
+-- out in the module, at the @GIVEN@'s default, and an act spelled by the
+-- default's party is not the run's (an act that is the run's own is then
+-- missing, and the graph says nothing untried). A party written in place that
+-- reads one is not checked here and is as it was.
+--
+-- Where what is left is a closed call that reads no ledger, rule that reads
+-- one, or clock, it is worked out, so that the act is spelled by who does it
+-- (@PARTY Ann@, not @PARTY other OF Bob@), as an act of a party that was
+-- forced is. Otherwise the act is drawn under the call, which the replay works
+-- out in the run (a ledger it reads is the run's), and which is labelled by
+-- the call: an actor named for @--fair@ is matched on the head of that label.
 candidateParty :: Closed -> ModuleReads -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
 candidateParty closed known scope raw = case raw.roParty of
   Right nf -> maybe (Left "the party was never forced and could not be read back") Right <$> reifyValue reifyNF nf
   Left e0 -> do
     open <- newIORef []
+    tooBig <- newIORef False
+    budget <- newIORef (1000 :: Int)
     replaced <- newIORef False
-    let go :: Int -> Environment -> Expr Resolved -> IO (Expr Resolved)
-        go depth env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
+    let stuck r = modifyIORef' open (r :)
+        go :: Int -> Environment -> Expr Resolved -> IO (Expr Resolved)
+        go depth env e = do
+          e' <- Optics.transformMOf (Optics.gplate @(Expr Resolved)) (step depth env) e
+          -- a name left that the replay cannot find: a function the rule holds, applied
+          mapM_ stuck (openRefs scope env e')
+          pure e'
+        step depth env = \ case
           Var a r -> case Map.lookup (getUnique r) env of
             Nothing -> pure (Var a r)
             Just rf -> reifyRef rf >>= \ case
@@ -2494,22 +2522,35 @@ candidateParty closed known scope raw = case raw.roParty of
                 | isLocal (getUnique r) ->
                     readIORef rf.pointer >>= \ case
                       Unevaluated _ e' env' | depth > 0 -> do
-                        writeIORef replaced True
-                        go (depth - 1) env' e'
-                      _ -> modifyIORef' open (r :) *> pure (Var a r)
+                        n <- readIORef budget
+                        if n <= 0
+                          then writeIORef tooBig True *> pure (Var a r)
+                          else do
+                            writeIORef budget (n - 1)
+                            writeIORef replaced True
+                            go (depth - 1) env' e'
+                      _ -> stuck r *> pure (Var a r)
                 | otherwise -> pure (Var a r)
           other -> pure other
         isLocal u = u.sort /= 'b' && not (Set.member u scope)
     e <- go 8 raw.roEnv e0
-    stuck <- readIORef open
+    stuckNames <- readIORef open
+    big <- readIORef tooBig
     didReplace <- readIORef replaced
-    case stuck of
-      (r : _) -> pure (Left ("the party reads `" <> unqualifiedNameToText (getOriginal r) <> "`, "
-                             <> Map.findWithDefault "a name local to the rule" (getUnique r) known.mrLocals
-                             <> ", which the contract has not worked out yet, so the act cannot be tried here"))
-      []
+    let givenReads = [ rr | didReplace, rr@ReadsSectionGiven {} <- directReads (openGivens known) e
+                                                                 <> [ rr' | n <- namesIn e, Just rr' <- [Map.lookup (getUnique n) known.mrRules] ] ]
+    case () of
+      _ | big -> pure (Left "the party is handed a call too large to read back here, so the act cannot be tried here")
+        | (r : _) <- stuckNames ->
+            pure (Left ("the party reads `" <> unqualifiedNameToText (getOriginal r) <> "`, "
+                        <> Map.findWithDefault "a name local to the rule" (getUnique r) known.mrLocals
+                        <> ", which the contract has not worked out yet, so the act cannot be tried here"))
+        | (rr : _) <- givenReads ->
+            pure (Left ("the party reads " <> runReadText True rr <> ", so it is worked out only in a run and the act cannot be tried here"))
         | didReplace, Just ev <- closed.clEval, closedCall e -> do
-            worked <- ev e >>= \ case
+            -- the evaluator's own stop at a limit is not this act's: the replay will meet it again
+            -- and say so as an untried act, where the stop would end the exploration
+            worked <- handle (\ (LimitStopped _) -> pure Nothing) $ ev e >>= \ case
               Right v -> reifyValue reifyNF v
               Left _  -> pure Nothing
             pure (Right (fromMaybe e worked))
