@@ -1,0 +1,55 @@
+-- legalese/l4-ide#1237, NORM-LOG-SPEC N12 (option D) with N18: a name for a
+-- plain RECALL is read again when an ROR settles and drops the side that
+-- recorded the cell, though nothing is recorded in between. The online side
+-- records the channel as it starts; the first check, made while the choice is
+-- open, sees it; the buyer then pays at the counter, which settles the choice
+-- and drops the online side; the second check, made after, must see NOTHING.
+-- `channel now` has no input, so it is the name's cache entry that is at
+-- stake: it must not serve the answer of the first check to the second.
+-- Both trace pairs must give the same answer, by name and written in place.
+DECLARE Party IS ONE OF Buyer, Clerk
+DECLARE Action IS ONE OF `pay online`, `pay at the counter`, `check the books`, `check again`
+
+GIVETH A MAYBE STRING
+`channel now` MEANS RECALL OFFICIAL's `channel`
+
+GIVETH A DEONTIC Party Action
+`online` MEANS
+    COMMIT `channel` IS "online" HENCE
+    PARTY Buyer MUST `pay online` WITHIN 14
+
+GIVETH A DEONTIC Party Action
+`counter` MEANS
+    PARTY Buyer MUST `pay at the counter` WITHIN 14
+
+GIVETH A DEONTIC Party Action
+`the books, by name` MEANS
+    PARTY Clerk MAY `check the books` PROVIDED `channel now` EQUALS JUST "online" WITHIN 30
+    HENCE (PARTY Clerk MAY `check again` PROVIDED `channel now` EQUALS NOTHING WITHIN 30
+           HENCE FULFILLED)
+
+GIVETH A DEONTIC Party Action
+`the books, in place` MEANS
+    PARTY Clerk MAY `check the books` PROVIDED (RECALL OFFICIAL's `channel`) EQUALS JUST "online" WITHIN 30
+    HENCE (PARTY Clerk MAY `check again` PROVIDED (RECALL OFFICIAL's `channel`) EQUALS NOTHING WITHIN 30
+           HENCE FULFILLED)
+
+GIVETH A DEONTIC Party Action
+`the sale, by name` MEANS
+    (`online` ROR `counter`) RAND `the books, by name`
+
+GIVETH A DEONTIC Party Action
+`the sale, in place` MEANS
+    (`online` ROR `counter`) RAND `the books, in place`
+
+-- the first check sees the online record, the buyer pays at the counter, the
+-- second check sees NOTHING: both are FULFILLED
+#TRACE `the sale, by name` AT 0 WITH
+    PARTY Clerk DOES `check the books` AT 2
+    PARTY Buyer DOES `pay at the counter` AT 3
+    PARTY Clerk DOES `check again` AT 5
+
+#TRACE `the sale, in place` AT 0 WITH
+    PARTY Clerk DOES `check the books` AT 2
+    PARTY Buyer DOES `pay at the counter` AT 3
+    PARTY Clerk DOES `check again` AT 5

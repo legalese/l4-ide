@@ -94,11 +94,11 @@ To get the value in force on a date, use plain `RECALL` under the pin.
 -- LIST 7, 0: the write was made after 2020, so as of 2020 there is none
 ```
 
-**A definition with no parameters that reads the ledger is evaluated once per temporal scope.**
-Within one directive, its first use computes the value, and a later use in the same scope is given that same value, even if the ledger was written in between.
-A use in a different scope (inside another `EVAL AS OF SYSTEM TIME` or `EVAL UNDER VALID TIME`) computes it again.
-To read the ledger afresh at every use, give the definition a parameter.
-This is the designed behaviour, locked by `jl4/examples/ok/ledger/record-thunk-once.l4:51-65`; whether a named helper should be re-served like this is open in smucclaw/l4-ide#1034.
+**A definition with no parameters that reads the ledger is read again once the ledger has changed, and once per temporal scope.**
+Within one directive, its first use computes the value, and a later use in the same scope is given that same value only while nothing has been recorded in between.
+A use after a write computes it again, and so does a use in a different scope (inside another `EVAL AS OF SYSTEM TIME` or `EVAL UNDER VALID TIME`).
+So a definition with no parameters reads the record as a `RECALL` written at the use would (NORM-LOG-SPEC N12, option D; legalese/l4-ide#1237).
+Before that was built, a later use in the same scope got the first answer even after a write; `jl4/examples/ok/ledger/record-thunk-once.l4` locks the new behaviour.
 
 ```l4
 `rate or zero` MEANS fromMaybe 0 (RECALL `rate`)

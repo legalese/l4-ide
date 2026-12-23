@@ -32,11 +32,18 @@
 --
 -- The fixtures are in @fixtures/run-imported/@. The expected numbers are what
 -- the same program gives with every rule in one file (@two-traces-local.l4@ is
--- that file for @two-traces.l4@), measured on an unfixed build with the clock
--- free and with it pinned: the first trace (peek) reads @taken now@ before it
--- commits @taken@, takes its buy, and ends with two @COMMIT@s and
--- @WITHIN 10@; the second (skip) commits first, so its buy is passed over,
--- with one @COMMIT@ and @WITHIN 9@.
+-- that file for @two-traces.l4@). Until legalese/l4-ide#1237 the first trace
+-- (peek) read @taken now@ before it committed @taken@, kept that answer, took
+-- its buy, and ended with two @COMMIT@s and @WITHIN 10@, which is what told a
+-- shared copy of the imported rule from a fresh one (measured on an unfixed
+-- build with the clock free and with it pinned); the second (skip) committed
+-- first, so its buy was passed over, with one @COMMIT@ and @WITHIN 9@. The
+-- evaluator now reads @taken now@ again once the ledger has changed, so the
+-- first trace's buy is passed over too, and both end with one @COMMIT@ and
+-- @WITHIN 9@. The pair still pins that an imported rule gives what the same
+-- rule in the file gives, but a copy left over from the other trace would be
+-- re-read at the other version, so it no longer tells the two apart: a witness
+-- that does needs two traces whose ledgers differ at one version (owed).
 module CliTest.RunImported (spec, fixtures) where
 
 import Control.Monad (forM_)
@@ -142,8 +149,8 @@ succeeded (Output code out err) = do
     ExitFailure n -> expectationFailure ("exited " <> show n <> "\n--- stdout ---\n" <> out <> "\n--- stderr ---\n" <> err)
   pure out
 
-firstTraceTakesBuy, secondTracePassesBuyOver :: String
-firstTraceTakesBuy = "WITHIN 10, 2 COMMITs"
+firstTracePassesBuyOver, secondTracePassesBuyOver :: String
+firstTracePassesBuyOver = "WITHIN 9, 1 COMMIT"
 secondTracePassesBuyOver = "WITHIN 9, 1 COMMIT"
 
 -- | The results of the rows of @l4 batch@'s NDJSON, each row as the list of
@@ -185,13 +192,13 @@ spec bin = describe "smucclaw/l4-ide#1116: a directive reads an imported rule af
     forM_ clocks \ clock ->
       it ("l4 run, " <> describeClock clock <> ": the second trace passes the buy over, as it does alone") $ do
         out <- succeeded =<< runAt bin clock ["run", dir </> "two-traces.l4"]
-        summaries out `shouldBe` [firstTraceTakesBuy, secondTracePassesBuyOver]
+        summaries out `shouldBe` [firstTracePassesBuyOver, secondTracePassesBuyOver]
 
     forM_ clocks \ clock -> do
       -- the issue's control: the rules written in the file
       it ("guard: l4 run, " <> describeClock clock <> ": the same two traces with the rules written in the file give the same") $ do
         out <- succeeded =<< runAt bin clock ["run", dir </> "two-traces-local.l4"]
-        summaries out `shouldBe` [firstTraceTakesBuy, secondTracePassesBuyOver]
+        summaries out `shouldBe` [firstTracePassesBuyOver, secondTracePassesBuyOver]
       -- the second trace alone: what the answer is
       it ("guard: l4 run, " <> describeClock clock <> ": the skip trace alone passes the buy over") $ do
         out <- succeeded =<< runAt bin clock ["run", dir </> "skip-alone.l4"]
@@ -209,24 +216,24 @@ spec bin = describe "smucclaw/l4-ide#1116: a directive reads an imported rule af
     forM_ clocks \ clock ->
       it ((if clock == Free then "guard: " else "") <> "l4 lts, " <> describeClock clock <> ": the second trace's deadline reads due by 11 (9 from now)") $ do
         out <- succeeded =<< runAt bin clock ["lts", dir </> "two-traces.l4"]
-        dueBy out `shouldBe` ["due by 12 (10 from now)", "due by 11 (9 from now)"]
+        dueBy out `shouldBe` ["due by 11 (9 from now)", "due by 11 (9 from now)"]
 
   -- 4. two hops
   describe "the rule two import hops away" $ do
     forM_ clocks \ clock -> do
       it ("hop-via.l4, " <> describeClock clock <> ": `taken now` in taken.l4, a rule over it in hop-b.l4, used from a file that imports hop-b.l4 only") $ do
         out <- succeeded =<< runAt bin clock ["run", dir </> "hop-via.l4"]
-        summaries out `shouldBe` [firstTraceTakesBuy, secondTracePassesBuyOver]
+        summaries out `shouldBe` [firstTracePassesBuyOver, secondTracePassesBuyOver]
       it ("hop-both.l4, " <> describeClock clock <> ": the same, from a file that imports taken.l4 and hop-b.l4, using each") $ do
         out <- succeeded =<< runAt bin clock ["run", dir </> "hop-both.l4"]
-        summaries out `shouldBe` [firstTraceTakesBuy, secondTracePassesBuyOver]
+        summaries out `shouldBe` [firstTracePassesBuyOver, secondTracePassesBuyOver]
 
   -- 5. an imported function
   describe "an imported rule with an input that names an imported rule that reads a ledger (fn.l4)" $
     forM_ clocks \ clock ->
       it ("l4 run, " <> describeClock clock <> ": `closed to` 1, called from both traces, reads `taken now` afresh in each") $ do
         out <- succeeded =<< runAt bin clock ["run", dir </> "fn.l4"]
-        summaries out `shouldBe` [firstTraceTakesBuy, secondTracePassesBuyOver]
+        summaries out `shouldBe` [firstTracePassesBuyOver, secondTracePassesBuyOver]
 
   -- 6. the imported file has a directive of its own
   describe "an imported file with an #EVAL of its own" $

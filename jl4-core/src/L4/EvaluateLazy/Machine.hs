@@ -177,6 +177,7 @@ import L4.Evaluate.Ledger
   , storeAppendOwn
   , storeOwnLedger
   , storeTakeSerial
+  , storeVersion
   , storeReach
   , storeDrop
   , skippedAt
@@ -3562,12 +3563,18 @@ noteLedgerWrite = noteCtxRead noReads { crLedgerWrite = True }
 -- | STATE-AS-LEDGER read marker (see 'crLedgerRead'): record that the current
 -- force span READ the ledger (a RECALL). Read-only ledger forces stay
 -- 'WHNFWhen'-cacheable on their observed temporal axes — snapshot per
--- temporal scope: an unchanged context re-serves the first-force value
--- (the fingerprint does not track the ledger, preserving the pre-bitemporal
--- sharing semantics within a scope), a changed context re-forces against the
--- current ledger (smucclaw\/l4-ide#914 §2B).
+-- temporal scope (smucclaw\/l4-ide#914 §2B) — and on the ledger's version
+-- when they read it (NORM-LOG-SPEC N12, option D): an unchanged context and
+-- an unchanged ledger re-serve the first-force value, a changed context or
+-- a ledger that has since been written re-forces against the current ledger.
 noteLedgerRead :: Eval ()
-noteLedgerRead = noteCtxRead noReads { crLedgerRead = True }
+noteLedgerRead = do
+  version <- ledgerVersionNow
+  noteCtxRead noReads { crLedgerRead = True, crLedgerVersion = ReadEq version }
+
+-- | The ledger's version now ('storeVersion').
+ledgerVersionNow :: Eval Int
+ledgerVersionNow = storeVersion <$> readEvalRef (.envLedger)
 
 -- | Install a new accumulator, returning the previous one. Used to open a
 -- fresh span at the start of a thunk force (and to reset residue at
@@ -9538,7 +9545,8 @@ evalRef rf = do
       -- the atomic path. Serving records the fingerprint into the current
       -- span, so a consuming thunk INHERITS the dependency.
       tc <- getTemporalContext
-      if validFor tc fp
+      ledgerVersion <- ledgerVersionNow
+      if validFor tc ledgerVersion fp
         then noteCtxRead fp >> noteReach rf >> whnfConfig val
         else forceIt
     Unevaluated{} -> forceIt
@@ -9553,6 +9561,7 @@ evalRef rf = do
     forceIt = do
       -- Read the context BEFORE the atomic poke (the poke fn must stay pure).
       tc <- getTemporalContext
+      ledgerVersion <- ledgerVersionNow
       -- Open a fresh read span for this force; the enclosing span's
       -- accumulator travels on the UpdateThunk frame and is merged back
       -- (together with this force's reads) in 'backward'.
@@ -9564,7 +9573,7 @@ evalRef rf = do
           -- Another thread finished it between our read and the atomic poke.
           (thunk, notForced >> noteReach rf >> whnfConfig val)
         thunk@(WHNFWhen fp val e env)
-          | validFor tc fp -> (thunk, notForced >> noteCtxRead fp >> noteReach rf >> whnfConfig val)
+          | validFor tc ledgerVersion fp -> (thunk, notForced >> noteCtxRead fp >> noteReach rf >> whnfConfig val)
           | otherwise ->
               -- Stale for the current temporal context: re-force under it.
               -- The cache this poke displaced travels on the UpdateThunk
