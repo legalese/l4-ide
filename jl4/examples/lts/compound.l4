@@ -123,3 +123,23 @@ GIVETH DEONTIC Party Action
 -- the RAND has a lost part
 #TRACE `both, one part lost` AT 0 WITH
   WAITUNTIL 11
+
+-- Three rules, two of them lost and one still live. Written without brackets,
+-- the last two are the pair, so the two lost ones are not one breach, and each
+-- is listed as no longer available.
+GIVETH DEONTIC Party Action
+`rent` MEANS PARTY Tenant MUST `pay rent` WITHIN 7
+
+GIVETH DEONTIC Party Action
+`repairs` MEANS PARTY Landlord MUST repair WITHIN 10
+
+GIVETH DEONTIC Party Action
+`inspection` MEANS PARTY Agent MUST inspect WITHIN 20
+
+#TRACE (`rent` ROR `repairs` ROR `inspection`) AT 0 WITH
+  WAITUNTIL 11
+
+-- the same, with the two lost ones in brackets: they are one breach, and one
+-- entry. The heading keeps the brackets, which tell the two contracts apart.
+#TRACE ((`rent` ROR `repairs`) ROR `inspection`) AT 0 WITH
+  WAITUNTIL 11

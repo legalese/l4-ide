@@ -87,7 +87,7 @@
     at —: who (as written; not yet resolved) MUST — no more events; still waiting
     at —: both parts together: kept as two parts, not combined into one
 
-(guarded OF alice, 3) RAND (guarded OF bob, 5) RAND (guarded OF carol, 8) — before anything has happened, the clock stands at 0 (the #TRACE on line 55)
+((guarded OF alice, 3) RAND (guarded OF bob, 5)) RAND (guarded OF carol, 8) — before anything has happened, the clock stands at 0 (the #TRACE on line 55)
   Standing: in progress.
 
   Owed now:

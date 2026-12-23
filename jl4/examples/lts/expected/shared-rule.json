@@ -644,7 +644,7 @@
       }
     ],
     "clock": 0,
-    "contract": "(guarded OF alice, 3) RAND (guarded OF bob, 5) RAND (guarded OF carol, 8)",
+    "contract": "((guarded OF alice, 3) RAND (guarded OF bob, 5)) RAND (guarded OF carol, 8)",
     "deadlineNotKnown": [],
     "discharging": [],
     "events": [],
