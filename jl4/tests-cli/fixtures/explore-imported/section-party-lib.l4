@@ -1,0 +1,20 @@
+-- legalese/l4-ide#1255, the library of section-party-main.l4: a section GIVEN with a default that no WITH in this file
+-- or in the file that imports it names, and a rule that reads it.
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF ask, pay
+
+GIVEN p IS AN Actor
+GIVETH AN Actor
+other p MEANS IF p EQUALS Alice THEN Bob ELSE Alice
+
+-- no WITH in this file names `the lib payer`: it is at its default here
+§ `Lib terms`
+    GIVEN `the lib payer` IS AN Actor TYPICALLY Alice
+
+GIVETH A DEONTIC Actor Act
+`lib duty` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY (other `the lib payer`) MUST pay WITHIN 5
+
+GIVETH AN Actor
+`lib other payer` MEANS other `the lib payer`
