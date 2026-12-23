@@ -132,12 +132,12 @@ hatch, then a year later the head-position rule with a comment that reads as the
 For `PatApp n []` in any argument position of a regulative action pattern (and, unchanged, at the
 head — `checkActionPattern` already does this for arity 0):
 
-| `n` resolves to                                                                                                 | reading                                                          |
-| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| any data constructor                                                                                            | constructor pattern (unchanged)                                  |
-| a **lexical local** — GIVEN, lambda parameter, WHERE/LET local, outer action binder, CONSIDER or EVERY variable | **reference** (`PatExpr (Var n)`), type-checked against the slot |
-| any other in-scope term that is not a selector — same-module top-level, section-level, `ASSUME`d, **imported**  | **reference**, plus the R5 notice                                |
-| only `Selector` / `ComputedSelector` candidates, or nothing                                                     | fresh binder (unchanged)                                         |
+| `n` resolves to                                                                                                                                  | reading                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| any data constructor                                                                                                                             | constructor pattern (unchanged)                                  |
+| a **lexical local** — GIVEN, lambda parameter, WHERE/LET local (but see the exception under R5), outer action binder, CONSIDER or EVERY variable | **reference** (`PatExpr (Var n)`), type-checked against the slot |
+| any other in-scope term that is not a selector — same-module top-level, section-level, `ASSUME`d, **imported**                                   | **reference**, plus the R5 notice                                |
+| only `Selector` / `ComputedSelector` candidates, or nothing                                                                                      | fresh binder (unchanged)                                         |
 
 The checker can already tell lexical from module-level: `extendKnownMany` marks its bindings in
 `CheckEnv.localBindings` (`TypeCheck/Types.hs:727`, `:1981-1987`, whose comment lists "parameters,
@@ -274,6 +274,12 @@ later that captures what used to be a wildcard. It does not fire for lexical loc
 is unambiguous and the corpus is unanimous) and not for constructors. The build reports how many
 fire over the swept corpus; if the count is noisy, the severity is Meng's to lower, not the
 build's.
+
+**One exception on this tree, 2026-12-23: a `WHERE` sibling named in an action.**
+When one definition of a `WHERE` has an action that names another definition of the same `WHERE`, as `inner` names `cost` in `r MEANS inner WHERE cost MEANS 7 / inner MEANS PARTY Buyer MUST pay cost WITHIN 30 …`, the name is read as a reference, as R1 says, and the checker also gives the R5 notice (`lint/action-pattern-reference`, severity Information): "In this action, `cost` refers to", then the sibling and where it is defined, then "If you wanted a placeholder variable that matches any value, choose a name not already taken."
+The `WHERE`'s names count as local here only in the body of the expression that has the `WHERE`, and not while its own definitions are checked, so a sibling is not yet local when the action is read; the same name in the body draws no notice.
+`main` gives no notice there, so the two differ on this one case.
+The port that would stop it, marking the `WHERE`'s names as local while its definitions are checked, is left out, because it changes which name a sibling's body means: with it, 3 of the 947 files of this repository with a `WHERE` or `LET` in their import closure go from a clean check to a type error, and so do 4 of the 2,037 files of the Commons with one in their own text (decided by Claude 2026-12-23, pending Meng's review).
 
 **NARROWED 2026-09-16 (Phase E review, Phase F build): arity-0 only.** R1's applied form — a head
 that names something in scope and takes arguments, `(`Forfeiture Reason` `award state`) — was also
