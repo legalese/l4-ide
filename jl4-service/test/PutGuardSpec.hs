@@ -41,7 +41,7 @@ import Network.HTTP.Client
 import Network.HTTP.Types.Method (Method)
 import Network.HTTP.Types.Status (statusCode)
 import Network.Wai.Handler.Warp (testWithApplication)
-import Data.String.Interpolate (i)
+import L4Source (l4)
 import TestStoreDir (withStoreDir)
 
 ------------------------------------------------------------------------
@@ -50,7 +50,7 @@ import TestStoreDir (withStoreDir)
 
 -- | Base: walks/eats/drinks BOOLEAN → BOOLEAN, logic = AND.
 baseSrc :: Text
-baseSrc = [i|
+baseSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
@@ -61,7 +61,7 @@ DECIDE compute_qualifies IF walks AND eats AND drinks
 
 -- | Compatible change: identical interface, logic changed to OR.
 compatSrc :: Text
-compatSrc = [i|
+compatSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
@@ -72,7 +72,7 @@ DECIDE compute_qualifies IF walks OR eats OR drinks
 
 -- | Breaking change: parameter `walks` retyped BOOLEAN → NUMBER.
 breakingSrc :: Text
-breakingSrc = [i|
+breakingSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A NUMBER
       eats  IS A BOOLEAN
@@ -90,19 +90,20 @@ smallerDefault0Src = smallerSrc "b IS A NUMBER TYPICALLY 0"
 smallerDefault1Src = smallerSrc "b IS A NUMBER TYPICALLY 1"
 
 smallerSrc :: Text -> Text
-smallerSrc bDecl = [i|
-@export default the smaller of two numbers
-GIVEN a IS A NUMBER
-      #{bDecl}
-GIVETH A NUMBER
-DECIDE smaller IS IF a < b THEN a ELSE b
-|]
+smallerSrc bDecl = Text.unlines
+  [ ""
+  , "@export default the smaller of two numbers"
+  , "GIVEN a IS A NUMBER"
+  , "      " <> bDecl
+  , "GIVETH A NUMBER"
+  , "DECIDE smaller IS IF a < b THEN a ELSE b"
+  ]
 
 -- | The base of a changed default beside a real break: 'smallerDefault1Src'
 -- changes @b@'s default from 0 to 1 and drops the required input @z@ this one
 -- has.
 smallerDefault0WithZSrc :: Text
-smallerDefault0WithZSrc = [i|
+smallerDefault0WithZSrc = [l4|
 @export default the smaller of two numbers
 GIVEN a IS A NUMBER
       b IS A NUMBER TYPICALLY 0
@@ -113,7 +114,7 @@ DECIDE smaller IS IF a < b THEN a ELSE b
 
 -- | Does not parse — guarantees a compile failure.
 brokenSrc :: Text
-brokenSrc = [i|
+brokenSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
 GIVETH A BOOLEAN

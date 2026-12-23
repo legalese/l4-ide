@@ -497,8 +497,8 @@
       'vscode-languageclient/browser.js'
     )
     const { MonacoLanguageClient } = await import('monaco-languageclient')
-    const { configureDefaultWorkerFactory } = await import(
-      'monaco-editor-wrapper/workers/workerLoaders'
+    const { useWorkerFactory } = await import(
+      'monaco-languageclient/workerFactory'
     )
     const { ConsoleLogger } = await import('monaco-languageclient/tools')
 
@@ -528,7 +528,19 @@
         }
       )
 
-      configureDefaultWorkerFactory(logger)
+      useWorkerFactory({
+        workerLoaders: {
+          TextEditorWorker: () =>
+            new Worker(
+              new URL(
+                '@codingame/monaco-vscode-editor-api/esm/vs/editor/editor.worker.js',
+                import.meta.url
+              ),
+              { type: 'module' }
+            ),
+        },
+        logger,
+      })
 
       // register the jl4 language with Monaco
       monaco.languages.register({

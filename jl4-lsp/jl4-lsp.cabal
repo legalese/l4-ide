@@ -36,7 +36,6 @@ library
     deepseq,
     extra,
     focus,
-    fuzzy,
     generics-sop,
     hashable,
     hls-graph,

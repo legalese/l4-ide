@@ -17,7 +17,6 @@ import L4.Parser.SrcSpan (SrcPos)
 import Codec.Serialise (Serialise (..))
 #endif
 import Data.Default
-import Data.TreeDiff.Class (ToExpr (..))
 import qualified GHC.Generics as GHC
 import qualified Generics.SOP as SOP
 import Optics
@@ -28,7 +27,7 @@ import Control.Applicative
 
 data Name = MkName Anno RawName
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data RawName =
     NormalName Text
@@ -39,11 +38,11 @@ data RawName =
   -- ^ a name the compiler made up, which no source can write: the parser
   -- never produces it ('L4.Parser.generatedName', 'isGeneratedName')
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Unique = MkUnique {sort :: !Char, unique :: !Int, moduleUri :: !NormalizedUri}
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 
 data Resolved =
@@ -51,7 +50,7 @@ data Resolved =
   | Ref Name Unique Name   -- ^ referring occurrence of name, original occurrence of name
   | OutOfScope Unique Name -- ^ used to make progress for names where name resolution failed
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | Extract the original name, i.e., for referring occurrences, the defining occurrence of the name.
 getOriginal :: Resolved -> Name
@@ -159,7 +158,7 @@ data Type' n =
   | InfVar Anno RawName Int -- ^ only used during type inference
   -- | ParenType Anno (Type' n) -- temporary
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | A kind of a type is its arity.
 --
@@ -172,59 +171,59 @@ data TypedName n =
   -- ^ 4th field: TYPICALLY default value (Nothing = no default);
   --   5th field: Nothing = stored field, Just expr = computed field (MEANS clause)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data OptionallyTypedName n =
   MkOptionallyTypedName Anno n (Maybe (Type' n)) (Maybe (Expr n))
   -- ^ 4th field: TYPICALLY default value (Nothing = no default)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data OptionallyNamedType n =
   MkOptionallyNamedType Anno (Maybe n) (Type' n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data TypeSig n =
   MkTypeSig Anno (GivenSig n) (Maybe (GivethSig n))
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data GivenSig n =
   MkGivenSig Anno [OptionallyTypedName n]
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data GivethSig n =
   MkGivethSig Anno (Type' n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Decide n =
   MkDecide Anno (TypeSig n) (AppForm n) (Expr n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data AppForm n =
   MkAppForm Anno n [n] (Maybe (Aka n))
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Aka n =
   MkAka Anno [n]
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Declare n =
   MkDeclare Anno (TypeSig n) (AppForm n) (TypeDecl n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Assume n =
   MkAssume Anno (TypeSig n) (AppForm n) (Maybe (Type' n)) (Maybe (Expr n))
   -- ^ 5th field: TYPICALLY default value (Nothing = no default)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Directive n =
     LazyEval Anno (Expr n)
@@ -239,7 +238,7 @@ data Directive n =
     -- match over 'Directive' is a compile error until it decides what a refusal
     -- assertion means on its surface.
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | How a directive is named to a user: in the editor's code lenses, which
 -- pass the name back when they ask for the directive's result, and in its
@@ -262,12 +261,12 @@ data Event n
   , atFirst :: Bool
   }
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Import n =
   MkImport Anno n (Maybe NormalizedUri)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data TypeDecl n =
     RecordDecl Anno (Maybe n) [TypedName n]
@@ -284,12 +283,12 @@ data TypeDecl n =
     -- expansion and no constructors. Its 'Anno' is empty: the parser's
     -- alternative consumes no token.
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data ConDecl n =
   MkConDecl Anno n [TypedName n]
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Expr n =
     And        Anno (Expr n) (Expr n)
@@ -464,7 +463,7 @@ data Expr n =
     -- the noun are tokens of this node's own 'Anno', and the point's field
     -- is a placeholder hole, the way 'ReadCell'\'s 'RecallMode' is.
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | Which lifecycle position a 'Lifecycle' expression names. The same three
 -- an 'Anchor' names after @OF@; 'lifecyclePointOfAnchor' maps one onto the
@@ -479,7 +478,7 @@ data LifecyclePoint
     -- 'lifecyclePointOfAnchor' never returns it. Available inside a
     -- @PROVIDED@ guard, where it is the stamp of the event being matched
   deriving stock (GHC.Generic, Eq, Ord, Show, Enum, Bounded)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The lifecycle position an anchor names, if it names one: a bare noun
 -- (@OF THE JOIN@), or a lifecycle value that is the WHOLE anchor
@@ -525,7 +524,7 @@ data InertContext
   | InertCtxOr    -- ^ In OR context, evaluates to False (OR identity)
   | InertCtxNone  -- ^ Default context, evaluates to True
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | How a @RECALL@ projects the append-only ledger (STATE-AS-LEDGER approach B).
 -- A named sum (rather than a second bare 'Bool' adjacent to @isOfficial@ in
@@ -535,7 +534,7 @@ data RecallMode
   = RecallLast  -- ^ @RECALL …@: last-write-wins, yields @MAYBE a@.
   | RecallAll   -- ^ @RECALL ALL …@: collect every assignment, yields @LIST OF a@.
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | Which record a checked 'Update' rebuilds: its constructor, and the
 -- constructor's fields in the order they are declared, which are all that
@@ -548,7 +547,7 @@ data UpdateTarget = MkUpdateTarget
   , fields      :: [(Unique, RawName)]
   }
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 pattern Var :: Anno -> n -> Expr n
 pattern Var ann n = App ann n []
@@ -628,7 +627,7 @@ trailingExpr bracketed wanted = go
 data GuardedExpr n =
   MkGuardedExpr Anno (Expr n) (Expr n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | A Deonton (from Greek δέον "duty" + -on) is the atomic unit of normative content.
 -- It represents a deontic position: what a party must, may, or must not do.
@@ -664,7 +663,7 @@ data Deonton n
   , lest :: Maybe (Expr n)
   }
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The subject of a 'Deonton': who the deontic position binds.
 --
@@ -703,7 +702,7 @@ data Subject n
     -- 2026-09-15). A barrier's own @LEST BREACH@ names whom the drafter
     -- names — a party, or @BY LIST a, b@ — and nobody otherwise.
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The join line of a quantified obligation (EVERY-EACH-QUANTIFIER-SPEC
 -- §2.2.7.4 and §2.4; R-Q1 RULED 2026-09-07, R-T1\/R-T2 RULED 2026-09-06): when
@@ -736,7 +735,7 @@ data Join n
     -- keyword) as the marker word it is, without that override reaching the
     -- deadline expression's own identifiers.
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The @UPON EACH@ marker. It carries no payload: its 'Anno' holds the two
 -- source tokens, which is what lets the derived exactprint and semantic-token
@@ -746,7 +745,7 @@ data Join n
 -- token spelled @EACH@, so a program may still name a value @EACH@.
 data UponEach = MkUponEach Anno
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | What an @ONCE@ join waits for (spec §2.2.7.3). Phase 1 carries only the
 -- barrier; the count and measure forms — @SOME 2 OF … HAVE@,
@@ -762,7 +761,7 @@ data Threshold n
   = AllHave Anno
     -- ^ @ALL HAVE@ — count = cast: the barrier.
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The window's CLOSING edge: a deadline. Two spellings, told apart by the
 -- keyword and, behind it, by the argument's type (EVERY-EACH-QUANTIFIER-SPEC
@@ -804,7 +803,7 @@ data Deadline n
   | MkBefore Anno (Expr n)
     -- ^ @BEFORE date@ — the instant (a DATE)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The window's OPENING edge: @AFTER d [OF anchor]@ (a DURATION from the
 -- anchor, or from the obligation's own clock when unanchored) or
@@ -849,7 +848,7 @@ data Filter n
   = Who   Anno (Expr n)
   | Whose Anno (Expr n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The filter's expression, whichever word introduced it. By the time
 -- anything downstream of the checker looks, a @WHOSE@ operand's first word
@@ -869,7 +868,7 @@ data Opening n
     -- ^ @OF …@, when written (see 'Anchor'); only with a NUMBER offset
   }
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | What an anchored edge counts from: @WITHIN d OF anchor@ (R-Q7B and
 -- R-Q7C, §5.1.1), and since 2026-09-16 @AFTER d OF anchor@ too (§5.1.2).
@@ -929,7 +928,7 @@ data Anchor n
   | AnchorAt Anno (Expr n)
     -- ^ @OF e@ — @e@ a NUMBER (an instant on the trace's scale) or a DATE
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | Deontic modal operators for regulative rules
 data DeonticModal
@@ -938,7 +937,7 @@ data DeonticModal
   | DMustNot -- ^ MUST NOT / SHANT: Action prohibited (breach if done)
   | DDo      -- ^ DO: Bare action (explicit HENCE/LEST required)
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The @LEST@ that one party's obligation runs (smucclaw/l4-ide#1141; Meng
 -- ruled on 2026-12-09 that a written @LEST BREACH@ on a @MUST@ does what
@@ -985,28 +984,28 @@ data RAction n
   , provided :: Maybe (Expr n)
   }
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data NamedExpr n =
   MkNamedExpr Anno n (Expr n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Lit =
     NumericLit Anno Rational
   | StringLit  Anno Text
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Branch n = MkBranch Anno (BranchLhs n) (Expr n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data BranchLhs n =
     When Anno (Pattern n)
   | Otherwise Anno
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Pattern n =
     PatVar Anno n
@@ -1016,7 +1015,7 @@ data Pattern n =
   | PatExpr Anno (Expr n)
   | PatLit Anno Lit
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | A 'Program' is a module with some 'Module's it directly depends on
 data Program n
@@ -1025,7 +1024,7 @@ data Program n
 data Module n =
   MkModule Anno NormalizedUri (Section n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | A section: its heading name, an optional @AKA@, an optional section-level
 -- @GIVEN@ (the /section binder/, R4), and its declarations.
@@ -1038,7 +1037,7 @@ data Module n =
 data Section n =
   MkSection Anno (Maybe n) (Maybe (Aka n)) (Maybe (GivenSig n)) [TopDecl n]
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 
 data TopDecl n =
@@ -1050,13 +1049,13 @@ data TopDecl n =
   | Section   Anno (Section n)
   | Timezone  Anno (Expr n)       -- ^ @TIMEZONE IS <expr>@ declaration
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data LocalDecl n =
     LocalDecide Anno (Decide n)
   | LocalAssume Anno (Assume n)
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- 'Optics.gplate' goes into every field that has a 'GHC.Generic' instance, so on
 -- its way to the expressions in an expression it also went through all the
@@ -1167,7 +1166,7 @@ moduleTopDecls = lens
 -- making polymorphic @gplate \@(Decide n)@ traversals ambiguous (overlapping
 -- instances) and monomorphic ones silently descend into annotation extras.
 -- Without 'GHC.Generic', optics' @GPlateInner@ treats the field as a leaf.
--- 'NFData', 'ToExpr' and 'Serialise' are therefore written by hand below.
+-- 'NFData' and 'Serialise' are therefore written by hand below.
 data PmMatrixClause = MkPmMatrixClause
   { headRange :: Maybe SrcRange
   , patterns  :: [Pattern Name]
@@ -1195,8 +1194,6 @@ data PmMatrixClause = MkPmMatrixClause
 instance NFData PmMatrixClause where
   rnf (MkPmMatrixClause r ps h a d n b) = rnf r `seq` rnf ps `seq` rnf h `seq` rnf a `seq` rnf d `seq` rnf n `seq` rnf b
 
-instance ToExpr PmMatrixClause where
-  toExpr (MkPmMatrixClause r ps h a d n b) = toExpr (r, ps, h, a, (d, n, b))
 
 -- | The source clause matrix of a multi-clause pattern-matching group,
 -- attached by the parser to the fused Decide's annotation BEFORE
@@ -1225,8 +1222,6 @@ data PmMatrix = MkPmMatrix
 instance NFData PmMatrix where
   rnf (MkPmMatrix s syn cs ca) = rnf s `seq` rnf syn `seq` rnf cs `seq` rnf ca
 
-instance ToExpr PmMatrix where
-  toExpr (MkPmMatrix s syn cs ca) = toExpr (s, syn, cs, ca)
 
 -- | The multi-clause group a generated node belongs to, as the drafter
 -- wrote it: the name its clauses define, and how many clauses there are.
@@ -1235,7 +1230,7 @@ data PmGroup = MkPmGroup
   , clauseCount :: Int
   }
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | Marks a node that 'L4.Parser.matchClauses' generated while lowering a
 -- multi-clause group, as opposed to one the drafter wrote. The checker and
@@ -1255,7 +1250,7 @@ data PmSynthetic
     -- Bound only so that its clauses are type-checked; the checker drops it
     -- from what it returns, so nothing downstream ever sees it.
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- NOTE on serialisation: jl4-service used to cache the checked module in
 -- @bundle.cbor@, writing an annotation through 'Serialise Anno' at the bottom
@@ -1301,7 +1296,7 @@ data Extension = Extension
     -- site left out. See 'DefaultFill'.
   }
   deriving stock (GHC.Generic, Eq, Ord)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | Written by hand, and NOT derived, so that three fields (the two
 -- @\@ends-because@ fields and @defaultFill@) do not appear in it while they
@@ -1360,8 +1355,6 @@ instance Show Refs where
   showsPrec _ (MkRefs []) = showString "Nothing"
   showsPrec d (MkRefs rs) = showsPrec d rs
 
-instance ToExpr Refs where
-  toExpr (MkRefs rs) = toExpr rs
 
 instance Semigroup Extension where
   Extension i1 nlg1 alts1 desc ref1 fix1 na1 nai1 eb1 ebi1 pm1 mx1 syn1 df1 <> Extension i2 nlg2 alts2 desc' ref2 fix2 na2 nai2 eb2 ebi2 pm2 mx2 syn2 df2 =
@@ -1400,7 +1393,7 @@ data DefaultFill = MkDefaultFill
     -- ^ The @TYPICALLY@ that gave the value.
   }
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The mark of an added default, read off the value it sits on. Only the two
 -- shapes a default can take are looked at ('L4.TypeCheck.isTypicallyLiteral':
@@ -1427,7 +1420,7 @@ data Info =
   | KindInfo Kind
   | TypeVariable
   deriving stock (GHC.Generic, Eq, Ord, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 instance Default Extension where
   def = Extension Nothing Nothing [] Nothing (MkRefs []) Nothing Nothing [] Nothing [] Nothing Nothing Nothing Nothing
@@ -1603,7 +1596,7 @@ data TermKind =
   | Selector
   | ComputedSelector -- ^ a computed field (MEANS clause), behaves like a selector but is derived
   deriving stock (Eq, Ord, Generic, Show)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 type Anno = Anno_ PosToken Extension
 type AnnoElement = AnnoElement_ PosToken
@@ -1848,7 +1841,7 @@ instance ToConcreteNodes PosToken (Event Resolved) where
 
 data Comment = MkComment Anno [Text]
   deriving stock (Show, Eq, Ord, GHC.Generic)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | Natural Language Generation Annotation type.
 --
@@ -1872,7 +1865,7 @@ data Nlg =
     -- annotation.
     -- Typechecking merely means we have performed scope checking.
   deriving stock (Show, Eq, Ord, GHC.Generic)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The language an annotation says its prose is in — the @he@ of @\@nlg:he@ —
 -- or 'Nothing' for an untagged one.
@@ -1923,11 +1916,11 @@ data NlgFragment n
   = MkNlgText Anno Text
   | MkNlgRef  Anno n
   deriving stock (Show, Eq, Ord, GHC.Generic, Functor, Foldable, Traversable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data Ref = MkRef Anno Text
   deriving stock (Show, Eq, Ord, GHC.Generic)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 getRef :: Ref -> Text
 getRef (MkRef _ t) = t
@@ -1950,7 +1943,7 @@ refCitation r =
 
 data Desc = MkDesc Anno Text
   deriving stock (Show, Eq, Ord, GHC.Generic)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The human-readable text of a @\@desc@, trimmed.
 --
@@ -1972,7 +1965,7 @@ getDesc (MkDesc _ t) = Text.strip t
 -- diagnostic with the annotation's own source range.
 data Fixity = MkFixity Anno FixityDirection Text
   deriving stock (Show, Eq, Ord, GHC.Generic)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 getFixityDirection :: Fixity -> FixityDirection
 getFixityDirection (MkFixity _ dir _) = dir
@@ -1986,7 +1979,7 @@ getFixityPayload (MkFixity _ _ t) = t
 -- definition, 'nonassertableOnInputs' on one of its GIVEN lines.
 data Nonassertable = MkNonassertable Anno
   deriving stock (Show, Eq, Ord, GHC.Generic)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The @\@ends-because <reason>@ mark: the author vouches that the recursion
 -- in the definition below ends, and says why. The 'Text' is the reason as
@@ -1997,7 +1990,7 @@ data Nonassertable = MkNonassertable Anno
 -- GIVEN lines. What it changes is not decided here: this is the syntax alone.
 data EndsBecause = MkEndsBecause Anno Text
   deriving stock (Show, Eq, Ord, GHC.Generic)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The reason an @\@ends-because@ gives, spacing around it stripped.
 getEndsBecauseReason :: EndsBecause -> Text

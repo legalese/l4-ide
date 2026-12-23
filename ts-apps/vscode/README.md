@@ -91,7 +91,7 @@ The [Syntax reference](https://legalese.com/l4/reference/syntax) has the full la
 
 ### Sidebar tabs
 
-The L4 sidebar (L4 icon in the activity bar) has seven tabs:
+The L4 Tools sidebar (click **L4 Tools** in the status bar) has seven tabs:
 
 - **Legalese AI** — in-editor chat for composing and iterating on L4 rules. The assistant can drive the filesystem, LSP, and MCP tools directly.
 - **Docs** — searchable L4 documentation. _Copy into new file_ buttons paste examples into new L4 files.

@@ -44,6 +44,15 @@
   },
   "activationEvents": [],
   "contributes": {
+    "icons": {
+      "l4-logo": {
+        "description": "L4 logo",
+        "default": {
+          "fontPath": "static/l4-icons.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -55,7 +64,7 @@
       "secondarySidebar": [
         {
           "id": "l4-sidebar",
-          "title": "L4",
+          "title": "L4 Tools",
           "icon": "static/l4-sidebar-icon.svg"
         }
       ]
@@ -71,7 +80,7 @@
       "l4-sidebar": [
         {
           "id": "l4.deployView",
-          "name": "L4",
+          "name": "L4 Tools",
           "type": "webview"
         }
       ]
@@ -314,7 +323,7 @@
       },
       {
         "command": "l4.openSidebar",
-        "title": "Open L4 Sidebar",
+        "title": "Open L4 Tools",
         "icon": "static/l4-editor-icon.svg"
       },
       {
@@ -429,35 +438,23 @@
     "@repo/viz-expr": "*",
     "@repo/state-graph-render": "*",
     "@repo/webview": "*",
+    "effect": "^3.11.0",
     "jl4-client-rpc": "*",
-    "minimatch": "^10.0.1",
     "vscode-languageclient": "^9.0.1",
     "vscode-messenger": "^0.5.1",
     "vscode-messenger-common": "^0.5.1"
   },
   "devDependencies": {
-    "@babel/preset-env": "^7.26.0",
-    "@eslint/js": "^9.17.0",
     "@repo/eslint-config": "*",
     "@repo/prettier-config": "*",
-    "@types/fs-extra": "^11.0.4",
-    "@types/minimatch": "^5.1.2",
     "@types/node": "^24.0.0",
     "@types/vscode": "^1.106.0",
-    "@typescript-eslint/eslint-plugin": "^8.18.0",
-    "@typescript-eslint/parser": "^8.18.0",
-    "@vscode/test-cli": "^0.0.12",
-    "@vscode/test-electron": "^2.4.1",
     "@vscode/vsce": "^3.6.0",
-    "babel-loader": "^9.2.1",
     "esbuild": "^0.25.0",
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
-    "fs-extra": "^11.2.0",
-    "globals": "^15.13.0",
     "prettier": "^3.4.1",
-    "typescript": "^5.7.2",
-    "typescript-eslint": "^8.18.1"
+    "typescript": "^5.7.2"
   },
   "main": "./out/extension.js",
   "scripts": {

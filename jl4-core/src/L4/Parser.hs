@@ -5,7 +5,6 @@
 {-# LANGUAGE ViewPatterns #-}
 module L4.Parser (
   -- * Public API
-  parseFile,
   execParser,
   execParserForTokens,
   module',
@@ -40,14 +39,12 @@ import qualified Data.IntMap.Strict as IntMap
 import qualified Data.List.Extra as List
 import qualified Data.Set as Set
 import qualified Data.Text as Text
-import qualified Data.Text.IO as Text
 import GHC.Generics hiding (Fixity)
 import GHC.Records
 import Optics
 import Text.Megaparsec hiding (parseTest)
 import qualified Text.Megaparsec.Char.Lexer as Lexer
 import qualified Text.Megaparsec.Internal as Megaparsec
-import Text.Pretty.Simple
 
 import L4.Annotation
 import L4.Lexer as L
@@ -4773,17 +4770,6 @@ execProgramParserUnmemoised :: NormalizedUri -> Text -> Either (NonEmpty PError)
 execProgramParserUnmemoised uri input = do
   ts <- execLexer uri input
   (\ (m, warns, _) -> (m, warns)) <$> execParserForTokensWith False (module' uri) uri input ts
-
--- ----------------------------------------------------------------------------
--- Debug helpers
--- ----------------------------------------------------------------------------
-
--- | Parse a source file and pretty-print the resulting syntax tree.
-parseFile :: (Show a, Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Parser a -> NormalizedUri -> Text -> IO ()
-parseFile p uri input =
-  case execParser p uri input of
-    Left errs -> Text.putStr $ Text.unlines $ fmap (.message) (toList errs)
-    Right (x, _, _pState) -> pPrint x
 
 -- ----------------------------------------------------------------------------
 -- jl4 specific annotation helpers
