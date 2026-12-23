@@ -444,13 +444,17 @@ mixfixSurface canonical args = do
 -- before the mixfix repair and failed after it with "multiple definitions for
 -- the identifier a".
 --
--- The guard costs nothing, because a canonical name that a CALL SITE can carry
--- always has a slot at one end: 'L4.Mixfix.buildCanonicalNameFromKeywords' — the
--- only reconstruction the type checker performs at a use — emits
+-- The guard costs nothing for the names that 'L4.Mixfix.buildCanonicalNameFromKeywords'
+-- makes — the only reconstruction the type checker performs at a use —: it emits
 -- @_ kw _ kw _@ for a param-first pattern and @kw _ kw _@ for a keyword-first
--- one. Both end in @_@. A @kw _ kw@ circumfix is unreachable for the same
--- reason, and indeed does not type-check today: @`mag` n `stop` MEANS …@ is
--- read as a one-argument @mag@ applied to two arguments.
+-- one, and both end in @_@. A rule that starts and ends with a word, @`shade` n
+-- `tinted`@, is another matter: it type-checks, and its call site carries the
+-- name @shade _ tinted@, which has no slot at an end, so the guard leaves that
+-- name as it is. It is not printed here: a call is printed from the words it was
+-- written with ('mixfixCall'), a definition from its own ('mixfixHead'), and a
+-- module printed whole has its mixfix names stamped ('restoreMixfixPatterns').
+-- A rule of this shape reads back at the top of a module and in a @WHERE@
+-- (@ok\/mixfix-word-first-and-last.l4@ and @ok\/mixfix-word-first-and-last-in-where.l4@).
 --
 -- WHAT THIS IS STILL FOR, now that 'restoreMixfixPatterns' exists. Two
 -- operators that share a head keyword, an arity and an argument type vector
@@ -1787,10 +1791,6 @@ printRBinOp = \ case
 -- that print a residual, the value printer and 'prettyResidualNF', which pass
 -- their own printer for a part. Bracketing is decided by Claude 2026-12-16,
 -- pending Meng's review (smucclaw/l4-ide#1167).
-printRJoin
-  :: (Either RExpr (Lazy.Value a) -> Doc ann)
-  -> RBinOp
-  -> Either RExpr (Lazy.Value a)
 --
 -- The left part is also in brackets when it is an obligation, and when it is an
 -- expression that ends in a tail (the classification of 'openTailed'). An
@@ -1802,6 +1802,10 @@ printRJoin
 -- still has to run, which a result that was not traced holds, by what it
 -- prints. The right part has nothing after it, and the part that a bracket
 -- closes after is not bracketed twice.
+printRJoin
+  :: (Either RExpr (Lazy.Value a) -> Doc ann)
+  -> RBinOp
+  -> Either RExpr (Lazy.Value a)
   -> Either RExpr (Lazy.Value a)
   -> Doc ann
 printRJoin printPart op l r = hsep
