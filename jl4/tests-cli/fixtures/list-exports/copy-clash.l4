@@ -1,0 +1,5 @@
+-- A file listed beside a real file whose name is the name this command would
+-- give the copy of it that it evaluates. The real file is read as itself.
+
+@export A fact of the first file
+`x fact` MEANS "x"

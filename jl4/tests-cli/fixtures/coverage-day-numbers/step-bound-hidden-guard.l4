@@ -1,0 +1,18 @@
+-- The guard of the leaf level looks for an input at which a condition raises where an earlier condition of its rung already decides it.
+-- Here that input is m = 6000, where `(m MINUS 6000) DIVIDED BY (m MINUS 6000)` raises while `m GREATER THAN 5000` decides the first
+-- rung; but `check` at 6000 counts 3000 months of the library's Date (about 6250 steps), over the 3000 steps that the test allows, so
+-- that candidate is left out, and the decision cannot say that nothing raises where an earlier condition decides. Where a candidate
+-- is left out and a condition after the first of a rung may raise, the decision is read at rung level.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+GIVETH A BOOLEAN
+check m MEANS IF m EQUALS 6000 THEN DATE_MONTH (Date 1 3000 1) EQUALS 5 ELSE m MODULO 2 EQUALS 0
+
+GIVEN m IS A NUMBER
+      k IS A NUMBER
+GIVETH A BOOLEAN
+`guard left out` m k MEANS
+      (m GREATER THAN 5000 OR ((m MINUS 6000) DIVIDED BY (m MINUS 6000)) EQUALS 1)
+  AND check m
+  AND k GREATER THAN 5

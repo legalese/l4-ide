@@ -1,0 +1,143 @@
+-- A chain of operators that declare a fixity, written over several lines,
+-- groups as a chain of the built-in operators laid out the same way. Where
+-- the input before the earlier operator and the input after the later one
+-- start on different lines, and the two operators are in different columns,
+-- the one written further right takes the input between them. On one line,
+-- or in one column, priority decides. SUB and MUL declare the priorities of
+-- MINUS and TIMES, so each declared chain below gives what its built-in counterpart
+-- gives.
+
+@infixl 6
+GIVEN p IS A NUMBER
+      q IS A NUMBER
+GIVETH A NUMBER
+p SUB q MEANS p - q
+
+@infixl 7
+GIVEN p IS A NUMBER
+      q IS A NUMBER
+GIVETH A NUMBER
+p MUL q MEANS p * q
+
+@infixr 6
+GIVEN p IS A NUMBER
+      q IS A NUMBER
+GIVETH A NUMBER
+p RSUB q MEANS p - q
+
+-- The later operator left of the earlier one: the first line is its input.
+-- (10 - 2) * 3 = 24
+DECIDE `left, built in` IS
+  10 MINUS 2
+  TIMES 3
+DECIDE `left, declared` IS
+  10 SUB 2
+  MUL 3
+
+-- Further right, but still left of the earlier operator: 24.
+DECIDE `inset, built in` IS
+  10 MINUS 2
+    TIMES 3
+DECIDE `inset, declared` IS
+  10 SUB 2
+    MUL 3
+
+-- After the keyword, on the keyword's line: 24.
+DECIDE `after IS, built in` IS 10 MINUS 2
+                               TIMES 3
+DECIDE `after IS, declared` IS 10 SUB 2
+                               MUL 3
+
+-- The operator at the end of the first line: 24.
+DECIDE `trailing, built in` IS
+  10 MINUS
+  2 TIMES 3
+DECIDE `trailing, declared` IS
+  10 SUB
+  2 MUL 3
+
+-- Each operator at the start of its line, in one column: priority decides,
+-- 10 - 2 * 3 = 4.
+DECIDE `one column, built in` IS
+  10
+  MINUS 2
+  TIMES 3
+DECIDE `one column, declared` IS
+  10
+  SUB 2
+  MUL 3
+
+-- The tighter operator first: 10 * 2 - 3 = 17 either way.
+DECIDE `tighter first, built in` IS
+  10 TIMES 2
+  MINUS 3
+DECIDE `tighter first, declared` IS
+  10 MUL 2
+  SUB 3
+
+-- A line of its own is read by priority: (10 - 2 * 3) - 1 = 3.
+DECIDE `chain, then a line, built in` IS
+  10 MINUS 2 TIMES 3
+  MINUS 1
+DECIDE `chain, then a line, declared` IS
+  10 SUB 2 MUL 3
+  SUB 1
+
+-- Three lines: ((10 - 2) * 3) - 1 = 23.
+DECIDE `three lines, built in` IS
+  10 MINUS 2
+  TIMES 3
+  MINUS 1
+DECIDE `three lines, declared` IS
+  10 SUB 2
+  MUL 3
+  SUB 1
+
+-- A second line with a chain of its own: (10 - 2) * (3 - 1) = 16.
+DECIDE `two chains, built in` IS
+  10 MINUS 2
+  TIMES 3 MINUS 1
+DECIDE `two chains, declared` IS
+  10 SUB 2
+  MUL 3 SUB 1
+
+-- A longer first line: (1 - 10 - 2) * 3 = -33.
+DECIDE `longer first line, built in` IS
+  1 MINUS 10 MINUS 2
+  TIMES 3
+DECIDE `longer first line, declared` IS
+  1 SUB 10 SUB 2
+  MUL 3
+
+#EVAL `left, declared`
+#EVAL `inset, declared`
+#EVAL `after IS, declared`
+#EVAL `trailing, declared`
+#EVAL `one column, declared`
+#EVAL `tighter first, declared`
+#EVAL `chain, then a line, declared`
+#EVAL `three lines, declared`
+#EVAL `two chains, declared`
+#EVAL `longer first line, declared`
+
+#ASSERT `left, declared` EQUALS `left, built in`
+#ASSERT `inset, declared` EQUALS `inset, built in`
+#ASSERT `after IS, declared` EQUALS `after IS, built in`
+#ASSERT `trailing, declared` EQUALS `trailing, built in`
+#ASSERT `one column, declared` EQUALS `one column, built in`
+#ASSERT `tighter first, declared` EQUALS `tighter first, built in`
+#ASSERT `chain, then a line, declared` EQUALS `chain, then a line, built in`
+#ASSERT `three lines, declared` EQUALS `three lines, built in`
+#ASSERT `two chains, declared` EQUALS `two chains, built in`
+#ASSERT `longer first line, declared` EQUALS `longer first line, built in`
+
+-- Operators of one priority that associate in different directions clash
+-- on one line (not-ok/tc/fixity-clash-mixed-assoc.l4). Over two lines in
+-- different columns, the layout says which takes the input between them,
+-- as it does for the built-in operators, so they do not clash:
+-- (10 - 2) - 3 = 5.
+DECIDE `mixed directions over lines` IS
+  10 SUB 2
+  RSUB 3
+
+#EVAL `mixed directions over lines`

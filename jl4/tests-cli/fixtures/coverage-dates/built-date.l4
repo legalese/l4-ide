@@ -1,0 +1,20 @@
+-- A date built from a number: `DATE_FROM_DMY 1 1 (y PLUS 1)` raises where `y PLUS 1` is not a whole
+-- number (at y = 0.5 below), so no combination of conditions that holds only where it raises is realised.
+-- In the first decision the condition that raises comes second, behind `y EQUALS 0.5`, which decides the
+-- whole condition at every y but 0.5, so the decision is covered by its conditions as written (rung level).
+-- In the second it comes first, so each of its two conditions can be told apart.
+IMPORT daydate
+
+GIVEN y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`after the next new year` y d MEANS
+  y EQUALS 0.5
+  AND d AT LEAST DATE_FROM_DMY 1 1 (y PLUS 1)
+
+GIVEN y IS A NUMBER
+      d IS A DATE
+GIVETH A BOOLEAN
+`after the next new year, the other way round` y d MEANS
+  d AT LEAST DATE_FROM_DMY 1 1 (y PLUS 1)
+  AND y EQUALS 0.5

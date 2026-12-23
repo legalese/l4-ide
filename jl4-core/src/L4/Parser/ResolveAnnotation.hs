@@ -42,6 +42,7 @@ module L4.Parser.ResolveAnnotation (
   NlgS(..),
   Warning (..),
   NotReachChange (..),
+  ArithLayoutChange (..),
   DescS(..),
   DescWarning(..),
   RefS(..),
@@ -76,6 +77,7 @@ import qualified Data.Text as Text
 import qualified Generics.SOP as SOP
 import L4.Annotation
 import L4.Lexer (AnnoType (..), LangTag (..), PosToken (..), langPrimary, TAnnotations (..), TokenType (..), displayTokenType)
+import L4.Parser.ArithGrouping (ArithTree)
 import L4.Syntax
 import L4.Parser.SrcSpan
 
@@ -166,8 +168,23 @@ data Warning
     -- that the layout rule used to put inside it (SET-OPERATORS-SPEC §18.4,
     -- R-NOT-2, Q3). The span runs from the @NOT@ keyword to the connective's
     -- keyword. A transition warning, for one release.
+  | ArithLayoutChanged (WithSpan ArithLayoutChange)
+    -- ^ Arithmetic over more than one line that the layout groups otherwise
+    -- than precedence would, as on one line, so that its value can differ
+    -- (legalese/l4-ide#1234). The span runs from the first operand of the run
+    -- to its last.
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
+
+-- | What the warning for arithmetic over several lines says (see
+-- 'ArithLayoutChanged'): the two groupings of one run of arithmetic.
+data ArithLayoutChange = MkArithLayoutChange
+  { byLayout :: ArithTree
+    -- ^ How the layout groups it, and so how it is read.
+  , onOneLine :: ArithTree
+    -- ^ How precedence groups the same operators, as on one line.
+  }
+  deriving stock (Show, Eq, Generic)
 
 -- | What a transition warning for a tight @NOT@ says (see 'NotReachChanged').
 data NotReachChange = MkNotReachChange
@@ -1260,6 +1277,7 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Expr n) where
       e' <- addNlg e
       ns' <- traverse addNlg ns
       pure $ Update ann e' ns' target
+    Phrase ann es -> Phrase ann <$> traverse addNlg es
     IfThenElse ann b e1 e2 -> do
       b' <- addNlg b
       e1' <- addNlg e1
@@ -1624,6 +1642,7 @@ instance HasDesc (Expr n) where
     App        ann n es  -> App        ann n <$> traverse addDesc es
     AppNamed   ann n es o -> (\es' -> AppNamed ann n es' o) <$> traverse addDesc es
     Update     ann e es target -> (\ e' es' -> Update ann e' es' target) <$> addDesc e <*> traverse addDesc es
+    Phrase     ann es    -> Phrase     ann <$> traverse addDesc es
     IfThenElse ann c t e -> IfThenElse ann <$> addDesc c <*> addDesc t <*> addDesc e
     MultiWayIf ann gs e  -> MultiWayIf ann <$> traverse addDesc gs <*> addDesc e
     Regulative ann d     -> Regulative ann <$> addDesc d
@@ -2470,6 +2489,9 @@ instance (HasSrcRange n, HasRef n) => HasRef (Expr n) where
       e' <- addRef e
       ns' <- traverse addRef ns
       pure $ Update ann' e' ns' target
+    -- A phrase starts where its first item does, so it claims the refs before
+    -- it; the checker hands them to the call the phrase makes.
+    Phrase ann es -> attachRef expr ann >>= \ann' -> Phrase ann' <$> traverse addRef es
     IfThenElse ann b e1 e2 -> attachRef expr ann >>= \ann' -> do
       b' <- addRef b
       e1' <- addRef e1
@@ -3457,6 +3479,7 @@ instance HasSrcRange n => HasEndsBecause (Expr n) where
     AppNamed   ann n es o -> (\ es' -> AppNamed ann n es' o) <$> traverse addEndsBecause es
     Update     ann b es target ->
       (\ b' es' -> Update ann b' es' target) <$> addEndsBecause b <*> traverse addEndsBecause es
+    Phrase     ann es    -> Phrase     ann <$> traverse addEndsBecause es
     IfThenElse ann c t e -> IfThenElse ann <$> addEndsBecause c <*> addEndsBecause t <*> addEndsBecause e
     MultiWayIf ann gs e  -> MultiWayIf ann <$> traverse addEndsBecause gs <*> addEndsBecause e
     Regulative ann d     -> Regulative ann <$> addEndsBecause d

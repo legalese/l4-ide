@@ -1,0 +1,19 @@
+-- The events of a #TRACE each start a line, so a line that starts where they
+-- do is the next event: the PARTY line under WAITUNTIL 5 is no input to
+-- WAITUNTIL.
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF pay, deliver
+
+`the sale` MEANS
+  PARTY Alice
+  MUST pay
+  WITHIN 10
+  HENCE
+    PARTY Bob
+    MUST deliver
+    WITHIN 20
+
+#TRACE `the sale` AT 0 WITH
+  WAITUNTIL 5
+  PARTY Alice DOES pay AT 6
+  PARTY Bob DOES deliver AT 12

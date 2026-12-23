@@ -267,6 +267,7 @@ run-lifecycle-values.l4:214:1-216:30:
   FULFILLED
 run-lifecycle-values.l4:218:1-220:30:
   PARTY Tenant OF "Bob" MUST Pay n PROVIDED (n AT LEAST THE JOIN) WITHIN 7 HENCE FULFILLED
+  NOTE: the clock stands at 9
 run-lifecycle-values.l4:229:27-32:
   I found a problem while checking the definition of `record the receipt`:
     In this action, `alice` refers to
@@ -504,6 +505,7 @@ run-lifecycle-values.l4:384:47-58:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lifecycle-values.l4:388:1-391:29:
   PARTY Tenant OF "Bob" MUST Pay n PROVIDED (n EQUALS THE JOIN) WITHIN 48 HENCE FULFILLED
+  NOTE: the clock stands at 12
 run-lifecycle-values.l4:393:1-396:30:
   FULFILLED
 run-lifecycle-values.l4:417:27-32:

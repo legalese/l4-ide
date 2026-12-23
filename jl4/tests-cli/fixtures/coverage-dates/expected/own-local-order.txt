@@ -1,0 +1,12 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/own-local-order.l4
+
+Decision `serials, a local order of numbers`  (own-local-order.l4:11:1-21:38)
+  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+
+Decision `serials, a let order of numbers`  (own-local-order.l4:23:1-29:43)
+  NOT COVERED: out of fragment: a call to `__GEQ__`.
+
+Decision `days, a local order of numbers`  (own-local-order.l4:31:1-41:38)
+  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+
+Coverage: NOTHING COVERED; NOT COVERED: `serials, a local order of numbers`, `serials, a let order of numbers`, `days, a local order of numbers`.

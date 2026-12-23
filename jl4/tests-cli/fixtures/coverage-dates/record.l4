@@ -1,0 +1,29 @@
+-- `l4 coverage` reads a date held by a record, two deep, beside the other fields of the records, and a date
+-- held by the options of a choice.
+IMPORT daydate
+
+DECLARE Filing
+  HAS `filed on` IS A DATE
+      `fee`      IS A NUMBER
+
+DECLARE Matter
+  HAS `the filing` IS A Filing
+      `heard on`   IS A DATE
+
+GIVEN m IS A Matter
+GIVETH A BOOLEAN
+`heard after filing` m MEANS
+  m's `heard on` AT LEAST m's `the filing`'s `filed on`
+  AND m's `the filing`'s `fee` GREATER THAN 100
+
+DECLARE Stage IS ONE OF
+  Open   HAS `opened on` IS A DATE
+  Closed HAS `closed on` IS A DATE
+             `by`        IS A NUMBER
+
+GIVEN s IS A Stage
+GIVETH A BOOLEAN
+`late stage` s MEANS
+  CONSIDER s
+  WHEN Open d THEN d AT LEAST DATE_FROM_DMY 1 1 2020
+  WHEN Closed d n THEN d AT MOST DATE_FROM_DMY 1 1 2020 AND n GREATER THAN 3

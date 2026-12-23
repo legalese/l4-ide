@@ -12,6 +12,7 @@
 > does not use. §18.1 is RULED and BUILT: #341 (merged 2026-09-05, `febcf251a`) and #356 (merged
 > 2026-09-06, `05a706519`); the "NOT BUILT" this line said until 2026-10-07 was stale.
 > **§18.4 R-NOT-2**, Python's precedence for `NOT`, proposed 2026-10-07, was RULED 2026-12-17; it is built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17 (§18.4.1).
+> **Ruled by Meng 2026-12-22:** when `main`'s reading of mixfix calls by scope (#1141, `specs/done/MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md`) is taken into `unstable`, the fixity declarations of Phase 3d (`@infixl`, `@infixr`, `@infix`) stay on `unstable` and are read by its phrase reader (`jl4-core/src/L4/TypeCheck/Phrase.hs`), which keeps only the groupings of user infix operators that their declared priorities and directions allow, where the chain re-association it replaces read the parser's flat chain.
 > **Seed:** [`specs/roadmap/future-features.md:17`](../roadmap/future-features.md) — _"Set-theoretic syntax for UNION and INTERSECT. Sometimes set-and means logical-or."_
 > That one-liner is the whole of the prior writing on this topic. This spec expands it.
 
@@ -2895,3 +2896,46 @@ Not ruled; Meng will revisit it.
   Not refused: `(NOT "(3)") ... x`, which spells the narrow reading out, and a label after `NOT` as the RIGHT operand of a connective with nothing after it (`x ... NOT "(3)"`), which the ruling's shape does not cover and (b) did not read either.
 - Step 3: `labelledOperand` and `labelHead` are gone from `L4.Parser`; a `NOT` before a label is tight like any other. `ok/not-precedence.l4` brackets every label case, with the same tree as before (checked as in step 1); `not-ok/tc/not-label-unbracketed.l4` holds the refused spellings; `NotTightSpec` pins both.
 - Step 4: `doc/reference/operators/logical.md`, `doc/concepts/reviewing/reviewing-encoded-law.md`, the definitions example in `skills/writing-l4-rules`, and `jl4-lsp/DIAGNOSTIC-CODES.md`. The Commons `ENCODING-GUIDE.md` is changed in Commons.
+
+### 18.5 Arithmetic over several lines that the layout groups otherwise — a warning, not a change. 2026-12-23.
+
+**The problem (legalese/l4-ide#1234).**
+An expression over more than one line is grouped by the columns of its operators ('L4.Parser.combine'), as §18.1 to §18.4 keep it for `AND` and `OR`.
+For arithmetic that is a wrong sum with no message: `200 TIMES 1 PLUS` with `7` on the next line is `200 TIMES (1 PLUS 7)`, which is 1,600, and on one line it is 207.
+It had made a function in two encodings of the Higher Education Support Act 2003 in Commons wrong (increases added to the debt, reductions taken off it) and `days between dates` in `jl4/experiments/jerseyCharities2.l4` give 25,760 for 825.
+
+**What was built (decided by Claude 2026-12-23, pending Meng's review: the form of the warning).**
+The parse is not changed.
+`combineNoted` runs `combine` a second time over the same operands and operators with every operator on the line of the head, which is what makes the lines and columns stop counting, so that precedence alone decides, and compares the two groupings.
+Both are built over the operands (`L4.Parser.ArithGrouping.Grouping`), so a bracketed group is one operand and the arithmetic inside it is its own expression, checked by its own `exprFrom`.
+Only a maximal run of `PLUS`, `MINUS`, `TIMES`, `DIVIDED BY` and `MODULO` is compared; `AND`, `OR`, the comparisons and `FOLLOWED BY` grouped by their columns are not warned, since that is what the layout is for.
+Two groupings of a run are the same when they are the same tree, or when `PLUS`, `MINUS`, `TIMES` and `DIVIDED BY` over the same operands give the same rational number at each of eight fixed points (so `a PLUS (b MINUS c)` and `(a PLUS b) MINUS c`, or `a TIMES (b TIMES c)` and `(a TIMES b) TIMES c`, draw no warning).
+A run with a `MODULO` is the same only when it is the same tree, and a division by zero at every point, or an operator that is not arithmetic inside a run, is taken to differ: a doubtful case is a warning.
+Where the layout moves a connective or a comparison so that the runs themselves differ, one warning covers the operands from the first to the last of them.
+The warning is `lint/arithmetic-layout-changed` (source `parser`, severity warning): it names the grouping that precedence gives, as on one line, and the grouping the layout gives, each inner group of operators in brackets, and each operand of more than one word in brackets too (a name in backticks or a string counts as one word; where the run is long, each operand is cut to 24 characters, and each grouping to 400), and says that brackets, or one operator at the start of each line in one column, silence it.
+It is produced by the parser and travels with the other annotation warnings, so `l4 check`, `l4 run` and the editor's diagnostics show it (`DiagnosticCodesSpec`); no exit status changes (`CliTest.ArithLayout`).
+Not covered, each stated in the manual and the errors reference:
+(1) a function declared with `@infixl`, `@infixr` or `@infix`.
+Its layout is read in the type checker (`L4.TypeCheck.Phrase.layoutDecides`), after the parser, and a declared operator is not known to be arithmetic.
+It follows the same layout since #1224, so a declared `SUB` and `MUL` in `fixity-layout.l4` group as the built-in `MINUS` and `TIMES` do, and draw no warning where the built-in ones do.
+(2) An operand that takes what follows it on one line: the last input of a call written with `OF`, the `ELSE` branch of an `IF`, the last arm of a `BRANCH`.
+The check reads each operand as one unit, and a line that begins with an operator after such an operand is not compared with what one line would make of it.
+The blind review found 21 silent cases of this in 77 templates; in each the layout reads as it is written, the operator belongs to the sum, and the warning does not say that on one line it would be part of the operand.
+Decided by Claude 2026-12-23, pending Meng's review: not warned, because there the layout does what it says and a warning would be noise on lines that read as intended; a follow-up is whether to say so.
+(3) A regrouping that gives the same number but not the same value.
+The parser does not know the types: `PLUS` and `MINUS` are the union and difference of sets in the prelude, a user's overload can round, and a date takes whole days, so `(d PLUS 1.5) PLUS 0.5` is not `d PLUS (1.5 PLUS 0.5)`.
+Such a regrouping is judged by exact arithmetic on numbers and draws no warning.
+(4) A run with a `MODULO` draws the warning for any regrouping, even one that keeps the value (noise, not a miss).
+
+**What it found.**
+In `legalese/l4-ide`, 5 of the 2,327 `.l4` files outside `not-ok/` that `8e8affffd1` tracks (`git -c core.quotepath=off ls-tree -r --name-only`, symbolic links included): `ok/fixity-layout.l4` (7 sites), `ok/operators.l4` (8), `ok/operators-issue336-1.l4` and `-2.l4` (2 each), which test the layouts on purpose, and `experiments/jerseyCharities2.l4` (1, repaired here); `jerseyCharities2-tests.l4` reports the same site, as it imports that file.
+In Commons at `07973a68e` (2026-12-23), by a parse-only run over all 11,393 `.l4` files: exactly two, `subjects/au/higher-education-support-act-2003/encodings/baseline-2026-10/hesa-help.l4` and `.../naive-2026-10/hesa-help.l4`, one site each.
+Both were then rewritten with each operator at the start of its line, and at `fc06fac37` (11,394 files, the same run) none warns.
+Two files of `br/codigo-penal-1940/encodings/legalese-2026-09/notes/cp-g0-sondas/` do not parse.
+The golden of an `ok/` example does not print a warning, so the four `ok/` examples above keep their goldens; `not-ok/nlg/arithmetic-layout-changed.l4` pins the warning (9 sites, and the layouts that draw none).
+
+**Tests.**
+`ArithLayoutSpec` (25 examples) pins the four layouts of the issue, the symbols, the layouts that give the same value, `AND` and `OR`, a quotient, a modulo, the shape of the HELP function, a comparison moved by the layout, and the place and text of the warning.
+Five mutations of the code were each caught by 1 to 14 of the 22 examples it had then: the value comparison never holding, always holding, the one-line grouping taken from the layout, unmatched runs not reported, and `MODULO` evaluated as a product.
+
+Assumed, not ruled: the code and the message; that a regrouping with the same value draws no warning; that a declared operator is not covered (decided by Claude 2026-12-23, pending Meng's review).

@@ -239,6 +239,9 @@ GIVETH A BOOLEAN
 
 This means `(a OR b) AND c`; on one line, `a OR b AND c` means `a OR (b AND c)`.
 
+The same rule groups `PLUS`, `MINUS`, `TIMES`, `DIVIDED BY` and `MODULO` over several lines, where it can change an amount.
+`l4 check` warns of that: see [A sum over several lines](arithmetic/README.md#a-sum-over-several-lines).
+
 ## Evaluation order
 
 The left operand is evaluated first, and the right one only when it is needed: `FALSE AND x` is FALSE, `TRUE OR x` is TRUE and `FALSE IMPLIES x` is TRUE without looking at `x`.

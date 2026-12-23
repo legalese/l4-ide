@@ -70,8 +70,10 @@ import L4.Cli.Extensions (ExtCommand (..), Extensions (..), checkExtensions, ext
 import L4.Cli.Format (FormatOptions, formatCmd, formatOptionsParser)
 import L4.Cli.Install (InstallOptions, installCmd, installOptionsParser)
 import L4.Cli.Lint (LintOptions, lintCmd, lintOptionsParser)
+import L4.Cli.ListExports (ListExportsOptions, listExportsCmd, listExportsOptionsParser)
 import L4.Cli.Lts (LtsOptions, ltsCmd, ltsOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
+import L4.Cli.Ontology (OntologyOptions, ontologyCmd, ontologyOptionsParser)
 import L4.Cli.OpenFisca (OpenFiscaOptions, openFiscaCmd, openFiscaOptionsParser)
 import L4.Cli.CoverageReport (CoverageOptions, coverageBound, coverageCmd, coverageOptionsParser)
 import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
@@ -92,8 +94,10 @@ data Command
   | CmdFormat     FormatOptions
   | CmdAst        AstOptions
   | CmdBatch      BatchOptions
+  | CmdListExports ListExportsOptions
   | CmdTrace      TraceOptions
   | CmdStateGraph StateGraphOptions
+  | CmdOntology   OntologyOptions
   | CmdRender     RenderOptions
   | CmdExport     ExportOptions
   | CmdOpenFisca  OpenFiscaOptions
@@ -147,12 +151,19 @@ commandParser exts =
              -- used to say just "NDJSON streaming", which read as if
              -- `--input-format ndjson` were available (smucclaw/l4-ide#932).
              (progDesc "Evaluate an @export function against many input rows (json|yaml|csv in, NDJSON streaming out)"))
+      <> command "list-exports"
+           (info (helper <*> (CmdListExports <$> listExportsOptionsParser))
+             (progDesc "List the @export functions of each file, one JSON line a file, with the value of each that takes no input (a contract's named facts, read by a script)"
+               <> footer "One line a file: {\"schema\":1,\"file\":...,\"ok\":...,\"diagnostics\":[...],\"exports\":[...]}. Each export has name, description, default, returns, params and status (success, needs input, error, refused, undetermined, not exportable); a success has value. Only the file's own @export functions are listed, not those of a module it imports. Exit status: 0 if every file checked and no export came to error or undetermined; 1 otherwise."))
       <> command "trace"
            (info (helper <*> (CmdTrace <$> traceOptionsParser))
              (progDesc "Render #EVALTRACE evaluation traces as GraphViz (dot|png|svg)"))
       <> command "state-graph"
            (info (helper <*> (CmdStateGraph <$> stateGraphOptionsParser))
              (progDesc "Extract regulative-rule state transition graphs as GraphViz DOT"))
+      <> command "ontology"
+           (info (helper <*> (CmdOntology <$> ontologyOptionsParser))
+             (progDesc "The types and actors (PARTY clauses and their events) of an L4 file and its imports, as JSON"))
       <> command "render"
            (info (helper <*> (CmdRender <$> renderOptionsParser))
              (progDesc "Render an L4 file to a formatted document (html|text|json|plan)"))
@@ -339,8 +350,10 @@ mainWith exts = do
     CmdFormat     opts -> formatCmd     opts
     CmdAst        opts -> astCmd        opts
     CmdBatch      opts -> batchCmd      opts
+    CmdListExports opts -> listExportsCmd opts
     CmdTrace      opts -> traceCmd      opts
     CmdStateGraph opts -> stateGraphCmd opts
+    CmdOntology   opts -> ontologyCmd   opts
     CmdRender     opts -> renderCmd     opts
     CmdExport     opts -> exportCmd     opts
     CmdOpenFisca  opts -> openFiscaCmd  opts

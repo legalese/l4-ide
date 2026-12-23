@@ -199,10 +199,15 @@ Trace:
 
 Each `Evaluation[n]` block shows the result of one `#EVAL` (or `#EVALTRACE`), in file order, with the source range it came from. The `Trace:` line under each result is explained in the next section. Results go to standard output; errors and warnings, and an information message that repeats each result, go to standard error.
 
-`l4 run` fails when the file, or a file it imports, has an error, when a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero, or when an `#ASSERT` comes out false.
+`l4 run` fails, with a non-zero exit code, when:
+
+- the file, or a file it imports, has an error;
+- a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero;
+- an `#ASSERT` comes out false.
+
 When a directive can't be worked out or an `#ASSERT` comes out false, the other directives still show their results.
-When the file or a file it imports has an error, no directive is worked out, unless the only error is an `IMPORT` that finds no module.
-Warnings don't make it fail, and neither does an `#ASSERT` that the rules refuse to answer.
+When the file, or a file it imports, has an error, no directive is worked out, unless the only error, anywhere in that chain of imports, is an `IMPORT` that finds no module.
+Warnings don't make it fail, and neither does an `#ASSERT` the rules decline to answer with `REFUSE`.
 An `@export` that cannot be published, such as one that takes a function, is a warning, so it doesn't make it fail either.
 
 As a convenience, `l4 late-fee.l4` (no subcommand) is shorthand for `l4 run late-fee.l4`.
@@ -330,8 +335,8 @@ Those limits count steps, not seconds, so a file stops at the same place on ever
 They limit how long a line runs, not how much memory it holds: a function that keeps every value it passes along can run out of memory first.
 Only the line that went over a count stops: the lines after it still run, and `l4 run` exits with an error; in `l4 batch` that row fails, as a row with any other error does.
 The editor counts the same way.
-So do the other `l4` commands that work out values (`l4 trace`, `l4 lts`, `l4 explore`, `l4 coverage`, `l4 prove` and `l4 verify`) and the REPL, and each takes the same four flags as `l4 run`.
-None of them reads an answer off a line a limit stopped: `l4 trace` names the stop on its error output and fails, `l4 lts` lists that trace with the stop as its standing, `l4 explore` lists that try as untried, or refuses the contract when it could not work out the outset or a deadline it needed, `l4 coverage` leaves that decision uncovered and says why, and `l4 prove` calls that assertion unknown.
+So do the other `l4` commands that work out values (`l4 trace`, `l4 lts`, `l4 explore`, `l4 coverage`, `l4 prove` and `l4 verify`) and the REPL, and each takes the same four flags as `l4 run`; `l4 coverage` has its own default for `--max-steps`, 100,000 steps for one candidate.
+None of them reads an answer off a line a limit stopped: `l4 trace` names the stop on its error output and fails, `l4 lts` lists that trace with the stop as its standing, `l4 explore` lists that try as untried, or refuses the contract when it could not work out the outset or a deadline it needed, `l4 coverage` leaves a candidate that a step count stopped untried and counts it, sends a combination that no other candidate realises to the solver, and leaves the decision uncovered and says why after a time or memory stop, and `l4 prove` calls that assertion unknown.
 `l4 verify` works out no values, so its limits never fire.
 In the REPL a time or memory stop ends only the line that went over, though its message says nothing after it was evaluated: the next line still runs.
 A line that collects a trace has 100,000 steps instead, because a trace keeps a record of every step: on one machine 1,000,000 such steps used about 7 GB under `l4 run`.
@@ -848,7 +853,7 @@ Deployed 'late-fee' (version 1.0.0) with 1 function:
 API: https://api.legalese.cloud/acme/late-fee
 ```
 
-The deployment is named after the file unless you pass `--name`. `l4` runs the same check as `l4 check` on the file first; if it finds an error, nothing is uploaded. Otherwise it uploads the file with the files it imports. An `@export` whose input or result cannot be sent as JSON is a warning: the service deploys the file's other rules, and `l4 deploy` lists the rule it left out under `Left out`, with the reason, and still exits with status 0 ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)). The standard libraries are not uploaded: a deployment finds `prelude`, `daydate` and the others in the copy built into the service.
+The deployment is named after the file unless you pass `--name`. `l4` runs the same check as `l4 check` on the file first; if it finds an error, nothing is uploaded. Otherwise it uploads the file with the files it imports. An `@export` whose input or result cannot be sent as JSON, or that reads an `ASSUME` that an imported file declares, itself or through a rule of that file, is a warning: the service deploys the file's other rules, and `l4 deploy` lists the rule it left out under `Left out`, with the reason, and still exits with status 0 ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet), [An @export that reaches an ASSUME it cannot be given](../../reference/errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given)). The standard libraries are not uploaded: a deployment finds `prelude`, `daydate` and the others in the copy built into the service.
 
 | Command            | What it does                                                                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

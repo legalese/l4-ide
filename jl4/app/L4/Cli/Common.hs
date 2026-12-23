@@ -12,6 +12,7 @@ module L4.Cli.Common
   , EvalLimits(..)
   , evalLimitsParser
   , evalLimitsParserNoting
+  , evalLimitsParserStepsDefault
   , withEvalLimits
   , guardRunStop
   , langTagReader
@@ -187,7 +188,16 @@ evalLimitsParser = evalLimitsParserNoting ""
 -- command with another flag that a reader could take for it (@l4 lts
 -- --steps@, the step log).
 evalLimitsParserNoting :: String -> Options.Parser EvalLimits
-evalLimitsParserNoting stepsNote = EvalLimits
+evalLimitsParserNoting = evalLimitsParserWith Nothing
+
+-- | 'evalLimitsParserNoting' for a command whose own default for @--max-steps@
+-- is this number (@l4 coverage@): the help says that one, and not the evaluator's.
+-- The flag is read the same way, and @none@ still removes the limit.
+evalLimitsParserStepsDefault :: Int -> String -> Options.Parser EvalLimits
+evalLimitsParserStepsDefault = evalLimitsParserWith . Just
+
+evalLimitsParserWith :: Maybe Int -> String -> Options.Parser EvalLimits
+evalLimitsParserWith stepsDefault stepsNote = EvalLimits
   <$> optional (option countReader
         ( long "max-open"
         <> metavar "N|none"
@@ -197,8 +207,10 @@ evalLimitsParserNoting stepsNote = EvalLimits
   <*> optional (option countReader
         ( long "max-steps"
         <> metavar "N|none"
-        <> help ("Stop any one evaluation that takes more than N steps, counting each function applied and each contract handed the events, as an error on that one" <> stepsNote <> " (default "
-                 <> show maximumClosureApplications <> ", and " <> show maximumTracedClosureApplications <> " for one that collects a trace, such as an #EVALTRACE, which keeps a record of every step; this sets both, and none removes both)")
+        <> help ("Stop any one evaluation that takes more than N steps, counting each function applied and each contract handed the events, as an error on that one" <> stepsNote <> case stepsDefault of
+                   Just d -> " (default " <> show d <> "; none: no limit)"
+                   Nothing -> " (default "
+                     <> show maximumClosureApplications <> ", and " <> show maximumTracedClosureApplications <> " for one that collects a trace, such as an #EVALTRACE, which keeps a record of every step; this sets both, and none removes both)")
         ))
   <*> optional (option positiveIntReader
         ( long "eval-timeout"
@@ -310,7 +322,7 @@ langOption what = optional $
 ----------------------------------------------------------------------------
 
 -- | Build an `EvalConfig` honoring either the `--fixed-now` flag or the
--- `L4_NOW` environment variable. Use this for the verbs that never print a
+-- `JL4_FIXED_NOW` environment variable. Use this for the verbs that never print a
 -- trace (`check`, `batch`, the exporters); `l4 run` uses 'makeRunEvalConfig'.
 makeEvalConfig :: FixedNowOpt -> IO EvalConfig
 makeEvalConfig (FixedNowOpt mClock) = do

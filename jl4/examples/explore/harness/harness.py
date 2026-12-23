@@ -1115,6 +1115,15 @@ class Harness:
                 j += 1
             while body and not body[-1].strip():
                 body.pop()
+            # `l4 run` says where a number trace's clock stands in a NOTE line that follows the residual (#1149).
+            # The line is about the residual and not part of it, so it is dropped from the trailing run of NOTE lines only.
+            # Any other NOTE line stays, so a note the harness has not met still fails the comparison.
+            tail = len(body)
+            while tail > 0 and body[tail - 1].startswith("NOTE: "):
+                tail -= 1
+            body[tail:] = [b for b in body[tail:] if not b.startswith("NOTE: the clock stands at ")]
+            while body and not body[-1].strip():
+                body.pop()
             ledgers: dict[str, list[tuple[str, str]]] = {}
             current = None
             for l in lines[j:]:

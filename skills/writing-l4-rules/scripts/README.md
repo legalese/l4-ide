@@ -35,5 +35,5 @@ Either:
 
 - **Type mismatches** — passing wrong types to a function
 - **Undefined functions or types** — missing `IMPORT` or definition order
-- **Pattern match not exhaustive** — missing `OTHERWISE` or enum case
+- **Pattern match not exhaustive** — a kind without a `WHEN`; read "Where the encoding stops" in `SKILL.md` before you add an `OTHERWISE`
 - **Layout errors** — L4 is layout-sensitive like Python/Haskell

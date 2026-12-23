@@ -56,6 +56,10 @@ sections = "tests-cli" </> "fixtures" </> "lts-sections"
 deadlines :: FilePath
 deadlines = "tests-cli" </> "fixtures" </> "explore-deadlines"
 
+-- | The fixtures of legalese/l4-ide#1103, duties whose party is a STRING.
+partyTypes :: FilePath
+partyTypes = "tests-cli" </> "fixtures" </> "lts-party-types"
+
 -- | Review of smucclaw/l4-ide#1107: the kept answer of a constant that reads
 -- a ledger, called four ways.
 keptAnswers :: FilePath
@@ -95,6 +99,7 @@ fixtures =
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4"] ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
+  <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4"] ]
@@ -163,7 +168,7 @@ reachedBy bin fixture name events = withSystemTempDirectory "l4-explore-reach" \
   writeFile (dir </> "t.l4") (unlines (own <> ["#TRACE " <> name <> " AT 0 WITH"] <> map ("  " <>) events))
   Output rcode rout _ <- runL4 bin ["run", dir </> "t.l4"]
   rcode `shouldBe` ExitSuccess
-  pure (unwords (withoutDeclaredInstants (words (filter (/= '\r') (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout)))))))))
+  pure (unwords (withoutDeclaredInstants (words (filter (/= '\r') (unlines (withoutClockLines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))))))
 
 -- | Words with every @AT <instant>@ taken out: a number, or a date and its
 -- weekday (@AT 2026-07-01, Wednesday@), with the time of day an instant that
@@ -691,7 +696,7 @@ spec bin = describe "l4 explore" $ do
             writeFile (dir </> "clocks.l4") (unlines (own <> ["#TRACE clocks AT 0 WITH"] <> map ("  " <>) events))
             Output rcode rout _ <- runL4 bin ["run", dir </> "clocks.l4"]
             rcode `shouldBe` ExitSuccess
-            let got = unwords (words (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))
+            let got = unwords (words (unlines (withoutClockLines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout)))))))
             got `shouldBe` residual
 
     it "clocks.l4 has no fractional instant, on a grid of 1 either, and says how many instants it tried" $ do
@@ -1135,6 +1140,34 @@ spec bin = describe "l4 explore" $ do
       Output ecode _ eserr <- runL4 bin ["explore", sections </> "two-sections.l4", "--contract", "no such duty"]
       ecode `shouldBe` ExitFailure 1
       eserr `shouldSatisfy` ("--contract: no rule named `no such duty` that takes no inputs" `isInfixOf`)
+
+  -- legalese/l4-ide#1103: a WAITUNTIL is compared with the party of a duty
+  -- that is still open, and a party that is a STRING, as these two rules'
+  -- parties are, was refused. The tick between the two deadlines, the clock
+  -- reaching 6 with the duty due at 20 still open, was the one that stopped.
+  describe "duties by string parties (#1103)" $ do
+    forM_ ["either duty", "both duties"] \ contract -> do
+      it ("two-string-duties.l4: l4 lts tries the tick between the deadlines of " <> contract) $ do
+        Output code out _ <- runL4 bin ["lts", partyTypes </> "two-string-duties.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("nothing happens by 5 (the clock reaches 6) \8594" `isInfixOf`)
+        out `shouldNotSatisfy` ("What could not be tried" `isInfixOf`)
+        out `shouldNotSatisfy` ("Trying to check equality" `isInfixOf`)
+        out `shouldSatisfy` ("Next deadline: 5 (\"alice\": sign)" `isInfixOf`)
+
+      it ("two-string-duties.l4: l4 explore leaves nothing untried in " <> contract <> ", and has the tick between the deadlines") $ do
+        Output code out _ <- runL4 bin ["explore", partyTypes </> "two-string-duties.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("time passes the deadline 5 (WAITUNTIL 6)" `isInfixOf`)
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldNotSatisfy` ("Trying to check equality" `isInfixOf`)
+
+    it "two-string-duties.l4: the tick leaves the second duty open, due 14 from the clock at 6" $ do
+      Output code out _ <- runL4 bin ["lts", partyTypes </> "two-string-duties.l4", "--contract", "either duty"]
+      code `shouldBe` ExitSuccess
+      let ls = map (filter (/= '\r')) (lines out)
+      ls `shouldSatisfy` any ("nothing happens by 5 (the clock reaches 6) \8594 then:" `isInfixOf`)
+      ls `shouldSatisfy` any ("\"bob\" MUST pay \8212 due by 20 (14 from now)" `isInfixOf`)
 
   -- smucclaw/l4-ide#1107: a WITHIN written as a name or an expression was
   -- never worked out, so its breach was never explored and the list could not

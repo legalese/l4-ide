@@ -1,0 +1,37 @@
+executing contract `string party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `string party` at 0 with the following events: `WAITUNTIL` with 5 party alice did `sign` at 6
+executing contract `number party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `number party` at 0 with the following events: `WAITUNTIL` with 5 party 7 did `sign` at 6
+executing contract `list party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `list party` at 0 with the following events: `WAITUNTIL` with 5 party list of 1 and 2 did `sign` at 6
+executing contract `date party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `date party` at 0 with the following events: `WAITUNTIL` with 5 party 1 February 2000 did `sign` at 6
+executing contract `time party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `time party` at 0 with the following events: `WAITUNTIL` with 5 party `TIME_FROM_HMS` with 9, 30 and 0 did `sign` at 6
+executing contract `date and time party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `date and time party` at 0 with the following events: `WAITUNTIL` with 5 party `DATETIME_FROM_DTZ` with 1 February 2000, `TIME_FROM_HMS` with 9, 30 and 0 and Asia/Singapore did `sign` at 6
+executing contract `record party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `record party` at 0 with the following events: `WAITUNTIL` with 5 party `Person` with alice and 30 did `sign` at 6
+executing contract `maybe party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `maybe party` at 0 with the following events: `WAITUNTIL` with 5 party `JUST` with 3 did `sign` at 6
+executing contract `boolean party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `boolean party` at 0 with the following events: `WAITUNTIL` with 5 party `TRUE` did `sign` at 6
+executing contract `enumeration party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `enumeration party` at 0 with the following events: `WAITUNTIL` with 5 party `Red` did `sign` at 6
+executing contract `either duty` at 0 with the following events: `WAITUNTIL` with 3
+executing contract `either duty` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `either duty` at 0 with the following events: `WAITUNTIL` with 10 party bob did `pay` at 12
+executing contract `either duty` at 0 with the following events: `WAITUNTIL` with 10 `WAITUNTIL` with 25
+executing contract `both duties` at 0 with the following events: `WAITUNTIL` with 3
+executing contract `both duties` at 0 with the following events: party alice did `sign` at 1 `WAITUNTIL` with 10 party bob did `pay` at 12
+executing contract `both duties` at 0 with the following events: `WAITUNTIL` with 10
+`by alice` with `WAITUNTIL` with 2
+`by alice, as a pattern` with `WAITUNTIL` with 2
+`a payment` with `WAITUNTIL` with 2
+the number of items in the items of `what happened` for which `by alice` holds
+the number of items in the items of `what happened` for which `not by alice` holds
+the number of items in the items of `what happened` for which `by alice, as a pattern` holds
+the number of items in the items of `what happened` for which `a payment` holds
+`EVENT` with alice, sign and 1 is equal to `WAITUNTIL` with 1
+executing contract `unnamed party` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `unnamed party` at 0 with the following events: `WAITUNTIL` with 12

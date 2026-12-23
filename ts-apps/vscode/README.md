@@ -91,12 +91,14 @@ The [Syntax reference](https://legalese.com/l4/reference/syntax) has the full la
 
 ### Sidebar tabs
 
-The L4 sidebar (L4 icon in the activity bar) has five tabs:
+The L4 sidebar (L4 icon in the activity bar) has seven tabs:
 
 - **Legalese AI** — in-editor chat for composing and iterating on L4 rules. The assistant can drive the filesystem, LSP, and MCP tools directly.
 - **Docs** — searchable L4 documentation. _Copy into new file_ buttons paste examples into new L4 files.
 - **Inspector** — live evaluation results for `#EVAL`, `#EVALTRACE`, `#CHECK`, `#TRACE`, and `#ASSERT` directives. Click _Track result_ above a directive to add it.
-- **Deploy** — exported functions from the active file with their parameter schemas; click _Deploy_ to ship.
+- **Render** — the active file written out as a document, updated as you type.
+- **Data Model** — the types of the active file and its imports, and each party of its `PARTY` clauses with what it `MUST`, `MAY` or `SHANT` do. Double-click a card to see where it is written.
+- **Exports** — exported functions from the active file with their parameter schemas; click _Deploy_ to ship.
 - **Deployments** — active deployments with their function schemas ; undeploy with confirmation.
 
 ### Decision graph

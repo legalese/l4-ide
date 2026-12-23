@@ -80,6 +80,7 @@ import qualified L4.EvaluateLazy as EL
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import qualified L4.Export.Document as ExportDoc
+import qualified L4.Ontology as Ontology
 import qualified L4.Export.Render as ExportRender
 import qualified L4.Nlg as Nlg
 
@@ -778,7 +779,7 @@ handlers evalConfig slots proofs recorder =
                       concatMap
                         (\tc ->
                           let env = Shape.shapeEnvFromDeclares shapeDeclares tc.entityInfo
-                              exportErrs = Export.checkExports env tc.module'
+                              exportErrs = Export.checkExports env (map (.module') uniqueTcs) tc.module'
                           in map (Inspector.exportedFunctionToSummary env)
                                ( Export.withoutRefused exportErrs
                                $ Export.enrichReturnTypes tc.entityInfo
@@ -840,6 +841,11 @@ handlers evalConfig slots proofs recorder =
                           ExportDoc.mixfixHeadingsFromRegistry tcResult.mixfixRegistry
                       , ExportDoc.mixfixPatterns =
                           ExportDoc.mixfixPatternsFromRegistry tcResult.mixfixRegistry
+                        -- The words THIS file chooses for its modals (@\@modals@),
+                        -- read off its own token stream as `l4 render` does, so a
+                        -- module it imports cannot change them.
+                      , ExportDoc.modalWords =
+                          maybe noModalWords (declaredModalWords . fst) mToks
                       }
                     rcfg = ExportRender.MkRenderConfig
                              { ExportRender.numberSections = reqParams.numberSections
@@ -892,6 +898,27 @@ handlers evalConfig slots proofs recorder =
                     (planModule, planDeps) = Nlg.prepareModules Nothing tcResult.module' deps
                     plan = ExportDoc.buildPlan ExportDoc.defaultExportConfig planModule planDeps
                 pure $ Right $ Aeson.toJSON plan
+      -- The Ontology view: the file's types and the actors of its PARTY clauses,
+      -- with the files it imports. A file with errors still answers, with what
+      -- checked (@ok@ false), so the view can say so and keep its last picture.
+    , requestHandler (SMethod_CustomMethod (Proxy @Ladder.OntologyMethodName)) $ \_ide params -> do
+        case Aeson.fromJSON params of
+          Aeson.Error _ -> pure $ Left $ TResponseError
+            { _code = InR ErrorCodes_InvalidParams
+            , _message = "Failed to parse ontology params"
+            , _xdata = Nothing }
+          Aeson.Success (reqParams :: Ladder.OntologyParams) -> do
+            let nuri = toNormalizedUri reqParams.verDocId._uri
+            mTc <- liftIO $ runAction "l4/ontology" _ide $ use TypeCheck nuri
+            case mTc of
+              Nothing -> pure $ Left $ TResponseError
+                { _code = InR ErrorCodes_InvalidRequest
+                , _message = "No type check result available"
+                , _xdata = Nothing }
+              Just tcResult -> pure $ Right $ Aeson.object
+                [ "ok"       Aeson..= tcResult.success
+                , "ontology" Aeson..= Ontology.extractOntology (ontologyModules tcResult)
+                ]
       -- The analyses of `l4 verify`, `l4 coverage` and `l4 prove`, on the file
       -- as this server has it. Each is called on purpose, never on an edit:
       -- what it finds is a question about the rules, often about the text they

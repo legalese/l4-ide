@@ -1,0 +1,4 @@
+-- A real file named as the copy of copy-clash.l4 would be.
+
+@export A fact of the second file
+`other fact` MEANS "the real file"

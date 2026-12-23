@@ -1,0 +1,20 @@
+-- The combinations in which `m` is at least 6000 and the date is on or after the 13th month of year 1 need a month of 6000 or more,
+-- which no candidate that is tried holds (5999, 6000 and 6001 go over the 3000 steps that the test allows), so each of the 16 goes to the
+-- solver, and the replay of its witness goes over the bound too. A search stops replaying the solver's witnesses after 8 evaluations that
+-- went over the bound (the probe that found the three heavy months has a count of its own), and leaves the other combinations undecided,
+-- not impossible. The four Booleans are conditions that cannot raise, so that no candidate left out sends the decision to rung level.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      a IS A BOOLEAN
+      b IS A BOOLEAN
+      c IS A BOOLEAN
+      d IS A BOOLEAN
+GIVETH A BOOLEAN
+`heavy replays` m a b c d MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND m AT LEAST 6000
+  AND a
+  AND b
+  AND c
+  AND d

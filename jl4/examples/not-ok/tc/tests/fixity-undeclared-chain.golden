@@ -6,11 +6,11 @@ File: fixity-undeclared-chain.l4
   Range: 11:7-11:24
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/wrong-argument-count
+  Code: check/ambiguous-phrase
   Message:
-    The function
+    This can be read in more than one way, such as
 
-      PLAIN (predefined)
+      1 PLAIN (2 PLAIN 3)
+      (1 PLAIN 2) PLAIN 3
 
-    expects 2 inputs,
-    but here it is given 4 inputs.
+    Add brackets to say which is meant.

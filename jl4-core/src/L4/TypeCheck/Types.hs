@@ -18,7 +18,7 @@ import L4.Syntax
 import L4.TypeCheck.With
 import qualified L4.Utils.IntervalMap as IV
 import L4.Mixfix (MixfixInfo(..))
-import L4.Names (OpenedBinderDecl (..), OpenedFieldCollision (..), OpenedFieldShadow (..), SectionBinderDecl)
+import L4.Names (OpenedBinderDecl (..), OpenedFieldCollision (..), OpenedFieldShadow (..), PhraseOpening (..), SectionBinderDecl)
 import qualified Base.Set as Set
 
 import Control.Applicative
@@ -135,6 +135,12 @@ data CheckState =
     -- field selector takes no named inputs and a bare definition takes only
     -- section binders (review silent N2), and whether a rival COULD TAKE the
     -- site depends on the types of the inputs it names.
+    , openedPhraseReads :: !(Set SrcRange)
+    -- ^ Where the names in phrases are that the checker read as an opened
+    -- field ('CheckEnv.openedPhraseItems'), so that the collision or the
+    -- shadowed definition each one means is reported, once the module is
+    -- checked. Every outcome of a search reads a phrase the same way, so
+    -- this is not part of what tells outcomes apart ('stateKey').
     }
   deriving stock (Generic)
 
@@ -192,6 +198,15 @@ data CheckError =
     -- clause or several, with no GIVEN to name its inputs
     -- ('L4.TypeCheck.refuseExportedClausesWithoutGiven'). Carries the range of
     -- the @\@export@ and the definition's name.
+  | DefinitionInMixfixForm (Maybe SrcRange) Text Name
+    -- ^ A definition written the way a mixfix rule in scope is written, with
+    -- a name where the rule has an input that its GIVEN does not name
+    -- ('L4.TypeCheck.refuseDefinitionsInMixfixForm'). Carries the
+    -- definition's range, the rule's form, and the name.
+  | ClauseInMixfixForm (Maybe SrcRange) Text
+    -- ^ A clause written the way a mixfix rule in scope is written
+    -- ('L4.TypeCheck.refuseDefinitionsInMixfixForm'). Carries the clause's
+    -- range and the rule's form.
   | NonDistinctError NonDistinctContext [[Name]]
   | AmbiguousTermError Name [(Resolved, Type' Resolved)]
   | AmbiguousOperatorError Text
@@ -218,8 +233,12 @@ data CheckError =
   | IllegalTypeInKindSignature (Type' Resolved)
   | MissingEntityInfo Resolved
   | DesugarAnnoRewritingError (Expr Name) HoleInfo
-  | MixfixMatchErrorCheck Name MixfixMatchError
-    -- ^ Error in mixfix pattern matching (function name, error details)
+  | AmbiguousPhrase Text Text
+    -- ^ A phrase that reads more than one way ('L4.TypeCheck.Phrase'): two of
+    -- its readings, bracketed.
+  | UnreadablePhrase [RawName] [RawName]
+    -- ^ A phrase that reads no way: the rules in scope that have words in it,
+    -- and the names in it that a nearer binding hides as words of them.
   | CyclicComputedFields Name [Name]
     -- ^ Circular dependency between computed fields (record name, cycle of field names)
   | CyclicTypeSynonyms [Name]
@@ -406,6 +425,16 @@ data CheckError =
     -- can be compared.
     --
     -- Arguments: the pinned expression, as checked, and the slot's type.
+  | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
+    -- ^ The same refusal for a name in an argument slot whose every meaning
+    -- is a function, once field selectors are left out (a field of any record
+    -- is a placeholder there), where more than one function has the name:
+    -- @MUST pay max@ with the prelude's two @max@. The checker could not pick
+    -- one of them, and need not: no function can be compared, so the answer is
+    -- the same for each.
+    --
+    -- Arguments: the name as written, and each function that has it, by its
+    -- defining name and its type. One function is 'ActionPatternNotComparable'.
   | JoinWithoutEvery (Join Name)
     -- ^ An @ONCE …@ join line under a @PARTY@ subject. The join says when a
     -- cast's continuation fires, and a single party is not a cast. Carries
@@ -688,6 +717,15 @@ data CheckWarning
     -- ('L4.Lint.SiblingReads'). A warning, as NORM-LOG-SPEC N10 requires of
     -- a static check: the run-time check is the refusal, and a
     -- writer-before-reader order is legitimate.
+  | PercentReachChanged PercentReachChange
+    -- ^ A @%@ written after the last input of a call: an application, or a
+    -- call of a rule that starts with a word, at the top of a phrase or as an
+    -- input of an infix call. With calls read from the rules in scope
+    -- ('L4.TypeCheck.phraseOutcome'), a @%@ divides the item written just
+    -- before it, so @inc 50%@ is @inc (50%)@; until this release it divided
+    -- what the call gives, @(inc 50)%@. A transition warning, for one
+    -- release, as 'L4.Parser.ResolveAnnotation.NotReachChanged' is for a
+    -- tight @NOT@.
   | DeprecatedExactly DeprecatedExactlyInfo
     -- ^ An @EXACTLY@ written in a regulative action pattern. Since R1 of
     -- @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@ a bare name there already
@@ -723,6 +761,20 @@ data LestWithoutDeadlineInfo = MkLestWithoutDeadlineInfo
     -- @UPON EACH@ line.
   , opens :: Bool
     -- ^ The rule has an @AFTER@: a window that opens and never closes.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | What a transition warning for a @%@ after a call says (see
+-- 'PercentReachChanged'): the call, as written, both ways.
+data PercentReachChange = MkPercentReachChange
+  { range :: Maybe SrcRange
+    -- ^ The call, from its first item to the @%@.
+  , nowReads :: Text
+    -- ^ How it reads: the last input and its @%@ in brackets, @inc (50%)@.
+  , usedToRead :: Text
+    -- ^ How it read until this release: the call in brackets, then the @%@,
+    -- @(inc 50)%@.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
@@ -1137,6 +1189,8 @@ checkErrorCode = \ case
   InconsistentNameInAppForm {}   -> "check/name-not-in-signature"
   ClausePatternCountMismatch {}  -> "check/clause-pattern-count"
   ExportedClausesWithoutGiven {} -> "check/export-clauses-without-given"
+  DefinitionInMixfixForm {}      -> "check/definition-in-mixfix-form"
+  ClauseInMixfixForm {}          -> "check/clause-in-mixfix-form"
   NonDistinctError {}            -> "check/duplicate-name"
   AmbiguousTermError {}          -> "check/ambiguous-identifier"
   AmbiguousOperatorError {}      -> "check/ambiguous-operator"
@@ -1151,7 +1205,8 @@ checkErrorCode = \ case
   IllegalTypeInKindSignature {}  -> "check/invalid-type-parameter"
   MissingEntityInfo {}           -> "check/internal-error"
   DesugarAnnoRewritingError {}   -> "check/internal-error"
-  MixfixMatchErrorCheck {}       -> "check/mixfix-mismatch"
+  AmbiguousPhrase {}             -> "check/ambiguous-phrase"
+  UnreadablePhrase {}            -> "check/unreadable-phrase"
   CyclicComputedFields {}        -> "check/cyclic-computed-fields"
   CyclicTypeSynonyms {}          -> "check/cyclic-type-synonyms"
   SynonymExpansionLimit {}       -> "check/type-synonym-chain-too-long"
@@ -1179,6 +1234,7 @@ checkErrorCode = \ case
   ActionPatternNotComparable {}   -> "check/action-pattern-not-comparable"
   ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
   ActionPatternNotComparableHolds {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableNames {} -> "check/action-pattern-not-comparable"
   JoinWithoutEvery {}             -> "check/join-without-every"
   EmptyBreachBy {}                -> "check/empty-breach-by"
   BreachByListNeedsPartyType {}   -> "check/breach-by-list-needs-party-type"
@@ -1238,6 +1294,7 @@ checkWarningCode = \ case
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
+  PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
   -- codes decided by Claude 2026-11-22, pending Meng's review
   CycleAlarm w                    -> cycleTroubleCode w.trouble
@@ -1337,6 +1394,8 @@ instance HasSrcRange CheckError where
   rangeOf (InconsistentNameInAppForm n _)   = rangeOf n
   rangeOf (ClausePatternCountMismatch r _ _ _) = r
   rangeOf (ExportedClausesWithoutGiven r _) = r
+  rangeOf (DefinitionInMixfixForm r _ _) = r
+  rangeOf (ClauseInMixfixForm r _) = r
   rangeOf (CheckInfo _ mr)                  = mr
   rangeOf (RegulativeActorMismatch p _ _)   = rangeOf p
   rangeOf (JoinWithoutEvery j)              = rangeOf j
@@ -1351,6 +1410,7 @@ instance HasSrcRange CheckError where
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
   rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
   rangeOf (ActionPatternNotComparableHolds e _) = rangeOf e
+  rangeOf (ActionPatternNotComparableNames n _) = rangeOf n
   rangeOf (AnchorUnavailable _ a _)         = rangeOf a
   rangeOf (LifecycleUnavailable _ e _)      = rangeOf e
   rangeOf (ArmingUnavailable e)             = rangeOf e
@@ -1377,6 +1437,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (ClauseArityChanged r _ _ _)) = Just r
   rangeOf (CheckWarning (DeprecatedAssume info)) = rangeOf info.name
   rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
+  rangeOf (CheckWarning (PercentReachChanged c)) = c.range
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
   rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
@@ -1400,59 +1461,6 @@ instance HasSrcRange CheckError where
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
   rangeOf _                                 = Nothing
 
--- | A token in a mixfix pattern, representing either a keyword (part of the function name)
--- or a parameter slot.
--- | Errors that can occur during mixfix pattern matching.
--- These provide detailed information for user-friendly error messages.
-data MixfixMatchError
-  = UnknownMixfixKeyword RawName [RawName]
-    -- ^ Unknown keyword encountered. First is the unknown keyword, second is list of suggestions.
-  | WrongKeyword RawName RawName
-    -- ^ Expected a keyword but found a different one. (expected, actual)
-  | MissingKeyword RawName
-    -- ^ Expected keyword not found in the expression.
-  | ExtraKeyword RawName
-    -- ^ Unexpected keyword appeared in arguments.
-  | ArityMismatch Int Int
-    -- ^ Wrong number of arguments. (expected, actual)
-  deriving stock (Show, Eq, Generic)
-  deriving anyclass (NFData)
-
--- | Result of attempting to match a mixfix pattern.
--- This three-way type allows us to distinguish between:
--- 1. Pattern doesn't match at all (try next pattern or fall back)
--- 2. Pattern matches but with errors (report error to user)
--- 3. Pattern matches successfully
-data MixfixMatchResult a
-  = MixfixNoMatch
-    -- ^ Pattern doesn't match; try other patterns or non-mixfix interpretation
-  | MixfixError MixfixMatchError
-    -- ^ Pattern partially matches but has an error (report to user)
-  | MixfixSuccess a
-    -- ^ Pattern matches successfully
-  deriving stock (Show, Eq, Generic, Functor)
-  deriving anyclass (NFData)
-
--- | Convert MixfixMatchResult to Maybe, discarding error details.
--- Useful for backwards compatibility during transition.
-mixfixResultToMaybe :: MixfixMatchResult a -> Maybe a
-mixfixResultToMaybe MixfixNoMatch = Nothing
-mixfixResultToMaybe (MixfixError _) = Nothing
-mixfixResultToMaybe (MixfixSuccess a) = Just a
-
--- | Result of matching a mixfix argument: either a keyword placeholder that was validated,
--- or a real parameter argument.
-data MixfixArgMatch a
-  = MixfixKeywordArg RawName
-    -- ^ A keyword placeholder that matched. The RawName is the expected keyword.
-  | MixfixParamArg a
-    -- ^ A real parameter argument.
-  deriving stock (Show, Eq, Generic, Functor)
-  deriving anyclass (NFData)
-
--- | Information about a mixfix function pattern.
--- A mixfix function is one where the function name is interspersed with parameters,
--- like @person `is eligible for` program@ instead of @isEligibleFor person program@.
 -- | A checked function signature.
 data FunTypeSig = MkFunTypeSig
   { anno :: Anno
@@ -1698,6 +1706,18 @@ data CheckEnv =
     -- (lexical shadowing), so we must track them explicitly: they are absent
     -- from 'sectionPaths', which otherwise conflates them with top-level and
     -- imported bindings.
+    , keptPlaceholders     :: !(Set Unique)
+    -- ^ Uniques, all of them also in 'localBindings', of the names that a
+    -- regulative action's pattern kept as the placeholder of an argument it
+    -- refused as a function ('L4.TypeCheck.inferPatternAt', @keepAsPlaceholder@):
+    -- ``MUST hand count`` with a field @count@ and a function @count@. They are
+    -- lexical locals in every way but one: they do not give locals their
+    -- absolute priority over a section-level, top-level or imported binding of
+    -- the same name. The placeholder stays in the running beside whatever the
+    -- name resolves to without it, and type-direction chooses, so that a later
+    -- use of the name that applies it (@count items@) finds the function, and a
+    -- later use that compares it (@count > 0@) finds the placeholder. Set by
+    -- 'extendKnownBound'.
     , actionPatternPos     :: !ActionPatternPos
     -- ^ Where in a /regulative action pattern/ the checker currently is, if
     -- anywhere. This is the flag that switches on R1 of
@@ -1716,6 +1736,19 @@ data CheckEnv =
     -- ^ The source range of @r@ while @l UNLESS r@ is checked. The checker
     -- reads it as @l AND (NOT r)@ ('L4.Parser.infixUnless'), so that a type
     -- error in @r@ names UNLESS rather than a NOT the author never wrote.
+    , scopeDepth           :: !Int
+    -- ^ How deep in local scopes the checker is: 0 among the module's own
+    -- and imported definitions, and one more for each scope opened inside a
+    -- body ('extendEnv'). A phrase reads a name as a word of a mixfix rule
+    -- unless a binding deeper than the rule shadows it ('bindingDepths').
+    , bindingDepths        :: !(Map Unique Int)
+    -- ^ The 'scopeDepth' each local binding was made at. A binding not here
+    -- is a definition of the module or of an import: depth 0.
+    , openedPhraseItems    :: !(Map SrcRange PhraseOpening)
+    -- ^ The names in phrases that an opened field has, by where they are
+    -- written ('L4.Desugar.openFields'): each is the field where its phrase
+    -- reads it as a value, and the name in scope where it reads it as a
+    -- function applied or as a word ('L4.TypeCheck.phraseOutcome').
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
@@ -1794,8 +1827,12 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , errorContext = None
     , sectionStack = []
     , localBindings = Set.empty
+    , keptPlaceholders = Set.empty
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
+    , scopeDepth = 0
+    , bindingDepths = Map.empty
+    , openedPhraseItems = Map.empty
     }
 
 newtype SectionNames =
@@ -1808,6 +1845,11 @@ newtype SectionNames =
 data CheckInfo = MkCheckInfo
   { names :: [Resolved]
   , checkEntity :: CheckEntity
+  , isKeptPlaceholder :: !Bool
+  -- ^ Is this the placeholder of an action argument that the pattern refused as
+  -- a function, kept for the rest of the rule? Made by 'makeKeptPlaceholder'
+  -- and read by 'extendKnownBound', which records it in
+  -- 'CheckEnv.keptPlaceholders'.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
@@ -2313,7 +2355,7 @@ isTopLevelBindingInSection u (MkSection _a  _mn _maka _ decls) = any (elem u . m
     Section _ (MkSection _ mr maka _ decls') -> toResolved mr <> toResolved maka <> foldMap relevantResolveds decls'
 
 resolveTerm' :: (TermKind -> Bool) -> Name -> Check (Resolved, Type' Resolved)
-resolveTerm' p n = resolveTermFiltered False p (const True) n pure
+resolveTerm' p n = resolveTermFiltered p (const True) n pure
 
 -- | Does an in-scope lexical local take absolute priority over a same-named
 -- record selector \/ data constructor at this occurrence?
@@ -2357,7 +2399,7 @@ data LocalShadowing
 -- @specs\/done\/SECTION-LEXICAL-SCOPING-SPEC.md@ §12 FIX A′.
 resolveProjectionLabel :: Name -> Check (Resolved, Type' Resolved)
 resolveProjectionLabel n =
-  resolveTermFilteredIn LocalsSpareSelectors False (const True) (const True) n pure
+  resolveTermFilteredIn LocalsSpareSelectors (const True) (const True) n pure
 
 -- | Continuation-passing overload resolution with a candidate pre-filter
 -- (smucclaw\/l4-ide#929).
@@ -2388,15 +2430,8 @@ resolveProjectionLabel n =
 -- The single-candidate and out-of-scope arms are untouched (in particular, a
 -- single candidate is never filtered: its failures must surface exactly as
 -- today).
---
--- The leading 'Bool' says whether an Error-severity diagnostic was already
--- emitted for this application node BEFORE resolution (e.g. 'FixityConflict'
--- or 'MixfixMatchErrorCheck' in the App preamble). When set, the ambiguity
--- fallback is appended unconditionally — see 'forkWithLazyFallback' for why
--- the one-success skip is unsound in that case.
 resolveTermFiltered
-  :: Bool
-  -> (TermKind -> Bool)
+  :: (TermKind -> Bool)
   -> (Type' Resolved -> Bool)
   -> Name
   -> ((Resolved, Type' Resolved) -> Check r)
@@ -2407,13 +2442,12 @@ resolveTermFiltered = resolveTermFilteredIn LocalsShadowAll
 -- 'LocalShadowing' and 'resolveProjectionLabel'.
 resolveTermFilteredIn
   :: LocalShadowing
-  -> Bool
   -> (TermKind -> Bool)
   -> (Type' Resolved -> Bool)
   -> Name
   -> ((Resolved, Type' Resolved) -> Check r)
   -> Check r
-resolveTermFilteredIn shadowing preambleErr p viab n kont = do
+resolveTermFilteredIn shadowing p viab n kont = do
   options <- lookupRawNameInEnvironment (rawName n)
   -- Lexical scoping: among the viable candidates, prefer those defined in the
   -- nearest enclosing section (see 'selectByProximity'). Only fall through to
@@ -2421,6 +2455,7 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
   current <- asks (.sectionStack)
   curUri  <- asks (.moduleUri)
   locals  <- asks (.localBindings)
+  placeholders <- asks (.keptPlaceholders)
   paths <- use #sectionPaths
   viable <- catMaybes <$> traverse proc options
   -- In-scope lexical LOCAL bindings (function parameters, WHERE\/LET bindings,
@@ -2438,7 +2473,13 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
   -- parameter and report \"trying to apply amount ... of type Money to 1
   -- argument\". See 'resolveProjectionLabel' for why this is NOT done at
   -- ordinary occurrences.
-  let localCandidates = [ c | c@(_, _, u, _) <- viable, u `Set.member` locals ]
+  --
+  -- A name that an action's pattern kept as the placeholder of a refused
+  -- argument ('keptPlaceholders') is not counted among the locals that start
+  -- this restriction, but it stays among the candidates when the restriction
+  -- applies: it competes, by type, with whatever the name resolves to without
+  -- it, and so does not shadow a function that the rule applies.
+  let localCandidates = [ c | c@(_, _, u, _) <- viable, u `Set.member` locals, not (u `Set.member` placeholders) ]
       isKept (_, isVal, u, _) = u `Set.member` locals || case shadowing of
         LocalsShadowAll      -> False
         LocalsSpareSelectors -> not isVal
@@ -2552,7 +2593,7 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
           rn <- ambiguousTerm n' xs'
           pure (rn, v)
       in
-        forkWithLazyFallback preambleErr kept fallback kont
+        forkWithLazyFallback kept fallback kont
   where
     -- Group by the declared type (via its annotation-insensitive 'typeKey') so
     -- that same-typed bindings shadow lexically while distinct overloads remain
@@ -2596,24 +2637,35 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
 -- candidate branches, the fallback's expensive argument re-checking is never
 -- forced on the happy path.
 --
--- CAVEAT (the @preambleErr@ flag): the skip is byte-invisible ONLY when no
--- Error-severity diagnostic was emitted for this node before the fork. This
--- function counts successes on its LOCAL outcomes — @runCheck@ from the
--- state at the fork — but a diagnostic emitted in the caller's preamble
--- (e.g. 'FixityConflict' before falling through to flat application
--- inference, or a partial-mixfix 'MixfixMatchErrorCheck') is prefixed onto
--- EVERY branch by the enclosing bind, outside this function's view, and
--- 'softprune'\/'prune' classify successes WITH that prefix. A locally-Plain
--- outcome is then a failure upstream: with zero upstream successes the old
--- shape surfaced the LAST outcome, the fallback's curated ambiguity error —
--- so skipping the fallback would silently swap that error for the
--- erstwhile-success candidate. Callers must pass @preambleErr = True@
--- whenever such a diagnostic preceded the fork; the fallback is then
--- appended unconditionally, restoring the pre-skip behaviour byte-for-byte.
+-- Viable means 'viableCandidate', the test every consumer above applies: a
+-- success that carries only a warning counts. Counting only outcomes that
+-- carry no diagnostic at all (as legalese\/l4-ide#169 first did, before its
+-- consumers judged by severity) would see one success where 'prune' sees
+-- two, skip the fallback, and turn its 'AmbiguousTermError' into an
+-- 'InternalAmbiguityError'.
+--
+-- And the count is of the viable outcomes each one STANDS FOR
+-- ('outcomeWeight'): a plural outcome ('CheckState.plural', 'mergeAlike') is
+-- two viable outcomes run as one, and counts as two, as 'prune' and
+-- 'softprune' count it. Counting it as one makes the same mistake: one
+-- success where 'prune' sees two, and the fallback skipped. A function with
+-- two meanings called on a CONSIDER over a name with two meanings then lost
+-- the report that names the function ("multiple definitions for the
+-- identifier f"; @WarningViableForkSpec@). legalese/l4-ide#683 on unstable
+-- counts the same way.
+--
+-- The count is of the outcomes here, from the state at the fork. An error
+-- reported before the fork is carried by every branch, so the one viable
+-- outcome here is a failure for the 'softprune' of 'L4.TypeCheck.inferExpr',
+-- which surfaces it with that error. The fallback would surface instead an
+-- ambiguity of the name that is not there, so it is rightly skipped then too.
 --
 -- The one-success test must run AFTER the caller's continuation (the
 -- candidate branches can still fail inside 'matchFunTy'), which is why this
--- takes the continuation explicitly rather than composing with '>>='.
+-- takes the continuation explicitly rather than composing with '>>='. It is
+-- also only sound because nothing that can fail runs between the end of the
+-- continuation and the 'softprune' of 'L4.TypeCheck.inferExpr', the one
+-- place the continuation-taking caller is reached from.
 --
 -- A success is a VIABLE candidate ('viableCandidate'): one that carries only
 -- warnings or hints is a success, as it is for 'prune', 'softprune' and
@@ -2623,16 +2675,16 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
 -- that misses a constructor or repeats one, and the fallback re-checks the
 -- arguments against fresh variables, each of which can fork again: a chain of
 -- n operands one of which carried a warning cost 2^n.
-forkWithLazyFallback :: forall a r. Bool -> [Check a] -> Check a -> (a -> Check r) -> Check r
-forkWithLazyFallback preambleErr cands fallback kont =
+forkWithLazyFallback :: forall a r. [Check a] -> Check a -> (a -> Check r) -> Check r
+forkWithLazyFallback cands fallback kont =
   MkCheck $ \ e s ->
     let
       -- Counted relative to the state at the fork ('fromEntry').
       ks = runCheck (choose cands >>= kont) e (fromEntry s)
     in
       backToEntry s $ case sum (map outcomeWeight ks) of
-        1 | not preambleErr -> ks
-        _                   -> ks ++ runCheck (fallback >>= kont) e (fromEntry s)
+        1 -> ks
+        _ -> ks ++ runCheck (fallback >>= kont) e (fromEntry s)
 
 -- | Whether a 'TermKind' names a value in the ordinary term namespace (as
 -- opposed to a record selector or data constructor, which are reached through
@@ -2958,6 +3010,22 @@ afterIfClean m k =
           else [(w, s')])
       (runCheck m e s)
 
+-- | Run the computation, then, along each outcome of it that reports a
+-- diagnostic the predicate picks out, replace that outcome's result with what
+-- the follow-up makes of it. The diagnostics stay: the follow-up changes what
+-- the outcome says to the code that reads it, never whether it reports them.
+--
+-- Like 'afterIfClean', the test sees what the computation itself reports.
+afterIfReported :: (CheckError -> Bool) -> Check a -> (a -> Check a) -> Check a
+afterIfReported picks m k =
+  MkCheck $ \ e s ->
+    concatMap
+      (\ (w, s') ->
+        if any (\ (MkCheckErrorWithContext x _) -> picks x) (fst (runWith w))
+          then distributeWith (fmap (\ a -> runCheck' e s' (k a)) w)
+          else [(w, s')])
+      (runCheck m e s)
+
 -- | Allow the subcomputation to have at most one result.
 --
 -- NOTE: This backtracking search is type-directed and prunes only after it
@@ -3263,6 +3331,17 @@ extendKnownGlobalMany :: [CheckInfo] -> Check a -> Check a
 extendKnownGlobalMany cis = do
   local (extendEnv cis)
 
+-- | 'extendKnownMany' for the names that a regulative action's pattern binds,
+-- which the rest of the rule reads. A name that the pattern kept as the
+-- placeholder of an argument it refused as a function ('makeKeptPlaceholder')
+-- is also recorded in 'keptPlaceholders': see there for what that changes.
+extendKnownBound :: [CheckInfo] -> Check a -> Check a
+extendKnownBound cis act =
+  extendKnownMany cis (local markKept act)
+  where
+    kept = [ getUnique r | ci <- cis, ci.isKeptPlaceholder, r <- ci.names ]
+    markKept env = env { keptPlaceholders = foldl' (flip Set.insert) env.keptPlaceholders kept }
+
 -- | Record the 'Unique's of the given 'CheckInfo's as in-scope lexical locals.
 markLocalBindings :: [CheckInfo] -> CheckEnv -> CheckEnv
 markLocalBindings cis env =
@@ -3272,10 +3351,17 @@ markLocalBindings cis env =
     insertCi acc ci = foldl' (\s r -> Set.insert (getUnique r) s) acc ci.names
 
 -- | Extend the scope of the 'CheckEnv' with all '[CheckInfo]'.
+--
+-- Inside a body ('scopeDepth' above 0) the new bindings are one scope deeper
+-- than those before them, and their depth is recorded ('bindingDepths').
 extendEnv :: [CheckInfo] -> CheckEnv -> CheckEnv
-extendEnv cis env =
+extendEnv cis env0 =
   foldl' goCheckInfo env cis
  where
+  env
+    | env0.scopeDepth > 0 = env0 { scopeDepth = env0.scopeDepth + 1 }
+    | otherwise = env0
+
   goCheckInfo :: CheckEnv -> CheckInfo -> CheckEnv
   goCheckInfo e ci =
     foldl' (goResolved ci.checkEntity) e ci.names
@@ -3305,8 +3391,13 @@ extendEnv cis env =
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings
+    , keptPlaceholders = e.keptPlaceholders
     , actionPatternPos = e.actionPatternPos
     , unlessOperand = e.unlessOperand
+    , scopeDepth = e.scopeDepth
+    , bindingDepths =
+        if e.scopeDepth > 0 then Map.insert u e.scopeDepth e.bindingDepths else e.bindingDepths
+    , openedPhraseItems = e.openedPhraseItems
     }
     where
       u :: Unique
@@ -3326,7 +3417,14 @@ makeKnownMany rs ce =
   MkCheckInfo
     { names = rs
     , checkEntity = ce
+    , isKeptPlaceholder = False
     }
+
+-- | The placeholder that an action's pattern keeps, for the rest of the rule,
+-- for an argument it refused as a function ('extendKnownBound').
+makeKeptPlaceholder :: Resolved -> CheckEntity -> CheckInfo
+makeKeptPlaceholder r ce =
+  (makeKnown r ce) { isKeptPlaceholder = True }
 
 -- -------------------------------------
 -- Smart constructors for Resolved names

@@ -1,0 +1,52 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/built-date.l4
+
+Decision `after the next new year`  (built-date.l4:8:1-13:46)
+  Inputs: y, d
+  AT RUNG LEVEL: the cover points below are the conditions as written, not the separate
+  conditions inside them: a condition inside a rung raises at an input where an earlier condition of the rung already decides it, so that input would belong to no combination of the separate conditions.
+  Cover points (1):
+    c0  y EQUALS 0.5 AND d AT LEAST (DATE_FROM_DMY OF 1, 1, (y PLUS 1))  built-date.l4:12:3-13:46
+
+  Buckets (2 combinations: 1 witnessed, 1 proved impossible, none undecided):
+    c0   status
+    F    witnessed by 8 inputs; L4 answers FALSE
+          y = 0, d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          y = -0.5, d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          y = 1.5, d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          y = 1, d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          y = 2, d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          y = 0, d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          y = -0.5, d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          y = 1.5, d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+    T    proved impossible: no input makes these conditions hold together
+
+Decision `after the next new year, the other way round`  (built-date.l4:15:1-20:19)
+  Inputs: y, d
+  Cover points (2):
+    c0  d AT LEAST (DATE_FROM_DMY OF 1, 1, (y PLUS 1))  built-date.l4:19:3-20:6
+    c1  y EQUALS 0.5                                    built-date.l4:20:7-19
+
+  Buckets (4 combinations: 2 witnessed, 2 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers FALSE
+          y = 0, d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          y = 1, d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          y = 2, d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          y = 0, d = DATE_FROM_DMY OF 31, 12, -1 gives FALSE
+          y = 1, d = DATE_FROM_DMY OF 31, 12, -1 gives FALSE
+          y = 2, d = DATE_FROM_DMY OF 31, 12, -1 gives FALSE
+          y = 0, d = DATE_FROM_DMY OF 28, 2, -1 gives FALSE
+          y = 1, d = DATE_FROM_DMY OF 28, 2, -1 gives FALSE
+    F  T    proved impossible: no input makes these conditions hold together
+    T  F    witnessed by 8 inputs; L4 answers FALSE
+          y = 0, d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          y = 1, d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          y = 2, d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          y = 0, d = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          y = 1, d = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          y = 2, d = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          y = 0, d = DATE_FROM_DMY OF 29, 2, 2024 gives FALSE
+          y = 1, d = DATE_FROM_DMY OF 29, 2, 2024 gives FALSE
+    T  T    proved impossible: no input makes these conditions hold together
+
+Coverage: 2 decisions covered (3 cover points, 6 buckets); 3 witnessed by 24 inputs, at most 8 per bucket; 3 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; AT RUNG LEVEL: `after the next new year`; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

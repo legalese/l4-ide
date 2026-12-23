@@ -14,7 +14,7 @@ import Base
 
 import qualified Base.Text as Text
 import Data.Ratio (denominator, numerator)
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Parser.ResolveAnnotation (NotReachChange (..), Warning (..), WithSpan (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
 import L4.Syntax
@@ -25,17 +25,19 @@ import Test.Hspec
 -- of the line above them, which is why 'changes' counts lines from the second.
 parsed :: [Text] -> IO (Expr Name, [Warning])
 parsed ls =
-  case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///not-tight-spec")) (Text.unlines ("DECIDE x IF" : fmap ("  " <>) ls)) of
+  case execProgramParser (toNormalizedUri (Uri "file:///not-tight-spec")) (Text.unlines ("DECIDE x IF" : fmap ("  " <>) ls)) of
     Left errs -> do
       expectationFailure ("fixture source failed to parse: " <> show errs)
       error "unreachable"
-    Right (MkModule _ _ (MkSection _ _ _ _ [Decide _ (MkDecide _ _ _ e)]), _, ws) -> pure (e, ws)
-    Right (m, _, _) -> do
+    Right (MkModule _ _ (MkSection _ _ _ _ [Decide _ (MkDecide _ _ _ e)]), ws) -> pure (e, ws)
+    Right (m, _) -> do
       expectationFailure ("fixture is not one rule: " <> show m)
       error "unreachable"
 
 -- | A tree as an S-expression, so that a test says which operator is above
--- which. Operands are shown by name, a string literal in quotes.
+-- which. Operands are shown by name, a string literal in quotes. Items written
+-- in a row are a @phrase@: which of them is the function is for the type
+-- checker to say, so the parser's tree has no application for them.
 shape :: Expr Name -> Text
 shape = \ case
   Not _ e        -> "(not " <> shape e <> ")"
@@ -51,6 +53,7 @@ shape = \ case
   Where _ e _    -> "(where " <> shape e <> ")"
   App _ n []     -> nameToText n
   App _ n args   -> "(" <> nameToText n <> " " <> Text.unwords (fmap shape args) <> ")"
+  Phrase _ es    -> "(phrase " <> Text.unwords (fmap shape es) <> ")"
   _              -> "?"
 
 shapeOf :: [Text] -> IO Text
@@ -91,7 +94,7 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
       shapeOf ["NOT n EQUALS 0"] `shouldReturn` "(not (= n 0))"
       shapeOf ["NOT n PLUS 1 EQUALS 3"] `shouldReturn` "(not (= (+ n 1) 3))"
       shapeOf ["NOT n GREATER THAN 10 AND b"] `shouldReturn` "(and (not (> n 10)) b)"
-      shapeOf ["NOT f x AND b"] `shouldReturn` "(and (not (f x)) b)"
+      shapeOf ["NOT f x AND b"] `shouldReturn` "(and (not (phrase f x)) b)"
 
     it "takes a comparison on the next line, further right" $
       shapeOf ["NOT n", "    EQUALS 0"] `shouldReturn` "(not (= n 0))"
@@ -176,8 +179,8 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
       shapeOf ["a AND NOT (\"(3)\" ... (", "      b OR c ))"] `shouldReturn` "(and a (not (and \"(3)\" (or b c))))"
 
     it "leaves a NOT with no label tight, and takes a call spread over deeper lines whole" $ do
-      shapeOf ["x AND (NOT", "        f a", "          b)"] `shouldReturn` "(and x (not (f a b)))"
-      shapeOf ["NOT f a", "      b AND c"] `shouldReturn` "(and (not (f a b)) c)"
+      shapeOf ["x AND (NOT", "        f a", "          b)"] `shouldReturn` "(and x (not (phrase f a b)))"
+      shapeOf ["NOT f a", "      b AND c"] `shouldReturn` "(and (not (phrase f a b)) c)"
 
     it "takes a comparison as the labelled node" $
       shapeOf ["NOT (\"(3)\" ... n EQUALS 0)"] `shouldReturn` "(not (and \"(3)\" (= n 0)))"

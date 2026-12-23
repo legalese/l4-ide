@@ -1,6 +1,21 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+regcf-wizard.l4:588:1-194:
+  [export warning] `raise check` cannot be deployed, because it reaches the ASSUME `the COVID-19 temporary rules, Rule 201(z) and (bb), are not modelled here` through `financial statements required`.
+  An @export supplies an ASSUME only from its own file. Pass `the COVID-19 temporary rules, Rule 201(z) and (bb), are not modelled here` in as a GIVEN.
+regcf-wizard.l4:588:1-194:
+  [export warning] `raise check` cannot be deployed, because it reaches the ASSUME `no Regulation Crowdfunding figure exists before commencement on 2016-05-16` through `headroom left`, then `offering maximum in a 12-month period`.
+  An @export supplies an ASSUME only from its own file. Pass `no Regulation Crowdfunding figure exists before commencement on 2016-05-16` in as a GIVEN.
+regcf-wizard.l4:604:1-148:
+  [export warning] `investment limit check` cannot be deployed, because it reaches the ASSUME `no Regulation Crowdfunding figure exists before commencement on 2016-05-16` through `how the limit is worked out for`, then `income or net worth cut point`.
+  An @export supplies an ASSUME only from its own file. Pass `no Regulation Crowdfunding figure exists before commencement on 2016-05-16` in as a GIVEN.
+regcf-wizard.l4:625:1-225:
+  [export warning] `investment limit under the rules effective on` cannot be deployed, because it reaches the ASSUME `no Regulation Crowdfunding figure exists before commencement on 2016-05-16` through `investment limit`, then `minimum permitted investment`.
+  An @export supplies an ASSUME only from its own file. Pass `no Regulation Crowdfunding figure exists before commencement on 2016-05-16` in as a GIVEN.
+regcf-wizard.l4:657:1-146:
+  [export warning] `can this company raise` cannot be deployed, because it reaches the ASSUME `no Regulation Crowdfunding figure exists before commencement on 2016-05-16` through `offering is within the offering limit`, then `offering maximum in a 12-month period`.
+  An @export supplies an ASSUME only from its own file. Pass `no Regulation Crowdfunding figure exists before commencement on 2016-05-16` in as a GIVEN.
 regcf-wizard.l4:863:1-137:
   assertion satisfied
 regcf-wizard.l4:866:1-167:

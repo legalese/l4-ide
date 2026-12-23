@@ -45,11 +45,11 @@ spec = describe "L4.Import.ModuleNameCase (the case rule, #1080)" $ do
       -- HFS+ lists a file created as `café.l4` (é = U+00E9) decomposed, as
       -- "cafe" plus U+0301. The source spells it composed. That is the same
       -- name, correctly written, so it must not be refused as a case variant
-      -- (measured, design probe P11): the resolver keeps the disk's answer.
+      -- (measured 2026-11-21 on HFS+): the resolver keeps the disk's answer.
       classifyEntry ["cafe\x301.l4"] "caf\xe9.l4" `shouldBe` NoEntry
 
     it "lets a name that differs in both normal form and capitals through (the accepted limit)" $
-      -- Pins the residual that the ruling accepted rather than add a
+      -- Pins the residual that 'L4.Import.ModuleNameCase' accepts rather than add a
       -- normalisation library: on HFS+ the disk would answer yes, and this
       -- answer leaves that yes standing.
       classifyEntry ["cafe\x301.l4"] "CAF\xc9.l4" `shouldBe` NoEntry
@@ -146,7 +146,7 @@ spec = describe "L4.Import.ModuleNameCase (the case rule, #1080)" $ do
     it "is silent when no variant exists" $
       caseVariantHint "zz-no-such-module" embeddedLibraryNames `shouldBe` Nothing
 
-    -- Review finding D: full case folding equates `strasse` with `straße`,
+    -- Full case folding equates `strasse` with `straße`,
     -- which do not differ in capitals, so the sentence must not say they do.
     it "does not blame capitals for a name that differs by ß and ss" $
       caseVariantHint "strasse" ["stra\xdf\&e"] `shouldBe` Just
@@ -172,8 +172,8 @@ spec = describe "L4.Import.ModuleNameCase (the case rule, #1080)" $ do
       differsOnlyInCapitals "strasse" "stra\xdf\&e" `shouldBe` False
       differsOnlyInCapitals "\x3bf\x3b4\x3bf\x3c3" "\x3bf\x3b4\x3bf\x3c2" `shouldBe` False
 
-  -- @Foo.l4@ that writes @IMPORT foo@ is told what is true, not to import
-  -- itself.
+  -- @Foo.l4@ that writes
+  -- @IMPORT foo@ is told what is true, not to import itself.
   describe "selfImportHint" $ do
     it "says the name is this file's own, and that a module cannot import itself" $
       selfImportHint "foo" "Foo" `shouldBe` Just

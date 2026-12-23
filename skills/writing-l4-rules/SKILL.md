@@ -122,7 +122,7 @@ DECIDE `assess risk` IS
                 ELSE LowRisk
     WHEN 1 THEN MediumRisk
     WHEN 2 THEN HighRisk
-    OTHERWISE  Uninsurable
+    OTHERWISE  Uninsurable    -- the source: "three accidents or more"
 
 -- Boolean-returning shortcut: DECIDE … IF
 GIVEN driver IS A Driver
@@ -134,6 +134,41 @@ DECIDE `meets minimum age` IF
 GIVEN n IS A NUMBER
 `square of` MEANS n TIMES n
 ```
+
+**Where the encoding stops: the last branch must not swallow a case nobody thought of.**
+Where the text gives no answer, or gives one that you have not encoded, the answer is not `FALSE`, not zero, not the ordinary one, and not a fact still to be supplied: it is `REFUSE "…"`.
+The usual way to get this wrong is the last branch.
+A cloakroom's tariff says "umbrellas: at most 50; coats: full value".
+A rule that tests for the umbrella and ends in `OTHERWISE value` pays the full value of a parasol, of which the tariff says nothing.
+
+```l4
+IMPORT prelude
+
+DECLARE `kind of thing` IS ONE OF
+    `an umbrella`
+    `a coat`
+    `something else`    -- any kind that the tariff does not name
+
+GIVEN thing IS A `kind of thing`, value IS A NUMBER
+GIVETH A NUMBER
+DECIDE `the cloakroom pays` IS
+    CONSIDER thing
+    WHEN `an umbrella`    THEN min value 50
+    WHEN `a coat`         THEN value
+    WHEN `something else` THEN REFUSE "the tariff does not name this kind of thing"
+```
+
+- **Give the kinds a type of their own**, with a last kind, `something else`, for what nobody thought of; test it with one `WHEN` for each kind, and leave out `OTHERWISE`.
+  `l4 check` then names a kind of the type that has no `WHEN` ("The following branches still need to be considered").
+  That is a warning: the check still prints `Check succeeded.` and exits 0, so read the diagnostics.
+- **Where the input is free text**, let the last branch refuse: `OTHERWISE REFUSE "not encoded: this kind of thing"`.
+- **Refuse only what the text leaves unanswered, or what you have not encoded.**
+  Where the text closes its own list ("means", "only", "any of the following"), what is outside it is a plain no, and `OTHERWISE FALSE` is right.
+  Where the text has a general rule, a kind that it does not single out gets that rule.
+  An input that cannot be (a negative count) is not a refusal either: entry 11.4 of [references/source-patterns.md](references/source-patterns.md).
+
+Before you write a `REFUSE`, work down [the questions to ask, in order](references/source-patterns/11-when-the-encoding-cannot-answer.md#e11-questions); the user documentation has `doc/tutorials/refuse/when-a-rule-cannot-answer.md`.
+`main` reads `REFUSE` from build 109 on, and the default `main` target starts at build 98: for a target that must run on an older build than 109, return a `MAYBE`, with `NOTHING` for the case that is not covered ([references/dialects.md](references/dialects.md)).
 
 **Name the inputs once, in the `GIVEN`; do not repeat them in the head.**
 Write ``DECIDE `assess risk` IS``, not ``DECIDE `assess risk` driver IS``, and the same for `IF` and `MEANS`.
@@ -152,12 +187,6 @@ A local helper under `WHERE` with no `GIVEN` of its own (``WHERE `inc` x MEANS x
 - Mixfix lets a function's name intersperse with its arguments: `` `employee` `works for` `employer` ``.
 - Field access uses the genitive `'s`: `person's age`, `application's employee's nationality`. Note that function arguments bind stronger than genitive. `f r's foo` parses as `(f r)'s foo`, not `f (r's foo)`.
 - Multiple parameters go on one `GIVEN` separated by commas (or wrapped with matching indentation), not successive `GIVEN` lines: `GIVEN a IS A T, b IS A U`.
-
-**Where the encoding stops.** A case the encoding does not cover is not
-`FALSE`, not zero, and not a fact still to be supplied: it is `REFUSE "…"`,
-an uncommon construct with its own chapter — see the last area of
-[references/source-patterns.md](references/source-patterns.md) and, in the
-user documentation, `doc/tutorials/refuse/when-a-rule-cannot-answer.md`.
 
 ### 4. Structure like the source
 
@@ -222,8 +251,10 @@ GIVETH A `salary row`
   BRANCH IF `the seniority` AT MOST 1 THEN `salary row` OF  6_300,    6_300,    6_615
          IF `the seniority` EQUALS  2 THEN ^            ^   6_426,    6_426,    6_747
          IF `the seniority` EQUALS  3 THEN ^            ^   6_554.52, 7_046.11, 7_397
-         OTHERWISE                        `salary row` OF  0,        0,        0
+         OTHERWISE REFUSE "the printed scale has no row for this seniority"
 ```
+
+The last row refuses, because a seniority that the scale does not print has no salary in it, and 0 would be an answer (on `main` builds older than 109, see "Where the encoding stops" in step 3).
 
 **The ruler is load-bearing, not decoration.** With positional `OF` the rank is
 written down nowhere else.
@@ -591,8 +622,10 @@ Claude 2026-12-04, pending Meng's review):
   and then fail on every request.
 
 An `ASSUME` of **no** inputs is a value and stays publishable, so long as its
-type is written. The check follows
-every rule the export reaches, so hiding one behind a helper does not help. The
+type is written, and an `ASSUME` of the file is an input of an `@export` that
+reads it itself or through another rule of the file. The check follows
+every rule the export reaches, so hiding an assumed rule behind a helper does
+not help. The
 typechecker and the `jl4-service` deploy both reject the head-form spelling;
 `l4 export blawx` is the exception and compiles it, because a Blawx interview asks a person for the
 answer rather than receiving it in a request.
@@ -604,7 +637,9 @@ through a helper or through an `IMPORT`; the type the checker infers is not
 published for you. Write it as a section `GIVEN` under the heading of the section
 whose rules read it (`GIVEN rate IS A NUMBER`), or, until you move it, as
 `ASSUME rate IS A NUMBER`. An `ASSUME` in an imported
-file cannot be supplied by a request even with a type: make it an input of the
+file cannot be supplied by a request even with a type, and an `@export` that
+reads one, itself or through a rule, is left out of the deployment with the warning
+`check/export-assume-reached`: make it an input of the
 rules that read it, or define it.
 
 **Only within one module, and reaching outside it is refused (2026-09-08).** An
@@ -958,7 +993,7 @@ isEligible p MEANS p's citizen && p's years >= 5 && !p's disqualified
 ## Troubleshooting
 
 - **Parse error: unexpected token** — L4 is layout-sensitive. Check indentation.
-- **Pattern match not exhaustive** — add `OTHERWISE` or handle every enum constructor.
+- **Pattern match not exhaustive** — give the kind that is named its own `WHEN`. The message at run time also offers a catch-all `OTHERWISE`: take it only where the source closes the list or has a rule for any other case, or to refuse, because elsewhere it hides the kind you forgot (see "Where the encoding stops" in step 3).
 - **Not in scope** — define the function before use, or add the needed `IMPORT`.
 - **Type mismatch** — use the explicit coercions (`TOSTRING`, `TONUMBER`, `TODATE`, …); L4 does no implicit coercion. See [references/builtins.md](references/builtins.md).
 - **`#TRACE` returns a residual obligation instead of `FULFILLED`** — the trace ended in a state with open obligations. Read the residual: it tells you exactly what's still owed and by whom.

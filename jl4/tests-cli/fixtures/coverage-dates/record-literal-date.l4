@@ -1,0 +1,22 @@
+-- A rule with no inputs builds a record that holds a date written out, 1 January 2024, and a number.
+-- No field of the record can raise, so `l4 coverage` does not read the record cautiously
+-- (a record built with a field that may raise, which it asks the solver about a second time, without definedness).
+-- The combination in which `n` is 0 and the quotient by `n` holds is impossible, because the quotient raises at 0,
+-- and the report proves it so: a second ask would find a model at which the quotient raises and leave it undecided.
+IMPORT daydate
+
+DECLARE Policy
+  HAS start IS A DATE
+      cap   IS A NUMBER
+
+GIVETH A Policy
+`the policy` MEANS Policy (DATE_FROM_DMY 1 1 2024) 100
+
+GIVEN claimed IS A NUMBER
+      d       IS A DATE
+      n       IS A NUMBER
+GIVETH A BOOLEAN
+`pays` claimed d n MEANS
+      d AT LEAST `the policy`'s start
+  AND claimed / n AT MOST `the policy`'s cap
+  AND n EQUALS 0

@@ -40,8 +40,11 @@ setSize s / setToList s / emptySet
 
 1. **Never write bare `EQUALS` between sets** — it errors. `` `set equals` `` instead.
 2. **`LESS` needs backticks** at definition and call sites; or use `WITHOUT`.
-3. **Word operators have no precedence** — parenthesize `A UNION (B INTERSECT C)`.
-   Only `PLUS`/`MINUS` chains work unparenthesized.
+3. **Word operators group by the prelude's fixity**: `INTERSECT` (`@infixl 7`) binds tighter
+   than `UNION` and `WITHOUT` (`@infixl 6`), so `A UNION B INTERSECT C` is
+   `A UNION (B INTERSECT C)`, and `A UNION B WITHOUT C` is `(A UNION B) WITHOUT C`. Brackets
+   still help a reader. A word operator you define yourself chains without brackets only if
+   its definition declares a fixity; otherwise the chain is an ambiguity error.
 4. **The quotient is one level deep.** Inner sets (`SET OF SET OF a`) and sets wrapped in
    records/PAIR/LIST/MAYBE compare **structurally**: `{{1,2}} ∩ {{2,1}} = ∅`, and two
    records with `set equals` fields can be `EQUALS`-unequal, silently. Compare set-valued

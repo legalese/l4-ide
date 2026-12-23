@@ -261,6 +261,7 @@ DECIDE `is old enough` IF age >= 18
 `@export default` marks the file's main entry point among its exports.
 A function written as [several clauses](../functions/DECIDE.md#several-clauses) needs a `GIVEN` to be exported, and a function-typed input cannot be exported ([ASSUME](../types/ASSUME.md#function-typed-inputs-are-not-supported-yet-for-export)).
 How to deploy: [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md).
+A function that needs no input, such as `` `governing law` MEANS Singapore ``, is a named fact, and a script can read the named facts of a directory of files with [`l4 list-exports`](list-exports.md).
 
 **Example:** [annotation-example.l4](annotation-example.l4)
 
@@ -292,7 +293,8 @@ p INTERSECT q MEANS ...
   applies to a plain binary infix definition (`a OP b MEANS ...`); anywhere
   else it is ignored with a warning.
 - **No default fixity.** An operator without a declaration cannot be chained
-  without parentheses (you get the usual arity error). This is a deliberate
+  without parentheses: the chain reads two ways, and you get
+  `check/ambiguous-phrase`, which shows both. This is a deliberate
   divergence from Haskell's `infixl 9` default: existing programs keep their
   meaning exactly.
 - Fixity travels with the operator across `IMPORT`, so a library can declare
@@ -307,10 +309,17 @@ p INTERSECT q MEANS ...
   and ``p `resides in` "NY" OR p `resides in` "NJ"`` is a disjunction of the
   two calls. Declared priority numbers govern grouping **among**
   identifier operators only; they do not interleave with the keyword table
-  (even an `@infixl 1` operator binds tighter than `TIMES`). In operand
-  position (after a keyword operator) chain keywords must be on the same
-  line as the operand; at the head of an expression an aligned continuation
-  line is also accepted.
+  (even an `@infixl 1` operator binds tighter than `TIMES`). A chain can
+  go on over several lines, at the head of an expression or as the operand
+  of a keyword operator alike: a later line continues it when it starts in
+  line with the chain's first operand or right of it, so in
+  `TRUE AND 5` with `` `exceeds by at least` 3`` on the next line under
+  the `5`, the operator takes the `5`. A line that starts left of the first
+  operand is not part of the chain.
+  Over lines, a chain of operators that declare a fixity groups by its layout first, as a chain of keyword operators does ([Several lines](../operators/logical.md#several-lines)).
+  Of two operators in a row, when the input before the first and the input after the second start on different lines, and the operators are in different columns, the one written further right takes the input between them, whatever their priorities.
+  So `10 SUB 2` with `MUL 3` on the next line, under the `10`, is `(10 SUB 2) MUL 3`, as `10 MINUS 2` with `TIMES 3` under it is `(10 MINUS 2) TIMES 3`, and operators of one priority that associate in different directions do not clash there.
+  On one line, or with the operators in one column, priority and direction decide.
 
 ### An annotation L4 does not know
 
@@ -327,7 +336,7 @@ The other is a file written for a newer version of L4 that has an annotation thi
 That file still opens, checks and is highlighted in the older version, which reads past what it does not know.
 An annotation that changes what a rule means is not applied by a version that does not know it, so the warning is the only sign that it was left out.
 
-The annotations this version knows are `@desc`, `@ends-because`, `@export`, `@infix`, `@infixl`, `@infixr`, `@lang`, `@nlg`, `@nonassertable`, `@nonexhaustive`, `@ref`, `@ref-map` and `@ref-src`.
+The annotations this version knows are `@desc`, `@ends-because`, `@export`, `@infix`, `@infixl`, `@infixr`, `@lang`, `@modals`, `@nlg`, `@nonassertable`, `@nonexhaustive`, `@ref`, `@ref-map` and `@ref-src`.
 
 - **What counts as a name.** A letter, then letters, digits and underscores, with hyphens between them, as in `@ref-src`. An `@` followed by anything else, a space or a digit or a symbol, is still an error.
 - **A name that begins with a known annotation's is that annotation.** `@exports default x` is `@export` followed by the text `s default x`, and `@descr` is `@desc` followed by `r`, as they always have been. They are not unknown, so they are not warned about, and the stray text is the annotation's own: `@exports` publishes nothing, because the first word of an export's text must be `export`. The lexer ignores only a name it used to refuse.
@@ -538,7 +547,7 @@ A section can have a shorter alias: ``§ `Definitions for Part VII` AKA defs``, 
 
 ## Genitive
 
-`'s` reads a field of a record, as in English: `` `the applicant`'s age ``. It can be chained: `` `the applicant`'s address's city ``.
+`'s` reads a field of a record, as in English: `` `the applicant`'s age ``. It can be chained: `` `the applicant`'s address's city ``, and passed to a function as it is: `` `is an adult` `the applicant`'s age ``.
 ``age OF `the applicant` `` means the same.
 
 **Example:** [genitive-example.l4](genitive-example.l4)
@@ -561,6 +570,7 @@ It also appears in types (`LIST OF NUMBER`, `Box OF NUMBER`), in enumerations (`
 ## Related pages
 
 - [@nlg](nlg.md): a definition's wording, in one language or several
+- [Modal words](modals.md): the words a module prints for must, must not, may and shall
 - [Glossary](../GLOSSARY.md): every keyword, with links
 - [Functions](../functions/README.md)
 - [Operators](../operators/README.md)

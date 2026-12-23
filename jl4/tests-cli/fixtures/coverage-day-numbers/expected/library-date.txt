@@ -1,0 +1,101 @@
+l4 coverage: tests-cli/fixtures/coverage-day-numbers/library-date.l4
+
+Decision `date at a month`  (library-date.l4:6:1-13:18)
+  Inputs: m
+  Cover points (5):
+    c0  (DATE_YEAR OF (Date OF 1, m, 2020)) EQUALS 2020  library-date.l4:9:7-10:6
+    c1  (DATE_MONTH OF (Date OF 1, m, 2020)) EQUALS 1    library-date.l4:10:7-11:6
+    c2  m EQUALS 0                                       library-date.l4:11:7-12:6
+    c3  m EQUALS 13                                      library-date.l4:12:7-13:6
+    c4  m EQUALS 25                                      library-date.l4:13:7-18
+
+  Buckets (32 combinations: 7 witnessed, 25 proved impossible, none undecided):
+    c0 c1 c2 c3 c4   status
+    F  F  F  F  F    witnessed by 6 inputs; L4 answers FALSE
+          m = 14 gives FALSE
+          m = 24 gives FALSE
+          m = 26 gives FALSE
+          m = 2020 gives FALSE
+          m = 2019 gives FALSE
+          m = 2021 gives FALSE
+    F  F  F  F  T    proved impossible: no input makes these conditions hold together
+    F  F  F  T  F    proved impossible: no input makes these conditions hold together
+    F  F  F  T  T    proved impossible: no input makes these conditions hold together
+    F  F  T  F  F    proved impossible: no input makes these conditions hold together
+    F  F  T  F  T    proved impossible: no input makes these conditions hold together
+    F  F  T  T  F    proved impossible: no input makes these conditions hold together
+    F  F  T  T  T    proved impossible: no input makes these conditions hold together
+    F  T  F  F  F    witnessed by 1 input; L4 answers FALSE
+          <a witness the solver found>
+    F  T  F  F  T    witnessed by 1 input; L4 answers FALSE
+          m = 25 gives FALSE
+    F  T  F  T  F    witnessed by 1 input; L4 answers FALSE
+          m = 13 gives FALSE
+    F  T  F  T  T    proved impossible: no input makes these conditions hold together
+    F  T  T  F  F    proved impossible: no input makes these conditions hold together
+    F  T  T  F  T    proved impossible: no input makes these conditions hold together
+    F  T  T  T  F    proved impossible: no input makes these conditions hold together
+    F  T  T  T  T    proved impossible: no input makes these conditions hold together
+    T  F  F  F  F    witnessed by 2 inputs; L4 answers FALSE
+          m = 2 gives FALSE
+          m = 12 gives FALSE
+    T  F  F  F  T    proved impossible: no input makes these conditions hold together
+    T  F  F  T  F    proved impossible: no input makes these conditions hold together
+    T  F  F  T  T    proved impossible: no input makes these conditions hold together
+    T  F  T  F  F    proved impossible: no input makes these conditions hold together
+    T  F  T  F  T    proved impossible: no input makes these conditions hold together
+    T  F  T  T  F    proved impossible: no input makes these conditions hold together
+    T  F  T  T  T    proved impossible: no input makes these conditions hold together
+    T  T  F  F  F    witnessed by 2 inputs; L4 answers FALSE
+          m = -1 gives FALSE
+          m = 1 gives FALSE
+    T  T  F  F  T    proved impossible: no input makes these conditions hold together
+    T  T  F  T  F    proved impossible: no input makes these conditions hold together
+    T  T  F  T  T    proved impossible: no input makes these conditions hold together
+    T  T  T  F  F    witnessed by 1 input; L4 answers FALSE
+          m = 0 gives FALSE
+    T  T  T  F  T    proved impossible: no input makes these conditions hold together
+    T  T  T  T  F    proved impossible: no input makes these conditions hold together
+    T  T  T  T  T    proved impossible: no input makes these conditions hold together
+
+Decision `date at a day`  (library-date.l4:15:1-21:19)
+  Inputs: day
+  Cover points (4):
+    c0  (DATE_MONTH OF (Date OF day, 2, 2023)) EQUALS 3  library-date.l4:18:7-19:6
+    c1  (DATE_DAY OF (Date OF day, 2, 2023)) EQUALS 1    library-date.l4:19:7-20:6
+    c2  day EQUALS 29                                    library-date.l4:20:7-21:6
+    c3  day EQUALS 0                                     library-date.l4:21:7-19
+
+  Buckets (16 combinations: 6 witnessed, 10 proved impossible, none undecided):
+    c0 c1 c2 c3   status
+    F  F  F  F    witnessed by 8 inputs; L4 answers FALSE
+          day = -1 gives FALSE
+          day = 2 gives FALSE
+          day = 3 gives FALSE
+          day = 4 gives FALSE
+          day = 28 gives FALSE
+          day = 2023 gives FALSE
+          day = 2022 gives FALSE
+          day = 2024 gives FALSE
+    F  F  F  T    witnessed by 1 input; L4 answers FALSE
+          day = 0 gives FALSE
+    F  F  T  F    proved impossible: no input makes these conditions hold together
+    F  F  T  T    proved impossible: no input makes these conditions hold together
+    F  T  F  F    witnessed by 1 input; L4 answers FALSE
+          day = 1 gives FALSE
+    F  T  F  T    proved impossible: no input makes these conditions hold together
+    F  T  T  F    proved impossible: no input makes these conditions hold together
+    F  T  T  T    proved impossible: no input makes these conditions hold together
+    T  F  F  F    witnessed by 1 input; L4 answers FALSE
+          day = 30 gives FALSE
+    T  F  F  T    proved impossible: no input makes these conditions hold together
+    T  F  T  F    proved impossible: no input makes these conditions hold together
+    T  F  T  T    proved impossible: no input makes these conditions hold together
+    T  T  F  F    witnessed by 1 input; L4 answers FALSE
+          <a witness the solver found>
+    T  T  F  T    proved impossible: no input makes these conditions hold together
+    T  T  T  F    witnessed by 1 input; L4 answers FALSE
+          day = 29 gives FALSE
+    T  T  T  T    proved impossible: no input makes these conditions hold together
+
+Coverage: 2 decisions covered (9 cover points, 48 buckets); 13 witnessed by 27 inputs, at most 8 per bucket; 35 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; every decision at leaf level; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

@@ -90,6 +90,7 @@ regulative-exactly-later-argument.l4:81:1-82:55:
   FULFILLED
 regulative-exactly-later-argument.l4:86:1-87:40:
   PARTY Tenant OF "Alice" MUST Pay (EXACTLY alice) (EXACTLY theLandlord) WITHIN 6 HENCE FULFILLED
+  NOTE: the clock stands at 1
 regulative-exactly-later-argument.l4:93:60-71:
   I found a problem while checking the definition of `pays the landlord, bare`:
     In this action, `theLandlord` refers to
@@ -117,3 +118,4 @@ regulative-exactly-later-argument.l4:102:1-103:55:
   FULFILLED
 regulative-exactly-later-argument.l4:107:1-108:49:
   PARTY Tenant OF "Alice" MUST Note alice theLandlord what WITHIN 6 HENCE FULFILLED
+  NOTE: the clock stands at 1

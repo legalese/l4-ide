@@ -952,12 +952,15 @@ checker, 333 warnings; the six files with a parse error never reach it.
   rule's `GIVEN` changes its arity at every call. Both edits parse and declare the name the ruled
   way; neither is a wrong edit, but the fix could prefer the rule `GIVEN` when a sibling rule
   declares the name. Not done.
-- **The layout printer prints a keyword-usable name bare in every position.** `quoteIfNeeded`
-  (`jl4-core/src/L4/Print.hs`) exempts `LIST` because a type head may spell it bare, but a
-  `GIVEN` parameter or an `ASSUME`/`DECLARE` head may not, so a module declaring `` `LIST` `` does not
-  survive `prettyLayout` ("unexpected LIST, expecting identifier"). The warning quotes it on its
-  own line (pinned in `DeprecatedAssumeSpec`); the printer is not repaired here, which is why
-  `ok/assume-heads-and-roles.l4` carries no such name — the `ok/**` round-trip would reject it.
+- **The layout printer printed a keyword-usable name bare in every position. Fixed 2026-12-19.**
+  `quoteIfNeeded` (`jl4-core/src/L4/Print.hs`) exempted `LIST` because a type head may spell it
+  bare, but a `GIVEN` parameter or an `ASSUME`/`DECLARE` head may not, so a module declaring
+  `` `LIST` `` did not survive `prettyLayout` ("unexpected LIST, expecting identifier"). The
+  exemption is gone: `LIST` is quoted like any keyword, and only a type's head (`typeHead`) prints
+  it bare. The warning quotes it on its own line (pinned in `DeprecatedAssumeSpec`), and
+  `PrintRoundtripSpec` pins a function, a section and a field named `` `LIST` ``.
+  `ok/assume-heads-and-roles.l4` now ends with ``ASSUME `LIST` IS A NUMBER``, so that the
+  `ok/**` round-trip holds the printer to it.
 - Pre-existing, unrelated: an imported module's diagnostics print once per import path (diamond
   imports triple them); `GIVEN a IS A TYPE / GIVETH A TYPE / ASSUME B a` is an error while the
   three neighbouring spellings pass; a `FOR ALL` type declares but is not applicable at a call site;
@@ -1405,6 +1408,22 @@ were found false by measurement rather than by design:
 age >= 18` rewrote `f`'s own `age` to `_self's age` — measured 2026-09-16 on the 2026-09-16
   02:51 baseline binary: `TRUE` for a 50-year-old where `f 3` says `FALSE`; the build says `FALSE`.
   The frame stack subtracts them; no goldened computed field exercised the bug.
+
+#### 11.7.2 Field opening in a phrase, after the merge of `main` — 2026-12-22
+
+With `main`'s reading of calls, names written in a row are a phrase, and which of them is the function applied, which a word of a mixfix rule and which an input, only the checker decides, from the rules in scope (`L4.TypeCheck.phraseOutcome`).
+So `openFields` leaves a bare name in a phrase that a field opens as it is, unless it is in brackets, and lists it by its source range with the binder it is read from, the collision and the shadowed definition (`L4.Names.PhraseOpening`).
+The checker makes it the field where the phrase reads it as a value, an input of a call or the whole phrase, and the name in scope where the phrase reads it as the function applied to the items after it or as a word of a rule.
+That is what the build of §11.7.1 did with an applied head, an `App` with arguments, which it left alone, carried into the phrase reader.
+The collision and the shadowed definition of such a name are reported only where the checker reads it as the field.
+Witnessed by `jl4/examples/ok/field-opening-applied-head.l4`.
+
+**A computed field's body follows the same rule** (decided by Claude 2026-12-22, pending Meng's review).
+`main`'s computed-field rewrite opened every sibling's name in a phrase, head or not (`rewriteFieldRefs`, `jl4-core/src/L4/Desugar.hs:352-354` at `aabd6968d`: "Every bare field name in a phrase is the field").
+So in a computed field's body a rule named like a sibling could not be applied, nor a sibling's name be a word of a rule: `` `damage` (`damage` TIMES 2) `` with a rule `` `damage` `` on numbers, ``width `plus` 2`` with a rule `` `plus` ``, and `double 3` with a rule `double` are `check/unreadable-phrase` on `main`, where `unstable` gives TRUE and FALSE, 1012 and 6.
+The merge takes `unstable`'s answers, with one rule for a rule's record input and a computed field's record.
+Witnessed by `jl4/examples/ok/field-opening-computed.l4`.
+Measured on the 28 files that declare a computed field (26 under `jl4/examples`, `jl4-core/libraries` and `doc/`, found as a `MEANS` inside a `DECLARE` block, and 2 in Commons at `61f5bb15f`): only `ok/field-opening-computed.l4` changes, and all 28 give `unstable`'s diagnostics and answers.
 
 ### 11.8 R6 — The `MAYBE`/`EITHER` propagation sugar is withdrawn. RULED 2026-09-04 (marked accept).
 

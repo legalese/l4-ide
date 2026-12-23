@@ -1,5 +1,9 @@
 # Mixfix Operators - COMPLETED ✅
 
+> **Superseded.** Mixfix calls are now read by the type checker, from the rules
+> in scope: see [MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md](MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md).
+> What this page says about the parser's hints and passes no longer holds.
+
 ## Status: Fully Implemented and Merged
 
 Mixfix operators are now fully implemented in L4, enabling natural language-style function definitions like:

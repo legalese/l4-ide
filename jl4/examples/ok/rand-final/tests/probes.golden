@@ -93,6 +93,7 @@ probes.l4:110:1-112:24:
   DIVIDED BY
 probes.l4:118:1-119:16:
   PARTY Q MUST y WITHIN 4 HENCE FULFILLED
+  NOTE: the clock stands at 6
 probes.l4:125:1-127:17:
   DEONTIC BREACHED:
     party
@@ -118,8 +119,10 @@ probes.l4:130:1-132:16:
         1
 probes.l4:136:1-137:16:
   PARTY R MUST z WITHIN 14 HENCE FULFILLED
+  NOTE: the clock stands at 6
 probes.l4:139:1-141:17:
   PARTY R MUST z WITHIN 9 HENCE FULFILLED
+  NOTE: the clock stands at 11
 probes.l4:143:1-145:17:
   DEONTIC BREACHED:
     party

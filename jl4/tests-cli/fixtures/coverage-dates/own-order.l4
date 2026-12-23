@@ -1,0 +1,59 @@
+-- A file that defines its own order of dates: each of the four overloads below compares the years
+-- alone, and does not import daydate, so `d AT LEAST e` in a decision is the file's `__GEQ__`, and
+-- is not the calendar's order (1 January 2000 is AT LEAST 1 June 2000 by it, and is not by the calendar).
+-- `l4 coverage` takes its cover points from a diagram that reads a call of `__GEQ__`, `__LEQ__`, `__LT__`
+-- or `__GT__` back as the operator only where the call is of the built-in; here it is the call of the file's
+-- definition, which is lowered by its body, so each decision below is covered at leaf level by the file's own
+-- order, and the combinations that the file's order makes impossible (equal years, with the order false for AT LEAST
+-- and AT MOST and true for LESS THAN and GREATER THAN) are not the calendar's.
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`__GEQ__` MEANS DATE_YEAR a AT LEAST DATE_YEAR b
+
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`__LEQ__` MEANS DATE_YEAR a AT MOST DATE_YEAR b
+
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`__LT__` MEANS DATE_YEAR a LESS THAN DATE_YEAR b
+
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`__GT__` MEANS DATE_YEAR a GREATER THAN DATE_YEAR b
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`in a year no earlier, but an earlier month` d e MEANS
+  d AT LEAST e
+  AND DATE_YEAR d EQUALS DATE_YEAR e
+  AND DATE_MONTH d LESS THAN DATE_MONTH e
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`in a year no later, but a later month` d e MEANS
+  d AT MOST e
+  AND DATE_YEAR d EQUALS DATE_YEAR e
+  AND DATE_MONTH d GREATER THAN DATE_MONTH e
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`not in an earlier year, but an earlier month` d e MEANS
+  NOT (d LESS THAN e)
+  AND DATE_YEAR d EQUALS DATE_YEAR e
+  AND DATE_MONTH d LESS THAN DATE_MONTH e
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`not in a later year, but a later month` d e MEANS
+  NOT (d GREATER THAN e)
+  AND DATE_YEAR d EQUALS DATE_YEAR e
+  AND DATE_MONTH d GREATER THAN DATE_MONTH e

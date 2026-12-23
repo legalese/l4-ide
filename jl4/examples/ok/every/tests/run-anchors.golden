@@ -865,8 +865,10 @@ run-anchors.l4:672:1-20:
   PARTY alice MUST Sign alice WITHIN 30 HENCE (PARTY theLandlord MUST Deliver theLandlord WITHIN 5 OF THE JOIN)
 run-anchors.l4:674:1-675:35:
   PARTY theLandlord MUST Deliver theLandlord WITHIN 5 OF THE DEADLINE HENCE FULFILLED
+  NOTE: the clock stands at 8
 run-anchors.l4:677:1-679:36:
   PARTY Landlord OF "Ms Ng" MUST Deliver theLandlord WITHIN 15 HENCE FULFILLED
+  NOTE: the clock stands at 20
 run-anchors.l4:683:1-57:
   PARTY alice MUST Sign alice WITHIN 7 OF THE ARMING HENCE FULFILLED
 run-anchors.l4:683:29-34:

@@ -1,0 +1,139 @@
+-- R5, field opening (IMPLICIT-PROPS-DESIGN.md §11.7): an opened field is the
+-- field where it is read as a value, an input of a call or a whole
+-- expression. Where the same name is the function a call applies to the
+-- items after it, or a word of a mixfix rule, it is the name in scope, as if
+-- no field were opened: an applied head is not a bare read (ok/field-opening.l4,
+-- `age via selector`).
+
+DECLARE Person HAS
+    `is bankrupt` IS A BOOLEAN
+    age           IS A NUMBER
+
+alice MEANS Person WITH `is bankrupt` IS FALSE, age IS 30
+bob   MEANS Person WITH `is bankrupt` IS TRUE,  age IS 17
+
+-- == 1. A field's selector applied to the input that opens it ==
+
+GIVEN person IS A Person
+GIVETH A BOOLEAN
+`may act` person MEANS NOT `is bankrupt` person
+
+GIVEN person IS A Person
+GIVETH A BOOLEAN
+`adult` person MEANS age person >= 18
+
+#EVAL `may act` alice
+#EVAL `may act` bob
+#EVAL `adult` alice
+#EVAL `adult` bob
+
+-- The same field read as a value, alone and as an input of a call.
+GIVEN person IS A Person
+GIVETH A BOOLEAN
+`adult, as a value` person MEANS age >= 18
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A BOOLEAN
+a `at least` b MEANS a >= b
+
+GIVEN person IS A Person
+GIVETH A BOOLEAN
+`adult, as an input` person MEANS age `at least` 18
+
+#ASSERT `adult, as a value` alice EQUALS `adult` alice
+#ASSERT `adult, as a value` bob EQUALS `adult` bob
+#ASSERT `adult, as an input` alice EQUALS `adult` alice
+#ASSERT `adult, as an input` bob EQUALS `adult` bob
+
+-- == 2. A rule named like a field of its input ==
+
+DECLARE Case HAS `damage` IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `damage` n IF n > 100
+
+GIVEN c IS A Case
+GIVETH A BOOLEAN
+`damaged` c MEANS `damage` (c's `damage`)
+
+#EVAL `damaged` (Case WITH `damage` IS 500)
+#EVAL `damaged` (Case WITH `damage` IS 5)
+
+-- == 3. A constructor named like a field of an input ==
+
+DECLARE Amount IS ONE OF
+    `does not arise`
+    amount HAS dollars IS A NUMBER
+
+DECLARE Payment HAS amount IS A NUMBER
+
+GIVEN p IS A Payment
+GIVETH AN Amount
+`the amount of` p MEANS amount (p's amount TIMES 2)
+
+#EVAL `the amount of` (Payment WITH amount IS 21)
+
+-- == 4. A mixfix rule whose first word is a field of its input ==
+
+DECLARE Licence HAS
+    `born on`      IS A NUMBER
+    `minimum age`  IS A NUMBER
+
+GIVEN b IS A NUMBER
+      n IS A NUMBER
+      y IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `born on` b `is at least` n `in` y IF y - b >= n
+
+GIVEN y IS A NUMBER
+      k IS A Licence
+GIVETH A BOOLEAN
+`qualifies in` y k MEANS `born on` (k's `born on`) `is at least` (k's `minimum age`) `in` y
+
+#EVAL `qualifies in` 2026 (Licence WITH `born on` IS 1950, `minimum age` IS 65)
+#EVAL `qualifies in` 2026 (Licence WITH `born on` IS 1990, `minimum age` IS 65)
+
+-- == 5. A collision and a shadowed definition are about reads, not heads ==
+
+-- Two binders open `age`. Applied, it is the selector, and nothing collides.
+GIVEN p IS A Person
+      q IS A Person
+GIVETH A NUMBER
+`older age` p q MEANS IF age p >= age q THEN age p ELSE age q
+
+#EVAL `older age` alice bob
+
+-- `rate` is a definition and a field. Applied to the input, it is the
+-- selector, and no warning says the field outranked the definition.
+rate MEANS 7
+
+DECLARE Config HAS rate IS A NUMBER
+
+GIVEN cfg IS A Config
+GIVETH A NUMBER
+`the rate` cfg MEANS rate cfg
+
+#EVAL `the rate` (Config WITH rate IS 20)
+
+-- == 6. When the head reading and the field reading could both check ==
+
+-- `scale` is a rule on numbers and a function-valued field of the input.
+-- Applied, it is the rule: 3 scaled by the rule is 300, where the field
+-- applied to 3 would have been 6.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+scale n MEANS n TIMES 100
+
+DECLARE Scaler HAS scale IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN s IS A Scaler
+GIVETH A NUMBER
+`scaled three` s MEANS scale 3
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+doubled n MEANS n TIMES 2
+
+#EVAL `scaled three` (Scaler WITH scale IS doubled)

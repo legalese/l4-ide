@@ -6,15 +6,28 @@ import Data.Text (Text)
 import GHC.Generics (Generic)
 import L4.Annotation (Anno_ (..), AnnoElement_ (..))
 import L4.Syntax
+import L4.TypeCheck.Environment.TH (builtinUri)
 
 class HasName a where
   getName :: a -> Name
+  -- | Is this the occurrence of a built-in? Only a resolved name knows: a
+  -- built-in's name is a plain 'NormalName', and what marks it is its unique
+  -- ('uniqueIsBuiltin').
+  isBuiltinName :: a -> Bool
+  isBuiltinName _ = False
 
 instance HasName Name where
   getName n = n
 
 instance HasName Resolved where
   getName = getActual
+  isBuiltinName = uniqueIsBuiltin . getUnique
+
+-- | Is this the unique of a built-in? Every built-in lives in the synthetic
+-- 'builtinUri' module ('L4.TypeCheck.Environment.TH'), which is what
+-- "L4.EvaluateLazy.Trace" also tests.
+uniqueIsBuiltin :: Unique -> Bool
+uniqueIsBuiltin u = u.moduleUri == builtinUri
 
 instance HasName a => HasName (AppForm a) where
   getName (MkAppForm _ n _ _) = getName n
@@ -125,6 +138,24 @@ data OpenedFieldShadow =
     { fieldRead :: !Name
     , binder    :: !OpenedBinderDecl
     , shadowed  :: !ShadowedByOpening
+    }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | A name written as an item of a phrase that an opened field has
+-- ('L4.Desugar.openFields'). Whether it is the field depends on how the
+-- phrase reads, which only the checker knows ('L4.TypeCheck.phraseOutcome').
+-- Read as a value, an input of a call or the whole phrase, it is the field,
+-- and the collision or the shadowed definition, if there is one, is reported
+-- then. Read as the function applied to the items after it, or as a word of
+-- a mixfix rule, it is the name in scope, as if no field were opened: an
+-- applied head is not a bare read, and nothing is reported.
+data PhraseOpening =
+  MkPhraseOpening
+    { openedFrom :: !OpenedBinderDecl
+      -- ^ The binder the field is read from: the first, when they collide.
+    , collision  :: !(Maybe OpenedFieldCollision)
+    , shadow     :: !(Maybe OpenedFieldShadow)
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)

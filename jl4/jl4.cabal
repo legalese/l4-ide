@@ -85,9 +85,11 @@ library l4-cli
     L4.Cli.Format
     L4.Cli.Install
     L4.Cli.Lint
+    L4.Cli.ListExports
     L4.Cli.Lts
     L4.Cli.Main
     L4.Cli.Nlg
+    L4.Cli.Ontology
     L4.Cli.OpenFisca
     L4.Cli.Prove
     L4.Cli.Render
@@ -164,6 +166,7 @@ test-suite jl4-test
   autogen-modules:
     Paths_jl4
   build-depends:
+    aeson,
     aeson-pretty,
     bytestring,
     containers,
@@ -210,19 +213,24 @@ test-suite l4-cli-test
     CliTest.Catala
     CliTest.Common
     CliTest.Coverage
+    CliTest.CoverageDates
+    CliTest.CoverageDayNumbers
     CliTest.DatedTrace
     CliTest.Deploy
     CliTest.DmnBpmn
     CliTest.Docassemble
     CliTest.Ledger
     CliTest.Lint
+    CliTest.ListExports
     CliTest.ManyFiles
     CliTest.Explore
     CliTest.RunImported
     CliTest.JsonDecode
+    CliTest.ArithLayout
     CliTest.SiblingReads
     CliTest.WithOverride
     CliTest.Extensions
+    CliTest.NumberTraceClock
     CliTest.OpenFisca
     CliTest.OutputBytes
     CliTest.Prove
