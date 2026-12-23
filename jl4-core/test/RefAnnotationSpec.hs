@@ -6,6 +6,7 @@ import Control.Exception (evaluate)
 import qualified Data.Text as Text
 import GHC.Clock (getMonotonicTime)
 import System.CPUTime (getCPUTime)
+import System.Mem (performGC)
 
 import Base
 import L4.Annotation (getAnno, rangeOf)
@@ -224,6 +225,16 @@ quadraticParse src = do
   _ <- evaluate (foldl' (+) 0 [1 .. k * k * 20])
   pure k
 
+-- | A parse of no real file: it takes time linear in the number of lines and
+-- finds one "definition" for each, except that the first run at 8,000 lines
+-- takes a hundred times as long, as a pause of the machine would make it.
+pausedOnceParse :: IORef Bool -> Text -> IO Int
+pausedOnceParse armed src = do
+  let k = length (Text.lines src)
+  slow <- if k == 8000 then atomicModifyIORef' armed (\ a -> (False, a)) else pure False
+  _ <- evaluate (foldl' (+) 0 [1 .. k * 2000 * (if slow then 100 else 1)])
+  pure k
+
 -- | The time to parse @largeSize@ lines made by @line@ over the time to parse
 -- @smallSize@ of them, both in the CPU time that the clock reads; or 'Nothing'
 -- if the clock could not measure the small file.
@@ -238,16 +249,26 @@ quadraticParse src = do
 -- thirty-second, and the large file, parsed once, is eight times longer than
 -- the small one, so it is off by less. If no stretch spans that many steps
 -- within 'measurableSearchSeconds' (a clock that never ticks, say) or 4,096
--- parses, there is no ratio. A ratio short of twice the limit is measured again, up to
--- twice, so that one pause does not fail it; each measurement reads the small
--- file again as well as the large one, and the smallest ratio counts.
+-- parses, there is no ratio. A ratio over the limit is measured again, up to
+-- twice, so that one pause does not fail it, however far it takes the ratio:
+-- the measure stops early only at a ratio of a hundred times the limit, which
+-- no pause explains (legalese/l4-ide#1284: it used to stop at twice the limit,
+-- and one sample of 17.8 against a limit of 8 failed a merge group of another
+-- guard that had the same rule). Each measurement reads the small file again
+-- as well as the large one, and the smallest ratio counts. A major collection
+-- comes before each run of the small file and of the large, outside the timed
+-- span, so that none pays for garbage an earlier one left; the search for a
+-- measurable stretch does not collect, so that collections cannot use up
+-- 'measurableSearchSeconds'.
 linearTimeRatioOn :: Clock -> (Text -> IO Int) -> Int -> Int -> Double -> (Int -> Text) -> IO (Maybe Double)
 linearTimeRatioOn clock parse smallSize largeSize limit line = do
   let file k = Text.unlines (map line [1 .. k])
-      -- The CPU time of @reps@ parses of a file of @k@ lines, in picoseconds.
-      timeParses k reps = do
+      -- The CPU time of @reps@ parses of a file of @k@ lines, in picoseconds,
+      -- after a major collection if @collect@.
+      timeParses collect k reps = do
         src <- evaluate (file k)
         _ <- evaluate (Text.length src)
+        when collect performGC
         t0 <- clock
         replicateM_ reps do
           n <- parse src
@@ -256,10 +277,11 @@ linearTimeRatioOn clock parse smallSize largeSize limit line = do
         pure (fromIntegral (t1 - t0) :: Double)
       measurable = fromIntegral (measurableSteps * windowsClockStep) :: Double
       maxReps = 4096 :: Int
+  performGC
   start <- getMonotonicTime
   let -- The number of parses of the small file that fills a measurable stretch.
       repsFor reps = do
-        t <- timeParses smallSize reps
+        t <- timeParses False smallSize reps
         now <- getMonotonicTime
         if t >= measurable
           then pure (Just reps)
@@ -273,8 +295,8 @@ linearTimeRatioOn clock parse smallSize largeSize limit line = do
       let -- One ratio: the fastest of three stretches of the small file, per
           -- parse, against one parse of the large file.
           measure = do
-            stretches <- traverse (const (timeParses smallSize reps)) [1 .. 3 :: Int]
-            large <- timeParses largeSize 1
+            stretches <- traverse (const (timeParses True smallSize reps)) [1 .. 3 :: Int]
+            large <- timeParses True largeSize 1
             let small = minimum stretches / fromIntegral reps
             pure (if small <= 0 then Nothing else Just (large / small))
           settle tries = do
@@ -282,7 +304,7 @@ linearTimeRatioOn clock parse smallSize largeSize limit line = do
             case measured of
               Nothing -> pure Nothing
               Just r
-                | r < limit || r >= 2 * limit || tries <= (1 :: Int) -> pure (Just r)
+                | r < limit || r >= 100 * limit || tries <= (1 :: Int) -> pure (Just r)
                 | otherwise -> fmap (min r) <$> settle (tries - 1)
       settle 3
 
@@ -603,6 +625,19 @@ spec = describe "@ref annotations attach to arbitrary AST nodes" $ do
     case ratio of
       Nothing -> pendingWith "the clock did not tick, so there is no ratio to judge"
       Just r -> r `shouldSatisfy` (>= 30)
+
+  -- legalese/l4-ide#1284: one slow sample of the large file, made up, as if
+  -- the machine had paused, is not a reason to fail. A parse that is linear in
+  -- the lines, except that its first run at 8,000 lines takes a hundred times as
+  -- long, reads as a ratio of about 800, between twice the limit and a hundred
+  -- times it, which the measure used to take as the answer once it was at least
+  -- twice the limit. Every other run reads about 8.
+  it "does not fail a linear parse because one run of the large file was slow" $ do
+    armed <- newIORef True
+    ratio <- linearTimeRatioOn getCPUTime (pausedOnceParse armed) 1000 8000 30 (const "x")
+    case ratio of
+      Nothing -> pendingWith "the clock did not tick, so there is no ratio to judge"
+      Just r -> r `shouldSatisfy` (< 30)
 
   -- A clock that never ticks gives no ratio, and the search for a measurable
   -- stretch is bounded, so the guard goes pending within seconds and not
