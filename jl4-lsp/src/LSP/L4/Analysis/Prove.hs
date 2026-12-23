@@ -49,7 +49,7 @@
 -- This module is the engine and its two reports, JSON and text, of the
 -- language server's @l4/prove@ request, its hover verdict and its Inspector.
 -- In this tree the @l4 prove@ command does not use it: the command has its own
--- implementation, in @jl4/app/L4/Cli/Prove.hs@, and the two can give different
+-- implementation, in "L4.Prove.Engine", and the two can give different
 -- reports on one file (D1 of the sync of @main@ into @unstable@,
 -- legalese/l4-ide#1121).
 module LSP.L4.Analysis.Prove
@@ -804,7 +804,7 @@ termName = \case
 
 -- | Whether the evaluator stopped at its limit of recursion depth, which it
 -- reaches in the library's @Date@ at a month of about 500,000. As in
--- @l4 prove@ ('L4.Cli.Prove.isDepthStop', decided by Claude 2026-12-18,
+-- @l4 prove@ ('L4.Prove.Engine.isDepthStop', decided by Claude 2026-12-18,
 -- pending Meng's review), that is the evaluator's limit and not an answer
 -- about the assertion.
 isDepthStop :: EvalException -> Bool

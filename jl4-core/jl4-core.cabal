@@ -222,6 +222,7 @@ library
     L4.ParserCombinators
     L4.Presumption
     L4.Print
+    L4.Prove.Engine
     L4.Prove.Lower
     L4.Prove.Sample
     L4.Prove.Smt
