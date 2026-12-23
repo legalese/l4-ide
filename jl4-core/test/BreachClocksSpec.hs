@@ -38,6 +38,13 @@
 --     instant. The breach carries the mark ('Blame''s @provisional@), and
 --     the mark is CSL's test. The strong form, where a later error must
 --     not replace the breach, waits for the S2 build.
+--   * C2 — a run cut into calls is the run (card S2, option A;
+--     legalese/l4-ide#1260): @EVALTRACE@ over the first events, applied
+--     again to the rest from the last event's time, reports exactly what one
+--     call over all the events reports, the whole list of failures, both
+--     instants, the provisional mark and the residual included, wherever the
+--     cut falls and with a call for every event. The trees make no records;
+--     what a second call loses about records is #1260's cases 3 to 5.
 --
 --   * C1 — Hvitved's composition, with the ledger in use: the same trees,
 --     each leaf now reading a record made before the tree (in its
@@ -472,6 +479,56 @@ c3Counterexamples strong runs =
       Just e' -> any (\ ev -> fromInteger (evTime ev) > e') tr
       Nothing -> True
 
+-- | C2's calls: the contract over the events cut into the given parts, each
+-- part a call that starts at the last event of the parts before it.
+inCalls :: Text.Text -> [[Text.Text]] -> [[Integer]] -> Text.Text
+inCalls contract parts times = foldl call contract (zip3 starts parts [0 :: Int ..])
+  where
+    starts = map lastOr0 (scanl (<>) [] times)
+    lastOr0 ts = if null ts then 0 else last ts
+    call c (start, evs, _) = "(EVALTRACE " <> c <> " " <> Text.pack (show start) <> " " <> listOf evs <> ")"
+    listOf evs = if null evs then "EMPTY" else "(LIST " <> Text.intercalate ", " evs <> ")"
+
+eventValue :: Ev -> Text.Text
+eventValue = \ case
+  Tick t  -> "(WAITUNTIL " <> Text.pack (show t) <> ")"
+  Act i t -> "(EVENT P" <> Text.pack (show i) <> " a" <> Text.pack (show i) <> " " <> Text.pack (show t) <> ")"
+
+-- | Every way C2 cuts a trace: in two at every place, the end included (so
+-- that the second call is given nothing), and with a call for every event.
+cuts :: [a] -> [[[a]]]
+cuts evs = [ [take j evs, drop j evs] | j <- [1 .. length evs] ] <> [ map pure evs | length evs > 2 ]
+
+-- | C2 over named rules: each rule's name, its events as (value, time), and
+-- the declarations. The answers of one call and of every cut, printed whole
+-- and serialised, so that nothing a user could read is left out.
+c2Runs :: Text.Text -> [(Text.Text, [(Text.Text, Integer)])] -> IO [(Text.Text, Int, Text.Text, Text.Text)]
+c2Runs decls cases = do
+  let runs = [ (rule, k, cut) | (rule, evs) <- cases, (k, cut) <- zip [0 :: Int ..] ([evs] : cuts evs) ]
+      directives = [ "#EVAL " <> inCalls ("`" <> rule <> "`") (map (map fst) cut) (map (map snd) cut) | (rule, _, cut) <- runs ]
+  results <- runRaw (decls <> Text.unlines directives)
+  length results `shouldBe` length runs
+  let answers = [ (rule, k, report res) | ((rule, k, _), res) <- zip runs results ]
+      whole = [ (rule, a) | (rule, 0, a) <- answers ]
+  pure [ (rule, k, one, a) | (rule, k, a) <- answers, k > 0, Just one <- [lookup rule whole] ]
+  where
+    report res = case res.result of
+      Reduction (Reduced nf@(MkNF v@(ValBreached _))) -> prettyLayout nf <> "\n" <> LText.toStrict (LText.decodeUtf8 (Aeson.encode v))
+      Reduction (Reduced nf) -> prettyLayout nf
+      Reduction (ReducedErrored e) -> "error: " <> Text.unlines (prettyEvalException e)
+      other -> Text.pack (show other)
+
+-- | C2's trees, one rule each.
+c2Trees :: [(Tree, [Ev])] -> IO [(Text.Text, Int, Text.Text, Text.Text)]
+c2Trees cs = c2Runs decls [ (name n, [ (eventValue e, evTime e) | e <- evs ]) | (n, (_, evs)) <- zip [0 :: Int ..] cs ]
+  where
+    name n = "c" <> Text.pack (show n)
+    decls = Text.unlines $
+      [ "DECLARE Actor IS ONE OF P0, P1, P2, P3, P4, P5, P6, P7"
+      , "DECLARE Action IS ONE OF a0, a1, a2, a3, a4, a5, a6, a7"
+      , "" ]
+      <> concat [ [ "GIVETH A DEONTIC Actor Action", "`" <> name n <> "` MEANS " <> render t, "" ] | (n, (t, _)) <- zip [0 :: Int ..] cs ]
+
 -- | An idle tick halfway between two events of the trace (or before the
 -- first), at a time no event has: L3's stutter.
 stutter :: [Ev] -> Maybe [Ev]
@@ -676,6 +733,85 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       (printed r1, printed r2) `shouldBe` (Just True, Just False)
       (serialised r1, serialised r2) `shouldBe` (Just True, Just False)
 
+  describe "C2 (card S2, option A; legalese/l4-ide#1260): a run cut into calls is the run" do
+    let differ runs = [ x | x@(_, _, one, cut) <- runs, one /= cut ]
+        s2 = namedS2 <> generatedS2 400
+    it "on trees of obligations, prohibitions, declared breaches and guards that err" do
+      runs <- c2Trees s2
+      length runs > 800 `shouldBe` True
+      differ runs `shouldBe` []
+    it "on the first generator's trees, which have more leaves and later deadlines" do
+      runs <- c2Trees (filter (not . null . snd) cs)
+      differ runs `shouldBe` []
+    it "on an EVERY, with ONCE ALL HAVE and with UPON EACH, and a compound beside or inside another" do
+      let decls = Text.unlines
+            [ "DECLARE Actor IS ONE OF P0, P1, P2"
+            , "DECLARE Action IS ONE OF x, y"
+            , "members MEANS LIST P0, P1, P2"
+            , "GIVEN p IS AN Actor"
+            , "GIVETH A NUMBER"
+            , "due p MEANS IF p EQUALS P0 THEN 3 ELSE IF p EQUALS P1 THEN 9 ELSE 6"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier` MEANS EVERY p IN members MUST x WITHIN due p ONCE ALL HAVE HENCE FULFILLED"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`kept barrier` MEANS EVERY p IN members SHANT x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`fork` MEANS EVERY p IN members MUST x WITHIN due p UPON EACH HENCE (PARTY p MUST y WITHIN 2)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier in a choice` MEANS `barrier` ROR (PARTY P2 MUST y WITHIN 5)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier beside` MEANS (PARTY P2 SHANT y WITHIN 20) RAND `barrier`"
+            , "" ]
+          act p a t = ("(EVENT " <> p <> " " <> a <> " " <> Text.pack (show t) <> ")", t :: Integer)
+          tick t = ("(WAITUNTIL " <> Text.pack (show t) <> ")", t)
+          -- a barrier fails, or a prohibition in one is broken, at the first
+          -- event of each: one still waiting for its members does not carry
+          -- its join line into the next call ('barrierFinish', "Phase-2
+          -- limit"), and that is another matter than what a breach leaves
+          failsAtOnce =
+            [ [tick 4, tick 7, tick 10]
+            , [tick 4, act "P1" "x" 5, tick 10]
+            , [act "P0" "x" 5, act "P1" "x" 5, act "P2" "x" 8]
+            , [act "P1" "x" 4, act "P2" "x" 4, tick 5]
+            , [act "P2" "y" 4, tick 5, act "P2" "x" 6, tick 12] ]
+          forkOnly =
+            [ [act "P0" "x" 3, act "P1" "x" 3, act "P2" "x" 4]
+            , [act "P2" "y" 1, tick 5, act "P2" "x" 6, tick 12]
+            , [act "P2" "y" 2, act "P0" "x" 2, act "P0" "y" 3, tick 7, act "P1" "y" 9, tick 30] ]
+          -- one rule per trace, so that every case has a name of its own
+          named = [ (r <> " " <> Text.pack (show n), r, evs)
+                  | (r, traces) <- [ (b, failsAtOnce) | b <- ["barrier", "kept barrier", "barrier in a choice", "barrier beside"] ] <> [("fork", failsAtOnce <> forkOnly)]
+                  , (n, evs) <- zip [1 :: Int ..] traces ]
+          aliases = Text.unlines (concat [ ["GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS `" <> r <> "`"] | (n, r, _) <- named ])
+      runs <- c2Runs (decls <> aliases) [ (n, evs) | (n, _, evs) <- named ]
+      length [ () | (_, _, one, _) <- runs, "BREACHED" `Text.isInfixOf` one ] > 60 `shouldBe` True
+      -- an ROR with a barrier in it runs one side after the other and prints
+      -- a lost side beside the open one; once the barrier has failed what is
+      -- left of it runs in step, and leaves the lost side out. The two open
+      -- answers differ in that print only
+      let printsLostSide (_, _, one, _) = " ROR " `Text.isInfixOf` one
+      differ (filter (not . printsLostSide) runs) `shouldBe` []
+    it "a member that had acted before its barrier failed, in a call of its own, does not stop the next call" do
+      -- the checkpoint its act left behind has no join to report to any more
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P0, P1, P2"
+            , "DECLARE Action IS ONE OF x"
+            , "members MEANS LIST P0, P1, P2"
+            , "GIVEN p IS AN Actor"
+            , "GIVETH A NUMBER"
+            , "due p MEANS IF p EQUALS P0 THEN 3 ELSE IF p EQUALS P1 THEN 9 ELSE 6"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier` MEANS EVERY p IN members MUST x WITHIN due p ONCE ALL HAVE HENCE FULFILLED" ]
+          one = inCalls "`barrier`" [["(WAITUNTIL 1)", "(WAITUNTIL 5)", "(EVENT P2 x 6)", "(WAITUNTIL 12)"]] [[1, 5, 6, 12]]
+          each = inCalls "`barrier`" [["(WAITUNTIL 1)"], ["(WAITUNTIL 5)"], ["(EVENT P2 x 6)"], ["(WAITUNTIL 12)"]] [[1], [5], [6], [12]]
+      [a, b] <- map verdictOf <$> runRaw (rule <> "#EVAL " <> one <> "\n#EVAL " <> each <> "\n")
+      isBreach a `shouldBe` True
+      b `shouldBe` a
+    it "(the control: the trees reach a breach with a side still waiting, one marked provisional, an open ROR with a lost side, and errors)" do
+      runs <- c2Trees s2
+      let firsts p = length [ () | (_, _, one, _) <- runs, p one ]
+      (firsts ("PROVISIONALLY" `Text.isInfixOf`) > 10, firsts ("error: " `Text.isPrefixOf`) > 10, firsts ("MUST" `Text.isInfixOf`) > 10) `shouldBe` (True, True, True)
+
   it "L5: nothing is observed before it took effect" do
     vs <- runCases cs
     for_ (zip [0 :: Int ..] vs) \ (n, v) -> case v of
@@ -695,6 +831,9 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
     refused = \ case
       Other t -> "error: " `Text.isPrefixOf` t
       _       -> False
+    isBreach = \ case
+      Breached {} -> True
+      _           -> False
     withoutObservation = \ case
       v@Breached {} -> v {vObserved = Nothing}
       v             -> v

@@ -2191,6 +2191,9 @@ valueToFnLiteral ei = \case
     reasonLit <- serializeBreachReason ei reason
     pure $ FnObject [("BREACH", reasonLit)]
 
+  -- a normal form never holds one ('L4.EvaluateLazy.nf'); its answer, if so
+  Eval.ValHeld answer _ -> valueToFnLiteral ei answer
+
   Eval.ValROp _env op left right -> do
     leftLit <- serializeEitherValue ei left
     rightLit <- serializeEitherValue ei right

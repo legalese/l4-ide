@@ -53,7 +53,7 @@
 >   **the roll call, how a run gets its cast (§11.0, ANSWERED and BUILT)**, and
 >   **the roll said outright, `EVERY Cast v IN xs` (§11.0.2, RULED by Meng and BUILT)**.
 >   The Time Units in Deontics bench was ruled on 2026-12-02: U1–U4 at the end of §5.1.2.1, none built, and U5 under `DATE-LIBRARY-SPEC.md` R-D3.
->   Card S2 of the Semantics Rulings bench was ruled on 2026-12-15 (a `RAND`'s or a barrier's breach is final once reported): at the end of §6.1.2; condition (1), the provisional mark, is built, the rest is not.
+>   Card S2 of the Semantics Rulings bench was ruled on 2026-12-15 (a `RAND`'s or a barrier's breach is final once reported): at the end of §6.1.2; condition (1), the provisional mark, is built, and so is the other operand's obligations running on, in one run and across calls (2026-12-23); an error or refusal beside the breach is not.
 >   Card S4 of the Semantics Rulings bench was ruled on 2026-12-16: it amends R-T3 for `ROR`, so that a lost `ROR` names only the sides that decide it; recorded in `NORM-LOG-SPEC.md` §6.1 after card S1, built by the S2 build's S4 change (status in §2.2.7.8).
 >   Under R-Q1 there is
 >   one quantifier word, `EVERY`, and a
@@ -3799,7 +3799,14 @@ The second, a concurrency review (2026-09-29), accepted that algebra on four con
 
 **RULED 2026-12-15, built in legalese/l4-ide#1149 (2026-12-21): a number trace's residual says where its clock stands (item 3 of smucclaw/l4-ide#1167, option A, narrowed after an adversarial read; tracked as legalese/l4-ide#1135).** `l4 run`'s text prints the clock beside the residual, as `l4 lts` does ("the clock stands at 1"), and adds no new L4 form (`BEFORE 10` on a number trace is a type error); the bench card, its conditions, what the adversarial read narrowed, Meng's note and the bench link are not in #1135 and so are not recorded here. Built as one `NOTE: the clock stands at N` line inside the result in the text surfaces, not in `l4 run --json` or `l4 explore` (the form is decided by Claude 2026-12-21, pending Meng's review: the other home is the `Notes:` block of `l4 run`'s text); where a trace with no event says its start and where obligations that disagree say none are Claude's too.
 
-**S2, what is built (2026-12-15):** condition (1) only, by the S2 build's second PR: a `RAND`'s, an `EVERY` fork's or a barrier's breach reported while a part is still open and before any event later than its effective instant carries a provisional mark (`Blame`'s `provisional`), printed `DEONTIC BREACHED, PROVISIONALLY:` and serialised `"provisional": true` (wording and key decided by Claude 2026-12-15, pending Meng's review); see `doc/reference/regulative/consequences.md`, "A provisional breach". Not built: an error or refusal beside the breach (condition 2), the other operand's obligations kept live, accrued failures, and an `ROR` that reads a settled verdict as breached.
+**S2, what was built first (2026-12-15):** condition (1) only, by the S2 build's second PR: a `RAND`'s, an `EVERY` fork's or a barrier's breach reported while a part is still open and before any event later than its effective instant carries a provisional mark (`Blame`'s `provisional`), printed `DEONTIC BREACHED, PROVISIONALLY:` and serialised `"provisional": true` (wording and key decided by Claude 2026-12-15, pending Meng's review); see `doc/reference/regulative/consequences.md`, "A provisional breach". Not built then: an error or refusal beside the breach (condition 2), the other operand's obligations kept live, accrued failures, and an `ROR` that reads a settled verdict as breached.
+
+**S2, what is built since (2026-12-23), by the S2 build's fourth PR, for legalese/l4-ide#1260:** the other operand's obligations stay live beside a breach, across calls as within one run.
+Within one run they always ran to the end of the events, and their later failures joined the list; what was missing was the value `EVALTRACE` returned, which held the breach alone.
+A compound's value now holds the compound beside its answer when something in it still waits (`ValHeld`, `jl4-core/src/L4/Evaluate/ValueLazy.hs`), for a `RAND`, an `EVERY` fork and a barrier with no `LEST`, and for an `ROR` with a failed side while no event later than that failure has come; the next call goes on with it.
+An `ROR` reads a settled verdict as breached, and lets such a side go while another is open, since the third PR (`readLostAlternatives`); N17, option B, rules it, and card S4's condition (3) says when it does not.
+What one run answers is unchanged, printed, serialised or explored, and so is the count of open obligations: the obligations kept beside an answer are not counted in the run that is over.
+Not built: an error or refusal beside the breach (condition 2); text that says which duties still run beside a breach, or that a failure in its list came later than the verdict.
 
 ### 6.2 Causal Blame Analysis
 

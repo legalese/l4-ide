@@ -315,6 +315,8 @@ value walk = \ case
     l' <- either (suspended walk env) (value walk) l
     r' <- either (suspended walk env) (value walk) r
     pure (Text.unwords [textShow op, "(" <> l' <> ")", "(" <> r' <> ")"])
+  -- what it goes on with tells two such values apart, not only the answer
+  ValHeld _ compound -> value walk compound
   ValQuantified env d -> whole env d
   ValNullaryBuiltinFun f -> pure (textShow f)
   ValUnaryBuiltinFun f -> pure (textShow f)

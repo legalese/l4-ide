@@ -238,7 +238,7 @@ On the fixture the graph grows from 11 states and 24 transitions to 12 and 26 (m
 
 **What it cannot read.**
 The explorer carries the obligations the contract held before the breach.
-A part that was armed only after the breach, by the continuation of one that was then taken, was never held: a breached value keeps its blame and nothing of the other side.
+A part that was armed only after the breach, by the continuation of one that was then taken, was never held: the answer the explorer reads keeps a breach's blame and nothing of the other side.
 The same note also names a part of the contract that the evaluator is waiting on and that the explorer cannot match to anything it held before: on `jl4/examples/ok/every/run-lest.l4` it names the members of an `EVERY` (measured 2026-11-23), where the cause is not a continuation, and the sentence says "usually" for that reason.
 `jl4/tests-cli/fixtures/explore-breached/continuation.l4` is the seller's delivery with an invoice due 3 days after it.
 After the buyer's breach and the delivery, the evaluator is waiting on the invoice, and a later tick adds the seller's blame (`l4 run` on `(WAITUNTIL 3)`, the delivery at 4, `(WAITUNTIL 8)` gives `BY Buyer BY Seller`).

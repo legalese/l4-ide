@@ -1,0 +1,308 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+two-calls.l4:20:1-22:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      1
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          1
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:24:1-25:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      1
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          1
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:29:1-50:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      1
+two-calls.l4:33:1-70:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      1
+two-calls.l4:40:1-42:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:44:1-44:
+  DEONTIC BREACHED, PROVISIONALLY:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+two-calls.l4:46:1-47:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:55:1-57:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:59:1-46:
+  PARTY Q MUST y WITHIN 0 HENCE FULFILLED
+  NOTE: the clock stands at 5
+two-calls.l4:61:1-62:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:65:1-66:24:
+  FULFILLED
+two-calls.l4:74:1-76:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      5
+two-calls.l4:78:1-79:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      5
+two-calls.l4:87:1-89:24:
+  Division by zero in the operation:
+  DIVIDED BY
+two-calls.l4:91:1-92:24:
+  Division by zero in the operation:
+  DIVIDED BY
+two-calls.l4:108:1-111:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      4
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      3
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          3
+      Q
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          9
+two-calls.l4:113:1-114:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      4
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      3
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          3
+      Q
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          9

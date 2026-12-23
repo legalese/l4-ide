@@ -815,7 +815,7 @@ Five cases are easy to miss.
   So a `RECALL` made on that same event stops the run, whether it is dated after the deadline or before the act (a `LEST` that reads at its own deadline), and an event between the two, on which nobody acts, turns that error into an answer.
 - **An `ROR` run one side after the other** (above) drops nothing, so a `RECALL` sees what both of its sides recorded.
 
-One limit: a contract can be evaluated in two calls, with `EVALTRACE` applied to what an earlier `EVALTRACE` left over.
+One limit: a contract can be evaluated [in more than one call](#a-run-in-more-than-one-call), with `EVALTRACE` applied to what an earlier `EVALTRACE` left over.
 What the sides of an `ROR` still undecided at the end of the first call recorded in it is never skipped in the second, whether or not one of them had already failed.
 What a side dropped in the first call recorded stays skipped.
 
@@ -927,6 +927,32 @@ An `ROR` whose alternatives are both breached reports a provisional breach if on
 `l4 lts list` and the norm log do not carry the mark.
 This is CSL's distinction between a potential and a settled verdict, ruled for L4 by card S2 of the Semantics Rulings bench on 2026-12-15.
 The wording `PROVISIONALLY` and the key's name are not ruled.
+
+### A run in more than one call
+
+`EVALTRACE` applied to what an earlier `EVALTRACE` returned goes on with the contract, and the second call starts at the time of the first call's last event.
+The answer of a first call does not show everything the contract still holds, but the second call has it:
+
+- **After a breach, the duties that were still running.**
+  With `(PARTY P MUST x WITHIN 1) RAND (PARTY Q MUST y WITHIN 5)`, a first call that ends at 2 answers that P is in breach.
+  A second call with a tick at 6 names Q's failure in the breach's list as well, as one run over both ticks does.
+  The breach's instant and its decisive failures stay as they were, unless the first call marked it as provisional.
+  The same goes for an `EVERY` that has failed while some of its members are still waiting.
+- **The failed side of an `ROR`, while the other side could still fail at the same instant.**
+  The first call answers with the side that is still open.
+  If that side turns out to have failed at that same instant, the second call blames both sides.
+
+The answer does not say which duties are still running behind a breach.
+`l4 explore` does ([A breach with a part still waiting](explore.md#a-breach-with-a-part-still-waiting)).
+
+Four things are still lost between two calls ([legalese/l4-ide#1260](https://github.com/legalese/l4-ide/issues/1260)), so run all the events in one call where a contract uses any of them:
+
+- which side of an undecided `ROR` made a record ([RAND and ROR](#rand-and-ror) says what is then not skipped);
+- who acted last: a `RECALL` that names no owner reads the record of the party whose act led there, and a second call has no such party until somebody acts;
+- what the check on two sides reading each other's records (below) has seen, so two calls can answer where one run stops;
+- the join of an `EVERY … ONCE ALL HAVE` that is still waiting for its members ([EVERY](EVERY.md)).
+
+`jl4/examples/ok/rand-final/two-calls.l4` runs each case that is kept, once in one call and once in two.
 
 What this does **not** promise:
 

@@ -495,8 +495,10 @@ data Position = MkPosition
   }
 
 -- | An obligation a breached position is still waiting on. @A RAND B@ with @A@
--- breached is decided at once (@ValBreached@ holds the blame and nothing of
--- @B@), and yet the evaluator goes on scrutinising @B@ against every later
+-- breached is decided at once (the normal form of its value holds the blame
+-- and nothing of @B@: the machine keeps @B@ beside it, for a run in more than
+-- one call, and the normal form drops it, 'L4.Evaluate.ValueLazy.ValHeld'),
+-- and yet the evaluator goes on scrutinising @B@ against every later
 -- event, and later time adds its blame (smucclaw/l4-ide#1087). @B@'s
 -- obligations are not in the breached position's residual, so they are carried
 -- from the position the breach came of ('carryBreach').

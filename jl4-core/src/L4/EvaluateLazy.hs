@@ -1882,9 +1882,13 @@ nfAux d (ValBreached r')             = do
   -- reach all of them.
   r <- traverse (evalAndNF d) r'
   pure (MkNF (ValBreached r))
+-- the answer alone, here and in a compound's operands: what still runs beside
+-- it is for the machine, which goes on with it when the value is applied to
+-- more events ('ValHeld')
+nfAux d (ValHeld answer _)           = nfAux d answer
 nfAux d (ValROp env op l r) = do
-  l' <- traverseAndNF d l
-  r' <- traverseAndNF d r
+  l' <- traverseAndNF d (answerOnly <$> l)
+  r' <- traverseAndNF d (answerOnly <$> r)
   pure (MkNF (ValROp env op l' r'))
 -- An armed-but-unrun EVERY holds only syntax and its arming environment, so
 -- there is nothing under it to force to normal form.
