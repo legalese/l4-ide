@@ -1,17 +1,17 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-regulative-reference-of-form.l4:36:1-37:33:
+regulative-reference-of-form.l4:35:1-36:33:
   PARTY Buyer MUST pay (g OF five) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
-regulative-reference-of-form.l4:38:1-39:33:
+regulative-reference-of-form.l4:37:1-38:33:
   FULFILLED
-regulative-reference-of-form.l4:48:1-49:35:
+regulative-reference-of-form.l4:47:1-48:35:
   PARTY Buyer MUST pay (f OF price) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
-regulative-reference-of-form.l4:50:1-51:35:
+regulative-reference-of-form.l4:49:1-50:35:
   FULFILLED
-regulative-reference-of-form.l4:58:27-34:
+regulative-reference-of-form.l4:57:27-34:
   I found a problem while checking the definition of `applier OF with EXACTLY`:
     EXACTLY is no longer needed here, and it is being retired.
     Nothing is broken: the file still checks, runs and exports as before.
@@ -22,12 +22,12 @@ regulative-reference-of-form.l4:58:27-34:
       (g OF five)
     
     in place of the EXACTLY and this rule means exactly what it means now.
-regulative-reference-of-form.l4:60:1-61:33:
+regulative-reference-of-form.l4:59:1-60:33:
   PARTY Buyer MUST pay (EXACTLY (g OF five)) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
-regulative-reference-of-form.l4:62:1-63:33:
+regulative-reference-of-form.l4:61:1-62:33:
   FULFILLED
-regulative-reference-of-form.l4:68:27-34:
+regulative-reference-of-form.l4:67:27-34:
   I found a problem while checking the definition of `pricer OF with EXACTLY`:
     EXACTLY is no longer needed here, and it is being retired.
     Nothing is broken: the file still checks, runs and exports as before.
@@ -38,8 +38,8 @@ regulative-reference-of-form.l4:68:27-34:
       (f OF price)
     
     in place of the EXACTLY and this rule means exactly what it means now.
-regulative-reference-of-form.l4:70:1-71:35:
+regulative-reference-of-form.l4:69:1-70:35:
   PARTY Buyer MUST pay (EXACTLY (f OF price)) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
-regulative-reference-of-form.l4:72:1-73:35:
+regulative-reference-of-form.l4:71:1-72:35:
   FULFILLED
