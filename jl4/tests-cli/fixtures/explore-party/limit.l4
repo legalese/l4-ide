@@ -1,0 +1,16 @@
+DECLARE Who IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF ask, complain
+
+GIVEN n IS A NUMBER
+GIVETH A Who
+spin n MEANS IF n EQUALS 0 THEN Ann ELSE spin (n MINUS 1)
+
+GIVEN who IS A Who
+GIVETH A DEONTIC Who Act
+`complain by` who MEANS PARTY who MAY complain WITHIN 5
+
+-- Ann asks, and the complaint is handed to a party that takes ten million steps to work out;
+-- with --max-steps 100000 the act is untried and the graph is still drawn
+`expensive` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `complain by` (spin 10000000)

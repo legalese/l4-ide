@@ -50,7 +50,8 @@ Cards C1 to C3 were marked on 2026-12-22 between 06:41 and 06:43 UTC.
 ### The default goal
 
 `--by` without `--goal` means `unblamed`.
-This is **assumed, not ruled** (GM, 2026-12-22, once NL6 was ruled), and the output says "(assumed, not ruled)" after the goal.
+This is **assumed, not ruled** (GM, 2026-12-22, once NL6 was ruled).
+The output does not use those words, which are this project's own: the first line says that the goal is the default and how to ask about another (`By Lessor, goal: unblamed, the default; use --goal to ask about another:`).
 It is cheap to change: one case in `L4.Lts.Explore.By.byGraph` and the line in `byLines`.
 
 ## 3. The game
