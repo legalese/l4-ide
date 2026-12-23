@@ -116,6 +116,53 @@ spec = do
           [ "@id" Aeson..= (2 :: Int), "@presumed" Aeson..= ([] :: [Text.Text]), "value" Aeson..= (8 :: Int) ]
       it "reads both back as they were written" do
         Aeson.fromJSON (Aeson.toJSON [errored, answered]) `shouldBe` Aeson.Success [errored, answered]
+      -- A refusal is an answer: a batch case that refused carries the reason as
+      -- @refused, beside the defaults it rests on, and is neither an answer nor an
+      -- error.
+      it "writes a refused case as @id and @refused, and reads it back as a refusal" do
+        let refused = OutputCase
+              { id = 3, attributes = Map.empty, graphviz = Nothing, presumed = ["is resident"]
+              , outcome = CaseRefused "cannot decide for a non-resident" }
+        Aeson.toJSON refused `shouldBe` Aeson.object
+          [ "@id" Aeson..= (3 :: Int)
+          , "@presumed" Aeson..= (["is resident"] :: [Text.Text])
+          , "@refused" Aeson..= ("cannot decide for a non-resident" :: Text.Text) ]
+        Aeson.fromJSON (Aeson.toJSON [refused, errored, answered]) `shouldBe` Aeson.Success [refused, errored, answered]
+
+    -- A refusal is held in the slot of an error, and written as the refusal and
+    -- its reason: in the contents of a response tagged Refused, as here, in a
+    -- batch case's @refused, and in an MCP tool result. Only an error that is
+    -- not a refusal is tagged Error (ruled 2026-11-02, on #762).
+    describe "a refusal in the place of an error" do
+      it "reads a refusal as an EvaluatorError and writes it back as it was" do
+        fmap Aeson.toJSON (Aeson.fromJSON refusal :: Aeson.Result EvaluatorError)
+          `shouldBe` Aeson.Success refusal
+      it "reads a response that refused and writes it back as it was" do
+        let body = Aeson.object
+              [ "tag" Aeson..= ("Refused" :: Text.Text), "contents" Aeson..= refusal, "report" Aeson..= ("default" :: Text.Text) ]
+        fmap Aeson.toJSON (Aeson.fromJSON body :: Aeson.Result SimpleResponse)
+          `shouldBe` Aeson.Success body
+      it "writes a response that refused tagged Refused, and one that stopped with an error tagged Error" do
+        tagOf (SimpleError (EvaluatorRefused "not modelled" ["is resident"])) `shouldBe` Just (Aeson.String "Refused")
+        tagOf (SimpleError (InterpreterError "division by zero")) `shouldBe` Just (Aeson.String "Error")
+        tagOf (SimpleError (EvaluatorLimited TimeLimitHit "stopped")) `shouldBe` Just (Aeson.String "Error")
+      it "reads a refusal tagged Error, as one was written before, and writes it tagged Refused" do
+        let old = Aeson.object [ "tag" Aeson..= ("Error" :: Text.Text), "contents" Aeson..= refusal ]
+            new = Aeson.object
+              [ "tag" Aeson..= ("Refused" :: Text.Text), "contents" Aeson..= refusal, "report" Aeson..= ("default" :: Text.Text) ]
+        fmap Aeson.toJSON (Aeson.fromJSON old :: Aeson.Result SimpleResponse)
+          `shouldBe` Aeson.Success new
+ where
+  -- a refusal as the service writes it: the reason a string under contents,
+  -- and the defaults it rests on beside it
+  refusal = Aeson.object
+    [ "tag" Aeson..= ("EvaluatorRefused" :: Text.Text)
+    , "contents" Aeson..= ("not modelled" :: Text.Text)
+    , "presumed" Aeson..= (["is resident"] :: [Text.Text])
+    ]
+  tagOf resp = case Aeson.toJSON resp of
+    Aeson.Object o -> Aeson.KeyMap.lookup "tag" o
+    _ -> Nothing
 
 -- ----------------------------------------------------------------------------
 -- Arbitrary instances

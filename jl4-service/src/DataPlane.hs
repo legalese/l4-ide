@@ -258,7 +258,12 @@ evalFunctionHandler vis deployId fnName mTraceHeader mTraceParam mGraphViz fnArg
 
   (result, allocBytes) <-
     runEvaluatorFor vf fnArgs.fnEvalBackend remappedArgs Nothing mTraceHeader mTraceParam mGraphViz presumption
+  -- A refusal is answered with 200, as an answer is: the rules declined to
+  -- answer, which is not an error of the call (tagged Refused, 'SimpleError'
+  -- holding it as 'EvaluatorRefused'). Only an evaluation that stops with an
+  -- error is a 422.
   case result of
+    SimpleError (EvaluatorRefused _ _) -> pure $ addHeader allocBytes result
     SimpleError _ -> throwEvalError allocBytes result
     _ -> pure $ addHeader allocBytes result
 
@@ -733,7 +738,8 @@ withinEvalTimeout act = do
 -- ----------------------------------------------------------------------------
 
 -- | Throw a 422 Unprocessable Entity with the SimpleResponse JSON body
--- and the X-Eval-Alloc-Bytes header.
+-- and the X-Eval-Alloc-Bytes header. For an evaluation that stops with an
+-- error; a refusal is not one, and is answered with a 200.
 throwEvalError :: Int64 -> SimpleResponse -> AppM a
 throwEvalError allocBytes resp =
   throwError ServerError
