@@ -19,7 +19,9 @@
 -- PENDING when it is absent, as 'withZ3' does for z3.
 module CliTest.Prove (spec, fixtures) where
 
-import Control.Monad (forM_, unless, when)
+import Control.Concurrent (threadDelay)
+import Control.Exception (onException)
+import Control.Monad (forM_, unless, void, when)
 import Crypto.Hash (Digest, SHA256, hash)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
@@ -39,7 +41,7 @@ import System.Exit (ExitCode (..))
 import System.FilePath (takeFileName, (</>))
 import qualified System.Info as Info
 import System.IO.Temp (withSystemTempDirectory)
-import System.Process (readProcessWithExitCode)
+import System.Process
 import Test.Hspec
 
 import CliTest.Common
@@ -326,6 +328,7 @@ data StubReply
   | SaysOnStderr String Int -- ^ print this on standard error and nothing on standard output
   | SaysBoth String String Int -- ^ print the first on standard output, the second on standard error, and exit with this status
   | Hangs            -- ^ never answer, so that the driver's --timeout fires
+  | HangsWith Bool   -- ^ never answer, and leave the work to a program of its own; both their process ids are a line of @DIR/NAME.pids@. Do the two take no notice of a request to stop?
   | ByPosition [(String, StubReply)] StubReply
     -- ^ the reply paired with the first text the script contains, else the
     -- last; a script's first line names its #ASSERT's position, so
@@ -374,6 +377,9 @@ writeStub dir path name reply = do
         SaysBoth out err code ->
           [cat <> " <<'L4_STUB_END'", out, "L4_STUB_END", cat <> " >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
         Hangs -> ["exec " <> sleep <> " 60"]
+        HangsWith stubborn -> [ "trap '' TERM HUP INT" | stubborn ] <>
+          [ sleep <> " 90 &"
+          , "echo $$ $! >> " <> record ".pids", "wait" ]
         ByPosition cases fallback ->
           ["case \"$script\" in"]
           <> concat [ ("  *'" <> pat <> "'*)") : replyLines r <> ["  ;;"] | (pat, r) <- cases ]
@@ -404,6 +410,22 @@ hostTool tool = do
 -- | Was this stub asked about an obligation?
 wasAsked :: FilePath -> String -> IO Bool
 wasAsked dir name = doesFileExist (dir </> name <> ".in")
+
+-- | Ask every twentieth of a second, for half a minute at most.
+soon :: String -> IO (Maybe a) -> IO a
+soon what ask = go (600 :: Int)
+ where
+  go n = ask >>= \case
+    Just a -> pure a
+    Nothing | n > 0 -> threadDelay 50000 *> go (n - 1)
+    Nothing -> expectationFailure ("waited half a minute for " <> what) *> fail what
+
+-- | Is there a process of this id? One that has ended and that nobody has asked about does not count.
+running :: String -> IO Bool
+running pid = do
+  (there, _, _) <- readProcessWithExitCode "sh" ["-c", "kill -0 " <> pid] ""
+  (_, state, _) <- readProcessWithExitCode "sh" ["-c", "ps -o stat= -p " <> pid] ""
+  pure (there == ExitSuccess && not ("Z" `isPrefixOf` state))
 
 -- | How many times this stub was started to give its version.
 timesStarted :: FilePath -> String -> IO Int
@@ -1508,7 +1530,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       -- `-smt2 -in` would be refused), and told to print each model value
       -- in full: otherwise it abbreviates a repeated part with `let`, which
       -- the model reader does not read (see "with the real cvc5" below)
-      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0\n"
+      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0 --tlimit=12000\n"
 
   it "reads cvc5's unsat even when what follows it cannot be read" $
     withStubSolvers [("z3", unknownReply), ("cvc5", Says "unsat\n(error \"this line is cut off" 1)] \_ env -> do
@@ -1695,6 +1717,45 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
         code `shouldBe` ExitSuccess
         verdictOf 6 sout `shouldBe` "proved"
 
+  -- legalese/l4-ide#1275. What works is a program the stub started, as where @Z3_EXE@ names a
+  -- script. The file has three assertions: when l4 is ended at the first, it must not start a
+  -- solver on the second. So the process ids are read again once l4 has ended.
+  describe "is stopped, with whatever it started, when l4 ends" $ do
+    let endedBy what (l4Itself :: [String] -> CreateProcess) stubborn seconds end expected = it what $
+          withStubSolvers [("z3", HangsWith stubborn)] \dir env -> do
+            let started = doesFileExist (dir </> "z3.pids") >>= \there ->
+                  if there then words <$> readUtf8 (dir </> "z3.pids") else pure []
+                stopAll = started >>= \pids -> unless (null pids) $
+                  void (readProcessWithExitCode "sh" ["-c", "kill -9 " <> unwords pids] "")
+                l4With = (l4Itself ["prove", "--solver", "z3", "--timeout", seconds, secondMixedFixture])
+                  { env = Just env, std_in = NoStream, std_out = CreatePipe, std_err = CreatePipe }
+            code <- (`onException` stopAll) $ withCreateProcess l4With \_ _ _ l4 -> do
+              soon "a solver to work" $ started >>= \pids -> do
+                -- the last one started, as the first may have had its time
+                working <- mapM running (drop (length pids - 2) pids)
+                pure (if length working == 2 && and working then Just () else Nothing)
+              () <- end l4
+              ended <- soon "l4 to end" (getProcessExitCode l4)
+              soon "every solver to be gone" $ started >>= \pids -> do
+                working <- mapM running pids
+                pure (if or working then Nothing else Just ())
+              pure ended
+            expected code
+        plainly = proc bin
+        -- as @nohup@ does, and without its file for the output
+        ignoringHup args = proc "/bin/sh" (["-c", "trap '' HUP; exec \"$0\" \"$@\"", bin] <> args)
+        signalled sig l4 = getPid l4 >>= \case
+          Just pid -> callProcess "sh" ["-c", "p=" <> show pid <> "; kill -" <> sig <> " $p"]
+          Nothing -> expectationFailure "l4 ended before it was sent a signal"
+    endedBy "by its time limit" plainly True "2" (const (pure ())) (`shouldBe` ExitFailure 3)
+    endedBy "by Ctrl-C" plainly True "80" (signalled "INT") (`shouldBe` ExitFailure (-2))
+    endedBy "by Ctrl-C twice" plainly True "80" (signalled "INT $p; kill -INT") (`shouldBe` ExitFailure (-2))
+    -- l4 ends as the signal would have ended it
+    forM_ [("SIGTERM", "TERM", 15), ("SIGHUP", "HUP", 1)] \(name, sig, number) -> do
+      endedBy ("by " <> name) plainly True "80" (signalled sig) (`shouldBe` ExitFailure (-number))
+      endedBy ("by " <> name <> ", with a solver that stops when it is asked") plainly False "80" (signalled sig) (`shouldBe` ExitFailure (-number))
+    endedBy "by its time limit, and not by a SIGHUP it was told to ignore" ignoringHup True "2" (signalled "HUP") (`shouldBe` ExitFailure 3)
+
   -- z3 is started with a memory limit, and says so when it stops at it: what
   -- it prints is `(error "out of memory")`, on standard error, and its status is
   -- 101 (z3 4.16.0, measured on the question that took it past 4 GB).
@@ -1705,7 +1766,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
-      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048\n"
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048 -T:12\n"
 
   -- ... and cvc5, which `l4 prove` gives no limit, is then given the script z3
   -- stopped on, as the help and the page say.
@@ -1718,7 +1779,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       z3Script <- readUtf8 (dir </> "z3.in")
       cvc5Script <- readUtf8 (dir </> "cvc5.in")
       cvc5Script `shouldBe` z3Script
-      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0\n"
+      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0 --tlimit=12000\n"
 
   -- z3's exit status is read (it exits 1 after `unsat`, measured on z3 4.16.0),
   -- but cvc5's exit statuses are unmeasured on the machines this was written on,

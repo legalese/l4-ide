@@ -98,6 +98,7 @@ To get the value in force on a date, use plain `RECALL` under the pin.
 Within one directive, its first use computes the value, and a later use in the same scope is given that same value only while nothing has been recorded in between.
 A use after a write computes it again, and so does a use in a different scope (inside another `EVAL AS OF SYSTEM TIME` or `EVAL UNDER VALID TIME`).
 So a definition with no parameters reads the record as a `RECALL` written at the use would (NORM-LOG-SPEC N12, option D; legalese/l4-ide#1237).
+A use that is given the answer it already has is still checked as the `RECALL` written at the use would be, so inside the two sides of a `RAND` or an `ROR` it is refused where that is refused, whichever side comes first (legalese/l4-ide#1264).
 A bare `RECALL`, which names no owner, reads the record of the party who is acting, so such a definition gives each party its own answer (legalese/l4-ide#1259); `RECALL OFFICIAL's` and `RECALL P's` do not depend on who is acting.
 Before that was built, a later use in the same scope got the first answer even after a write, and a parameter was the way to read afresh; `jl4/examples/ok/ledger/record-thunk-once.l4` locks the new behaviour.
 

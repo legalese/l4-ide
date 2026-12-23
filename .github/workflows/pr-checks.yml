@@ -174,11 +174,14 @@ jobs:
               # tuning these steps, or flipping jl4-mlir-parity-full's
               # continue-on-error) so a workflow-only PR can self-validate.
               - '.github/workflows/pr-checks.yml'
-            # The DMN artifacts and the two engine harnesses that read them. A
-            # change to the emitter shows up under 'haskell' as well, but the
-            # goldens themselves are .dmn/.json and the harnesses are Java and
-            # shell, none of which any other filter matches — and it is exactly
-            # a hand-edited golden that most needs an engine to look at it.
+            # The DMN artifacts and the two engine harnesses that read them, and
+            # the emitter. The dmn-engines job runs on THIS filter alone (see
+            # "WHEN IT RUNS" above that job), so the list must cover every file
+            # the job reads, and it also lists a few it does not (the emitter,
+            # the corpus source, daydate.l4), which over-trigger on purpose:
+            # the goldens are .dmn/.json and the harnesses are Java and shell,
+            # none of which any other filter matches — and it is exactly a
+            # hand-edited golden that most needs an engine to look at it.
             dmn:
               - 'jl4-core/src/L4/Dmn/**'
               - 'jl4/examples/dmn/**'
@@ -203,6 +206,11 @@ jobs:
               - 'etc/camunda-dmn-check/**'
               # Both run.sh scripts source it to retry their Maven resolution.
               - 'etc/mvn-retry*'
+              # The selftest step of the dmn-engines job runs the BPMN harness
+              # (check-bpmn-kie.sh, which reads etc/kie/pom.xml) against a stub
+              # `mvn`, and no other job runs that selftest.
+              - 'etc/check-bpmn-kie.sh'
+              - 'etc/kie/pom.xml'
               - 'etc/validate-dmn.mjs'
               # The XSD sequence-order pair and the law-time date probe:
               # hand-written fixtures, not goldens, so nothing else here matches
@@ -1443,6 +1451,29 @@ jobs:
   # into exit 1. If the JDKs or Maven are not there, this job fails rather than
   # quietly reporting green.
   #
+  # WHEN IT RUNS (decided by Claude 2026-12-23, pending Meng's review;
+  # legalese/l4-ide#1210). On the `dmn` filter alone, as the BPMN job runs on the
+  # `bpmn` filter alone, and no longer on every Haskell change as it did before.
+  # The job reads committed files and builds nothing: no GHC, no `l4`, no
+  # artifact from another job, and every file its steps and their scripts read
+  # is covered by the `dmn` filter. So the same files give the same engine
+  # verdict, apart from what is fetched at run time (Maven Central, npm's
+  # dmn-moddle, the JDKs and Maven of the runner image). A Haskell change
+  # reaches the engines only by changing a file the filter lists: a re-blessed
+  # golden under jl4/examples/dmn/ (the DMN golden tests of the haskell job,
+  # in jl4-test (jl4/tests/DmnExport.hs) and l4-cli-test (CliTest/DmnBpmn.hs),
+  # fail if an emitter change leaves one out of date), the emitter itself
+  # (jl4-core/src/L4/Dmn/), or this file.
+  # What running it on every Haskell change bought was an exposure and no
+  # check: a merge group cannot read the Maven cache below (measured 2026-12-22
+  # and 2026-12-23: the one entry is on refs/heads/unstable, and merge groups
+  # logged `Cache not found`), so each one resolves KIE and Camunda from Maven
+  # Central, and two merge groups of changes with nothing to do with DMN were
+  # ejected from the queue when Central did not answer (#1210, 2026-12-20 and
+  # 2026-12-22). A change that does touch a DMN input still resolves from
+  # Central in its merge group, and fails the job if Central is down: that
+  # case is not changed here, and is the one the paragraph above is about.
+  #
   # It runs the scripts DIRECTLY rather than through `cabal test l4-cli-test`
   # with L4_DMN_ENGINE_CHECK=1. The two do the same check on the same file, but
   # the script route needs no GHC, so this stays a small Java job instead of a
@@ -1457,7 +1488,7 @@ jobs:
   dmn-engines:
     name: DMN Engine Checks (KIE + Camunda)
     needs: changes
-    if: needs.changes.outputs.dmn == 'true' || needs.changes.outputs.haskell == 'true'
+    if: needs.changes.outputs.dmn == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

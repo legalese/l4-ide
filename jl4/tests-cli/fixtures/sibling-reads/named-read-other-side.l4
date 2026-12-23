@@ -1,0 +1,69 @@
+-- legalese/l4-ide#1264: the check on two sides must see a read that a name
+-- serves from the answer it already has.
+-- One act at 1. The writer's side records `a` and asks `noted`, a rule with no
+-- input that reads `a`; the reader's side has `noted` in its guard, on the same
+-- act. Written in place the two sides are refused (one instant, no order).
+-- Before the fix the first trace (writer on the left, by name) answered
+-- FULFILLED, because the second use of `noted` was served from the cache and
+-- made no read for the check to see; the third (reader on the left) was
+-- refused; so swapping the sides changed which happened. All seven are refused.
+-- The last two put a rule that also records (`noted and tally`) on both sides:
+-- its value is worked out once, by whichever side reaches it first, and the
+-- other side's use used to be unseen in the same way.
+DECLARE Who IS ONE OF P, Q
+DECLARE Act IS ONE OF x, y
+
+GIVETH A BOOLEAN
+`noted` MEANS (RECALL OFFICIAL's `a`) EQUALS (JUST 1)
+
+GIVETH A DEONTIC Who Act
+`writer, by name` MEANS PARTY P MAY x HENCE (COMMIT `a` IS 1 HENCE (IF `noted` THEN FULFILLED ELSE (BREACH BY P BECAUSE "own record not seen")))
+
+GIVETH A DEONTIC Who Act
+`writer, in place` MEANS PARTY P MAY x HENCE (COMMIT `a` IS 1 HENCE (IF (RECALL OFFICIAL's `a`) EQUALS (JUST 1) THEN FULFILLED ELSE (BREACH BY P BECAUSE "own record not seen")))
+
+GIVETH A DEONTIC Who Act
+`reader, by name` MEANS PARTY P MUST x PROVIDED `noted` WITHIN 5 HENCE FULFILLED
+
+GIVETH A DEONTIC Who Act
+`reader, in place` MEANS PARTY P MUST x PROVIDED (RECALL OFFICIAL's `a`) EQUALS (JUST 1) WITHIN 5 HENCE FULFILLED
+
+GIVETH A BOOLEAN
+`noted and tally` MEANS ((RECALL OFFICIAL's `a`) EQUALS (JUST 1)) AND ((COMMIT `b` IS 7) EQUALS 7)
+
+GIVETH A DEONTIC Who Act
+`writer, tally` MEANS PARTY P MAY x HENCE (COMMIT `a` IS 1 HENCE (IF `noted and tally` THEN FULFILLED ELSE (BREACH BY P BECAUSE "own record not seen")))
+
+GIVETH A DEONTIC Who Act
+`reader, tally` MEANS PARTY P MUST x PROVIDED `noted and tally` WITHIN 5 HENCE FULFILLED
+
+GIVETH A DEONTIC Who Act
+`w first, tally` MEANS `writer, tally` RAND `reader, tally`
+GIVETH A DEONTIC Who Act
+`r first, tally` MEANS `reader, tally` RAND `writer, tally`
+
+GIVETH A DEONTIC Who Act
+`w first, by name` MEANS `writer, by name` RAND `reader, by name`
+GIVETH A DEONTIC Who Act
+`w first, in place` MEANS `writer, in place` RAND `reader, in place`
+GIVETH A DEONTIC Who Act
+`r first, by name` MEANS `reader, by name` RAND `writer, by name`
+GIVETH A DEONTIC Who Act
+`r first, in place` MEANS `reader, in place` RAND `writer, in place`
+GIVETH A DEONTIC Who Act
+`w first, reader named only` MEANS `writer, in place` RAND `reader, by name`
+
+#TRACE `w first, by name` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `w first, in place` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `r first, by name` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `r first, in place` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `w first, reader named only` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `w first, tally` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `r first, tally` AT 0 WITH
+    PARTY P DOES x AT 1

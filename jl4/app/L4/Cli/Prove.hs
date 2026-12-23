@@ -59,7 +59,6 @@ import System.Directory (canonicalizePath, createDirectoryIfMissing, doesFileExi
 import System.Environment (getExecutablePath, lookupEnv)
 import System.Exit (ExitCode (..), exitWith)
 import System.FilePath (getSearchPath, takeBaseName, takeDirectory, (</>))
-import System.Process (readProcessWithExitCode)
 import System.Timeout (timeout)
 
 import qualified LSP.Core.Shake as Shake
@@ -72,6 +71,7 @@ import L4.Prove.Engine
 import L4.Prove.Restate (restatements, restating)
 
 import L4.Cli.Common
+import L4.Cli.SolverProcess (runSolver)
 
 ----------------------------------------------------------------------------
 -- The honest bound
@@ -384,10 +384,15 @@ kindEnv = \case
 -- (Two others it proved inside the 4 s and not when told 3. Measured at
 -- b7cecdf420, 2026-12-23.) The driver of experiments/axeyum also needs to know, to
 -- give a proof without its certificate when that is not ready in time.
+--
+-- The other two are given two seconds more than the limit kept here, which so
+-- decides nothing while @l4@ is there to keep it. It is for when @l4@ is ended
+-- by SIGKILL, which it cannot catch ("L4.Cli.SolverProcess"): the solver then
+-- stops itself (legalese/l4-ide#1275).
 kindArgs :: SolverKind -> Int -> [String]
 kindArgs k secs = case k of
-  Z3 -> ["-smt2", "-in", "-memory:" <> show z3MemoryMB]
-  Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+  Z3 -> ["-smt2", "-in", "-memory:" <> show z3MemoryMB, "-T:" <> show (secs + 2)]
+  Cvc5 -> ["--lang=smt2", "--dag-thresh=0", "--tlimit=" <> show ((secs + 2) * 1000)]
   Axeyum -> ["-", "--timeout-ms", show (secs * 900)]
 
 -- | The memory z3 may use, in megabytes: a question large enough to need more
@@ -514,7 +519,7 @@ inSafeMode cfg = cfg { safeMode = True }
 -- | Ask the solver at this path for its version, and wrap it.
 openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
 openSolver k exe = do
-  r <- try (readProcessWithExitCode exe ["--version"] "")
+  r <- try (runSolver exe ["--version"] "")
   case r of
     Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
     Right (_, out, _) -> pure $ Right $ asked Solver
@@ -526,7 +531,7 @@ openSolver k exe = do
       , solverRun = \secs script -> do
           -- the time limit is the driver's, not a solver option: the script
           -- stays portable (R-V6), and killing the process is solver-agnostic
-          res <- timeout (secs * 1000000) (try (readProcessWithExitCode exe (kindArgs k secs) (Text.unpack script)))
+          res <- timeout (secs * 1000000) (try (runSolver exe (kindArgs k secs) (Text.unpack script)))
           pure case res of
             Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
             Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))

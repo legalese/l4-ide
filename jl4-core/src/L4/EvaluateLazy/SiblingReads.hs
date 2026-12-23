@@ -93,13 +93,16 @@
 --   and a plain @RECALL@ made later passes them too (legalese/l4-ide#1252).
 -- * Silent: a read whose evaluation is deferred (a @RECALL@ inside a value
 --   that is stored unevaluated and forced later) is checked where it is
---   forced, not where it is written; and a top-level rule with no inputs that
---   reads the ledger is given the answer it already has while nothing has been
---   recorded since (the read cache is keyed on the ledger's version, N12's
---   option D, legalese/l4-ide#1237), so a second operand that uses it then
---   makes no read of its own, and nothing is lost: the answer is the one a
---   read made now would give. After a record, the use is read again and
---   checked as any other.
+--   forced, not where it is written.
+-- * Not silent any more, since legalese/l4-ide#1264: a definition with no
+--   inputs that reads the ledger is given the answer it already has while
+--   nothing has been recorded since (the read cache is keyed on the ledger's
+--   version, N12's option D, legalese/l4-ide#1237), and one that also records
+--   is worked out once. A use served that way makes no read of its own, so the
+--   machine shows the check the reads the value stands for (@replayReads@ in
+--   @L4.EvaluateLazy.Machine@) and the use is checked as the @RECALL@ written
+--   in its place would be. The place a refusal names is that of the earliest
+--   read of the cell in the value.
 -- * Over-refusal, by design (assumed, not ruled): @EVAL AS OF SYSTEM TIME@
 --   and @EVAL UNDER VALID TIME@ bounds are not applied, so a write such a
 --   bound would hide is still compared; a @RECALL ALL@ that sees two sibling
@@ -205,7 +208,7 @@ data Access = MkAccess
     -- ^ for a write, its serial in the ledger, by which a plain read's check
     -- leaves out an entry the read does not see (N18); 'Nothing' otherwise
   }
-  deriving stock Show
+  deriving stock (Eq, Show)
 
 -- | Every logged write to one cell, oldest first, every logged read of it,
 -- and every change of what a plain @RECALL@ sees of it ('registerChange').
@@ -389,7 +392,13 @@ checkRead key cell readAll hidden site inst st
   | otherwise =
       case changed <|> future <|> outOfOrder <|> unrunMissed inst st key cell theRead of
         Just msg -> Left msg
-        Nothing  -> Right st {ssCells = Map.insert (key, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
+        Nothing
+          -- a read the log already ends with adds nothing to what a later
+          -- write is compared with: a value served from the cache is shown to
+          -- the check at every use (legalese/l4-ide#1264), and logging each
+          -- one made the check of a write quadratic in the uses before it
+          | (r : _) <- cl.clReads, r == theRead -> Right st
+          | otherwise -> Right st {ssCells = Map.insert (key, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
   where
     cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
     writes

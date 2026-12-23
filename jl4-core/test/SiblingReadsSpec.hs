@@ -637,6 +637,55 @@ lateEqualRecords recalled compound = Text.unlines
   , "    PARTY P DOES look AT 20"
   ]
 
+-- | legalese/l4-ide#1264: a rule with no input that reads a record, used on
+-- both sides of a compound. The writer's side records @a@ and asks @noted@;
+-- the reader's side asks @noted@ in its guard, on the same act. Written in
+-- place, the two reads and the record are refused (one instant, no order); a
+-- name used to serve the second use from the answer the first had, and the
+-- check, which sees only reads that are made, never saw it.
+namedReadSrc :: Text.Text -> Text.Text
+namedReadSrc = namedReadSrcAt ["    PARTY P DOES x AT 1"]
+
+-- | The same rules and a trace of the given events.
+namedReadSrcAt :: [Text.Text] -> Text.Text -> Text.Text
+namedReadSrcAt events compound = Text.unlines $
+  [ "DECLARE Who IS ONE OF P, Q"
+  , "DECLARE Act IS ONE OF x, y"
+  , "GIVETH A BOOLEAN"
+  , "`noted` MEANS (RECALL OFFICIAL's `a`) EQUALS (JUST 1)"
+  , "GIVETH A DEONTIC Who Act"
+  , "`writer, by name` MEANS PARTY P MAY x HENCE (COMMIT `a` IS 1 HENCE (IF `noted` THEN FULFILLED ELSE (BREACH BY P BECAUSE \"own record not seen\")))"
+  , "GIVETH A DEONTIC Who Act"
+  , "`writer, in place` MEANS PARTY P MAY x HENCE (COMMIT `a` IS 1 HENCE (IF (RECALL OFFICIAL's `a`) EQUALS (JUST 1) THEN FULFILLED ELSE (BREACH BY P BECAUSE \"own record not seen\")))"
+  , "GIVETH A DEONTIC Who Act"
+  , "`reader, by name` MEANS PARTY P MUST x PROVIDED `noted` WITHIN 5 HENCE FULFILLED"
+  , "GIVETH A DEONTIC Who Act"
+  , "`reader, in place` MEANS PARTY P MUST x PROVIDED (RECALL OFFICIAL's `a`) EQUALS (JUST 1) WITHIN 5 HENCE FULFILLED"
+  , "GIVETH A DEONTIC Who Act"
+  , "`reader twice` MEANS PARTY P MAY x HENCE (IF `noted` THEN FULFILLED ELSE (IF `noted` THEN FULFILLED ELSE (BREACH BY P BECAUSE \"no record\")))"
+  , "GIVETH A BOOLEAN"
+  , "`noted and tally` MEANS ((RECALL OFFICIAL's `a`) EQUALS (JUST 1)) AND ((COMMIT `b` IS 7) EQUALS 7)"
+  , "GIVETH A BOOLEAN"
+  , "`ready` MEANS `noted and tally` AND TRUE"
+  , "GIVETH A DEONTIC Who Act"
+  , "`writer, via ready` MEANS PARTY P MAY x HENCE (COMMIT `a` IS 1 HENCE (IF `ready` THEN FULFILLED ELSE (BREACH BY P BECAUSE \"own record not seen\")))"
+  , "GIVETH A DEONTIC Who Act"
+  , "`reader, via ready` MEANS PARTY P MUST x PROVIDED `ready` WITHIN 5 HENCE FULFILLED"
+  , "GIVETH A DEONTIC Who Act"
+  , "`writer, tally` MEANS PARTY P MAY x HENCE (COMMIT `a` IS 1 HENCE (IF `noted and tally` THEN FULFILLED ELSE (BREACH BY P BECAUSE \"own record not seen\")))"
+  , "GIVETH A DEONTIC Who Act"
+  , "`reader, tally` MEANS PARTY P MUST x PROVIDED `noted and tally` WITHIN 5 HENCE FULFILLED"
+  , "GIVETH A DEONTIC Who Act"
+  , "`quiet` MEANS PARTY Q MAY y WITHIN 5 HENCE FULFILLED"
+  , "GIVETH A DEONTIC Who Act"
+  , "`twice by name` MEANS PARTY P MAY x HENCE (IF `noted` THEN BREACH BY P BECAUSE \"first\" ELSE (IF `noted` THEN BREACH BY P BECAUSE \"second\" ELSE FULFILLED))"
+  , "GIVETH A DEONTIC Who Act"
+  , "`writes later` MEANS PARTY P MAY y HENCE (COMMIT `a` IS 1 HENCE FULFILLED)"
+  , "GIVETH A DEONTIC Who Act"
+  , "`whole` MEANS " <> compound
+  , "#TRACE `whole` AT 0 WITH"
+  ] <> events
+
 spec :: Spec
 spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)" do
   describe "a RAND's operands in step" do
@@ -799,6 +848,30 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       map stoppedWith ms `shouldBe` [Just "record one cell out of time order"]
       map isRefused sm `shouldBe` [False]
       map (Text.takeWhile (/= '[')) (concatMap (entriesOf "x") sm) `shouldBe` ["COMMIT `x` IS 1   ", "COMMIT `x` IS 2   "]
+
+    it "refuses a read that a name serves from the answer it already has, as the read written in place is refused, whichever side is first and for a RAND and an ROR (#1264)" do
+      for_ ["RAND", "ROR"] \ op ->
+        for_ [ ("`writer, by name`", "`reader, by name`"), ("`writer, in place`", "`reader, in place`")
+             , ("`reader, by name`", "`writer, by name`"), ("`reader, in place`", "`writer, in place`")
+             , ("`writer, in place`", "`reader, by name`") ] \ (l, r) -> do
+          outs <- run (namedReadSrc (l <> " " <> op <> " " <> r))
+          for_ outs (`shouldMention` ["read each other's records"])
+
+    it "refuses it too when the name also records, which is worked out once, or is used through another name, in either order (#1264)" do
+      for_ ["RAND", "ROR"] \ op ->
+        for_ [ ("`writer, tally`", "`reader, tally`"), ("`reader, tally`", "`writer, tally`")
+             , ("`writer, via ready`", "`reader, via ready`"), ("`reader, via ready`", "`writer, via ready`") ] \ (l, r) -> do
+          outs <- run (namedReadSrc (l <> " " <> op <> " " <> r))
+          for_ outs (`shouldMention` ["read each other's records"])
+
+    it "does not refuse a name used twice on one side beside a sibling that records the cell at a later event, as the read in place is not refused (#1264)" do
+      for_ ["RAND", "ROR"] \ op -> do
+        outs <- run (namedReadSrcAt ["    PARTY P DOES x AT 1", "    PARTY P DOES y AT 3"] ("`twice by name` " <> op <> " `writes later`"))
+        map isRefused outs `shouldBe` [False]
+
+    it "still serves a name its answer on the same side while nothing is recorded, and answers" do
+      outs <- run (namedReadSrc "`reader twice` RAND `quiet`")
+      map isRefused outs `shouldBe` [False]
 
   describe "an ROR whose sides record runs in step (N17, N18)" do
     it "answers a read on one side of a record the other makes, the same way round either way" do
