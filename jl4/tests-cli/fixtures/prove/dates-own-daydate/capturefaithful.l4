@@ -1,6 +1,6 @@
--- The faithful twin of capture.l4: every reading of the local is the local, so the copy is the
--- library's and `Date` is read in closed form, and the claim is proved. (A section GIVEN y is in
--- the copy and read by nothing.)
+-- The faithful twin of capture.l4: the local is written y, as in the library, beside a section GIVEN
+-- y that nothing reads, so the copy is the library's and `Date` is read in closed form, and the claim
+-- is proved.
 IMPORT owncapturefaithful
 
 § `Claim`

@@ -2,8 +2,8 @@
 -- input: `closed to` of fn-lib.l4, whose body names `taken now` of taken.l4,
 -- is called from both traces. It is a function and not a constant, but the
 -- `taken now` in its body must read each trace's own ledger all the same. The
--- first trace gives two COMMITs and WITHIN 10, the second one COMMIT and
--- WITHIN 9, as each does alone.
+-- each trace gives one COMMIT and WITHIN 9, as it does alone (until
+-- legalese/l4-ide#1237 the first gave two COMMITs and WITHIN 10).
 
 IMPORT prelude
 IMPORT `fn-lib`

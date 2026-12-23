@@ -54,6 +54,7 @@ module L4.Evaluate.Ledger
   , storeAppendOfficial
   , storeAppendNorm
   , storeTakeSerial
+  , storeVersion
   , storeReach
   , storeDrop
   , skipped
@@ -348,6 +349,17 @@ data Settle = MkSettle
 -- | Take the next write serial.
 storeTakeSerial :: LedgerStore' v -> (LedgerStore' v, Int)
 storeTakeSerial store = (store {nextSerial = store.nextSerial + 1}, store.nextSerial)
+
+-- | A number that changes whenever what a @RECALL@ can see changes (NORM-LOG-SPEC
+-- N12, option D: a ledger read's cache entry is keyed on the ledger's version).
+-- It is the sum of three counts that only ever grow: the writes made, the
+-- @ROR@ alternatives a settle dropped, and the (write, operand path) pairs
+-- that a shared name served (a plain @RECALL@ sees those change, 'storeReach'
+-- and 'storeDrop'). A change to any of the three raises the sum, so equal
+-- numbers mean an unchanged ledger as every read sees it.
+storeVersion :: LedgerStore' v -> Int
+storeVersion store =
+  store.nextSerial + Map.size store.dropped + sum (map Map.size (IntMap.elems store.reachedBy))
 
 -- | Note that an evaluation on this operand path was served these writes
 -- through a shared name (N18). The first time a path reaches a write is the

@@ -1,0 +1,13 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+recall-no-input-rule.l4:33:1-36:44:
+  FULFILLED RAND PARTY Landlord MAY `second visit` PROVIDED `no animal so far` HENCE FULFILLED
+  NOTE: the clock stands at 3
+  Official record:
+    COMMIT `animal` IS "yes"   [party=Tenant, source=COMMIT, at=2025-01-31T15:45:30Z]
+recall-no-input-rule.l4:38:1-41:44:
+  FULFILLED RAND PARTY Landlord MAY `second visit` PROVIDED (`no animal so far, asked at` OF 2) HENCE FULFILLED
+  NOTE: the clock stands at 3
+  Official record:
+    COMMIT `animal` IS "yes"   [party=Tenant, source=COMMIT, at=2025-01-31T15:45:30Z]

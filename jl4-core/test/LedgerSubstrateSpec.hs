@@ -23,6 +23,8 @@ import L4.Evaluate.Ledger
   , snapshot
   , storeDrop
   , storeReach
+  , storeTakeSerial
+  , storeVersion
   )
 import L4.Evaluate.ValueLazy (Reference (..), Value (..), WHNF)
 import L4.EvaluateLazy.Machine (allocateValue, forgetWritten, lookupWritten, registerWritten)
@@ -142,6 +144,17 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
           resettled = storeDrop (Just 5) [(1, 0)] settled {nextSerial = 12}
       fmap Map.toList (IntMap.lookup 7 again.reachedBy) `shouldBe` Just [([(1, 1)], 3)]
       Map.toList resettled.dropped `shouldBe` [((1, 0), MkSettle {stPosition = 9, stStamp = Just 2})]
+
+  -- NORM-LOG-SPEC N12, option D: a ledger read's cache entry is keyed on this
+  -- number, so it must change whenever what a read can see changes
+  it "the ledger's version rises with every write, every settle and every new reach, and with nothing else" $ do
+    let afterWrite = fst (storeTakeSerial emptyStore)
+        afterReach = storeReach [(1, 1)] (IntSet.singleton 7) afterWrite
+        sameAgain = storeReach [(1, 1)] (IntSet.singleton 7) afterReach
+        otherPath = storeReach [(2, 1)] (IntSet.singleton 7) sameAgain
+        settled = storeDrop (Just 2) [(1, 0)] otherPath
+    map storeVersion [emptyStore, afterWrite, afterReach, sameAgain, otherPath, settled]
+      `shouldBe` [0, 1, 2, 2, 3, 4]
 
   -- NORM-LOG-SPEC N18: the thunks a write came through, found by the whole
   -- address and the pointer

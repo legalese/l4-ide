@@ -102,9 +102,9 @@ fixtures =
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
-  <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4"] ]
+  <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4", "section-party-lib.l4", "section-party-main.l4", "section-party-supplied-lib.l4", "section-party-supplied-main.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
-  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "local-function.l4", "section-default.l4", "section-siblings.l4"] ]
+  <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "section-party-in-place.l4", "local-function.l4", "section-default.l4", "section-siblings.l4"] ]
 
 -- | The acceptance run of the fixtures' README: the clock bounded at
 -- closing, the cells the properties read kept.
@@ -1505,14 +1505,21 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitSuccess
       [ l | l <- lines sout, ", explored from " `isInfixOf` l ] `shouldBe` ["saleContract, explored from its outset at 0: 6 states, 9 transitions"]
 
+  -- Until legalese/l4-ide#1237 the evaluator kept such a constant's first
+  -- answer, and the graphs below were the ones a run gives. It now reads the
+  -- constant again once the ledger has changed, so Bob may buy after neither
+  -- `go peek` nor `go skip`, and l4 explore, which still keys a state on the
+  -- answer, has 5 states where 4 tell the runs apart: the same outcomes and the
+  -- same `--by` verdicts as with that part of the state left out (measured
+  -- 2026-12-23 on all seven fixtures), so it costs states and no answer.
   describe "a silent wrong graph that unstable has too (review of #1107)" $ do
     forM_ ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] \ f ->
       it (f <> ": a constant that reads a ledger is keyed by its kept answer however it calls the reader") $ do
         Output code out _ <- runL4 bin ["explore", keptAnswers </> f, "--contract", "start"]
         code `shouldBe` ExitSuccess
-        out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+        out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
         out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
-        out `shouldSatisfy` ("1 act passed over" `isInfixOf`)
+        out `shouldSatisfy` ("2 acts passed over" `isInfixOf`)
 
     let readsItself = "--always never taken: `never taken` reads a ledger itself (a RECALL in it, or in a rule it names); a property is evaluated outside any run"
     forM_ ([ (propertyReaders </> f, "explore-property-readers/" <> f) | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
@@ -1526,7 +1533,7 @@ spec bin = describe "l4 explore" $ do
     it "explore-imported/kept.l4: a constant that calls an imported ledger reader is keyed too" $ do
       Output code out _ <- runL4 bin ["explore", imported </> "kept.l4", "--contract", "start"]
       code `shouldBe` ExitSuccess
-      out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
       out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
 
     -- the expected graph is the one each path gives run alone: the file's one
@@ -1536,23 +1543,28 @@ spec bin = describe "l4 explore" $ do
         forM_ [[], ["--fixed-now", "2025-01-31T15:45:30Z"]] \ now -> do
           Output code out _ <- runL4 bin (["explore", imported </> f, "--contract", "start"] <> now)
           code `shouldBe` ExitSuccess
-          out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+          out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
           out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
-          out `shouldSatisfy` ("1 act passed over" `isInfixOf`)
+          out `shouldSatisfy` ("2 acts passed over" `isInfixOf`)
           Output rcode rout _ <- runL4 bin (["run", imported </> f] <> now)
           rcode `shouldBe` ExitSuccess
           rout `shouldSatisfy` ("PARTY Bob MAY buy PROVIDED (NOT `taken now`) WITHIN 9 HENCE" `isInfixOf`)
 
     -- the counterexample replay ("L4.Lts.Explore.Check") has its own copy of
     -- the imported constant too: on one shared copy the second property's
-    -- replay reads the first one's answer, whichever is checked first
-    it "explore-imported/replay.l4: each counterexample replays with its own copy of an imported constant that reads a ledger" $
+    -- replay reads the first one's answer, whichever is checked first. Until
+    -- legalese/l4-ide#1237 the evaluator kept `taken now`'s first answer, so
+    -- both properties had a counterexample (`nothing seen` at s6, `never seen
+    -- false` at s4); it now reads the constant again once the ledger has
+    -- changed, so `never seen false` holds and only `nothing seen` is
+    -- violated, and the replay still must not read another property's answer
+    it "explore-imported/replay.l4: the counterexample replays with its own copy of an imported constant that reads a ledger" $
       forM_ [("nothing seen", "never seen false"), ("never seen false", "nothing seen")] \ (p1, p2) -> do
         Output code out _ <- runL4 bin ["explore", imported </> "replay.l4", "--contract", "start", "--always", p1, "--always", p2, "--fixed-now", "2025-01-31T15:45:30Z"]
         code `shouldBe` ExitFailure 4
-        out `shouldSatisfy` ("Checks (2): 2 violated" `isInfixOf`)
-        out `shouldSatisfy` ("always `nothing seen`: violated after 2 events (state s6)" `isInfixOf`)
-        out `shouldSatisfy` ("always `never seen false`: violated after 2 events (state s4)" `isInfixOf`)
+        out `shouldSatisfy` ("Checks (2): 1 violated, 1 holds" `isInfixOf`)
+        out `shouldSatisfy` ("always `nothing seen`: violated after 2 events (state s4)" `isInfixOf`)
+        out `shouldSatisfy` ("always `never seen false`: holds in every one of the 6 states explored" `isInfixOf`)
         out `shouldNotSatisfy` ("did not replay" `isInfixOf`)
 
     forM_
@@ -1745,6 +1757,59 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitSuccess
       out `shouldSatisfy` ("the deal, explored from its outset at 0: 3 states, 4 transitions" `isInfixOf`)
       out `shouldSatisfy` ("  s0 -> s1  PARTY Bob DOES pay" `isInfixOf`)
+
+    -- legalese/l4-ide#1255: a party written in place as a call on a section GIVEN that a WITH
+    -- supplies was worked out in the module, at the GIVEN's default, so the act it tried was
+    -- another party's, and the run's own was left out with "nothing untried" and exit 0
+    let inPlaceWhy = "the party reads `the payer`, a section GIVEN, which a WITH can supply, so it is worked out only in a run and the act cannot be tried here"
+        libWhy = "a section GIVEN of section-party-supplied-lib.l4, which a WITH can supply only inside that file, so it is worked out only in a run and the act cannot be tried here"
+    forM_
+      [ ("the deal", "a party written in place as a call on a section GIVEN that a WITH supplies", inPlaceWhy)
+      , ("the deal through a rule", "a party that is a rule's call on a section GIVEN that a WITH supplies", inPlaceWhy)
+      ] \ (contract, what, why) ->
+      it ("explore-actions/section-party-in-place.l4: " <> contract <> ", " <> what <> ", is untried and not worked out at the default") $ do
+        Output code out _ <- runL4 bin ["explore", actions </> "section-party-in-place.l4", "--contract", contract]
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("UNTRIED 1: pay (" <> why <> ")") `isInfixOf`)
+        out `shouldSatisfy` ("0 acts passed over" `isInfixOf`)
+        out `shouldNotSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldNotSatisfy` ("DOES pay" `isInfixOf`)
+        out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+    it "explore-actions/section-party-in-place.l4: l4 lts at the position after the ask says the payment could not be tried, not that it is not the party's to do" $ do
+      Output code out _ <- runL4 bin ["lts", actions </> "section-party-in-place.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` (("other OF `the payer` does pay \8212 " <> inPlaceWhy) `isInfixOf`)
+      out `shouldNotSatisfy` ("it is not this party's to do" `isInfixOf`)
+    forM_
+      [ ("the forced deal", "where the contract has worked the GIVEN out", "PARTY other OF Bob DOES pay")
+      , ("the plain deal", "where the GIVEN has a default and no WITH names it", "PARTY other OF `the helper` DOES pay")
+      , ("the unsupplied deal", "a party that is a GIVEN with no default that no WITH names", "PARTY `the unnamed payer` DOES pay")
+      ] \ (contract, what, edge) ->
+      it ("explore-actions/section-party-in-place.l4: " <> contract <> ", " <> what <> ", is still tried") $ do
+        Output code out _ <- runL4 bin ["explore", actions </> "section-party-in-place.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldSatisfy` (edge `isInfixOf`)
+    forM_
+      [ ("main through lib rule, at default", "PARTY `lib other payer` DOES pay")
+      , ("main in place, at default", "PARTY other OF `the lib payer` DOES pay")
+      ] \ (contract, edge) ->
+      it ("explore-imported/section-party-main.l4: " <> contract <> ", a party that reads an imported section GIVEN that nothing supplies, with a default, is tried at the default as the run takes it") $ do
+        Output code out _ <- runL4 bin ["explore", imported </> "section-party-main.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldSatisfy` (edge `isInfixOf`)
+    forM_
+      [ ("main via lib deal", "the imported contract that the import supplies with a WITH", "the party reads `the lib payer`, " <> libWhy)
+      , ("main in place", "an in-place party that reads the imported GIVEN, which a WITH in the import names in a rule this file never reaches", "the party reads `the lib payer`, " <> libWhy)
+      , ("main through lib rule", "a party that names an imported rule that reads the imported GIVEN, which a WITH in the import names", "the party reads `lib other payer`, which reads `the lib payer`, " <> libWhy)
+      ] \ (contract, what, why) ->
+      it ("explore-imported/section-party-supplied-main.l4: " <> contract <> ", " <> what <> ", is untried") $ do
+        Output code out _ <- runL4 bin ["explore", imported </> "section-party-supplied-main.l4", "--contract", contract]
+        code `shouldBe` ExitFailure 2
+        out `shouldSatisfy` (("UNTRIED 1: pay (" <> why <> ")") `isInfixOf`)
+        out `shouldNotSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
   where
     liveness =
       [ "--eventually", "Alice has bought or stopped"

@@ -21,6 +21,10 @@ GIVETH A DEONTIC Who Act
 -- GIVEN's default, Ann, and the party Bob
 `a call that reads a section GIVEN` MEANS `the duty` WITH `the payer` IS other Ann
 
+-- legalese/l4-ide#1255: the same call written in place, where the rule is handed nothing and
+-- no name is replaced: `other `the payer`` is worked out in the module all the same
+`an in-place call that reads a section GIVEN` MEANS `the in-place duty` WITH `the payer` IS other Ann
+
 § `Terms`
     GIVEN `the payer` IS A Who TYPICALLY Ann
 
@@ -28,6 +32,11 @@ GIVETH A DEONTIC Who Act
 `the duty` MEANS
     PARTY Ann MUST ask WITHIN 5
     HENCE `pay by` (other `the payer`)
+
+GIVETH A DEONTIC Who Act
+`the in-place duty` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE PARTY (other `the payer`) MUST pay WITHIN 5
 
 -- the call applies a function local to the rule that hands it on
 `a local function` MEANS

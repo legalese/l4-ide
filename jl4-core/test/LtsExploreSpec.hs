@@ -20,10 +20,12 @@
 --      @RECALL ALL@ its whole history (which here never closes, so the depth
 --      bound stops it, and says so); a cell nothing reads is dropped and
 --      named; a cell kept by request ('keepCells') splits states it did not;
---   5. a top-level rule with no inputs that reads a ledger keeps its first
---      answer for the rest of the run, so two positions with the same
---      residual and ledger but different first answers behave differently,
---      and are two states;
+--   5. a top-level rule with no inputs that reads a ledger is read again
+--      once the ledger has changed (legalese/l4-ide#1237; until then it kept
+--      its first answer for the rest of the run, so two positions with the
+--      same residual and ledger but different first answers behaved
+--      differently); the explorer still keeps the first answer in the state,
+--      so such positions stay two states, which now behave alike;
 --   6. the in-process checker (WP2, "L4.Lts.Explore.Check"): the verdicts
 --      of each class on a contract whose only way wrong is a missed
 --      deadline, so the counterexample is a tick; the printed #TRACE run
@@ -371,9 +373,11 @@ switchSrc recall inputType = Text.unlines
   ]
 
 -- 5. `noted` is asked by peek's guard only. Asked before note's COMMIT it
---    answers NOTHING for the rest of the run and peek stays allowed; asked
---    after, it answers JUST TRUE and peek is passed over. note then peek,
---    and peek then note, reach the same residual and the same ledger.
+--    answers NOTHING, and peek is allowed; asked after the COMMIT, or again
+--    after it, it answers JUST TRUE and peek is passed over (until
+--    legalese/l4-ide#1237 an answer once given was kept for the rest of the
+--    run, so peek stayed allowed after peek-then-note). note then peek, and
+--    peek then note, reach the same residual and the same ledger.
 cachedSrc :: Text.Text
 cachedSrc = Text.unlines
   [ "DECLARE Who IS ONE OF W"
@@ -1745,7 +1749,7 @@ callKeySpellingSrc = Text.unlines
   , "         HENCE `start b`)"
   ]
 
--- | A ledger-reading rule with no inputs, its kept answer a number a double cannot tell apart from another, after the cell it read has been overwritten (#1169).
+-- | A ledger-reading rule with no inputs, its kept answer a number a double cannot tell apart from another, after the cell it read has been overwritten (#1169). Since legalese/l4-ide#1237 the rule is read again after the overwrite, so the verdict no longer depends on the kept answer; the state still holds it, until the explorer stops keeping it.
 keptRatioSrc :: Text.Text
 keptRatioSrc = Text.unlines
   [ "DECLARE Person IS ONE OF buyer, seller"
@@ -2286,15 +2290,19 @@ spec = describe "l4 explore" do
       counts g `shouldBe` (8, 16)
       g.gCoverage.cvDropped `shouldBe` []
 
-  describe "5. a ledger-reading rule with no inputs keeps its first answer, and the state keeps it too" do
-    it "note-then-peek and peek-then-note reach one residual and one ledger, and are two states" do
+  describe "5. a ledger-reading rule with no inputs is read again once the ledger has changed, and the state still keeps its first answer" do
+    it "note-then-peek and peek-then-note reach one residual and one ledger, and are two states with the same behaviour" do
       g <- exploreSrc cachedSrc "c" defaultExploreOptions {eoUntil = Just 10} []
       -- s0 the outset; s1 note (never asked); s2 peek (NOTHING); s3 peek
-      -- then note (NOTHING). From s1 peek is passed over, from s3 it is
-      -- taken: merged, they would be one state with two behaviours
-      counts g `shouldBe` (4, 7)
-      g.gCoverage.cvPassedOver `shouldBe` 1
-      length [ () | s <- g.gStates, [ c.lcValues | c <- s.snLedger ] == [["TRUE"]] ] `shouldBe` 2
+      -- then note (NOTHING). Until legalese/l4-ide#1237 the evaluator kept
+      -- the first answer, so from s1 peek was passed over and from s3 it
+      -- was taken: merged, they would have been one state with two
+      -- behaviours. The evaluator now reads the rule again after the note,
+      -- so peek is passed over from both (2 passed over, 6 transitions), and
+      -- the explorer, which still keys the state on the kept answer, has the
+      -- two states, which differ in nothing a run can tell apart: it costs a
+      -- state, not an answer.
+      (counts g, g.gCoverage.cvPassedOver, length [ () | s <- g.gStates, [ c.lcValues | c <- s.snLedger ] == [["TRUE"]] ]) `shouldBe` ((4, 6), 2, 2)
 
   describe "6. the in-process checker" do
     let late = lateSrc "FULFILLED"
@@ -3153,7 +3161,7 @@ spec = describe "l4 explore" do
     it "a rule's alias spelled like a rule of another section is told apart from it (#1167)" do
       (_, rs) <- checkSrc akaSrc "the tender" defaultExploreOptions Nothing [ask Always "never second"]
       verdicts rs `shouldBe` ["violated"]
-    it "two numbers a double cannot tell apart are two states, held as the kept answer of a ledger-reading rule (#1169)" do
+    it "two numbers a double cannot tell apart are two states, held as the kept answer of a ledger-reading rule (#1169; since #1237 the verdict does not depend on the kept answer)" do
       (_, rs) <- checkSrc keptRatioSrc "the tender" defaultExploreOptions Nothing [ask Always "always an exact third"]
       verdicts rs `shouldBe` ["violated"]
     it "two numbers a double cannot tell apart are two states, read only in the guard of a live obligation (#1169)" do
@@ -3526,6 +3534,7 @@ spec = describe "l4 explore" do
                , [ t.tnLabel | t <- g.gTransitions, t.tnKind == EdgeAct ] )
     forM_
       [ ("a call that reads a section GIVEN", "a section GIVEN, which a WITH can supply")
+      , ("an in-place call that reads a section GIVEN", "a section GIVEN, which a WITH can supply")
       , ("a local function", "the party reads `pick`")
       , ("a function input", "the party reads `f`")
       , ("a chain too wide to read back", "too large to read back")
@@ -3535,9 +3544,10 @@ spec = describe "l4 explore" do
         coverageComplete g.gCoverage `shouldBe` False
         notes `shouldSatisfy` any (why `Text.isInfixOf`)
         notes `shouldSatisfy` all (not . ("Internal error" `Text.isInfixOf`))
-    it "does not draw the act of the party the GIVEN's default gives where a WITH supplies another" do
-      (_, _, acts) <- exploreReads "a call that reads a section GIVEN"
-      filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
+    forM_ ["a call that reads a section GIVEN", "an in-place call that reads a section GIVEN"] \ name ->
+      it ("does not draw the act of the party the GIVEN's default gives where a WITH supplies another: " <> Text.unpack name) do
+        (_, _, acts) <- exploreReads name
+        filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
