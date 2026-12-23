@@ -37,6 +37,7 @@ import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
 import Base.Text (textShow)
+import Data.Char (isSpace)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 
@@ -54,6 +55,10 @@ data ByGoal
     -- ^ nobody ever in breach
   | GoalProp !Text !(Map Int (Either Text Bool))
     -- ^ a boolean decision of the module, with what the checker labelled each state
+
+-- | How an answer reads: for what is said about what it turns on.
+data GoalKind = KindUnblamed | KindFulfilled | KindProp
+  deriving stock (Eq)
 
 data ByResult = MkByResult
   { brName      :: !Text
@@ -73,6 +78,10 @@ data ByResult = MkByResult
     -- ^ what the graph holds that an unsettled answer can turn on
   , brHasActs   :: !Bool
     -- ^ the graph has some act edge, whoever's: a name that takes none of them is then a typo
+  , brNamedBlamed :: !Bool
+    -- ^ some breach in the graph names the party: a party that has no act of its own is still one
+  , brGoalKind  :: !GoalKind
+    -- ^ how the answer reads, for what is said about it
   , brComplete  :: !Bool
     -- ^ the graph is complete: nothing refused, nothing untried, the frontier exhausted
   }
@@ -88,22 +97,33 @@ byGraph name mGoal g = MkByResult
   , brRests = rests
   , brClasses = classes
   , brOpen = Set.size game.gmOpen
-  , brWhy = [ "a breach that names nobody, so no party is blamed for it" | any namesNobody (Map.elems breached) ]
-           <> [ "a verdict that may still grow while something is open" | any (.bvProvisional) (Map.elems breached) ]
+  , brWhy = [ "a breach that names nobody, so no party is blamed for it" | usesVerdict, any namesNobody (Map.elems breached) ]
+           <> [ "a verdict that may still grow while something is open" | usesVerdict, any (.bvProvisional) (Map.elems breached) ]
+           <> [ textShow (Set.size unlabelled) <> " state(s) where the goal could not be worked out" | not (Set.null unlabelled) ]
            <> [ textShow (Set.size game.gmOpen) <> " state(s) with moves the explorer did not draw" <> (if null untriedWhat then "" else " (" <> Text.intercalate "; " (take 4 untriedWhat) <> (if length untriedWhat > 4 then "; …" else "") <> ")") | not (Set.null game.gmOpen) ]
-           <> [ "a cycle of the party's own acts with no deadline passing on it" | not (Set.null game.gmMineSelf) || hasMineCycle ]
+           <> [ "an act of the party's that can be repeated with no deadline passing in between" | usesCycles, not (Set.null game.gmMineSelf) || hasMineCycle ]
   , brHasActs = not (null acts)
+  , brNamedBlamed = any (\ v -> any matchesName (catMaybes [ e.beParty | e <- v.bvFailures ])) (Map.elems breached)
+  , brGoalKind = case goal of { GoalUnblamed -> KindUnblamed; GoalFulfilled -> KindFulfilled; GoalProp _ _ -> KindProp }
   , brComplete = coverageComplete g.gCoverage
   }
   where
     goal = fromMaybe GoalUnblamed mGoal
+    -- what the reading of the answer depends on
+    usesVerdict = case goal of { GoalFulfilled -> False; _ -> True }
+    usesCycles = case goal of { GoalProp _ _ -> False; _ -> True }
+    -- the states where the goal decision gave no answer: read neither way, so open
+    unlabelled = case goal of
+      GoalProp _ ls -> Set.fromList [ i | (i, Left _) <- Map.toList ls ]
+      _ -> Set.empty
+    bare = unquoteName name
     goalText = case goal of
       GoalUnblamed -> "unblamed"
       GoalFulfilled -> "fulfilled"
       GoalProp p _ -> p
     -- an act edge is the party's when its actor is the name
     mine t = case Map.lookup (key t) g.gEdgeEvents of
-      Just (Event _ ev) -> actorIs name ev
+      Just (Event _ ev) -> actorIs bare ev
       _ -> False
     key t = (t.tnFrom, t.tnLabel, t.tnTo)
     firstTick t = case Map.lookup (key t) g.gEdgeInfo of
@@ -126,14 +146,17 @@ byGraph name mGoal g = MkByResult
       , gmTickSelf = selfOf ticks
       , gmOpen = if not (null openAll) then Set.fromList (map (.snId) g.gStates) else Set.fromList
           [ s.snId | s <- g.gStates
-          , not (null s.snUnread) || Map.member s.snId openAt || (not s.snTerminal && not (Set.member s.snId moves)) ]
+          , not (null s.snUnread) || Map.member s.snId openAt || Set.member s.snId unlabelled
+            || (not s.snTerminal && not (Set.member s.snId moves)) ]
       }
     (openAt, openAll) = openStates g
     untriedWhat = nubOrd (openAll <> concat (Map.elems openAt))
     hasMineCycle = any (\ c -> Set.size c > 1) (components game.gmStates (\ i -> Map.findWithDefault Set.empty i game.gmMine))
     -- the failures that decide a breach, by party; a decisive failure that names nobody is a Nothing
     decisive v = [ e.beParty | (i, e) <- zip [0 :: Int ..] v.bvFailures, i `elem` v.bvDecisive ]
-    namesParty v = Just name `elem` decisive v
+    -- a breach names the party by the party's layout (backticks and all); it is the party when it is the head name
+    matchesName txt = layoutHead txt == bare
+    namesParty v = any matchesName (catMaybes (decisive v))
     namesNobody v = any isNothing (decisive v)
     breached = Map.fromList [ (s.snId, v) | s <- g.gStates, Just v <- [s.snVerdict] ]
     -- a breach is counted against the party where it names it; a decisive failure
@@ -162,11 +185,24 @@ byGraph name mGoal g = MkByResult
     stronger full alone = Map.findWithDefault Unknown 0 full == Unilateral
                           && Map.findWithDefault Unknown 0 alone /= Unilateral
 
--- | The name takes no act of any graph although some graph has acts: a typo, as a
--- name no act is spelled like. A graph with no act at all (nothing can happen
--- there, as after the last deadline) says nothing about the name.
+-- | The name is a typo: it takes no act of any graph although some graph has acts,
+-- the graphs are complete (a graph cut short may leave out every act of a real
+-- party), and no breach names it (a party with no act of its own, a guarantor,
+-- is still a party). A graph with no act at all (nothing can happen there, as
+-- after the last deadline) says nothing about the name.
 byNamesNoAct :: [ByResult] -> Bool
-byNamesNoAct rs = any (.brHasActs) rs && all (null . (.brLabels)) rs
+byNamesNoAct rs = any (.brHasActs) rs && all (null . (.brLabels)) rs && all (.brComplete) rs && not (any (.brNamedBlamed) rs)
+
+-- | A name as @--fair@ takes it: the backticks that a party is written in are no part of it.
+unquoteName :: Text -> Text
+unquoteName t = fromMaybe t (Text.stripPrefix "`" t >>= Text.stripSuffix "`")
+
+-- | The head name of a party as the evaluator lays it out: what is in its backticks,
+-- or the first word.
+layoutHead :: Text -> Text
+layoutHead t = case Text.stripPrefix "`" t of
+  Just r -> Text.takeWhile (/= '`') r
+  Nothing -> Text.takeWhile (\ c -> not (isSpace c) && c /= '(') t
 
 -- | The party's answer at the outset is not settled.
 byUnsettled :: ByResult -> Bool
@@ -186,9 +222,9 @@ byLines r =
   [ "By " <> r.brName <> ", goal: " <> r.brGoal <> (if r.brAssumed then " (assumed, not ruled)" else "") <> ":"
   , "  " <> word <> ": " <> r.brName <> " " <> meaning
   ]
-  <> [ "  The win rests on another's breach: someone else is in breach where the route ends." | r.brRests ]
+  <> [ "  The win rests on another's breach in some of the others' plays: they can end this in a breach that is not " <> r.brName <> "'s" <> (if r.brGoalKind == KindProp then ", and the goal then does not hold." else ", and " <> r.brName <> " is unblamed all the same.") | r.brRests ]
   <> [ "  The acts taken as " <> r.brName <> "'s: " <> Text.intercalate "; " r.brLabels | not (null r.brLabels) ]
-  <> [ "  No act was taken as " <> r.brName <> "'s: nothing in the graph is done by that name." | null r.brLabels, r.brHasActs ]
+  <> [ "  No act was taken as " <> r.brName <> "'s: nothing in the graph is done by that name" <> (if r.brComplete then "." else ", and the graph is not complete.") | null r.brLabels, r.brHasActs ]
   <> [ "  The graph has no act left in it, so none of " <> r.brName <> "'s is." | not r.brHasActs ]
   <> [ "  The graph is not complete (see the coverage line), but no route this answer rests on passes through a state that is open." | not r.brComplete, r.brClass /= Unknown ]
   <> [ "  Not settled: the graph has " <> Text.intercalate "; " r.brWhy <> ", and the answer turns on it." | r.brClass == Unknown, not (null r.brWhy) ]
@@ -203,7 +239,7 @@ byJson r = Aeson.object
   , "class" .= fst (className r.brClass)
   , "restsOnAnothersBreach" .= r.brRests
   , "actsTakenAsTheirs" .= r.brLabels
-  , "unreadStates" .= r.brOpen
+  , "openStates" .= r.brOpen
   , "notSettledBecause" .= (if r.brClass == Unknown then r.brWhy else [])
   , "graphComplete" .= r.brComplete
   ]

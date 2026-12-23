@@ -510,6 +510,8 @@ exploreWith selected opts evalConfig = do
       -- JSON and DOT carry the coverage inside them; the line goes to
       -- stderr as well, so a run piped into a checker still says, where a
       -- person will see it, how much it covered, and what the checks found
+      -- DOT has nowhere to carry the answer: it goes to stderr, as the coverage line does
+      when opts.exDot $ for_ (catMaybes bys) \ r -> TIO.hPutStr stderr (Text.unlines (byLines r))
       when (opts.exJson || opts.exDot) $
         for_ checked \ (g, rs, _) -> do
           unless (null rs) $ TIO.hPutStrLn stderr (checksSummary rs)

@@ -13,7 +13,10 @@
 --   the others stays in the winning set and the party has a move into it, and
 --   from a whole circle of the others' moves when every way off it is won and
 --   the party can still get to a win from every point on it. That is the circle
---   rule: the others cannot stop the party by going round for ever.
+--   rule: the others cannot stop the party by going round for ever. A state
+--   where the goal already holds ends the play, so it is no part of a circle:
+--   the others' moves out of it are not counted, and a state they can reach
+--   only through it is not one they can reach.
 -- * A goal to STAY SAFE (a greatest fixpoint) is "never to be in a bad state",
 --   and needs no end to the contract.
 -- * The answers are 'Unilateral' (the party can make sure), 'NeedsCooperation'
@@ -125,7 +128,8 @@ solveReach gm goal = Map.fromList [ (i, cls i) | i <- gm.gmStates ]
     oth i = out gm.gmOthers i
     tick i = out gm.gmTick i
     alone i = mine i `Set.union` tick i
-    comps = components gm.gmStates oth
+    -- the goal ends the play: the others' moves out of a goal state are no part of a circle
+    comps = components gm.gmStates (\ i -> if Set.member i goal then Set.empty else oth i)
     step w = Set.unions $ w :
       [ Set.singleton i
       | i <- gm.gmStates, not (Set.member i w)
@@ -174,11 +178,10 @@ solveSafe gm credit bad sinks = Map.fromList [ (i, cls i) | i <- gm.gmStates ]
     -- a state where the party has no move at all, as against moves it may not count
     hasMoves i = not (Set.null (mine i)) || not (Set.null (tick i))
                  || Set.member i gm.gmMineSelf || Set.member i gm.gmTickSelf
-    hasEvery i = hasMoves i || not (Set.null (oth i))
     good = Set.fromList gm.gmStates `Set.difference` bad
     gfp ok s = let s' = Set.filter (\ i -> Set.member i sinks || ok i s) s in if s' == s then s else gfp ok s'
     safe = gfp (\ i s -> oth i `Set.isSubsetOf` s && (not (hasMoves i) || not (Set.null (own i `Set.intersection` s)))) good
-    some = gfp (\ i s -> not (hasEvery i) || not (Set.null ((own i `Set.union` oth i) `Set.intersection` s))) good
+    some = gfp (\ i s -> not (hasMoves i) || not (Set.null ((own i `Set.union` oth i) `Set.intersection` s))) good
     cls i
       | Set.member i safe = Unilateral
       | Set.member i some = NeedsCooperation
