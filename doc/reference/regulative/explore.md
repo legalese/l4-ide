@@ -694,12 +694,12 @@ Waiting is NAME's own choice, so a party can always let a deadline pass.
 - **`unblamed`**: NAME can make sure it is never named in a breach.
 - **`fulfilled`**: NAME can make sure nobody ever is in breach.
 
-With no `--goal`, `--by` means `unblamed`, and the output says "(assumed, not ruled)".
+With no `--goal`, `--by` means `unblamed`, and the first line of the output says it is the default and how to ask about another goal.
 
 When the others can end the contract in a breach that is not NAME's, and NAME is still unblamed, the output says so:
 
 ```text
-By Lessor, goal: unblamed (assumed, not ruled):
+By Lessor, goal: unblamed, the default; use --goal to ask about another:
   UNILATERAL: Lessor can make sure of it, whatever the others do, in the model
   The win rests on another's breach in some of the others' plays: they can end this in a breach that is not Lessor's, and Lessor is unblamed all the same.
   The acts taken as Lessor's: PARTY Lessor DOES `pay fine`; PARTY Lessor DOES lock
@@ -738,7 +738,7 @@ A goal that is a decision of the module is `unknown` where the decision could no
 A contract after its last deadline, where a breach names nobody, is `unknown` too:
 
 ```text
-By Buyer, goal: unblamed (assumed, not ruled):
+By Buyer, goal: unblamed, the default; use --goal to ask about another:
   unknown: Buyer is not settled on the graph drawn
   The graph has no act left in it, so none of Buyer's is.
   Not settled: the graph has a breach that names nobody, so no party is blamed for it, and the answer turns on it.
