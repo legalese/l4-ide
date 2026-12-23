@@ -1,0 +1,39 @@
+-- legalese/l4-ide#1252, NORM-LOG-SPEC N19: "Equal values are not an error."
+-- Two clauses record the same value of one cell at one event, and a clause
+-- that takes a later event reads it with a plain RECALL.
+-- A has one writer, B has two writers of the same value, C has two writers and
+-- no reader.
+-- All three run and give FULFILLED; before the fix B stopped with "The two
+-- sides of a RAND read each other's records".
+IMPORT prelude
+
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Act   IS ONE OF `give notice`, `move out`
+
+GIVETH A DEONTIC Party Act
+`notice ends it` MEANS
+    PARTY  Landlord
+    MAY    `give notice`
+    WITHIN 100
+    HENCE  COMMIT `ended` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Party Act
+`moving out` MEANS
+    PARTY  Tenant
+    MAY    `move out`
+    WITHIN 100
+    HENCE  IF (RECALL OFFICIAL's `ended`) EQUALS (JUST TRUE) THEN FULFILLED ELSE BREACH BY Tenant BECAUSE "left too soon"
+
+-- A: one clause writes at 5, the read is at 9
+#TRACE (`notice ends it` RAND `moving out`) AT 0 WITH
+    PARTY Landlord DOES `give notice` AT 5
+    PARTY Tenant   DOES `move out` AT 9
+
+-- B: two clauses write the same value at 5, the read is at 9
+#TRACE ((`notice ends it` RAND `notice ends it`) RAND `moving out`) AT 0 WITH
+    PARTY Landlord DOES `give notice` AT 5
+    PARTY Tenant   DOES `move out` AT 9
+
+-- C: two clauses write the same value, and nobody reads it
+#TRACE (`notice ends it` RAND `notice ends it`) AT 0 WITH
+    PARTY Landlord DOES `give notice` AT 5

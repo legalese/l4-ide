@@ -1,0 +1,27 @@
+-- legalese/l4-ide#1252, the manual's sentence about getting round the error for
+-- two different values (doc/reference/regulative/consequences.md): each of two
+-- sides reads the cell first and records it only when it is empty.
+-- That does not help: the two sides take one event, so the second side's read
+-- comes at the event of the first side's record, which is refused whichever
+-- values they record (here, different ones).
+IMPORT prelude
+
+DECLARE Party IS ONE OF Landlord
+DECLARE Act   IS ONE OF `give notice`
+
+GIVETH A DEONTIC Party Act
+`one notice` MEANS
+    PARTY  Landlord
+    MAY    `give notice`
+    WITHIN 100
+    HENCE  IF (RECALL OFFICIAL's `ended`) EQUALS NOTHING THEN COMMIT `ended` IS 1 HENCE FULFILLED ELSE FULFILLED
+
+GIVETH A DEONTIC Party Act
+`another notice` MEANS
+    PARTY  Landlord
+    MAY    `give notice`
+    WITHIN 100
+    HENCE  IF (RECALL OFFICIAL's `ended`) EQUALS NOTHING THEN COMMIT `ended` IS 2 HENCE FULFILLED ELSE FULFILLED
+
+#TRACE `one notice` RAND `another notice` AT 0 WITH
+    PARTY Landlord DOES `give notice` AT 5
