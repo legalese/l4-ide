@@ -3,10 +3,9 @@
 -- called: `g OF five` is `g` applied to `five`, and `f OF price` is `f`
 -- applied to `price` (specs/todo/PATTERN-REFERENCE-RULE-SPEC.md, R1).
 --
--- Both heads are typed through a DECLARE of a function type. A bracket written
--- without OF is read by the rules for a phrase, which do not yet see through
--- such a name (issue #1148, "Limits of this change" in the spec), so none is
--- written here without OF.
+-- Both heads are typed through a DECLARE of a function type. The same calls
+-- written without OF are in `regulative-reference-synonym-head.l4`, which
+-- reads them as the calls they are (issue #1148).
 --
 -- Every trace comes in pairs, the wrong amount first and then the right one.
 

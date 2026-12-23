@@ -554,8 +554,12 @@ Decided by Claude 2026-12-20 and 2026-12-18 on `main`, pending Meng's review, an
   `EXACTLY` before such a bracket draws the warning that keeps the keyword.
   Decided by Claude 2026-12-20, pending Meng's review: such a bracket stays a limit, and the warning keeps the keyword.
   Fixture: `ok/regulative-exactly-call-keeps-keyword.l4`.
-- **A juxtaposed call whose head is typed through a type synonym** is read as the expression reads it, and #1148 reports that reading; a bracket written with `OF` is the way to write the call until it is fixed.
-  Fixture: `ok/regulative-reference-of-form.l4`.
+- **A juxtaposed call whose head is typed through a type synonym** is read as a call of that head, in an action and in an expression: the phrase reader asks whether a name can be a function by looking through the synonym (`mayBeFunction` in `phraseOutcome`, `jl4-core/src/L4/TypeCheck.hs`), so with `DECLARE Applier IS A FUNCTION FROM (FUNCTION FROM NUMBER TO NUMBER) TO NUMBER` and `GIVEN g IS AN Applier`, `g five` applies `g` to `five`, as `g OF five` does.
+  Until 2026-12-23 it did not: an expression read `g five` as `five` applied to `g` (#1148), which on `main` an action still does, and `f price`, with `GIVEN f IS A Pricer` and `price MEANS 100`, was refused with `check/not-a-function`.
+  On `unstable` before the merge of `main` an action argument read the bracket as a call of `g`, so the merge would have changed an answer without a message; the fix keeps `unstable`'s.
+  Decided by Claude 2026-12-23, pending Meng's review: the merge fixes #1148 for the phrase reader, in expressions as well as actions.
+  A bracket written with `OF` was and is the other way to write the call.
+  Fixtures: `ok/regulative-reference-synonym-head.l4` and `ok/application-head-typed-through-synonym.l4`; `ok/regulative-reference-of-form.l4` writes the same calls with `OF`.
 - **The type a rule is given reaches the head of its action** (`inferRegulative`, `givenActionType`, `checkActionPattern` and `givenToHead`, `jl4-core/src/L4/TypeCheck.hs`).
   Where a rule is checked against a type, as the body of a function is against its `GIVETH`, and the action type that the type names holds no function and no type variable of the rule, a constructor at the head of the action is unified with it before its arguments are read, all or nothing (`unifyOrLeaveAlone`).
   So in an action type with a parameter, a name refused as a function is the one error, and a value that does not fit its field is reported at the argument, not on the whole definition.

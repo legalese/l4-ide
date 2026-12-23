@@ -5870,12 +5870,19 @@ phraseOutcome env ann items =
       us -> any mayApply us
       where
         mayApply u = case Map.lookup u env.entityInfo of
-          Just (_, KnownTerm t _) -> mayBeFunction t
+          Just (_, KnownTerm t _) -> mayBeFunction synonymExpansionFuel t
           _ -> False
-        mayBeFunction = \ case
+        -- A name whose type is a synonym of a function type is a function:
+        -- @GIVEN f IS A Pricer@ with @DECLARE Pricer IS A FUNCTION FROM NUMBER
+        -- TO NUMBER@. The synonym is looked through with 'pureExpandSynonym',
+        -- which reads only the environment, as this phrase reader does.
+        mayBeFunction :: Int -> Type' Resolved -> Bool
+        mayBeFunction fuel = \ case
           Fun {} -> True
-          Forall _ _ t -> mayBeFunction t
+          Forall _ _ t -> mayBeFunction fuel t
           InfVar {} -> True
+          TyApp _ r targs
+            | fuel > 0, Just t <- pureExpandSynonym env r targs -> mayBeFunction (fuel - 1) t
           _ -> False
 
     build :: Reading -> Expr Name
@@ -8127,8 +8134,13 @@ inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g
   -- (doc/concepts/legal-modeling/regulative-layer-whole-example.l4:139 and
   -- jl4/examples/legal/ceo-performance-award.l4:360,364,415).
   --
-  -- This turns an error into a meaning, never one meaning into another: the
-  -- same text is refused outright today.
+  -- This turns an error into a meaning, and does not turn one meaning into
+  -- another. A juxtaposed bracket is read as the expression is, so a head typed
+  -- through a type synonym (@GIVEN f IS A Pricer@, @DECLARE Pricer IS A
+  -- FUNCTION FROM NUMBER TO NUMBER@) is applied to what follows it, as it is
+  -- in an expression and as @f OF x@ applies it, and is not given as an
+  -- argument of what follows it (#1148, fixed in the phrase reader's
+  -- @mayBeFunction@).
   pos <- asks (.actionPatternPos)
   reading <- if pos == NotInActionPattern then pure ReadsAsConstructor else actionNameReading n
   -- The 'PatExpr' wrapper gets an annotation of its own; @e@ keeps @ann@,

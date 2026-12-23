@@ -1,0 +1,18 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-reference-synonym-head.l4:37:1-38:33:
+  PARTY Buyer MUST pay (g OF five) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-reference-synonym-head.l4:39:1-40:33:
+  FULFILLED
+regulative-reference-synonym-head.l4:49:1-50:35:
+  PARTY Buyer MUST pay (f OF price) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-reference-synonym-head.l4:51:1-52:35:
+  FULFILLED
+regulative-reference-synonym-head.l4:63:1-64:35:
+  PARTY Buyer MUST pay (markup OF price) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 10
+regulative-reference-synonym-head.l4:65:1-66:35:
+  FULFILLED

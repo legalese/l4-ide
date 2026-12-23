@@ -1,0 +1,39 @@
+-- A function whose type is declared through a type synonym is applied to the
+-- argument written after it, without OF, as it is when its type is written out
+-- (issue #1148). The first rule used to be read as `five` applied to `g`, and
+-- gave 5 for the same text that gives 6 with OF or with the type written out;
+-- the second used to be refused with `check/not-a-function`.
+
+DECLARE Applier IS A FUNCTION FROM (FUNCTION FROM NUMBER TO NUMBER) TO NUMBER
+
+DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN t IS A TYPE, v IS A t
+GIVETH A NUMBER
+five v MEANS 5
+
+price MEANS 100
+
+GIVEN g IS AN Applier
+GIVETH A NUMBER
+`juxtaposed` g MEANS g five
+
+GIVEN g IS AN Applier
+GIVETH A NUMBER
+`with OF` g MEANS g OF five
+
+GIVEN g IS A FUNCTION FROM (FUNCTION FROM NUMBER TO NUMBER) TO NUMBER
+GIVETH A NUMBER
+`juxtaposed, no synonym` g MEANS g five
+
+GIVEN f IS A Pricer
+GIVETH A NUMBER
+`juxtaposed, a value` f MEANS f price
+
+-- 6, 6, 6: `g` takes `h` to `h 3 PLUS 1`, so `g five` is `five 3 PLUS 1`
+#EVAL `juxtaposed` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1)
+#EVAL `with OF` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1)
+#EVAL `juxtaposed, no synonym` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1)
+
+-- 101
+#EVAL `juxtaposed, a value` (GIVEN x IS A NUMBER YIELD x PLUS 1)
