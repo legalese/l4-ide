@@ -3,7 +3,7 @@
 --
 -- It bridges jl4-core's visualization pipeline with this package's query
 -- planning.
-module L4.Decision.EditorQueryPlan (l4QueryPlan, l4Ask) where
+module L4.Decision.EditorQueryPlan (l4QueryPlan, l4QueryPlanOf, l4Ask, l4AskOf) where
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
@@ -14,7 +14,8 @@ import qualified Data.Text.Lazy as LazyText
 import qualified Data.Text.Lazy.Encoding as LazyText
 import Data.Text.Encoding (encodeUtf8)
 
-import L4.API.VirtualFS (checkWithImports, emptyVFS, ResolvedImport(..), TypeCheckWithDepsResult(..))
+import L4.API.CheckedSource (CheckedSource(..), checkedSource)
+import L4.API.VirtualFS (ResolvedImport(..), TypeCheckWithDepsResult(..))
 import L4.API (editorImports, evaluateImports)
 import qualified L4.Decision.Ask as Ask
 import qualified L4.EvaluateLazy as EL
@@ -35,9 +36,12 @@ import qualified L4.Decision.QueryPlan as QP
 -- answer, the decline ('L4.Refusal.PlanDecline'), whose @error@ says why;
 -- or a JSON error object.
 l4QueryPlan :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text
-l4QueryPlan source uriText functionName bindingsJson =
-  case checkWithImports emptyVFS source of
-    Left errors ->
+l4QueryPlan = l4QueryPlanOf . checkedSource
+
+l4QueryPlanOf :: CheckedSource -> Text.Text -> Text.Text -> Text.Text -> Text.Text
+l4QueryPlanOf source uriText functionName bindingsJson =
+  case source.check of
+    Left (_, errors) ->
       encodeJson $ Aeson.object ["error" Aeson..= Text.intercalate "; " errors]
     Right result ->
       -- Only an SError-severity diagnostic is a type check error; a #CHECK
@@ -91,9 +95,12 @@ l4QueryPlan source uriText functionName bindingsJson =
 -- gives it ('Ask.askRule'). For a rule that may refuse to answer, the
 -- decline; or a JSON error object.
 l4Ask :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text -> IO Text.Text
-l4Ask source _uriText functionName valuesJson answersJson =
-  case checkWithImports emptyVFS source of
-    Left errors ->
+l4Ask = l4AskOf . checkedSource
+
+l4AskOf :: CheckedSource -> Text.Text -> Text.Text -> Text.Text -> Text.Text -> IO Text.Text
+l4AskOf source _uriText functionName valuesJson answersJson =
+  case source.check of
+    Left (_, errors) ->
       pure $ encodeJson $ Aeson.object ["error" Aeson..= Text.intercalate "; " errors]
     Right result
       | any ((== SError) . severity) result.tcdErrors ->

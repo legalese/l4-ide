@@ -1,0 +1,43 @@
+-- An action argument that names a function is refused. Where the action's field
+-- holds a number, the name then stands for that number in the rest of the rule,
+-- and a later use that needs a number finds it. A later use that fits a
+-- number and the function alike does not choose between them, so it draws one
+-- more error: `check/ambiguous-identifier`. This file pins that.
+--
+-- In the first rule, `anything` takes a value of any type, so `anything double`
+-- fits the number that `double` stands for and the function `double` alike.
+-- In the second rule, `double` is refused for `pay`, whose field holds a number,
+-- and again after `HENCE` for `install`, whose field holds a function. The
+-- second refusal also finds the number that the first one left, so it is
+-- ambiguous as well as refused.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay     HAS amount  IS A NUMBER
+    install HAS handler IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+double x MEANS x TIMES 2
+
+GIVEN a IS A TYPE
+      v IS AN a
+GIVETH A BOOLEAN
+`anything` v MEANS TRUE
+
+GIVETH A DEONTIC Actor Action
+`a later use that fits a number and the function` MEANS
+    PARTY Buyer MUST pay double PROVIDED `anything` double WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a later action whose field holds a function` MEANS
+    PARTY Buyer
+    MUST pay double
+    WITHIN 30
+    HENCE
+      PARTY Buyer
+      MUST install double
+      WITHIN 10
+    LEST BREACH

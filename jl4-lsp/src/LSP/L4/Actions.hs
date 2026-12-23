@@ -58,8 +58,10 @@ import L4.Nlg (simpleLinearizer)
 -- LSP Autocompletions
 -- ----------------------------------------------------------------------------
 
-buildCompletionItem :: RawName -> CheckEntity -> [CompletionItem]
-buildCompletionItem raw = \ case
+-- | The completion items of one entity of the environment, which is a built-in
+-- when the flag is set.
+buildCompletionItem :: RawName -> Bool -> CheckEntity -> [CompletionItem]
+buildCompletionItem raw isBuiltin = \ case
   KnownTerm ty term ->
     pure (defaultTopDeclCompletionItem ty)
       { CompletionItem._kind = Just $ case (term, ty) of
@@ -96,7 +98,7 @@ buildCompletionItem raw = \ case
     unrollForall ty = ty
 
     defaultTopDeclCompletionItem :: Type' Resolved -> CompletionItem
-    defaultTopDeclCompletionItem ty = (defaultCompletionItem $ quoteIfNeeded prepared)
+    defaultTopDeclCompletionItem ty = (defaultCompletionItem label)
       { CompletionItem._filterText = Just prepared
       , CompletionItem._labelDetails
         = Just CompletionItemLabelDetails
@@ -107,6 +109,14 @@ buildCompletionItem raw = \ case
 
     prepared :: Text
     prepared = rawNameToText raw
+
+    -- A built-in is offered as the keyword it is (@LIST@, @FETCH@), because
+    -- that is its syntax; a name a user wrote that spells a keyword (a function
+    -- called @`LESS`@) keeps its backticks, or it would not parse.
+    label :: Text
+    label
+      | isBuiltin = quoteUnlessIdentifier prepared
+      | otherwise = quoteIfNeeded prepared
 
 defaultCompletionItem :: Text -> CompletionItem
 defaultCompletionItem label = CompletionItem label
@@ -526,7 +536,7 @@ completions rope nuri typeCheck pos@(Position ln col) = do
       finalCheckInfos
         = Map.filterWithKey (\name _ -> not (isGeneratedName name))
         $ Map.unionsWith (\a b -> nub $ a <> b)
-        $ map (uncurry combineEnvironmentEntityInfo)
+        $ map (uncurry combineEnvironmentEntityInfoWithOrigin)
         $ (typeCheck.environment, typeCheck.entityInfo)
             : map snd (IV.search (lspPositionToSrcPos pos) typeCheck.scopeMap)
 
@@ -535,12 +545,22 @@ completions rope nuri typeCheck pos@(Position ln col) = do
         $ foldMap
             (\(name, ces) ->
               foldMap
-                (buildCompletionItem name . applyFinalSubstitution typeCheck.substitution nuri)
+                (\ (isBuiltin, ce) -> buildCompletionItem name isBuiltin (applyFinalSubstitution typeCheck.substitution nuri ce))
                 ces
             )
         $ Map.toList finalCheckInfos
 
   map addBacktickTextEdit (keywordItems <> scopedItems)
+
+-- | 'combineEnvironmentEntityInfo', with each entity's origin: whether it is a
+-- built-in, which the completion list spells as the keyword it is.
+combineEnvironmentEntityInfoWithOrigin :: Environment -> EntityInfo -> Map RawName [(Bool, CheckEntity)]
+combineEnvironmentEntityInfoWithOrigin env ei =
+  Map.unionsWith (\ a b -> nub (a <> b)) $ foldMap (uncurry lookupUniques) $ Map.toList env
+  where
+    lookupUniques rn = mapMaybe \ unique -> do
+      (_, ce) <- ei Map.!? unique
+      pure $ Map.singleton rn [(uniqueIsBuiltin unique, ce)]
 
 -- ----------------------------------------------------------------------------
 -- LSP Hovers
@@ -629,7 +649,7 @@ typeFunction _ = error "Internal error: negative arity of type constructor"
 -- Code lenses above DECIDEs
 -- ----------------------------------------------------------------------------
 
--- | The ladder's lens: "Show decision graph" above every top-level @DECIDE@
+-- | The ladder's lens: "Decision graph" above every top-level @DECIDE@
 -- the visualiser can draw. The gate is speculative (each candidate is
 -- actually visualised and kept only if that succeeds) because there are many
 -- @DECIDE@/@MEANS@ shapes the visualiser does not handle yet, and a lens that
@@ -673,7 +693,7 @@ graphLensOf verTextDocId decide drawn =
       }
 
     lensTitle = case drawn of
-      Right _ -> Just "Show decision graph"
+      Right _ -> Just "Decision graph"
       Left (Ladder.ClauseGroupTooLarge budget) ->
         Just ("No decision graph: these clauses would draw more than " <> Text.pack (show budget) <> " boxes")
       Left (Ladder.ClauseGroupTooLong _) ->

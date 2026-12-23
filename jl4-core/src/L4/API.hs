@@ -19,6 +19,7 @@ module L4.API
   , l4Completions
   , l4SemanticTokens
   , l4Eval
+  , l4EvalResultsWith
   , l4VisualizeByName
   , editorImports
   , l4CodeLenses
@@ -64,7 +65,8 @@ import L4.FindDefinition (findDefinition)
 import L4.FindReferences (findReferences)
 
 -- Import resolution (VFS + embedded libs)
-import L4.API.VirtualFS (checkWithImports, checkWithImportsLocated, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
+import L4.API.CheckedSource (CheckedSource(..), checkedSource)
+import L4.API.VirtualFS (checkWithImports, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
 import L4.Import.Resolution (extractImportNames)
 import qualified Data.Map.Strict as Map
 import qualified L4.Export as Export
@@ -75,6 +77,7 @@ import qualified L4.Ontology as Ontology
 
 #if defined(wasm32_HOST_ARCH)
 import GHC.Wasm.Prim (JSString(..), fromJSString, toJSString)
+import L4.API.CheckedSource (editorSource)
 #endif
 
 -- ----------------------------------------------------------------------------
@@ -102,9 +105,12 @@ import GHC.Wasm.Prim (JSString(..), fromJSString, toJSString)
 -- - Embedded core libraries (prelude, math, etc.) are available
 -- - User-provided files can be added via VFS (future enhancement)
 l4Check :: Text -> Text
-l4Check source =
+l4Check = l4CheckOf . checkedSource
+
+l4CheckOf :: CheckedSource -> Text
+l4CheckOf source =
   -- Use checkWithImports for full import resolution support
-  case checkWithImportsLocated emptyVFS source of
+  case source.check of
     Left (mRange, errors) ->
       -- Import/parse errors
       encodeJson $ Vector.fromList $ map (importErrorToDiagnostic mRange) errors
@@ -130,9 +136,12 @@ l4Check source =
 -- }
 -- @
 l4Hover :: Text -> Int -> Int -> Text
-l4Hover source line col =
+l4Hover = l4HoverOf . checkedSource
+
+l4HoverOf :: CheckedSource -> Int -> Int -> Text
+l4HoverOf source line col =
   let pos = MkSrcPos { line = line + 1, column = col + 1 }  -- Convert 0-indexed to 1-indexed
-  in case checkWithImports emptyVFS source of
+  in case source.check of
     Left _errors ->
       "null"
     Right result ->
@@ -245,8 +254,11 @@ l4SemanticTokens source =
 --
 -- If there are parse or type errors, returns diagnostics instead.
 l4Eval :: Text -> IO Text
-l4Eval source =
-  case checkWithImportsLocated emptyVFS source of
+l4Eval = l4EvalOf . checkedSource
+
+l4EvalOf :: CheckedSource -> IO Text
+l4EvalOf source =
+  case source.check of
     Left (mRange, errors) ->
       -- Return import/parse errors as diagnostics
       pure $ encodeJson $ Aeson.object
@@ -301,8 +313,11 @@ l4Eval source =
 -- { "error": "No directive result found at the given position" }
 -- @
 l4EvalDirective :: Text -> Int -> Int -> Text -> IO Text
-l4EvalDirective source line col directiveType =
-  case checkWithImports emptyVFS source of
+l4EvalDirective = l4EvalDirectiveOf . checkedSource
+
+l4EvalDirectiveOf :: CheckedSource -> Int -> Int -> Text -> IO Text
+l4EvalDirectiveOf source line col directiveType =
+  case source.check of
     Left _errors ->
       pure $ encodeJson $ Aeson.object
         [ "error" .= ("Parse/import errors prevent evaluation" :: Text) ]
@@ -372,13 +387,40 @@ evaluateImports evalConfig imports =
         pure (Map.insert n (own <> depEnv) done')
     | otherwise = pure done
 
+-- | Evaluate every directive of a module as 'l4Eval' does, under the
+-- configuration @change@ makes of the one 'l4Eval' uses, and give the results
+-- themselves, not their JSON, with the names of the fields of each record.
+-- 'Left' holds the messages of a module that does not parse or type-check.
+--
+-- For tests: one that compares what the machine answers under two
+-- configurations, as 'L4.EvaluateLazy.EvalConfig' says of 'memoOperands', and
+-- one that writes the results as JSON (@BreachJsonSpec@, with 'id'). No
+-- surface calls it.
+l4EvalResultsWith
+  :: (EL.EvalConfig -> EL.EvalConfig)
+  -> Text
+  -> IO (Either [Text] (ConstructorFieldNames, [EL.EvalDirectiveResult]))
+l4EvalResultsWith change source =
+  case checkWithImports emptyVFS source of
+    Left errors -> pure (Left errors)
+    Right result -> case filter (\e -> severity e == SError) result.tcdErrors of
+      errs@(_ : _) -> pure (Left (concatMap prettyCheckErrorWithContext errs))
+      [] -> do
+        evalConfig <- change <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+        importEnv <- evaluateImports evalConfig result.tcdResolvedImports
+        (_env, results) <- EL.execEvalModuleWithEnv evalConfig result.tcdEntityInfo importEnv result.tcdModule
+        pure (Right (extractConstructorFieldNames result.tcdEntityInfo, results))
+
 -- | The Ontology view of the web editor: the file's types and the actors of its
 -- PARTY clauses, with what it imports. Everything a web editor file imports is
 -- a library. A file with errors still answers, with what checked (@ok@ false);
 -- one whose imports fail answers with the error alone.
 l4Ontology :: Text -> Text
-l4Ontology source = case checkWithImports emptyVFS source of
-  Left errs -> encodeJson $ Aeson.object
+l4Ontology = l4OntologyOf . checkedSource
+
+l4OntologyOf :: CheckedSource -> Text
+l4OntologyOf source = case source.check of
+  Left (_, errs) -> encodeJson $ Aeson.object
     [ "ok" .= False, "error" .= Text.intercalate "\n" errs ]
   Right result -> encodeJson $ Aeson.object
     [ "ok" .= result.tcdSuccess
@@ -399,14 +441,18 @@ foreign export javascript "l4_check"
   js_l4_check :: JSString -> IO JSString
 
 js_l4_check :: JSString -> IO JSString
-js_l4_check source = pure $ toJSString $ Text.unpack $ l4Check $ Text.pack $ fromJSString source
+js_l4_check source = do
+  checked <- editorSource $ Text.pack $ fromJSString source
+  pure $ toJSString $ Text.unpack $ l4CheckOf checked
 
 -- | Get hover information at a position.
 foreign export javascript "l4_hover"
   js_l4_hover :: JSString -> Int -> Int -> IO JSString
 
 js_l4_hover :: JSString -> Int -> Int -> IO JSString
-js_l4_hover source line col = pure $ toJSString $ Text.unpack $ l4Hover (Text.pack $ fromJSString source) line col
+js_l4_hover source line col = do
+  checked <- editorSource $ Text.pack $ fromJSString source
+  pure $ toJSString $ Text.unpack $ l4HoverOf checked line col
 
 -- | Get completion suggestions at a position.
 foreign export javascript "l4_completions"
@@ -428,8 +474,8 @@ foreign export javascript "l4_eval"
 
 js_l4_eval :: JSString -> IO JSString
 js_l4_eval source = do
-  result <- l4Eval $ Text.pack $ fromJSString source
-  pure $ toJSString $ Text.unpack result
+  checked <- editorSource $ Text.pack $ fromJSString source
+  toJSString . Text.unpack <$> l4EvalOf checked
 
 -- | Evaluate a specific directive at a position.
 foreign export javascript "l4_eval_directive"
@@ -437,47 +483,53 @@ foreign export javascript "l4_eval_directive"
 
 js_l4_eval_directive :: JSString -> Int -> Int -> JSString -> IO JSString
 js_l4_eval_directive source line col directiveType = do
-  result <- l4EvalDirective (Text.pack $ fromJSString source) line col (Text.pack $ fromJSString directiveType)
-  pure $ toJSString $ Text.unpack result
+  checked <- editorSource $ Text.pack $ fromJSString source
+  toJSString . Text.unpack <$> l4EvalDirectiveOf checked line col (Text.pack $ fromJSString directiveType)
 
 -- | Generate ladder diagram visualization for a specific function by name.
 foreign export javascript "l4_visualize_by_name"
   js_l4_visualize_by_name :: JSString -> JSString -> Int -> JSString -> Bool -> IO JSString
 
 js_l4_visualize_by_name :: JSString -> JSString -> Int -> JSString -> Bool -> IO JSString
-js_l4_visualize_by_name source uri version functionName simplify = pure $ toJSString $ Text.unpack $
-  l4VisualizeByName (Text.pack $ fromJSString source) (Text.pack $ fromJSString uri) version (Text.pack $ fromJSString functionName) simplify
+js_l4_visualize_by_name source uri version functionName simplify = do
+  checked <- editorSource $ Text.pack $ fromJSString source
+  pure $ toJSString $ Text.unpack $ l4VisualizeByNameOf checked (Text.pack $ fromJSString uri) version (Text.pack $ fromJSString functionName) simplify
 
 -- | Get code lenses for all visualizable DECIDE rules.
 foreign export javascript "l4_code_lenses"
   js_l4_code_lenses :: JSString -> JSString -> Int -> IO JSString
 
 js_l4_code_lenses :: JSString -> JSString -> Int -> IO JSString
-js_l4_code_lenses source uri version = pure $ toJSString $ Text.unpack $
-  l4CodeLenses (Text.pack $ fromJSString source) (Text.pack $ fromJSString uri) version
+js_l4_code_lenses source uri version = do
+  checked <- editorSource $ Text.pack $ fromJSString source
+  pure $ toJSString $ Text.unpack $ l4CodeLensesOf checked (Text.pack $ fromJSString uri) version
 
 -- | Go to definition at a position.
 foreign export javascript "l4_definition"
   js_l4_definition :: JSString -> Int -> Int -> IO JSString
 
 js_l4_definition :: JSString -> Int -> Int -> IO JSString
-js_l4_definition source line col = pure $ toJSString $ Text.unpack $
-  l4Definition (Text.pack $ fromJSString source) line col
+js_l4_definition source line col = do
+  checked <- editorSource $ Text.pack $ fromJSString source
+  pure $ toJSString $ Text.unpack $ l4DefinitionOf checked line col
 
 -- | Find all references at a position.
 foreign export javascript "l4_references"
   js_l4_references :: JSString -> Int -> Int -> IO JSString
 
 js_l4_references :: JSString -> Int -> Int -> IO JSString
-js_l4_references source line col = pure $ toJSString $ Text.unpack $
-  l4References (Text.pack $ fromJSString source) line col
+js_l4_references source line col = do
+  checked <- editorSource $ Text.pack $ fromJSString source
+  pure $ toJSString $ Text.unpack $ l4ReferencesOf checked line col
 
 -- | The Ontology view: types, and the actors of PARTY clauses.
 foreign export javascript "l4_ontology"
   js_l4_ontology :: JSString -> IO JSString
 
 js_l4_ontology :: JSString -> IO JSString
-js_l4_ontology source = pure $ toJSString $ Text.unpack $ l4Ontology $ Text.pack $ fromJSString source
+js_l4_ontology source = do
+  checked <- editorSource $ Text.pack $ fromJSString source
+  pure $ toJSString $ Text.unpack $ l4OntologyOf checked
 
 #endif
 
@@ -673,9 +725,12 @@ editorImports result = Ladder.importedCallees
   | ri <- result.tcdResolvedImports ]
 
 l4VisualizeByName :: Text -> Text -> Int -> Text -> Bool -> Text
-l4VisualizeByName source uriText version functionName simplify =
-  case checkWithImports emptyVFS source of
-    Left errors ->
+l4VisualizeByName = l4VisualizeByNameOf . checkedSource
+
+l4VisualizeByNameOf :: CheckedSource -> Text -> Int -> Text -> Bool -> Text
+l4VisualizeByNameOf source uriText version functionName simplify =
+  case source.check of
+    Left (_, errors) ->
       encodeJson $ Aeson.object
         [ "error" .= Text.intercalate "; " errors
         ]
@@ -713,7 +768,7 @@ l4VisualizeByName source uriText version functionName simplify =
 --     "range": { "startLineNumber": 1, "startColumn": 1, "endLineNumber": 1, "endColumn": 1 },
 --     "command": {
 --       "id": "l4.visualize",
---       "title": "Show decision graph",
+--       "title": "Decision graph",
 --       "arguments": [{ "uri": "...", "version": 0 }, "functionName", false]
 --     }
 --   }
@@ -726,8 +781,11 @@ l4VisualizeByName source uriText version functionName simplify =
 -- works out a value, not yes or no, has no decision graph: such a rule that
 -- could be deployed has the "Interview" lens alone.
 l4CodeLenses :: Text -> Text -> Int -> Text
-l4CodeLenses source uriText version =
-  case checkWithImports emptyVFS source of
+l4CodeLenses = l4CodeLensesOf . checkedSource
+
+l4CodeLensesOf :: CheckedSource -> Text -> Int -> Text
+l4CodeLensesOf source uriText version =
+  case source.check of
     Left _errors ->
       -- Parse/import errors - return empty array (diagnostics shown separately)
       encodeJson ([] :: [Aeson.Value])
@@ -747,7 +805,7 @@ l4CodeLenses source uriText version =
             ]
           askable vd = any (\ (_, p) -> (p.line, p.column) == (vd.vdStartLine, vd.vdStartCol)) exported
           vizLenses = concat
-            [ mkVizLens "l4.visualize" "Show decision graph" [] uriText version vd
+            [ mkVizLens "l4.visualize" "Decision graph" [] uriText version vd
                 -- the visualize lens's arguments, and the rule's name
                 : [ mkVizLens "l4.askMe" "Interview" [Aeson.String vd.vdName] uriText version vd | askable vd ]
             | vd <- decides
@@ -839,9 +897,12 @@ l4CodeLenses source uriText version =
 -- null
 -- @
 l4Definition :: Text -> Int -> Int -> Text
-l4Definition source line col =
+l4Definition = l4DefinitionOf . checkedSource
+
+l4DefinitionOf :: CheckedSource -> Int -> Int -> Text
+l4DefinitionOf source line col =
   let pos = MkSrcPos line col
-  in case checkWithImports emptyVFS source of
+  in case source.check of
     Left _errors -> "null"
     Right result ->
       case findDefinition pos result.tcdModule of
@@ -863,9 +924,12 @@ l4Definition source line col =
 -- ]
 -- @
 l4References :: Text -> Int -> Int -> Text
-l4References source line col =
+l4References = l4ReferencesOf . checkedSource
+
+l4ReferencesOf :: CheckedSource -> Int -> Int -> Text
+l4ReferencesOf source line col =
   let pos = MkSrcPos line col
-  in case checkWithImports emptyVFS source of
+  in case source.check of
     Left _errors -> encodeJson ([] :: [Aeson.Value])
     Right result ->
       let ranges = findReferences pos result.tcdModule

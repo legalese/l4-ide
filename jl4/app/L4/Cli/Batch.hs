@@ -990,7 +990,7 @@ generateInputRecord params = Text.unlines $
     -- A type of more than one word is bracketed: unbracketed, the comma that
     -- starts the next field is read as one more of its arguments
     -- (@h IS Holding OF NUMBER@ then @, pad IS ...@ is a parse error), as the
-    -- service's wrapper brackets one ('Backend.MaybeLift.liftTypeText').
+    -- service's wrapper brackets one ('Backend.MaybeLift.liftTypeToMaybe').
     bracketed t
       | Text.any (== ' ') t = "(" <> t <> ")"
       | otherwise = t

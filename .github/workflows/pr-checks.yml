@@ -361,13 +361,14 @@ jobs:
       - name: Generate JS FFI glue code
         run: |
           source ~/.ghc-wasm/env
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           echo "Found WASM at: $WASM_PATH"
           $(wasm32-wasi-ghc --print-libdir)/post-link.mjs -i "$WASM_PATH" -o dist-newstyle/jl4-wasm.mjs
 
       - name: Optimize WASM binary
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          source ~/.ghc-wasm/env
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           echo "Running wasm-opt with -Oz..."
           wasm-opt -Oz "$WASM_PATH" -o "$WASM_PATH.opt"
           mv "$WASM_PATH.opt" "$WASM_PATH"
@@ -377,7 +378,7 @@ jobs:
       - name: Test WASM binary loads
         run: |
           source ~/.ghc-wasm/env
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
 
           ~/.ghc-wasm/nodejs/bin/node -e "
             const fs = require('fs');
@@ -408,7 +409,8 @@ jobs:
 
       - name: Build summary
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          source ~/.ghc-wasm/env
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           WASM_SIZE=$(stat --format=%s "$WASM_PATH")
           WASM_SIZE_MB=$(echo "scale=2; $WASM_SIZE / 1048576" | bc)
 

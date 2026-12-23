@@ -52,7 +52,7 @@ export function makeRenderAsLadderFailureResponse(): RenderAsLadderResponse {
   return { $type: 'error' }
 }
 
-/** Answers for the ladder to take over, by atomId (from the Interview's "Show decision graph"). */
+/** Answers for the ladder to take over, by atomId (from the Interview's "Decision graph"). */
 export interface LadderAnswersMessage {
   answers: Record<string, boolean>
 }
@@ -241,12 +241,33 @@ import type {
   GetExportedFunctionsResponse,
 } from './custom-protocol.js'
 
+/** A code lens above a rule, as the language server words it: what it says and what a click runs. */
+export interface RuleLens {
+  title: string
+  command: string
+  arguments: unknown[]
+}
+
 /** Sidebar asks extension for exported functions from the active file */
 export const GetSidebarExportedFunctions: RequestType<
   GetExportedFunctionsParams,
-  GetExportedFunctionsResponse
+  GetExportedFunctionsResponse & {
+    /** For each of `functions`, the lenses its card in the Exports tab repeats. Beside the
+     *  functions, not in them: those go into the "Intended use" prompt as they are. */
+    lenses?: RuleLens[][]
+  }
 > = {
   method: 'getSidebarExportedFunctions',
+}
+
+/** A lens clicked on an export's card: show the rule (`line`, from 1) and run the lens, as a
+ *  click on it above the rule would. */
+export const RequestRunRuleLens: NotificationType<{
+  uri: string
+  line: number
+  lens: RuleLens
+}> = {
+  method: 'requestRunRuleLens',
 }
 
 /** Render tab asks the extension to render the active file and open a preview.
@@ -1470,10 +1491,12 @@ export const AiConversationList: RequestType<
   method: 'aiConversationList',
 }
 
-/** Load a single conversation by id from local storage. */
+/** Load a single conversation by id from local storage. `diffs` are the
+ *  calls whose text from before the edit is still at hand: it isn't saved,
+ *  so after a reload an edit opens its file instead of a diff. */
 export const AiConversationLoad: RequestType<
   { id: string },
-  { conversation: AiConversation | null }
+  { conversation: AiConversation | null; diffs?: string[] }
 > = {
   method: 'aiConversationLoad',
 }

@@ -4,6 +4,8 @@
   import {
     AiToolRenderMeta,
     RenderMetaLoader,
+    copiedFileNames,
+    fileNameOf,
     renderArgumentsAsL4,
     renderJsonAsL4,
     renderMetaQuery,
@@ -89,10 +91,14 @@
   ): {
     running: string
     settled: string
+    /** What the row names. Files go by name, without their folders. */
     target: string | null
+    /** The path behind a file name, shown on hover. */
+    path?: string | null
     click: ClickMode
   } {
     const path = typeof a.path === 'string' ? a.path : null
+    const file = path && fileNameOf(path)
     if (name === 'fs__read_file') {
       const keywords =
         typeof a.search_keywords === 'string' ? a.search_keywords.trim() : ''
@@ -103,7 +109,8 @@
         return {
           running: 'Searching…',
           settled: 'Searched',
-          target: inFile ? path : 'the workspace',
+          target: inFile ? file : 'the workspace',
+          path: inFile ? path : null,
           click: inFile ? 'open' : null,
         }
       }
@@ -112,7 +119,8 @@
       return {
         running: 'Reading…',
         settled: 'Read',
-        target: path,
+        target: file,
+        path,
         click: 'open',
       }
     }
@@ -120,17 +128,20 @@
       return {
         running: 'Creating…',
         settled: 'Created',
-        target: path,
+        target: file,
+        path,
         click: 'open',
       }
     if (name === 'fs__edit_file')
       return {
         running: 'Editing…',
         settled: 'Edited',
-        target: path,
+        target: file,
+        path,
         // Diff only makes sense once the edit has landed — before that
         // just open the file so the user can see the context.
-        click: call.status === 'done' ? 'diff' : 'open',
+        click:
+          call.status === 'done' && call.hasDiff !== false ? 'diff' : 'open',
       }
     if (name === 'fs__copy_file') {
       const from = typeof a.from === 'string' ? a.from : null
@@ -139,7 +150,8 @@
       return {
         running: move ? 'Moving…' : 'Copying…',
         settled: move ? 'Moved' : 'Copied',
-        target: from && to ? `${from} → ${to}` : to,
+        target: from && to ? copiedFileNames(from, to) : to && fileNameOf(to),
+        path: from && to ? `${from} → ${to}` : to,
         click: to ? 'open' : null,
       }
     }
@@ -147,14 +159,16 @@
       return {
         running: 'Reading…',
         settled: 'Read',
-        target: path,
+        target: file,
+        path,
         click: 'open',
       }
     if (name === 'docx__create')
       return {
         running: 'Creating…',
         settled: 'Created',
-        target: path,
+        target: file,
+        path,
         // A taken name gets a `-N`: open the file it wrote, once it has.
         click: call.status === 'done' ? 'open' : null,
       }
@@ -162,7 +176,8 @@
       return {
         running: 'Reviewing…',
         settled: 'Reviewed',
-        target: path,
+        target: file,
+        path,
         // Opens the reviewed copy, once there is one.
         click: call.status === 'done' ? 'open' : null,
       }
@@ -170,14 +185,16 @@
       return {
         running: 'Deleting…',
         settled: 'Deleted',
-        target: path,
+        target: file,
+        path,
         click: null,
       }
     if (name === 'l4__evaluate')
       return {
         running: 'Evaluating…',
         settled: 'Evaluated',
-        target: path,
+        target: file,
+        path,
         click: 'open',
       }
     if (name === 'l4__analyse') {
@@ -185,7 +202,8 @@
       return {
         running: 'Analysing…',
         settled: 'Analysed',
-        target: path && analysis ? `${path} · ${analysis}` : path,
+        target: file && analysis ? `${analysis} ${file}` : file,
+        path,
         click: 'open',
       }
     }
@@ -261,6 +279,14 @@
     call.status === 'running' || call.status === 'pending-approval'
       ? view.running
       : view.settled
+  )
+
+  /** Hover text of a target that opens something. */
+  const openHint = $derived(
+    (view.path ? `${view.path}\n` : '') +
+      (view.click === 'diff'
+        ? 'Click to open applied diff'
+        : 'Click to open the file')
   )
 
   function fire(): void {
@@ -534,7 +560,7 @@
       <span class="dot pulsating" aria-hidden="true"></span>
       <span class="action">{label}</span>
       {#if view.target}
-        <span class="target plain"
+        <span class="target plain" title={view.path}
           >{view.target}{#if readLineSuffix}<span class="read-range"
               >({readLineSuffix})</span
             >{/if}</span
@@ -584,9 +610,7 @@
           <button
             type="button"
             class="target target-btn"
-            title={view.click === 'diff'
-              ? 'Click to open applied diff'
-              : 'Click to open the file'}
+            title={openHint}
             onclick={onTargetClick}
             onkeydown={onTargetKeydown}
             >{view.target}{#if readLineSuffix}<span class="read-range"
@@ -594,7 +618,7 @@
               >{/if}</button
           >
         {:else}
-          <span class="target plain"
+          <span class="target plain" title={view.path}
             >{view.target}{#if readLineSuffix}<span class="read-range"
                 >({readLineSuffix})</span
               >{/if}</span

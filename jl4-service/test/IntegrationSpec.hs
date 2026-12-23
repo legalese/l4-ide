@@ -42,6 +42,7 @@ import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
+import qualified Data.ByteString.Lazy.Char8 as LBS8
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Maybe as Maybe
 import Data.Map.Strict (Map)
@@ -333,6 +334,246 @@ spec = describe "integration" do
           ( 422
           , Left "`site bonus` is read in main.l4 and never declared, so it has no value, even when the call gives it one. main.l4 imports `sitelib`, which is neither a file of the deployment nor a module of the standard library. Add that module to the deployment, or declare it in main.l4, as a GIVEN or an ASSUME, and deploy again." )
 
+  -- An input whose type has a type argument of its own, on the wrapper path.
+  -- The wrapper declares each input as a MAYBE of the input's type
+  -- (MaybeLiftSpec). The printer brackets a
+  -- type argument that has arguments of its own, and the lifting, which read
+  -- the type from its printed text, read `LIST OF (MAYBE NUMBER)` as a list of
+  -- `(MAYBE OF NUMBER)`, wrapped that element in a second MAYBE, and the
+  -- wrapper did not check: a list with a null in it, which is the request such
+  -- a type exists for, was answered "check/type-mismatch". Each rule below is
+  -- called with a pad of 1, which keeps a request on the direct path unless the
+  -- request itself takes the wrapper (a null in a list does), and with a pad of
+  -- {}, which sends it through the wrapper. A MAYBE DATE input is read the same
+  -- way, as a MAYBE STRING that the wrapper converts: read from its text, it was
+  -- left as a MAYBE DATE, and the wrapper applied TODATE to a date.
+  --
+  -- A list is passed to the rule as it was decoded, so it is decoded as the type
+  -- the rule takes, and JSONDECODE reads the dates in it. The wrapper took every
+  -- type with one argument for a MAYBE when it looked for a DATE, so it applied
+  -- TODATE to a list of dates, and it declared the elements of a list as MAYBE,
+  -- which a rule that takes a LIST OF NUMBER does not accept: a rule with either
+  -- input was answered "check/type-mismatch" on this path, whatever was sent.
+  describe "an input whose type has a type argument of its own, on the wrapper path" do
+    let nestedInputs = Text.unlines
+          [ "GIVEN ys IS A LIST OF NUMBER"
+          , "GIVETH A NUMBER"
+          , "`size of` ys MEANS"
+          , "  CONSIDER ys"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN y FOLLOWED BY rest THEN 1 PLUS `size of` rest"
+          , ""
+          , "GIVEN m IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`one if present` m MEANS"
+          , "  CONSIDER m"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST n THEN 1"
+          , ""
+          , "@export how many of the numbers are present"
+          , "GIVEN xs IS A LIST OF (MAYBE NUMBER)"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`present count` xs pad MEANS"
+          , "  CONSIDER xs"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN x FOLLOWED BY rest THEN `one if present` x PLUS `present count` rest pad"
+          , ""
+          , "@export how many numbers there are, if there is a list"
+          , "GIVEN xs IS A MAYBE (LIST OF NUMBER)"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`optional size` xs pad MEANS"
+          , "  CONSIDER xs"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST ys THEN `size of` ys"
+          , ""
+          , "@export one if there is a date"
+          , "GIVEN d IS A MAYBE DATE"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has date` d pad MEANS"
+          , "  CONSIDER d"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST day THEN 1"
+          , ""
+          , "@export how many numbers there are in a plain list"
+          , "GIVEN xs IS A LIST OF NUMBER"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`plain size` xs pad MEANS `size of` xs"
+          , ""
+          , "@export how many numbers there are in all the rows"
+          , "GIVEN rows IS A LIST OF (LIST OF NUMBER)"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`cell count` rows pad MEANS"
+          , "  CONSIDER rows"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN row FOLLOWED BY rest THEN `size of` row PLUS `cell count` rest pad"
+          , ""
+          , "GIVEN d IS A MAYBE DATE"
+          , "GIVETH A NUMBER"
+          , "`year if known` d MEANS"
+          , "  CONSIDER d"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST day THEN DATE_YEAR day"
+          , ""
+          , "@export the sum of the years of the dates"
+          , "GIVEN ds IS A LIST OF DATE"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`sum of years` ds pad MEANS"
+          , "  CONSIDER ds"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN d FOLLOWED BY rest THEN DATE_YEAR d PLUS `sum of years` rest pad"
+          , ""
+          , "@export the sum of the years of the dates that are known"
+          , "GIVEN ds IS A LIST OF (MAYBE DATE)"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`sum of known years` ds pad MEANS"
+          , "  CONSIDER ds"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN d FOLLOWED BY rest THEN `year if known` d PLUS `sum of known years` rest pad"
+          , ""
+          , "@export the sum of the years of the dates, if there is a list"
+          , "GIVEN ds IS A MAYBE (LIST OF DATE)"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`optional sum of years` ds pad MEANS"
+          , "  CONSIDER ds"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST days THEN `sum of years` days pad"
+          , ""
+          , "@export the sum of the hours of the times"
+          , "GIVEN ts IS A LIST OF TIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`sum of hours` ts pad MEANS"
+          , "  CONSIDER ts"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN t FOLLOWED BY rest THEN TIME_HOUR t PLUS `sum of hours` rest pad"
+          , ""
+          , "@export the sum of the years of the datetimes"
+          , "GIVEN ts IS A LIST OF DATETIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`sum of datetime years` ts pad MEANS"
+          , "  CONSIDER ts"
+          , "    WHEN EMPTY THEN 0"
+          , "    WHEN t FOLLOWED BY rest THEN DATE_YEAR (DATETIME_DATE t) PLUS `sum of datetime years` rest pad"
+          , ""
+          , "DECLARE Many OF a IS A LIST OF a"
+          , ""
+          , "@export how many numbers there are, through a synonym that takes a type"
+          , "GIVEN xs IS A Many OF NUMBER"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`synonym size` xs pad MEANS `size of` xs"
+          ]
+        -- each rule, how its call reads (for the example's name), what it is
+        -- called with, and what it answers
+        calls :: [(Text, Text, [(Aeson.Key.Key, Aeson.Value)], Int)]
+        calls =
+          [ ("present count", "[1, null, 3]", ["xs" Aeson..= [Aeson.Number 1, Aeson.Null, Aeson.Number 3]], 2)
+          , ("present count", "[null, null]", ["xs" Aeson..= [Aeson.Null, Aeson.Null]], 0)
+          , ("optional size", "[1, 2, 3]", ["xs" Aeson..= [1, 2, 3 :: Int]], 3)
+          , ("has date", "\"2024-01-15\"", ["d" Aeson..= ("2024-01-15" :: Text)], 1)
+          , ("plain size", "[1, 2, 3]", ["xs" Aeson..= [1, 2, 3 :: Int]], 3)
+          , ("cell count", "[[1, 2], [3]]", ["rows" Aeson..= [[1, 2], [3 :: Int]]], 3)
+          , ("sum of years", "[\"2020-01-15\", \"2021-06-30\"]", ["ds" Aeson..= ["2020-01-15", "2021-06-30" :: Text]], 4041)
+          -- the forms JSONDECODE reads and TODATE does not, on both paths
+          , ("sum of years", "[\"2020-1-5\"]", ["ds" Aeson..= ["2020-1-5" :: Text]], 2020)
+          , ("sum of years", "[]", ["ds" Aeson..= ([] :: [Text])], 0)
+          , ("sum of known years", "[\"2020-01-15\", null]", ["ds" Aeson..= [Aeson.String "2020-01-15", Aeson.Null]], 2020)
+          , ("sum of known years", "[\"2020-01-15\", \"2021-06-30\"]", ["ds" Aeson..= ["2020-01-15", "2021-06-30" :: Text]], 4041)
+          , ("optional sum of years", "[\"2020-01-15\"]", ["ds" Aeson..= ["2020-01-15" :: Text]], 2020)
+          , ("optional sum of years", "null", ["ds" Aeson..= Aeson.Null], 0)
+          , ("sum of hours", "[\"14:30:00\", \"09:15\"]", ["ts" Aeson..= ["14:30:00", "09:15" :: Text]], 23)
+          , ("synonym size", "[1, 2, 3]", ["xs" Aeson..= [1, 2, 3 :: Int]], 3)
+          , ("sum of datetime years", "[\"2026-01-31T14:30:00Z\"]", ["ts" Aeson..= ["2026-01-31T14:30:00Z" :: Text]], 2026)
+          ]
+    aroundAll (\k -> withServiceFromSources "nested-inputs" [("nested.l4", nestedInputs)] (curry k)) do
+      forM_ calls \(fn, shown, args, answer) ->
+        -- named by the pad, not by the path: a null in a list takes the wrapper
+        -- with either pad
+        forM_ [("pad 1", Aeson.Number 1), ("pad {}", Aeson.object [])] \(padName, pad) ->
+          it (Text.unpack fn <> " " <> Text.unpack shown <> ", " <> padName <> ": answers " <> show answer) \(baseUrl, mgr) -> do
+            resp <- evalFunction baseUrl mgr "nested-inputs" fn
+              (Aeson.object [ "arguments" Aeson..= Aeson.object (args <> ["pad" Aeson..= pad]) ])
+            resp `shouldCarry` Answers (Aeson.Number (fromIntegral answer))
+
+      -- A null in a list whose elements the rule does not take as MAYBE has no
+      -- value to give the rule, so the request is refused, for what it sent and
+      -- not for the text the service generated.
+      forM_
+        [ ("plain size", "xs", [Aeson.Number 1, Aeson.Null], "Expected JSON number but got: null")
+        , ("sum of years", "ds", [Aeson.String "2020-01-15", Aeson.Null], "Expected JSON string for DATE field but got: null")
+        ] \(fn, input, sent, message) ->
+          it (Text.unpack fn <> " with a null in the list: says that the null is not a value of the element's type") \(baseUrl, mgr) -> do
+            resp <- evalFunction baseUrl mgr "nested-inputs" fn
+              (Aeson.object [ "arguments" Aeson..= Aeson.object [input Aeson..= sent, "pad" Aeson..= (1 :: Int)] ])
+            resp `shouldCarry` Refuses message
+
+  -- A TIME and a DATETIME are read from a string and converted on the wrapper
+  -- path, as a DATE is (TOTIME, TODATETIME): the wrapper's input record declares
+  -- the input as a MAYBE STRING. Declared as the MAYBE TIME or MAYBE DATETIME
+  -- it printed as, the wrapper applied TOTIME to a time and TODATETIME to a
+  -- datetime and did not check, so a request that took the wrapper was answered
+  -- "check/type-mismatch". Each rule is called with a pad of 1, which keeps the
+  -- request on the direct path, and with a pad of {}, which sends it through the
+  -- wrapper.
+  describe "a TIME and a DATETIME input, and a MAYBE of each, on the wrapper path" do
+    let temporalInputs = Text.unlines
+          [ "@export one for a time"
+          , "GIVEN t IS A TIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has time` t pad MEANS 1"
+          , ""
+          , "@export one for a time, if there is one"
+          , "GIVEN t IS A MAYBE TIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has maybe time` t pad MEANS"
+          , "  CONSIDER t"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST x THEN 1"
+          , ""
+          , "@export one for a datetime"
+          , "GIVEN t IS A DATETIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has datetime` t pad MEANS 1"
+          , ""
+          , "@export one for a datetime, if there is one"
+          , "GIVEN t IS A MAYBE DATETIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`has maybe datetime` t pad MEANS"
+          , "  CONSIDER t"
+          , "    WHEN NOTHING THEN 0"
+          , "    WHEN JUST x THEN 1"
+          ]
+        calls :: [(Text, Text, Aeson.Value, Int)]
+        calls =
+          [ ("has time", "\"14:30:00\"", "14:30:00", 1)
+          , ("has time", "\"14:30\"", "14:30", 1)
+          , ("has maybe time", "\"14:30:00\"", "14:30:00", 1)
+          , ("has maybe time", "null", Aeson.Null, 0)
+          , ("has datetime", "\"2026-01-31T14:30:00Z\"", "2026-01-31T14:30:00Z", 1)
+          , ("has maybe datetime", "\"2026-01-31T14:30:00Z\"", "2026-01-31T14:30:00Z", 1)
+          , ("has maybe datetime", "null", Aeson.Null, 0)
+          ]
+    aroundAll (\k -> withServiceFromSources "temporal-inputs" [("temporal.l4", temporalInputs)] (curry k)) do
+      forM_ calls \(fn, shown, value, answer) ->
+        forM_ [("pad 1", Aeson.Number 1), ("pad {}", Aeson.object [])] \(padName, pad) ->
+          it (Text.unpack fn <> " " <> Text.unpack shown <> ", " <> padName <> ": answers " <> show answer) \(baseUrl, mgr) -> do
+            resp <- evalFunction baseUrl mgr "temporal-inputs" fn
+              (Aeson.object [ "arguments" Aeson..= Aeson.object ["t" Aeson..= value, "pad" Aeson..= pad] ])
+            resp `shouldCarry` Answers (Aeson.Number (fromIntegral answer))
+
   describe "MAYBE parameter handling" do
     it "handles NOTHING (null) for a MAYBE parameter" do
       withServiceFromSources "maybe-null" [("maybe.l4", maybeParamJL4)] \baseUrl mgr -> do
@@ -506,9 +747,7 @@ spec = describe "integration" do
     -- those answer (stop it expanding and only those examples fail); a synonym for
     -- a LIST, a TIME, a DATETIME or a BOOLEAN answers because the wrapper leaves
     -- its name alone. Only a synonym for a MAYBE is expanded in the wrapper
-    -- ('Backend.Jl4.maybeSynonymHeads', pinned above). Expanding every head would
-    -- break the LIST, TIME and DATETIME ones, because the wrapper fails each
-    -- written out, so these examples fail if a later change does that.
+    -- ('Backend.Jl4.maybeSynonymHeads', pinned above).
     -- Each request below has a spare MAYBE input, pad, that is @null@ or @{}@,
     -- which sends it through the wrapper. `plain point x` and `plain deadline
     -- year` write a record and a DATE out: the control.
@@ -4116,6 +4355,56 @@ spec = describe "integration" do
         (keysOf <$> paramAt "holding%20amount" ["h", "properties"]) `shouldReturn` Just ["amount"]
         (either (const False) (const True) <$> paramAt "pick%20value" ["p", "oneOf"]) `shouldReturn` True
 
+  -- What such a type is given is a type like any other, so what stands in its
+  -- place is read by its kind: a DATE from its string, a MAYBE as a JUST or a
+  -- NOTHING, an enumeration by its constructor's name. The direct path looked up
+  -- a field's type as it is declared, `content IS AN a`, and passed the value on
+  -- as JSON reads it: a DATE and an enumeration as strings, a MAYBE NUMBER as a
+  -- bare number, and a record or a list it refused. A CONSIDER on such a value
+  -- found no branch, and one that ends in OTHERWISE, as `sealed colour` does,
+  -- answered it.
+  describe "reads what a type is given by its kind" do
+    aroundAll (\k -> withServiceFromSources "type-arguments" [("arguments.l4", typeArgumentsJL4)] (curry k)) do
+      let call baseUrl mgr fn v extra = evalFunction baseUrl mgr "type-arguments" fn
+            (Aeson.object ["arguments" Aeson..= Aeson.object (("s" Aeson..= v) : extra)])
+          sealed v = Aeson.object ["content" Aeson..= (v :: Aeson.Value)]
+          wrapped = ["pad" Aeson..= Aeson.object []]
+          day = Aeson.String "2020-01-15"
+          number = Aeson.Number
+      -- The wrapper path reads these with JSONDECODE, which puts in what the
+      -- type is given; they answer alike on both.
+      forM_
+        [ ("sealed maybe", sealed (number 5), 5)
+          -- a null takes the wrapper path with or without the pad
+        , ("sealed maybe", sealed Aeson.Null, 0)
+        , ("sealed colour", sealed (Aeson.String "Green"), 2)
+        , ("sealed point", sealed (Aeson.object ["x" Aeson..= (7 :: Int)]), 7)
+        , ("sealed numbers", sealed (Aeson.toJSON [7, 8 :: Int]), 7)
+        ] \(fn, v, answer) ->
+          it (Text.unpack fn <> " " <> LBS8.unpack (Aeson.encode v) <> ": answers " <> show answer <> ", on both paths") \(baseUrl, mgr) ->
+            forM_ [[], wrapped] \extra ->
+              call baseUrl mgr fn v extra >>= (`shouldCarry` Answers (number answer))
+      -- On the direct path only: the wrapper path applies TODATE to an input
+      -- whose type has one argument that ends in a DATE, which #1112 mends.
+      forM_
+        [ ("sealed date", sealed day, 2020)
+        , ("sealed time", sealed (Aeson.String "14:30"), 14)
+        , ("sealed datetime", sealed (Aeson.String "2026-01-31T14:30:00Z"), 2026)
+        , ("sealed dates", sealed (Aeson.toJSON [day]), 2020)
+        , ("sealed sealed date", sealed (sealed day), 2020)
+        , ("wrapped date", Aeson.object ["inner" Aeson..= sealed day], 2020)
+        , ("taken date", Aeson.object ["Take" Aeson..= Aeson.object ["item" Aeson..= day]], 2020)
+          -- each parameter by its place
+        , ("labelled date", Aeson.object ["label" Aeson..= (5 :: Int), "value" Aeson..= day], 2025)
+        ] \(fn, v, answer) ->
+          it (Text.unpack fn <> " " <> LBS8.unpack (Aeson.encode v) <> ": answers " <> show answer) \(baseUrl, mgr) ->
+            call baseUrl mgr fn v [] >>= (`shouldCarry` Answers (number answer))
+      it "refuses a value that is not of the type given, naming the input" \(baseUrl, mgr) -> do
+        call baseUrl mgr "sealed date" (sealed (Aeson.String "garbage")) []
+          >>= (`shouldCarry` Refuses "Parameter 's': could not read \"garbage\" as a DATE")
+        call baseUrl mgr "sealed numbers" (sealed (Aeson.toJSON ["seven" :: Text])) []
+          >>= (`shouldCarry` Refuses "Parameter 's': a NUMBER is a number")
+
   describe "compiler" do
     it "compiles valid L4 sources" do
       logger <- newLogger False
@@ -5759,6 +6048,40 @@ enumFormJL4 = Text.unlines
   , "  WHEN Cash THEN 1"
   , "  OTHERWISE 2"
   ]
+
+typeArgumentsJL4 :: Text
+typeArgumentsJL4 = Text.unlines $
+  [ "DECLARE Sealed OF a HAS content IS AN a"
+  , "DECLARE Wrapped OF a HAS inner IS A Sealed OF a"
+  , "DECLARE Labelled OF a, b HAS"
+  , "  label IS AN a"
+  , "  value IS A b"
+  , "DECLARE Pick OF a IS ONE OF"
+  , "  Skip"
+  , "  Take HAS item IS AN a"
+  , "DECLARE Colour IS ONE OF Red, Green"
+  , "DECLARE Pt HAS x IS A NUMBER"
+  ] <> concatMap rule
+  [ ("sealed date", "Sealed OF DATE", ["DATE_YEAR (s's content)"])
+  , ("sealed time", "Sealed OF TIME", ["TIME_HOUR (s's content)"])
+  , ("sealed datetime", "Sealed OF DATETIME", ["DATE_YEAR (DATETIME_DATE (s's content))"])
+  , ("sealed dates", "Sealed OF (LIST OF DATE)",
+      ["CONSIDER s's content", "  WHEN EMPTY THEN 0", "  WHEN d FOLLOWED BY rest THEN DATE_YEAR d"])
+  , ("sealed sealed date", "Sealed OF (Sealed OF DATE)", ["DATE_YEAR (s's content's content)"])
+  , ("wrapped date", "Wrapped OF DATE", ["DATE_YEAR (s's inner's content)"])
+  , ("taken date", "Pick OF DATE", ["CONSIDER s", "  WHEN Skip THEN 0", "  WHEN Take d THEN DATE_YEAR d"])
+  , ("labelled date", "Labelled OF NUMBER, DATE", ["s's label PLUS DATE_YEAR (s's value)"])
+  , ("sealed maybe", "Sealed OF (MAYBE NUMBER)", ["CONSIDER s's content", "  WHEN NOTHING THEN 0", "  WHEN JUST n THEN n"])
+  , ("sealed colour", "Sealed OF Colour", ["CONSIDER s's content", "  WHEN Green THEN 2", "  OTHERWISE 1"])
+  , ("sealed point", "Sealed OF Pt", ["s's content's x"])
+  , ("sealed numbers", "Sealed OF (LIST OF NUMBER)",
+      ["CONSIDER s's content", "  WHEN EMPTY THEN 0", "  WHEN n FOLLOWED BY rest THEN n"])
+  ]
+ where
+  rule :: (Text, Text, [Text]) -> [Text]
+  rule (name, ty, body) =
+    [ "", "@export " <> name, "GIVEN s IS A " <> ty, "      pad IS A MAYBE NUMBER", "GIVETH A NUMBER", "`" <> name <> "` s pad MEANS" ]
+      <> map ("  " <>) body
 
 typeParamsJL4 :: Text
 typeParamsJL4 = Text.unlines

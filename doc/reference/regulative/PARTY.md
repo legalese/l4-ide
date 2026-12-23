@@ -36,7 +36,9 @@ GIVETH A DEONTIC Party Action
 
 The party and action types are the two parameters of the rule's type, `DEONTIC Party Action`; see [DEONTIC](DEONTIC.md).
 The action is a value of the action type, matched as a pattern: `` `make payment` 5000 `` matches only a payment of 5000.
-A plain name in the action matches anything: `` `make payment` amount `` matches a payment of any amount, even when `amount` or `price` is already defined. To match the value of a name, write `` `make payment` (EXACTLY price) ``; see [EXACTLY](consequences.md#exactly).
+A name in the action that already means something refers to it: with `GIVEN price IS A NUMBER`, `` `make payment` price `` matches only a payment of `price`.
+A name that nothing else uses is a placeholder that matches anything: `` `make payment` amount `` matches a payment of any amount.
+See [A name in an action](consequences.md#a-name-in-an-action).
 
 ## MUST
 
@@ -66,7 +68,7 @@ GIVETH A DEONTIC Party Action
 `MAY` is a permission: the party is allowed, but not required, to take the action. Typical uses are rights to terminate early, renew, prepay or convert.
 
 - Taken in time: the rule continues with `HENCE` (by default `FULFILLED`).
-- Not taken when the deadline passes: the rule also continues with `HENCE`. Not using a permission is never a breach, and a `LEST` after `MAY` is not used.
+- Not taken when the deadline passes: the rule continues with `LEST` (by default `FULFILLED`). Not using a permission is not a breach unless you make it one: a `LEST BREACH` after a `MAY` breaches when the permission goes unused.
 
 ```l4
 DECLARE Party IS ONE OF `The Borrower`
@@ -80,7 +82,7 @@ GIVETH A DEONTIC Party Action
 ```
 
 A `MAY` is often the step after an obligation, under its `HENCE`, or leads to an obligation of another party under its own `HENCE`.
-If not using the permission should have a consequence, write the rule with `MUST` or `DO` and a `LEST` instead.
+If not using the permission should have a consequence, give the `MAY` a `LEST`, or write the rule with `MUST` instead.
 
 ## SHANT and MUST NOT
 
@@ -116,12 +118,12 @@ GIVETH A DEONTIC Party Action
 | Modal              | Meaning     | Action taken in time      | Deadline passes without the action |
 | ------------------ | ----------- | ------------------------- | ---------------------------------- |
 | `MUST`             | obligation  | `HENCE`                   | `LEST` (default `BREACH`)          |
-| `MAY`              | permission  | `HENCE`                   | `HENCE`                            |
+| `MAY`              | permission  | `HENCE`                   | `LEST` (default `FULFILLED`)       |
 | `SHANT / MUST NOT` | prohibition | `LEST` (default `BREACH`) | `HENCE`                            |
 | `DO`               | bare action | `HENCE`                   | `LEST` (default `BREACH`)          |
 
 ## Related pages
 
 - [Regulative rules](README.md): the parts of a rule and how to test it
-- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `PROVIDED`, `EXACTLY`, `RAND`, `ROR`
+- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `PROVIDED`, a name in an action, `RAND`, `ROR`
 - [BECAUSE](BECAUSE.md): reasons for a breach

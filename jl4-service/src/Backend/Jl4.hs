@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer, actionText) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -41,7 +41,8 @@ import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
 import Backend.Api
-import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
+import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..))
+import Backend.MaybeLift (stringConversionFn)
 import L4.Export (extractAssumeParamTypes, extractAssumeParamResolveds)
 import L4.Export.ModuleInfo
 import qualified Data.Aeson as Aeson
@@ -419,13 +420,9 @@ isTypeUnique _ _                = False
 -- a @{}@ value anywhere, was refused as a missing parameter. Expanding the head
 -- fixes that.
 --
--- Every other kind of synonym is left as written. The JSON decoder expands a
--- synonym itself ('L4.EvaluateLazy.Machine.expandTypeSynonyms'), which is why the
--- wrapper answers a record, an enum or a DATE declared through one. It answers a
--- LIST, a TIME, a DATETIME or a BOOLEAN declared through one because it leaves
--- the synonym's name alone; expanding those here would break a LIST, a TIME and
--- a DATETIME, which the wrapper fails when they are written out. Only the head of
--- the type is looked at.
+-- Every other kind of synonym is left as written: the JSON decoder expands a
+-- synonym itself ('L4.EvaluateLazy.Machine.expandTypeSynonyms'), so the wrapper
+-- answers an input declared through one. Only the head of the type is looked at.
 maybeSynonymHeads :: [Declare Resolved] -> [(Text, Type' Resolved)] -> [(Text, Type' Resolved)]
 maybeSynonymHeads decls tys = [ (name, headOf ty) | (name, ty) <- tys ]
   where
@@ -1112,7 +1109,7 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
 
 -- | The inputs with each DATE the wrapper reads with TODATE written as TODATE
 -- reads it. The wrapper reads a DATE input, written out at its head, with
--- TODATE ('Backend.CodeGen.stringConversionFn'), and every other DATE with
+-- TODATE ('Backend.MaybeLift.stringConversionFn'), and every other DATE with
 -- JSONDECODE, which reads more forms ('jsonDateText'), the ones the check
 -- before routing lets through. So such an input is written as the date it
 -- reads, "2026-01-05" for "2026-1-5", and both paths read the same dates.
@@ -1573,7 +1570,7 @@ valueToFnLiteral ei = \case
           _ -> pure $ FnLitString name
   -- JUST x is x. The Maybe wrapper is L4's, not the caller's, and wrapping it
   -- in an object would make every optional field a tagged union the client has
-  -- to unwrap.
+  -- to unwrap. This matches 'L4.Evaluate.ValueLazyJSON', which @l4 batch --json@ uses.
   Eval.ValConstructor resolved [v]
     | getUnique resolved == TypeCheck.justUnique -> nfToFnLiteral ei v
   Eval.ValConstructor resolved vals -> do
@@ -1680,13 +1677,18 @@ serializeRAction (MkAction _ deonticModal pat _) =
 -- spelled, so a client can compare them. A name the rule does not declare is a
 -- binder, a 'PatVar', which matches any event; it is a bare name all the same,
 -- and a space in it must not change how it is spelled. An action that carries a
--- value, a string say, is rule source, and stays 'Print.prettyLayout'; so does a
--- pattern that is not a name at all (a 'PatExpr', say).
+-- value, a string say, is rule source, and so is a pattern that is not a name at
+-- all. That source is spelled as the command line spells an action
+-- ('Print.printActionPattern'): a pinned name or literal bare, a pinned
+-- expression in brackets, and @EXACTLY@ where the source wrote it. A pinned name
+-- is a reference and not a binder, so it is spelled as the command line spells
+-- it, with backticks if it has a space, which 'constructorText' does not.
+-- Exported for its test.
 actionText :: Pattern Resolved -> Text
 actionText = \ case
   PatApp _ name [] -> constructorText name
   PatVar _ name    -> constructorText name
-  pat              -> Print.prettyLayout pat
+  pat              -> Print.docText (Print.printActionPattern pat)
 
 -- | An obligation's party, as a JSON payload should carry it. A bare name is
 -- spelled as 'constructorText' spells it, as 'actionText' spells an action, and

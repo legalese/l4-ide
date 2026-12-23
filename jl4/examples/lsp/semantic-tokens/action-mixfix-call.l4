@@ -1,0 +1,35 @@
+-- A call of a mixfix rule in brackets in an action argument, and a function
+-- applied with OF: the checked tree must carry tokens for them as it does for
+-- the same text in an expression (mixfix-calls.l4). A broken annotation costs
+-- the whole file its checked tokens, which shows as "No Tokens for this phase"
+-- under "Phase: Check".
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+x `doubled` MEANS x TIMES 2
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+bump x MEANS x PLUS 1
+
+price MEANS 100
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`calls in brackets` n MEANS
+    PARTY Buyer MUST pay (price `plus` (n `doubled`)) WITHIN 30
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`call with OF` n MEANS
+    PARTY Buyer MUST pay (bump OF n) WITHIN 30

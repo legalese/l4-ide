@@ -1,0 +1,22 @@
+-- A bracket in an action argument that R1 reads as an expression is read as the
+-- type checker reads the same text anywhere else in an expression
+-- (specs/todo/PATTERN-REFERENCE-RULE-SPEC.md, "What `main` has once this change
+-- is in", R1). So a bracket that reads two ways is refused, as it is in an
+-- expression: `price `plus` 50 `plus` 1` can group either way round, and the
+-- checker does not choose.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+price MEANS 100
+
+GIVETH A DEONTIC Actor Action
+`bracket that reads two ways` MEANS
+    PARTY Buyer MUST pay (price `plus` 50 `plus` 1) WITHIN 30 HENCE FULFILLED LEST BREACH

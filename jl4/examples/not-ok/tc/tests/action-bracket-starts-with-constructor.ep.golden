@@ -1,0 +1,39 @@
+-- A call of a mixfix rule in brackets in an action argument is read as it is
+-- in an expression only when its first name is one that R1 reads as a reference
+-- (specs/todo/PATTERN-REFERENCE-RULE-SPEC.md, "Limits of this change").
+-- Where it starts with a constructor, the bracket is read as a pattern for that
+-- constructor and refused, though the same text is a call in an expression.
+-- A field selector applied is refused as a name that is not defined
+-- (`check/unknown-identifier`); the same bracket with a rule's word after it
+-- also draws an error that names an inferred type, which is not pinned here.
+--
+-- The call can be written with OF and the rule's canonical name:
+-- (`_ mixed with blue` OF Red).
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Colour IS ONE OF
+    Red
+    Blue
+    Purple
+
+DECLARE Order HAS
+    total IS A NUMBER
+
+DECLARE Action IS ONE OF
+    paint HAS colour IS A Colour
+    pay HAS amount IS A NUMBER
+
+GIVEN c IS A Colour
+GIVETH A Colour
+c `mixed with blue` MEANS Purple
+
+GIVETH A DEONTIC Actor Action
+`constructor first` MEANS
+    PARTY Buyer MUST paint (Red `mixed with blue`) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN o IS AN Order
+GIVETH A DEONTIC Actor Action
+`field selector first` o MEANS
+    PARTY Buyer MUST pay (total o) WITHIN 30 HENCE FULFILLED LEST BREACH
