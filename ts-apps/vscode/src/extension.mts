@@ -120,7 +120,7 @@ const code2ProtocolConverter = createCodeConverter()
 
 const PANEL_CONFIG: PanelConfig = {
   viewType: 'l4Viz',
-  title: 'L4 Decision Graph',
+  title: 'Decision Graph',
   position: 'below',
 }
 
@@ -167,6 +167,12 @@ const ExecuteStateGraphRequest = makeL4RpcRequestType<
  *  drawing, and each Simplified click (handled once per listener, each drawing again)
  *  doubling them. */
 let registeredVizPanel: vscode.WebviewPanel | undefined
+
+/** The file of the rule the decision graph's panel draws; the sidebar stays on it while the
+ *  panel is the active tab. */
+let vizFile: vscode.Uri | undefined
+/** Called with that file when the panel becomes the active tab. */
+let onDecisionGraphActive: ((file: vscode.Uri) => void) | undefined
 
 function initializeWebviewMessenger(
   outputChannel: vscode.OutputChannel,
@@ -367,7 +373,7 @@ export async function activate(context: ExtensionContext) {
   )
   webviewMessenger.onNotification(OpenCallInTab, (msg) => ruleTabs.open(msg))
 
-  // The Interview tab ("Interview" lens). "Show decision graph" draws the rule, then hands the ladder
+  // The Interview tab ("Interview" lens). "Decision graph" draws the rule, then hands the ladder
   // the answers.
   const askMePanel = new AskMePanel(
     context,
@@ -451,7 +457,7 @@ export async function activate(context: ExtensionContext) {
     middleware: {
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
-        // From a webview (the Interview's "Show decision graph") no text editor is active: the
+        // From a webview (the Interview's "Decision graph") no text editor is active: the
         // document is the one the arguments name.
         const docUri = editor?.document.uri ?? docUriOfArgs(args)
         if (docUri) {
@@ -509,12 +515,16 @@ export async function activate(context: ExtensionContext) {
 
           const ladderInfo: RenderAsLadderInfo = decode(responseFromLangServer)
           lastVizArgs = args
+          vizFile = vscode.Uri.parse(ladderInfo.verDocId.uri)
 
           await panelManager.render(context, docUri)
           const panel = panelManager.getPanel()
           if (panel && panel !== registeredVizPanel) {
             webviewMessenger.registerWebviewPanel(panel)
             registeredVizPanel = panel
+            panel.onDidChangeViewState(() => {
+              if (panel.active && vizFile) onDecisionGraphActive?.(vizFile)
+            })
           }
           await panelManager.getWebviewFrontendIsReadyPromise()
 
@@ -1150,6 +1160,22 @@ export async function activate(context: ExtensionContext) {
     })
   )
 
+  // "L4 Tools" in the status bar opens the same sidebar. The lowest
+  // priority puts it last on the right, just left of the notification bell.
+  const statusBarButton = vscode.window.createStatusBarItem(
+    'l4.tools',
+    vscode.StatusBarAlignment.Right,
+    Number.MIN_SAFE_INTEGER
+  )
+  statusBarButton.name = 'L4 Tools'
+  statusBarButton.text = '$(l4-logo) L4 Tools'
+  statusBarButton.tooltip = 'Open L4 Tools'
+  // Without it, screen readers also read out the icon's name.
+  statusBarButton.accessibilityInformation = { label: 'L4 Tools' }
+  statusBarButton.command = 'l4.openSidebar'
+  statusBarButton.show()
+  context.subscriptions.push(statusBarButton)
+
   // Gear icon in the L4 sidebar title bar → this extension's settings.
   context.subscriptions.push(
     vscode.commands.registerCommand('l4.openExtensionSettings', () => {
@@ -1217,13 +1243,43 @@ export async function activate(context: ExtensionContext) {
   // sibling — this keeps the Render tab usable while the user is
   // looking at the generated document, and keeps `activeFileUri` an L4
   // uri for every other consumer (deploy, exported functions, …).
+  // The Interview's tab and a decision graph's, which have no text, keep the sidebar on the
+  // file of their rule.
   const RENDER_OUTPUT_EXTS = new Set(['.html', '.htm', '.xml', '.json', '.txt'])
+  // VS Code may say that no text editor is active just before it says that the Interview's
+  // tab is: the sidebar is cleared only if no file has been named a moment later, so that
+  // it does not drop the file and take it up again.
+  let clearSoon: ReturnType<typeof setTimeout> | undefined
+  function showInSidebar(uri: string, version: number) {
+    if (clearSoon) clearTimeout(clearSoon)
+    clearSoon = undefined
+    sidebarProvider.notifyActiveFile(uri, version)
+  }
+  function clearSidebar() {
+    if (clearSoon) clearTimeout(clearSoon)
+    clearSoon = setTimeout(() => {
+      clearSoon = undefined
+      sidebarProvider.clearActiveFile()
+    }, 100)
+  }
+  async function showFileInSidebar(file: vscode.Uri) {
+    try {
+      const doc = await vscode.workspace.openTextDocument(file)
+      showInSidebar(doc.uri.toString(), doc.version)
+    } catch {
+      clearSidebar()
+    }
+  }
+  askMePanel.onDidBecomeActive((file) => void showFileInSidebar(file))
+  onDecisionGraphActive = (file) => void showFileInSidebar(file)
+  ruleTabs.onDidBecomeActive((file) => void showFileInSidebar(file))
+
   async function notifySidebarActiveFile(
     editor: vscode.TextEditor | undefined
   ) {
     const doc = editor?.document
     if (doc && doc.languageId === 'l4') {
-      sidebarProvider.notifyActiveFile(doc.uri.toString(), doc.version)
+      showInSidebar(doc.uri.toString(), doc.version)
       return
     }
     if (doc && doc.uri.scheme === 'file') {
@@ -1236,10 +1292,7 @@ export async function activate(context: ExtensionContext) {
         if (fs.existsSync(sibling.fsPath)) {
           try {
             const sibDoc = await vscode.workspace.openTextDocument(sibling)
-            sidebarProvider.notifyActiveFile(
-              sibDoc.uri.toString(),
-              sibDoc.version
-            )
+            showInSidebar(sibDoc.uri.toString(), sibDoc.version)
             return
           } catch {
             // Fall through to clear on any open failure.
@@ -1247,7 +1300,16 @@ export async function activate(context: ExtensionContext) {
         }
       }
     }
-    sidebarProvider.clearActiveFile()
+    const ruleFile = doc
+      ? undefined
+      : (askMePanel.activeFile() ??
+        (panelManager.getPanel()?.active ? vizFile : undefined) ??
+        ruleTabs.activeFile())
+    if (ruleFile) {
+      await showFileInSidebar(ruleFile)
+      return
+    }
+    clearSidebar()
   }
 
   // When the sidebar webview first loads, send the current active file

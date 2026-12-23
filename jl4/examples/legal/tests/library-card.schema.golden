@@ -1,1 +1,51 @@
-No @export annotations found in file
+{
+    "$defs": {
+        "Applicant": {
+            "properties": {
+                "age": {
+                    "type": "number"
+                },
+                "has a guardian's consent": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "number of overdue books": {
+                    "type": "number"
+                },
+                "residence": {
+                    "$ref": "#/$defs/Residence"
+                }
+            },
+            "required": [
+                "name",
+                "age",
+                "residence",
+                "has a guardian's consent",
+                "number of overdue books"
+            ],
+            "type": "object"
+        },
+        "Residence": {
+            "enum": [
+                "in the city",
+                "outside the city"
+            ],
+            "type": "string"
+        }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Check whether a person may get a library card",
+    "properties": {
+        "applicant": {
+            "$ref": "#/$defs/Applicant",
+            "description": "The person who wants a library card"
+        }
+    },
+    "required": [
+        "applicant"
+    ],
+    "title": "may get a library card",
+    "type": "object"
+}

@@ -146,6 +146,6 @@ See [Actors, Actions, and Agreement](../../concepts/legal-modeling/actors-and-ac
 ## Related pages
 
 - [Regulative rules](README.md): the parts of a rule and how to test it
-- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `PROVIDED`, `EXACTLY`, `RAND`, `ROR`
+- [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `PROVIDED`, a name in an action, `RAND`, `ROR`
 - [BECAUSE](BECAUSE.md): reasons for a breach
 - [Actors, Actions, and Agreement](../../concepts/legal-modeling/actors-and-actions.md): who may perform which action

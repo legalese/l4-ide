@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- | The CodeLens entry point to the state graph, shared by both producers.
 --
--- The ladder's "Show decision graph" lens is produced twice — once by the
+-- The ladder's "Decision graph" lens is produced twice — once by the
 -- language server (addressed by source position) and once by the wasm shim
 -- (addressed by name), see @specs/todo/lexipedia-superset/LTS-VISUALISER.md@
 -- §4.8 — and the two producers share nothing but the visualiser they call.

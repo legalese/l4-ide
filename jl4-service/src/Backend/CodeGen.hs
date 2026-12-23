@@ -4,7 +4,6 @@ module Backend.CodeGen
   , GeneratedCode(..)
   , AnswerShape(..)
   , RequiredInput(..)
-  , stringConversionFn
   -- Exported for testing
   , inputFieldName
   , transformJsonKeys
@@ -23,25 +22,9 @@ import L4.Lexer (showStringLit)
 import L4.Presumption (requestRecordName)
 import L4.Print (prettyLayout, quoteIfNeeded)
 import L4.Syntax (Type'(..), Resolved, getUnique)
-import L4.TypeCheck.Environment (booleanUnique, dateUnique, timeUnique, datetimeUnique, maybeUnique)
+import L4.TypeCheck.Environment (booleanUnique, maybeUnique)
 import Backend.Api (TraceLevel(..))
-import Backend.MaybeLift (liftTypeToMaybe)
-
--- | Determine if a type needs string→value conversion from JSON input.
--- Returns the conversion function name (e.g. "TODATE", "TOTIME", "TODATETIME")
--- or Nothing if no conversion is needed.
-stringConversionFn :: Type' Resolved -> Maybe Text
-stringConversionFn ty = coreConversion (unwrapMaybe ty)
-  where
-    coreConversion (TyApp _ name [])
-      | getUnique name == dateUnique     = Just "TODATE"
-      | getUnique name == timeUnique     = Just "TOTIME"
-      | getUnique name == datetimeUnique = Just "TODATETIME"
-    coreConversion _ = Nothing
-    -- Unwrap MAYBE layers to get to the core type
-    unwrapMaybe :: Type' Resolved -> Type' Resolved
-    unwrapMaybe (TyApp _ _ [inner]) = unwrapMaybe inner
-    unwrapMaybe t = t
+import Backend.MaybeLift (liftTypeToMaybe, stringConversionFn)
 
 -- | The expression that converts a string input, given the conversion
 -- function's name: @TODATE x@ and @TOTIME x@ give a MAYBE, and the wrapper

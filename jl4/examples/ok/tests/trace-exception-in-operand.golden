@@ -67,7 +67,7 @@ trace-exception-in-operand.l4:72:1-73:
   ┌ EVALTRACE OF `nonex then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
-  │└ `nonex leg` OF 3 ROR FULFILLED
+  │└ (`nonex leg` OF 3) ROR FULFILLED
   │• ↯ non-exhaustive patterns
   └ ↯ non-exhaustive patterns
 trace-exception-in-operand.l4:73:1-73:
@@ -81,10 +81,10 @@ trace-exception-in-operand.l4:73:1-73:
   ││┌ `stuck then fulfilled`
   ││└ <function>
   │├ (`stuck leg` OF gate) ROR FULFILLED
-  │└ `stuck leg` OF gate ROR FULFILLED
+  │└ (`stuck leg` OF gate) ROR FULFILLED
   ├ a OF b, c
   │┌ a
-  │└ `stuck leg` OF gate ROR FULFILLED
+  │└ (`stuck leg` OF gate) ROR FULFILLED
   │• ↯ stuck
   └ ↯ stuck
 trace-exception-in-operand.l4:74:1-59:

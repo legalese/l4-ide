@@ -298,7 +298,7 @@ GIVETH A DEONTIC Actor Action
         WITHIN 7
     WHEN Varied `the new decision` THEN
         PARTY  `the Commissioner`
-        MUST   `make the varied decision` (EXACTLY `the new decision`)
+        MUST   `make the varied decision` `the new decision`
         WITHIN 7
 
 -- Article 33: Appeal Commissioner decision to Royal Court
@@ -307,7 +307,7 @@ GIVEN charity IS A `Registered Charity`
 GIVETH A DEONTIC Actor Action
 `appeal commissioner decision` MEANS
     PARTY  `the charity` charity
-    MAY    `appeal to the Royal Court` (EXACTLY decision)
+    MAY    `appeal to the Royal Court` decision
     WITHIN 21  -- 21 days from notification
     HENCE
         -- No statutory deadline for the hearing, so no WITHIN
@@ -316,7 +316,7 @@ GIVETH A DEONTIC Actor Action
         HENCE `the effect of the court's decision` outcome
 ```
 
-In ``MUST `decide the appeal` outcome``, `outcome` is a new name: it matches whatever outcome the court's event carries, and `HENCE` can use it. `EXACTLY` does the opposite: `(EXACTLY decision)` only matches an appeal against this decision. The tests at the end of the [example file](module-a2-cross-cutting-examples.l4) run an appeal that is quashed and one that is varied.
+In ``MUST `decide the appeal` outcome``, `outcome` is a new name: it matches whatever outcome the court's event carries, and `HENCE` can use it. In ``MAY `appeal to the Royal Court` decision``, `decision` is already defined, as an input of the rule, so it means that decision: the rule only matches an appeal against it. The tests at the end of the [example file](module-a2-cross-cutting-examples.l4) run an appeal that is quashed and one that is varied.
 
 ---
 
@@ -428,7 +428,7 @@ GIVETH A DEONTIC Actor Action
         `the late amount` MEANS amount * (1 + `the late fee rate`)
 ```
 
-The grace period's `WITHIN` counts from the moment the first deadline is found to have passed, so it is `` `the grace period` `` itself, not the due date plus the grace period.
+The grace period's `WITHIN` counts from the missed deadline, so it is `` `the grace period` `` itself, not the due date plus the grace period.
 
 ---
 

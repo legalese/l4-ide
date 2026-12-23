@@ -107,7 +107,7 @@ And the case that shows what kind of arrangement this is. Alice, feeling generou
 
 ```
 Result:
-  FULFILLED RAND PARTY Bob MUST Pay Bob `Ms Ng` 500 WITHIN 2 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob's share was not paid") RAND FULFILLED
+  FULFILLED RAND (PARTY Bob MUST Pay Bob `Ms Ng` 500 WITHIN 2 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob's share was not paid")) RAND FULFILLED
   NOTE: the clock stands at 5
 ```
 
@@ -137,7 +137,7 @@ GIVETH A DEONTIC Actor Action
 
 ```
 Result:
-  FULFILLED RAND PARTY Bob MUST Sign Bob WITHIN 12 HENCE FULFILLED LEST (BREACH BY Bob) RAND FULFILLED
+  FULFILLED RAND (PARTY Bob MUST Sign Bob WITHIN 12 HENCE FULFILLED LEST (BREACH BY Bob)) RAND FULFILLED
   NOTE: the clock stands at 2
 ```
 
@@ -198,7 +198,7 @@ Everyone is discharged: one payment, by anyone, ends the whole. Bob pays $1,000 
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid") ROR PARTY Bob MUST Pay Bob `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "the rent was not paid") ROR PARTY Carol MUST Pay Carol `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Carol BECAUSE "the rent was not paid")
+  (PARTY Alice MUST Pay Alice `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid")) ROR (PARTY Bob MUST Pay Bob `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "the rent was not paid")) ROR PARTY Carol MUST Pay Carol `Ms Ng` rent WITHIN 4 HENCE FULFILLED LEST (BREACH BY Carol BECAUSE "the rent was not paid")
   NOTE: the clock stands at 3
 ```
 
@@ -272,7 +272,7 @@ Stop after Bob's payment, and look carefully at what is owed:
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE (PARTY Bob MUST Reimburse Bob Alice 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob did not repay his half")) LEST (BREACH BY Alice BECAUSE "the rent was not paid") ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
+  (PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE (PARTY Bob MUST Reimburse Bob Alice 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob did not repay his half")) LEST (BREACH BY Alice BECAUSE "the rent was not paid")) ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
   NOTE: the clock stands at 3
 ```
 
@@ -302,7 +302,7 @@ Push that to its odd conclusion. Alice, not knowing Bob has paid, pays the rent 
 
 ```
 Result:
-  PARTY Bob MUST Reimburse Bob Alice 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob did not repay his half") ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 28 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
+  (PARTY Bob MUST Reimburse Bob Alice 750 WITHIN 30 HENCE FULFILLED LEST (BREACH BY Bob BECAUSE "Bob did not repay his half")) ROR PARTY Alice MUST Reimburse Alice Bob 750 WITHIN 28 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "Alice did not repay her half")
   NOTE: the clock stands at 5
 ```
 
@@ -368,7 +368,7 @@ Two unequal payments, $1,000 and $500, give the same answer. Now stop after one 
 
 ```
 Result:
-  (PARTY Alice MUST Pay Alice `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Alice BECAUSE "the rent was not paid in full") ROR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")) ROR PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full") ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")
+  ((PARTY Alice MUST Pay Alice `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Alice BECAUSE "the rent was not paid in full")) ROR (PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full")) ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 7 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")) ROR (PARTY Bob MUST Pay Bob `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Bob BECAUSE "the rent was not paid in full")) ROR PARTY Carol MUST Pay Carol `Ms Ng` amount WITHIN 5 HENCE (`rent still owed` OF (balance MINUS amount)) LEST (BREACH BY Carol BECAUSE "the rent was not paid in full")
   NOTE: the clock stands at 2
 ```
 

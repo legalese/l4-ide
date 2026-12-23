@@ -82,7 +82,9 @@ withEvalLimits cfg act = do
 -- The instance ledger runs here ("Ledger"), under an allocation limit of its
 -- own, because one append to it re-typechecks the contract with its imports
 -- and allocated about 2.1 GB on the dinner fixture (measured 2026-10-26),
--- against the 256 MB default of a decision. Publishing that limit would
+-- against the 256 MB default of a decision (192 to 256 MB since the check of
+-- an embedded library is shared by the requests that import it, measured
+-- 2026-12-23). Publishing that limit would
 -- raise the wrapper path's for as long as the append ran, with no sign. A
 -- ledger evaluation never takes the wrapper path, so it needs nothing
 -- published.

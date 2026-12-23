@@ -1,0 +1,14 @@
+-- Two mixfix rules that share their head keyword `foo`, an arity and the types
+-- of their inputs, and differ only in a later word. batch-mixfix-shared-head-imported.l4
+-- imports them.
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+      c IS A NUMBER
+GIVETH A NUMBER
+a `foo` b `bar` c MEANS a PLUS b PLUS c
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+      c IS A NUMBER
+GIVETH A NUMBER
+a `foo` b `baz` c MEANS a TIMES b TIMES c

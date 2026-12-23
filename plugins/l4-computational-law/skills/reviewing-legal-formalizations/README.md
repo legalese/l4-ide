@@ -39,8 +39,8 @@ Every flawed formalization and corpus was constructed for the test: the 120 labe
 
 - **Round 1.** Five passages of the UK Consumer Rights Act 2015. Of 23 expected findings, both configurations had 21 hits, 2 partial and 0 missed.
 - **Round 2.** Five cases, run as seven comparisons (two of them on both Sonnet and Haiku): a refund, a community protection notice, a "subject to" qualification, a labelled corpus of 120 records and a claim about 31 "dangling" references. Of 31 expected findings per configuration, with the skill 29 hits and 2 partial, without it 30 hits and 1 partial.
-- **L4.** All 22 runs that wrote L4 (10 in round 1, 12 in round 2) produced a file that passes the checker, on `main` and on a development build, with at least two assertions.
-- **Testing on `main`.** In these runs reviewers with the skill checked their L4 against a `main` build more often: in 6 of 6 runs that wrote L4 in round 2 and 5 of 5 in round 1, against 1 of 6 and 3 of 5 without it. The skill tells them to.
+- **L4.** All 22 runs that wrote L4 (10 in round 1, 12 in round 2) produced a file that passes the checker, with at least two assertions.
+- **Checking the L4.** In these runs reviewers with the skill checked their L4 against a released `l4` more often: in 6 of 6 runs that wrote L4 in round 2 and 5 of 5 in round 1, against 1 of 6 and 3 of 5 without it. The skill tells them to.
 - **Usage.** In round 2, summed over the 14 runs, 155 requests and 408,000 output tokens with the skill against 160 and 460,000 without. With one run per case, read this as no sign of extra usage, not as a saving.
 
 So the skill has not been shown to find more faults than the two L4 skills alone.
@@ -54,12 +54,11 @@ The records of the two rounds are not in this repository.
 
 ## Examples and sources
 
-[`assets/examples/`](assets/examples/) has four re-cuts, each of which passes the checker on L4 1.7.115, 1.7.116 and a development build, measured 15 December 2026, and on 1.7.117, measured 18 December 2026.
+[`assets/examples/`](assets/examples/) has four re-cuts, each of which passes the checker.
 They quote short extracts of the Anti-social Behaviour, Crime and Policing Act 2014 and the Consumer Rights Act 2015 (UK).
 Each file says so, and carries the line "Contains public sector information licensed under the Open Government Licence v3.0."
 The words were read on 15 December 2026 from the Legal Data Hunter index's copy of each consolidated Act, not from the official page, and each file says that too.
 That copy shows no paragraph labels, so a label such as (a) in a quotation is the author's reading of the order.
-Two of the examples need build 109 or later.
 
 ## Where the canonical copy is
 

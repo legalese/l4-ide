@@ -1,6 +1,6 @@
--- The faithful twin of capturemonths.l4: every reading of the constant is the 12, so the copy is the
--- library's and `Date` is read in closed form, and the claim is proved. (A section GIVEN
--- `Months in a year` is in the copy and read by nothing.)
+-- The faithful twin of capturemonths.l4: every reading of `Months in a year` is the definition's 12,
+-- so the copy is the library's and `Date` is read in closed form, and the claim is proved. (The
+-- section GIVEN `Months in a year` comes after the five definitions, and nothing reads it.)
 IMPORT owncapturemonthsfaithful
 
 § `Claim`

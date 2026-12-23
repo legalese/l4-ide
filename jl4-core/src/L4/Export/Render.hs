@@ -510,10 +510,10 @@ deonticFlow party modal chosen act due prov hence lest =
 -- only if it is used in time, and with @LEST@ if its deadline passes unused
 -- (@doc/reference/regulative/consequences.md@, the table of what follows what;
 -- smucclaw/l4-ide#1157). This wording assumes that a permission's expiry routes
--- to @LEST@, which @unstable@'s evaluator does (04223450a7, 2026-07-06) and
--- @main@'s does not: @main@ continues a lapsed permission with @HENCE@. Do not
--- promote this wording to @main@ without that evaluator change. A prohibition is
--- the other way round: @LEST@ is what follows doing the thing.
+-- to @LEST@, which the evaluator does: on @unstable@ since 04223450a7
+-- (2026-07-06), and on @main@ since #817, before which @main@ continued a lapsed
+-- permission with @HENCE@. A prohibition is the other way round: @LEST@ is what
+-- follows doing the thing.
 consequenceWords :: Text -> (Text, Text)
 consequenceWords = \case
   "may"      -> ("If that is done,", "Failing that,")

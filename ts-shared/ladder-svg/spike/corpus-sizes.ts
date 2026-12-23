@@ -248,7 +248,7 @@ async function measure(file: string) {
     notify("textDocument/didClose", { textDocument: { uri } });
     return;
   }
-  const viz = lenses.filter((l) => l.command?.title === "Show decision graph");
+  const viz = lenses.filter((l) => l.command?.title === "Decision graph");
   for (const l of viz) {
     try {
       const info = await rpc("workspace/executeCommand", {

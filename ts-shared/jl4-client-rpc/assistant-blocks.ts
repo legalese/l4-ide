@@ -39,6 +39,20 @@ export function sourcesLabel(n: number): string {
   return n === 1 ? '1 source' : `${n} sources`
 }
 
+/** How the chat names a file: the last part of its path. A web address
+ *  isn't a file path and stays whole. */
+export function fileNameOf(path: string): string {
+  if (/^\s*https?:\/\//i.test(path)) return path
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path
+}
+
+/** How the chat names a copy or move. A file that keeps its name in
+ *  another folder is named once. */
+export function copiedFileNames(from: string, to: string): string {
+  const [source, target] = [fileNameOf(from), fileNameOf(to)]
+  return source === target ? target : `${source} → ${target}`
+}
+
 /** What a plain activity row puts on screen: a bold label, the message
  *  when it says something else, and whether its dot is red. */
 export function activityRow(activity: {

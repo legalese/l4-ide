@@ -478,7 +478,7 @@ handlers evalConfig slots proofs recorder =
           use_ TypeCheck (toNormalizedUri verTextDocId._uri)
 
         let
-          -- "Show decision graph" above every boolean DECIDE the ladder can
+          -- "Decision graph" above every boolean DECIDE the ladder can
           -- draw, and "Show state graph" above every regulative one; both
           -- live in "LSP.L4.Actions" so a test can call them. The two never
           -- stack (R13, LTS-VISUALISER.md §8).
@@ -583,7 +583,7 @@ handlers evalConfig slots proofs recorder =
                   -- IMPT: The state synchronization / managing of state (re the stuff in RecentlyVisualized etc) feels potentially complicated:
                   -- I definitely have NOT thought through it carefully.
                   liftIO $ atomically $ setMostRecentVisualisation ide $ recentViz {vizState = vizState, decide = postInliningDecide, ladderInfo = rawInfo}
-                  -- Already in the atomId namespace of "Show decision graph".
+                  -- Already in the atomId namespace of "Decision graph".
                   pure $ Aeson.toJSON vizProgramInfo
                 Left vizError ->
                   defaultResponseError $ Text.unlines
