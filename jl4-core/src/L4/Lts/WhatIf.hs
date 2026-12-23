@@ -2531,9 +2531,14 @@ reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
 -- itself is drawn under its own name, the one party a run can have there, and a
 -- call on one stops loudly (decided by Claude 2026-12-23, pending Meng's
 -- review). A rule that reads such a @GIVEN@ is held to the same set
--- ('mrPartyRules') and is named in the reason, as an action's is: through a
--- rule the act stays untried whatever the contract has worked out, a known
--- limit of this build that the ruling for an act names.
+-- ('mrPartyRules'). Its name is in the reason where the call does not carry
+-- the @GIVEN@ (a rule of an imported file, or one the contract has forced the
+-- @GIVEN@ of); inside the module a call carries it, and the reason names the
+-- @GIVEN@ alone. Through a rule the act stays untried whatever the contract
+-- has worked out, a known limit of this build that the ruling for an act
+-- names. A rule that fixes the @GIVEN@ with a @WITH@ of its own counts as
+-- reading it, and so does a @GIVEN@ of another section that a @WITH@ names by
+-- spelling ('moduleReadsAtDefaults'), as for an act.
 --
 -- Where what is left is a closed call that reads no ledger, rule that reads
 -- one, or clock, it is worked out, so that the act is spelled by who does it
