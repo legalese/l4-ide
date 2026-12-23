@@ -23,7 +23,7 @@ import Language.LSP.Protocol.Types
   , toNormalizedUri
   )
 
-import LSP.L4.Actions (completions)
+import LSP.L4.Actions (completions, fuzzyFilter)
 import LSP.L4.Rules (TypeCheckResult (..))
 
 import CheckSource (checkSource)
@@ -87,3 +87,15 @@ spec = do
 
     it "shows the type variable of a built-in polymorphic constant as A" $
       lookup "EMPTY" (offered 14) `shouldBe` Just " IS A FOR ALL A LIST OF A"
+
+  describe "matching the names to what is typed" $ do
+    it "offers the names that have the typed letters in order, in either case" $
+      fuzzyFilter "ml" id ["Scala", "OCaml", "Standard ML", "lm"]
+        `shouldBe` ["OCaml", "Standard ML"]
+
+    it "puts the names where the letters stand together first" $
+      fuzzyFilter "is" id ["in sum", "list", "DISTINCT"]
+        `shouldBe` ["list", "DISTINCT", "in sum"]
+
+    it "offers every name when nothing is typed" $
+      fuzzyFilter "" id ["b", "a"] `shouldBe` ["b", "a"]

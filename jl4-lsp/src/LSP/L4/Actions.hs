@@ -8,13 +8,12 @@ import qualified Base.Text as Text
 import Control.Applicative
 import Control.Monad.Trans.Maybe
 import qualified Data.Aeson as Aeson
-import Data.Char (isAlphaNum)
+import Data.Char (isAlphaNum, toLower)
 import qualified Data.List as List
 import Data.Ord (Down (..))
 import GHC.Generics (Generically (..))
 import Data.Text.Mixed.Rope (Rope)
 import qualified Data.Text.Mixed.Rope as Rope
-import qualified Text.Fuzzy as Fuzzy
 
 import L4.Annotation
 import L4.FindDefinition
@@ -478,6 +477,20 @@ outlineLocals = \ case
   LetIn _ locals _ -> filter (not . isClausesBinding) locals
   _                -> []
 
+-- | The items whose text has the pattern's characters in order, whatever stands
+-- between them and in either case. Runs of matching characters score higher, and
+-- the highest score comes first.
+fuzzyFilter :: Text -> (a -> Text) -> [a] -> [a]
+fuzzyFilter pat text items =
+  map snd $ List.sortOn (Down . fst) [(s, x) | x <- items, Just s <- [score (text x)]]
+  where
+    score t = case Text.foldl' advance (0 :: Int, 0, Text.unpack pat) t of
+      (total, _, []) -> Just total
+      _              -> Nothing
+    advance (total, run, p : ps) c
+      | toLower p == toLower c = let run' = run * 2 + 1 in (total + run', run', ps)
+    advance (total, _, ps) _ = (total, 0, ps)
+
 completions :: Rope -> NormalizedUri -> TypeCheckResult -> Position -> [CompletionItem]
 completions rope nuri typeCheck pos@(Position ln col) = do
   let textBeforeCursor =
@@ -511,13 +524,7 @@ completions rope nuri typeCheck pos@(Position ln col) = do
         | otherwise = item
 
       filterMatchesOn f is =
-        map Fuzzy.original $ Fuzzy.filter
-          completionPrefix
-          is
-          mempty
-          mempty
-          f
-          False
+        fuzzyFilter completionPrefix f is
 
       mkKeyWordCompletionItem kw = (defaultCompletionItem kw)
         { CompletionItem._kind =  Just CompletionItemKind_Keyword

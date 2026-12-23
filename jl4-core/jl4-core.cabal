@@ -61,7 +61,6 @@ library
   build-depends:
     aeson,
     bytestring,
-    placeholder,
     containers,
     data-default,
     deepseq,
@@ -78,14 +77,12 @@ library
     mtl,
     optics,
     optics-core,
-    pretty-simple,
     prettyprinter,
     time,
     tz,
     scientific,
     split,
     text >= 2 && < 2.1.2,
-    tree-diff,
     vector,
     template-haskell,
 
