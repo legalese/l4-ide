@@ -207,9 +207,10 @@ Three things these fixtures need from `l4 explore` (WP1) and its harness (WP4), 
 
 ## Traps for whoever writes the next fixture
 
-- **A rule with no inputs that reads a ledger answers once.**
-  Measured: a zero-input `` `ledger open` MEANS NOT (elem taken (RECALL ALL OFFICIAL's …)) `` used as a guard let Bob's purchase be recorded twice, because its first answer was kept and reused.
-  Give every rule that reads a ledger an input; here every reader takes the cell's value as its input, and the call site does the `RECALL`.
+- **A rule with no inputs that reads a ledger is read again once the ledger has changed, and an explore property cannot read one at all.**
+  Until legalese/l4-ide#1237 such a rule answered once: a zero-input `` `ledger open` MEANS NOT (elem taken (RECALL ALL OFFICIAL's …)) `` used as a guard let Bob's purchase be recorded twice, because its first answer was kept and reused.
+  It no longer does, and the explorer still keeps such an answer in a state, which costs states and never an answer.
+  Every reader here still takes the cell's value as its input, and the call site does the `RECALL`, because an `explore` property reads a cell only through its inputs.
 - **A relative `WITHIN` on a recursive `MAY` restarts at every act.**
   Measured: with `WITHIN 10800` in place of the anchor, the counterexample trace of `d1-naive.l4` ends with the chain still open after `WAITUNTIL 75601`, 419 seconds left, counted from Alice's purchase at 65220; anchor it, `WITHIN 0 OF closing`.
 - **Cell names in `RECORD` and `RECALL` must be in backticks.**

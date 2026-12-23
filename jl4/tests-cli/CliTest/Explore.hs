@@ -1505,14 +1505,21 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitSuccess
       [ l | l <- lines sout, ", explored from " `isInfixOf` l ] `shouldBe` ["saleContract, explored from its outset at 0: 6 states, 9 transitions"]
 
+  -- Until legalese/l4-ide#1237 the evaluator kept such a constant's first
+  -- answer, and the graphs below were the ones a run gives. It now reads the
+  -- constant again once the ledger has changed, so Bob may buy after neither
+  -- `go peek` nor `go skip`, and l4 explore, which still keys a state on the
+  -- answer, has 5 states where 4 tell the runs apart: the same outcomes and the
+  -- same `--by` verdicts as with that part of the state left out (measured
+  -- 2026-12-23 on all seven fixtures), so it costs states and no answer.
   describe "a silent wrong graph that unstable has too (review of #1107)" $ do
     forM_ ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] \ f ->
       it (f <> ": a constant that reads a ledger is keyed by its kept answer however it calls the reader") $ do
         Output code out _ <- runL4 bin ["explore", keptAnswers </> f, "--contract", "start"]
         code `shouldBe` ExitSuccess
-        out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+        out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
         out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
-        out `shouldSatisfy` ("1 act passed over" `isInfixOf`)
+        out `shouldSatisfy` ("2 acts passed over" `isInfixOf`)
 
     let readsItself = "--always never taken: `never taken` reads a ledger itself (a RECALL in it, or in a rule it names); a property is evaluated outside any run"
     forM_ ([ (propertyReaders </> f, "explore-property-readers/" <> f) | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
@@ -1526,7 +1533,7 @@ spec bin = describe "l4 explore" $ do
     it "explore-imported/kept.l4: a constant that calls an imported ledger reader is keyed too" $ do
       Output code out _ <- runL4 bin ["explore", imported </> "kept.l4", "--contract", "start"]
       code `shouldBe` ExitSuccess
-      out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
       out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
 
     -- the expected graph is the one each path gives run alone: the file's one
@@ -1536,23 +1543,28 @@ spec bin = describe "l4 explore" $ do
         forM_ [[], ["--fixed-now", "2025-01-31T15:45:30Z"]] \ now -> do
           Output code out _ <- runL4 bin (["explore", imported </> f, "--contract", "start"] <> now)
           code `shouldBe` ExitSuccess
-          out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+          out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
           out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
-          out `shouldSatisfy` ("1 act passed over" `isInfixOf`)
+          out `shouldSatisfy` ("2 acts passed over" `isInfixOf`)
           Output rcode rout _ <- runL4 bin (["run", imported </> f] <> now)
           rcode `shouldBe` ExitSuccess
           rout `shouldSatisfy` ("PARTY Bob MAY buy PROVIDED (NOT `taken now`) WITHIN 9 HENCE" `isInfixOf`)
 
     -- the counterexample replay ("L4.Lts.Explore.Check") has its own copy of
     -- the imported constant too: on one shared copy the second property's
-    -- replay reads the first one's answer, whichever is checked first
-    it "explore-imported/replay.l4: each counterexample replays with its own copy of an imported constant that reads a ledger" $
+    -- replay reads the first one's answer, whichever is checked first. Until
+    -- legalese/l4-ide#1237 the evaluator kept `taken now`'s first answer, so
+    -- both properties had a counterexample (`nothing seen` at s6, `never seen
+    -- false` at s4); it now reads the constant again once the ledger has
+    -- changed, so `never seen false` holds and only `nothing seen` is
+    -- violated, and the replay still must not read another property's answer
+    it "explore-imported/replay.l4: the counterexample replays with its own copy of an imported constant that reads a ledger" $
       forM_ [("nothing seen", "never seen false"), ("never seen false", "nothing seen")] \ (p1, p2) -> do
         Output code out _ <- runL4 bin ["explore", imported </> "replay.l4", "--contract", "start", "--always", p1, "--always", p2, "--fixed-now", "2025-01-31T15:45:30Z"]
         code `shouldBe` ExitFailure 4
-        out `shouldSatisfy` ("Checks (2): 2 violated" `isInfixOf`)
-        out `shouldSatisfy` ("always `nothing seen`: violated after 2 events (state s6)" `isInfixOf`)
-        out `shouldSatisfy` ("always `never seen false`: violated after 2 events (state s4)" `isInfixOf`)
+        out `shouldSatisfy` ("Checks (2): 1 violated, 1 holds" `isInfixOf`)
+        out `shouldSatisfy` ("always `nothing seen`: violated after 2 events (state s4)" `isInfixOf`)
+        out `shouldSatisfy` ("always `never seen false`: holds in every one of the 6 states explored" `isInfixOf`)
         out `shouldNotSatisfy` ("did not replay" `isInfixOf`)
 
     forM_

@@ -1,0 +1,2 @@
+executing contract `the animal` and `visits, no input` at 0 with the following events: party `Landlord` did `first visit` at 1 party `Tenant` did `keep an animal` at 2 party `Landlord` did `second visit` at 3
+executing contract `the animal` and `visits, with an input` at 0 with the following events: party `Landlord` did `first visit` at 1 party `Tenant` did `keep an animal` at 2 party `Landlord` did `second visit` at 3
