@@ -365,6 +365,17 @@ spec = describe "diagnostic codes" do
         diags `shouldNotBe` []
         forM_ diags hasCodeAndLink
 
+    -- legalese/l4-ide#1234: the editor shows the warning that `l4 check` does,
+    -- from the parser, as a warning, with a code and its link.
+    it "of the warning for arithmetic over several lines is a parser warning, with its link" do
+      diags <- diagnosticsOf [("entry", "`r` MEANS\n    200 TIMES 1 PLUS\n    7\n")] "entry"
+      let arith = [d | d <- diags, codeOf d == Just "lint/arithmetic-layout-changed"]
+      length arith `shouldBe` 1
+      forM_ arith \d -> do
+        d._source `shouldBe` Just "parser"
+        d._severity `shouldBe` Just DiagnosticSeverity_Warning
+        hasCodeAndLink d
+
     it "never contains what the user wrote" do
       forM_ userText \(source, expected) -> do
         codes <- codesOf source

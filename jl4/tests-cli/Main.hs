@@ -95,6 +95,7 @@ import qualified CliTest.RunImported as RunImported
 import qualified CliTest.Budgets as Budgets
 import qualified CliTest.Deploy as Deploy
 import qualified CliTest.JsonDecode as JsonDecode
+import qualified CliTest.ArithLayout as ArithLayout
 import qualified CliTest.SiblingReads as SiblingReads
 import qualified CliTest.WithOverride as WithOverride
 import qualified CliTest.Extensions as Extensions
@@ -1374,6 +1375,7 @@ runSuite = do
          , CoverageDayNumbers.fixtures
          , Explore.fixtures
          , RunImported.fixtures
+         , ArithLayout.fixtures
          , SiblingReads.fixtures
          , BreachText.fixtures
          , DatedTrace.fixtures
@@ -11121,6 +11123,7 @@ spec bin = do
   CoverageDayNumbers.spec bin
   Explore.spec bin
   RunImported.spec bin
+  ArithLayout.spec bin
   SiblingReads.spec bin
   BreachText.spec bin
   DatedTrace.spec bin
