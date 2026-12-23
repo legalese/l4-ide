@@ -1,0 +1,22 @@
+-- legalese/l4-ide#1255: a party that names an imported rule, or reads an imported section GIVEN, where nothing supplies the GIVEN
+-- and it has a default is tried at the default, which is what a run takes: the party is the same in the run and in the replay.
+IMPORT `section-party-lib`
+
+-- no WITH anywhere names `the lib payer`, which has a default: a run takes Alice,
+-- so the imported rule gives Bob, and Bob's payment is the one awaited
+GIVETH A DEONTIC Actor Act
+`main through lib rule, at default` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY `lib other payer` MUST pay WITHIN 5
+
+GIVETH A DEONTIC Actor Act
+`main in place, at default` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY (other `the lib payer`) MUST pay WITHIN 5
+
+#TRACE `main through lib rule, at default` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Bob DOES pay AT 2
+#TRACE `main in place, at default` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Bob DOES pay AT 2

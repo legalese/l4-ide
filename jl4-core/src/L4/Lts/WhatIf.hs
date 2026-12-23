@@ -1295,10 +1295,21 @@ data ModuleReads = MkModuleReads
     -- @TYPICALLY@ default ('moduleReadsAtDefaults'); empty for every other
     -- reader, which holds open the section @GIVEN@s of the module and of the
     -- imports it was given, and none of an import it was not given
+  , mrUnsupplied    :: Set Unique
+    -- ^ the section @GIVEN@s that no @WITH@ in the module or its imports
+    -- names, with a @TYPICALLY@ default or without ('moduleReadsAtDefaults'),
+    -- which is what a party is held to ('candidateParty'): a run takes such a
+    -- @GIVEN@ as the module does, so the party is the same in the run and in
+    -- the replay, or the replay stops loudly. Empty for every other reader
+  , mrPartyRules    :: Map Unique RunRead
+    -- ^ the rules that read a section @GIVEN@ that is not among
+    -- 'mrUnsupplied', directly or through another, each with the first it
+    -- reads: what a party that names a rule is held to. 'mrSectionRules' for
+    -- every reader that has no 'mrUnsupplied'
   }
 
 noModuleReads :: ModuleReads
-noModuleReads = MkModuleReads {mrSectionGivens = Map.empty, mrRules = Map.empty, mrSectionRules = Map.empty, mrLocals = Map.empty, mrAtDefault = Set.empty}
+noModuleReads = MkModuleReads {mrSectionGivens = Map.empty, mrRules = Map.empty, mrSectionRules = Map.empty, mrLocals = Map.empty, mrAtDefault = Set.empty, mrUnsupplied = Set.empty, mrPartyRules = Map.empty}
 
 -- | 'ModuleReads' of a module, with the modules it imports: their rules and
 -- section @GIVEN@s count as the module's own do. A unique carries its
@@ -1307,10 +1318,13 @@ moduleReads :: Module Resolved -> [Module Resolved] -> ModuleReads
 moduleReads m imported = MkModuleReads
   { mrSectionGivens = givens
   , mrRules = runReadRules givens rules
-  , mrSectionRules = rulesReaching (\ body -> listToMaybe [ ReadsSectionGiven (getOriginal r) f | r <- namesIn body, Just f <- [Map.lookup (getUnique r) givens] ]) rules
+  , mrSectionRules = sectionRules
   , mrLocals = localKinds m
-  , mrAtDefault = Set.empty }
+  , mrAtDefault = Set.empty
+  , mrUnsupplied = Set.empty
+  , mrPartyRules = sectionRules }
   where
+    sectionRules = rulesReaching (\ body -> listToMaybe [ ReadsSectionGiven (getOriginal r) f | r <- namesIn body, Just f <- [Map.lookup (getUnique r) givens] ]) rules
     -- the module's own last, so that it wins should it be among the imports
     givens = Map.fromList
       ([ (u, Just (moduleFileName i)) | i <- imported, u <- Map.keys (sectionBinders i) ]
@@ -1371,7 +1385,7 @@ moduleReads m imported = MkModuleReads
 -- own module and none of its imports' (see 'actionReads').
 moduleReadsAtDefaults :: Module Resolved -> [Module Resolved] -> ModuleReads
 moduleReadsAtDefaults m imported
-  | importsGiven m imported = base {mrAtDefault = atDefault}
+  | importsGiven m imported = base {mrAtDefault = atDefault, mrUnsupplied = unsupplied, mrPartyRules = partyRules}
   | otherwise = base
   where
     base = moduleReads m imported
@@ -1387,6 +1401,14 @@ moduleReadsAtDefaults m imported
       , isJust b.typically
       , not (Set.member u suppliedUniques)
       , not (Set.member (spelling b.resolved) suppliedSpellings) ]
+    -- the same test without the default: what a party is held to (legalese/l4-ide#1255)
+    unsupplied = Set.fromList
+      [ u
+      | md <- modules
+      , (u, b) <- Map.toList (sectionBinders md)
+      , not (Set.member u suppliedUniques)
+      , not (Set.member (spelling b.resolved) suppliedSpellings) ]
+    partyRules = rulesReaching (\ body -> listToMaybe [ rr | rr@ReadsSectionGiven {} <- directReads (partyOpenGivens base {mrUnsupplied = unsupplied}) body ]) (reachableRules m imported)
 
 -- | Whether these are every module that the module imports, and every module
 -- those import: each @IMPORT@ of the module and of each of them names, by its
@@ -1419,6 +1441,14 @@ uriPath uri = fromMaybe (Text.unpack (fromNormalizedUri uri).getUri) (uriToFileP
 -- default ('mrAtDefault').
 openGivens :: ModuleReads -> Map Unique (Maybe Text)
 openGivens known = Map.withoutKeys known.mrSectionGivens known.mrAtDefault
+
+-- | The section @GIVEN@s a party that reads one is held to: all but those no
+-- @WITH@ names ('mrUnsupplied'). A party that is such a @GIVEN@ itself, or a call
+-- on one, is the same party in a run as in the module (the @GIVEN@ has its
+-- default, or nothing supplies it and the replay stops loudly); where a @WITH@
+-- may supply it, the replay at the default is another party's.
+partyOpenGivens :: ModuleReads -> Map Unique (Maybe Text)
+partyOpenGivens known = Map.withoutKeys known.mrSectionGivens known.mrUnsupplied
 
 -- | A module's file name without its directory, as a source range prints it
 -- ("L4.Parser.SrcSpan".'prettySrcRange'), with the uri's percent-escapes
@@ -2486,11 +2516,24 @@ reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
 -- is a name, not an expression), and a closure.
 --
 -- A call that reads a section @GIVEN@ a @WITH@ may supply, directly or through
--- a rule, is refused too, where a name was replaced: the replay works the call
--- out in the module, at the @GIVEN@'s default, and an act spelled by the
--- default's party is not the run's (an act that is the run's own is then
--- missing, and the graph says nothing untried). A party written in place that
--- reads one is not checked here and is as it was.
+-- a rule, is refused too, whether or not a name was replaced: the replay works
+-- the call out in the module, at the @GIVEN@'s default, and an act spelled by
+-- the default's party is not the run's (an act that is the run's own is then
+-- missing, and the graph says nothing untried). A party written in place
+-- (@PARTY (other payer)@, @payer@ a section @GIVEN@) is such a call with no name replaced,
+-- legalese/l4-ide#1255. Where the contract has already forced the @GIVEN@ the
+-- read-back above has put its value in the call, and nothing is left to read.
+-- The @GIVEN@s that count are those a @WITH@ names anywhere in the module or
+-- its imports ('partyOpenGivens'), the module-wide test the ruling for an act
+-- uses (card S1 of Explore Deadline Rulings). Not those 'openGivens' adds, a
+-- @GIVEN@ with no default that no @WITH@ names: for an act that is untried
+-- because the replay cannot take its value, but a party that is such a @GIVEN@
+-- itself is drawn under its own name, the one party a run can have there, and a
+-- call on one stops loudly (decided by Claude 2026-12-23, pending Meng's
+-- review). A rule that reads such a @GIVEN@ is held to the same set
+-- ('mrPartyRules') and is named in the reason, as an action's is: through a
+-- rule the act stays untried whatever the contract has worked out, a known
+-- limit of this build that the ruling for an act names.
 --
 -- Where what is left is a closed call that reads no ledger, rule that reads
 -- one, or clock, it is worked out, so that the act is spelled by who does it
@@ -2537,8 +2580,8 @@ candidateParty closed known scope raw = case raw.roParty of
     stuckNames <- readIORef open
     big <- readIORef tooBig
     didReplace <- readIORef replaced
-    let givenReads = [ rr | didReplace, rr@ReadsSectionGiven {} <- directReads (openGivens known) e
-                                                                 <> [ rr' | n <- namesIn e, Just rr' <- [Map.lookup (getUnique n) known.mrRules] ] ]
+    let givenReads = [ rr | rr@ReadsSectionGiven {} <- directReads (partyOpenGivens known) e ]
+        ruleReads = [ (n, rr) | n <- namesIn e, Just rr <- [Map.lookup (getUnique n) known.mrPartyRules] ]
     case () of
       _ | big -> pure (Left "the party is handed a call too large to read back here, so the act cannot be tried here")
         | (r : _) <- stuckNames ->
@@ -2547,6 +2590,8 @@ candidateParty closed known scope raw = case raw.roParty of
                         <> ", which the contract has not worked out yet, so the act cannot be tried here"))
         | (rr : _) <- givenReads ->
             pure (Left ("the party reads " <> runReadText True rr <> ", so it is worked out only in a run and the act cannot be tried here"))
+        | ((n, rr) : _) <- ruleReads ->
+            pure (Left ("the party reads `" <> unqualifiedNameToText (getOriginal n) <> "`, which reads " <> runReadText False rr <> ", so it is worked out only in a run and the act cannot be tried here"))
         | didReplace, Just ev <- closed.clEval, closedCall e -> do
             -- the evaluator's own stop at a limit is not this act's: the replay will meet it again
             -- and say so as an untried act, where the stop would end the exploration

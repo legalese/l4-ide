@@ -1,0 +1,36 @@
+-- legalese/l4-ide#1255: a party that names an imported rule, or reads an imported section GIVEN, which a WITH in the imported
+-- file names, is untried, whether or not the contract reaches that WITH (the test is module-wide, as for an act).
+IMPORT `section-party-supplied-lib`
+
+-- a contract of this file that hands on to the imported duty whose party reads the
+-- imported GIVEN, which the import itself supplies elsewhere with a WITH
+GIVETH A DEONTIC Actor Act
+`main via lib deal` MEANS `lib deal`
+
+-- a party in this file that reads the imported GIVEN in place, and one through the imported rule
+GIVETH A DEONTIC Actor Act
+`main in place` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY (other `the lib payer`) MUST pay WITHIN 5
+
+GIVETH A DEONTIC Actor Act
+`main through lib rule` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY `lib other payer` MUST pay WITHIN 5
+
+#TRACE `main via lib deal` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Alice DOES pay AT 2
+#TRACE `main in place` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Bob DOES pay AT 2
+#TRACE `main through lib rule` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Bob DOES pay AT 2
+
+GIVETH A DEONTIC Actor Act
+`main via lib deal r` MEANS `lib deal r`
+
+#TRACE `main via lib deal r` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Alice DOES pay AT 2
