@@ -1,15 +1,11 @@
--- A fixity-conflicted operator chain where, unlike fixity-conflict.l4, ONE
--- overload remains viable for the flat application: the 4-parameter VOP can
--- absorb the whole un-reassociated shape `VOP 1 2 VOP 3` (the inner marker
--- resolves as its FUNCTION-typed argument), so overload resolution sees
--- exactly one locally-succeeding candidate.
---
--- This pins the forkWithLazyFallback seam: the FixityConflict emitted in the
--- App preamble makes every branch a failure upstream, so the one-success
--- skip of the ambiguity fallback must NOT fire — the expected output is the
--- FixityConflict AND the two AmbiguousTermErrors, exactly as before the
--- lazy-fallback optimisation. If the ambiguity errors disappear from this
--- golden, the preamble-diagnostic flag has come unthreaded.
+-- A fixity-conflicted operator chain where, unlike fixity-conflict.l4, a
+-- function named like the operator takes four inputs, the third a function,
+-- so the chain could also read as that function applied to 1, 2, the inner
+-- `VOP` and 3. That reading uses no word of the operator, and the readings
+-- that use the most words are the two groupings of the operator, so the
+-- chain is reported once, as a fixity conflict.
+-- Nothing in a phrase that does not read one way is checked, so no
+-- overload of `VOP` is chosen and no ambiguous-identifier error follows.
 
 @infixl 6
 GIVEN p IS A NUMBER

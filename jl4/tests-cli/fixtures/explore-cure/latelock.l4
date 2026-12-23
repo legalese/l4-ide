@@ -1,0 +1,49 @@
+IMPORT prelude
+
+DECLARE Party IS ONE OF Lessee, Lessor
+DECLARE Act IS ONE OF repair, `waive the lock`, lock
+DECLARE Lock IS ONE OF locked
+DECLARE Repair IS ONE OF repaired
+
+GIVEN `lock record` IS A LIST OF Lock
+GIVETH A BOOLEAN
+`the premises are open` MEANS NOT (elem locked `lock record`)
+
+GIVEN `repair record` IS A LIST OF Repair
+GIVETH A BOOLEAN
+`the repair was made` MEANS elem repaired `repair record`
+
+GIVETH A DEONTIC Party Act
+lease MEANS `the repair` RAND `the waiver`
+
+GIVETH A DEONTIC Party Act
+`the repair` MEANS
+    PARTY Lessee
+    MUST  repair PROVIDED `the premises are open` (RECALL ALL OFFICIAL's `lock record`)
+    AFTER 10
+    WITHIN 20
+    HENCE COMMIT `repair record` IS repaired
+          HENCE FULFILLED
+    LEST  BREACH BY Lessee
+
+GIVETH A DEONTIC Party Act
+`the waiver` MEANS
+    PARTY Lessor
+    MAY   `waive the lock`
+    WITHIN 5
+    HENCE FULFILLED
+    LEST  `the lock`
+
+GIVETH A DEONTIC Party Act
+`the lock` MEANS
+    PARTY Lessor
+    MAY   lock
+    WITHIN 3
+    HENCE COMMIT `lock record` IS locked
+          HENCE FULFILLED
+    LEST  FULFILLED
+
+#TRACE lease AT 0 WITH
+  PARTY Lessor DOES lock AT 7
+  PARTY Lessee DOES repair AT 12
+  (WAITUNTIL 31)

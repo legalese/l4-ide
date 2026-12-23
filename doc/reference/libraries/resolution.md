@@ -66,8 +66,6 @@ When nothing matches, the not-found error names any module whose name differs on
 When something lower down matches, but a folder tier above it held the name in other capitals, the import uses the lower copy and a warning names the file it passed over ([Reading the resolver's output](#reading-the-resolvers-output)).
 Both come from the folder's list, not from the operating system's answer, so they read the same on Linux as on a Mac.
 
-The web playground and Legalese Cloud compare names in memory, so no disk is involved there.
-
 The limits of the rule:
 
 - **Unicode normal forms.**
@@ -88,9 +86,10 @@ The limits of the rule:
   They read the folder again as soon as it changes: a file added, renamed or deleted shows at the next `IMPORT` that looks, with no restart.
   Three cases are not covered.
   A folder that changed in the last two seconds is read again by every `IMPORT`, so a check run right after files were written into a folder of tens of thousands of files is slower than one run a moment later.
-  On Windows no list is kept, and every folder is read each time.
-  On a disk formatted ExFAT or FAT32, a rename that changes only capitals, followed by putting the folder's modification time back as an unpacking or copying program that keeps times does, can leave the old list in a long-running editor or REPL, or across the files of one `l4 check` or `l4 run` that is given several, until the folder changes again.
-  Network file systems have not been tested.
+  On Windows a list is kept only for a folder on a disk formatted NTFS or ReFS; a folder on any other disk, such as one formatted ExFAT or FAT32, is read each time.
+  On a Mac or Linux, a disk formatted ExFAT or FAT32 can hide a rename from a long-running editor or REPL.
+  This happens when the rename changes only capitals, and a program then puts the folder's modification time back, as unpacking and copying programs that keep times do.
+  The editor or REPL keeps the old list until the folder changes again.
 
 **`jl4-service` uses a shorter ladder.** A service that runs bundles other
 people uploaded cannot let its own machine stand in for the standard library.
@@ -128,6 +127,7 @@ bundle is compiled, which a restart does again from the stored sources. A refusa
 deploy time is not made; it would need a ruling of its own.
 When the module's name differs only in capitals from a standard library module, or from a bundle `.l4` file other than the importing one in a directory the importing file can import from (its own, or the bundle's root as above), that `WARN` also carries a `hint` field with the sentence the command line prints, such as ``Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?``.
 When the only near match is the importing file's own name (`Foo.l4` that writes `IMPORT foo`), the `hint` says that a module cannot import itself, as the command line does (see [When only the capitals differ](#when-only-the-capitals-differ)).
+The **Logs** page of Legalese Cloud shows this `WARN` with the deployment only: not the importing file, the module or the `hint`.
 
 This ordering is pinned by tests: `jl4-lsp/test/LibraryResolutionSpec.hs`
 (unit, table-driven), the `l4 library resolution shadow (B′)` group in
@@ -268,9 +268,8 @@ To use that file, change the IMPORT to `Math`, or rename the file to `math.l4`.
 ```
 
 In the editor the same text is also a warning on the `IMPORT` line, in the list of problems, so you see it without opening the language server's log.
-`l4 check` and `l4 run` print that warning too, after the log line, as they print every other warning.
-So the same warning appears twice, once as the log line and once in the file's list of warnings and errors; it is still one problem.
-`l4 check --json` carries it the same way: in the log line's entry of `diagnostics`, and in the entry that lists the file's warnings and errors.
+`l4 check` and `l4 run` print it twice: once as the log line above, and once among the file's diagnostics, the block that starts `Info | updateFileDiagnostics`, as they print every other diagnostic; it is still one problem.
+`l4 check --json` carries it the same way: in the log line's entry of `diagnostics`, and in the entry for the file's diagnostics.
 
 The reason and the fix depend on how the file's name differs:
 
@@ -299,6 +298,56 @@ When two tiers name the same file — the CLI sets the project root to the
 importing file's own directory, so the root tier and the importer-relative tier
 probe one path — the shadow warning lists that file once, not as both
 `[chosen]` and `[shadowed]`.
+
+### When only the capitals differ
+
+Capital letters count in a module name ([the resolution order](#the-resolution-order) says why), so `IMPORT dayDate` does not find `daydate.l4`.
+When a module's name differs from the one asked for only in its capitals, the not-found message gains a second line that names it:
+
+```
+I could not find a module with this name: dayDate
+Capital letters count in a module name: `dayDate` and `daydate` are different names. Did you mean `daydate`?
+I have tried the following locations:
+...
+```
+
+When several modules differ from it only in capitals, the line names them all: ``Did you mean one of: `DayDate`, `daydate`?``.
+The names come from every folder tier that was tried, read from the folder's list of files, and from the built-in standard library when it was consulted (not when `JL4_LIBRARY_PATH` is set).
+They are module names, never paths, so the line is the same on every computer.
+The file that writes the `IMPORT` is never offered, since importing itself would fail.
+When that file's own name is the only near match, as for `IMPORT foo` written in `Foo.l4`, the line says so instead:
+
+```
+`foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT.
+```
+
+Everything a file defines can already be used in that file, so an `IMPORT` of its own name is never needed.
+When the difference is more than capitals, the line says `only in how its letters are written` instead of `only in its capitals`.
+
+A name can also differ by more than capitals in a way the default Mac disk ignores, such as `ß` for `ss`; that name is offered too, but the line says why without blaming capitals:
+
+```
+Module names must match exactly, letter for letter: `strasse` and `straße` are different names. Did you mean `straße`?
+```
+
+A file whose name ends in `.L4` rather than `.l4` is never offered, because no spelling of the `IMPORT` reaches it: an `IMPORT` names no ending.
+Beside `IMPORT rates`, a file `rates.L4` gets a line of its own, after the capitals line when there is one, that names the file and says to rename it:
+
+```
+I could not find a module with this name: rates
+`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`.
+I have tried the following locations:
+...
+```
+
+When the capitals of the file's name are wrong as well, as for `Rates.L4`, the reason is ``a module's file must be named exactly `rates.l4`, and capitals count``.
+When the name differs in more than capitals, as for `strasse.L4` and `` IMPORT `straße` ``, the reason ends `letter for letter` instead.
+When several files qualify, the line names them all.
+The importing file is never named, because renaming it would make it import itself.
+
+The web playground's check gives the same sentence: it shows its own one-line message, `Module not found: dayDate (searched: embedded libraries, project VFS)`, with the sentence on a line of its own after it; so does the checker a program calls through the library (`checkWithImports`).
+A `jl4-service` you run yourself writes the sentence in the `hint` field of its `WARN` (see [the resolution order](#the-resolution-order), under the service's shorter ladder).
+The **Logs** page of Legalese Cloud shows that warning without its `hint`, and without the importing file and the module, so to get the sentence for a bundle you deploy there, run `l4 check` on the importing file before you deploy it.
 
 **Debugging "my edit didn't take effect":**
 
@@ -334,7 +383,7 @@ The list is every candidate from [the table above](#the-resolution-order), in th
 Each location is listed **once**, however many tiers name it — the in-memory tier keys a file by URI and the filesystem tiers key it by path, so for a project whose root is the importing file's own directory (which is what the CLI uses) the same file arrives twice — and it is printed as the plain path, at the rank of the tier that spells it that way.
 The embedded stdlib sits at its own rank too — tier 4 in the table above — rather than at the end, which is where it used to be printed whatever its rank.
 
-The same mistake is also announced once, at Warning priority, as `Module not found: myhelpers`: once for each importing file, however many of the toolchain's rules go looking for the import. (`l4 ast`, which never typechecks, prints that one line on stderr and exits 0.)
+The same mistake is also announced once, at Warning priority, as `Module not found: myhelpers`: once for each importing file, however many of the toolchain's rules go looking for the import.
 
 The line `Nothing it defines is in scope here` is there because this is usually not the first error you see.
 A failed import produces one `I could not find a definition for the identifier` for every name it was supposed to supply, and those read like broken source rather than like a failed import.
@@ -464,9 +513,9 @@ Consequences:
 - Which is why the supported dev workflow is still the `JL4_LIBRARY_PATH` pin:
   it outranks the embed deterministically, with no rebuild.
 
-This was measured for a checkout. A build from somewhere else — `cabal install`
-from an sdist, a Nix build — reads the `libraries/` of the directory it is built
-in; this page does not claim to have measured those.
+This describes a `cabal build` in a checkout. A build from somewhere else —
+`cabal install` from an sdist, a Nix build — reads the `libraries/` of the
+directory it is built in; this page does not claim to have checked those.
 
 This is documented at the code site too
 (`jl4-core/src/L4/API/EmbeddedLibraries/TH.hs`) and in

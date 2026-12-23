@@ -13,11 +13,12 @@
       "name": "l4-computational-law",
       "source": {
         "source": "git-subdir",
-        "url": "https://github.com/legalese/legal-formalization-resources.git",
+        "url": "https://github.com/legalese/l4-ide.git",
         "path": "plugins/l4-computational-law",
         "ref": "main"
       },
-      "description": "L4 programming language for computational law - encode contracts, regulations, and policies as executable, testable, verifiable programs",
+      "description": "L4 is a programming language and neuro-symbolic tool set for law. Write contracts, legislation and regulations as rules that a computer can check, run, solve and explain.",
+      "version": "0.4.1",
       "author": {
         "name": "Legalese",
         "email": "hello@legalese.com"

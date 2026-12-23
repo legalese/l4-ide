@@ -1,0 +1,21 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/refused.l4
+
+Decision `today`  (refused.l4:7:1-9:32)
+  NOT COVERED: out of fragment: a call to `TODAY`.
+
+Decision `text as a date`  (refused.l4:11:1-13:56)
+  NOT COVERED: out of fragment: STRING.
+
+Decision `a time`  (refused.l4:15:1-17:22)
+  NOT COVERED: out of fragment: the type `TIME`.
+
+Decision `a datetime`  (refused.l4:19:1-21:26)
+  NOT COVERED: out of fragment: the type `DATETIME`.
+
+Decision `rules effective`  (refused.l4:23:1-25:60)
+  NOT COVERED: out of fragment: a call to `RULES EFFECTIVE DATE`.
+
+Decision `ymd`  (refused.l4:27:1-29:38)
+  NOT COVERED: out of fragment: this kind of expression.
+
+Coverage: NOTHING COVERED; NOT COVERED: `today`, `text as a date`, `a time`, `a datetime`, `rules effective`, `ymd`.

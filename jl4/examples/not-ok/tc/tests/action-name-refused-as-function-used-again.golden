@@ -1,0 +1,68 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-name-refused-as-function-used-again.l4
+  Hidden: no
+  Range: 30:35-30:40
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      total (defined at action-name-refused-as-function-used-again.l4:32:5-10)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-name-refused-as-function-used-again.l4
+  Hidden: no
+  Range: 37:35-37:39
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      rate (defined at action-name-refused-as-function-used-again.l4:36:31-35)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.
+
+File: action-name-refused-as-function-used-again.l4
+  Hidden: no
+  Range: 43:35-43:40
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      count (defined at action-name-refused-as-function-used-again.l4:26:1-6)
+
+    is of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    An action written with a value in it accepts only events carrying that
+    same value, which means comparing the two. Two functions cannot be
+    compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.

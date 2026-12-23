@@ -1,0 +1,23 @@
+IMPORT prelude
+
+-- The tenant may pay within 5; either way, the landlord may then, within 10,
+-- declare the tenant in breach. The tenant can do nothing about it, so it
+-- cannot make sure it is never blamed: NEEDS COOPERATION.
+DECLARE Party IS ONE OF `the tenant`, `the landlord`
+DECLARE Act IS ONE OF pay, `declare default`
+
+GIVETH A DEONTIC Party Act
+lease MEANS
+    PARTY `the tenant`
+    MAY   pay
+    WITHIN 5
+    HENCE `the default`
+    LEST  `the default`
+
+GIVETH A DEONTIC Party Act
+`the default` MEANS
+    PARTY `the landlord`
+    MAY   `declare default`
+    WITHIN 10
+    HENCE BREACH BY `the tenant`
+    LEST  FULFILLED

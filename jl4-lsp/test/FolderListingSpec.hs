@@ -7,6 +7,7 @@
 module FolderListingSpec (spec) where
 
 import Control.Concurrent (threadDelay)
+import Control.Exception (IOException, throwIO, try)
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import Data.List (sort)
 import Data.Time.Calendar (fromGregorian)
@@ -21,11 +22,11 @@ import System.Directory
   , setModificationTime
   )
 import System.FilePath ((</>))
-import qualified System.Info
+import System.IO.Error (isPermissionError)
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
-import LSP.L4.FolderListing (ListingCache, cachedListingWith, newListingCache, readFolder)
+import LSP.L4.FolderListing (ListingCache, cachedListingWith, keepsListingOf, newListingCache, readFolder)
 
 -- | A cache, and how many times it has read a folder.
 data Watched = Watched (ListingCache [FilePath]) (IORef Int)
@@ -61,11 +62,13 @@ aSecond = threadDelay 1_100_000
 
 spec :: Spec
 spec = describe "cachedListing" $ around (withSystemTempDirectory "l4-folder-listing") $ do
-  let whereKept act
-        | System.Info.os == "mingw32" = pendingWith "nothing is kept on Windows"
-        | otherwise = act
+  -- A listing is kept only where the folder can be stamped: on Windows, on
+  -- NTFS or ReFS ('keepsListingOf').
+  let whereKept tmp act = do
+        kept <- keepsListingOf tmp
+        if kept then act else pendingWith "a folder's listing is not kept on this filesystem"
 
-  it "reads a folder once while it is unchanged" $ \ tmp -> whereKept do
+  it "reads a folder once while it is unchanged" $ \ tmp -> whereKept tmp do
     dir <- folder (tmp </> "d") ["a.l4"]
     w <- watched
     listed w dir `shouldReturn` Just ["a.l4"]
@@ -92,18 +95,21 @@ spec = describe "cachedListing" $ around (withSystemTempDirectory "l4-folder-lis
     getModificationTime dir `shouldReturn` earlier
     listed w dir `shouldReturn` Just ["new.l4"]
 
-  -- Every folder in the Nix store carries the same modification time.
-  it "reads again when a symbolic link moves to another folder with the same modification time" $ \ tmp ->
-    if System.Info.os == "mingw32"
-      then pendingWith "an account on Windows may not make a symbolic link"
-      else do
-        v1 <- folder (tmp </> "v1") ["Helper.l4"]
-        v2 <- folder (tmp </> "v2") ["helper.l4", "added.l4"]
-        let longAgo = UTCTime (fromGregorian 1970 1 1) 1
-        setModificationTime v1 longAgo
-        setModificationTime v2 longAgo
-        let lib = tmp </> "lib"
-        createDirectoryLink v1 lib
+  -- Every folder in the Nix store carries the same modification time. On
+  -- Windows an account without the privilege to make a symbolic link gets
+  -- "permission denied", and the example is pending there.
+  it "reads again when a symbolic link moves to another folder with the same modification time" $ \ tmp -> do
+    v1 <- folder (tmp </> "v1") ["Helper.l4"]
+    v2 <- folder (tmp </> "v2") ["helper.l4", "added.l4"]
+    let longAgo = UTCTime (fromGregorian 1970 1 1) 1
+    setModificationTime v1 longAgo
+    setModificationTime v2 longAgo
+    let lib = tmp </> "lib"
+    linked <- try @IOException (createDirectoryLink v1 lib)
+    case linked of
+      Left e | isPermissionError e -> pendingWith ("cannot make a symbolic link here (" <> show e <> ")")
+             | otherwise -> throwIO e
+      Right () -> do
         w <- watched
         listed w lib `shouldReturn` Just ["Helper.l4"]
         removeDirectoryLink lib

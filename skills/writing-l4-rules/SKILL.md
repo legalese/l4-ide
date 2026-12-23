@@ -591,8 +591,10 @@ Claude 2026-12-04, pending Meng's review):
   and then fail on every request.
 
 An `ASSUME` of **no** inputs is a value and stays publishable, so long as its
-type is written. The check follows
-every rule the export reaches, so hiding one behind a helper does not help. The
+type is written, and an `ASSUME` of the file is an input of an `@export` that
+reads it itself or through another rule of the file. The check follows
+every rule the export reaches, so hiding an assumed rule behind a helper does
+not help. The
 typechecker and the `jl4-service` deploy both reject the head-form spelling;
 `l4 export blawx` is the exception and compiles it, because a Blawx interview asks a person for the
 answer rather than receiving it in a request.
@@ -604,7 +606,9 @@ through a helper or through an `IMPORT`; the type the checker infers is not
 published for you. Write it as a section `GIVEN` under the heading of the section
 whose rules read it (`GIVEN rate IS A NUMBER`), or, until you move it, as
 `ASSUME rate IS A NUMBER`. An `ASSUME` in an imported
-file cannot be supplied by a request even with a type: make it an input of the
+file cannot be supplied by a request even with a type, and an `@export` that
+reads one, itself or through a rule, is left out of the deployment with the warning
+`check/export-assume-reached`: make it an input of the
 rules that read it, or define it.
 
 **Only within one module, and reaching outside it is refused (2026-09-08).** An

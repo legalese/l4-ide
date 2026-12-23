@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@repo/l4-highlight": "*",
+    "@repo/legalese-agent": "*",
     "jl4-client-rpc": "*",
     "katex": "^0.16.45",
     "marked-katex-extension": "^5.1.8",

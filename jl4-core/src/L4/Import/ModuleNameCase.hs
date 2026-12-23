@@ -7,7 +7,7 @@
 -- bundles — except the filesystem tiers of the CLI and the language server,
 -- which asked the operating system whether a file exists, and a
 -- case-insensitive disk (the macOS and Windows defaults) answers yes for any
--- capitalisation. See @specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md@ §11.
+-- capitalisation. See @specs/as-built/import-resolution.md@.
 --
 -- This module is the rule's single statement: which listed names count as the
 -- asked one, which only differ from it in capitals, and the sentence that says
@@ -29,10 +29,10 @@
 -- __Full case folding, and what the sentences claim.__
 -- Names are matched with full case folding ('Text.toCaseFold': @ß@ folds to
 -- @ss@, @ς@ to @σ@), because the default Mac disk ignores those differences
--- too. Measured 2026-11-21 on a Mac: on APFS (the internal disk), a folder
+-- too. Measured 2026-11-21 on a Mac: on an APFS volume, a folder
 -- holding @straße.l4@ answers yes for @strasse.l4@, @STRASSE.l4@ and
 -- @STRAẞE.l4@, and one holding @οδος.l4@ answers yes for @οδοσ.l4@ and
--- @ΟΔΟΣ.l4@; on HFS+ (an external volume) all five answer no. Matching by
+-- @ΟΔΟΣ.l4@; on an HFS+ volume (an external drive) all five answer no. Matching by
 -- capitals alone would let APFS load @straße.l4@ for @IMPORT strasse@. But
 -- @strasse@ and @straße@ do not differ "only in capital letters", so the
 -- sentences say that only when it is true ('differsOnlyInCapitals'), and

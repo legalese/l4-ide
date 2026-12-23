@@ -1,0 +1,16 @@
+`may act` with `alice`
+`may act` with `bob`
+`adult` with `alice`
+`adult` with `bob`
+`adult, as a value` with `alice` is equal to `adult` with `alice`
+`adult, as a value` with `bob` is equal to `adult` with `bob`
+`adult, as an input` with `alice` is equal to `adult` with `alice`
+`adult, as an input` with `bob` is equal to `adult` with `bob`
+`damaged` with `Case` where `damage` is 500
+`damaged` with `Case` where `damage` is 5
+`the amount of` with `Payment` where `amount` is 21
+`qualifies in` with 2026 and `Licence` where `born on` is 1950 and `minimum age` is 65
+`qualifies in` with 2026 and `Licence` where `born on` is 1990 and `minimum age` is 65
+`older age` with `alice` and `bob`
+`the rate` with `Config` where `rate` is 20
+`scaled three` with `Scaler` where `scale` is `doubled`

@@ -1,0 +1,23 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+mixfix-inputs-in-a-row.l4:37:1-27:
+  TRUE
+mixfix-inputs-in-a-row.l4:38:1-59:
+  FALSE
+mixfix-inputs-in-a-row.l4:39:1-47:
+  TRUE
+mixfix-inputs-in-a-row.l4:40:1-51:
+  FALSE
+mixfix-inputs-in-a-row.l4:41:1-55:
+  TRUE
+mixfix-inputs-in-a-row.l4:42:1-41:
+  0
+mixfix-inputs-in-a-row.l4:43:1-41:
+  40
+mixfix-inputs-in-a-row.l4:44:1-47:
+  TRUE
+mixfix-inputs-in-a-row.l4:45:1-26:
+  TRUE
+mixfix-inputs-in-a-row.l4:46:1-26:
+  FALSE

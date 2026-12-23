@@ -1,0 +1,15 @@
+IMPORT prelude
+
+DECLARE Party IS ONE OF Buyer
+DECLARE Act IS ONE OF pay
+
+GIVETH A DEONTIC Party Act
+deal MEANS
+    PARTY Buyer
+    MAY   pay
+    WITHIN 10
+    HENCE FULFILLED
+    LEST  BREACH
+
+#TRACE deal AT 0 WITH
+  PARTY Buyer DOES pay AT 2

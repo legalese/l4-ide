@@ -2292,8 +2292,12 @@ function renderActiveDeonticExpr(expr, args, meta, _givenParams, kind) {
 
 // Pretty-print a DeonticContract subtree as L4 source text — used
 // to render the residual contract on the "a OF b, c" line of a
-// deontic 'TraceResponse'. Mirrors L4's body layout (one clause per
-// line, HENCE / LEST inline at the start of the cascading clause).
+// deontic 'TraceResponse'. Lays the clauses out one per line, HENCE / LEST
+// inline at the start of the cascading clause, as L4's printer laid out an
+// obligation's own clauses before it printed a result on a single line
+// (smucclaw/l4-ide#1164); a nested obligation is not aligned under its PARTY,
+// as the printer aligns it. jl4-service prints a result on one line now, so
+// this text does not match its text for the same contract.
 // 'deadline' override carries through if the simulator computed a
 // remaining-time number (otherwise the original WITHIN literal).
 function renderContractAsSource(c, deadlineOverride) {
@@ -2382,10 +2386,10 @@ function renderEventOfText(ev, actionForced) {
 // backticked otherwise. So `ship-it`, `50%`, `x.y`, `it's`, `2nd buyer` and `A`
 // are backticked, as well as `the seller`; the trace's source text then parses.
 //
-// The reserved words are the lexer's keywords except those the grammar also
-// accepts as a name (`LIST`). jl4-mlir-test reads the list below and asserts it
-// equals that set, so a keyword added to the lexer fails the test until it is
-// added here.
+// The reserved words are the lexer's keywords, all of them: the printer leaves
+// `LIST` bare only at the head of a type, and a trace's source text has no type
+// there. jl4-mlir-test reads the list below and asserts it equals that set, so
+// a keyword added to the lexer fails the test until it is added here.
 // BEGIN L4_RESERVED_WORDS
 const L4_RESERVED_WORDS = new Set([
   "GIVEN",
@@ -2418,6 +2422,7 @@ const L4_RESERVED_WORDS = new Set([
   "YIELD",
   "CONSIDER",
   "WHERE",
+  "LIST",
   "ASSUME",
   "WHEN",
   "TYPE",

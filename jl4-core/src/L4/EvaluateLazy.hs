@@ -44,6 +44,9 @@ module L4.EvaluateLazy
 , prettyEvalDirectiveResult
 , prettyEvalDirectiveResultWithFields
 , datedOr
+, withNumberClock
+, agreedClock
+, isDatedResult
 , prettyNotes
 , defaultNotes
 , evalDirectiveResultToJsonWithFields
@@ -99,7 +102,7 @@ import L4.Evaluate.Ledger
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy
-import L4.Instant (TraceClock (..), dayNumberFromDay, serialToUTCTime)
+import L4.Instant (TraceClock (..), dayNumberFromDay, renderInstant, serialToUTCTime)
 import L4.Evaluate.ValueLazyJSON (nfToJsonWithFieldNames) -- and the ToJSON instances for NF/Value/ReasonForBreach (batch --json)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Annotation
@@ -133,6 +136,20 @@ data EvalConfig = EvalConfig
     -- ^ 'Nothing' means use the wall-clock at each evaluation (live mode).
     -- 'Just t' means use a fixed time (for tests / JL4_FIXED_NOW).
   , tracePolicy :: !TracePolicy
+  , traceOnlyIn :: !(Maybe NormalizedUri)
+    -- ^ 'Nothing', the default, evaluates every module of an import closure
+    -- under 'tracePolicy'. @Just uri@ does so for the module at @uri@ alone:
+    -- every other module's directives are evaluated all the same, and their
+    -- results kept, but collect no trace. A caller that shows the directives
+    -- of its entry module and no other's (@l4 run@) sets it to that module, so
+    -- that an @#EVALTRACE@ in an imported module costs no more than an @#EVAL@
+    -- does. The rules read it where a module is evaluated, 'LSP.L4.Rules'
+    -- ('GetLazyEvaluationDependenciesFile'), and nowhere else:
+    -- 'execEvalModuleWithEnv' evaluates the module it is given under
+    -- 'tracePolicy' whatever this says, so 'L4.API' (which calls it directly
+    -- for the module and for each import, and sets no such field) gives every
+    -- module the full policy, and so would any new caller that evaluates
+    -- modules itself instead of through the rules.
   , traceInDiagnostic :: !Bool
     -- ^ Whether a directive's diagnostic shows its trace after its result.
     -- 'True', the default: the editor shows the trace there. @l4 run@ prints
@@ -278,7 +295,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True)
+  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
@@ -676,7 +693,19 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
   -- text printers, its residual's edges made absolute. Built after
   -- everything above has been read, so nothing it does reaches the result.
   (datedPart, startNote, refusedOrder) <- case clk of
-    NumberClock -> pure (Nothing, [], Nothing)
+    -- a number trace has no dates to show, but its residual says where its
+    -- clock stands ('numberTraceClock'; legalese/l4-ide#1135)
+    NumberClock -> do
+      clockAt <- case v' of
+        Reduction (Reduced nfv) -> numberTraceClock nfv >>= \ case
+          Nothing        -> pure Nothing
+          Just (Just c)  -> pure (Just c)
+          -- an obligation whose clock was not read, or parts that do not
+          -- agree on it: a trace with no event stands at its start, which
+          -- is what @l4 lts@ says of it too, and nothing else says a clock
+          Just Nothing   -> pure (startOfTraceWithoutEvents expr)
+        _ -> pure Nothing
+      pure ((\ c -> MkDatedDisplay Nothing (Just c) True) <$> clockAt, [], Nothing)
     DatedClock  -> do
       -- the unknown-step counter (C4) is put back once this block is done,
       -- as the notes are inside it: the ledger's display pass
@@ -734,7 +763,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
       let latest = case catMaybes [startAt, clockAt] of
             [] -> Nothing
             cs -> Just (maximum cs)
-      pure (Just (MkDatedDisplay shown latest), maybe [] (pure . unknownStartNote) unread <> map datedDefaultNote forDates, outOfOrder)
+      pure (Just (MkDatedDisplay shown latest False), maybe [] (pure . unknownStartNote) unread <> map datedDefaultNote forDates, outOfOrder)
   let
     orderRefusal = refusedOrder >>= refusalFor
     v'' = maybe v' (Reduction . ReducedErrored) orderRefusal
@@ -953,7 +982,14 @@ data EvalDirectiveResult =
       -- ^ 'Just' for a dated @#TRACE@ (one whose start is a DATE, Time Units
       -- card U4, accepted by Meng 2026-12-02): the text printers then print
       -- every instant of the result as a date ('L4.Instant.renderInstant').
-      -- 'Nothing' for every other directive, whose output is as it was.
+      -- 'Just' as well, with 'displayNumberTrace' set and nothing to print as
+      -- a date, for a number trace's residual whose clock the printers say
+      -- beside it (legalese/l4-ide#1135): ask 'isDatedResult' whether a
+      -- result is a dated trace's, and not whether this is a 'Just'.
+      -- 'Nothing' for every other directive, whose output is as it was: a
+      -- result that is not a residual of a number trace. An @#EVAL@ of an
+      -- @EVALTRACE@ written out is a number trace's residual too, and says its
+      -- clock the same way.
       -- 'result' is the machine's value either way, so @l4 lts@ and every
       -- JSON encoder read the same numbers as before.
     }
@@ -1050,6 +1086,12 @@ data DatedDisplay = MkDatedDisplay
     -- FULFILLED has no obligation to read it from; review of U4, 2026-12-03).
     -- 'Nothing' only when neither could be worked out: the start reads what
     -- a run does not supply, and no event dated an obligation
+  , displayNumberTrace :: Bool
+    -- ^ 'True' for a NUMBER trace's residual (legalese/l4-ide#1135): there is
+    -- no display copy, and 'displayClock' is the clock the residual stands
+    -- at, for the line 'datedOr' prints beside it. A reader that takes a
+    -- 'Just' here to mean a dated trace must test this first
+    -- ('L4.Lts.WhatIf.positionFrom' does)
   }
   deriving stock (Generic, Show)
   deriving anyclass NFData
@@ -1323,9 +1365,31 @@ prettyEvalDirectiveResultWithFields fields (MkEvalDirectiveResult _range res mtr
 datedOr :: (EvalDirectiveValue -> Text) -> Maybe DatedDisplay -> EvalDirectiveValue -> Text
 datedOr plain dated res = case dated of
   Just MkDatedDisplay {displayResidual = Just shown} -> prettyDatedNF shown
-  _ -> case res of
+  _ -> withNumberClock dated case res of
     Reduction (Reduced v) | carriesBreach v -> prettyNFText v
     _ -> plain res
+
+-- | Whether a directive's result is a dated trace's, which its text printers
+-- print as dates. A number trace's result can carry a 'DatedDisplay' too, only
+-- for the line that says where its clock stands ('displayNumberTrace'), and is
+-- not a dated trace's.
+isDatedResult :: Maybe DatedDisplay -> Bool
+isDatedResult = maybe False (not . (.displayNumberTrace))
+
+-- | A number trace's residual counts its deadlines from the clock and the
+-- text does not say where it stands, so a line follows the value, as @l4 lts@
+-- says it ("the clock stands at 1"; legalese/l4-ide#1135, item 3 of Meng's
+-- ruling of 2026-12-15). The line is a @NOTE:@ line inside the value's own
+-- block, as the goldens and the editor print a run's notes; @l4 run@'s own
+-- text puts a run's notes in a @Notes:@ block of their own, without the
+-- prefix, and that block is the other place the line could have gone (decided
+-- by Claude 2026-12-21, pending Meng's review). Every text surface that prints
+-- a value itself, as the REPL does, adds it with this.
+withNumberClock :: Maybe DatedDisplay -> Text -> Text
+withNumberClock dated t = case dated of
+  Just MkDatedDisplay {displayNumberTrace = True, displayClock = Just c} ->
+    t <> "\nNOTE: the clock stands at " <> renderInstant NumberClock c
+  _ -> t
 
 -- | The run's notes, one @NOTE:@ line each after the value; nothing when
 -- there are none (the usual case), so no older output moves.
@@ -1455,6 +1519,74 @@ prettyEvalDirectiveValueWithFields _fields (Reduction (ReducedErrored exc)) = Te
 prettyEvalDirectiveValueWithFields _fields (Reduction (ReducedRefused r))   = Text.unlines (prettyRefusal r)
 prettyEvalDirectiveValueWithFields _fields (Reduction o@(ReducedUndetermined _)) = prettyReductionOutcome o
 prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = prettyLayoutNF fields v
+
+-- | Where a NUMBER trace's residual's clock stands (legalese/l4-ide#1135): the
+-- clock each obligation of the residual kept when the event stream ran out
+-- ('L4.EvaluateLazy.Machine.lifecycleClockUnique'), which is the stamp of the
+-- last event that obligation looked at, and which its @WITHIN@ and @AFTER@ now
+-- count from. Read without forcing anything, so the run cannot change by being
+-- printed: a clock no event forced is not read.
+--
+-- 'Nothing' for a result that is not a residual of obligations (a fulfilled
+-- contract, a breach, a number); @'Just' 'Nothing'@ for a residual whose
+-- clock is not one reading: an obligation whose clock was not read, or
+-- obligations that keep different clocks ('agreedClock'); @'Just' ('Just' t)@
+-- when every obligation stands at @t@.
+numberTraceClock :: NF -> Eval (Maybe (Maybe Rational))
+numberTraceClock residual = agreedClock <$> case residual of
+  MkNF v -> go [] v
+  _      -> pure []
+  where
+    -- the clocks found so far are carried, so that a compound nested to the
+    -- left costs no more than one nested to the right
+    go :: [Maybe Rational] -> Value NF -> Eval [Maybe Rational]
+    go acc = \ case
+      ValObligation env _ _ _ _ _ _ -> case Map.lookup lifecycleClockUnique env of
+        Just clockRef -> peekWHNF clockRef >>= \ case
+          Just (ValNumber t) -> pure (Just t : acc)
+          _                  -> pure (Nothing : acc)
+        Nothing -> pure (Nothing : acc)
+      ValROp _ _ l r -> do
+        acc' <- either (const (pure acc)) (go acc) r
+        either (const (pure acc')) (go acc') l
+      _ -> pure acc
+
+-- | One reading of the clock from the clocks of a residual's obligations, one
+-- each: the clock they all stand at. A single line says where the clock
+-- stands, so it is said only when every obligation agrees on it; a residual
+-- whose obligations stand at different clocks, or one of whose clocks was not
+-- read, says none, which is the output a number trace had before
+-- legalese/l4-ide#1135.
+--
+-- Every case measured agreed (a @RAND@ of a @LEST@ continuation and a live
+-- obligation, an @AFTER@ window not yet open, a @HENCE@ continuation, each
+-- with a tick after the event that entered it): for each obligation's own
+-- @WITHIN@ (and @AFTER@) the printed clock plus the printed number was what
+-- @l4 lts@ calls "due by", as the test over
+-- @jl4/tests-cli/fixtures/number-trace-clock/clock-parts.l4@ reads. That sum
+-- is not the instant of a @WITHIN@ written @OF@ an anchor, which counts from
+-- the anchor, nor of one inside a @HENCE@ or @LEST@ not yet entered, which
+-- counts from where it is entered. No case was found in which the clocks
+-- disagree, so the refusal to say a clock for parts that do is a guard,
+-- tested on this function alone. 'Nothing' for no obligation at all.
+agreedClock :: [Maybe Rational] -> Maybe (Maybe Rational)
+agreedClock = \ case
+  [] -> Nothing
+  c@(Just _) : cs | all (== c) cs -> Just c
+  _ -> Just Nothing
+
+-- | The start of a number trace that has no event, as @l4 lts@ says it
+-- ("before anything has happened, the clock stands at 3"). Read from the
+-- directive's expression as the checker built it ('contractToEvalDirective'),
+-- and not evaluated: a trace whose event list is empty and whose start is a
+-- number written out. A start that is a name, a sum or anything else that
+-- would have to be evaluated says no clock, as before #1135; evaluating it
+-- here would force whatever it reads (a @TYPICALLY@ default among them) after
+-- the run's notes were read. 'Nothing' for any other expression.
+startOfTraceWithoutEvents :: Expr Resolved -> Maybe Rational
+startOfTraceWithoutEvents = \ case
+  App _ f [_, Lit _ (NumericLit _ start), List _ []] | getUnique f == TypeCheck.evalContractUnique -> Just start
+  _ -> Nothing
 
 -- | A dated trace's residual for display (Time Units card U4, accepted by
 -- Meng 2026-12-02, D5 of its design): the same value, each obligation's

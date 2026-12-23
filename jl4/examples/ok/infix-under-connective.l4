@@ -110,10 +110,10 @@ x `timesop` y MEANS x TIMES y
 
 § `Same-line discipline for operand chains`
 
--- A chain keyword in operand position must be on the operand's own line;
--- a next-line keyword is NOT absorbed (it would routinely be the next
--- declaration's head). This is why the following top-level definition,
--- whose name is also an operator in scope, parses as a definition:
+-- A later line goes on with a user operator's call only if it starts in
+-- line with the call's first item or right of it; in the first column it
+-- starts the next declaration. A built-in operator at the end of a line
+-- takes its operand from any column of the next, so `qq` below is 1 PLUS 2:
 qq MEANS 1 PLUS
 2
 
@@ -342,9 +342,9 @@ DECIDE `parenthesised multi-keyword in an IS body` IS
 
 § `A call spread over several lines`
 
--- A chain split across lines needs parentheses, with a new line after the
--- opening one.
--- Without them every keyword must be on the operand's own line, as below.
+-- A call can be spread over several lines, with or without brackets: each
+-- later line starts in line with the call's first item or right of it.
+-- Here it is in brackets, one item to a line.
 GIVEN n IS A NUMBER
       x IS A NUMBER
 GIVETH A BOOLEAN

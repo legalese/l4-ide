@@ -1,0 +1,23 @@
+-- A date ladder, and an equality of two dates, in a file that imports the prelude and daydate, as most files
+-- that read a date do (52 of the 61 files under jl4/examples that write `IS A DATE` import the prelude). The
+-- prelude defines `__GEQ__` and the other three operators of order over MAYBE NUMBER, beside daydate, which
+-- defines them over DATE, and `__EQUALS__` over SET OF a. The checker cannot have chosen the prelude's for
+-- two dates, so the leaf `d AT LEAST DATE_FROM_DMY 1 1 2013` is read as the calendar's order, and the leaf
+-- `d EQUALS DATE_FROM_DMY 1 1 2013` as the equality of the dates, and each decision is covered at leaf level
+-- (exit 0), as in a file that does not import the prelude.
+IMPORT prelude
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A NUMBER
+`allowance on` d MEANS
+  BRANCH
+    IF d AT LEAST DATE_FROM_DMY 1 1 2013 THEN 6.25
+    IF d AT LEAST DATE_FROM_DMY 1 1 2012 THEN 4
+    OTHERWISE 1
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`on the day` d MEANS
+  d EQUALS DATE_FROM_DMY 1 1 2013
+  AND DATE_MONTH d EQUALS 1

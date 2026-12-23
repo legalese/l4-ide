@@ -222,12 +222,71 @@ form, a `GIVEN a IS A TYPE` and a `GIVETH` heading an `ASSUME f` with no type
 of its own; `jl4/examples/ok/tbd.l4` keeps it for that reason. Write the rule
 out instead of assuming it wherever you can.
 
+### When an ASSUME keeps a rule from deploying
+
+An `ASSUME` of the same file becomes an input of the exported function whether the function reads it itself or through another function of that file, and one with no type written is an error, as [above](#an-export-needs-the-type-written).
+An `ASSUME` that an imported file declares is different: a request cannot supply it.
+Then `l4 check` warns at the `@export`, and the deploy leaves the rule out and deploys the file's other rules:
+
+| The exported function...                         | Fix                             |
+| ------------------------------------------------ | ------------------------------- |
+| reads an `ASSUME` that an imported file declares | Pass the value in as a `GIVEN`. |
+
+For an example, see [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
+
+Some `ASSUME`s cannot be inputs at all, whether the exported function reads them itself or through another function:
+
+| The `ASSUME`...                                                        | Fix                                 |
+| ---------------------------------------------------------------------- | ----------------------------------- |
+| is a function, or takes inputs of its own                              | Define it with `DECIDE` or `MEANS`. |
+| is an `EVENT`, a `DEONTIC`, or a record with a function in a field     | Define it with `DECIDE` or `MEANS`. |
+| stands for a value of any type, as a placeholder for an unwritten rule | Define it with `REFUSE`, as below.  |
+
+An `ASSUME` of a type that is itself assumed is not refused:
+
+```l4
+ASSUME Colour IS A TYPE
+ASSUME `the colour of the car` IS A Colour
+```
+
+`` `the colour of the car` `` is an input of the rules that read it, as any `ASSUME` of the file is, but nothing says what a value of `Colour` looks like.
+Declare the type with its values, and a request can send one:
+
+```l4
+DECLARE Colour IS ONE OF red, green, blue
+ASSUME `the colour of the car` IS A Colour
+```
+
+An `ASSUME` that stands for a value of any type is a placeholder, as the prelude's `TBD` once was:
+
+```l4
+GIVEN a IS A TYPE
+GIVETH AN a
+ASSUME `the rule still to be written`
+```
+
+Define it with `REFUSE` instead.
+The rule then deploys, and answers wherever it does not reach the placeholder:
+
+```l4
+GIVEN a IS A TYPE
+GIVETH AN a
+`the rule still to be written` MEANS REFUSE "this rule has not been written yet"
+```
+
 ### Function-typed inputs are not supported yet for `@export`
 
 A published rule cannot accept an
 input that is itself a rule, because a rule cannot be sent as JavaScript Object
 Notation (JSON), which is what a request carries. A request carries **values** —
 a number, a date, a yes or no, a record of those — and a rule is not a value.
+
+An `ASSUME` that takes inputs of its own is a function too, as `` `the discount on` `` is here:
+
+```l4
+GIVEN `the price` IS A NUMBER
+ASSUME `the discount on` `the price` IS A NUMBER
+```
 
 That limit does not care how you spelled the rule. An assumed name that takes no
 inputs of its own is a value, and a request can supply it. An assumed name that

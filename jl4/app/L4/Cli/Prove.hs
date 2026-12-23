@@ -23,7 +23,8 @@
 -- it does not.
 --
 -- The solver is a subprocess reading SMT-LIB2 text, never a library (R-V6):
--- @Z3_EXE@ if set, else @z3@ on @PATH@. A missing solver is a named failure,
+-- @Z3_EXE@ if set, else the @z3@ in the folder that holds this program, else
+-- @z3@ on @PATH@ ('locateSolver'). A missing solver is a named failure,
 -- because the verdicts were the thing asked for.
 --
 -- Where z3 gives no answer (a timeout, a failure to start, or its own
@@ -41,6 +42,8 @@ module L4.Cli.Prove
   , Solver (..)
   , findZ3
   , samplePointsUpTo
+  , readTimeoutSeconds
+  , inSafeMode
   ) where
 
 import Base
@@ -57,10 +60,10 @@ import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEnc
 import Options.Applicative
-import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutable)
-import System.Environment (lookupEnv)
+import System.Directory (canonicalizePath, createDirectoryIfMissing, doesFileExist, findExecutablesInDirectories)
+import System.Environment (getExecutablePath, lookupEnv)
 import System.Exit (ExitCode (..), exitWith)
-import System.FilePath (takeBaseName, (</>))
+import System.FilePath (getSearchPath, takeBaseName, takeDirectory, (</>))
 import System.Process (readProcessWithExitCode)
 import System.Timeout (timeout)
 
@@ -73,7 +76,7 @@ import L4.Evaluate.ValueLazy (Environment, NF (..))
 import L4.EvaluateLazy.Machine (pattern ValBool)
 import L4.EvaluateLazy
   ( AssertionOutcome (..)
-  , EvalConfig
+  , EvalConfig (..)
   , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
@@ -141,11 +144,11 @@ proveBound =
     , "  refused as recursion if it still reaches"
     , "  `Months since year start to days`, which calls itself once for each"
     , "  month, and read as written if it does not. l4 run"
-    , "  stops at a recursion depth of about a million months in `Date`; that"
-    , "  stop is not a counterexample here, and a claim false only at such a"
-    , "  month is unknown. The clock (TODAY), text read as a date, the ledger's"
-    , "  questions and the sorts TIME and DATETIME are refused by name, as"
-    , "  unknown."
+    , "  stops at a recursion depth that a month of about 500,000 reaches in"
+    , "  `Date`; that stop is not a counterexample here, and a claim false only"
+    , "  at such a month is unknown. The clock (TODAY), text read as a date,"
+    , "  the ledger's questions and the sorts TIME and DATETIME are refused by"
+    , "  name, as unknown."
     , ""
     , "  A REFUSE the assertion reaches, of a sort the proof reads, in a rule of"
     , "  this file or of an imported one (the library's `YMD` has one, for a day,"
@@ -279,7 +282,8 @@ proveBound =
     , "  memory. The question that used up z3's memory is the one given to"
     , "  cvc5, whose memory is not limited."
     , ""
-    , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
+    , "  Two solvers. z3 (Z3_EXE, else the z3 in the folder that holds l4,"
+    , "  links followed, else z3 on PATH) is asked first. Where it"
     , "  gives no answer (a timeout, a crash, running out of memory, or its own"
     , "  unknown), cvc5 (CVC5_EXE, else"
     , "  cvc5 on PATH) is given the same script and the same --timeout, if it"
@@ -327,12 +331,12 @@ data ProveOptions = ProveOptions
 proveOptionsParser :: Parser ProveOptions
 proveOptionsParser = ProveOptions
   <$> strArgument (metavar "FILE" <> help "Path to the .l4 file")
-  <*> option auto
+  <*> option (eitherReader readTimeoutSeconds)
         ( long "timeout"
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver this long per obligation; past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
+       <> help "Give each solver this long per obligation (1 to 86400); past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
         )
   <*> optional
         ( strOption
@@ -449,8 +453,9 @@ readSolverKind = \case
   other -> Left ("unknown solver " <> other <> ": the solvers are z3 and cvc5")
 
 -- | Where a solver is: its variable first (a path that does not exist is a
--- hard failure, 'Left'), then its name on @PATH@ ('Right' 'Nothing' when it
--- is not there).
+-- hard failure, 'Left'), then, for z3, the one shipped beside this program,
+-- then its name on @PATH@ ('Right' 'Nothing' when it is in neither place).
+-- The middle step is #978's (main), carried by the sync of 2026-12-19.
 locateSolver :: SolverKind -> IO (Either Text (Maybe FilePath))
 locateSolver k = do
   configured <- lookupEnv (Text.unpack (kindEnv k))
@@ -458,7 +463,47 @@ locateSolver k = do
     Just p | not (null p) -> do
       ok <- doesFileExist p
       pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
-    _ -> Right <$> findExecutable (Text.unpack (kindName k))
+    _ -> do
+      let name = Text.unpack (kindName k)
+      shipped <- case k of
+        Z3 -> besideProgram name
+        Cvc5 -> pure Nothing
+      Right <$> maybe (onPath name) (pure . Just) shipped
+
+-- | The executable of this name in the folder that holds this program, with
+-- links followed: the VS Code extension ships the z3 that l4-ide pins
+-- (@etc/z3.pin@) beside @l4@ and @jl4-lsp@, so that the l4 a link on @PATH@
+-- points to finds it too. That folder is the installer's, not the user's,
+-- unlike the current directory.
+besideProgram :: String -> IO (Maybe FilePath)
+besideProgram name =
+  try (getExecutablePath >>= canonicalizePath) >>= \case
+    Left (_ :: IOException) -> pure Nothing
+    Right exe -> listToMaybe <$> findExecutablesInDirectories [takeDirectory exe] name
+
+-- | The first executable of this name in a directory on @PATH@, and nowhere
+-- else (with @.exe@ added on Windows). Not 'System.Directory.findExecutable':
+-- on Windows that also looks in the current folder, so a @z3.exe@ left in a
+-- folder of rules would be run by whoever runs @l4 prove@ there (from main's
+-- #938).
+onPath :: String -> IO (Maybe FilePath)
+onPath name = do
+  dirs <- getSearchPath
+  listToMaybe <$> findExecutablesInDirectories dirs name
+
+-- | @--timeout@: a whole number of seconds from 1 to 86400. 0 timed every
+-- obligation out at once, and a negative number meant no limit (from main's
+-- #938, for @l4 prove@ and @l4 coverage@).
+readTimeoutSeconds :: String -> Either String Int
+readTimeoutSeconds s = case reads s of
+  [(n, "")] | n >= 1 && n <= 86400 -> Right n
+  _ -> Left ("timeout must be a whole number of seconds between 1 and 86400, not " <> s)
+
+-- | The evaluator of @l4 prove@, @l4 verify@ and @l4 coverage@ makes no
+-- @FETCH@ or @POST@ request: a replayed counterexample or a sample point is
+-- not a run of the rule (from main's #938).
+inSafeMode :: EvalConfig -> EvalConfig
+inSafeMode cfg = cfg { safeMode = True }
 
 -- | Ask the solver at this path for its version, and wrap it.
 openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
@@ -499,8 +544,8 @@ openSolver k exe = do
               | otherwise -> Right (Text.pack out')
       }
 
--- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
--- on @PATH@.
+-- | @Z3_EXE@ first (a path that does not exist is a hard failure), then the
+-- z3 beside this program ('besideProgram'), then @z3@ on @PATH@.
 findZ3 :: IO (Either Text Solver)
 findZ3 = locateSolver Z3 >>= \case
   Left why -> pure (Left why)
@@ -651,7 +696,7 @@ data Asked = Asked
 
 proveCmd :: ProveOptions -> IO ()
 proveCmd opts = do
-  evalConfig <- withEvalLimits opts.proveLimits =<< makeEvalConfig opts.proveFixedNow
+  evalConfig <- withEvalLimits opts.proveLimits . inSafeMode =<< makeEvalConfig opts.proveFixedNow
   guardRunStop "l4 prove" evalConfig (proveWith opts evalConfig)
 
 -- | 'proveCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
@@ -660,7 +705,7 @@ proveWith opts evalConfig = do
   for_ (twiceNamed opts.proveSolvers) \k -> do
     Text.hPutStrLn stderr ("l4 prove: --solver " <> kindName k <> " is given twice")
     exitWith (ExitFailure 1)
-  (errs, res) <- runOneshot evalConfig opts.proveFile \nfp -> do
+  (errs, diags, res) <- runOneshotWithDiagnostics evalConfig opts.proveFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mtc <- Rules.useEvaluableTypeCheck uri
@@ -676,6 +721,7 @@ proveWith opts evalConfig = do
     _ -> pure ()
   case res of
     (Just tc, Just evals, importEnv) -> do
+      refuseUnlessClosureChecks "l4 prove" diags
       let mods = tc.module' : map (.module') (Rules.transitiveDependencies tc)
           env = mkProveEnv mods (tc.entityInfo <> foldMap (.entityInfo) (Rules.transitiveDependencies tc))
           directives = _foldNodeType (: []) tc.module' :: [Directive Resolved]
@@ -1238,7 +1284,7 @@ evalExprIn evalConfig tc importEnv ex binding = do
         Assertion _ -> EvOther "returned an assertion outcome for an expression"
 
 -- | Whether the evaluator stopped at its limit of recursion depth, which it
--- reaches in the library's @Date@ at a month of about a million (it evaluates
+-- reaches in the library's @Date@ at a month of about 500,000 (it evaluates
 -- the rule that counts the days before a month by calling it once for each
 -- month; 'L4.Prove.Lower' reads that rule in closed form, for every month). That is
 -- the evaluator's limit and not an answer about the assertion, so the replay of

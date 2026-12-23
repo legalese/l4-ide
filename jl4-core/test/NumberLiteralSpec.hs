@@ -3,7 +3,7 @@ module NumberLiteralSpec (spec) where
 
 import Base
 import Data.Ratio ((%))
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Syntax
   ( Decide (..)
   , Expr (..)
@@ -20,11 +20,11 @@ import Test.Hspec
 firstDecideLit :: Text -> IO Lit
 firstDecideLit src = do
   let uri = toNormalizedUri (Uri "file:///number-literal-spec")
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Left errs -> do
       expectationFailure $ "Parser failed: " <> show errs
       error "unreachable"
-    Right (MkModule _ _ (MkSection _ _ _ _ decls), _, _) ->
+    Right (MkModule _ _ (MkSection _ _ _ _ decls), _) ->
       case decls of
         Decide _ (MkDecide _ _ _ (Lit _ lit)) : _ -> pure lit
         _ -> do
@@ -66,7 +66,7 @@ spec = describe "Number literals with `_` as thousand separator" $ do
 
   it "rejects 1000_ (trailing underscore)" $ do
     let uri = toNormalizedUri (Uri "file:///number-literal-spec-bad")
-    case execProgramParserWithHintPass uri "DECIDE n IS 1000_" of
+    case execProgramParser uri "DECIDE n IS 1000_" of
       Left _ -> pure ()
       Right _ ->
         expectationFailure "Expected parse error for trailing underscore"

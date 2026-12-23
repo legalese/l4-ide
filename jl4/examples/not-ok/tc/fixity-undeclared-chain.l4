@@ -1,5 +1,5 @@
--- Without a fixity declaration, an unparenthesized operator chain keeps its
--- pre-fixity behaviour: an arity error. No default fixity is assumed
+-- Without a fixity declaration, an unparenthesized operator chain reads two
+-- ways, and is reported as ambiguous. No default fixity is assumed
 -- (deliberate divergence from GHC's infixl 9 default), which makes fixity
 -- declarations a strict conservative extension.
 

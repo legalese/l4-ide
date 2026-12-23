@@ -528,7 +528,7 @@ and "residents of New York or New Jersey" is also `UNION` — the word in the so
 decide it.
 
 **See** [sets.md](../sets.md) for the whole vocabulary and its traps (`` `set equals` `` never bare
-`EQUALS`; `` `LESS` `` needs backticks; word operators have no precedence) and
+`EQUALS`; `` `LESS` `` needs backticks; `INTERSECT` binds tighter than `UNION`) and
 <https://legalese.com/l4/tutorials/set-operators/sets-and-the-two-ands.md>, which walks the two
 readings through decided cases in which the same court read the same word both ways.
 

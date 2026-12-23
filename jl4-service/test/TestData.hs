@@ -17,6 +17,10 @@ module TestData (
   assumeParamJL4,
   assumeHelperJL4,
   refuseJL4,
+  assumeBooleanJL4,
+  hyphenatedInputsJL4,
+  hyphenatedAssumeJL4,
+  hyphenatedMotorwayJL4,
   importedRecordDeclJL4,
   importedRecordMainJL4,
   dnfBlowupJL4,
@@ -335,9 +339,10 @@ dnfBlowupJL4 n =
 -- | A boolean function that @CONSIDER@s an enumeration of @n@ kinds, each
 -- branch an @OR@ of three string tests, as an @\@export@.
 --
--- Cheap to build the cached decision structure of, and out of reach for a
--- query plan: the plan is read off a normal form in which each branch
--- carries its own tests together with the choice of its kind. Used to pin
+-- Cheap to build the cached decision structure of, and slow for a query
+-- plan: the plan is read off a normal form in which each branch carries its
+-- own tests together with the choice of its kind, and the time of a plan
+-- grows with @n@ (about 40 ms a kind, measured 2026-12-22). Used to pin
 -- that computing a plan is held to @--eval-timeout@, which the build of the
 -- cache has its own limit for and the plan itself did not. The shape is that
 -- of a classifier in the public miles-card encoding, whose plan the service
@@ -1856,8 +1861,8 @@ DECIDE disclosure IS
 
 -- | An @export that reads a name nothing declares. The type checker reports it
 -- as out of scope, and the deploy turns it into an input, `flag`, of the type
--- the use implies. Only the listing is of interest: calling `above` answers
--- "flag is not in scope" on a fresh deploy too.
+-- the use implies. Only the listing is of interest: calling `above` is told
+-- that `flag` is never declared, on a fresh deploy too.
 implicitFlagJL4 :: Text
 implicitFlagJL4 =
   [i|
@@ -2363,4 +2368,64 @@ fib n MEANS IF n < 2 THEN n ELSE fib (n MINUS 1) PLUS fib (n MINUS 2)
 GIVEN k IS A NUMBER
 GIVETH A NUMBER
 `big then rate` MEANS fib k PLUS `the rate`
+|]
+
+-- | A BOOLEAN that is an ASSUME rather than a GIVEN. The wrapper binds it with
+-- a LET around the call, which does not reach the rule's body.
+assumeBooleanJL4 :: Text
+assumeBooleanJL4 =
+  [i|
+ASSUME `has criminal record` IS A BOOLEAN
+
+@export default eligible
+GIVEN `is resident` IS A BOOLEAN
+GIVETH A BOOLEAN
+eligible MEANS `is resident` AND NOT `has criminal record`
+|]
+
+-- | Inputs whose names need backticks but contain no space. The wrapper names
+-- its own variables after each input (`supplied_<name>`, `unwrapped_<name>`,
+-- `converted_<name>`), so each of those must be backticked as well.
+hyphenatedInputsJL4 :: Text
+hyphenatedInputsJL4 =
+  [i|
+@export default tax due
+GIVEN `self-employed` IS A BOOLEAN
+      `net-income`    IS A NUMBER
+      `filing-date`   IS A DATE
+      `unused flag`   IS A BOOLEAN
+GIVETH A NUMBER
+`tax due` MEANS
+    IF   `self-employed`
+    THEN `net-income` / 10
+    ELSE 0
+|]
+
+-- | A BOOLEAN ASSUME whose name needs backticks but contains no space.
+hyphenatedAssumeJL4 :: Text
+hyphenatedAssumeJL4 =
+  [i|
+ASSUME `on-record` IS A BOOLEAN
+
+@export default eligible
+GIVEN `is resident` IS A BOOLEAN
+      `unused flag` IS A BOOLEAN
+GIVETH A BOOLEAN
+eligible MEANS `is resident` AND NOT `on-record`
+|]
+
+-- | A BOOLEAN input whose name needs backticks but contains no space, in a
+-- function whose answer depends on it. A @{}@ on the other input sends the
+-- request through the generated wrapper.
+hyphenatedMotorwayJL4 :: Text
+hyphenatedMotorwayJL4 =
+  [i|
+@export default speed limit
+GIVEN `on-motorway` IS A BOOLEAN
+      `unused flag` IS A BOOLEAN
+GIVETH A NUMBER
+`speed limit` MEANS
+    IF   `on-motorway`
+    THEN 70
+    ELSE 30
 |]

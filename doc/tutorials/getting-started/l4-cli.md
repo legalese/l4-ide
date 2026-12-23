@@ -14,11 +14,21 @@ The `l4` command-line tool is the fastest way to validate and evaluate L4 files 
 
 ## Step 1: Get the Binary
 
-### Option A: From the VS Code extension
+### Option A: With the install script
+
+On macOS (Apple silicon) or Linux (x64 or arm64):
+
+```bash
+curl -fsSL https://legalese.com/l4/install.sh | sh
+```
+
+This installs `l4` and the `jl4-lsp` language server from the latest release into `~/.local/bin`. If that folder is not on your PATH, the script says so.
+
+### Option B: From the VS Code extension
 
 If you have the [L4 VS Code extension](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode) installed, it ships with a bundled `l4` binary and offers to put it on your PATH ("Install the L4 CLI? This lets you run `l4 run file.l4`, etc. from any terminal."). You can also trigger this any time with the **L4: Install L4 CLI** command from the command palette.
 
-### Option B: Build from source
+### Option C: Build from source
 
 Clone the [l4-ide repository](https://github.com/legalese/l4-ide) and build with Cabal (requires GHC 9.10.2 and Cabal 3.10+):
 
@@ -64,9 +74,19 @@ Available commands:
   lts                      List, for every #TRACE, what is owed now, what would
                            discharge it, what would breach it, and the next
                            deadline
+  explore                  Every position a contract can reach, as an explicit
+                           labelled transition system, ending in a coverage line
   verify                   Look for unsatisfiable rules, dead branches, vacuous
                            guards and unreachable outcomes in the boolean
                            decision skeleton
+  prove                    Prove or refute, with an SMT solver (z3, then cvc5
+                           where z3 gives no answer, if it is installed), each
+                           #ASSERT the evaluator cannot decide because it reads
+                           a section GIVEN
+  coverage                 List the buckets of every decision of a file (each
+                           combination of its separate conditions), with an
+                           input that realises each one and L4's answer there,
+                           and the buckets nothing can realise
   export                   Write an L4 module out in another notation: an
                            interchange document, a runnable program, or an
                            interview. Run `l4 export --help` for the formats,
@@ -81,6 +101,11 @@ Available commands:
   deployments              List deployments
   install                  Install a companion tool: `l4 install legalese` (the
                            Legalese Cloud CLI)
+  lint                     Semantic linter, advisory: it checks what a module
+                           means, not its style or layout. Today it runs one
+                           check: that the "subject to" and "notwithstanding"
+                           phrases a decision cites are honoured by the
+                           decisions it calls
 ```
 
 Run `l4 <command> --help` for the options of any subcommand. The notations L4 can export to are
@@ -174,10 +199,15 @@ Trace:
 
 Each `Evaluation[n]` block shows the result of one `#EVAL` (or `#EVALTRACE`), in file order, with the source range it came from. The `Trace:` line under each result is explained in the next section. Results go to standard output; errors and warnings, and an information message that repeats each result, go to standard error.
 
-`l4 run` fails when the file, or a file it imports, has an error, when a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero, or when an `#ASSERT` comes out false.
+`l4 run` fails, with a non-zero exit code, when:
+
+- the file, or a file it imports, has an error;
+- a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero;
+- an `#ASSERT` comes out false.
+
 When a directive can't be worked out or an `#ASSERT` comes out false, the other directives still show their results.
-When the file or a file it imports has an error, no directive is worked out, unless the only error is an `IMPORT` that finds no module.
-Warnings don't make it fail, and neither does an `#ASSERT` that the rules refuse to answer.
+When the file, or a file it imports, has an error, no directive is worked out, unless the only error, anywhere in that chain of imports, is an `IMPORT` that finds no module.
+Warnings don't make it fail, and neither does an `#ASSERT` the rules decline to answer with `REFUSE`.
 An `@export` that cannot be published, such as one that takes a function, is a warning, so it doesn't make it fail either.
 
 As a convenience, `l4 late-fee.l4` (no subcommand) is shorthand for `l4 run late-fee.l4`.
@@ -305,8 +335,8 @@ Those limits count steps, not seconds, so a file stops at the same place on ever
 They limit how long a line runs, not how much memory it holds: a function that keeps every value it passes along can run out of memory first.
 Only the line that went over a count stops: the lines after it still run, and `l4 run` exits with an error; in `l4 batch` that row fails, as a row with any other error does.
 The editor counts the same way.
-So do the other `l4` commands that work out values (`l4 trace`, `l4 lts`, `l4 explore`, `l4 coverage`, `l4 prove` and `l4 verify`) and the REPL, and each takes the same four flags as `l4 run`.
-None of them reads an answer off a line a limit stopped: `l4 trace` names the stop on its error output and fails, `l4 lts` lists that trace with the stop as its standing, `l4 explore` lists that try as untried, or refuses the contract when it could not work out the outset or a deadline it needed, `l4 coverage` leaves that decision uncovered and says why, and `l4 prove` calls that assertion unknown.
+So do the other `l4` commands that work out values (`l4 trace`, `l4 lts`, `l4 explore`, `l4 coverage`, `l4 prove` and `l4 verify`) and the REPL, and each takes the same four flags as `l4 run`; `l4 coverage` has its own default for `--max-steps`, 100,000 steps for one candidate.
+None of them reads an answer off a line a limit stopped: `l4 trace` names the stop on its error output and fails, `l4 lts` lists that trace with the stop as its standing, `l4 explore` lists that try as untried, or refuses the contract when it could not work out the outset or a deadline it needed, `l4 coverage` leaves a candidate that a step count stopped untried and counts it, sends a combination that no other candidate realises to the solver, and leaves the decision uncovered and says why after a time or memory stop, and `l4 prove` calls that assertion unknown.
 `l4 verify` works out no values, so its limits never fire.
 In the REPL a time or memory stop ends only the line that went over, though its message says nothing after it was evaluated: the next line still runs.
 A line that collects a trace has 100,000 steps instead, because a trace keeps a record of every step: on one machine 1,000,000 such steps used about 7 GB under `l4 run`.
@@ -762,6 +792,14 @@ If `l4 batch` cannot read the cases or the rules, it prints no line for any case
 
 A cases file or a rules file that does not exist ends the command with the operating system's message on standard error instead.
 
+### `l4 verify`, `l4 coverage` and `l4 prove` — check every case
+
+- `l4 verify myfile.l4` finds conditions that can never matter in a yes-or-no rule.
+- `l4 coverage myfile.l4` lists every combination of a rule's conditions, with an input that reaches it and the rule's answer there.
+- `l4 prove myfile.l4` proves or refutes each `#ASSERT` the evaluator cannot decide because it reads a section `GIVEN` or an `ASSUME`, with the z3 solver (and cvc5 where z3 gives no answer, if you have it).
+
+See [Find gaps and contradictions](checking-rules.md). [Prove an assertion for every input](proving-assertions.md) covers `l4 prove` in depth, and [Proving an assertion: `l4 prove`](../../concepts/reviewing/proving-assertions.md) says what a proof covers and what it leaves out.
+
 ### `l4 trace` and `l4 state-graph` — visualization
 
 - `l4 trace myfile.l4` draws every `#EVALTRACE` in the file as a diagram, where `l4 run` prints it as text.
@@ -815,7 +853,7 @@ Deployed 'late-fee' (version 1.0.0) with 1 function:
 API: https://api.legalese.cloud/acme/late-fee
 ```
 
-The deployment is named after the file unless you pass `--name`. `l4` runs the same check as `l4 check` on the file first; if it finds an error, nothing is uploaded. Otherwise it uploads the file with the files it imports. An `@export` whose input or result cannot be sent as JSON is a warning: the service deploys the file's other rules, and `l4 deploy` lists the rule it left out under `Left out`, with the reason, and still exits with status 0 ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet)). The standard libraries are not uploaded: a deployment finds `prelude`, `daydate` and the others in the copy built into the service.
+The deployment is named after the file unless you pass `--name`. `l4` runs the same check as `l4 check` on the file first; if it finds an error, nothing is uploaded. Otherwise it uploads the file with the files it imports. An `@export` whose input or result cannot be sent as JSON, or that reads an `ASSUME` that an imported file declares, itself or through a rule of that file, is a warning: the service deploys the file's other rules, and `l4 deploy` lists the rule it left out under `Left out`, with the reason, and still exits with status 0 ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet), [An @export that reaches an ASSUME it cannot be given](../../reference/errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given)). The standard libraries are not uploaded: a deployment finds `prelude`, `daydate` and the others in the copy built into the service.
 
 | Command            | What it does                                                                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -879,6 +917,7 @@ Only a fresh REPL sees a module added where `IMPORT` looks before the one in use
 - `--json` gives machine-readable output; `--fixed-now` pins the clock
 - `JL4_LIBRARY_PATH` controls where `IMPORT`ed libraries come from
 - `format`, `render`, `batch`, `trace`, `state-graph`, `lts`, and `ast` round out the toolset; the transpilers (`export`, `openfisca`, `blawx`, `catala`, `docassemble`) are covered under [Exports](../../exports/README.md)
+- `verify`, `coverage`, and `prove` check every case, not just your examples
 - `l4 deploy`, `redeploy`, `deployments`, and `undeploy` manage live APIs on Legalese Cloud or your own jl4-service
 - `cabal run jl4-repl` starts an interactive session
 

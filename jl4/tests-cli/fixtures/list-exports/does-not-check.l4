@@ -1,0 +1,5 @@
+-- A file that does not type-check: it has an export, and no line of the
+-- listing is its.
+
+@export A number that is not one
+`bad` MEANS 1 PLUS "two"

@@ -1,0 +1,19 @@
+-- A division by a literal other than 0 cannot raise (a fractional, a negative and a very large dividend all divide), so a decision
+-- whose only later condition is one stays at leaf level where a candidate is left out; a division by anything but a literal may raise
+-- (a divisor of 0), so `halved by a sum` is read at rung level. The candidates for `m` include 1499 to 1501 (from the literal 1500),
+-- over the 3000 steps that the test allows (the library's Date costs about 2 steps for each month).
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+GIVETH A BOOLEAN
+halved m x MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND (x DIVIDED BY 2) AT LEAST 1500
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+GIVETH A BOOLEAN
+`halved by a sum` m x MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND (x DIVIDED BY (1 PLUS 1)) AT LEAST 1500

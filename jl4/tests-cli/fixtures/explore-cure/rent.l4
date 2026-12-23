@@ -1,0 +1,16 @@
+IMPORT prelude
+
+-- A tenancy with no end date: the tenant must pay rent every 30 days, for ever.
+DECLARE Party IS ONE OF Tenant
+DECLARE Act IS ONE OF `pay rent`
+
+GIVETH A DEONTIC Party Act
+tenancy MEANS
+    PARTY Tenant
+    MUST  `pay rent`
+    WITHIN 30
+    HENCE tenancy
+    LEST  BREACH BY Tenant
+
+#TRACE tenancy AT 0 WITH
+  PARTY Tenant DOES `pay rent` AT 20

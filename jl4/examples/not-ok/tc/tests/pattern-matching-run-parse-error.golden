@@ -6,4 +6,4 @@ File: pattern-matching-run-parse-error.l4
   Source: parser
   Severity: DiagnosticSeverity_Error
   Code: parse/syntax-error
-  Message: | 10 | g y MEANS 5 | ^ expecting % or space token
+  Message: | 10 | g y MEANS 5 | ^ expecting %, AS, or space token

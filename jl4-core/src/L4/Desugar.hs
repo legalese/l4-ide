@@ -3,6 +3,8 @@ module L4.Desugar (
   --
   carameliseExpr,
   carameliseNode,
+  carameliseExprByUnique,
+  carameliseNodeByUnique,
   -- * Computed Fields
   --
   desugarComputedFields,
@@ -19,6 +21,7 @@ module L4.Desugar (
   recordFieldTable,
   shadowCandidates,
   openFields,
+  openedFieldProjection,
   -- * Section binders
   --
   desugarSectionGivens,
@@ -55,155 +58,175 @@ import qualified Optics
 -- ----------------------------------------------------------------------------
 
 carameliseExpr :: HasName n => Expr n -> Expr n
-carameliseExpr = carameliseExprWithContext InertCtxNone
+carameliseExpr = carameliseExprBy (MkReadBack carameliseNode False)
+
+-- | What a read-back is asked to do that 'carameliseExpr' does not: the choice of what turns a
+-- call into the built-in's node ('carameliseNode' reads a call back by the spelling of its
+-- callee, 'carameliseNodeByUnique' by the definition the checker resolved), and whether an inert
+-- text keeps the context the type checker gave it ('setInertContext' in "L4.TypeCheck": the
+-- enclosing AND or OR, inherited by a NOT, an IMPLIES and an IF condition) or is given the
+-- one that the read-back works out from the tree it builds ('carameliseExpr': an operand of an
+-- AND, an OR, and nothing else). The evaluator reads the context the checker gave, so a read-back
+-- that is evaluated or lowered must keep it (decided by Claude 2026-12-20, pending Meng's review;
+-- 'carameliseExprByUnique' keeps it, and 'carameliseExpr', which the printer, the natural-language
+-- generator and the editor's ladder use, is as it was).
+data ReadBack n = MkReadBack
+  { readNode :: Expr n -> Expr n
+  , keepInertContext :: Bool
+  }
+
+carameliseExprBy :: HasName n => ReadBack n -> Expr n -> Expr n
+carameliseExprBy nd = carameliseExprWithContext nd InertCtxNone
 
 -- | Caramelize expression with context tracking for inert elements.
 -- Inert elements evaluate to the identity for their containing operator:
 -- - In AND context: True (AND identity)
 -- - In OR context: False (OR identity)
-carameliseExprWithContext :: HasName n => InertContext -> Expr n -> Expr n
-carameliseExprWithContext ctx = carameliseNode >>> \ case
-  Not        ann e -> Not ann (carameliseExprWithContext InertCtxNone e)
+carameliseExprWithContext :: HasName n => ReadBack n -> InertContext -> Expr n -> Expr n
+carameliseExprWithContext nd ctx = nd.readNode >>> \ case
+  Not        ann e -> Not ann (carameliseExprWithContext nd InertCtxNone e)
   -- For AND/OR, we propagate the context to children
-  And        ann e1 e2 -> And       ann (carameliseExprWithContext InertCtxAnd e1) (carameliseExprWithContext InertCtxAnd e2)
-  Or         ann e1 e2 -> Or        ann (carameliseExprWithContext InertCtxOr e1) (carameliseExprWithContext InertCtxOr e2)
-  RAnd       ann e1 e2 -> RAnd      ann (carameliseExprWithContext InertCtxAnd e1) (carameliseExprWithContext InertCtxAnd e2)
-  ROr        ann e1 e2 -> ROr       ann (carameliseExprWithContext InertCtxOr e1) (carameliseExprWithContext InertCtxOr e2)
-  Implies    ann e1 e2 -> Implies   ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Equals     ann e1 e2 -> Equals    ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Plus       ann e1 e2 -> Plus      ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Minus      ann e1 e2 -> Minus     ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Times      ann e1 e2 -> Times     ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  DividedBy  ann e1 e2 -> DividedBy ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Modulo     ann e1 e2 -> Modulo    ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Cons       ann e1 e2 -> Cons      ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Leq        ann e1 e2 -> Leq       ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Geq        ann e1 e2 -> Geq       ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Lt         ann e1 e2 -> Lt        ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Gt         ann e1 e2 -> Gt        ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2)
-  Proj       ann e n   -> Proj ann (carameliseExprWithContext InertCtxNone e) n
+  And        ann e1 e2 -> And       ann (carameliseExprWithContext nd InertCtxAnd e1) (carameliseExprWithContext nd InertCtxAnd e2)
+  Or         ann e1 e2 -> Or        ann (carameliseExprWithContext nd InertCtxOr e1) (carameliseExprWithContext nd InertCtxOr e2)
+  RAnd       ann e1 e2 -> RAnd      ann (carameliseExprWithContext nd InertCtxAnd e1) (carameliseExprWithContext nd InertCtxAnd e2)
+  ROr        ann e1 e2 -> ROr       ann (carameliseExprWithContext nd InertCtxOr e1) (carameliseExprWithContext nd InertCtxOr e2)
+  Implies    ann e1 e2 -> Implies   ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Equals     ann e1 e2 -> Equals    ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Plus       ann e1 e2 -> Plus      ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Minus      ann e1 e2 -> Minus     ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Times      ann e1 e2 -> Times     ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  DividedBy  ann e1 e2 -> DividedBy ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Modulo     ann e1 e2 -> Modulo    ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Cons       ann e1 e2 -> Cons      ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Leq        ann e1 e2 -> Leq       ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Geq        ann e1 e2 -> Geq       ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Lt         ann e1 e2 -> Lt        ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Gt         ann e1 e2 -> Gt        ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2)
+  Proj       ann e n   -> Proj ann (carameliseExprWithContext nd InertCtxNone e) n
   Var        ann n     -> Var  ann n
-  Lam        ann sig e -> Lam ann sig (carameliseExprWithContext InertCtxNone e)
-  App        ann n es  -> App ann n (fmap (carameliseExprWithContext InertCtxNone) es)
-  AppNamed   ann n nes morder -> AppNamed ann n (fmap caramliseNamedExpr nes) morder
-  Update     ann e nes target -> Update ann (carameliseExprWithContext InertCtxNone e) (fmap caramliseNamedExpr nes) target
-  IfThenElse ann b t e -> IfThenElse ann (carameliseExprWithContext InertCtxNone b) (carameliseExprWithContext InertCtxNone t) (carameliseExprWithContext InertCtxNone e)
-  MultiWayIf ann es e -> MultiWayIf ann (map (\(MkGuardedExpr ann' a b) -> MkGuardedExpr ann' (carameliseExprWithContext InertCtxNone a) (carameliseExprWithContext InertCtxNone b)) es) (carameliseExprWithContext InertCtxNone e)
-  Regulative ann o -> Regulative ann (carameliseDeonton o)
-  Consider   ann e branches -> Consider ann (carameliseExprWithContext InertCtxNone e) (fmap carameliseBranch branches)
+  Lam        ann sig e -> Lam ann sig (carameliseExprWithContext nd InertCtxNone e)
+  App        ann n es  -> App ann n (fmap (carameliseExprWithContext nd InertCtxNone) es)
+  AppNamed   ann n nes morder -> AppNamed ann n (fmap (caramliseNamedExpr nd) nes) morder
+  Update     ann e nes target -> Update ann (carameliseExprWithContext nd InertCtxNone e) (fmap (caramliseNamedExpr nd) nes) target
+  Phrase     ann es    -> Phrase ann (fmap (carameliseExprWithContext nd InertCtxNone) es)
+  IfThenElse ann b t e -> IfThenElse ann (carameliseExprWithContext nd InertCtxNone b) (carameliseExprWithContext nd InertCtxNone t) (carameliseExprWithContext nd InertCtxNone e)
+  MultiWayIf ann es e -> MultiWayIf ann (map (\(MkGuardedExpr ann' a b) -> MkGuardedExpr ann' (carameliseExprWithContext nd InertCtxNone a) (carameliseExprWithContext nd InertCtxNone b)) es) (carameliseExprWithContext nd InertCtxNone e)
+  Regulative ann o -> Regulative ann ((carameliseDeonton nd) o)
+  Consider   ann e branches -> Consider ann (carameliseExprWithContext nd InertCtxNone e) (fmap (carameliseBranch nd) branches)
   Lit        ann l -> Lit ann l
-  Percent    ann e -> Percent ann (carameliseExprWithContext InertCtxNone e)
-  List       ann es -> List ann (fmap (carameliseExprWithContext InertCtxNone) es)
-  Where      ann e ds -> Where ann (carameliseExprWithContext ctx e) (fmap carameliseLocalDecl ds)
-  LetIn      ann ds e -> LetIn ann (fmap carameliseLocalDecl ds) (carameliseExprWithContext ctx e)
-  Event      ann ev -> Event ann (carameliseEvent ev)
-  Fetch      ann e -> Fetch ann (carameliseExprWithContext InertCtxNone e)
-  Env        ann e -> Env ann (carameliseExprWithContext InertCtxNone e)
-  Post       ann e1 e2 e3 -> Post ann (carameliseExprWithContext InertCtxNone e1) (carameliseExprWithContext InertCtxNone e2) (carameliseExprWithContext InertCtxNone e3)
-  Record     ann mParty cell val isOfficial mHence -> Record ann (fmap (carameliseExprWithContext InertCtxNone) mParty) (carameliseExprWithContext InertCtxNone cell) (carameliseExprWithContext InertCtxNone val) isOfficial (fmap (carameliseExprWithContext InertCtxNone) mHence)
-  ReadCell   ann mParty isOfficial mode cell -> ReadCell ann (fmap (carameliseExprWithContext InertCtxNone) mParty) isOfficial mode (carameliseExprWithContext InertCtxNone cell)
-  Concat     ann es -> Concat ann (fmap (carameliseExprWithContext InertCtxNone) es)
-  AsString   ann e -> AsString ann (carameliseExprWithContext InertCtxNone e)
-  Breach     ann mParty mReason -> Breach ann (fmap (carameliseExprWithContext InertCtxNone) mParty) (fmap (carameliseExprWithContext InertCtxNone) mReason)
+  Percent    ann e -> Percent ann (carameliseExprWithContext nd InertCtxNone e)
+  List       ann es -> List ann (fmap (carameliseExprWithContext nd InertCtxNone) es)
+  Where      ann e ds -> Where ann (carameliseExprWithContext nd ctx e) (fmap (carameliseLocalDecl nd) ds)
+  LetIn      ann ds e -> LetIn ann (fmap (carameliseLocalDecl nd) ds) (carameliseExprWithContext nd ctx e)
+  Event      ann ev -> Event ann ((carameliseEvent nd) ev)
+  Fetch      ann e -> Fetch ann (carameliseExprWithContext nd InertCtxNone e)
+  Env        ann e -> Env ann (carameliseExprWithContext nd InertCtxNone e)
+  Post       ann e1 e2 e3 -> Post ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2) (carameliseExprWithContext nd InertCtxNone e3)
+  Record     ann mParty cell val isOfficial mHence -> Record ann (fmap (carameliseExprWithContext nd InertCtxNone) mParty) (carameliseExprWithContext nd InertCtxNone cell) (carameliseExprWithContext nd InertCtxNone val) isOfficial (fmap (carameliseExprWithContext nd InertCtxNone) mHence)
+  ReadCell   ann mParty isOfficial mode cell -> ReadCell ann (fmap (carameliseExprWithContext nd InertCtxNone) mParty) isOfficial mode (carameliseExprWithContext nd InertCtxNone cell)
+  Concat     ann es -> Concat ann (fmap (carameliseExprWithContext nd InertCtxNone) es)
+  AsString   ann e -> AsString ann (carameliseExprWithContext nd InertCtxNone e)
+  Breach     ann mParty mReason -> Breach ann (fmap (carameliseExprWithContext nd InertCtxNone) mParty) (fmap (carameliseExprWithContext nd InertCtxNone) mReason)
   -- The REFUSE message is a string literal and must not be turned into an
   -- 'Inert' node by an enclosing AND/OR context.
-  Refuse     ann msg -> Refuse ann (carameliseExprWithContext InertCtxNone msg)
+  Refuse     ann msg -> Refuse ann (carameliseExprWithContext nd InertCtxNone msg)
   -- Inert elements: update the context based on the desugaring context.
   -- The evaluator (Machine.hs) will read this context to determine the value.
-  Inert      ann txt _oldCtx -> Inert ann txt ctx
+  -- A read-back that is evaluated keeps the one the checker gave instead (see 'ReadBack').
+  Inert      ann txt oldCtx -> Inert ann txt (if nd.keepInertContext then oldCtx else ctx)
   Lifecycle  ann p -> Lifecycle ann p
 
-carameliseLocalDecl :: HasName n => LocalDecl n -> LocalDecl n
-carameliseLocalDecl = \ case
-  LocalDecide ann decide -> LocalDecide ann (carameliseDecide decide)
+carameliseLocalDecl :: HasName n => ReadBack n -> LocalDecl n -> LocalDecl n
+carameliseLocalDecl nd = \ case
+  LocalDecide ann decide -> LocalDecide ann ((carameliseDecide nd) decide)
   LocalAssume ann assume -> LocalAssume ann assume
 
-carameliseDecide :: HasName n => Decide n -> Decide n
-carameliseDecide = \ case
+carameliseDecide :: HasName n => ReadBack n -> Decide n -> Decide n
+carameliseDecide nd = \ case
   MkDecide ann tySig appForm expr ->
-    MkDecide ann tySig appForm (carameliseExpr expr)
+    MkDecide ann tySig appForm ((carameliseExprBy nd) expr)
 
-carameliseBranch :: HasName n => Branch n -> Branch n
-carameliseBranch = \ case
-  MkBranch ann (When ann' pat) e -> MkBranch ann (When ann' (caramelisePattern pat)) (carameliseExpr e)
-  MkBranch ann (Otherwise ann') e -> MkBranch ann (Otherwise ann') (carameliseExpr e)
+carameliseBranch :: HasName n => ReadBack n -> Branch n -> Branch n
+carameliseBranch nd = \ case
+  MkBranch ann (When ann' pat) e -> MkBranch ann (When ann' ((caramelisePattern nd) pat)) ((carameliseExprBy nd) e)
+  MkBranch ann (Otherwise ann') e -> MkBranch ann (Otherwise ann') ((carameliseExprBy nd) e)
 
-caramelisePattern :: HasName n => Pattern n -> Pattern n
-caramelisePattern = \ case
+caramelisePattern :: HasName n => ReadBack n -> Pattern n -> Pattern n
+caramelisePattern nd = \ case
   PatVar ann n -> PatVar ann n
-  PatApp ann n ps -> PatApp ann n (fmap caramelisePattern ps)
-  PatCons ann p1 p2 -> PatCons ann (caramelisePattern p1) (caramelisePattern p2)
-  PatExpr ann e -> PatExpr ann (carameliseExpr e)
+  PatApp ann n ps -> PatApp ann n (fmap (caramelisePattern nd) ps)
+  PatCons ann p1 p2 -> PatCons ann ((caramelisePattern nd) p1) ((caramelisePattern nd) p2)
+  PatExpr ann e -> PatExpr ann ((carameliseExprBy nd) e)
   PatLit ann l -> PatLit ann l
 
-carameliseEvent :: HasName n => Event n -> Event n
-carameliseEvent = \ case
+carameliseEvent :: HasName n => ReadBack n -> Event n -> Event n
+carameliseEvent nd = \ case
   MkEvent { anno, party, action, timestamp, atFirst} ->
     MkEvent
       { anno
-      , party = carameliseExpr party
-      , action = carameliseExpr action
-      , timestamp = carameliseExpr timestamp
+      , party = (carameliseExprBy nd) party
+      , action = (carameliseExprBy nd) action
+      , timestamp = (carameliseExprBy nd) timestamp
       , atFirst
       }
 
-carameliseDeonton :: HasName n => Deonton n -> Deonton n
-carameliseDeonton = \ case
+carameliseDeonton :: HasName n => ReadBack n -> Deonton n -> Deonton n
+carameliseDeonton nd = \ case
   MkDeonton { anno, subject, action, opens, due, join = mjoin, hence, lest} ->
     MkDeonton
       { anno
-      , subject = carameliseSubject subject
-      , action = carameliseRAction action
-      , opens = fmap carameliseOpening opens
-      , due = fmap carameliseDeadline due
-      , join = fmap carameliseJoin mjoin
-      , hence = fmap carameliseExpr hence
-      , lest = fmap carameliseExpr lest
+      , subject = (carameliseSubject nd) subject
+      , action = (carameliseRAction nd) action
+      , opens = fmap (carameliseOpening nd) opens
+      , due = fmap (carameliseDeadline nd) due
+      , join = fmap (carameliseJoin nd) mjoin
+      , hence = fmap (carameliseExprBy nd) hence
+      , lest = fmap (carameliseExprBy nd) lest
       }
 
-carameliseJoin :: HasName n => Join n -> Join n
-carameliseJoin = \ case
-  JoinOnce anno th due -> JoinOnce anno th (fmap carameliseDeadline due)
-  JoinUpon anno ue due -> JoinUpon anno ue (fmap carameliseDeadline due)
+carameliseJoin :: HasName n => ReadBack n -> Join n -> Join n
+carameliseJoin nd = \ case
+  JoinOnce anno th due -> JoinOnce anno th (fmap (carameliseDeadline nd) due)
+  JoinUpon anno ue due -> JoinUpon anno ue (fmap (carameliseDeadline nd) due)
 
-carameliseDeadline :: HasName n => Deadline n -> Deadline n
-carameliseDeadline = \ case
-  MkDeadline anno d ma -> MkDeadline anno (carameliseExpr d) (fmap carameliseAnchor ma)
-  MkBefore anno e      -> MkBefore anno (carameliseExpr e)
+carameliseDeadline :: HasName n => ReadBack n -> Deadline n -> Deadline n
+carameliseDeadline nd = \ case
+  MkDeadline anno d ma -> MkDeadline anno ((carameliseExprBy nd) d) (fmap (carameliseAnchor nd) ma)
+  MkBefore anno e      -> MkBefore anno ((carameliseExprBy nd) e)
 
-carameliseFilter :: HasName n => Filter n -> Filter n
-carameliseFilter = \ case
-  Who ann e   -> Who ann (carameliseExpr e)
-  Whose ann e -> Whose ann (carameliseExpr e)
+carameliseFilter :: HasName n => ReadBack n -> Filter n -> Filter n
+carameliseFilter nd = \ case
+  Who ann e   -> Who ann ((carameliseExprBy nd) e)
+  Whose ann e -> Whose ann ((carameliseExprBy nd) e)
 
-carameliseOpening :: HasName n => Syntax.Opening n -> Syntax.Opening n
-carameliseOpening (MkOpening anno d ma) =
-  MkOpening anno (carameliseExpr d) (fmap carameliseAnchor ma)
+carameliseOpening :: HasName n => ReadBack n -> Syntax.Opening n -> Syntax.Opening n
+carameliseOpening nd (MkOpening anno d ma) =
+  MkOpening anno ((carameliseExprBy nd) d) (fmap (carameliseAnchor nd) ma)
 
-carameliseAnchor :: HasName n => Anchor n -> Anchor n
-carameliseAnchor = \ case
-  AnchorAt anno e -> AnchorAt anno (carameliseExpr e)
+carameliseAnchor :: HasName n => ReadBack n -> Anchor n -> Anchor n
+carameliseAnchor nd = \ case
+  AnchorAt anno e -> AnchorAt anno ((carameliseExprBy nd) e)
   a               -> a
 
-carameliseSubject :: HasName n => Subject n -> Subject n
-carameliseSubject = \ case
-  Party ann party -> Party ann (carameliseExpr party)
+carameliseSubject :: HasName n => ReadBack n -> Subject n -> Subject n
+carameliseSubject nd = \ case
+  Party ann party -> Party ann ((carameliseExprBy nd) party)
   Every ann mCast v mRoll mFilter ->
-    Every ann mCast v (fmap carameliseExpr mRoll) (fmap carameliseFilter mFilter)
+    Every ann mCast v (fmap (carameliseExprBy nd) mRoll) (fmap (carameliseFilter nd) mFilter)
 
-carameliseRAction :: HasName n => RAction n -> RAction n
-carameliseRAction = \ case
+carameliseRAction :: HasName n => ReadBack n -> RAction n -> RAction n
+carameliseRAction nd = \ case
   MkAction { anno, modal, action, provided } ->
     MkAction
       { anno
       , modal
       , action
-      , provided = fmap carameliseExpr provided
+      , provided = fmap (carameliseExprBy nd) provided
       }
 
-caramliseNamedExpr :: HasName n => NamedExpr n -> NamedExpr n
-caramliseNamedExpr = \ case
-  MkNamedExpr ann n e -> MkNamedExpr ann n (carameliseExpr e)
+caramliseNamedExpr :: HasName n => ReadBack n -> NamedExpr n -> NamedExpr n
+caramliseNamedExpr nd = \ case
+  MkNamedExpr ann n e -> MkNamedExpr ann n ((carameliseExprBy nd) e)
 
 -- | We desugar expressions during typechecking, for example, @2 PLUS 3@ is
 -- turned into the function @\_\_PLUS\_\_ 2 3@. This is less readable during natural
@@ -222,6 +245,52 @@ carameliseNode = \ case
     , [e1] <- es ->
         setAnno ann $ caramelise e1
   expr -> expr
+
+-- | 'carameliseNode' by IDENTITY: a call becomes the built-in's node only if its callee is the
+-- built-in the type checker resolved the operator to (the uniques of the checker's own table), and
+-- never by the spelling of the callee. A definition of the same spelling (a local, a lambda, a
+-- parameter, a rule of a file, a library's overload at another type) is a different function, and
+-- its call stays a call. 'L4.Cycles.binary' reads the operators the countdown check needs the same way.
+-- Used by @l4 coverage@ through the ladder diagram; the printer, the natural-language generator and the
+-- other readers of 'carameliseNode' are unchanged.
+-- (Decided by Claude 2026-12-20, pending Meng's review: a new function beside the old one, and not a
+-- change to it, so that what the other consumers print does not move.)
+carameliseNodeByUnique :: Expr Resolved -> Expr Resolved
+carameliseNodeByUnique = \ case
+  App ann n es
+    | Just caramelise <- builtinBinaryByUnique (getUnique n)
+    , [e1, e2] <- es ->
+        setAnno ann $ caramelise e1 e2
+    | getUnique n == TypeCheck.notUnique
+    , [e1] <- es ->
+        setAnno ann $ Not emptyAnno e1
+  expr -> expr
+
+-- | 'carameliseExpr' with 'carameliseNodeByUnique', and with each inert text keeping the context that the
+-- type checker gave it ('ReadBack'). Nothing else differs.
+carameliseExprByUnique :: Expr Resolved -> Expr Resolved
+carameliseExprByUnique = carameliseExprBy (MkReadBack carameliseNodeByUnique True)
+
+-- | The node of the built-in binary operator that a callee of this unique is, if it is one:
+-- the unique of each of the 14 names of 'builtinBinFunctions' (the comparisons have one for each
+-- of NUMBER, STRING and BOOLEAN).
+builtinBinaryByUnique :: Unique -> Maybe (Expr n -> Expr n -> Expr n)
+builtinBinaryByUnique u
+  | u == TypeCheck.plusUnique = Just (Plus emptyAnno)
+  | u == TypeCheck.minusUnique = Just (Minus emptyAnno)
+  | u == TypeCheck.timesUnique = Just (Times emptyAnno)
+  | u == TypeCheck.divideUnique = Just (DividedBy emptyAnno)
+  | u == TypeCheck.moduloUnique = Just (Modulo emptyAnno)
+  | u `elem` TypeCheck.ltUniques = Just (Lt emptyAnno)
+  | u `elem` TypeCheck.leqUniques = Just (Leq emptyAnno)
+  | u `elem` TypeCheck.gtUniques = Just (Gt emptyAnno)
+  | u `elem` TypeCheck.geqUniques = Just (Geq emptyAnno)
+  | u == TypeCheck.andUnique = Just (And emptyAnno)
+  | u == TypeCheck.orUnique = Just (Or emptyAnno)
+  | u == TypeCheck.impliesUnique = Just (Implies emptyAnno)
+  | u == TypeCheck.consUnique = Just (Cons emptyAnno)
+  | u == TypeCheck.equalsUnique = Just (Equals emptyAnno)
+  | otherwise = Nothing
 
 -- ----------------------------------------------------------------------------
 -- Builtins
@@ -583,8 +652,10 @@ mergeSectionFrames outer inner =
     , site   = SectionOpening
     }
 
--- | The writer 'openFields' runs in: collisions, and the silent-rank warnings.
-type Opening = Writer ([OpenedFieldCollision], [OpenedFieldShadow])
+-- | The writer 'openFields' runs in: collisions, the silent-rank warnings,
+-- and the names in phrases that opened fields have, by where they are
+-- written.
+type Opening = Writer ([OpenedFieldCollision], [OpenedFieldShadow], Map SrcRange PhraseOpening)
 
 -- | What a bare name resolves to under a stack of frames.
 data Lookup
@@ -623,6 +694,17 @@ lookupBare n (f : fs)
 -- rewrite this pass replaced always had, kept so that nothing which resolved
 -- before R5 resolves differently after it.
 --
+-- A name written as an item of a phrase (@age person@, @age `at least` 18@)
+-- is bare or an applied head according to how the phrase reads, which the
+-- checker decides with the rules in scope ('L4.TypeCheck.phraseOutcome').
+-- So such a name is left as it is, and listed with what opening it would
+-- mean ('PhraseOpening'): read as a value, it is the field; read as the
+-- function applied to the items after it, or as a word of a mixfix rule, it
+-- is the name in scope. A name in brackets is never a head or a word, and
+-- opens here. A computed field's body opens its siblings by the same rule
+-- ('isComputedFieldDecide'), as on unstable: main's computed-field rewrite
+-- opened every sibling's name in a phrase, head or not.
+--
 -- Collisions. When two binders of ONE signature open the same field name, a
 -- bare read of it is reported ('OpenedFieldCollision') and elaborated against
 -- the first binder so the rest of the module still checks; the caller reports
@@ -652,10 +734,10 @@ openFields
   :: RecordFieldTable
   -> Map RawName ShadowedByOpening
   -> Module Name
-  -> (Module Name, [OpenedFieldCollision], [OpenedFieldShadow])
+  -> (Module Name, [OpenedFieldCollision], [OpenedFieldShadow], Map SrcRange PhraseOpening)
 openFields table shadowed (MkModule mAnn uri sect) =
-  let (sect', (collisions, shadows)) = runWriter (goSection [] sect)
-  in (MkModule mAnn uri sect', collisions, shadows)
+  let (sect', (collisions, shadows, inPhrases)) = runWriter (goSection [] sect)
+  in (MkModule mAnn uri sect', collisions, shadows, inPhrases)
  where
   goSection :: [Frame] -> Section Name -> Opening (Section Name)
   goSection frames (MkSection sAnn mn maka mgiven decls) = do
@@ -686,10 +768,11 @@ openFields table shadowed (MkModule mAnn uri sect) =
 
   opened :: Anno -> OpenedBinderDecl -> Name -> Opening (Expr Name)
   opened ann b n = do
-    case Map.lookup (rawName n) shadowed of
-      Nothing   -> pure ()
-      Just what -> tell ([], [MkOpenedFieldShadow n b what])
-    pure (projectOn ann b n)
+    for_ (shadowOf b n) \ sh -> tell ([], [sh], Map.empty)
+    pure (openedFieldProjection ann b n)
+
+  shadowOf :: OpenedBinderDecl -> Name -> Maybe OpenedFieldShadow
+  shadowOf b n = MkOpenedFieldShadow n b <$> Map.lookup (rawName n) shadowed
 
   go :: [Frame] -> Expr Name -> Opening (Expr Name)
   go frames expr = case expr of
@@ -700,7 +783,7 @@ openFields table shadowed (MkModule mAnn uri sect) =
             Unchanged   -> pure expr
             Opened b    -> opened ann b n
             Collided site bs@(b :| _) -> do
-              tell ([MkOpenedFieldCollision n site (toList bs)], [])
+              tell ([MkOpenedFieldCollision n site (toList bs)], [], Map.empty)
               opened ann b n
       | otherwise ->
           App ann n <$> traverse (go frames) args
@@ -754,6 +837,11 @@ openFields table shadowed (MkModule mAnn uri sect) =
     -- an expression, so an opened field can be an update base.
     Update ann e nes target ->
       (\ e' nes' -> Update ann e' nes' target) <$> go frames e <*> traverse (goNamed frames) nes
+    -- A phrase, as parsed: which of its names are words of rules, and which
+    -- is a function applied to the items after it, the checker decides
+    -- ('L4.TypeCheck.Phrase'), so a name in it that an opened field has is
+    -- listed for the checker ('goPhraseItem').
+    Phrase ann es -> Phrase ann <$> traverse (goPhraseItem frames) es
     -- Leaf nodes and everything else: unchanged
     Lit {} -> pure expr
     Fetch ann e         -> Fetch ann <$> go frames e
@@ -770,26 +858,28 @@ openFields table shadowed (MkModule mAnn uri sect) =
     Inert {}            -> pure expr
     Lifecycle {}        -> pure expr
 
-  -- @r's f@, carrying the bare read's source range on the projection AND on
-  -- its record operand, so that a diagnostic on either still points at what
-  -- the author wrote. The holes are range-hinted and token-free, as
-  -- 'elaborateSectionBinder' explains; the binder /occurrence/ is range-less
-  -- (its 'Name' has 'clearSourceAnno' applied) so the read is not recorded as
-  -- a reference at the GIVEN line.
-  --
-  -- TWO holes, as the parser's own projection has (@hole e@, @'s@, @hole n@).
-  -- 'flattenConcreteNodes' zips holes against child node-lists positionally
-  -- and drops the surplus, so with one hole the label @n@ was never reached:
-  -- the type-checked semantic-token pass emitted nothing at the bare read and
-  -- the editor left it unhighlighted (review 2026-09-16, witnessed by
-  -- @lsp\/semantic-tokens\/field-opening.l4@).
-  projectOn :: Anno -> OpenedBinderDecl -> Name -> Expr Name
-  projectOn ann b n =
-    Proj (Anno mempty (rangeOf ann) [ hole, mkHoleWithSrcRangeHint (rangeOf n) ])
-      (Var (Anno mempty (rangeOf ann) [hole]) (clearSourceAnno b.binderName))
-      n
-   where
-    hole = mkHoleWithSrcRangeHint (rangeOf ann)
+  -- A name written as an item of a phrase. Where an opened field has it, and
+  -- it is not in brackets, the checker decides whether it is the field, by
+  -- how the phrase reads; it is left as it is, and listed by where it is
+  -- written with the opening it would mean. A sibling in a computed field's
+  -- body is listed the same way.
+  goPhraseItem :: [Frame] -> Expr Name -> Opening (Expr Name)
+  goPhraseItem frames item = case item of
+    App ann n []
+      | not (bracketed ann)
+      , Just r <- rangeOf item
+      , Just (b, collision) <- openingOf n frames -> do
+          tell ([], [], Map.singleton r (MkPhraseOpening b collision (shadowOf b n)))
+          pure item
+    _ -> go frames item
+
+  -- The binder a bare name is a field of, and the collision, if two binders
+  -- of one signature open it.
+  openingOf :: Name -> [Frame] -> Maybe (OpenedBinderDecl, Maybe OpenedFieldCollision)
+  openingOf n frames = case lookupBare (rawName n) frames of
+    Unchanged -> Nothing
+    Opened b -> Just (b, Nothing)
+    Collided site bs@(b :| _) -> Just (b, Just (MkOpenedFieldCollision n site (toList bs)))
 
   goGuarded frames (MkGuardedExpr ann c e) =
     MkGuardedExpr ann <$> go frames c <*> go frames e
@@ -829,6 +919,31 @@ openFields table shadowed (MkModule mAnn uri sect) =
   patternNames (PatVar _ n)      = Set.singleton (rawName n)
   patternNames (PatCons _ p1 p2) = patternNames p1 <> patternNames p2
   patternNames _ = Set.empty
+
+-- | @r's f@ for a bare read of the field @f@ that the binder @r@ opens,
+-- carrying the read's source range on the projection AND on its record
+-- operand, so that a diagnostic on either still points at what the author
+-- wrote. The holes are range-hinted and token-free, as
+-- 'elaborateSectionBinder' explains; the binder /occurrence/ is range-less
+-- (its 'Name' has 'clearSourceAnno' applied) so the read is not recorded as
+-- a reference at the GIVEN line.
+--
+-- TWO holes, as the parser's own projection has (@hole e@, @'s@, @hole n@).
+-- 'flattenConcreteNodes' zips holes against child node-lists positionally
+-- and drops the surplus, so with one hole the label @n@ was never reached:
+-- the type-checked semantic-token pass emitted nothing at the bare read and
+-- the editor left it unhighlighted (review 2026-09-16, witnessed by
+-- @lsp\/semantic-tokens\/field-opening.l4@).
+--
+-- Made by 'openFields' for a read it opens, and by the checker for a name in
+-- a phrase that it reads as a value ('L4.Names.PhraseOpening').
+openedFieldProjection :: Anno -> OpenedBinderDecl -> Name -> Expr Name
+openedFieldProjection ann b n =
+  Proj (Anno mempty (rangeOf ann) [ hole, mkHoleWithSrcRangeHint (rangeOf n) ])
+    (Var (Anno mempty (rangeOf ann) [hole]) (clearSourceAnno b.binderName))
+    n
+ where
+  hole = mkHoleWithSrcRangeHint (rangeOf ann)
 
 -- ----------------------------------------------------------------------------
 -- Record update

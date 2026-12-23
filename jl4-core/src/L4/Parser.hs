@@ -7,24 +7,18 @@ module L4.Parser (
   -- * Public API
   parseFile,
   execParser,
-  execParserWithHints,
   execParserForTokens,
-  execParserForTokensWithHints,
   module',
   PError (..),
   mkPError,
   PState (..),
   langTagOfToken,
   declaredModuleLang,
+  declaredModalWords,
   redundantLangEnRanges,
   overriddenLangWarnings,
   spacedSlotsIn,
   spacedSlotWarnings,
-  MixfixHintRegistry,
-  buildMixfixHintRegistry,
-  emptyMixfixHintRegistry,
-  hasMixfixHints,
-  showKeywords,
 
   -- * Debug combinators
   expr,
@@ -33,10 +27,7 @@ module L4.Parser (
   -- * High-level JL4 parser
   execProgramParser,
   execProgramParserForTokens,
-  execProgramParserWithHints,
-  execProgramParserForTokensWithHints,
-  execProgramParserWithHintPass,
-  execProgramParserWithHintPassUnmemoised,
+  execProgramParserUnmemoised,
 ) where
 
 import Base
@@ -60,6 +51,7 @@ import Text.Pretty.Simple
 
 import L4.Annotation
 import L4.Lexer as L
+import L4.Parser.ArithGrouping
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import qualified L4.ParserCombinators as P
 import L4.Syntax hiding (app, forall', fun, Env)
@@ -67,23 +59,15 @@ import qualified L4.Syntax
 import L4.Parser.SrcSpan
 import qualified Generics.SOP as SOP
 import L4.Parser.Anno
-import L4.Mixfix (MixfixInfo (..), MixfixPatternToken (..), givenParamNames)
-import L4.Parser.MixfixRegistry
 
--- | The memo of bracketed groups ('GroupMemo') sits BELOW megaparsec, where
--- backtracking cannot roll it back: a group parsed inside an alternative that
--- then fails stays parsed. Everything above megaparsec ('Env', 'PState') is
--- rolled back with the parser state, as before.
-type Parser = ReaderT Env (StateT PState (ParsecT Void TokenStream (StateT GroupMemo Identity)))
+-- | The memo of bracketed groups and clause bodies ('GroupMemo') sits BELOW
+-- megaparsec, where backtracking cannot roll it back: a group parsed inside an
+-- alternative that then fails stays parsed. Everything above megaparsec
+-- ('Env', 'PState') is rolled back with the parser state, as before.
+type Parser = ReaderT Env (StateT PState (ParsecT ParseFailure TokenStream (StateT GroupMemo Identity)))
 
 data Env = Env
   { moduleUri :: NormalizedUri
-  , mixfixHints :: MixfixHintRegistry
-    -- ^ The mixfix words in scope, fixed for a whole run except that the body
-    -- of a rule reads them with the rule's own inputs shadowed
-    -- ('shadowMixfixWords', set by 'clauseBody'). Which inputs those are is
-    -- decided by the position: every body is read under the one signature
-    -- that precedes it.
   , ofIsAnchor :: Bool
     -- ^ Are we parsing the DURATION of a @WITHIN@ (or the offset of an
     -- @AFTER@)? There @OF@ introduces the edge's anchor — @WITHIN 5 OF THE
@@ -95,9 +79,9 @@ data Env = Env
     -- inside the anchor itself ('inExprSlot'). Everywhere else it is
     -- 'False' — including inside a @BEFORE@, which takes no anchor.
     --
-    -- 'memoGroup' keys on this field. It is one of three fields any parser
-    -- changes with 'local'; the others are 'clauseCtx' and 'mixfixHints',
-    -- which the memo does not need to key on, for the reasons given there.
+    -- 'memoGroup' keys on this field. It is one of two fields any parser
+    -- changes with 'local'; the other is 'clauseCtx', which the memo does
+    -- not need to key on, for the reasons given there.
   , clauseCtx :: ClauseCtx
     -- ^ Where a rule parsed here sits, which decides whether it takes a
     -- @HENCE@ or @LEST@ written on a later line (smucclaw/l4-ide#1068; see
@@ -117,7 +101,8 @@ data Env = Env
     -- 'False' parses a bracketed group afresh wherever it is reached, as the
     -- parser did before MATRYOSHKA, in time exponential in how deeply groups
     -- nest. It exists so that a test can check that the memo changes nothing
-    -- ('execProgramParserWithHintPassUnmemoised'). Fixed for a whole run.
+    -- ('execProgramParserUnmemoised'). Fixed for a whole run, as is every
+    -- field but 'clauseCtx'.
   }
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
@@ -165,20 +150,19 @@ data ClauseCtx = ClauseCtx
     --
     --     - stands aside, because what follows a failed @try@ can succeed:
     --       an operator's right operand ('cont', 'singleLineExpressionCont'),
-    --       a user-defined infix or mixfix operand ('infixAhead',
-    --       'mixfixChainExprNextLine', which covers 'gatherChain'), the
-    --       values of @f WITH x IS ...@ ('baseExpr'' around 'namedApp'), and
-    --       a function's arguments, of which a bullet block can end in a rule
-    --       ('parseAppArgs');
+    --       a phrase's later items ('phrase'), and the values of
+    --       @f WITH x IS ...@ ('phraseItem' around 'namedApp');
     --     - needs nothing, because every alternative after it fails as well,
     --       so the refusal is the error furthest on and is the one reported:
-    --       'event' and 'bulletBlock' in 'baseExpr'', 'decidePatternMatch'
-    --       and the later clauses it reads, 'singleInlineLetDeclRelaxed',
-    --       and @TIMEZONE IS@ ('topdecl').
+    --       'event' in 'block', 'bulletBlock' in 'phraseItem',
+    --       'decidePatternMatch' and the later clauses it reads,
+    --       'singleInlineLetDeclRelaxed', and @TIMEZONE IS@ ('topdecl').
     --
     --   The other @try@s parse no expression that can end in a rule: names,
     --   literals, patterns, section headings, postfix operators,
     --   projections, and look-aheads.
+    --   (@#ASSERT REFUSED@ is read under a
+    --   @tryParser@ and is not in the list above; see 'assertRefusedSubject'.)
     --
     -- Carried into a rule's bodies; into the body of a @DECIDE@ or @MEANS@
     -- definition, a @WHERE@ definition among them ('clauseBody', whose memo
@@ -244,6 +228,9 @@ data PState = PState
     -- A lookahead keeps what its parser adds, so one @NOT@ may be recorded
     -- more than once if the parser reads its text twice; 'notReachWarnings'
     -- reads each span once.
+  , arithLayoutChanges :: [Resolve.WithSpan Resolve.ArithLayoutChange]
+    -- ^ The warnings of 'noteArithLayoutChange', most recent first; read once
+    -- for each span by 'arithLayoutWarnings', as the NOT warnings are.
   }
   deriving stock (Show, Eq, Generic)
   deriving (Semigroup, Monoid) via Generically PState
@@ -256,6 +243,18 @@ addLang l s = over #langs (l:) s
 
 addNotReachChange :: Resolve.WithSpan Resolve.NotReachChange -> PState -> PState
 addNotReachChange c s = over #notReachChanges (c:) s
+
+addArithLayoutChange :: Resolve.WithSpan Resolve.ArithLayoutChange -> PState -> PState
+addArithLayoutChange c s = over #arithLayoutChanges (c:) s
+
+-- | The warnings for arithmetic over several lines ('noteArithLayoutChange'),
+-- in source order, one for each span.
+arithLayoutWarnings :: PState -> [Resolve.Warning]
+arithLayoutWarnings pstate =
+  fmap Resolve.ArithLayoutChanged
+    . List.nubOrdOn (.range)
+    . List.sortOn (.range)
+    $ pstate.arithLayoutChanges
 
 -- | The transition warnings for a tight @NOT@ ('notOperand'), in source
 -- order, one per @NOT@.
@@ -288,7 +287,7 @@ spaces =
 spaceOrAnnotations :: Parser (Lexeme ())
 spaceOrAnnotations = do
   ws <- spaces
-  nlgs :: [NS Epa [Ref, Nlg, Desc, Fixity, (), LangTag, Nonassertable, EndsBecause]] <- many (fmap (S . S . S . S . S . S . S . Z) endsBecauseP <|> fmap (S . S . S . S . S . S . Z) nonassertableP <|> fmap (S . S . S . S . S . Z) langP <|> fmap (S . S . S . S . Z) refAdditionalP <|> fmap (S . S . S . Z) fixityP <|> fmap (S . S . Z) descP <|> fmap (S . Z) nlgAnnotationP <|> fmap Z refP)
+  nlgs :: [NS Epa [Ref, Nlg, Desc, Fixity, (), LangTag, Nonassertable, EndsBecause, ModalWords]] <- many (fmap (S . S . S . S . S . S . S . S . Z) modalsP <|> fmap (S . S . S . S . S . S . S . Z) endsBecauseP <|> fmap (S . S . S . S . S . S . Z) nonassertableP <|> fmap (S . S . S . S . S . Z) langP <|> fmap (S . S . S . S . Z) refAdditionalP <|> fmap (S . S . S . Z) fixityP <|> fmap (S . S . Z) descP <|> fmap (S . Z) nlgAnnotationP <|> fmap Z refP)
   traverse_ addAnnotation nlgs
   let
     epaNlgs = fmap (collapse_NS . map_NS (K . epaToHiddenCluster)) nlgs
@@ -302,6 +301,32 @@ spaceOrAnnotations = do
 -- the same hidden cluster and exactprint re-emits the line unchanged.
 langP :: Parser (Epa LangTag)
 langP = hidden $ spacedTokenWs langTagOfToken "Language declaration"
+
+-- | @\@modals must=shall@. Collected like any other annotation, so its tokens
+-- ride in the same hidden cluster and exactprint re-emits the line unchanged.
+-- The parser does nothing else with it: the words are read off the token
+-- stream by 'declaredModalWords', which is where a module's @\@lang@ is read
+-- too, so that an imported module's line has no way to reach the importer.
+modalsP :: Parser (Epa ModalWords)
+modalsP = hidden $ spacedTokenWs modalWordsOfToken "Modal words declaration"
+
+-- | The words a @\@modals@ token carries, if that is what this token is.
+modalWordsOfToken :: TokenType -> Maybe ModalWords
+modalWordsOfToken = \ case
+  TAnnotations (TModals ws _) -> Just ws
+  _ -> Nothing
+
+-- | The words a module chooses for the modals it prints, read straight off its
+-- token stream: every @\@modals@ line in it, layered in source order, so that
+-- a slot named twice takes the later line's word. 'noModalWords' for a module
+-- with no such line, which then prints every default word.
+--
+-- Only the tokens of the module being rendered are read, so a line in a module
+-- it imports does not change what it prints (design point 2 of
+-- legalese/l4-ide#1132, decided by Claude 2026-12-20, pending Meng's review).
+declaredModalWords :: [PosToken] -> ModalWords
+declaredModalWords ts =
+  foldl' overlayModalWords noModalWords [ ws | t <- ts, Just ws <- [modalWordsOfToken t.payload] ]
 
 -- | The language tag a @\@lang@ token carries, if that is what this token is.
 --
@@ -318,7 +343,7 @@ langTagOfToken = \ case
 -- 'Nothing' when it declares none.
 --
 -- The LAST declaration in source order wins, which is the same rule
--- 'execParserForTokensWithHints' applies below: it takes @listToMaybe
+-- 'execParserForTokensIn' applies below: it takes @listToMaybe
 -- pstate.langs@, and 'addLang' accumulates by prepending, so that head IS the
 -- last one written. Stated in both places because the two have different
 -- inputs (a token list here, the parser state there).
@@ -356,7 +381,7 @@ redundantLangEnRanges ts
 
 -- | The @\@lang@ lines that name a different language from the module's last
 -- one, which is the one in force ('declaredModuleLang', and the
--- @listToMaybe pstate.langs@ in 'execParserForTokensWithHints').
+-- @listToMaybe pstate.langs@ in 'execParserForTokensIn').
 --
 -- One warning per such line, carrying that line and the winning line. A line
 -- that repeats the winning tag is not reported, because it contradicts nothing:
@@ -825,23 +850,6 @@ indented parser pos =
 indented' :: AnnoParser b -> Pos -> AnnoParser b
 indented' parser pos = wrapAnnoParser $ indented (unwrapAnnoParser parser) pos
 
--- | Like 'indented', but admits the parser at a column greater than OR EQUAL to
--- @pos@. Used only for a @•@ bullet block in argument position, so a child
--- bullet can line up directly under the parent's head word (e.g. the @item@ of
--- @• item "Sub"@) — which the "• " marker shifts two columns right of the
--- bullet — rather than being forced strictly past it.
-indentedGE :: Parser b -> Pos -> Parser b
-indentedGE parser pos = do
-  actual <- Lexer.indentLevel
-  if actual >= pos
-    then parser
-    else
-      -- Megaparsec's 'ErrorIndentation' only has LT/EQ/GT variants, so a
-      -- failed >= check is reported as "greater than" — imprecise (it should
-      -- say "greater than or equal to"), but the failing case (actual < pos)
-      -- is identical for both orderings, so the reported column is correct.
-      fancyFailure . Set.singleton $ ErrorIndentation GT pos actual
-
 module' :: NormalizedUri -> Parser (Module Name)
 module' uri = do
   attachAnno $
@@ -961,7 +969,7 @@ topdecl =
       try timezone'
   <|> withTypeSig (\ sig -> attachAnno $
         Declare   emptyAnno <$> annoHole (declare sig)
-    <|> Decide    emptyAnno <$> annoHole (try (decidePatternMatch sig) <|> decideNotInMixfixForm sig)
+    <|> Decide    emptyAnno <$> annoHole (try (decidePatternMatch sig) <|> decide sig)
     <|> Assume    emptyAnno <$> annoHole (assume sig)
   ) <|> attachAnno
         (Directive emptyAnno <$> annoHole directive)
@@ -1113,8 +1121,11 @@ directive = do
           <*> annoHole singleLineExpr
       ]
 
+-- | The events of a @#TRACE@, each starting a line ('blockElement'), so that
+-- a line that starts where they do is the next event: in
+-- @WAITUNTIL 17@ above a @PARTY@ line, the @PARTY@ line is no input.
 contractEvents :: AnnoParser [Expr Name]
-contractEvents = annoHole $ lmany (const expr)
+contractEvents = annoHole $ lmany (`blockElement` mkPos 1)
 
 -- | The expression of an @#ASSERT REFUSED@.
 --
@@ -1357,7 +1368,7 @@ decide sig = do
           <*  annoLexeme (spacedKeyword_ TKDecide)
           <*> annoHole appForm
           <*  annoLexeme (spacedKeyword_ TKIs <|> spacedKeyword_ TKIf)
-          <*> annoHole (clauseBody sig current)
+          <*> annoHole (clauseBody current)
 
     meansKW current =
       attachAnno $
@@ -1365,7 +1376,7 @@ decide sig = do
           <$> annoHole (pure sig)
           <*> annoHole appForm
           <*  annoLexeme (spacedKeyword_ TKMeans)
-          <*> annoHole (clauseBody sig current)
+          <*> annoHole (clauseBody current)
 
 -- ----------------------------------------------------------------------------
 -- Pattern matching in function definitions (Phase 1)
@@ -1440,7 +1451,7 @@ decidePatternMatch sig = do
     -- the resulting Decide's annotation, and drop the hole for the fused body, so
     -- @l4 format@ round-trips the source (see 'desugarPatternClauses').
     (rawToks, (firstClause, rest, restStarts)) <- match $ do
-      firstClause <- pmClause sig clauseCol
+      firstClause <- pmClause clauseCol
       let firstHead  = pmHead firstClause
           firstArity = length (pmPats firstClause)
       rest <- many (try (withIndent EQ clauseCol (\ _ -> (,) <$> getOffset <*> sameHeadClause clauseCol firstHead firstArity)))
@@ -1477,13 +1488,12 @@ decidePatternMatch sig = do
     -- is registered rather than raised, so that the group still parses and
     -- the one error is the file's only error: a failure here would be caught
     -- by the 'try' in 'topdecl', and the run read again as definitions.
-    hints <- asks (.mixfixHints)
-    for_ (mixfixFormClause hints (givenTermNames sig) (zip (start : restStarts) clauses)) \ (off, msg) ->
+    for_ (mixfixFormClause (givenTermNames sig) (zip (start : restStarts) clauses)) \ (off, msg) ->
       registerParseError (FancyError off (Set.singleton (ErrorFail (Text.unpack msg))))
     pure (desugarPatternClauses sig rawToks firstClause rest)
   where
     sameHeadClause clauseCol h ar = do
-      c <- pmClause sig clauseCol
+      c <- pmClause clauseCol
       guard (rawName (pmHead c) == rawName h && length (pmPats c) == ar)
       pure c
     clauseIsPatternMatching c = any isDistinguishablePat (pmPats c)
@@ -1506,43 +1516,24 @@ decidePatternMatch sig = do
 -- has no clauses. A line written in its form for one case of it,
 -- @Red `costs` 0 MEANS 1@, was read as a rule named @Red@ with the patterns
 -- @costs@ and @0@: the file checked, and @Red `costs` 0@ went on giving the
--- one definition's answer, 0, where the line meant 1. Two lines
--- @c `costs` 0@ and @c `costs` n@ were read as a group defining a rule named
--- like its own input, and refused in twelve messages, three of them with no
--- location (both found by the pre-review of legalese\/l4-ide#545,
--- 2026-10-13). What the drafter meant is plain from the line, so it is
--- refused here, once, at its first token.
+-- one definition's answer, 0, where the line meant 1 (found by the pre-review
+-- of legalese\/l4-ide#545, 2026-10-13). What the drafter meant is plain from
+-- the line, so it is refused, once, at its first token.
 --
--- Two things show the form, and the parser can see both:
---
---  * the line is written as a mixfix rule in scope, imports included
---    ('mixfixRulesWrittenAs'): as long as the rule's pattern, with the rule's
---    words where the pattern has them. That is the exact test. It needs the
---    rule to be a definition that the first parse (which has no hints) could
---    read as one, so it does not see a rule that is itself written as
---    clauses. A token that sits where the rule has a word but is one of the
---    group's own GIVEN inputs is an input, not the word: @DECIDE fee costs 0@
---    under a GIVEN that names @costs@ is an ordinary rule called @fee@, and
---    is left alone.
---
---  * the head is one of the group's own GIVEN inputs, followed by a word that
---    is none. A definition whose head is also one of its inputs is already
---    refused, written any way ("the defined term and all its inputs must have
---    distinct names"), so this refuses nothing that was accepted. It shows
---    the form of a rule that has no definition, only the clauses.
+-- The parser sees one sign of the form: the head is one of the group's own
+-- GIVEN inputs, followed by a word that is none. A definition whose head is
+-- also one of its inputs is already refused, written any way ("the defined
+-- term and all its inputs must have distinct names"), so this refuses nothing
+-- that was accepted. The other sign, a line written as a mixfix rule in scope
+-- is written, needs the rules in scope, and the type checker looks for it
+-- ('L4.TypeCheck.definitionsInMixfixForm').
 --
 -- Returns the first such clause, with the offset it starts at.
-mixfixFormClause :: MixfixHintRegistry -> [Name] -> [(Int, PMClause)] -> Maybe (Int, Text)
-mixfixFormClause hints inputs = listToMaybe . mapMaybe check
+mixfixFormClause :: [Name] -> [(Int, PMClause)] -> Maybe (Int, Text)
+mixfixFormClause inputs = listToMaybe . mapMaybe check
   where
     inputNames = map rawName inputs
-    check (off, c) = (,) off <$> (writtenAsRule c <|> afterInput c)
-
-    writtenAsRule c = do
-      rule <- listToMaybe (mixfixRulesWrittenAs inputNames (Just (rawName (pmHead c)) : map barePattern (pmPats c)) hints)
-      pure $ mixfixFormMessage
-        "This clause is written the way a rule with a word between its inputs is written, like this one:"
-        (showMixfixPattern rule)
+    check (off, c) = (,) off <$> afterInput c
 
     afterInput c = case pmPats c of
       PatApp _ kw [] : _
@@ -1556,10 +1547,6 @@ mixfixFormClause hints inputs = listToMaybe . mapMaybe check
                  (Text.unwords [rawNameToText (rawName (pmHead c)), word, "..."])
       _ -> Nothing
 
-    barePattern = \ case
-      PatApp _ n [] -> Just (rawName n)
-      _             -> Nothing
-
 -- | What 'mixfixFormClause' tells the drafter: how the line is written, the
 -- rule it is written like, and the two ways to write what the line was for.
 mixfixFormMessage :: Text -> Text -> Text
@@ -1572,44 +1559,6 @@ mixfixFormMessage lead shape = Text.unlines
   , "Write it once and tell the cases apart inside it with CONSIDER, or write the clauses with a name of their own first, one pattern for each input, as in DECIDE price Red 0 IS ..."
   ]
 
--- | A definition that is parsed as a definition ('decide'), unless it is
--- written in the form of a mixfix rule but not with that rule's inputs: then
--- the parse is as it was and the one error is registered.
---
--- A line like @Red `costs` n MEANS 1@, with no literal in it, is no clause
--- ('decidePatternMatch' turned it down), so it is read as a definition of a
--- rule named @Red@ with the inputs @costs@ and @n@. It checked, and
--- @Red `costs` 0@ went on giving the one definition's answer, 0, where the
--- line meant 1. Every token of a real definition of a mixfix rule that is not
--- one of its words is an input its GIVEN names, so a line in a rule's form
--- that holds a name which is none is no definition of that rule, whatever the
--- drafter meant it as.
--- A second definition of the same words with a GIVEN of its own, for other
--- types, names its own inputs and is not touched. (The example line has no
--- GIVEN of its own, so every input of the form it holds counts as a stray.)
--- Neither is a definition whose GIVEN names, where the rule has a word, an
--- input of its own: @total plus y@ with a GIVEN of @plus@ and @y@ is a rule
--- called @total@ that takes those two, beside a rule @a `plus` b@.
-decideNotInMixfixForm :: TypeSig Name -> Parser (Decide Name)
-decideNotInMixfixForm sig = do
-  off <- getOffset
-  d@(MkDecide _ _ (MkAppForm _ hd args _) _) <- decide sig
-  hints <- asks (.mixfixHints)
-  let toks = hd : args
-      inputNames = givenParamNames sig
-      strays rule = [ t | (MixfixParam _, t) <- zip rule.pattern toks, rawName t `notElem` inputNames ]
-      rules = mixfixRulesWrittenAs inputNames (map (Just . rawName) toks) hints
-  for_ (traverse (\ rule -> (,) rule <$> listToMaybe (strays rule)) rules >>= listToMaybe) \ (rule, stray) ->
-    registerParseError $ FancyError off $ Set.singleton $ ErrorFail $ Text.unpack $ Text.unlines
-      [ "This definition is written the way the rule"
-      , ""
-      , "  " <> showMixfixPattern rule
-      , ""
-      , "is written, but " <> rawNameToText (rawName stray) <> " is not an input its GIVEN names, so it is read as a rule of its own."
-      , "A rule written that way is one definition, with no cases of its own."
-      , "To treat some input differently, write the rule once and tell the cases apart inside it with CONSIDER."
-      ]
-  pure d
 
 -- | Record that the clauses starting at these positions start no clause group.
 --
@@ -1642,7 +1591,7 @@ turnDownRun starts = do
 
 -- | The error a run turned down at this position failed with
 -- ('turnDownRun'), if there is one.
-runTurnedDown :: Int -> Parser (Maybe (ParseError TokenStream Void))
+runTurnedDown :: Int -> Parser (Maybe (ParseError TokenStream ParseFailure))
 runTurnedDown start = do
   memo <- asks (.memoiseGroups)
   if memo
@@ -1674,8 +1623,8 @@ recordRunFailure p =
 -- @head pats MEANS body@ form. Argument patterns are parsed with
 -- 'atomicPattern', so applied constructors must be parenthesised (as in
 -- Haskell), e.g. @(JUST n)@ or @(x FOLLOWED BY xs)@.
-pmClause :: TypeSig Name -> Pos -> Parser PMClause
-pmClause sig clauseCol =
+pmClause :: Pos -> Parser PMClause
+pmClause clauseCol =
       pmDecideForm
   <|> pmMeansForm
   where
@@ -1686,49 +1635,37 @@ pmClause sig clauseCol =
       ps <- pmArgs
       ak <- optional aka
       _  <- spacedKeyword_ TKIs <|> spacedKeyword_ TKIf
-      b  <- clauseBody sig clauseCol
+      b  <- clauseBody clauseCol
       pure (PMClause hd ps ak b)
     pmMeansForm = do
       hd <- name
       ps <- pmArgs
       ak <- optional aka
       _  <- spacedKeyword_ TKMeans
-      b  <- clauseBody sig clauseCol
+      b  <- clauseBody clauseCol
       pure (PMClause hd ps ak b)
 
--- | The body of a @DECIDE@ or @MEANS@ clause that starts in column @col@, in a
--- rule with this signature, parsed at most once per position ('memoGroupAt').
--- Every definition is read first as a clause ('pmClause', for
--- 'decidePatternMatch') and, unless it starts a clause group, again as an
--- ordinary definition ('decide'); both readings parse the same body at the
--- same position with the same column and the same signature, so the second
--- replays the first instead of parsing the body again.
+-- | The body of a @DECIDE@ or @MEANS@ clause that starts in column @col@,
+-- parsed at most once per position ('memoGroupAt'). Every definition is read
+-- first as a clause ('pmClause', for 'decidePatternMatch') and, unless it
+-- starts a clause group, again as an ordinary definition ('decide'); both
+-- readings parse the same body at the same position with the same column,
+-- so the second replays the first instead of parsing the body again.
 --
 -- The body's 'clauseCtx' is @'topClauseCtx' col@, keeping only the enclosing
 -- 'standAside' (a @WHERE@ inside a @RECORD@'s value is still inside it), set
 -- inside the memo so the memoised parser depends on nothing but the position,
 -- @col@ and the two flags in its key: the outermost rule of a definition
 -- takes any @HENCE@ or @LEST@ written right of the definition.
---
--- The body reads the mixfix words with the rule's own inputs shadowed
--- ('shadowMixfixWords'), also inside the memo. That makes the memoised parser
--- depend on the signature as well, which the position already fixes: a body
--- follows one signature, in every reading of it (smucclaw\/l4-ide#1076).
-clauseBody :: TypeSig Name -> Pos -> Parser (Expr Name)
-clauseBody sig col = do
+clauseBody :: Pos -> Parser (Expr Name)
+clauseBody col = do
   outer <- asks (.clauseCtx)
   let outerAside = outer.standAside
       -- Inside a rule's body, that rule is still open and may take a HENCE
       -- or LEST written after the definition (smucclaw/l4-ide#1074, F3).
       inRule = outer.ruleOutside || isJust outer.nestedIn
   memoGroupAt (4 * unPos col + 2 * fromEnum inRule + fromEnum outerAside) #clauseBodies
-    (local (\ e -> e { clauseCtx = (topClauseCtx col) { standAside = outerAside, ruleOutside = inRule }
-                     , mixfixHints = shadowMixfixWords inputWords e.mixfixHints
-                     })
-           (indentedExpr col))
-  where
-    inputWords = map rawName (givenTermNames sig)
-
+    (local (\ e -> e { clauseCtx = (topClauseCtx col) { standAside = outerAside, ruleOutside = inRule } }) (indentedExpr col))
 
 -- | Extract the term (value) parameter names from a GIVEN signature, skipping
 -- type parameters (@x IS A TYPE@). These are used as the CONSIDER scrutinees.
@@ -2092,7 +2029,21 @@ inExprSlot = local \ e -> e { ofIsAnchor = False }
 -- | A bracketed expression, @(e)@, parsed at most once per position: see
 -- 'memoGroup'.
 parenExpr :: Parser (Expr Name)
-parenExpr = memoGroup #exprGroups (paren expr)
+parenExpr = memoGroup #exprGroups (paren bracketedExpr)
+
+-- | The expression in brackets. The closing bracket ends it, so it has no
+-- margin but the left edge: its lines may be anywhere right of it, and its
+-- phrases go on as everywhere else ('phrase'):
+--
+-- > TRUE AND (
+-- >     n
+-- >     `exceeds by at least`
+-- >     x
+-- > )
+bracketedExpr :: Parser (Expr Name)
+bracketedExpr = withIndent GT margin \ _ -> exprFrom (EndsByLayout margin) margin
+  where
+    margin = mkPos 1
 
 -- | A bracketed pattern, @(p)@, parsed at most once per position: see
 -- 'memoGroup'.
@@ -2107,7 +2058,7 @@ data GroupMemo = MkGroupMemo
   , patternGroups :: !(IntMap.IntMap (GroupReply (Pattern Name)))
   , clauseBodies :: !(IntMap.IntMap (GroupReply (Expr Name)))
     -- ^ The body of a @DECIDE@ or @MEANS@ clause ('clauseBody').
-  , notClauseGroups :: !(IntMap.IntMap (ParseError TokenStream Void))
+  , notClauseGroups :: !(IntMap.IntMap (ParseError TokenStream ParseFailure))
     -- ^ The positions of clauses that start no clause group, every clause of
     -- a run 'decidePatternMatch' has turned down, with the error the run
     -- failed with ('turnDownRun').
@@ -2124,7 +2075,7 @@ emptyGroupMemo = MkGroupMemo IntMap.empty IntMap.empty IntMap.empty IntMap.empty
 -- state it left (offset, input, delayed errors), whether it consumed input,
 -- and either the value with its hints and the annotations it collected, or
 -- the error. 'Megaparsec.runParsecT' produces it and 'memoGroup' replays it.
-type GroupReply a = Megaparsec.Reply Void TokenStream (a, PState)
+type GroupReply a = Megaparsec.Reply ParseFailure TokenStream (a, PState)
 
 -- | @memoGroup table p@ behaves exactly as @p@, but parses at most once at
 -- each position, for each value of 'ofIsAnchor' (MATRYOSHKA,
@@ -2161,13 +2112,10 @@ type GroupReply a = Megaparsec.Reply Void TokenStream (a, PState)
 --     replayed state was only advanced to offsets at or below the group's
 --     end, which is where parsing resumes;
 --
---   * of the 'Env', only 'ofIsAnchor', 'clauseCtx' and 'mixfixHints' are ever
---     changed with 'local', and no memoised parser's reply depends on the
---     'clauseCtx' it was reached with (see there); 'clauseBody' sets
---     'mixfixHints' from the signature of the rule whose body it parses, which
---     is the same for every reading of a position, so the hints a position is
---     read with are fixed too; the module's URI is fixed for a whole run, and
---     so is this memo, which a run starts empty ('runJl4Parser');
+--   * of the 'Env', only 'ofIsAnchor' and 'clauseCtx' are ever changed with
+--     'local', and no memoised parser's reply depends on the 'clauseCtx' it
+--     was reached with (see there); the module's URI is fixed for a whole
+--     run, and so is this memo, which a run starts empty ('runJl4Parser');
 --
 --   * nothing reads the collected annotations ('PState') or megaparsec's
 --     delayed errors while parsing; they are only ever added to, at the
@@ -2328,15 +2276,28 @@ param =
 --
 indentedExpr :: Pos -> Parser (Expr Name)
 indentedExpr p =
-  withIndent GT p $ \ _ -> do
-    l <- currentLine
-    -- Use mixfixChainExpr to collect linear mixfix chains before operator parsing
-    (e, leading) <- exprHead True
-    efs <- many (expressionCont p)
-    mw <- optional (whereExpr p)
-    pure ((maybe id id mw) (combine End l e (leading ++ efs)))
+  withIndent GT p \ _ -> exprFrom (EndsByLayout p) p
 
--- | The head of an expression: its first operand, or a bare @UNLESS b@ with
+-- | An element of a block whose elements each start a line at the column
+-- given, such as an item of a @LIST@ ('lsepBy'): its phrases end at the next
+-- element, and its operators go right of the threshold given.
+blockElement :: Pos -> Pos -> Parser (Expr Name)
+blockElement col threshold =
+  withIndent GT threshold \ _ -> exprFrom (EndsByLayout col) threshold
+
+-- | An expression whose operators go right of the column given, and whose
+-- phrases end as the 'PhraseEnd' says. It may start with a bare @UNLESS@
+-- ('exprHead').
+exprFrom :: PhraseEnd -> Pos -> Parser (Expr Name)
+exprFrom ends p = do
+  l <- currentLine
+  (e, leading) <- exprHead True ends
+  efs <- many (expressionCont ends p)
+  mw <- optional (whereExpr p)
+  e' <- combineNoted l e (leading ++ efs)
+  pure ((maybe id id mw) e')
+
+-- | The head of an expression: its first phrase, or a bare @UNLESS b@ with
 -- no left operand (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3, ruled
 -- 2026-12-14).
 --
@@ -2349,22 +2310,23 @@ indentedExpr p =
 -- negation of a whole group, written at the left margin, where 'NOT' is the
 -- tight one ('negation'). The node keeps the @UNLESS@ token, so exactprint
 -- gives back the source, and it is no written @NOT@, so 'noteNotReachChange'
--- does not warn for it.
+-- does not warn for it. Its operand is a 'phrase', as the operand of an infix
+-- @UNLESS@ is ('expressionCont').
 --
--- Tried only where an expression starts, never in operand position: a line
--- that begins with @UNLESS@ after an operand is still the infix form.
--- The flag says whether columns count ('indentedExpr') or only lines do
--- ('singleLineExpr').
-exprHead :: Bool -> Parser (Expr Name, [Cont Expr])
-exprHead layoutMatters =
+-- Tried only where an expression starts ('exprFrom', 'singleLineExpr'), never
+-- in operand position: a line that begins with @UNLESS@ after an operand is
+-- still the infix form. The flag says whether columns count ('exprFrom') or
+-- only lines do ('singleLineExpr').
+exprHead :: Bool -> PhraseEnd -> Parser (Expr Name, [Cont Expr])
+exprHead layoutMatters ends =
       leadingUnless
-  <|> ((, []) <$> mixfixChainExpr)
+  <|> ((, []) <$> phrase ends)
   where
     leadingUnless = do
       pos <- Lexer.indentLevel
       op <- spacedKeyword_ TKUnless
       l <- currentLine
-      arg <- standingAside mixfixChainOperand
+      arg <- standingAside (phrase ends)
       let -- the node's own tokens and the operand 'combine' hands it, which is
           -- all that follows the @UNLESS@ at precedence 1, not only @arg@
           notNode r = Not (fixAnnoSrcRange (mkSimpleEpaAnno (lexToEpa op) <> mkHoleAnnoFor r)) r
@@ -2397,12 +2359,9 @@ whereExpr p =
 --   #EVAL 1            -- parses "1 + 2" as one expression
 --   # + 2              -- continuation line with # prefix
 --
--- CAVEAT (pre-existing): the HEAD of a directive expression parses via
--- 'mixfixChainExpr', which accepts an aligned mixfix chain keyword on the
--- next line even without a '#' marker — so a directive head can absorb an
--- unmarked continuation line that starts with a chain keyword at the right
--- column. Operand positions ('singleLineExpressionCont') use
--- 'mixfixChainOperand' (same-line only) and do not have this hole.
+-- The phrases themselves follow layout as everywhere else ('phrase'): an
+-- item on a later line, in line with where its phrase starts or right of it,
+-- goes on with it.
 --
 -- IMPORTANT: When stripping directives with grep (e.g., `grep -v '^#'`), be aware
 -- that L4 supports multiline strings with literal newlines. If a string literal
@@ -2416,8 +2375,7 @@ whereExpr p =
 singleLineExpr :: Parser (Expr Name)
 singleLineExpr = do
   startLine <- currentLine
-  -- Use mixfixChainExpr for the initial expression to collect linear mixfix chains
-  (e, leading) <- exprHead False
+  (e, leading) <- exprHead False (EndsByLayout (mkPos 1))
   -- Only apply line checking to expression continuations (operators)
   efs <- many (singleLineExpressionCont startLine)
   pure (combine End startLine e (leading ++ efs))
@@ -2434,12 +2392,10 @@ singleLineExpressionCont startLine = try $ do
   guard (sameLine || isContinuation)
   -- If it's a continuation marker, consume it
   when isContinuation $ void $ spacedToken_ (TDirectives TDirectiveContinue)
-  -- Now parse the operator and argument (mixfixChainOperand, in lockstep with
-  -- expressionCont, so #EVAL operands admit user-defined infix operators too;
-  -- same-line keywords only, preserving the directive's line discipline)
+  -- Now parse the operator and its operand, as 'expressionCont' does.
   (prio, assoc, op) <- operator
   l <- currentLine
-  arg <- standingAside mixfixChainOperand
+  arg <- standingAside (phrase (EndsByLayout (mkPos 1)))
   pure (MkCont op prio assoc l (mkPos 1) arg)
 
 data Stack a =
@@ -2547,6 +2503,63 @@ combine s1@(Frame s e1 op1 prio1 assoc1 l1 p1) l e2 (MkCont op2 prio2 assoc2 l2 
             (AssocLeft , AssocLeft ) -> False
             _                        -> True -- this should be a parse error, but we tolerate it and treat it as right-associative
 
+-- | 'combine' an expression from its head and continuations, and say where the
+-- layout has grouped arithmetic otherwise than precedence would, as on one line,
+-- so that its value may differ (legalese/l4-ide#1234, the warning
+-- @lint/arithmetic-layout-changed@).
+--
+-- The grouping by precedence, as on one line, is the same 'combine' with every
+-- operator on the line of the head and at the margin, which is what makes the
+-- lines and columns stop counting ('combine'). Both are built over the operands, not over the
+-- expressions ('Grouping'), so that a bracketed operand is one operand and not
+-- the arithmetic inside it, which is its own expression and is checked by its
+-- own 'exprFrom'. Only arithmetic is compared ('arithChanges'): @AND@ and @OR@
+-- over several lines are grouped by their columns on purpose.
+--
+-- Decided by Claude 2026-12-23, pending Meng's review: a call of a declared
+-- infix rule is in a 'phrase' and is not an operator here, so its layout is
+-- not checked.
+combineNoted :: Pos -> Expr Name -> [Cont Expr] -> Parser (Expr Name)
+combineNoted l e efs = do
+  noteArithLayoutChange l e efs
+  pure (combine End l e efs)
+
+noteArithLayoutChange :: Pos -> Expr Name -> [Cont Expr] -> Parser ()
+noteArithLayoutChange l e efs
+  -- on one line, or with one operator, the layout has nothing to group
+  | length efs < 2 = pure ()
+  | all (\ c -> c._line == l) efs = pure ()
+  | not (any (\ c -> isArithmetic (opKindOf c._op)) efs) = pure ()
+  | otherwise =
+      for_ (arithChanges layoutShape oneLineShape) \ change ->
+        for_ (operandSpan change) \ sp ->
+          modify' $ addArithLayoutChange $
+            Resolve.WithSpan sp
+              (Resolve.MkArithLayoutChange (arithTree change.byLayout) (arithTree change.onOneLine))
+  where
+    isArithmetic = \ case
+      Arithmetic _ -> True
+      Connective _ -> False
+
+    operands = e : fmap (._arg) efs
+
+    shaped :: [Cont Grouping]
+    shaped = zipWith asShape [1 ..] efs
+    asShape i c =
+      MkCont
+        (\ x y -> Apply (opKindOf c._op) x y)
+        c._prio c._assoc c._line c._pos (Operand i c._arg)
+    flattened = fmap (\ c -> c { _line = l, _pos = mkPos 1 }) shaped
+    headShape = Operand 0 e
+    layoutShape = combine End l headShape shaped
+    oneLineShape = combine End l headShape flattened
+
+    operandSpan change =
+      let (lo, hi) = operandRange change.byLayout
+      in case (rangeOf =<< listToMaybe (drop lo operands), rangeOf =<< listToMaybe (drop hi operands)) of
+           (Just a, Just b) -> Just (MkSrcSpan a.start b.end)
+           _ -> Nothing
+
 -- Older thoughts on the operator layout parsing problem:
 --
 -- The real problem is:
@@ -2621,77 +2634,11 @@ cont pop pbase p =
 currentLine :: Parser Pos
 currentLine = sourceLine <$> getSourcePos
 
--- | The operand after a built-in operator parses via 'mixfixChainOperand' —
--- the chain-head production ('indentedExpr', 'singleLineExpr') restricted to
--- same-line chain keywords — so a user-defined infix operator is admitted on
--- both sides of every built-in operator and binds tighter than all of them,
--- exactly as prefix application already does. The assembled chain reaches
--- 'combine' as a single pre-built operand. Before this, a user-defined
--- infix call was admitted only at the outermost level of an expression or
--- inside parentheses (SET-OPERATORS-SPEC §17.3). Same-line only, because
--- operand position lacks the @withIndent GT@ column guard that protects
--- chain heads from capturing an aligned next-line declaration.
-expressionCont :: Pos -> Parser (Cont Expr)
-expressionCont p = cont operator mixfixChainOperand p
-
-data ExprLineInfo =
-  MkExprLineInfo
-    { exprEndLine :: !Int
-    , exprIndentColumn :: !(Maybe Int)
-    }
-  deriving stock (Eq, Show)
-
-defaultExprLineInfo :: ExprLineInfo
-defaultExprLineInfo = MkExprLineInfo 0 Nothing
-
-mkExprLineInfo :: SrcRange -> ExprLineInfo
-mkExprLineInfo MkSrcRange{start = MkSrcPos{column}, end = MkSrcPos{line}} =
-  MkExprLineInfo
-    { exprEndLine = line
-    , exprIndentColumn = Just column
-    }
-
-exprLineInfoWithFallback :: ExprLineInfo -> Maybe SrcRange -> Maybe Int -> ExprLineInfo
-exprLineInfoWithFallback fallback Nothing fallbackIndent =
-  fallback {exprIndentColumn = fallback.exprIndentColumn <|> fallbackIndent}
-exprLineInfoWithFallback _ (Just rng) _ = mkExprLineInfo rng
-
-isQuotedIdentifierToken :: PosToken -> Bool
-isQuotedIdentifierToken MkPosToken{payload = L.TIdentifiers (L.TQuoted _)} = True
-isQuotedIdentifierToken _ = False
-
-keywordAlignedWith :: Bool -> ExprLineInfo -> SrcPos -> Bool
-keywordAlignedWith allowNextLine MkExprLineInfo{..} MkSrcPos{line = tokLine, column = tokColumn} =
-  tokLine == exprEndLine
-    || (allowNextLine
-        && maybe False
-            (\ indent ->
-               tokColumn == indent
-                 && (exprEndLine == 0 || tokLine == exprEndLine + 1))
-            exprIndentColumn)
-
--- | Like 'postfixP' but passes the ending line of the parsed expression to
--- a line-aware postfix parser. This is used for mixfix postfix operators
--- which must be on the same line as the base expression.
-postfixPWithLine :: (HasAnno a, HasSrcRange a) => (ExprLineInfo -> Parser (a -> a)) -> Parser (a -> a) -> Parser a -> Parser a
-postfixPWithLine lineAwareOps regularOps p =
-  p >>= postfixAfter lineAwareOps regularOps
-
--- | The postfix half of 'postfixPWithLine', on an operand that has already
--- been parsed: at most one postfix operator.
-postfixAfter :: (HasAnno a, HasSrcRange a) => (ExprLineInfo -> Parser (a -> a)) -> Parser (a -> a) -> a -> Parser a
-postfixAfter lineAwareOps regularOps a = do
-  let exprInfo = postfixLineInfo a
-  mf <- optional (try (lineAwareOps exprInfo) <|> try regularOps)
-  case mf of
-    Nothing -> pure a
-    Just f -> pure $ f a
-
--- | Where an operand ends, as the postfix operators see it.
-postfixLineInfo :: (HasAnno a, HasSrcRange a) => a -> ExprLineInfo
-postfixLineInfo a =
-  let exprRange = rangeOf a <|> (getAnno a).range
-  in  exprLineInfoWithFallback defaultExprLineInfo exprRange Nothing
+-- | The operand after a built-in operator is a 'phrase', as the expression
+-- before it is, so a call of a mixfix rule binds tighter than every built-in
+-- operator on either side of it.
+expressionCont :: PhraseEnd -> Pos -> Parser (Cont Expr)
+expressionCont ends p = cont operator (phrase ends) p
 
 type Prio = Int
 data Assoc = AssocLeft | AssocRight
@@ -2716,83 +2663,25 @@ operator =
   <|> (\ op -> (7, AssocLeft,  infix2  Times     op)) <$> (spacedKeyword_ TKTimes  <|> spacedTokenOp_ TTimes )
   <|> (\ op -> (7, AssocLeft,  infix2' DividedBy op)) <$> (((<>) <$> opToken (TKeywords TKDivided) <*> opToken (TKeywords TKBy)) <|> opToken (TOperators TDividedBy))
   <|> (\ op -> (7, AssocLeft,  infix2  Modulo    op)) <$> spacedKeyword_ TKModulo
-  -- NOTE: Mixfix infix operators are now handled by mixfixChainExpr, not here.
-  -- This allows collecting all mixfix tokens linearly rather than nesting binary ops.
+  -- A call of a mixfix rule is no operator here: it is in a 'phrase'.
   where
     spacedTokenOp_ = spacedToken_ . TOperators
 
--- | Regular postfix operators (percent, AS type)
-regularPostfixOperator :: Parser (Expr Name -> Expr Name)
-regularPostfixOperator =
-      (\ op -> (postfix Percent   op)) <$> (spacedSymbol_ TPercent)
-  <|> hidden postfixAsType
-  where
-    postfixAsType = do
-      asAnno <- opToken (TKeywords TKAs)
-      -- Optional article: AS A STRING / AS AN STRING / AS STRING
-      articleLex <- optional (spacedKeyword_ TKA <|> spacedKeyword_ TKAn)
-      typename <- name
-      let articleAnno = maybe emptyAnno (mkSimpleEpaAnno . lexToEpa) articleLex
-          typenameAnno = getAnno typename
-          op = asAnno <> articleAnno <> typenameAnno
-      -- For now, we only support AS STRING, but parser accepts any type name
-      pure $ \ l -> AsString (fixAnnoSrcRange $ mkHoleAnnoFor l <> op) l
+-- | A per cent sign after an item of a phrase: @5%@ is a number.
+percentSign :: Parser (Expr Name -> Expr Name)
+percentSign = postfix Percent <$> spacedSymbol_ TPercent
 
--- | Line-aware mixfix postfix operator parser.
--- Takes the ending line number of the base expression and only matches
--- if the postfix operator is on the same line.
--- e.g., `50 `percent`` becomes `App anno percent [50]`
--- We use `try` because if this is actually a binary operator (followed by
---
--- @notFollowedByOperand@ answers the one question 'mixfixPostfixHead' leaves
--- open: is the keyword followed, on the line its argument ends (which it is
--- given), by an operand of its own, which would make it infix rather than
--- postfix? It must succeed exactly when there is no such operand. Neither
--- caller parses that operand to find out, because parsing it here and again
--- as the infix operand is exponential when operands nest (MATRYOSHKA): see
--- 'postfixOrInfix' and 'genitiveAhead'.
-mixfixPostfixOpWith :: (Int -> Parser ()) -> ExprLineInfo -> Parser (Expr Name -> Expr Name)
-mixfixPostfixOpWith notFollowedByOperand exprLineInfo = hidden $ try $ do
-  (eN, sameLine) <- mixfixPostfixHead exprLineInfo
-  unless sameLine $ do
-    nextAfterKeyword <- optional (lookAhead (spaceOrAnnotations *> anySingle))
-    let allowsPostfixNewline =
-          case (exprLineInfo.exprIndentColumn, nextAfterKeyword) of
-            (_, Nothing) -> True
-            (Just indent, Just peekTok) -> peekTok.range.start.column < indent
-            _ -> False
-    guard allowsPostfixNewline
-  -- Check that this is NOT followed by an expression ON THE SAME LINE
-  -- (which would make it infix). Expressions on subsequent lines don't count.
-  notFollowedByOperand exprLineInfo.exprEndLine
-  let funcName = eN.payload
-      op = mkSimpleEpaAnno eN
-  pure $ \l -> App (fixAnnoSrcRange $ mkAnno [AnnoHole Nothing] <> mkHoleAnnoFor l <> op) funcName [l]
-
--- | The guards of a mixfix postfix operator, and its keyword, with whether
--- the keyword is on the line where its argument ends. 'mixfixPostfixOpWith'
--- and 'infixAhead' both start here, and must agree on it.
-mixfixPostfixHead :: ExprLineInfo -> Parser (Epa Name, Bool)
-mixfixPostfixHead exprLineInfo = do
-  hints <- asks (.mixfixHints)
-  let allowNextLine = hasMixfixHints hints
-  -- Peek at the next token to check its line number
-  nextTok <- lookAhead (spaceOrAnnotations *> anySingle)
-  let allowWithToken = allowNextLine || isQuotedIdentifierToken nextTok
-      tokStart = nextTok.range.start
-      sameLine = tokStart.line == exprLineInfo.exprEndLine
-  -- Only proceed if the keyword is on the same line or aligned with the
-  -- previous operand's indentation on the next line.
-  guard (keywordAlignedWith allowWithToken exprLineInfo tokStart)
-  -- Accept both backticked names (`cubed`) and bare identifiers (cubed)
-  -- The typechecker will validate if the identifier is a registered mixfix operator
-  eN <- (MkName emptyAnno . NormalName) <<$>>
-    (spacedToken (#_TIdentifiers % #_TQuoted) "mixfix postfix operator"
-     <|> spacedToken (#_TIdentifiers % #_TIdentifier) "postfix identifier")
-  let candidateRaw = rawName eN.payload
-  when (hasMixfixHints hints) $
-    guard (isKnownMixfixKeyword candidateRaw hints)
-  pure (eN, sameLine)
+-- | @AS STRING@ (or @AS A STRING@) after a phrase: it converts the whole
+-- phrase. The parser accepts any type name; the checker takes STRING.
+asType :: Parser (Expr Name -> Expr Name)
+asType = do
+  asAnno <- opToken (TKeywords TKAs)
+  articleLex <- optional (spacedKeyword_ TKA <|> spacedKeyword_ TKAn)
+  typename <- name
+  let articleAnno = maybe emptyAnno (mkSimpleEpaAnno . lexToEpa) articleLex
+      typenameAnno = getAnno typename
+      op = asAnno <> articleAnno <> typenameAnno
+  pure $ \ l -> AsString (fixAnnoSrcRange $ mkHoleAnnoFor l <> op) l
 
 opToken :: TokenType -> Parser Anno
 opToken t =
@@ -2828,241 +2717,160 @@ postfix :: HasSrcRange (a n) => (Anno -> a n -> a n) -> Lexeme PosToken -> a n -
 postfix f op l =
   f (fixAnnoSrcRange $ mkHoleAnnoFor l <> mkSimpleEpaAnno (lexToEpa op)) l
 
--- | A same-line mixfix keyword and the operand after it, found by
--- 'postfixOrInfix' and already parsed: the keyword, the layout of the
--- operand's first token (what 'peekNextTokenLayout' reports there), and the
--- operand as 'baseExpr'' parsed it, before any postfix operator.
-data InfixAhead = MkInfixAhead (Epa Name) ExprLineInfo (Expr Name)
-
--- | A base expression and at most one postfix operator; or, when a same-line
--- mixfix keyword with an operand after it follows the base expression, the
--- base expression and that keyword and operand ('InfixAhead').
--- 'mixfixChainExprNextLine', the only caller, continues the chain from an
--- 'InfixAhead' exactly as it would have from the keyword.
-baseExprStep :: Parser (Expr Name, Maybe InfixAhead)
-baseExprStep = baseExpr' >>= postfixOrInfix
-
--- | The postfix half of 'baseExprStep', on a base expression already parsed.
+-- | Items written one after another: a 'Phrase', or the one item when there
+-- is no other.
 --
--- __Why the operand is parsed here (MATRYOSHKA).__ In @a kw b@, a keyword
--- @kw@ that passes the postfix guards is still not a postfix operator when an
--- operand @b@ follows it on the same line: then it is infix, and the chain
--- needs @b@. This used to be decided by parsing @b@ inside a 'notFollowedBy'
--- and then, when that succeeded, parsing @b@ again as the chain's operand.
--- Nested, that doubles per level: @1 `plus` (1 `plus` (1 `plus` 1))@ nested
--- ten deep took more than a minute. 'infixAhead' parses @b@ once and keeps it.
+-- Which names in a phrase are words of mixfix rules, and so which calls it
+-- makes, depends on what is in scope, so the parser does not decide it: the
+-- type checker reads the phrase ('L4.TypeCheck.Phrase'). The parser decides
+-- where the phrase ends: an item belongs to it when it starts on the line
+-- where the item before it ends, or on a later line that starts in line with
+-- the phrase's first item or right of it, and right of the margin
+-- ('PhraseEnd'). So the items of a call can be in line with each other,
+-- whatever their words, and a phrase never takes the next definition, nor
+-- the next item of a list, which starts at the margin ('blockElement').
 --
--- When 'infixAhead' fails, the operand look-ahead of the postfix reading is
--- certain to fail too, so the postfix reading skips it. Both start with
--- 'mixfixPostfixHead', and after it 'infixAhead' fails only where that
--- look-ahead fails: the keyword is not on the argument's last line, no token
--- follows the keyword on that line, or 'baseExpr'' fails there.
+-- An item is a name, a literal, a bracket or a field, perhaps with @%@
+-- after it, @THE JOIN@ and its kin, or a block of @•@ bullets
+-- ('phraseItem'). The last item can also be a call with @OF@ or @WITH@, a
+-- record update (which is also the first item), or a block such as @IF@,
+-- @CONSIDER@ or @LIST@, which takes what follows it. A later item never
+-- starts with @AT@, which goes on from the expression before it
+-- (@DOES a AT t@, @#TRACE f AT t@, @AT LEAST@), and the time of an event
+-- that starts with @AT@ ends before @PARTY@ ('EndsBeforeParty'):
+-- @AT t PARTY p DOES a@. @AS STRING@ after a phrase converts the whole
+-- phrase.
 --
--- And when 'infixAhead' succeeds, the chain is certain to take the keyword:
--- for a keyword on the argument's last line, 'mixfixKeywordAligned' checks
--- what 'mixfixPostfixHead' checked, against the same line (both compute it
--- from the argument's range, and the head fails when it has none).
-postfixOrInfix :: Expr Name -> Parser (Expr Name, Maybe InfixAhead)
-postfixOrInfix a = do
-  mAhead <- optional (infixAhead (postfixLineInfo a))
-  case mAhead of
-    Just ahead -> pure (a, Just ahead)
-    Nothing -> do
-      a' <- postfixAfter (mixfixPostfixOpWith (\ _ -> pure ())) regularPostfixOperator a
-      pure (a', Nothing)
-
--- | A mixfix keyword on the line where the argument ends, and the base
--- expression after it on that line.
---
--- Like the look-ahead it replaces, it fails without consuming input or
--- leaving hints: the keyword's guards are 'hidden', and every later failure
--- happens past the keyword, so 'optional' discards it.
-infixAhead :: ExprLineInfo -> Parser InfixAhead
-infixAhead exprLineInfo = try $ do
-  (kw, sameLine) <- hidden (mixfixPostfixHead exprLineInfo)
-  guard sameLine
-  tok <- lookAhead anySingle
-  guard (tok.range.start.line == exprLineInfo.exprEndLine)
-  operandLayout <- peekNextTokenLayout
-  operand <- standingAside baseExpr'
-  pure (MkInfixAhead kw operandLayout operand)
-
--- | Parse a mixfix chain expression.
--- After parsing a base expression, if it's followed by a backticked keyword,
--- collect all (keyword, expression) pairs linearly.
---
--- Example: `a `op1` b `op2` c` becomes:
---   App op1 [a, Var op2, b, c]
---
--- This representation allows the type checker to:
--- 1. Look up `op1` in the mixfix registry
--- 2. Validate that `op2` matches the expected keyword pattern
--- 3. Extract the actual arguments [a, b, c]
---
--- The curried representation means partial application works naturally.
-peekNextTokenLayout :: Parser ExprLineInfo
-peekNextTokenLayout = do
-  tok <- lookAhead (spaceOrAnnotations *> anySingle)
-  pure $
-    MkExprLineInfo
-      { exprEndLine = tok.range.start.line
-      , exprIndentColumn = Just tok.range.start.column
-      }
-
--- | Chain-head positions ('indentedExpr', 'singleLineExpr', 'implicitSeq')
--- admit an aligned chain keyword on the following line: their operand column
--- is guarded by @withIndent GT@, so a following sibling declaration can never
--- align with the operand and be captured. Operand position after a built-in
--- operator has no such column guard — an aligned next-line token there is
--- routinely the NEXT declaration's head, or an unmarked next line of a
--- directive — so 'mixfixChainOperand' forms chains from same-line keywords
--- only. (Found by adversarial review: cross-line capture turned
--- previously-valid programs into parse errors.)
-mixfixChainExpr :: Parser (Expr Name)
-mixfixChainExpr = mixfixChainExprNextLine True
-
-mixfixChainOperand :: Parser (Expr Name)
-mixfixChainOperand = mixfixChainExprNextLine False
-
-mixfixChainExprNextLine :: Bool -> Parser (Expr Name)
-mixfixChainExprNextLine nextLineOk = do
-  hints <- asks (.mixfixHints)
-  let allowNextLine = nextLineOk && hasMixfixHints hints
-  firstLayoutHint <- peekNextTokenLayout
-  (firstExpr, firstAhead) <- baseExprStep
-  -- Compute end-line + indentation info for alignment-aware keywords.
-  -- Try multiple fallbacks because rangeOf can return Nothing for some expression types:
-  -- 1. rangeOf firstExpr - standard approach (fails for App with empty args)
-  -- 2. (getAnno firstExpr).range - direct access to cached range
-  -- 3. exprNameRange - extract range from name inside App/Var
-  let exprRange = exprRangeWithName firstExpr
-      firstExprInfo =
-        exprLineInfoWithFallback firstLayoutHint exprRange Nothing
-  -- Try to parse a mixfix chain starting with a backticked keyword
-  -- The keyword must be on the same line or aligned with the first expression
-  -- When 'baseExprStep' has already parsed a same-line keyword and its
-  -- operand, the chain starts from them; see 'postfixOrInfix' for why the
-  -- keyword is certain to be one 'mixfixChainCont' would have taken.
-  mChain <- standingAside $ case firstAhead of
-    Just ahead -> Just <$> mixfixChainFrom allowNextLine hints ahead
-    Nothing -> optional $ try (mixfixChainCont allowNextLine hints firstExprInfo)
-  case mChain of
-    Nothing -> pure firstExpr
-    Just (firstKeyword, firstArg, moreKwArgs) ->
-      -- Build: App firstKeyword [firstExpr, firstArg, kw2, arg2, kw3, arg3, ...]
-      -- For binary: a `plus` b -> App plus [a, b]
-      -- For ternary+: a `f1` b `f2` c -> App f1 [a, b, Var f2, c]
-      --
-      -- IMPORTANT: genericToNodes for App expects exactly 2 holes:
-      -- 1. One for the function name (whose Name carries no tokens here)
-      -- 2. One for the args list (all args together)
-      -- The exactprinter emits them in exactly that order, so keyword
-      -- tokens stored in this outer anno would print *before* the args,
-      -- rewriting the infix call `1 UNION 2` to prefix `UNION 1 2`
-      -- (issue #918). Instead, every keyword's tokens live inside the args
-      -- list, in source position: the first keyword as a leading hidden
-      -- cluster on the argument that follows it (hidden clusters are
-      -- exact-printed in place but ignored by 'rangeOf', keeping that
-      -- argument's own range precise), and each later keyword in its
-      -- marker node ('pairToArgs').
-      let allArgs = firstExpr : prependHiddenEpa firstKeyword firstArg : concatMap pairToArgs moreKwArgs
-          combinedAnno = mkAnno [AnnoHole Nothing, mkHoleWithSrcRange allArgs]
-      in pure $ App combinedAnno firstKeyword.payload allArgs
+-- Each item is parsed once, and nothing is parsed to look ahead
+-- (MATRYOSHKA, see 'memoGroup').
+phrase :: PhraseEnd -> Parser (Expr Name)
+phrase ends = do
+  (firstItem, isLast) <- phraseItem True
+  rest <- if isLast then pure [] else moreItems firstItem firstItem
+  let e = case rest of
+        [] -> firstItem
+        _ -> let items = firstItem : rest in Phrase (mkHoleAnnoFor items) items
+  maybe e ($ e) <$> optional asType
   where
-    -- Parse: `keyword` expr (`keyword` expr)*
-    -- Returns: (firstKeyword, firstArg, [(kw2, arg2), (kw3, arg3), ...])
-    -- The keyword MUST be on the given line (same line as previous expression)
-    mixfixChainCont :: Bool -> MixfixHintRegistry -> ExprLineInfo -> Parser (Epa Name, Expr Name, [(Epa Name, Expr Name)])
-    mixfixChainCont allowNextLine hints prevInfo = do
-      firstKw <- mixfixKeywordAligned allowNextLine hints prevInfo
-      firstArgLayout <- peekNextTokenLayout
-      (firstArg, ahead) <- baseExprStep
-      let firstArgInfo = advanceInfo firstArgLayout firstArg
-      rest <- gatherChain allowNextLine hints firstArgInfo ahead
-      pure (firstKw, firstArg, rest)
-
-    -- 'mixfixChainCont' from a keyword and operand 'baseExprStep' has
-    -- already parsed: the operand still takes its postfix step.
-    mixfixChainFrom :: Bool -> MixfixHintRegistry -> InfixAhead -> Parser (Epa Name, Expr Name, [(Epa Name, Expr Name)])
-    mixfixChainFrom allowNextLine hints (MkInfixAhead firstKw firstArgLayout operand) = do
-      (firstArg, ahead) <- postfixOrInfix operand
-      let firstArgInfo = advanceInfo firstArgLayout firstArg
-      rest <- gatherChain allowNextLine hints firstArgInfo ahead
-      pure (firstKw, firstArg, rest)
-
-    -- The next (keyword, operand) pair: the one an operand's 'baseExprStep'
-    -- already parsed, if any, else one found here.
-    gatherChain :: Bool -> MixfixHintRegistry -> ExprLineInfo -> Maybe InfixAhead -> Parser [(Epa Name, Expr Name)]
-    gatherChain allowNextLine hints _ (Just (MkInfixAhead kw argLayout operand)) = do
-      (arg, ahead) <- postfixOrInfix operand
-      let nextInfo = advanceInfo argLayout arg
-      ((kw, arg) :) <$> gatherChain allowNextLine hints nextInfo ahead
-    gatherChain allowNextLine hints info Nothing = do
-      mNext <- optional . try $ do
-        kw <- mixfixKeywordAligned allowNextLine hints info
-        argLayout <- peekNextTokenLayout
-        (arg, ahead) <- baseExprStep
-        let nextInfo = advanceInfo argLayout arg
-        pure ((kw, arg), nextInfo, ahead)
-      case mNext of
+    moreItems :: Expr Name -> Expr Name -> Parser [Expr Name]
+    moreItems firstItem prev = do
+      next <- optional . try . hidden $ do
+        tok <- lookAhead (spaceOrAnnotations *> anySingle)
+        guard (continues firstItem prev tok)
+        standingAside (phraseItem False)
+      case next of
         Nothing -> pure []
-        Just ((kw, arg), nextInfo, ahead) ->
-          ((kw, arg) :) <$> gatherChain allowNextLine hints nextInfo ahead
+        Just (e, isLast) -> (e :) <$> if isLast then pure [] else moreItems firstItem e
 
-    -- Parse a mixfix keyword only if it's aligned with the specified anchor.
-    -- Accepts both backticked names (`plus`) and bare identifiers (plus)
-    -- The typechecker will validate if the identifier is a registered mixfix
-    mixfixKeywordAligned :: Bool -> MixfixHintRegistry -> ExprLineInfo -> Parser (Epa Name)
-    mixfixKeywordAligned allowNextLine hints anchorInfo = do
-      tok <- lookAhead (spaceOrAnnotations *> anySingle)
-      -- The quoted-token allowance also rides the position's next-line policy:
-      -- in operand position even a backticked keyword must be same-line.
-      let allowWithToken = allowNextLine || (nextLineOk && isQuotedIdentifierToken tok)
-      guard (keywordAlignedWith allowWithToken anchorInfo tok.range.start)
-      kw <- (MkName emptyAnno . NormalName) <<$>>
-        (spacedToken (#_TIdentifiers % #_TQuoted) "mixfix keyword"
-         <|> spacedToken (#_TIdentifiers % #_TIdentifier) "infix identifier")
-      when (hasMixfixHints hints) $
-        guard (isKnownMixfixKeyword (rawName kw.payload) hints)
-      pure kw
+    continues :: Expr Name -> Expr Name -> PosToken -> Bool
+    continues firstItem prev tok = case (itemRange firstItem, itemRange prev) of
+      (Just f, Just r) ->
+        not (endsHere tok.payload) &&
+          (computedPayload tok /= bulletMarker || takesBullets firstItem) &&
+          (   here.line == r.end.line
+           || (   here.line > r.end.line
+               && here.column >= f.start.column
+               && here.column > unPos (marginOf ends)))
+      _ -> False
+      where
+        here = tok.range.start
 
-    -- Convert (keyword, expr) pair to [Var keyword, expr]
-    -- These are the "additional" keywords beyond the first one.
-    -- The marker node carries the keyword's own tokens, so it exact-prints
-    -- in source position within the args list.
-    pairToArgs :: (Epa Name, Expr Name) -> [Expr Name]
-    pairToArgs (kw, e) =
-      let kwVar = App (mkSimpleEpaAnno kw) kw.payload []  -- Var keyword
-      in [kwVar, e]
+    endsHere :: TokenType -> Bool
+    endsHere = \ case
+      TKeywords TKAt -> True
+      TKeywords TKParty -> case ends of
+        EndsBeforeParty _ -> True
+        _ -> False
+      _ -> False
 
-    -- Attach a keyword's tokens to the front of an expression's anno as a
-    -- hidden cluster (plus any structured hidden clusters it carries, e.g.
-    -- comments): exact-printed in source position, but invisible to
-    -- 'rangeOf', so the expression's own source range is unchanged.
-    prependHiddenEpa :: Epa Name -> Expr Name -> Expr Name
-    prependHiddenEpa kw =
-      overAnno (over #payload (fmap mkCluster (epaToHiddenCluster kw : kw.hiddenClusters) <>))
+    -- A block of @•@ bullets later in a phrase is an input of a call, as it
+    -- was when only a function took inputs ('bulletBlock'): a phrase that
+    -- starts with a literal, a bracket or a field ends before it. So in
+    --
+    -- >   both
+    -- >     • 1
+    -- >     • 2
+    -- >       • 3
+    --
+    -- the deeper block is the second input of @both@, not an input of @2@.
+    takesBullets :: Expr Name -> Bool
+    takesBullets = \ case
+      App {} -> True
+      _ -> False
 
-    -- Extract range from name inside App/Var expressions
-    -- Used as fallback when rangeOf on the App itself returns Nothing
-    -- Uses .range directly to bypass visibility filtering in rangeOf
-    advanceInfo :: ExprLineInfo -> Expr Name -> ExprLineInfo
-    advanceInfo layout exprNode =
-      exprLineInfoWithFallback layout (exprRangeWithName exprNode) Nothing
+    -- Where an item is. A bare name's range is its name's.
+    itemRange :: Expr Name -> Maybe SrcRange
+    itemRange e = rangeOf e <|> (getAnno e).range <|> case e of
+      App _ n _ -> (getAnno n).range
+      _ -> Nothing
 
-    exprRangeWithName :: Expr Name -> Maybe SrcRange
-    exprRangeWithName e =
-      rangeOf e <|> (getAnno e).range <|> exprNameRange e
+-- | Where a 'phrase' ends, when no token that cannot be an item ends it.
+data PhraseEnd
+  = EndsByLayout Pos
+    -- ^ At the first item on a later line that is left of the phrase's first
+    -- item, or not right of the margin given: the column where the next
+    -- element of the block the phrase is in starts, such as the next
+    -- definition, or 1 directly in brackets, which end it.
+  | EndsBeforeParty Pos
+    -- ^ As 'EndsByLayout', and at @PARTY@: the time of an event that starts
+    -- with it, @AT t PARTY p DOES a@.
 
-    exprNameRange :: Expr Name -> Maybe SrcRange
-    exprNameRange (App _ n _) = (getAnno n).range
-    exprNameRange (AppNamed _ n _ _) = (getAnno n).range
-    exprNameRange _ = Nothing
+marginOf :: PhraseEnd -> Pos
+marginOf = \ case
+  EndsByLayout p -> p
+  EndsBeforeParty p -> p
 
-baseExpr' :: Parser (Expr Name)
-baseExpr' =
-      try projection
-  <|> negation
+-- | One item on its own: a name, a literal, a bracket or a field, perhaps
+-- with @%@ after it, or @THE JOIN@ and its kin ('lifecycleExpr').
+item :: Parser (Expr Name)
+item = withPercent (try projection <|> lit <|> lifecycleExpr <|> parenExprOrProjection <|> nameAsApp App)
+
+withPercent :: Parser (Expr Name) -> Parser (Expr Name)
+withPercent p = do
+  e <- p
+  maybe e ($ e) <$> optional percentSign
+
+-- | One item of a 'phrase', and whether it must be the last: a call with
+-- @OF@ or @WITH@, a record update, or a block, takes what follows it. The
+-- flag says whether this is the phrase's first item.
+--
+-- @THE JOIN@ and its kin are items ('lifecycleExpr'), and so is a block of
+-- @•@ bullets ('bulletBlock'): its lines end it, so an item can follow it,
+-- such as a second bullet block one column further right. It is not a
+-- 'block', which would end the phrase. A bullet block after a function is
+-- its input, at the function's column or right of it, which lets a child
+-- bullet line up under its parent's head word, as 'phrase' lets any item
+-- that starts a later line; a phrase that starts with a literal, a bracket
+-- or a field takes no bullet block ('phrase').
+--
+-- Only the first item can be the base of a record update, a name
+-- ('namedUpdate') or a bracket ('parenExprOrProjection') with @BUT WITH@
+-- after it (RECORD-UPDATE-SPEC R2, R5). A later one cannot, so that in
+-- @f alice BUT WITH age IS 31@ the @BUT@ is left unread and the line fails to
+-- parse, as it did when the inputs after a function were atoms: what the
+-- update changes would not be how the line reads (R6).
+phraseItem :: Bool -> Parser (Expr Name, Bool)
+phraseItem isFirst =
+      withPercentPair ((, False) <$> (try projection <|> lit <|> lifecycleExpr) <|> parenItem isFirst)
+  <|> (, False) <$> try bulletBlock
+  <|> (if isFirst then (, True) <$> namedUpdate else empty)
+  <|> (, True) <$> try (standingAside namedApp)
+  <|> (\ e -> (e, appliedWithOf e)) <$> withPercent app
+  <|> (, True) <$> withPercent block
+  where
+    appliedWithOf = \ case
+      App _ _ (_ : _) -> True
+      _ -> False
+    withPercentPair p = do
+      (e, isLast) <- p
+      e' <- maybe e ($ e) <$> optional percentSign
+      pure (e', isLast)
+
+-- | An expression that starts with a keyword of its own and takes what
+-- follows it.
+block :: Parser (Expr Name)
+block =
+      negation
   <|> fetchExpr
   <|> envExpr
   <|> postExpr
@@ -3077,15 +2885,8 @@ baseExpr' =
   <|> refuse
   <|> lam
   <|> consider
-  <|> namedUpdate  -- @alice BUT WITH …@; a bracketed base is 'parenExprOrProjection''s
-  <|> try (standingAside namedApp) -- This is not nice; and see 'standAside'.
-  <|> app
-  <|> lit
-  <|> lifecycleExpr
-  <|> try bulletBlock   -- offside '•' bullet list (guarded; 0-cost on miss)
   <|> list
   <|> letInExpr
-  <|> parenExprOrProjection  -- (e), and (e)'s f: see 'projection'
 
 event :: Parser (Expr Name)
 event = attachAnno $ Event emptyAnno <$> annoHole parseEvent
@@ -3096,7 +2897,7 @@ parseEvent =
   <|> attachAnno do
     -- NOTE: allow to specify AT first, without breaking backwards
     -- compatibility
-    timestamp <- parseAt
+    timestamp <- parseAtFirst
     party <- parseParty
     action <- parseDoes
     pure MkEvent {anno = emptyAnno, atFirst = True, ..}
@@ -3110,6 +2911,10 @@ parseEvent =
     parseAt =
       annoLexeme (spacedKeyword_ TKAt)
       *> annoHole expr
+    -- The time ends before the PARTY that follows it ('EndsBeforeParty').
+    parseAtFirst =
+      annoLexeme (spacedKeyword_ TKAt)
+      *> annoHole (withIndent GT (mkPos 1) \ _ -> exprFrom (EndsBeforeParty (mkPos 1)) (mkPos 1))
 
 atomicExpr' :: Parser (Expr Name)
 atomicExpr' =
@@ -3138,7 +2943,7 @@ list = do
   attachAnno $
     List emptyAnno
       <$  annoLexeme (spacedKeyword_ TKList)
-      <*> annoHole (lsepBy (const (indentedExpr threshold)) (spacedSymbol_ TComma))
+      <*> annoHole (lsepBy (`blockElement` threshold) (spacedSymbol_ TComma))
 
 concatExpr :: Parser (Expr Name)
 concatExpr = do
@@ -3146,7 +2951,7 @@ concatExpr = do
   attachAnno $
     Concat emptyAnno
       <$  annoLexeme (spacedKeyword_ TKConcat)
-      <*> annoHole (lsepBy (const (indentedExpr threshold)) (spacedSymbol_ TComma))
+      <*> annoHole (lsepBy (`blockElement` threshold) (spacedSymbol_ TComma))
 
 -- | Pick the indent threshold for items inside a `LIST …` / `CONCAT …`
 -- block based on whether the first item sits on the same line as the
@@ -3251,15 +3056,8 @@ stringLit =
 -- Note: The `...` syntax is now handled by `implicitAndCont` as syntactic sugar for AND.
 -- String literals in boolean context are converted to Inert nodes during type checking.
 
--- | Parser for function application.
---
--- Tries two alternatives for the argument list:
---
---   1. __OF syntax__ – @f OF x, y@ – arguments are explicitly
---      comma-separated via 'lsepBy1'.
---
---   2. __Juxtaposition__ – @f x y@ – arguments are parsed by
---      'parseAppArgs' using indentation only.
+-- | A name, or a name applied with @OF@ to arguments separated by commas.
+-- A name followed by its arguments without @OF@ is a 'phrase'.
 app :: Parser (Expr Name)
 app = do
   current <- Lexer.indentLevel
@@ -3272,70 +3070,10 @@ app = do
     fname <- annoHole name
     args <-
       ( (if anchorSlot then empty else annoLexeme (spacedKeyword_ TKOf))
-          *> annoHole (lsepBy1 (const (indentedExpr current)) (spacedSymbol_ TComma))
+          *> annoHole (lsepBy1 (`blockElement` current) (spacedSymbol_ TComma))
       )
-        <|> annoHole (parseAppArgs current fname)
+        <|> annoHole (pure [])
     pure (App emptyAnno fname args)
-
--- | Parse function arguments supplied by juxtaposition (without @OF@).
---
--- Each argument must be an atomic expression ('atomicExpr'') that is
--- indented to the right of @current@ (the column of the enclosing
--- expression).  Arguments are collected greedily: the parser keeps going
--- as long as it can find indented atomic expressions.
---
--- Commas are never consumed here.  If you need comma-separated arguments,
--- use the @OF@ syntax (@f OF x, y@) instead.
---
--- __Mixfix guard.__  On the first argument only, 'guardMixfixKeyword'
--- checks that we are not about to consume a token that should be
--- interpreted as a mixfix keyword on a continuation line.
-parseAppArgs :: Pos -> Name -> Parser [Expr Name]
-parseAppArgs current fname = go True
-  where
-    funcLine = nameEndLine fname
-
-    go allowBreak = do
-      -- A bullet block can end in a rule ('standAside').
-      mArg <- optional $ try $ standingAside $ parseOne allowBreak
-      case mArg of
-        Nothing -> pure []
-        Just arg -> (arg :) <$> go False
-
-    parseOne allowBreak = do
-      when allowBreak $ guardMixfixKeyword funcLine
-      -- '•' is collision-free, so a '•' bullet block may be a function
-      -- argument (feeding e.g. an arity-overloaded list constructor). It is
-      -- admitted at >= the function column (indentedGE) so a child bullet can
-      -- align under the parent's head word; ordinary arguments keep the strict
-      -- '> column' rule.
-      try (indentedGE bulletBlock current) <|> indented atomicExpr' current
-
-guardMixfixKeyword :: Maybe Int -> Parser ()
-guardMixfixKeyword Nothing = pure ()
-guardMixfixKeyword (Just line) = do
-  hints <- asks (.mixfixHints)
-  if hasMixfixHints hints
-    then do
-      shouldBlock <- mixfixKeywordAhead hints line
-      when shouldBlock Applicative.empty
-    else pure ()
-
-mixfixKeywordAhead :: MixfixHintRegistry -> Int -> Parser Bool
-mixfixKeywordAhead hints line = do
-  nextTok <- lookAhead anySingle
-  if nextTok.range.start.line /= line
-    then pure False
-    else do
-      mName <- optional $ lookAhead (try name)
-      case mName of
-        Just kwName -> pure (isKnownMixfixKeyword (rawName kwName) hints)
-        Nothing -> pure False
-
-nameEndLine :: Name -> Maybe Int
-nameEndLine n =
-  fmap (.end.line) $
-    rangeOf n <|> (getAnno n).range
 
 namedApp :: Parser (Expr Name)
 namedApp = do
@@ -3421,14 +3159,17 @@ envExpr = do
       <$  annoLexeme (spacedKeyword_ TKEnv)
       <*> annoHole (indentedExpr current)
 
+-- | @POST url headers body@. Its inputs are written one after another, as
+-- the inputs in a row of a mixfix rule are, so each but the last is one item
+-- ('item'): a name, a literal, a bracket or a field.
 postExpr :: Parser (Expr Name)
 postExpr = do
   current <- Lexer.indentLevel
   attachAnno $
     Post emptyAnno
       <$  annoLexeme (spacedKeyword_ TKPost)
-      <*> annoHole (indentedExpr current)
-      <*> annoHole (indentedExpr current)
+      <*> annoHole (indented item current)
+      <*> annoHole (indented item current)
       <*> annoHole (indentedExpr current)
 
 -- | @RECORD <cell> IS <expr>@ (own ledger) and
@@ -3662,7 +3403,7 @@ operatorAtLeast minPrio = do
 notOperand :: Pos -> Pos -> Parser (Expr Name)
 notOperand notLine p =
   withIndent GT p $ \ _ -> do
-    e <- labelledOperand notLine p <|> tightOperand mixfixChainExpr p
+    e <- labelledOperand notLine p <|> tightOperand (phrase (EndsByLayout p)) p
     mw <- optional (whereExpr p)
     pure (maybe id id mw e)
 
@@ -3677,8 +3418,8 @@ operandChain :: Prio -> Parser (Expr Name) -> Pos -> Parser (Expr Name)
 operandChain minPrio headP p = do
   l <- currentLine
   e <- headP
-  efs <- many (cont (operatorAtLeast minPrio) mixfixChainOperand p)
-  pure (combine End l e efs)
+  efs <- many (cont (operatorAtLeast minPrio) (phrase (EndsByLayout p)) p)
+  combineNoted l e efs
 
 -- | A string label directly after @NOT@, the connective that joins it to what
 -- it labels, and everything that connective joins: @NOT "(3)" ... x@ is
@@ -3719,8 +3460,8 @@ labelledOperand :: Pos -> Pos -> Parser (Expr Name)
 labelledOperand notLine p = try do
   l <- currentLine
   lbl <- labelHead
-  joint@MkCont{_prio = labelPrio} <- cont labelConnective mixfixChainOperand p
-  more <- many (cont (connectiveFrom labelPrio) mixfixChainOperand p)
+  joint@MkCont{_prio = labelPrio} <- cont labelConnective (phrase (EndsByLayout p)) p
+  more <- many (cont (connectiveFrom labelPrio) (phrase (EndsByLayout p)) p)
   pure (combine End l lbl (joint : more))
   where
     labelConnective = do
@@ -4069,7 +3810,7 @@ obligation = do
           -- Is what follows the HENCE in brackets? For the advice on a HENCE
           -- after the LEST.
           nextBracketed <- isJust <$> optional (try (lookAhead (hidden (spacedKeyword_ TKHence *> spacedSymbol_ TPOpen))))
-          fancyFailure (Set.singleton (ErrorFail (refusal isHence nextBracketed line col)))
+          fancyFailure (Set.singleton (ErrorCustom (ParseFailure (refusalKind isHence) (refusal isHence nextBracketed line col))))
         -- A HENCE or LEST on a later line, at or left of the column where
         -- the definition (or the brackets) this rule is in starts, with no
         -- rule around this one to take it: no rule can, so the parse would
@@ -4082,7 +3823,7 @@ obligation = do
         -- in), or a try would backtrack the refusal.
         when (line > headLine && not (ownsAt cc pos) && isNothing ctx.nestedIn && not ctx.ruleOutside && not ctx.standAside) $ do
           nextBracketed <- isJust <$> optional (try (lookAhead (hidden (spacedKeyword_ TKHence *> spacedSymbol_ TPOpen))))
-          fancyFailure (Set.singleton (ErrorFail (outsideRefusal isHence nextBracketed col)))
+          fancyFailure (Set.singleton (ErrorCustom (ParseFailure HenceOrLestBelongsToNoRule (outsideRefusal isHence nextBracketed col))))
       where
         own = ownCol cc
         -- It fires at the definition's column, or left of both that column
@@ -4116,6 +3857,12 @@ obligation = do
         theRule =
           "the rule that starts with " <> hw <> " at line "
             <> show (unPos headLine) <> ", column " <> show (unPos current)
+        -- Which refusal 'refusal' gives, for its code ('ParseFailure', a review
+        -- addition of the port to main, #828).
+        refusalKind isHence
+          | isHence && isNothing henceP && hasLest = HenceAfterLest
+          | isHence = SecondHence
+          | otherwise = SecondLest
         -- Which keyword left over on this rule's first line it refuses here,
         -- rather than leaving it outward (see above).
         headLineRefuses isHence = not isHence || not ctx.standAside
@@ -4551,7 +4298,7 @@ lifecycleWords =
 
 -- | @THE JOIN@, @THE DEADLINE@, @THE ARMING@ as a VALUE (EVERY-EACH-QUANTIFIER-SPEC
 -- §2.6 card B1; built 2026-10-24): an atom, admitted wherever an expression
--- or a juxtaposed argument is ('baseExpr'', 'atomicExpr''), so
+-- or an item of a phrase is ('phraseItem', 'item', 'atomicExpr''), so
 -- @fromMaybe THE ARMING (RECALL x)@ and @`checking out` THE JOIN cart@ parse.
 -- No expression began with @THE@ before this, so the alternative is disjoint
 -- from every other on its first token. The point is a placeholder hole
@@ -4606,12 +4353,7 @@ lest current =
 implicitSeq :: Pos -> AnnoParser (Expr Name)
 implicitSeq current =
   annoHole $
-    withIndent EQ current $ \ _ -> do
-      l   <- currentLine
-      e   <- mixfixChainExpr
-      efs <- many (expressionCont current)
-      mw  <- optional (whereExpr current)
-      pure ((maybe id id mw) (combine End l e efs))
+    withIndent EQ current $ \ _ -> exprFrom (EndsByLayout current) current
 
 consider :: Parser (Expr Name)
 consider = do
@@ -4748,7 +4490,7 @@ patApp = do
 -- TODO: the interaction between projection and application has to be properly sorted out
 --
 -- A projection whose head is a literal or a name. A parenthesised head is
--- 'parenExprOrProjection''s (MATRYOSHKA): 'baseExpr'' tries this first, and
+-- 'parenExprOrProjection''s (MATRYOSHKA): 'item' tries this first, and
 -- when it was tried over a parenthesised group with no @'s@ after it, the
 -- group was parsed here, thrown away, and parsed again by the plain
 -- parenthesis alternative -- twice per level of nesting, so
@@ -4763,37 +4505,45 @@ projection =
   <$> projectionHead
   <*> some genitiveField
 
--- | The head of a 'projection': a literal or a name, then at most one postfix
--- operator. A projection must go on with @'s@, so a postfix keyword here
--- needs 'genitiveAhead' rather than an operand look-ahead.
+-- | The head of a 'projection': a literal or a name.
 projectionHead :: Parser (Expr Name)
-projectionHead =
-  postfixPWithLine (mixfixPostfixOpWith genitiveAhead) regularPostfixOperator (lit <|> nameAsApp App)
+projectionHead = lit <|> nameAsApp App
 
 -- | A parenthesised expression, with what follows it if anything: the
 -- projections @(e)'s f@, @(e)'s f's g@, or a record update @(e) BUT WITH …@.
 -- The group is parsed once. A @BUT@ straight after it makes it the base of an
 -- update ('updateOf'); otherwise the projections are tried after it, exactly as
--- 'projection' would have tried them on that head: one postfix operator, then
--- at least one @'s@.
+-- 'projection' would have tried them on that head: at least one @'s@.
 --
 -- The first @'s@ is 'hidden' because 'projection''s attempt left no trace
 -- when it failed -- the plain alternative after it succeeded on the same
 -- group and discarded its error -- so a missing @'s@ must not start appearing
 -- in the "expecting" list of a parse error just after a closing bracket.
 parenExprOrProjection :: Parser (Expr Name)
-parenExprOrProjection = do
+parenExprOrProjection = parenExprThen True
+
+-- | 'parenExprOrProjection', with the flag saying whether a @BUT@ after the
+-- bracket makes it the base of an update. A later item of a phrase is no
+-- base ('phraseItem').
+parenExprThen :: Bool -> Parser (Expr Name)
+parenExprThen updates = fst <$> parenItem updates
+
+-- | 'parenExprThen', and whether a @BUT@ after the bracket made it the base of
+-- an update, which takes what follows it ('phraseItem'). A bracket that holds
+-- an update does not: @f (alice BUT WITH age IS 31) bob@ is a call of @f@ with
+-- two inputs.
+parenItem :: Bool -> Parser (Expr Name, Bool)
+parenItem updates = do
   e <- parenExpr
-  isUpdate <- isJust <$> optional butAhead
+  isUpdate <- if updates then isJust <$> optional butAhead else pure False
   if isUpdate
-    then updateOf e
-    else fromMaybe e <$> optional (try (projectionsAfter e))
+    then (, True) <$> updateOf e
+    else (, False) . fromMaybe e <$> optional (try (projectionsAfter e))
   where
     projectionsAfter e = do
-      a <- postfixAfter (mixfixPostfixOpWith genitiveAhead) regularPostfixOperator e
       f <- (,) <$> hidden (spacedToken_ (TIdentifiers TGenitive)) <*> name
       fs <- many genitiveField
-      pure (foldl' projectField a (f : fs))
+      pure (foldl' projectField e (f : fs))
 
 genitiveField :: Parser (Lexeme PosToken, Name)
 genitiveField = (,) <$> spacedToken_ (TIdentifiers TGenitive) <*> name
@@ -4803,15 +4553,6 @@ projectField e (gen, n') =
   Proj (fixAnnoSrcRange $ mkHoleAnnoFor e <> mkSimpleEpaAnno (lexToEpa gen) <> mkHoleAnnoFor n')
     e
     n'
-
--- | The operand test of a postfix keyword in a projection's head: is it
--- followed by @'s@? This stands in for the look-ahead that parses a whole
--- operand ('mixfixPostfixOpWith'), and decides the projection identically:
--- when @'s@ follows, no operand can (no expression begins with @'s@), so
--- both accept the keyword; when it does not, the projection fails whichever
--- way the keyword is read, because @'s@ must come next either way.
-genitiveAhead :: Int -> Parser ()
-genitiveAhead _ = void (lookAhead (plainToken (TIdentifiers TGenitive)))
 
 _example1 :: Text
 _example1 =
@@ -4980,7 +4721,7 @@ _example11e =
 -- Parse NLG annotations such that we can process them later.
 -- ----------------------------------------------------------------------------
 
-execNlgParserForTokens :: Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (ParseErrorBundle TokenStream Void) a
+execNlgParserForTokens :: Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (ParseErrorBundle TokenStream ParseFailure) a
 execNlgParserForTokens p uri input ts =
   case runJl4Parser env st p (showNormalizedUri uri) stream of
     Left err -> Left err
@@ -4988,7 +4729,6 @@ execNlgParserForTokens p uri input ts =
   where
     env = Env
       { moduleUri = uri
-      , mixfixHints = emptyMixfixHintRegistry
       , ofIsAnchor = False
       , clauseCtx = topClauseCtx pos1
       , memoiseGroups = True
@@ -5003,6 +4743,7 @@ execNlgParserForTokens p uri input ts =
       , endsBecauses = []
       , langs = []
       , notReachChanges = []
+      , arithLayoutChanges = []
       }
     stream = MkTokenStream (Text.unpack input) ts
 
@@ -5011,24 +4752,31 @@ execNlgParserForTokens p uri input ts =
 -- ----------------------------------------------------------------------------
 
 execParser :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Parser a -> NormalizedUri -> Text -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
-execParser = execParserWithHints mempty
-
-execParserWithHints :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
-execParserWithHints hints p uri input =
+execParser p uri input =
   case execLexer uri input of
     Left errs -> Left errs
-    Right ts -> execParserForTokensWithHints hints p uri input ts
+    Right ts -> execParserForTokens p uri input ts
 
 execParserForTokens :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
-execParserForTokens = execParserForTokensWithHints mempty
+execParserForTokens = execParserForTokensWith True
 
-execParserForTokensWithHints :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
-execParserForTokensWithHints = execParserForTokensWith True
-
--- | 'execParserForTokensWithHints', with 'memoGroup' on ('True') or off; see
+-- | 'execParserForTokens', with 'memoGroupAt' on ('True') or off; see
 -- 'memoiseGroups'.
-execParserForTokensWith :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Bool -> MixfixHintRegistry -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
-execParserForTokensWith memoise hints p file input ts =
+execParserForTokensWith :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Bool -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
+execParserForTokensWith memoise p file =
+  execParserForTokensIn
+    Env
+      { moduleUri = file
+      , ofIsAnchor = False
+      , clauseCtx = topClauseCtx pos1
+      , memoiseGroups = memoise
+      }
+    p
+    file
+
+-- | 'execParserForTokensWith' in the given 'Env'.
+execParserForTokensIn :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Env -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
+execParserForTokensIn env p file input ts =
   case runJl4Parser env st p (showNormalizedUri file) stream  of
     Left err -> Left (bundleToPErrors "parser" (Just . tokenKindSlug . computedPayload) err)
     Right (a, pstate)  ->
@@ -5055,15 +4803,8 @@ execParserForTokensWith memoise hints p file input ts =
         naWarnings = fmap Resolve.renderNonassertableWarning naS.nonassertableWarnings
         ebWarnings = fmap Resolve.renderEndsBecauseWarning ebS.endsBecauseWarnings
       in
-        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings ++ notReachWarnings pstate, pstate)
+        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings ++ notReachWarnings pstate ++ arithLayoutWarnings pstate, pstate)
   where
-    env = Env
-      { moduleUri = file
-      , mixfixHints = hints
-      , ofIsAnchor = False
-      , clauseCtx = topClauseCtx pos1
-      , memoiseGroups = memoise
-      }
     st = PState
       { nlgs = []
       , comments = []
@@ -5074,10 +4815,11 @@ execParserForTokensWith memoise hints p file input ts =
       , endsBecauses = []
       , langs = []
       , notReachChanges = []
+      , arithLayoutChanges = []
       }
     stream = MkTokenStream (Text.unpack input) ts
 
-runJl4Parser :: Env -> PState -> Parser a -> FilePath -> TokenStream -> Either (ParseErrorBundle TokenStream Void) (a, PState)
+runJl4Parser :: Env -> PState -> Parser a -> FilePath -> TokenStream -> Either (ParseErrorBundle TokenStream ParseFailure) (a, PState)
 runJl4Parser env initState p input stream =
   evalState
     (runParserT (runStateT (runReaderT (p <* eof) env) initState) input stream)
@@ -5099,50 +4841,14 @@ execProgramParserForTokens uri input ts =
   where
     forgetPState = fmap (\(p, warns, _) -> (p, warns))
 
-execProgramParserWithHints :: MixfixHintRegistry -> NormalizedUri -> Text -> Either (NonEmpty PError) (Module Name, [Resolve.Warning])
-execProgramParserWithHints hints uri input =
-  forgetPState $ execParserWithHints hints (module' uri) uri input
-  where
-    forgetPState = fmap (\(p, warns, _) -> (p, warns))
-
-execProgramParserForTokensWithHints :: MixfixHintRegistry -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (Module Name, [Resolve.Warning])
-execProgramParserForTokensWithHints hints uri input ts =
-  forgetPState $ execParserForTokensWithHints hints (module' uri) uri input ts
-  where
-    forgetPState = fmap (\(p, warns, _) -> (p, warns))
-
--- | Two-pass parser helper: first parse without hints to collect mixfix keywords,
--- then re-run the parser with the discovered hints so later phases can rely on them.
-execProgramParserWithHintPass ::
-  NormalizedUri ->
-  Text ->
-  Either (NonEmpty PError) (Module Name, MixfixHintRegistry, [Resolve.Warning])
-execProgramParserWithHintPass = programParserWithHintPass True
-
--- | 'execProgramParserWithHintPass' with 'memoGroup' switched off, so that
--- every bracketed group is parsed afresh wherever it is reached. That takes
--- time exponential in how deeply groups nest, and the answer must be
--- identical: it exists for the tests that check so (see 'memoGroup').
-execProgramParserWithHintPassUnmemoised ::
-  NormalizedUri ->
-  Text ->
-  Either (NonEmpty PError) (Module Name, MixfixHintRegistry, [Resolve.Warning])
-execProgramParserWithHintPassUnmemoised = programParserWithHintPass False
-
-programParserWithHintPass ::
-  Bool ->
-  NormalizedUri ->
-  Text ->
-  Either (NonEmpty PError) (Module Name, MixfixHintRegistry, [Resolve.Warning])
-programParserWithHintPass memoise uri input = do
+-- | 'execProgramParser' with 'memoGroupAt' switched off, so that every
+-- bracketed group is parsed afresh wherever it is reached. That takes time
+-- exponential in how deeply groups nest, and the answer must be identical: it
+-- exists for the tests that check so (see 'memoGroup').
+execProgramParserUnmemoised :: NormalizedUri -> Text -> Either (NonEmpty PError) (Module Name, [Resolve.Warning])
+execProgramParserUnmemoised uri input = do
   ts <- execLexer uri input
-  (firstModule, _) <- programParser mempty ts
-  let hints = buildMixfixHintRegistry firstModule
-  (finalModule, finalWarnings) <- programParser hints ts
-  pure (finalModule, hints, finalWarnings)
-  where
-    programParser hints ts =
-      (\ (m, warns, _) -> (m, warns)) <$> execParserForTokensWith memoise hints (module' uri) uri input ts
+  (\ (m, warns, _) -> (m, warns)) <$> execParserForTokensWith False (module' uri) uri input ts
 
 -- ----------------------------------------------------------------------------
 -- Debug helpers

@@ -12,6 +12,7 @@ module L4.Cli.Common
   , EvalLimits(..)
   , evalLimitsParser
   , evalLimitsParserNoting
+  , evalLimitsParserStepsDefault
   , withEvalLimits
   , guardRunStop
   , langTagReader
@@ -20,6 +21,7 @@ module L4.Cli.Common
     -- * Evaluation config
   , makeEvalConfig
   , makeRunEvalConfig
+  , traceOnlyFor
   , makeTracePolicyForEval
   , makeTracePolicyForRun
   , makeTracePolicyForTrace
@@ -29,6 +31,7 @@ module L4.Cli.Common
   , runOneshotWithDiagnostics
   , runOneshotVerbose
   , hasBlockingError
+  , refuseUnlessClosureChecks
 
     -- * Several files in one run
   , filesParser
@@ -80,13 +83,13 @@ import qualified Options.Applicative as Options
 import System.FilePath (takeDirectory)
 import System.IO (BufferMode (..), Handle, Newline (..), hPutStrLn, hSetBuffering, nativeNewline, stderr, stdout)
 import Control.Exception (IOException, SomeAsyncException, SomeException, displayException, fromException, throwIO, try)
-import System.Exit (ExitCode, exitFailure, exitSuccess)
+import System.Exit (ExitCode (..), exitFailure, exitSuccess, exitWith)
 import Control.Applicative ((<|>))
 import Control.Monad (unless, when)
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
 import LSP.Core.Types.Location (normalizeFilePath)
-import LSP.L4.BlockingErrors (hasBlockingError)
+import LSP.L4.BlockingErrors (hasBlockingError, isBlockingDiagnostic)
 import LSP.L4.Oneshot (oneshotL4Action)
 import qualified LSP.L4.Oneshot as Oneshot
 import qualified LSP.L4.SharedSession as SharedSession
@@ -185,7 +188,16 @@ evalLimitsParser = evalLimitsParserNoting ""
 -- command with another flag that a reader could take for it (@l4 lts
 -- --steps@, the step log).
 evalLimitsParserNoting :: String -> Options.Parser EvalLimits
-evalLimitsParserNoting stepsNote = EvalLimits
+evalLimitsParserNoting = evalLimitsParserWith Nothing
+
+-- | 'evalLimitsParserNoting' for a command whose own default for @--max-steps@
+-- is this number (@l4 coverage@): the help says that one, and not the evaluator's.
+-- The flag is read the same way, and @none@ still removes the limit.
+evalLimitsParserStepsDefault :: Int -> String -> Options.Parser EvalLimits
+evalLimitsParserStepsDefault = evalLimitsParserWith . Just
+
+evalLimitsParserWith :: Maybe Int -> String -> Options.Parser EvalLimits
+evalLimitsParserWith stepsDefault stepsNote = EvalLimits
   <$> optional (option countReader
         ( long "max-open"
         <> metavar "N|none"
@@ -195,8 +207,10 @@ evalLimitsParserNoting stepsNote = EvalLimits
   <*> optional (option countReader
         ( long "max-steps"
         <> metavar "N|none"
-        <> help ("Stop any one evaluation that takes more than N steps, counting each function applied and each contract handed the events, as an error on that one" <> stepsNote <> " (default "
-                 <> show maximumClosureApplications <> ", and " <> show maximumTracedClosureApplications <> " for one that collects a trace, such as an #EVALTRACE, which keeps a record of every step; this sets both, and none removes both)")
+        <> help ("Stop any one evaluation that takes more than N steps, counting each function applied and each contract handed the events, as an error on that one" <> stepsNote <> case stepsDefault of
+                   Just d -> " (default " <> show d <> "; none: no limit)"
+                   Nothing -> " (default "
+                     <> show maximumClosureApplications <> ", and " <> show maximumTracedClosureApplications <> " for one that collects a trace, such as an #EVALTRACE, which keeps a record of every step; this sets both, and none removes both)")
         ))
   <*> optional (option positiveIntReader
         ( long "eval-timeout"
@@ -308,7 +322,7 @@ langOption what = optional $
 ----------------------------------------------------------------------------
 
 -- | Build an `EvalConfig` honoring either the `--fixed-now` flag or the
--- `L4_NOW` environment variable. Use this for the verbs that never print a
+-- `JL4_FIXED_NOW` environment variable. Use this for the verbs that never print a
 -- trace (`check`, `batch`, the exporters); `l4 run` uses 'makeRunEvalConfig'.
 makeEvalConfig :: FixedNowOpt -> IO EvalConfig
 makeEvalConfig (FixedNowOpt mClock) = do
@@ -325,6 +339,19 @@ makeRunEvalConfig traceMode (FixedNowOpt mClock) = do
   cfg <- resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
   pure cfg { traceInDiagnostic = False }
 
+-- | The trace policy for @file@ alone: a module @file@ imports is evaluated
+-- with no trace ('traceOnlyIn'), because @l4 run FILE@ prints the results of
+-- @FILE@ and of no other module. The entry module is named the way
+-- 'oneshotL4ActionWithDiags' names it to the rules: 'normalizeFilePath' of the
+-- path as given. On main, @RunConfigSpec@ in @l4-cli-test@ runs the rules
+-- under this config; this tree has no such spec (the sync of 2026-12-19 left
+-- it out), and @l4-cli-test@'s examples of @l4 run@ on a bare file name, an
+-- absolute path and an importing file pin what the binary shows. (A review
+-- addition of the port of this to main, legalese/l4-ide#850.)
+traceOnlyFor :: FilePath -> EvalConfig -> EvalConfig
+traceOnlyFor file cfg =
+  cfg { traceOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath file)) }
+
 -- | No trace for anything: the policy of every verb that prints only results.
 makeTracePolicyForEval :: TracePolicy
 makeTracePolicyForEval =
@@ -338,13 +365,16 @@ makeTracePolicyForEval =
 -- @full@. A plain @#EVAL@ (or @#ASSERT@) never collects one, whatever the mode,
 -- and keeps its "no trace captured" line.
 --
--- The policy is global, not per module. 'LSP.L4.Rules' evaluates every module
--- in the import closure with the one 'EvalConfig', and @l4 run@ prints only the
--- entry module's results, so an @#EVALTRACE@ inside an IMPORTed module is
--- collected and then discarded: its cost is paid and its trace shown nowhere.
--- (Measured on a 100000-step @#EVALTRACE@ in a library: 0.57 s and 205 MB
--- before this policy, 2.59 s and 1.4 GB after.) A policy that depends on the
--- module is the real fix; it is not built.
+-- The policy is for the entry module alone when @l4 run@ is given one file
+-- ('traceOnlyFor' sets 'traceOnlyIn'). @l4 run@ prints only the entry module's
+-- results, so an @#EVALTRACE@ inside an IMPORTed module is evaluated, as an
+-- @#EVAL@ is, and collects no trace. Before that, 'LSP.L4.Rules' evaluated
+-- every module in the import closure under the one policy, and the trace was
+-- collected and then discarded. (Measured 2026-12-03 on nye for the review of
+-- legalese/l4-ide#850, on a 100000-step @#EVALTRACE@ in an imported module:
+-- 1.7 s and 1.0 GB with the trace collected, 0.25 s and 0.2 GB with it not.)
+-- Given several files, @l4 run@ evaluates them in shared sessions
+-- ('overSeveralFiles'), and every module keeps the policy.
 makeTracePolicyForRun :: TraceTextMode -> TracePolicy
 makeTracePolicyForRun = \case
   TraceTextNone -> makeTracePolicyForEval
@@ -627,6 +657,22 @@ runInSession open file act = do
   notices <- open.takeNotices
   listed <- traverse (uncurry renderDiagnostics) byModule
   pure (notices <> listed, concatMap snd byModule, result)
+
+-- | Stop a command that analyses a file (@l4 prove@, @l4 verify@,
+-- @l4 coverage@) with exit 1 when the file does not pass @l4 check@: its own
+-- type check can succeed while an @IMPORT@ resolves to no module, or names a
+-- file that does not parse ('hasBlockingError'), and the command would then
+-- report on the file as if the import were not there (@l4 verify@ and
+-- @l4 coverage@ exited 0). Only the blocking errors are printed, without the
+-- evaluator's own lines. From main's #938 review (713546ab2), whose tests
+-- pin exit 1 for both cases in each command.
+refuseUnlessClosureChecks :: Text -> [FileDiagnostic] -> IO ()
+refuseUnlessClosureChecks cmd diags = when (hasBlockingError diags) do
+  rendered <- traverse (uncurry renderDiagnostics) (Map.toList byModule)
+  putDiagnostics (rendered <> [cmd <> ": the file, or a file it imports, does not check"])
+  exitWith (ExitFailure 1)
+  where
+    byModule = Map.fromListWith (flip (<>)) [ (fd.fdFilePath, [fd]) | fd <- diags, isBlockingDiagnostic fd ]
 
 -- | A module's diagnostics in the words a run of one file prints them in.
 renderDiagnostics :: NormalizedUri -> [FileDiagnostic] -> IO Text

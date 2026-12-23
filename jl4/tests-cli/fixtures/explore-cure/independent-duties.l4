@@ -1,0 +1,27 @@
+IMPORT prelude
+
+-- Two independent duties: the buyer must pay within 10, the seller must
+-- deliver within 10. The buyer keeps clear of blame by paying; nothing about
+-- that rests on the seller's breach, and if the seller delivers nobody is in
+-- breach at all.
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Act IS ONE OF pay, deliver
+
+GIVETH A DEONTIC Party Act
+sale MEANS `the payment` RAND `the delivery`
+
+GIVETH A DEONTIC Party Act
+`the payment` MEANS
+    PARTY Buyer
+    MUST  pay
+    WITHIN 10
+    HENCE FULFILLED
+    LEST  BREACH BY Buyer
+
+GIVETH A DEONTIC Party Act
+`the delivery` MEANS
+    PARTY Seller
+    MUST  deliver
+    WITHIN 10
+    HENCE FULFILLED
+    LEST  BREACH BY Seller

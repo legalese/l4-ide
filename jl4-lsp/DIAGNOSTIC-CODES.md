@@ -36,12 +36,16 @@ Match it with `^\s*Code:\s+(\S+)$`.
 
 ## parse/
 
-| Code                      | Meaning                                                                  |
-| ------------------------- | ------------------------------------------------------------------------ |
-| `parse/indentation`       | A token is not indented as the construct it is in requires.              |
-| `parse/tab-character`     | A tab outside a string, a comment and an annotation: one for each run.   |
-| `parse/unexpected-<kind>` | A token of this kind cannot come here, see below.                        |
-| `parse/syntax-error`      | Any other syntax error, including a character that cannot start a token. |
+| Code                                     | Meaning                                                                  |
+| ---------------------------------------- | ------------------------------------------------------------------------ |
+| `parse/indentation`                      | A token is not indented as the construct it is in requires.              |
+| `parse/tab-character`                    | A tab outside a string, a comment and an annotation: one for each run.   |
+| `parse/unexpected-<kind>`                | A token of this kind cannot come here, see below.                        |
+| `parse/second-hence`                     | A `HENCE` for a rule that already has one.                               |
+| `parse/second-lest`                      | A `LEST` for a rule that already has one.                                |
+| `parse/hence-after-lest`                 | A `HENCE` after the rule's `LEST`.                                       |
+| `parse/hence-or-lest-belongs-to-no-rule` | A `HENCE` or `LEST` that belongs to no rule.                             |
+| `parse/syntax-error`                     | Any other syntax error, including a character that cannot start a token. |
 
 `<kind>` is one of:
 
@@ -55,16 +59,21 @@ Match it with `^\s*Code:\s+(\S+)$`.
 ## check/
 
 The `check/export-*` codes of the export check (source `export`) are warnings: the `@export` is not deployed, and the file still checks.
+Three come from the type checker instead and are errors: `check/export-assume-arity-input`, `check/export-assume-name-clash` and `check/export-assume-untyped-input`.
 
 | Code                                        | Meaning                                                                                  |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `check/ambiguous-identifier`                | Several definitions fit this name, and none can be chosen.                               |
 | `check/ambiguous-operator`                  | Several types fit this operator, and none can be chosen.                                 |
+| `check/ambiguous-phrase`                    | Items written in a row read as calls in more than one way.                               |
 | `check/ambiguous-type`                      | Several types have this name, and none can be chosen.                                    |
+| `check/clause-in-mixfix-form`               | A clause is written the way a mixfix rule in scope is written.                           |
 | `check/clause-pattern-count`                | Clauses have another number of patterns than the GIVEN has inputs.                       |
 | `check/cyclic-computed-fields`              | Computed fields depend on each other in a ring.                                          |
 | `check/cyclic-type-synonyms`                | Type synonyms refer to each other in a ring.                                             |
+| `check/definition-in-mixfix-form`           | A definition is written like a mixfix rule, with a stray input.                          |
 | `check/duplicate-name`                      | A name occurs twice where names must be distinct.                                        |
+| `check/export-assume-reached`               | An `@export` reads an ASSUME that an imported module declares.                           |
 | `check/export-clauses-without-given`        | An `@export` of clauses with no GIVEN.                                                   |
 | `check/export-deontic-type`                 | An `@export` takes a DEONTIC, or returns one inside another type.                        |
 | `check/export-event-type`                   | An `@export` takes or returns an EVENT.                                                  |
@@ -74,7 +83,6 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/internal-error`                      | A bug in the checker.                                                                    |
 | `check/invalid-type-parameter`              | A parameter of a type declaration is not of type TYPE.                                   |
 | `check/missing-named-arguments`             | A call with named arguments leaves some out.                                             |
-| `check/mixfix-mismatch`                     | An expression does not match the mixfix form of a rule.                                  |
 | `check/name-not-in-definition`              | A name in the signature is not in the definition.                                        |
 | `check/name-not-in-signature`               | A name in the definition is not in the signature.                                        |
 | `check/not-a-function`                      | Something that is not a function is applied to arguments.                                |
@@ -83,6 +91,7 @@ The `check/export-*` codes of the export check (source `export`) are warnings: t
 | `check/type-mismatch`                       | A value has another type than the place it is in requires.                               |
 | `check/type-synonym-chain-too-long`         | A chain of type synonyms is too long to follow.                                          |
 | `check/unknown-identifier`                  | Nothing in scope defines this name.                                                      |
+| `check/unreadable-phrase`                   | Items written in a row read as no call of the rules they name.                           |
 | `check/wrong-argument-count`                | A function is applied to the wrong number of arguments.                                  |
 | `check/wrong-type-argument-count`           | A type is applied to the wrong number of arguments.                                      |
 | `check/absolute-edge-anchored`              | AFTER a DATE given an OF anchor.                                                         |
@@ -144,6 +153,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/and-or-same-indentation`         | `linter` | AND and OR at one indentation.                                                             |
 | `lint/annotation-not-attached`         | `parser` | An `@nlg` attached to nothing.                                                             |
 | `lint/annotation-without-location`     | `parser` | An annotation with no source location: a bug.                                              |
+| `lint/arithmetic-layout-changed`       | `parser` | Arithmetic over several lines that its layout groups otherwise than on one line.           |
 | `lint/clause-arity-changed`            | `check`  | A definition after clauses that is not another clause.                                     |
 | `lint/empty-nlg`                       | `parser` | An `@nlg` with no text.                                                                    |
 | `lint/export-untyped-given`            | `export` | An `@export` with a GIVEN that has no written type.                                        |
@@ -172,6 +182,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                            |
 | `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.               |
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                             |
+| `lint/percent-reach-changed`           | `check`  | A % after a call's last input, which divided the whole call until now. One release only.   |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
 | `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.          |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |

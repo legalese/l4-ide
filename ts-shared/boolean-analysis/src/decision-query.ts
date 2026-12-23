@@ -1,4 +1,5 @@
-import type { IRExpr, Unique } from '@repo/viz-expr'
+import type { Consider, IRExpr, Unique } from '@repo/viz-expr'
+import { considerChildren } from '@repo/viz-expr'
 import { match } from 'ts-pattern'
 import { ROBDD } from './robdd.js'
 
@@ -11,7 +12,7 @@ export type Determined = boolean | null
  * function's truth value and stays exactly that; for a seam it CANNOT be turned into a
  * verdict, because a vacuous case and a compliant one both make `NOT scope OR
  * requirement` TRUE. Reporting that TRUE as "complies" is the N/A-vs-complies category
- * error the ladder fixes with two lamps (DESIGN §25.3) — and this type is those two
+ * error the ladder fixes with two lamps — and this type is those two
  * lamps, in the wizard.
  *
  * Mirror of `Verdict` in `BooleanDecisionQuery.hs`.
@@ -95,6 +96,15 @@ function collectVarOrder(expr: IRExpr): Unique[] {
       })
       .with({ $type: 'And' }, (a) => a.args.forEach(go))
       .with({ $type: 'Or' }, (o) => o.args.forEach(go))
+      // A CONSIDER asks its cases first (a lane's own atom), then what the lanes hold.
+      .with({ $type: 'Consider' }, (c) => {
+        for (const u of considerVars(c))
+          if (!seen.has(u)) {
+            seen.add(u)
+            out.push(u)
+          }
+        considerChildren(c).forEach(go)
+      })
       .with({ $type: 'App' }, () => {
         throw new Error(
           'Cannot compile decision query: App nodes not supported'
@@ -104,6 +114,22 @@ function collectVarOrder(expr: IRExpr): Unique[] {
   }
   go(expr)
   return out
+}
+
+/**
+ * The variables a CONSIDER adds of its own: one per WHEN, keyed by the arm's unique. Its
+ * OTHERWISE is not one: it is taken exactly when no WHEN is. Nor is the last WHEN of a
+ * CONSIDER with no OTHERWISE and no missing case: one case always holds, so it is taken
+ * exactly when the others are not. IF and BRANCH arms have none; their conditions do.
+ */
+export function considerVars(c: Consider): Unique[] {
+  const whens = c.arms.filter(
+    (a) => a.guard.$type === 'Pattern' && a.name !== null
+  )
+  const exhaustive =
+    c.missing.length === 0 && !c.arms.some((a) => a.guard.$type === 'Otherwise')
+  const asked = exhaustive ? whens.slice(0, -1) : whens
+  return asked.map((a) => a.name!.unique)
 }
 
 function isDeterminedId(id: number): Determined {
@@ -170,7 +196,7 @@ export function compileDecisionQuery(
         // HOLDS, `NOT scope OR requirement` is exactly the proposition — so this is
         // right, as far as it goes. What it cannot do is say WHY it holds: a case the
         // rule never reached and a case that complies both make it TRUE. That is why
-        // `roots` keeps the two sides whole alongside this (DESIGN §25.3).
+        // `roots` keeps the two sides whole alongside this.
         .with({ $type: 'Implies' }, (i) =>
           bdd.apply('or', bdd.neg(compile(i.scope)), compile(i.requirement))
         )
@@ -195,6 +221,53 @@ export function compileDecisionQuery(
           // Inert elements evaluate to identity for their context: AND→True, OR→False
           inert.context === 'InertAnd' ? ROBDD.TRUE : ROBDD.FALSE
         )
+        // A CONSIDER as a first-match chain: `g1 ? r1 : (g2 ? r2 : … : rest)`. A WHEN's guard
+        // is its case's variable, an IF or BRANCH arm's is its condition, OTHERWISE / ELSE
+        // ends the chain with its result, and a CONSIDER with neither ends it with its last
+        // WHEN (one case always holds) or, when cases have no branch, with FALSE. Every
+        // assignment then picks exactly one lane, so the cases cannot both hold.
+        .with({ $type: 'Consider' }, (c) => {
+          const vars = new Set(considerVars(c))
+          let rest = ROBDD.FALSE
+          let lastIsDefault = false
+          for (let i = c.arms.length - 1; i >= 0; i--) {
+            const arm = c.arms[i]!
+            const result = compile(arm.body)
+            const g = arm.guard
+            if (g.$type === 'Otherwise') {
+              rest = result
+              continue
+            }
+            if (g.$type === 'Pattern') {
+              const u = arm.name?.unique
+              if (u === undefined || !vars.has(u)) {
+                // the WHEN left out of the variables: taken when no other is
+                if (!lastIsDefault && c.missing.length === 0) {
+                  rest = result
+                  lastIsDefault = true
+                }
+                continue
+              }
+            }
+            const guard =
+              g.$type === 'Condition'
+                ? compile(g.condition)
+                : compile({
+                    $type: 'UBoolVar',
+                    id: arm.id,
+                    name: arm.name!,
+                    value: 'UnknownV',
+                    canInline: false,
+                    atomId: arm.atomId ?? '',
+                  })
+            rest = bdd.apply(
+              'or',
+              bdd.apply('and', guard, result),
+              bdd.apply('and', bdd.neg(guard), rest)
+            )
+          }
+          return rest
+        })
         .exhaustive()
     )
   }
@@ -207,7 +280,7 @@ export function compileDecisionQuery(
   // Only a TOP-LEVEL seam has a verdict to report: it is the rule's own
   // scope/requirement split. A seam buried inside an `And` is just a subterm — and the
   // ladder's translator never emits one anyway, since it peels exactly the outermost
-  // implication (DESIGN §25a).
+  // implication.
   const roots: Roots = {
     fn: compile(expr),
     seam:
@@ -227,7 +300,7 @@ export function compileDecisionQuery(
   })
 
   /**
-   * Read the verdict off the seam's two sides — the same two lamps `lampsFor` lights in
+   * Read the verdict off the seam's two sides — the same table `verdictFor` reads in
    * `ladder-core`, and deliberately so: if the wizard and the picture disagreed about a
    * case, one of them would be lying to the same user.
    */

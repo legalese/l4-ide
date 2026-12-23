@@ -10,4 +10,4 @@ File: unless-in-operand-position.l4
     6 | DECIDE operand_position IF TRUE AND UNLESS FALSE
       |                                 ^^^
     unexpected AND
-    expecting %, (, ;, Float Literal, Numeric Literal, OF, String Literal, THE, WHERE, end of input, identifier, infix identifier, mixfix keyword, space token, or •
+    expecting %, ;, AS, OF, WHERE, end of input, or space token

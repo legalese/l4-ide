@@ -1,0 +1,18 @@
+-- `l4 coverage` reads a DATE: a ladder over the date an allowance is claimed on, and a period
+-- written as two comparisons of one date. The dates the rules write are candidates, so each
+-- boundary is tried exactly (1 January 2013, and the day before and after it).
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A NUMBER
+`allowance on` d MEANS
+  BRANCH
+    IF d AT LEAST DATE_FROM_DMY 1 1 2013 THEN 6.25
+    IF d AT LEAST DATE_FROM_DMY 1 1 2012 THEN 4
+    OTHERWISE 1
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`in the period` d MEANS
+  d AT LEAST DATE_FROM_DMY 1 7 2020
+  AND d AT MOST DATE_FROM_DMY 30 6 2021

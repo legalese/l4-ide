@@ -41,6 +41,8 @@ import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Print (prettyLayout, restoreMixfixPatterns)
 import L4.Syntax (Anno, Decide (..), Module, Resolved, annPmMatrix, annPmSynthetic)
 import L4.TracePolicy (apiDefaultPolicy)
+import L4.TypeCheck (prettyCheckErrorWithContext)
+import L4.TypeCheck.Types (CheckErrorWithContext (..), Severity (..), checkErrorCode, severity)
 import L4.Transform (inlineLocalBindingsInDecide)
 
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
@@ -58,6 +60,11 @@ checkAndPrint :: (TypeCheckWithDepsResult -> Text.Text) -> Text.Text -> IO (Text
 checkAndPrint = checkPassAndPrint id
 
 -- | As 'checkAndPrint', but the answers are those of the module changed by the given pass.
+--
+-- A module that parses but does not check comes back as a 'Right' that holds
+-- its errors, and its tree is not what the source means: a phrase that does
+-- not read, for one, is left in it with no items, and prints as nothing. So
+-- an error is a failure here too, and the failure names it.
 checkPassAndPrint :: (Module Resolved -> Module Resolved) -> (TypeCheckWithDepsResult -> Text.Text) -> Text.Text -> IO (Text.Text, [Text.Text])
 checkPassAndPrint pass printer src = do
   cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
@@ -65,10 +72,19 @@ checkPassAndPrint pass printer src = do
     Left errs -> do
       expectationFailure ("typecheck failed: " <> show errs <> "\n--- source ---\n" <> Text.unpack src)
       pure ("", [])
-    Right r -> do
-      (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment (pass r.tcdModule)
-      pure (printer r, map answer results)
+    Right r
+      | errs@(_ : _) <- filter ((== SError) . severity) r.tcdErrors -> do
+          expectationFailure
+            ( "typecheck failed:\n"
+                <> Text.unpack (Text.unlines (concatMap described errs))
+                <> "--- source ---\n" <> Text.unpack src
+            )
+          pure ("", [])
+      | otherwise -> do
+          (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment (pass r.tcdModule)
+          pure (printer r, map answer results)
   where
+    described e = checkErrorCode e.kind : map ("  " <>) (prettyCheckErrorWithContext e)
     answer (MkEvalDirectiveResult _ v _ l n p s d) = prettyEvalDirectiveResult (MkEvalDirectiveResult Nothing v Nothing l n p s d)
 
 -- | The source without its @#EVAL@ lines, and those lines.

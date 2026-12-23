@@ -11,7 +11,7 @@ regulative-value-actor-decidable.l4:80:22-29:
     A name written in an action already refers to the thing it names, and a
     parenthesised expression is already read as an expression. Write
     
-      (send OF e, Bob)
+      (send e Bob)
     
     in place of the EXACTLY and this rule means exactly what it means now.
 regulative-value-actor-decidable.l4:106:1-107:46:

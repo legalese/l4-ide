@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { IRExpr } from '@repo/viz-expr'
 import type { LadderBackendApi } from 'jl4-client-rpc'
 import { L4Connection } from '../lib/l4-connection.js'
-import { Evaluator, isRefusal } from '../lib/eval/eval.js'
+import { Evaluator, isRefusal, needsAssumedTerm } from '../lib/eval/eval.js'
 import { Assignment } from '../lib/eval/assignment.js'
 import { isUnknownVal } from '../lib/eval/type.js'
 
@@ -63,6 +63,21 @@ describe('a call that the language server answers with a refusal', () => {
     await expect(
       Evaluator.eval(conn, verDocId, call as never, Assignment.fromEntries([]))
     ).rejects.toThrow('Division by zero')
+  })
+
+  it('is unknown when the call needs an assumed term', async () => {
+    const stuck = new Error(
+      'I could not continue evaluating, because I needed to know the value of\n  choice\nbut it is an assumed term.'
+    )
+    expect(needsAssumedTerm(stuck)).toBe(true)
+    expect(needsAssumedTerm(new Error('Division by zero'))).toBe(false)
+    const res = await Evaluator.eval(
+      failingWith(stuck),
+      verDocId,
+      call as never,
+      Assignment.fromEntries([])
+    )
+    expect(isUnknownVal(res.result)).toBe(true)
   })
 
   it('tells a refusal from other errors', () => {

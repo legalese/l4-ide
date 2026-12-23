@@ -1,0 +1,215 @@
+{
+    "actors": [
+        {
+            "actors": [
+                {
+                    "case": "c1",
+                    "clauses": [
+                        {
+                            "due": "7",
+                            "event": "c4",
+                            "eventName": "deposit funds",
+                            "eventType": "t2",
+                            "line": 18,
+                            "modal": "MUST",
+                            "module": "escrow.l4",
+                            "rule": "escrow arrangement"
+                        }
+                    ],
+                    "fields": [],
+                    "name": "the buyer"
+                },
+                {
+                    "case": "c2",
+                    "clauses": [
+                        {
+                            "due": "14",
+                            "event": "c5",
+                            "eventName": "deliver goods",
+                            "eventType": "t2",
+                            "line": 22,
+                            "modal": "MUST",
+                            "module": "escrow.l4",
+                            "rule": "escrow arrangement"
+                        }
+                    ],
+                    "fields": [],
+                    "name": "the seller"
+                },
+                {
+                    "case": "c3",
+                    "clauses": [
+                        {
+                            "due": "3",
+                            "event": "c6",
+                            "eventName": "release funds to seller",
+                            "eventType": "t2",
+                            "line": 26,
+                            "modal": "MUST",
+                            "module": "escrow.l4",
+                            "rule": "escrow arrangement"
+                        },
+                        {
+                            "due": "3",
+                            "event": "c7",
+                            "eventName": "return funds to buyer",
+                            "eventType": "t2",
+                            "line": 32,
+                            "modal": "MUST",
+                            "module": "escrow.l4",
+                            "rule": "escrow arrangement"
+                        }
+                    ],
+                    "fields": [],
+                    "name": "the escrow agent"
+                }
+            ],
+            "type": "t1"
+        }
+    ],
+    "modules": [
+        {
+            "label": "escrow.l4",
+            "role": "root",
+            "uri": "escrow.l4"
+        },
+        {
+            "label": "money.l4",
+            "role": "import",
+            "uri": "money.l4"
+        }
+    ],
+    "types": [
+        {
+            "actors": true,
+            "cases": [
+                {
+                    "fields": [],
+                    "id": "c1",
+                    "line": 7,
+                    "name": "the buyer"
+                },
+                {
+                    "fields": [],
+                    "id": "c2",
+                    "line": 7,
+                    "name": "the seller"
+                },
+                {
+                    "fields": [],
+                    "id": "c3",
+                    "line": 7,
+                    "name": "the escrow agent"
+                }
+            ],
+            "events": false,
+            "fields": [],
+            "id": "t1",
+            "kind": "enum",
+            "line": 7,
+            "module": "escrow.l4",
+            "name": "Escrow Party",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [
+                {
+                    "fields": [
+                        {
+                            "computed": false,
+                            "line": 10,
+                            "name": "the amount",
+                            "type": {
+                                "many": false,
+                                "optional": false,
+                                "pieces": [
+                                    {
+                                        "kind": "type",
+                                        "ref": "t3",
+                                        "text": "Money"
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "id": "c4",
+                    "line": 10,
+                    "name": "deposit funds"
+                },
+                {
+                    "fields": [],
+                    "id": "c5",
+                    "line": 11,
+                    "name": "deliver goods"
+                },
+                {
+                    "fields": [],
+                    "id": "c6",
+                    "line": 12,
+                    "name": "release funds to seller"
+                },
+                {
+                    "fields": [],
+                    "id": "c7",
+                    "line": 13,
+                    "name": "return funds to buyer"
+                }
+            ],
+            "events": true,
+            "fields": [],
+            "id": "t2",
+            "kind": "enum",
+            "line": 9,
+            "module": "escrow.l4",
+            "name": "Escrow Action",
+            "params": [],
+            "synonym": null
+        },
+        {
+            "actors": false,
+            "cases": [],
+            "events": false,
+            "fields": [
+                {
+                    "computed": false,
+                    "line": 4,
+                    "name": "the amount",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "NUMBER"
+                            }
+                        ]
+                    }
+                },
+                {
+                    "computed": false,
+                    "line": 5,
+                    "name": "the currency",
+                    "type": {
+                        "many": false,
+                        "optional": false,
+                        "pieces": [
+                            {
+                                "kind": "type",
+                                "text": "STRING"
+                            }
+                        ]
+                    }
+                }
+            ],
+            "id": "t3",
+            "kind": "record",
+            "line": 3,
+            "module": "money.l4",
+            "name": "Money",
+            "params": [],
+            "synonym": null
+        }
+    ]
+}

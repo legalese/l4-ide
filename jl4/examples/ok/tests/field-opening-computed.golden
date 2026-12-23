@@ -1,0 +1,17 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+field-opening-computed.l4:21:1-45:
+  TRUE
+field-opening-computed.l4:22:1-45:
+  FALSE
+field-opening-computed.l4:23:1-45:
+  80
+field-opening-computed.l4:40:1-48:
+  1012
+field-opening-computed.l4:41:1-47:
+  1015
+field-opening-computed.l4:56:1-39:
+  6
+field-opening-computed.l4:57:1-39:
+  5

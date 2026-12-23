@@ -258,20 +258,6 @@ any (GIVEN n YIELD n < 0) numbers
 
 `GIVEN n YIELD n > 0` is a function without a name (a lambda): read it as "given a number n, is n greater than 0?". `all` asks that question of every item. [Module 5](module-5-functions.md#higher-order-functions) covers these functions in full; for now, copy the pattern.
 
-### Important: Parentheses with Field Access
-
-When passing field access to functions, use parentheses:
-
-```l4
--- Wrong: Parser confusion
-any (GIVEN c YIELD NOT c's `the conviction is spent`) person's `the person's convictions`
-
--- Right: Parentheses around the list argument
-any (GIVEN c YIELD NOT c's `the conviction is spent`) (person's `the person's convictions`)
-```
-
-This is one of the most common mistakes in L4!
-
 ---
 
 ## Real-World Example: Eligibility Check
@@ -401,17 +387,7 @@ a OR b AND c IMPLIES d
 (a OR (b AND c)) IMPLIES d
 ```
 
-### 3. Forgetting Parentheses with Functions
-
-```l4
--- Wrong: Parser error
-length person's items > 0
-
--- Right: Parentheses around field access
-length (person's items) > 0
-```
-
-### 4. Forgetting to IMPORT prelude
+### 3. Forgetting to IMPORT prelude
 
 Functions like `all`, `any`, `filter`, `map` require `IMPORT prelude`.
 

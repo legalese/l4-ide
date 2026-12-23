@@ -1,0 +1,7 @@
+`Case` where `damage` is 60 's `serious`
+`Case` where `damage` is 40 's `serious`
+`Case` where `damage` is 40 's `doubled`
+`Box` where `width` is 10 and `plus` is 5 's `total`
+`Box` where `width` is 10 and `plus` is 5 's `more`
+`Crate` where `double` is 10 's `quad`
+`Crate` where `double` is 10 's `half`

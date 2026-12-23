@@ -48,8 +48,9 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
-import L4.Lexer (LangTag (..))
+import L4.Lexer (LangTag (..), ModalWords, noModalWords)
 import qualified L4.Nlg as Nlg
+import qualified L4.Parser as Parser
 import L4.Syntax
 
 import L4.Cli.Common
@@ -86,10 +87,15 @@ nlgOptionsParser = NlgOptions
 nlgCmd :: NlgOptions -> IO ()
 nlgCmd opts = do
   evalConfig <- makeEvalConfig opts.nlgFixedNow
-  (errs, mTc) <- runOneshot evalConfig opts.nlgFile \nfp -> do
+  -- The token stream as well as the type-check result: the words a module
+  -- chooses for its modals are an @\@modals@ line, which the resolved AST does
+  -- not keep ('Parser.declaredModalWords'). As in @l4 render@, only this file's
+  -- own tokens are read, so a module it imports cannot change them.
+  (errs, (mTc, mToks)) <- runOneshot evalConfig opts.nlgFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    Shake.use Rules.SuccessfulTypeCheck uri
+    (,) <$> Shake.use Rules.SuccessfulTypeCheck uri
+        <*> Shake.use Rules.GetLexTokens uri
 
   case mTc of
     Nothing -> do
@@ -97,7 +103,8 @@ nlgCmd opts = do
       exitFailure
     Just tc -> do
       putDiagnostics errs
-      let (payload, misses) = linearizeModule opts.nlgLang tc.module' (dedupModules (transitiveDeps tc))
+      let ws = maybe noModalWords (Parser.declaredModalWords . fst) mToks
+          (payload, misses) = linearizeModule ws opts.nlgLang tc.module' (dedupModules (transitiveDeps tc))
       reportMisses opts.nlgLang misses
       case opts.nlgOutput of
         Just f  -> Text.writeFile f payload
@@ -110,9 +117,9 @@ nlgCmd opts = do
 --
 -- The dependencies ride along because a heralded call in a directive can name
 -- a rule an imported module defines ('Nlg.linearizeDirectives').
-linearizeModule :: Maybe LangTag -> Module Resolved -> [Module Resolved] -> (Text, Set.Set Text)
-linearizeModule mlang mod' deps =
-  first Text.unlines (Nlg.linearizeDirectivesIn mlang mod' deps)
+linearizeModule :: ModalWords -> Maybe LangTag -> Module Resolved -> [Module Resolved] -> (Text, Set.Set Text)
+linearizeModule ws mlang mod' deps =
+  first Text.unlines (Nlg.linearizeDirectivesWith ws mlang mod' deps)
 
 -- | Say, once, which frame words stayed English because the language's
 -- phrasebook has no entry for them ('L4.Nlg.localize'). A gap is reported

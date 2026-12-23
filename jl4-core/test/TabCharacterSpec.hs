@@ -26,7 +26,7 @@ import L4.Lexer
   , execLexerTabsAllowed
   , tabSpaces
   )
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), SrcSpan (..))
 import Test.Hspec
 
@@ -158,7 +158,7 @@ spec = describe "a tab character" $ do
         other -> expectationFailure ("expected one error, got " <> show other)
 
     it "reaches the parser, which gives the same error, and the other consumers of the lexer" $
-      case execProgramParserWithHintPass specUri "DECIDE x IS\n\t1\n" of
+      case execProgramParser specUri "DECIDE x IS\n\t1\n" of
         Left (e :| []) -> do
           e.code `shouldBe` "parse/tab-character"
           e.range.start `shouldBe` MkSrcPos 2 1

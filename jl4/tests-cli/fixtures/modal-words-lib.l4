@@ -1,0 +1,13 @@
+-- A library that chooses its own words for the modals. A module that imports
+-- it prints its own words, not these.
+@modals must=will may=is-permitted-to
+IMPORT prelude
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF `pay the rent`, `enter the flat`
+
+GIVETH A DEONTIC Party Act
+`the library duty` MEANS
+  PARTY Tenant MUST `pay the rent` WITHIN 7
+  HENCE FULFILLED
+  LEST BREACH BY Tenant

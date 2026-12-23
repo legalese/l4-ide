@@ -48,7 +48,9 @@ From the tightest-binding to the loosest:
 - `NOT` takes a comparison, arithmetic or a function call but not a connective, as `not` does in Python: `NOT a AND b` means `(NOT a) AND b`, and `NOT n EQUALS 0` means `NOT (n EQUALS 0)`. Write `NOT (a AND b)` to negate a group. See [How far does NOT reach?](logical.md#how-far-does-not-reach).
 - A bare `UNLESS b`, with nothing before it, means `NOT b`, and keeps `UNLESS`'s own level: `UNLESS a AND b` means `NOT (a AND b)`. See [UNLESS](UNLESS.md).
 - Parentheses override precedence: `(2 + 3) * 4` is `20`.
-- When an expression spans several lines, an operator written further left than the lines above it applies to all of them together. See [Several lines](logical.md#several-lines).
+- When an expression spans several lines, an operator written further left than the lines above it applies to all of them together.
+  See [Several lines](logical.md#several-lines).
+  For a sum this can change the amount, and `l4 check` warns of it: see [A sum over several lines](arithmetic/README.md#a-sum-over-several-lines).
 
 **Example files:** [precedence-example.l4](precedence-example.l4), [associativity-example.l4](associativity-example.l4)
 
@@ -68,6 +70,8 @@ They have the same precedence as `AND` and `OR`.
 - `FOLLOWED BY` adds an element to the front of a list: `1 FOLLOWED BY LIST 2, 3` is `LIST 1, 2, 3`.
 - `'s` reads a field of a record: `` `the buyer`'s age ``. See [Syntax and directives: Genitive](../syntax/README.md#genitive).
 - `%` after a number divides it by 100: `5%` is `0.05`.
+  It divides only what is written just before it, so `inc 50%` is `inc (50%)`; write `(inc 50)%` for a hundredth of what `inc 50` gives.
+  Until this release a `%` after the last input of a call divided what the call gives, and L4 warns where that changed a line: see [A percent sign after the last input of a call](../errors/README.md#a-percent-sign-after-the-last-input-of-a-call).
 - `AS STRING` converts a value to text; see [Coercions](../types/coercions.md).
 - `CONCAT` joins text: `CONCAT "a", "b", "c"`. The [prelude](../libraries/prelude.md) adds `APPEND` (`"a" APPEND "b"`); see [Built-in functions](../builtins/README.md).
 - `RAND` and `ROR` combine obligations; see [Deadlines and consequences](../regulative/consequences.md).

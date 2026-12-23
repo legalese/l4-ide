@@ -26,6 +26,11 @@ import {
   type UserInteraction,
 } from './ports.js'
 import type { ToolDispatcher } from './tool-dispatcher.js'
+import {
+  docxToText,
+  isDocxAttachment,
+  wordAttachmentText,
+} from './docx/docx-text.js'
 
 export interface ChatServiceOptions {
   auth: AuthProvider
@@ -585,7 +590,11 @@ export class ChatService {
               name: call.name,
               argsJson: call.argsJson,
             },
-            { conversationId: serverConversationId ?? turnId, turnId }
+            {
+              conversationId: serverConversationId ?? turnId,
+              turnId,
+              signal: abortController.signal,
+            }
           )
           const content = result.ok
             ? result.output
@@ -1222,8 +1231,9 @@ export class ChatService {
     // the file block. Inline them as an additional `text` content
     // part wrapped with a filename marker instead — works across
     // every provider and keeps the source attribution visible to the
-    // model. PDFs still go through as file blocks; images still use
-    // image_url parts.
+    // model. Word files are inlined the same way, as their text. PDFs
+    // still go through as file blocks; images still use image_url
+    // parts.
     if (params.attachments && params.attachments.length > 0) {
       const parts: Array<
         | { type: 'text'; text: string }
@@ -1237,6 +1247,24 @@ export class ChatService {
             image_url: {
               url: `data:${att.mediaType};base64,${att.dataBase64}`,
             },
+          })
+        } else if (isDocxAttachment(att)) {
+          // No provider reads Word files, so send the text: paragraphs
+          // with the numbers Word shows, tables, tracked changes,
+          // footnotes and comments.
+          let body: string
+          try {
+            body = docxToText(Buffer.from(att.dataBase64, 'base64'))
+          } catch (err) {
+            const reason = err instanceof Error ? err.message : String(err)
+            this.opts.logger.warn(
+              `assembleMessages: could not read Word attachment ${att.name}: ${reason}`
+            )
+            body = `[This Word file could not be read: ${reason}.]`
+          }
+          parts.push({
+            type: 'text',
+            text: wordAttachmentText(att.name, body),
           })
         } else if (isTextLikeMediaType(att.mediaType)) {
           // Decode utf-8 and inline. The wrapper tag mirrors the
@@ -1323,7 +1351,7 @@ export class ChatService {
 }
 
 function titleFromUserMessage(text: string): string {
-  return text.trim().slice(0, 80) || 'New conversation'
+  return text.trim().slice(0, 80) || 'New session'
 }
 
 /**

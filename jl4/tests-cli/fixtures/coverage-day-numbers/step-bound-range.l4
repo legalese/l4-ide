@@ -1,0 +1,10 @@
+-- A date range: the second condition is a call of the library's order, so it may raise, and the rule that reads a decision at rung
+-- level where a candidate was left out would read this one at rung level if one were. None is left out at the default bound, so it
+-- stays at leaf level.
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`in the year 2020` d MEANS
+      d AT LEAST DATE_FROM_DMY 1 1 2020
+  AND d AT MOST DATE_FROM_DMY 31 12 2020

@@ -65,6 +65,7 @@ module L4.Lts.Explore.Emit.Model
   ( -- * Input
     EmitInput (..)
   , fairMatches
+  , actorIs
     -- * The model
   , Model (..)
   , EmAction (..)

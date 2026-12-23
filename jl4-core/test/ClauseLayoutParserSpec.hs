@@ -26,7 +26,7 @@ module ClauseLayoutParserSpec (spec) where
 import Base
 import qualified Data.Text as T
 import L4.ExactPrint (exactprint)
-import L4.Parser (PError (..), execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
+import L4.Parser (PError (..), execProgramParser, execProgramParserUnmemoised)
 import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
 import L4.Print (prettyLayout)
 import Test.Hspec
@@ -418,7 +418,7 @@ spec = do
         , "    LEST BREACH BY Seller"
         ]
         (bodyLine 2, 3)
-        "unexpected ROR\nexpecting %, ;, WHERE, end of input, or space token\n"
+        "unexpected ROR\nexpecting %, ;, AS, WHERE, end of input, or space token\n"
 
   describe "on a rule's first line, a HENCE after its slots is that rule's, and refused by it (#1074 F2)" $ do
     it "a HENCE after a LEST on a nested rule's line names the nested rule (once the outer one)" $
@@ -496,7 +496,7 @@ spec = do
         , "  HENCE (PARTY Buyer MUST payment 100) RAND PARTY Seller MUST delivery LEST BREACH BY Seller LEST BREACH BY Buyer"
         ]
         (bodyLine 3, 40)
-        "unexpected RAND\nexpecting %, ;, LEST, WHERE, end of input, infix identifier, mixfix keyword, or space token\n"
+        "unexpected RAND\nexpecting %, ;, AS, LEST, WHERE, end of input, or space token\n"
 
     -- 'L4.Parser.inBranch' drops only that first-line advice: a refusal on
     -- a later line keeps the advice it had before.
@@ -707,9 +707,9 @@ spec = do
       failsWith ["  PARTY Seller", "  MUST delivery", "  HENCE FULFILLED RAND " <> leftover] (bodyLine 3, 69) outerHas
     it "a directive's operand ('singleLineExpressionCont'): as before, bare at the HENCE" $
       failsWithContaining ["  FULFILLED", "", "#EVAL FULFILLED RAND " <> leftover] (bodyLine 3, 67) "unexpected HENCE\n"
-    it "a user-defined infix operand ('infixAhead')" $
+    it "a phrase's later item: a user-defined infix call's last input ('phrase')" $
       failsWith (["  PARTY Seller", "  MUST delivery", "  HENCE 3 `days for` " <> leftover] <> daysFor) (bodyLine 3, 67) outerHas
-    it "a mixfix operand ('mixfixChainExprNextLine')" $
+    it "a phrase's later item: a mixfix call's last input ('phrase')" $
       failsWith
         ( ["  PARTY Seller", "  MUST delivery", "  HENCE 3 `split` (PARTY Buyer MUST payment 100) `and` " <> leftover]
             <> ["", "GIVEN n IS A NUMBER", "      d IS A DEONTIC Person Action", "      e IS A DEONTIC Person Action", "GIVETH A NUMBER", "n `split` d `and` e MEANS n"] )
@@ -718,7 +718,7 @@ spec = do
       failsWith ["  PARTY Seller", "  MUST delivery", "  HENCE pick WITH y IS " <> leftover] (bodyLine 3, 69) outerHas
     it "a named argument's value with no rule outside: as before, bare at the HENCE (once at WITH)" $
       failsWithContaining ["  pick WITH y IS " <> leftover] (bodyLine 1, 63) "unexpected HENCE\n"
-    it "a bullet block as a function's argument ('parseAppArgs'; once a bare \"unexpected \8226\")" $
+    it "a bullet block as a function's argument ('bulletBlock' in 'phraseItem'; once a bare \"unexpected \8226\")" $
       failsWith ["  PARTY Seller", "  MUST delivery", "  HENCE firstOf", "          \8226 " <> leftover] (bodyLine 4, 58) outerHas
     -- Needs nothing: every alternative after the try fails too, so the
     -- refusal is the error furthest on. The rule names it.
@@ -933,6 +933,37 @@ spec = do
         [ "  PARTY Seller MUST delivery LEST BREACH BY Seller"
         ]
 
+  -- Codes are what tools match on ('L4.Lexer.parseFailureCode'), so each
+  -- refusal has one of its own, and the bare error where a refusal is
+  -- backtracked keeps the code of its unexpected token.
+  describe "each refusal has a code of its own" $ do
+    it "a second LEST" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  LEST BREACH BY Seller", "        LEST BREACH BY Buyer"]
+        "parse/second-lest"
+    it "a second HENCE" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  HENCE", "    PARTY Buyer", "    MUST payment 100", "  HENCE FULFILLED"]
+        "parse/second-hence"
+    it "a HENCE after the LEST" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  LEST BREACH BY Seller", "  HENCE FULFILLED"]
+        "parse/hence-after-lest"
+    it "a HENCE or LEST that belongs to no rule" $
+      failsWithCode
+        ["  PARTY Seller", "  MUST delivery", "  HENCE", "    PARTY Buyer", "    MUST payment 100", "LEST BREACH BY Seller"]
+        "parse/hence-or-lest-belongs-to-no-rule"
+    it "a refusal backtracked in an operator's right operand: the operator's" $
+      failsWithCode
+        [ "  (PARTY Seller MUST delivery WITHIN 3)"
+        , "  ROR"
+        , "  PARTY Buyer"
+        , "    MUST payment 100"
+        , "    LEST BREACH BY Buyer"
+        , "    LEST BREACH BY Seller"
+        ]
+        "parse/unexpected-ROR"
+
   describe "the parser's memo changes nothing on these layouts" $
     for_ memoCases \ (name, body) ->
       it name $ memoChangesNothing (rule body)
@@ -993,10 +1024,10 @@ uri = toNormalizedUri (Uri "file:///clause-layout-parser-spec")
 -- print to the same module.
 sameTree :: [Text] -> [Text] -> Expectation
 sameTree unbracketed bracketed =
-  case (execProgramParserWithHintPass uri (rule unbracketed), execProgramParserWithHintPass uri (rule bracketed)) of
+  case (execProgramParser uri (rule unbracketed), execProgramParser uri (rule bracketed)) of
     (Left errs, _) -> expectationFailure ("the unbracketed layout did not parse: " <> errors errs)
     (_, Left errs) -> expectationFailure ("the bracketed layout did not parse: " <> errors errs)
-    (Right (m1, _, _), Right (m2, _, _)) -> do
+    (Right (m1, _), Right (m2, _)) -> do
       case exactprint m1 of
         Left err -> expectationFailure ("exactprint failed: " <> show err)
         Right printed -> printed `shouldBe` rule unbracketed
@@ -1006,17 +1037,24 @@ sameTree unbracketed bracketed =
 -- message ends with @expected@. (The message starts with the source line.)
 failsWith :: [Text] -> (Int, Int) -> Text -> Expectation
 failsWith body at expected =
-  case execProgramParserWithHintPass uri (rule body) of
+  case execProgramParser uri (rule body) of
     Right _ -> expectationFailure "parsed, but should have failed"
     Left errs -> do
       [(e.range.start.line, e.range.start.column) | e <- toList errs] `shouldBe` [at]
       [T.takeEnd (T.length expected) e.message | e <- toList errs] `shouldBe` [expected]
 
+-- | Exactly one error, with this code.
+failsWithCode :: [Text] -> Text -> Expectation
+failsWithCode body expected =
+  case execProgramParser uri (rule body) of
+    Right _ -> expectationFailure "parsed, but should have failed"
+    Left errs -> [e.code | e <- toList errs] `shouldBe` [expected]
+
 -- | Like 'failsWith', for a bare error whose list of expected tokens is
 -- long: the message contains @expected@.
 failsWithContaining :: [Text] -> (Int, Int) -> Text -> Expectation
 failsWithContaining body at expected =
-  case execProgramParserWithHintPass uri (rule body) of
+  case execProgramParser uri (rule body) of
     Right _ -> expectationFailure "parsed, but should have failed"
     Left errs -> do
       [(e.range.start.line, e.range.start.column) | e <- toList errs] `shouldBe` [at]
@@ -1026,7 +1064,7 @@ failsWithContaining body at expected =
 -- need not key on it); both must give the same answer.
 memoChangesNothing :: Text -> Expectation
 memoChangesNothing src =
-  (execProgramParserWithHintPass uri src == execProgramParserWithHintPassUnmemoised uri src) `shouldBe` True
+  (execProgramParser uri src == execProgramParserUnmemoised uri src) `shouldBe` True
 
 errors :: (Foldable f) => f PError -> String
 errors errs = unlines [show e.range <> "\n" <> T.unpack e.message | e <- toList errs]

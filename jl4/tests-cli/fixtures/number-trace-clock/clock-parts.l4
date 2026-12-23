@@ -1,0 +1,56 @@
+-- Where a number trace's clock stands beside a residual of more than one
+-- obligation, or of one that a HENCE or a LEST entered (legalese/l4-ide#1135).
+-- Beside each obligation is a WITHIN or an AFTER that counts from the clock,
+-- so the clock printed plus that number is what `l4 lts` calls "due by"; the
+-- test reads both. The probes are the ones that could have made the parts
+-- disagree: a LEST continuation entered by a tick past the deadline, alone
+-- and beside a live obligation, an AFTER window the tick comes before, and a
+-- HENCE continuation, with and without a tick after the event that entered it.
+DECLARE Party IS ONE OF P, Q
+DECLARE Act IS ONE OF x, y
+
+GIVETH A DEONTIC Party Act
+live MEANS PARTY Q MUST y WITHIN 20
+
+GIVETH A DEONTIC Party Act
+lest1 MEANS PARTY P MUST x WITHIN 5 HENCE FULFILLED LEST PARTY Q MUST y WITHIN 7
+
+GIVETH A DEONTIC Party Act
+win MEANS PARTY P MUST x AFTER 3 WITHIN 10
+
+GIVETH A DEONTIC Party Act
+chain MEANS PARTY P MUST x WITHIN 5 HENCE (PARTY Q MUST y WITHIN 7)
+
+-- 1 a LEST continuation entered by a tick past the deadline: due by 12
+#TRACE lest1 AT 0 WITH
+    WAITUNTIL 6
+
+-- 2 the same, a later tick: still due by 12
+#TRACE lest1 AT 0 WITH
+    WAITUNTIL 9
+
+-- 3 beside a live obligation, due by 12 and 20
+#TRACE lest1 RAND live AT 0 WITH
+    WAITUNTIL 6
+
+-- 4 an AFTER window the tick comes before: the window opens at 3, due by 13
+#TRACE win AT 0 WITH
+    WAITUNTIL 2
+
+-- 5 the same beside a live obligation: due by 13 and 20
+#TRACE win RAND live AT 0 WITH
+    WAITUNTIL 2
+
+-- 6 a HENCE continuation, then a tick: due by 10
+#TRACE chain AT 0 WITH
+    PARTY P DOES x AT 3
+    WAITUNTIL 5
+
+-- 7 a HENCE continuation entered by the last event: due by 10
+#TRACE chain AT 0 WITH
+    PARTY P DOES x AT 3
+
+-- 8 two parts that looked at different numbers of events: due by 10 and 20
+#TRACE chain RAND live AT 0 WITH
+    PARTY P DOES x AT 3
+    WAITUNTIL 5

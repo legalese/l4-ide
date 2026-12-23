@@ -1,0 +1,11 @@
+-- Two date inputs: each witness gives both of them a date, and the combination in which `closed` is before
+-- `opened`, after the end of 2020, and `opened` is before 2020 is proved impossible.
+IMPORT daydate
+
+GIVEN opened IS A DATE
+      closed IS A DATE
+GIVETH A BOOLEAN
+`closed in the year` opened closed MEANS
+  closed AT LEAST opened
+  AND closed AT MOST DATE_FROM_DMY 31 12 2020
+  AND opened AT LEAST DATE_FROM_DMY 1 1 2020

@@ -16,7 +16,7 @@ import CliTest.Common
 -- module's list before hspec runs anything; nothing here is checked up front
 -- today, because the files these tests read are named inline in the tests.
 fixtures :: [FilePath]
-fixtures = []
+fixtures = [ "examples/coverage-report/later-arm-slow-gate.l4" ]
 
 spec :: FilePath -> Spec
 spec bin = do
@@ -86,6 +86,67 @@ spec bin = do
       sout `shouldSatisfy` ("-- instalments: 0.0 })" `isInfixOf`)
       -- the combination no input realises is the solver's to rule out, and it does
       sout `shouldSatisfy` ("proved impossible by an SMT solver" `isInfixOf`)
+
+    -- smucclaw/l4-ide#1096. Where L4 raises an error at an input the gate
+    -- would test, the note in the emitted document (the gate falls back to
+    -- the rungs) and the message on stderr (no gate at all) quote the error
+    -- and name the input. Both used to say "L4 produced no Catala-renderable
+    -- value at a witness", which named neither.
+    it "quotes the error L4 raises at a witness, in the rung note and on stderr" $ do
+      expectGolden bin ["export", "catala", "examples/catala/raising-witness.l4"]
+                       "examples/catala/expected/raising-witness.catala_en"
+      Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/raising-witness.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("conditions inside a rung: a combination of the leaves could not be decided: L4 raises an error at z = 0, x = 5, y = 5: \"Division by zero in the operation: DIVIDED BY\"." `isInfixOf`)
+      serr `shouldSatisfy` ("no witness gate for `reciprocal at zero` (L4 raises an error at n = 0: \"Division by zero in the operation: DIVIDED BY\"); its ladder keeps the exhaustive grid" `isInfixOf`)
+      (sout <> serr) `shouldNotSatisfy` ("Catala-renderable" `isInfixOf`)
+
+    -- A ladder whose later condition raises at an input where an earlier one
+    -- gives L4's answer, through a rule it calls, so the lowering cannot read
+    -- the hazard: the gate finds it by evaluating the rule, and the reference
+    -- rendering is emitted instead of the ladder, as for a division written
+    -- in the condition (decided by Claude 2026-11-25, pending Meng's review).
+    -- The message about the gate says what is emitted, for that rule and for
+    -- the one whose division is written in it. The control's first arm is
+    -- reached by another input, so its gate is built and its ladder shipped.
+    -- In the last rule only the first condition as written is reached by
+    -- another input, so its gate is built at rung level. The gates of both
+    -- need a solver to prove their other combinations impossible.
+    it "emits the reference rendering, not the ladder, where the gate finds a later condition raising where L4 answers" $ withZ3 $ do
+      expectGolden bin ["export", "catala", "examples/catala/raising-helper.l4"]
+                       "examples/catala/expected/raising-helper.catala_en"
+      Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/raising-helper.l4"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` ("no witness gate for `reciprocal band` (L4 answers at n = 0, but the condition `` n EQUALS (`reciprocal of` OF n) `` raises an error there" `isInfixOf`)
+      serr `shouldSatisfy` ("`reciprocal band`: an exception ladder was derived, but its witness gate found that L4 answers at n = 0" `isInfixOf`)
+      length (filter ("; the short-circuiting reference rendering is emitted instead of its ladder" `isSuffixOf`) (lines serr)) `shouldBe` 2
+      serr `shouldNotSatisfy` ("keeps the exhaustive grid" `isInfixOf`)
+      serr `shouldNotSatisfy` ("`guarded band`" `isInfixOf`)
+      serr `shouldNotSatisfy` ("`zero or a hundred`" `isInfixOf`)
+      length (filter ("  # Mode A fallback: " `isPrefixOf`) (lines sout)) `shouldBe` 2
+      sout `shouldSatisfy` ("### Witness gate for `guarded band`" `isInfixOf`)
+      sout `shouldSatisfy` ("### Witness gate for `zero or a hundred`" `isInfixOf`)
+      length (filter ("The conditions below are the rungs of the ladder as L4 writes them" `isPrefixOf`) (lines sout)) `shouldBe` 1
+
+    -- The witness gate sets no step bound for its searches, which have always run
+    -- under the evaluator's own limits, but the check of a later arm that raises works
+    -- out L4's answer at every input where a condition raises and no other input
+    -- agrees, and an answer that takes 150,000 steps and then raises, at each of 81
+    -- inputs, was killed at 120 s and 2 GB. The check has a bound of its own in the
+    -- export, 100,000 steps, with the first try and the count of 8, so that the
+    -- rule is not covered, no gate is built for it and the export finishes; where
+    -- the answer raises at once, the gate is built (decided by Claude 2026-12-23,
+    -- pending Meng's review).
+    it "does not work out a slow answer at every input where a condition raises, and builds no gate for that rule" $ withZ3 $ do
+      r <- runL4Within 20 bin ["export", "catala", "examples/coverage-report/later-arm-slow-gate.l4"]
+      case r of
+        Nothing -> expectationFailure "l4 export catala did not finish in 20 s"
+        Just (Output code sout serr) -> do
+          code `shouldBe` ExitSuccess
+          serr `shouldSatisfy` ("no witness gate for `slow answers that raise` (the check that a combination of the conditions holds L4's answer could not be made at x = 0, y = 0, z = 0, because L4's answer there takes more than 100000 steps to work out (the Catala export's own bound for this check)); its ladder keeps the exhaustive grid" `isInfixOf`)
+          serr `shouldNotSatisfy` ("`quick answers that raise`" `isInfixOf`)
+          sout `shouldNotSatisfy` ("### Witness gate for `slow answers that raise`" `isInfixOf`)
+          sout `shouldSatisfy` ("### Witness gate for `quick answers that raise`" `isInfixOf`)
 
     -- The golden fixtures' witnesses come from the fixed candidate set alone,
     -- so the emitted text does not depend on which solver (or version) runs.

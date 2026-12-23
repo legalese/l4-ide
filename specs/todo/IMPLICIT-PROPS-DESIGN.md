@@ -952,12 +952,15 @@ checker, 333 warnings; the six files with a parse error never reach it.
   rule's `GIVEN` changes its arity at every call. Both edits parse and declare the name the ruled
   way; neither is a wrong edit, but the fix could prefer the rule `GIVEN` when a sibling rule
   declares the name. Not done.
-- **The layout printer prints a keyword-usable name bare in every position.** `quoteIfNeeded`
-  (`jl4-core/src/L4/Print.hs`) exempts `LIST` because a type head may spell it bare, but a
-  `GIVEN` parameter or an `ASSUME`/`DECLARE` head may not, so a module declaring `` `LIST` `` does not
-  survive `prettyLayout` ("unexpected LIST, expecting identifier"). The warning quotes it on its
-  own line (pinned in `DeprecatedAssumeSpec`); the printer is not repaired here, which is why
-  `ok/assume-heads-and-roles.l4` carries no such name — the `ok/**` round-trip would reject it.
+- **The layout printer printed a keyword-usable name bare in every position. Fixed 2026-12-19.**
+  `quoteIfNeeded` (`jl4-core/src/L4/Print.hs`) exempted `LIST` because a type head may spell it
+  bare, but a `GIVEN` parameter or an `ASSUME`/`DECLARE` head may not, so a module declaring
+  `` `LIST` `` did not survive `prettyLayout` ("unexpected LIST, expecting identifier"). The
+  exemption is gone: `LIST` is quoted like any keyword, and only a type's head (`typeHead`) prints
+  it bare. The warning quotes it on its own line (pinned in `DeprecatedAssumeSpec`), and
+  `PrintRoundtripSpec` pins a function, a section and a field named `` `LIST` ``.
+  `ok/assume-heads-and-roles.l4` now ends with ``ASSUME `LIST` IS A NUMBER``, so that the
+  `ok/**` round-trip holds the printer to it.
 - Pre-existing, unrelated: an imported module's diagnostics print once per import path (diamond
   imports triple them); `GIVEN a IS A TYPE / GIVETH A TYPE / ASSUME B a` is an error while the
   three neighbouring spellings pass; a `FOR ALL` type declares but is not applicable at a call site;
@@ -1406,6 +1409,22 @@ age >= 18` rewrote `f`'s own `age` to `_self's age` — measured 2026-09-16 on t
   02:51 baseline binary: `TRUE` for a 50-year-old where `f 3` says `FALSE`; the build says `FALSE`.
   The frame stack subtracts them; no goldened computed field exercised the bug.
 
+#### 11.7.2 Field opening in a phrase, after the merge of `main` — 2026-12-22
+
+With `main`'s reading of calls, names written in a row are a phrase, and which of them is the function applied, which a word of a mixfix rule and which an input, only the checker decides, from the rules in scope (`L4.TypeCheck.phraseOutcome`).
+So `openFields` leaves a bare name in a phrase that a field opens as it is, unless it is in brackets, and lists it by its source range with the binder it is read from, the collision and the shadowed definition (`L4.Names.PhraseOpening`).
+The checker makes it the field where the phrase reads it as a value, an input of a call or the whole phrase, and the name in scope where the phrase reads it as the function applied to the items after it or as a word of a rule.
+That is what the build of §11.7.1 did with an applied head, an `App` with arguments, which it left alone, carried into the phrase reader.
+The collision and the shadowed definition of such a name are reported only where the checker reads it as the field.
+Witnessed by `jl4/examples/ok/field-opening-applied-head.l4`.
+
+**A computed field's body follows the same rule** (decided by Claude 2026-12-22, pending Meng's review).
+`main`'s computed-field rewrite opened every sibling's name in a phrase, head or not (`rewriteFieldRefs`, `jl4-core/src/L4/Desugar.hs:352-354` at `aabd6968d`: "Every bare field name in a phrase is the field").
+So in a computed field's body a rule named like a sibling could not be applied, nor a sibling's name be a word of a rule: `` `damage` (`damage` TIMES 2) `` with a rule `` `damage` `` on numbers, ``width `plus` 2`` with a rule `` `plus` ``, and `double 3` with a rule `double` are `check/unreadable-phrase` on `main`, where `unstable` gives TRUE and FALSE, 1012 and 6.
+The merge takes `unstable`'s answers, with one rule for a rule's record input and a computed field's record.
+Witnessed by `jl4/examples/ok/field-opening-computed.l4`.
+Measured on the 28 files that declare a computed field (26 under `jl4/examples`, `jl4-core/libraries` and `doc/`, found as a `MEANS` inside a `DECLARE` block, and 2 in Commons at `61f5bb15f`): only `ok/field-opening-computed.l4` changes, and all 28 give `unstable`'s diagnostics and answers.
+
 ### 11.8 R6 — The `MAYBE`/`EITHER` propagation sugar is withdrawn. RULED 2026-09-04 (marked accept).
 
 Declined on measurement: seven of seven rating sets against; no use-site marker; the FEEL claim
@@ -1427,6 +1446,12 @@ definition; Docassemble a terminal screen; evaluator, CLI, batch and service a `
 order-dependence under lazy `AND`/`OR` written down. The taxonomy row is split: "the law does not
 apply / is not in force" is a value or gate that savings and transitional provisions can reach;
 "the model does not cover this" is `REFUSE`.
+
+Ruled by Meng 2026-12-19: the prelude's `TBD` is to be a `REFUSE` on `main` as it is here (`68ef0193b8`); legalese/l4-ide#783, against `main` and not landed when this was written, carries that prelude change to `main`, and the export check it adds has no exemption for `TBD`.
+This section's separate warning for a `TBD` that a rule reaches, and its exclusion of `TBD` from the analyses that decline a rule that may refuse, stay deferred.
+Until the exclusion is built, a WASM bundle marks a rule that reaches `TBD` unsupported (`jl4-mlir`, `refusalReasons`).
+This branch's query planners draw `TBD`, a definition that always refuses, as a refusing leaf (`L4.Refusal.alwaysRefusing`).
+On `main`, every query planner declines such a rule (`planDecline`).
 
 **Consequence to carry, so two documents do not contradict.** The split reclassifies Reg CF's
 pre-commencement case, which `specs/todo/lexipedia-superset/CORPUS-TRACK.md` §8 ruling R2 and
@@ -2759,6 +2784,12 @@ Branch `props/rx4-export-arity`, cut from `unstable` at `6e9b57bb`. Cite **R-X4*
   > Give `severity exceeds` a definition (DECIDE or MEANS), or take what it is asked about as an
   > ordinary input of `qualifies`, or remove the @export.
 
+- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written):** `main` is to refuse both spellings of an assumed rule with inputs of its own that an exported rule reads itself with the one code `check/export-function-input`, as a warning that leaves the rule out of the deploy.
+  The arity code and the two channels described here stay as they are until the next sync of `main` and `unstable` rules on them, together with the severity.
+- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written):** the refusal that `main` is to make of an `ASSUME` that an `@export` reaches through another rule or an import has the code `check/export-assume-reached`.
+  It exists only on `main`, and retires when `main` takes this branch's read-set (`assumesReadBy`), which makes an `ASSUME` that a helper reads an input of the export.
+  Corrected 2026-12-19: only the half for an `ASSUME` that a rule of the same file reaches retires so.
+  The half for an `ASSUME` of an imported module, read directly or through an imported rule, stays until that read-set crosses `IMPORT` (R-X3), which `assumesReadBy` does not yet: it closes over the bodies of one module.
 - **Nine cases in `jl4-core/test/ExportValidationSpec.hs`**, including the two that keep the gate
   honest in the other direction: a nullary `ASSUME` is a value and still passes, and an app-form
   `ASSUME` no export reads still passes. One asserts the arrow spelling is **not** reclassified — a

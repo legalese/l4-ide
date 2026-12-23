@@ -25,6 +25,7 @@ module L4.API
   , l4EvalDirective
   , l4Definition
   , l4References
+  , l4Ontology
   ) where
 
 import Base
@@ -62,9 +63,12 @@ import L4.FindReferences (findReferences)
 
 -- Import resolution (VFS + embedded libs)
 import L4.API.VirtualFS (checkWithImports, checkWithImportsLocated, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
+import L4.Import.Resolution (extractImportNames)
+import qualified Data.Map.Strict as Map
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import qualified L4.Evaluate.ValueLazy as ValLazy
+import qualified L4.Ontology as Ontology
 
 
 #if defined(wasm32_HOST_ARCH)
@@ -372,19 +376,43 @@ l4EvalDirective source line col directiveType =
             -- §4.7.4), only for one, so every other object is unchanged
             <> [ "undetermined" .= u | Just u <- [EL.undeterminedJson res] ]
 
--- | Evaluate a list of resolved imports and combine their environments.
--- Returns the combined evaluation environment.
+-- | Evaluate each module the source imports, directly or through another, on
+-- top of the modules it imports in turn, as the language server does
+-- (@GetLazyEvaluationDependenciesFile@ in "LSP.L4.Rules"), each once; and give
+-- the environment of them all. A module evaluated on an empty environment
+-- cannot call into its own imports: a library that imports the prelude would
+-- then fail at run time with "fromMaybe is not in scope".
 evaluateImports :: EL.EvalConfig -> [ResolvedImport] -> IO ValLazy.Environment
-evaluateImports _evalConfig [] = pure mempty
-evaluateImports evalConfig imports = do
-  -- Evaluate each import and collect environments
-  envs <- forM imports $ \ri -> do
-    let tcResult = ri.riTypeChecked
-    -- Evaluate this imported module (without any #EVAL directives of its own)
-    (env, _) <- EL.execEvalModuleWithEnv evalConfig tcResult.entityInfo mempty tcResult.program
-    pure env
-  -- Combine all environments (left-biased - later imports override earlier)
-  pure $ mconcat envs
+evaluateImports evalConfig imports =
+  mconcat . Map.elems <$> foldM visit Map.empty (map (.riModuleName) imports)
+ where
+  byName = Map.fromList [(ri.riModuleName, ri) | ri <- imports]
+  -- the environment of a module and of every module beneath it
+  visit done n
+    | Map.member n done = pure done
+    | Just ri <- Map.lookup n byName = do
+        let deps = extractImportNames ri.riParsed
+        done' <- foldM visit done deps
+        let depEnv = mconcat [e | d <- deps, Just e <- [Map.lookup d done']]
+        (own, _) <- EL.execEvalModuleWithEnv evalConfig ri.riTypeChecked.entityInfo depEnv ri.riTypeChecked.program
+        pure (Map.insert n (own <> depEnv) done')
+    | otherwise = pure done
+
+-- | The Ontology view of the web editor: the file's types and the actors of its
+-- PARTY clauses, with what it imports. Everything a web editor file imports is
+-- a library. A file with errors still answers, with what checked (@ok@ false);
+-- one whose imports fail answers with the error alone.
+l4Ontology :: Text -> Text
+l4Ontology source = case checkWithImports emptyVFS source of
+  Left errs -> encodeJson $ Aeson.object
+    [ "ok" .= False, "error" .= Text.intercalate "\n" errs ]
+  Right result -> encodeJson $ Aeson.object
+    [ "ok" .= result.tcdSuccess
+    , "ontology" .= Ontology.extractOntology
+        ( Ontology.MkOntologyModule Ontology.RootModule result.tcdModule
+            : [ Ontology.MkOntologyModule Ontology.LibraryModule ri.riTypeChecked.program
+              | ri <- nubOrdOn (.riUri) result.tcdResolvedImports ] )
+    ]
 
 -- ----------------------------------------------------------------------------
 -- JavaScript FFI Exports (WASM backend only)
@@ -478,6 +506,13 @@ js_l4_references :: JSString -> Int -> Int -> IO JSString
 js_l4_references source line col = pure $ toJSString $ Text.unpack $
   l4References (Text.pack $ fromJSString source) line col
 
+-- | The Ontology view: types, and the actors of PARTY clauses.
+foreign export javascript "l4_ontology"
+  js_l4_ontology :: JSString -> IO JSString
+
+js_l4_ontology :: JSString -> IO JSString
+js_l4_ontology source = pure $ toJSString $ Text.unpack $ l4Ontology $ Text.pack $ fromJSString source
+
 #endif
 
 -- ----------------------------------------------------------------------------
@@ -521,10 +556,11 @@ checkErrorToDiagnostic err =
 -- is not asked what its exports take and give back.
 exportErrorsOf :: TypeCheckWithDepsResult -> [Export.ExportError]
 exportErrorsOf result
-  | result.tcdSuccess = Export.checkExports (Shape.shapeEnvFromDeclares declares result.tcdEntityInfo) result.tcdModule
+  | result.tcdSuccess = Export.checkExports (Shape.shapeEnvFromDeclares declares result.tcdEntityInfo) imported result.tcdModule
   | otherwise = []
  where
-  declares = foldMap Shape.moduleDeclares (result.tcdModule : map (.riTypeChecked.program) result.tcdResolvedImports)
+  imported = map (.riTypeChecked.program) result.tcdResolvedImports
+  declares = foldMap Shape.moduleDeclares (result.tcdModule : imported)
 
 -- | Convert a problem with an @\@export@ to an LSP diagnostic, with the source
 -- the language server gives it.

@@ -74,6 +74,9 @@ GIVETH A DEONTIC Person Action
 
 This gives a breach: the deadline at 3 passed with no delivery.
 
+This works whatever type the parties have: a name from an enumeration, as here, or a `STRING`, a `NUMBER`, a `LIST`, a date, a time or a record.
+A `WAITUNTIL` that comes before a duty's deadline neither fulfils nor breaches that duty.
+
 In a `#TRACE` that starts at a date, `WAITUNTIL` takes a date: `WAITUNTIL (YMD 2026 6 15)`; see [Traces on the calendar](dated-traces.md).
 
 Older files write it ``(`WAIT UNTIL` 10)``, with a space and backquotes. That spelling still works and means the same thing, with a warning that it has been renamed `WAITUNTIL`; see [Built-in functions](../builtins/README.md).
@@ -105,6 +108,9 @@ GIVETH A NUMBER
 ```
 
 This gives `2`.
+
+A `WAITUNTIL` is an event too, so a rule that reads events may be given one.
+Its party and its action are not equal to any of your own parties or actions: `party EQUALS Seller` is `FALSE` for a `WAITUNTIL`, and `WHEN EVENT Seller action time` does not match it.
 
 A type of your own that is also called `EVENT` and takes two parameters is ambiguous with the built-in one wherever it is named; see [Several definitions with the same name](../errors/README.md#several-definitions-with-the-same-name).
 

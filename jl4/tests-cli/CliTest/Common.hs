@@ -350,6 +350,14 @@ jsonEnvelope bin args = do
       expectationFailure ("JSON parse failed: " ++ err ++ "\nstdout:\n" ++ sout)
       error "unreachable"
 
+-- | Lines of @l4 run@'s text without those that say where a number trace's
+-- clock stands (@NOTE: the clock stands at 5@, legalese/l4-ide#1135). The tests
+-- that read a result's residual out of the text and compare it with another
+-- reading of the same residual (the states of @l4 explore@, the verdicts of the
+-- ledger) compare the residual, which that line is no part of.
+withoutClockLines :: [String] -> [String]
+withoutClockLines = filter (not . ("NOTE: the clock stands at" `isPrefixOf`) . dropWhile (== ' '))
+
 objField :: Value -> String -> Maybe Value
 objField (Object km) k = KeyMap.lookup (Key.fromString k) km
 objField _ _ = Nothing

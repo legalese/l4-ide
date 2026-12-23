@@ -1,5 +1,5 @@
--- The Catala witness gate (`l4 export catala`) shares the lowering that `l4 coverage` uses, and
--- still refuses a DATE: this ladder over the year of a date keeps the exhaustive grid, and says why.
+-- The Catala witness gate (`l4 export catala`) shares the lowering that `l4 coverage` uses, but is
+-- asked not to read a DATE: this ladder over the year of a date keeps the exhaustive grid, and says why.
 @export
 GIVEN d IS A DATE
 GIVETH A NUMBER

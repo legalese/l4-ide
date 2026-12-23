@@ -68,10 +68,13 @@ library
     containers,
     binary,
     directory,
+    process,
     Glob,
 
   if !os(windows)
     build-depends: unix
+  else
+    build-depends: Win32
 
   exposed-modules:
     Control.Concurrent.Strict
@@ -99,6 +102,12 @@ library
     LSP.Core.Types.Shake
 
     LSP.L4.Actions
+    LSP.L4.Analysis.Coverage
+    LSP.L4.Analysis.Protocol
+    LSP.L4.Analysis.Prove
+    LSP.L4.Analysis.Report
+    LSP.L4.Analysis.Solver
+    LSP.L4.Analysis.Verify
     LSP.L4.BlockingErrors
     LSP.L4.BuildInfo
     LSP.L4.DocumentSymbols
@@ -168,6 +177,8 @@ test-suite jl4-lsp-test
   ghc-options: "-with-rtsopts=-T"
   main-is: Spec.hs
   other-modules:
+    AnalysisProtocolSpec
+    AnalysisRequestsSpec
     AtomKeySizeSpec
     AtomKeySweepSpec
     BlockingErrorsSpec
@@ -175,10 +186,12 @@ test-suite jl4-lsp-test
     CheckSource
     ClauseGeneratedNamesSpec
     ClauseGroupLadderSpec
+    CompletionLabelsSpec
     CorpusSweep
     CosmosExprSpec
     DiagnosticCodesSpec
     EmbeddedLibrarySpec
+    ExportDocumentSpec
     ExportedDefaultsSpec
     FileCheckedSpec
     FolderListingSpec
@@ -189,6 +202,7 @@ test-suite jl4-lsp-test
     KeyEnvSharingSpec
     LadderAtomIdSpec
     LadderCallExpansionSpec
+    LadderReadBackSpec
     LadderTermKeySpec
     FolderIgnoredDiagnosticSpec
     ImportClosureSpec
@@ -200,10 +214,12 @@ test-suite jl4-lsp-test
     OutOfScopeGivenFixSpec
     ProvisionEditorSpec
     SkippedVariantDiagnosticSpec
+    SkippedVariantMessageSpec
     SmartPunctuationActionsSpec
     StateGraphLensSpec
     UnknownAnnotationLspSpec
     VisualiseExpansionOptInSpec
+    TraceScopeSpec
   -- FileCheckedSpec talks to the server.
   build-tool-depends:
     hspec-discover:hspec-discover,

@@ -3864,6 +3864,11 @@ forwardExpr env = \ case
       <> Text.pack (show (length (filter (< 0) order)))
       <> " implicit argument(s)). This is a compiler bug:"
       <> " L4.Discharge.dischargeModule must run before evaluation."
+  -- The checker reads every phrase as the calls it makes, and refuses one
+  -- it cannot read.
+  Phrase {} ->
+    internalException $ RuntimeTypeError
+      "a phrase the type checker did not read"
   AppNamed ann n nes (Just order) ->
     let
      -- move expressions into order, drop names
@@ -4661,13 +4666,13 @@ backwardContractFrame val = \ case
         residualEnv <- withoutHandoffStamp env
         -- Time Units U4: on a dated trace the residual keeps its own clock,
         -- so that its edges, which are relative to that clock, can be printed
-        -- as dates ('L4.EvaluateLazy.datedDisplayResidual'). Under a key no
-        -- program can name, and on a dated directive only: a number trace's
-        -- residual is exactly what it was.
-        clock <- asks (.traceClock)
-        let residualEnv' = case clock of
-              DatedClock  -> Map.insert lifecycleClockUnique time residualEnv
-              NumberClock -> residualEnv
+        -- as dates ('L4.EvaluateLazy.datedDisplayResidual'). A number trace's
+        -- residual keeps it too (legalese/l4-ide#1135, item 3 of Meng's ruling
+        -- of 2026-12-15), so that @l4 run@ can print where the clock stands
+        -- beside it: its @WITHIN 9@ counts from there, and without it the
+        -- text does not say from where. Under a key no program can name;
+        -- nothing the machine computes reads it.
+        let residualEnv' = Map.insert lifecycleClockUnique time residualEnv
         continueBackward (ValObligation residualEnv' party act opens due followup lest)
       _ -> internalException $ RuntimeTypeError $
         "expected LIST EVENT but found: " <> prettyLayout val <> " when scrutinizing regulative events"
@@ -6583,11 +6588,12 @@ lifecycleOriginUnique   = MkUnique 'l' 4 lifecycleUri
 -- guard is matched against. Not a hand-off position: 'bindLifecycle' neither
 -- sets nor deletes it, because a guard is not an obligation's continuation.
 lifecycleInstantUnique  = MkUnique 'l' 5 lifecycleUri
--- | Time Units U4: a dated trace's residual's own clock, bound when its
--- event stream runs out (@Contract1@ at 'ValNil'), on a dated directive only,
--- and read by the printer's display copy
--- ('L4.EvaluateLazy.datedDisplayResidual'). Not an anchor: no program can
--- read it, and nothing the machine computes reads it.
+-- | Time Units U4: a residual's own clock, bound when its event stream runs
+-- out (@Contract1@ at 'ValNil'), and read by the printer: the display copy of
+-- a dated trace ('L4.EvaluateLazy.datedDisplayResidual') and, since
+-- legalese/l4-ide#1135, the clock line of a number trace
+-- ('L4.EvaluateLazy.numberTraceClock'). Not an anchor: no program can read
+-- it, and nothing the machine computes reads it.
 lifecycleClockUnique    = MkUnique 'l' 6 lifecycleUri
 
 lifecycleUri :: NormalizedUri
@@ -8816,6 +8822,18 @@ runBinOpEquals (ValConstructor n1 rs1) (ValConstructor n2 rs2)
           pushFrame (EqConstructor1 Nothing r2 rss)
           continueRef r1
   | otherwise                                           = continueBackward $ ValBool False
+-- The party and the act of a WAITUNTIL are two constructors that belong to no
+-- declared type, and stand in an event whatever its party and action types
+-- are. The clause above compares them with a constructor. Neither is equal to
+-- a STRING, a NUMBER, a LIST or any other value that has an equality.
+runBinOpEquals v1 v2
+  | clockEvent v1 && supportsEquality v2 || clockEvent v2 && supportsEquality v1
+  = continueBackward $ ValBool False
+  where
+    clockEvent = \ case
+      ValNeverMatchesParty -> True
+      ValNeverMatchesAct   -> True
+      _                    -> False
 -- TODO: we probably also want to check ValObligations for equality
 runBinOpEquals v1                       v2              = userException (EqualityOnUnsupportedType v1 v2)
 
