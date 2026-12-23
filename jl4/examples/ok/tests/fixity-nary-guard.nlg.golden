@@ -1,4 +1,4 @@
-`_ hadop _` with `_ andop _` with 1 and 2 and 3
-`_ andop _` with 1 and `_ hadop _` with 2 and 3
-`myif _ mythen _ myelse _` with `TRUE`, 42 and 7
-`_ quop _` with 1 and `_ opdue _` with 2 and 3
+(1 andop 2) hadop 3
+1 andop (2 hadop 3)
+myif `TRUE` mythen 42 myelse 7
+1 quop (2 opdue 3)

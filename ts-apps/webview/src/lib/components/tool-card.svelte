@@ -1,5 +1,9 @@
 <script lang="ts">
-  import type { ExportedFunctionInfo, FunctionParameter } from 'jl4-client-rpc'
+  import type {
+    ExportedFunctionInfo,
+    FunctionParameter,
+    RuleLens,
+  } from 'jl4-client-rpc'
   import {
     PRESUMPTION_NOTE,
     anyInputHasDefault,
@@ -12,11 +16,16 @@
     expanded = false,
     onToggle,
     onReveal,
+    lenses = [],
+    onLens,
   }: {
     func: ExportedFunctionInfo
     expanded?: boolean
     onToggle?: () => void
     onReveal?: () => void
+    /** The rule's code lenses, repeated under its description. */
+    lenses?: RuleLens[]
+    onLens?: (lens: RuleLens) => void
   } = $props()
 
   function toggle() {
@@ -157,6 +166,32 @@
 
   {#if func.description}
     <div class="func-description">{func.description}</div>
+  {/if}
+
+  {#if lenses.length > 0}
+    <div class="lenses">
+      {#each lenses as lens}
+        <button class="lens" onclick={() => onLens?.(lens)}>
+          <svg viewBox="0 0 12 12" aria-hidden="true">
+            {#if lens.command === 'l4.askMe'}
+              <path
+                d="M2.5 1.5h7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H6l-2.5 2.3V8.5h-1a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z"
+              />
+            {:else}
+              <path
+                d="M2 6h3.5M10 3.8H7.3a1.8 1.8 0 0 0-1.8 1.8v.8a1.8 1.8 0 0 0 1.8 1.8H10"
+              />
+              <g class="dots">
+                <circle cx="2" cy="6" r="1.4" />
+                <circle cx="10" cy="3.8" r="1.4" />
+                <circle cx="10" cy="8.2" r="1.4" />
+              </g>
+            {/if}
+          </svg>
+          {lens.title}
+        </button>
+      {/each}
+    </div>
   {/if}
 
   {#if expanded}
@@ -322,6 +357,47 @@
     font-size: 0.88em;
     color: var(--vscode-descriptionForeground);
     background: var(--vscode-sideBarSectionHeader-background, #252526);
+  }
+
+  .lenses {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 2px 14px;
+    padding: 1px 8px 6px 25px;
+    background: var(--vscode-sideBarSectionHeader-background, #252526);
+  }
+
+  .lens {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--vscode-descriptionForeground);
+    font-size: 0.85em;
+    cursor: pointer;
+  }
+
+  .lens:hover {
+    color: var(--vscode-foreground);
+  }
+
+  .lens svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.1;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .lens .dots {
+    fill: currentColor;
+    stroke: none;
   }
 
   .card-body {

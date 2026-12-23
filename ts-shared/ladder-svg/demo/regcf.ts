@@ -287,7 +287,7 @@ async function main() {
 
   const lenses: any[] =
     (await rpc("textDocument/codeLens", { textDocument: { uri } })) || [];
-  const viz = lenses.filter((l) => l.command?.title === "Show decision graph");
+  const viz = lenses.filter((l) => l.command?.title === "Decision graph");
   console.log(`[regcf] ${viz.length} visualisable decisions in the corpus`);
 
   // The wire label keeps the L4 backticks a spaced name is written with

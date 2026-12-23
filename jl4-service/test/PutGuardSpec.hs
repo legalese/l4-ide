@@ -390,6 +390,31 @@ spec = describe "PUT deployment compatibility guard (end-to-end)" do
       fromMaybe "" err `shouldSatisfy` Text.isInfixOf ("decision return value " <> fieldsToKeyed)
       fromMaybe "" err `shouldNotSatisfy` Text.isInfixOf "no longer returned"
 
+  -- A return type with a type argument that has arguments of its own is
+  -- written with brackets (`LIST OF (LIST OF NUMBER)`), and the gate compares
+  -- it as it reads without them ('Compatibility.returnTypeWithoutBrackets'):
+  -- a redeploy that leaves the type as it was is applied, and one that
+  -- changes it is rejected, with the text of both types as they are.
+  describe "a return type with a type argument that has arguments of its own" do
+    let verdict deployId old new = withService $ \baseUrl mgr -> do
+          deployApplied baseUrl mgr deployId Nothing old
+          r <- deployPut baseUrl mgr deployId Nothing new
+          uid <- mustUpdateId r
+          pollJob baseUrl mgr deployId uid
+        rows giveth body = Text.unlines
+          [ "@export default rows", "GIVEN n IS A NUMBER", "GIVETH A " <> giveth, "DECIDE rows n IS " <> body ]
+        numbers = rows "LIST OF (LIST OF NUMBER)" "LIST (LIST n), (LIST n PLUS 1)"
+    it "applies a redeploy that leaves the return type as it was" do
+      (st, _) <- verdict "guard-nested-same" numbers
+        (rows "LIST OF (LIST OF NUMBER)" "LIST (LIST n)")
+      st `shouldBe` "applied"
+    it "rejects a redeploy that changes it, showing the two types" do
+      (st, err) <- verdict "guard-nested-changed" numbers
+        (rows "LIST OF (LIST OF STRING)" "LIST (LIST \"a\")")
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy`
+        Text.isInfixOf "rows return type changed from LIST OF (LIST OF NUMBER) to LIST OF (LIST OF STRING)"
+
 ------------------------------------------------------------------------
 -- Harness
 ------------------------------------------------------------------------

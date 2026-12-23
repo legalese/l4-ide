@@ -1,8 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
--- | Deep Maybe lifting for partial evaluation
+-- | The types the generated wrapper reads a request's inputs as
 --
--- Transforms types by wrapping them in MAYBE at every level, enabling
--- uniform handling of missing/null values in JSON input.
+-- Each input is declared as a MAYBE, so that one that is missing, or sent as
+-- null, decodes to NOTHING.
 --
 -- Example:
 --   Original: DECLARE Inputs HAS x IS A BOOLEAN, y IS A NUMBER
@@ -12,133 +12,73 @@
 -- with y becoming NOTHING.
 module Backend.MaybeLift
   ( liftTypeToMaybe
-  , liftTypeText
-  , isPrimitiveType
+  , stringConversionFn
   ) where
 
 import Base
-import qualified Data.Text as Text
-import L4.Syntax (Type'(..), Resolved)
 import L4.Print (prettyLayout)
+import L4.Syntax (Type'(..), Resolved, getUnique)
+import L4.TypeCheck.Environment (dateUnique, datetimeUnique, maybeUnique, timeUnique)
 
--- | Check if a type name is a primitive that should be lifted
--- Note: DATE, TIME and DATETIME are not included here because they need special
--- handling (converted to STRING for JSON, then parsed with TODATE, TOTIME or TODATETIME)
-isPrimitiveType :: Text -> Bool
-isPrimitiveType name = name `elem` ["BOOLEAN", "NUMBER", "STRING"]
-
--- | Check if a type arrives as a JSON string that the wrapper parses:
--- DATE, TIME and DATETIME, the three types 'Backend.CodeGen.stringConversionFn'
--- converts. Lifting only DATE left TIME and DATETIME inputs typed as themselves
--- in the wrapper's record, so TOTIME and TODATETIME were applied to a value that
--- was not a string, and the wrapper failed to type-check.
-isStringCodedType :: Text -> Bool
-isStringCodedType name = Text.toUpper (Text.strip name) `elem` ["DATE", "TIME", "DATETIME"]
-
--- | The inner type of a MAYBE type, in either spelling: @MAYBE BOOLEAN@, or
--- @MAYBE OF BOOLEAN@, which is how 'prettyLayout' prints every type application
--- (@T OF p1, p2@). Reading only the first spelling let @MAYBE OF NUMBER@ through
--- unlifted, and in the wrapper's record its @OF@ swallowed the next field's line.
-maybeInner :: Text -> Maybe Text
-maybeInner tyText
-  | "MAYBE OF " `Text.isPrefixOf` upper = Just (Text.strip (Text.drop 9 tyText))
-  | "MAYBE " `Text.isPrefixOf` upper    = Just (Text.strip (Text.drop 6 tyText))
-  | otherwise                           = Nothing
+-- | The function the wrapper reads an input with when the input is sent as a
+-- string that stands for something else: TODATE for a DATE, TOTIME for a TIME,
+-- TODATETIME for a DATETIME, and the same for a MAYBE of one.
+--
+-- Nothing for every other type, one with a DATE further in among them: a
+-- LIST OF DATE, or a record that is given DATE as its type, is decoded by
+-- JSONDECODE, which reads the dates in it by their type. The wrapper has no
+-- string to convert there, so TODATE applied to it does not check.
+--
+-- 'liftTypeToMaybe' declares an input as a MAYBE STRING exactly when this
+-- gives a function, so the wrapper converts strings and nothing else.
+stringConversionFn :: Type' Resolved -> Maybe Text
+stringConversionFn ty = case ty of
+  TyApp _ n [inner] | getUnique n == maybeUnique -> conversion inner
+  _ -> conversion ty
   where
-    upper = Text.toUpper tyText
+    conversion (TyApp _ n [])
+      | getUnique n == dateUnique     = Just "TODATE"
+      | getUnique n == timeUnique     = Just "TOTIME"
+      | getUnique n == datetimeUnique = Just "TODATETIME"
+    conversion _ = Nothing
 
--- | Whether the whole text is one bracketed group, as in @(LIST OF NUMBER)@.
--- Brackets inside a backticked name do not count.
-isBracketed :: Text -> Bool
-isBracketed t = case Text.uncons t of
-  Just ('(', rest) -> go (1 :: Int) False rest
-  _ -> False
-  where
-    go depth inTick s = case Text.uncons s of
-      Nothing -> False
-      Just (c, rest)
-        | c == '`' -> go depth (not inTick) rest
-        | inTick -> go depth inTick rest
-        | c == '(' -> go (depth + 1) inTick rest
-        | c == ')' -> if depth == 1 then Text.null rest else go (depth - 1) inTick rest
-        | otherwise -> go depth inTick rest
-
--- | Bracket a type that would otherwise read as more than one argument of
--- @MAYBE@: anything with a space outside a backticked name, unless it is
--- already one bracketed group.
-bracketIfNeeded :: Text -> Text
-bracketIfNeeded t
-  | isBracketed t = t
-  | hasBareSpace False (Text.unpack t) = "(" <> t <> ")"
-  | otherwise = t
-  where
-    hasBareSpace _ [] = False
-    hasBareSpace inTick (c : cs)
-      | c == '`' = hasBareSpace (not inTick) cs
-      | c == ' ' && not inTick = True
-      | otherwise = hasBareSpace inTick cs
-
--- | Lift a type to MAYBE, handling primitives and complex types
+-- | The type the wrapper declares an input as
 --
--- For primitives (BOOLEAN, NUMBER, STRING, and DATE, TIME, DATETIME as STRING):
---   lift BOOLEAN = MAYBE BOOLEAN
+-- The type is read from the type itself, and not from the text it prints as: a
+-- type argument that has arguments of its own is printed in brackets
+-- (@LIST OF (MAYBE OF NUMBER)@), and a reading of the text by its prefixes
+-- (@MAYBE @, @LIST OF @) took the bracketed element as a type of another kind.
+-- The built-in types are told apart by their uniques, as
+-- "Backend.CodeGen" tells them apart.
 --
--- For records (represented as type applications with field types):
---   Each field type is recursively lifted
+-- For DATE, TIME and DATETIME, and a MAYBE of one:
+--   MAYBE STRING, which CodeGen converts ('stringConversionFn')
 --
--- For lists:
---   LIST OF a becomes MAYBE (LIST OF (lift a))
+-- For any other MAYBE:
+--   The type as it is, since the value is passed to the rule as it is.
 --
--- For already-MAYBE types, in either spelling:
---   Don't double-wrap, but DO recurse into the inner type if complex
---   MAYBE OF BOOLEAN becomes MAYBE BOOLEAN (primitive, already done)
---   MAYBE (LIST OF BOOLEAN) stays MAYBE (LIST OF BOOLEAN) (bracketed: not recursed into)
---
--- The result never contains @MAYBE OF@: it is a record field's type in the
--- generated wrapper, and an @OF@ there would read the next field as another argument.
-liftTypeText :: Text -> Text
-liftTypeText tyText0
-  -- Already wrapped in MAYBE
-  | Just inner <- maybeInner tyText =
-      let innerUpper = Text.toUpper inner
-      in if isPrimitiveType innerUpper
-         then "MAYBE " <> inner  -- MAYBE primitive - already fully lifted
-         else if isStringCodedType inner
-              -- MAYBE DATE / TIME / DATETIME -> MAYBE STRING (JSON has none of them)
-              -- CodeGen handles the conversion with TODATE, TOTIME or TODATETIME
-              then "MAYBE STRING"
-         else if "LIST OF " `Text.isPrefixOf` innerUpper
-              -- MAYBE (LIST OF x) - recurse into list element
-              then let elemType = Text.strip $ Text.drop 8 inner
-                   in "MAYBE (LIST OF (" <> liftTypeText elemType <> "))"
-              -- MAYBE complex - keep as is (record fields handled by JSON decoder)
-              else "MAYBE " <> bracketIfNeeded inner
-  -- DATE, TIME, DATETIME - convert to STRING for JSON compatibility
-  -- The CodeGen module will add the TODATE/TOTIME/TODATETIME conversion when unwrapping
-  | isStringCodedType tyText =
-      "MAYBE STRING"
-  -- Primitive types - wrap in MAYBE
-  | isPrimitiveType (Text.toUpper tyText) =
-      "MAYBE " <> tyText
-  -- LIST OF - wrap list and lift element type
-  | "LIST OF " `Text.isPrefixOf` Text.toUpper tyText =
-      let elemType = Text.strip $ Text.drop 8 tyText
-      in "MAYBE (LIST OF (" <> liftTypeText elemType <> "))"
-  -- Other types (records, enums, custom types) - just wrap in MAYBE
-  -- The JSON decoder will handle field-level nulls. A type of more than one
-  -- word is bracketed: @MAYBE EITHER OF STRING, NUMBER@ and @MAYBE Box OF
-  -- NUMBER@ do not parse.
-  | otherwise =
-      "MAYBE " <> bracketIfNeeded tyText
-  where
-    -- A bracketed element type, such as the @(MAYBE OF NUMBER)@ of
-    -- @LIST OF (MAYBE OF NUMBER)@, is read without its brackets.
-    tyText = unbracket (Text.strip tyText0)
-    unbracket t
-      | isBracketed t = unbracket (Text.strip (Text.drop 1 (Text.dropEnd 1 t)))
-      | otherwise = t
-
--- | Lift a resolved type to MAYBE
--- This version works with the AST representation
+-- For any other type:
+--   MAYBE the type, bracketed when it has arguments of its own. Only the input
+--   as a whole is wrapped: the wrapper unwraps that one MAYBE and passes on what
+--   is inside, so the inside has to be what the rule takes. A LIST OF NUMBER is
+--   a MAYBE (LIST OF NUMBER), and not a list of MAYBE NUMBER, which a rule that
+--   takes a LIST OF NUMBER does not accept. A null in a list or in a record's
+--   field is read by the JSON decoder: NOTHING where the type is a MAYBE, and an
+--   error where it is not.
 liftTypeToMaybe :: Type' Resolved -> Text
-liftTypeToMaybe ty = liftTypeText (prettyLayout ty)
+liftTypeToMaybe ty
+  | isJust (stringConversionFn ty) = "MAYBE STRING"
+  | TyApp _ n [_] <- ty, getUnique n == maybeUnique = prettyLayout ty
+  -- A type of more than one word is bracketed: @MAYBE EITHER OF STRING, NUMBER@
+  -- and @MAYBE Box OF NUMBER@ do not parse.
+  | otherwise = "MAYBE " <> bracketed ty
+
+-- | A type as one argument of MAYBE: bracketed, unless it is a name.
+bracketed :: Type' Resolved -> Text
+bracketed ty = case ty of
+  TyApp _ _ (_ : _) -> brackets
+  Fun {} -> brackets
+  Forall {} -> brackets
+  _ -> prettyLayout ty
+  where
+    brackets = "(" <> prettyLayout ty <> ")"

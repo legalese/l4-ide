@@ -1,0 +1,10 @@
+-- Calls of two imported mixfix rules that share a head keyword. `l4 batch`
+-- prints the module and reads it again for each row, so a call has to print
+-- with the words it was written with: by its head keyword alone, the two
+-- calls are one function (smucclaw/l4-ide#968).
+IMPORT `batch-mixfix-shared-head-imported-rules`
+
+@export
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`both calls` x MEANS (x `foo` 2 `bar` 3) PLUS (x `foo` 2 `baz` 3)

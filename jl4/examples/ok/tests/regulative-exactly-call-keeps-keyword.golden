@@ -13,7 +13,7 @@ regulative-exactly-call-keeps-keyword.l4:82:29-36:
     Keep the keyword, or give the whole expression a name in a WHERE and
     write that name here. If `Red` is meant to be defined, define it.
 regulative-exactly-call-keeps-keyword.l4:84:1-85:37:
-  PARTY Buyer MUST paint (EXACTLY (`mixed with blue` OF Red)) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST paint (EXACTLY (Red `mixed with blue`)) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:86:1-87:40:
   FULFILLED
@@ -29,7 +29,7 @@ regulative-exactly-call-keeps-keyword.l4:92:29-36:
     Keep the keyword, or give the whole expression a name in a WHERE and
     write that name here. If `Red` is meant to be defined, define it.
 regulative-exactly-call-keeps-keyword.l4:94:1-95:37:
-  PARTY Buyer MUST paint (EXACTLY (`mixed with` OF Red, Blue)) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST paint (EXACTLY (Red `mixed with` Blue)) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:96:1-97:40:
   FULFILLED
@@ -45,7 +45,7 @@ regulative-exactly-call-keeps-keyword.l4:102:29-36:
     Keep the keyword, or give the whole expression a name in a WHERE and
     write that name here. If `Blue` is meant to be defined, define it.
 regulative-exactly-call-keeps-keyword.l4:104:1-105:38:
-  PARTY Buyer MUST paint (EXACTLY (`Blue _ tinted` OF 3)) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST paint (EXACTLY (Blue 3 tinted)) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:106:1-107:40:
   FULFILLED
@@ -57,7 +57,7 @@ regulative-exactly-call-keeps-keyword.l4:113:27-34:
     with 's it does not: in place of (total x), write (x's total).
     Then the keyword can go.
 regulative-exactly-call-keeps-keyword.l4:115:1-116:34:
-  PARTY Buyer MUST pay (EXACTLY (plus OF (total OF o), 1)) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST pay (EXACTLY ((total OF o) plus 1)) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:117:1-118:34:
   FULFILLED
@@ -85,7 +85,7 @@ regulative-exactly-call-keeps-keyword.l4:135:29-36:
     Keep the keyword, or give the whole expression a name in a WHERE and
     write that name here. If `Red` is meant to be defined, define it.
 regulative-exactly-call-keeps-keyword.l4:137:1-138:44:
-  PARTY Buyer MUST shade (EXACTLY (Wrap OF (`mixed with blue` OF Red))) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST shade (EXACTLY (Wrap OF (Red `mixed with blue`))) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:139:1-140:47:
   FULFILLED
@@ -101,7 +101,7 @@ regulative-exactly-call-keeps-keyword.l4:145:29-36:
     Keep the keyword, or give the whole expression a name in a WHERE and
     write that name here. If `Red` is meant to be defined, define it.
 regulative-exactly-call-keeps-keyword.l4:147:1-148:44:
-  PARTY Buyer MUST shade (EXACTLY (Wrap OF (`mixed with blue` OF Red))) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST shade (EXACTLY (Wrap OF (Red `mixed with blue`))) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:149:1-150:47:
   FULFILLED
@@ -145,7 +145,7 @@ regulative-exactly-call-keeps-keyword.l4:178:29-36:
     Keep the keyword, or give the whole expression a name in a WHERE and
     write that name here. If `Red` is meant to be defined, define it.
 regulative-exactly-call-keeps-keyword.l4:180:1-181:37:
-  PARTY Buyer MUST paint (EXACTLY (`mixed with blue` OF Red)) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST paint (EXACTLY ((Red) `mixed with blue`)) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:182:1-183:40:
   FULFILLED
@@ -161,7 +161,7 @@ regulative-exactly-call-keeps-keyword.l4:190:33-40:
     Keep the keyword, or give the whole expression a name in a WHERE and
     write that name here. If `Red` is meant to be defined, define it.
 regulative-exactly-call-keeps-keyword.l4:192:1-193:54:
-  PARTY Buyer MUST paintList (EXACTLY ((`mixed with blue` OF Red) FOLLOWED BY cs)) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST paintList (EXACTLY ((Red `mixed with blue`) FOLLOWED BY cs)) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:194:1-195:57:
   FULFILLED
@@ -240,7 +240,7 @@ regulative-exactly-call-keeps-keyword.l4:248:31-38:
     Keep the keyword, or give the list a name in a WHERE and use the name in
     the call.
 regulative-exactly-call-keeps-keyword.l4:250:1-251:47:
-  PARTY Buyer MUST payList (EXACTLY (`prepended to` OF price, (fee FOLLOWED BY ns))) WITHIN 20 HENCE FULFILLED
+  PARTY Buyer MUST payList (EXACTLY (price `prepended to` (fee FOLLOWED BY ns))) WITHIN 20 HENCE FULFILLED
   NOTE: the clock stands at 10
 regulative-exactly-call-keeps-keyword.l4:252:1-253:50:
   FULFILLED

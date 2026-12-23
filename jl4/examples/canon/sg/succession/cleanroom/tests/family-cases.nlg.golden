@@ -246,13 +246,13 @@ not `this Act has effect in respect of the estate` with `the Tan Boon Hock estat
 not `s 4 — will of infant invalid` with `the will under consideration` with `the Menon will, put to the Wills Act`
 not `s 4 — the testator is proved to have been 21 years of age or over` with `the will under consideration` with `the Menon will, put to the Wills Act`
 `the formal validity of the will` with `the Menon will, put to the Wills Act` is equal to `the age of the testator when the will was made not being in evidence, section 4 cannot be applied`
-not `_ is an infant on _` with `Gerald Menon, whose age is nowhere in evidence` and `YearMonthDay` with 2026, 1 and 15
+not (`Gerald Menon, whose age is nowhere in evidence` is an infant on (`YearMonthDay` with 2026, 1 and 15))
 not `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` with `Gerald Menon, whose age is nowhere in evidence` and `YearMonthDay` with 2026, 1 and 15
 not `s 6(2) — there is a minority` with `the Menon estate` and `YearMonthDay` with 2026, 1 and 15
 `the person is an infant on the date in question` with `Gerald Menon, whose age is nowhere in evidence` and `YearMonthDay` with 2026, 1 and 15 is equal to `NOTHING`
 `who are the guardians of the infant, if this Act has an infant to govern` with `Gerald Menon, put forward as an infant` and `YearMonthDay` with 2026, 1 and 15 is equal to `whether the person is an infant on that date cannot be determined, the date on which he attains the age of majority not being in evidence`
-`_ is an infant on _` with `Divya Sivakumar` and `YearMonthDay` with 2033, 11 and 1
-not `_ is an infant on _` with `Divya Sivakumar` and `YearMonthDay` with 2033, 11 and 2
+`Divya Sivakumar` is an infant on (`YearMonthDay` with 2033, 11 and 1)
+not (`Divya Sivakumar` is an infant on (`YearMonthDay` with 2033, 11 and 2))
 `the person is an infant on the date in question` with `Divya Sivakumar` and `YearMonthDay` with 2033, 11 and 1 is equal to `JUST` with `TRUE`
 `the person is an infant on the date in question` with `Divya Sivakumar` and `YearMonthDay` with 2033, 11 and 2 is equal to `JUST` with `FALSE`
 `the two Acts agree whether this person is an infant on this date` with `Divya Sivakumar` and `YearMonthDay` with 2033, 11 and 1

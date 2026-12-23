@@ -62,10 +62,10 @@ decodeObject t = case decodeStrict (Text.encodeUtf8 t) of
 spec :: Spec
 spec = do
   describe "l4CodeLenses" $ do
-    it "puts \"Show state graph\" above the regulative rule and \"Show decision graph\" above the boolean one" $ do
+    it "puts \"Show state graph\" above the regulative rule and \"Decision graph\" above the boolean one" $ do
       let ls = lenses fixture
       [ (t, ln) | ("l4.stateGraph", t, ln, _) <- ls ] `shouldBe` [("Show state graph", 8)]
-      [ (t, ln) | ("l4.visualize", t, ln, _) <- ls ] `shouldBe` [("Show decision graph", 4)]
+      [ (t, ln) | ("l4.visualize", t, ln, _) <- ls ] `shouldBe` [("Decision graph", 4)]
       -- R13: the two lenses never share a line
       let graphLines = [ ln | ("l4.stateGraph", _, ln, _) <- ls ]
           ladderLines = [ ln | ("l4.visualize", _, ln, _) <- ls ]

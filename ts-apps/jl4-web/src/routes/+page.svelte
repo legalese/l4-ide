@@ -292,7 +292,7 @@
   let ladderInfo: RenderAsLadderInfo | undefined
   let ladderModel: LadderModel | undefined = $state.raw()
   let ladderError: string | undefined = $state()
-  /** Answers to hand the next ladder drawn (the Interview's "Show decision graph"). */
+  /** Answers to hand the next ladder drawn (the Interview's "Decision graph"). */
   let pendingAnswers: ReadonlyMap<string, UBoolValue> | undefined
 
   /** The rule the Interview asks about: the "Interview" lens's arguments, and the document it is in. */

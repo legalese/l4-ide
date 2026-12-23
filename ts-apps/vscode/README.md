@@ -22,7 +22,7 @@ Attach a legal draft, a contract or a regulation, and Legalese AI formalizes it 
 
 ### See your decisions, not just your code
 
-Click _Show decision graph_ above any rule and open an interactive ladder diagram that updates as you type. Spot logic errors, walk a stakeholder through an outcome, or just make sense of your own rules at a glance.
+Click _Decision graph_ above any rule and open an interactive ladder diagram that updates as you type. Spot logic errors, walk a stakeholder through an outcome, or just make sense of your own rules at a glance.
 
 Above a regulative rule — `PARTY … MUST … WITHIN … HENCE … LEST …` — the offer is _Show state graph_ instead: a map of every place the rule can be and every action or missed deadline that moves it, drawn in a pane beside the editor and redrawn as you edit.
 
@@ -103,7 +103,7 @@ The L4 sidebar (L4 icon in the activity bar) has seven tabs:
 
 ### Decision graph
 
-Open an L4 file with boolean rules, look for the _Show decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation. Click a box to answer it, and the circle at the end shows the answer so far.
+Open an L4 file with boolean rules, look for the _Decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation. Click a box to answer it, and the circle at the end shows the answer so far.
 
 ### MCP — AI agent integration
 

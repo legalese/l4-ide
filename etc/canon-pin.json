@@ -220,9 +220,9 @@
     "ten encoding.json files."
   ],
   "repo": "legalese/commons",
-  "sha": "34702933e19772aabc0280dee98c9b705677a469",
-  "ref": "l4-ide/merged-reader",
-  "pinned": "2026-12-22",
+  "sha": "223aa790821cdd6fa0d0d44125d04494de40ff13",
+  "ref": "l4-ide/merge2",
+  "pinned": "2026-12-23",
   "blessed": [
     {
       "from": "subjects/sg/succession/encodings/cleanroom-2026-08",

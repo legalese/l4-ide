@@ -188,3 +188,83 @@ describe('records are still compared by their fields', () => {
     ).toEqual([])
   })
 })
+
+// A function's return type is compared as the text the printer wrote, and the
+// remote text may be that of an earlier version, which left a type argument
+// that has arguments of its own without brackets (jl4-service's
+// CompatibilitySpec has the same cases).
+describe('a return type written before its type arguments were bracketed', () => {
+  const returning = (returnType: string, returnSchema?: SchemaNode): Fn => ({
+    name: 'total',
+    parameters: { type: 'object', properties: {}, required: [] },
+    returnType,
+    returnSchema,
+  })
+  const compared = (remote: string, local: string) =>
+    changes(returning(remote), returning(local))
+
+  test('is the type it was, written with brackets', () => {
+    for (const [remote, local] of [
+      ['LIST OF LIST OF NUMBER', 'LIST OF (LIST OF NUMBER)'],
+      ['MAYBE OF LIST OF NUMBER', 'MAYBE OF (LIST OF NUMBER)'],
+      [
+        'MAYBE OF MAYBE OF LIST OF NUMBER',
+        'MAYBE OF (MAYBE OF (LIST OF NUMBER))',
+      ],
+      [
+        'EITHER OF LIST OF STRING, MAYBE OF NUMBER',
+        'EITHER OF (LIST OF STRING), (MAYBE OF NUMBER)',
+      ],
+      [
+        'FUNCTION FROM LIST OF LIST OF NUMBER TO NUMBER',
+        'FUNCTION FROM LIST OF (LIST OF NUMBER) TO NUMBER',
+      ],
+      // nothing to bracket, and a text that has them on both sides
+      ['LIST OF NUMBER', 'LIST OF NUMBER'],
+      ['LIST OF (LIST OF NUMBER)', 'LIST OF (LIST OF NUMBER)'],
+    ]) {
+      expect(compared(remote, local)).toEqual([])
+    }
+  })
+  test('is a change when the type is another type', () => {
+    expect(
+      compared('LIST OF LIST OF NUMBER', 'LIST OF (LIST OF STRING)')
+    ).toEqual([
+      'total return type changed from `LIST OF LIST OF NUMBER` to `LIST OF (LIST OF STRING)`',
+    ])
+    expect(compared('LIST OF LIST OF NUMBER', 'LIST OF NUMBER')).toEqual([
+      'total return type changed from `LIST OF LIST OF NUMBER` to `LIST OF NUMBER`',
+    ])
+    expect(
+      compared('MAYBE OF LIST OF NUMBER', 'LIST OF (MAYBE OF NUMBER)')
+    ).toEqual([
+      'total return type changed from `MAYBE OF LIST OF NUMBER` to `LIST OF (MAYBE OF NUMBER)`',
+    ])
+    expect(compared('LIST OF (LIST OF NUMBER)', 'LIST OF NUMBER')).toEqual([
+      'total return type changed from `LIST OF (LIST OF NUMBER)` to `LIST OF NUMBER`',
+    ])
+  })
+  test('keeps a bracket that is part of a quoted name', () => {
+    expect(
+      compared('LIST OF `Person (adult)`', 'LIST OF `Person (adult)`')
+    ).toEqual([])
+    const changed = compared(
+      'LIST OF `Person (adult)`',
+      'LIST OF `Person (child)`'
+    )
+    expect(changed).toHaveLength(1)
+    expect(changed[0]).toMatch(
+      /^total return type changed from .*adult.* to .*child/
+    )
+  })
+  test('still compares the structured return value of a type that is the same', () => {
+    const schema = (fields: string[]) =>
+      objP(Object.fromEntries(fields.map((f) => [f, prim('number')])), fields)
+    expect(
+      changes(
+        returning('LIST OF LIST OF NUMBER', schema(['a', 'b'])),
+        returning('LIST OF (LIST OF NUMBER)', schema(['a']))
+      )
+    ).toEqual(['total return value b no longer returned'])
+  })
+})

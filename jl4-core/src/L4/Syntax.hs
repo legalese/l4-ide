@@ -21,6 +21,7 @@ import Data.TreeDiff.Class (ToExpr (..))
 import qualified GHC.Generics as GHC
 import qualified Generics.SOP as SOP
 import Optics
+import Optics.Internal.Generic (GPlateInner (..))
 import qualified Base.Text as Text
 import qualified Data.List.NonEmpty as NE
 import Control.Applicative
@@ -1057,6 +1058,22 @@ data LocalDecl n =
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
   deriving anyclass (SOP.Generic, ToExpr, NFData)
 
+-- 'Optics.gplate' goes into every field that has a 'GHC.Generic' instance, so on
+-- its way to the expressions in an expression it also went through all the
+-- annotations: the type of each node, its names, its tokens. No annotation
+-- holds an expression, a rule, a declaration, a directive or an import (see
+-- 'Extension'), so a walk that looks for one of those stops at an annotation.
+-- It finds the same nodes in the same order, and going over the expressions of a
+-- file takes a thirtieth of the time.
+--
+-- A walk that looks for what annotations do hold ('Name', 'Resolved', 'Type'',
+-- 'Anno') has no instance here, and goes through them.
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (Expr n)      where gplateInner _ = pure
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (Decide n)    where gplateInner _ = pure
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (TopDecl n)   where gplateInner _ = pure
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (Directive n) where gplateInner _ = pure
+instance {-# OVERLAPPING #-} GPlateInner 'True (Anno_ t e) (Import n)    where gplateInner _ = pure
+
 -- | Given a @'Module' n@, runs a 'foldMap' over all of
 -- nodes of the specified type
 _foldNodeType
@@ -1247,6 +1264,10 @@ data PmSynthetic
 -- If a @SERIALISE_ENABLED@ build breaks on a missing instance here, the fix is
 -- to add the instance (see the CPP block at the bottom of this module), not to
 -- remove the field.
+--
+-- NOTE on walks: 'Optics.gplate' does not look in an annotation for an 'Expr', a
+-- 'Decide', a 'TopDecl', a 'Directive' or an 'Import' (the 'GPlateInner'
+-- instances above). A field that holds one of those needs its instance removed.
 data Extension = Extension
   { resolvedInfo :: Maybe Info
   , nlg          :: Maybe Nlg

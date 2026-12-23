@@ -101,7 +101,7 @@ request tc verId args store = case decodeVisualiseArgs args of
       (Right (InL v), store') -> pure (Just v, store')
       (Right (InR Null), store') -> pure (Nothing, store')
 
--- | The arguments the "Show decision graph" lens sends for @target@, minus the
+-- | The arguments the "Decision graph" lens sends for @target@, minus the
 -- document id.
 lensArgs :: TypeCheckResult -> VersionedTextDocumentIdentifier -> IO [Aeson.Value]
 lensArgs = lensArgsFor target

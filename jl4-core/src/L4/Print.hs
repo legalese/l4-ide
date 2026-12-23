@@ -4,10 +4,12 @@ import Base
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
+import L4.Annotation (AnnoElement_ (..), Anno_ (..), ConcreteSyntaxNode_ (..), CsnCluster_ (..), HasAnno (..))
 import L4.Evaluate.ValueLazy as Lazy
 import qualified L4.Lexer as Lexer
 import L4.Print.Columnar (Cell, Grid, DittoOpts, defaultDittoOpts, renderDittoGrid)
 import L4.Print.Layout (layoutUnboundedLocal)
+import L4.Parser.SrcSpan (SrcPos, SrcRange (..))
 import L4.Syntax
 import qualified L4.TypeCheck.Environment as TCEnv
 import qualified L4.TypeCheck.Types as TC
@@ -200,11 +202,26 @@ class LayoutPrinter a where
   printWithLayout :: a -> Doc ann
   parensIfNeeded :: a -> Doc ann
   parensIfNeeded = printWithLayout
+  -- | The keyword a name is written as when it is the built-in whose surface
+  -- syntax is a prefix keyword (@FETCH@, @ENV@), and 'Nothing' for any other
+  -- name. Only a resolved name can be told to be the built-in, by its unique: a
+  -- name that spells the keyword and refers to something of the user's own is
+  -- another name, and keeps its backticks.
+  builtinPrefixKeyword :: a -> Maybe (Doc ann)
+  builtinPrefixKeyword _ = Nothing
 
 type LayoutPrinterWithName name = (LayoutPrinter name, HasName name)
 
 instance LayoutPrinter Name where
-  printWithLayout n = printWithLayout (rawName n) <> inlineNlgOf n
+  printWithLayout n = nameDoc <> inlineNlgOf n
+    where
+      nameDoc = case rawName n of
+        -- A name that was written as one quoted word, with a @_@ at one end
+        -- (@`_ added _`@), is a function of the user's with that name. It is no
+        -- mixfix rule, so it is not printed by its head keyword: that would
+        -- read back as the call of another function, or of none.
+        NormalName t | [(_, w)] <- writtenWords n, w == t -> pretty (quoteIfNeeded t)
+        raw -> printWithLayout raw
 
 instance LayoutPrinter Resolved where
   printWithLayout r
@@ -221,13 +238,17 @@ instance LayoutPrinter Resolved where
     | otherwise = printWithLayout n
     where
       n = getActual r
+  builtinPrefixKeyword r
+    | getUnique r == TCEnv.fetchUnique = Just "FETCH"
+    | getUnique r == TCEnv.envUnique   = Just "ENV"
+    | otherwise                        = Nothing
 
 -- | A name in the position of an expression, where it is source that has to read
 -- back as the name it is: printed as a user would have to write it, a keyword
 -- quoted, whether or not it is a built-in's. (The 'Resolved' instance leaves a
 -- built-in's keyword bare, which is right for a type and wrong here: an unapplied
 -- @ENV@ or @FETCH@ is a name, and bare it starts a prefix keyword and swallows
--- the line after it. An applied one is printed by 'prefixKeywordBuiltin'.)
+-- the line after it. An applied one is printed by 'builtinPrefixKeyword'.)
 printSourceName :: HasName a => a -> Doc ann
 printSourceName = printWithLayout . getName
 
@@ -544,6 +565,26 @@ typeHead n
   | isBuiltinName n = printRawName quoteUnlessIdentifier (rawName (getName n))
   | otherwise = bareName n
 
+-- | The text of a type without the brackets round its type arguments.
+--
+-- 'prettyLayout' and 'prettyTypeForDisplay' bracket a type argument that has
+-- arguments of its own, @LIST OF (LIST OF NUMBER)@, because the arguments of a
+-- type are comma-separated and @LIST OF LIST OF NUMBER@ does not say which list
+-- takes the number. Before they did, that was the text, and a text that is a
+-- key, or is compared with one recorded by an earlier version, keeps the form
+-- it has had: this gives it back. A bracket inside a backtick-quoted name
+-- belongs to the name, and stays. The result is for comparing and for keys,
+-- not for reading: two types that differ only in how their arguments group
+-- give the same text, as they did before.
+typeTextWithoutBrackets :: Text -> Text
+typeTextWithoutBrackets = Text.pack . go False . Text.unpack
+  where
+    go _ [] = []
+    go quoted (c : cs)
+      | c == '`' = c : go (not quoted) cs
+      | not quoted, c == '(' || c == ')' = go quoted cs
+      | otherwise = c : go quoted cs
+
 -- | Render a type for user-facing display. Residual inference variables carry a
 -- global, edit-order-dependent id (e.g. @res184@, @A3@) — the 'InfVar' instance
 -- above prints @prefix <> uniq@. Left raw, that makes hover and the deployed
@@ -606,7 +647,7 @@ goDisplayTy m = \ case
   -- and the golden did not move.
   TyApp _ n ps -> typeHead n <> case ps of
     [] -> mempty
-    params@(_ : _) -> space <> "OF" <+> hsep (punctuate comma (fmap (goDisplayTy m) params))
+    params@(_ : _) -> space <> "OF" <+> hsep (punctuate comma (fmap (goDisplayArg m) params))
   Fun _ args ty' ->
     "FUNCTION FROM" <+> hsep (punctuate (space <> "AND") (fmap (goDisplayTy m . ontType) args))
       <+> "TO" <+> goDisplayTy m ty'
@@ -615,6 +656,18 @@ goDisplayTy m = \ case
   InfVar _ _ uniq -> pretty (Map.findWithDefault "_" uniq m)
   where
     ontType (MkOptionallyNamedType _ _ t) = t
+
+-- | A type argument of 'goDisplayTy', bracketed as 'parensIfNeeded' brackets
+-- one of 'printWithLayout': an argument that has arguments of its own
+-- (@LIST OF (LIST OF NUMBER)@), or is a function or a quantified type, is one
+-- argument only in brackets, since the arguments of a type are comma-separated
+-- and a nested application flattens ambiguously.
+goDisplayArg :: Map Int Text -> Type' Resolved -> Doc ann
+goDisplayArg m t = case t of
+  Type _       -> goDisplayTy m t
+  TyApp _ _ [] -> goDisplayTy m t
+  InfVar {}    -> goDisplayTy m t
+  _            -> surround (goDisplayTy m t) "(" ")"
 
 -- We currently have no syntax for actual names occurring here
 instance LayoutPrinterWithName a => LayoutPrinter (OptionallyNamedType a) where
@@ -719,6 +772,12 @@ instance LayoutPrinterWithName a => LayoutPrinter (AppForm a) where
     -- The DEFINITION has to spell the pattern out too, or the printed module
     -- has no later keywords for its call sites to match — which is exactly
     -- how an earlier attempt at this failed (CLAUDE.md §3.2.2).
+    -- A mixfix rule's head, as it is written ('mixfixHead').
+    MkAppForm _ n ns maka
+      | Just items <- mixfixHead n ns ->
+          hsep items <> case maka of
+            Nothing  -> mempty
+            Just aka -> space <> printWithLayout aka
     MkAppForm ann _n ns@(_:_) maka
       | Just c <- Optics.view annMixfixCanonical ann
       , Just d <- mixfixSurface c (fmap printWithLayout ns) ->
@@ -1142,8 +1201,13 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- only un-desugars the operators in 'builtinUnaryFunctions'. Printing them
     -- as applications yields `ENV OF "HOME"`, but ENV and FETCH are *keywords*
     -- with a prefix grammar, so that never re-parses.
-    App        _ n [e] | Just kw <- prefixKeywordBuiltin (rawName (getName n)) ->
+    App        _ n [e] | Just kw <- builtinPrefixKeyword n ->
       kw <+> parensIfNeeded e
+    -- A call of a mixfix rule is printed as it is written, its words among its
+    -- inputs, when its name carries them ('mixfixCall'): the checker leaves them
+    -- there for a rule defined in this module and for one it imports alike.
+    App        _ n es | Just items <- mixfixCall (getName n) es ->
+      hsep items
     -- A mixfix CALL SITE re-emits its surface form when the pattern is on the
     -- node ('restoreMixfixPatterns'). Without that stamp only the head
     -- keyword survives, and two operators sharing one collapse together.
@@ -1339,6 +1403,78 @@ printUpdateHead :: LayoutPrinterWithName a => Expr a -> Doc ann
 printUpdateHead e = case e of
   Var{} -> printWithLayout e
   _     -> surround (printWithLayout e) "(" ")"
+
+-- | A call of a mixfix rule as it is written, its words among its inputs:
+-- @price plus 50@. 'Nothing' for any other application.
+--
+-- The checker names such a call by the rule's canonical name, @_ plus _@, which
+-- nothing in a source defines, so a module that printed it did not read back.
+-- It leaves the words the call was written with on that name
+-- ('L4.TypeCheck.phraseOutcome'), and they say which parts of it are words and
+-- which are inputs: a name is no such call for having a @_@ in it, since a
+-- user's own function @`a _ b`@ is one word.
+--
+-- An input that is a name in brackets keeps them. Without them the name can be
+-- a word of a rule that is spelled like it, and the call another call.
+mixfixCall :: LayoutPrinterWithName a => Name -> [Expr a] -> Maybe [Doc ann]
+mixfixCall n args = case rawName n of
+  NormalName canonical | not (null args) -> go canonical (map snd (writtenWords n)) args
+  _ -> Nothing
+  where
+    go name ws es
+      | Text.null name = if null ws && null es then Just [] else Nothing
+      | w : ws' <- ws, Just rest <- after w name = (pretty (quoteIfNeeded w) :) <$> go rest ws' es
+      | e : es' <- es, Just rest <- after "_" name = (input e :) <$> go rest ws es'
+      | otherwise = Nothing
+
+    -- What the canonical name has after its first part, if that is the given one.
+    after part name = do
+      rest <- Text.stripPrefix part name
+      if Text.null rest then Just rest else Text.stripPrefix " " rest
+
+    input e = case e of
+      App ann _ [] | inBrackets ann -> surround (printWithLayout e) "(" ")"
+      _ -> parensIfNeeded e
+
+    inBrackets ann = case ann.payload of
+      AnnoCsn _ c : _ -> any (\ t -> t.payload == Lexer.TSymbols Lexer.TPOpen) (take 1 c.payload.tokens)
+      _ -> False
+
+-- | The head of a mixfix rule's definition as it is written, its words among its
+-- inputs: @a plus b@. 'Nothing' for any other head, which is a name and then
+-- its inputs.
+--
+-- The checker puts the name first and the inputs after it, with all the words
+-- on the name ('L4.TypeCheck.checkTermAppFormTypeSigConsistency'). Printed in
+-- that order the definition is one of a function called @plus@, which has no
+-- word for a call to be read by. The words and the inputs are where they were
+-- written, so their places give the order back. An input that is not written
+-- in the head, such as one that only the GIVEN names, has no place there.
+mixfixHead :: LayoutPrinterWithName a => a -> [a] -> Maybe [Doc ann]
+mixfixHead n ns = do
+  inputs <- for ns \ i -> case writtenWords (getName i) of
+    [(at, _)] -> Just (at, printWithLayout i)
+    _ -> Nothing
+  let ws = [ (at, pretty (quoteIfNeeded w)) | (at, w) <- writtenWords (getName n) ]
+  firstInput <- listToMaybe (map fst inputs)
+  guard (any ((> firstInput) . fst) ws)
+  pure (map snd (sortOn fst (ws <> inputs)))
+
+-- | The words a name is written with, each with where it is: one for a name
+-- that is written as one, all the rule's words for the name of a mixfix rule
+-- ('L4.TypeCheck.namedByKeywords'), and none for a name that is not written.
+writtenWords :: Name -> [(SrcPos, Text)]
+writtenWords n =
+  [ (t.range.start, w)
+  | AnnoCsn _ c <- (getAnno n).payload
+  , Just ws <- [traverse word c.payload.tokens]
+  , (t, w) <- ws
+  ]
+  where
+    word t = case t.payload of
+      Lexer.TIdentifiers (Lexer.TIdentifier w) -> Just (t, w)
+      Lexer.TIdentifiers (Lexer.TQuoted w) -> Just (t, w)
+      _ -> Nothing
 
 -- | Bracket a conjunct of an @AND@/@OR@/@RAND@/@ROR@ chain, but only when its
 -- rendering has an OPEN TAIL — a comma list, a clause list, a binding group —

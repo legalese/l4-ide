@@ -47,7 +47,8 @@ import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
 import Backend.Api
-import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
+import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..))
+import Backend.MaybeLift (stringConversionFn)
 import L4.Export (AssumeRewrite(..), extractAssumeParamResolveds, rewriteModuleAssumes)
 import L4.Export.Shape (recordLikeConstructor)
 import L4.Discharge (Binder (..), sectionBinders)
@@ -1726,7 +1727,7 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
 
 -- | The inputs with each DATE the wrapper reads with TODATE written as TODATE
 -- reads it. The wrapper reads a DATE input, written out at its head, with
--- TODATE ('Backend.CodeGen.stringConversionFn'), and every other DATE with
+-- TODATE ('Backend.MaybeLift.stringConversionFn'), and every other DATE with
 -- JSONDECODE, which reads more forms ('jsonDateText'). So such an input is
 -- written as the date JSONDECODE reads, "2026-01-05" for "2026-1-5", and the
 -- wrapper reads the same dates at its head as in a field. A date with a time

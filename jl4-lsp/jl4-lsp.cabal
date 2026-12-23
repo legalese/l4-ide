@@ -129,9 +129,10 @@ executable jl4-lsp
     -threaded
     -rtsopts
     -- disable idle GC
-    -- increase nursery size
+    -- increase nursery size. It is per thread, and the server has one thread for
+    -- every two cores: at 128M it held over 1 GB on 18 cores whatever was open
     -- Enable collection of heap statistics
-    "-with-rtsopts=-I0 -A128M -T"
+    "-with-rtsopts=-I0 -A32M -T"
   -- Leave out what only takes space in a release: on Windows the symbol table,
   -- on macOS the list of exported symbols, which `strip` does not remove.
   if os(windows)
@@ -196,6 +197,7 @@ test-suite jl4-lsp-test
     CorpusSweep
     CosmosExprSpec
     DiagnosticCodesSpec
+    DocumentSymbolSpec
     EmbeddedLibrarySpec
     ExportDocumentSpec
     ExportedDefaultsSpec

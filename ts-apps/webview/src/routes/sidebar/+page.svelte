@@ -32,10 +32,12 @@
     GetSidebarImportedFiles,
     AiChatPickAttachment,
     RequestRevealLocation,
+    RequestRunRuleLens,
     RequestOntology,
     type Ontology,
     type WebviewFrontendIsReadyMessage,
     type ExportedFunctionInfo,
+    type RuleLens,
     type BlockingErrorInfo,
     type GetSidebarConnectionStatusResponse,
     type SidebarDeploymentInfo,
@@ -67,6 +69,8 @@
   import CloudUpsell from '$lib/components/cloud-upsell.svelte'
 
   let functions: ExportedFunctionInfo[] = $state([])
+  /** The code lenses of each of `functions`, for its card. */
+  let functionLenses: RuleLens[][] = $state([])
   // Errors in the active file or a module it imports. Non-empty means the
   // file must not be deployed, so every Deploy button is disabled.
   let blockingErrors: BlockingErrorInfo[] = $state([])
@@ -1126,6 +1130,7 @@
         // The user has moved to another file since: this reply is stale.
         if (uri !== activeFileUri) return
         functions = response.functions
+        functionLenses = response.lenses ?? []
         blockingErrors = response.blockingErrors ?? []
       })
       .catch(() => {
@@ -2379,7 +2384,7 @@
                      share a name, and a keyed each throws on duplicate keys.
                      The list is replaced wholesale on each LSP response, so
                      there is no cross-update identity to preserve. -->
-                {#each functions as func}
+                {#each functions as func, i}
                   <ToolCard
                     {func}
                     expanded={isCardExpanded('.local/' + func.name)}
@@ -2392,6 +2397,17 @@
                             { uri: activeFileUri, line: func.srcLine! }
                           )
                       : undefined}
+                    lenses={functionLenses[i]}
+                    onLens={(lens) =>
+                      messenger?.sendNotification(
+                        RequestRunRuleLens,
+                        HOST_EXTENSION,
+                        {
+                          uri: activeFileUri,
+                          line: func.srcLine ?? 1,
+                          lens: $state.snapshot(lens),
+                        }
+                      )}
                   />
                 {/each}
                 {#if anyDefaultInsideLists(functions)}

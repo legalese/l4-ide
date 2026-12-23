@@ -1768,7 +1768,7 @@ spec = do
 
     it "gives a period of no days no timer, and a blocking note" $ do
       let bx = within api "0 days"
-      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF 0)")]
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(0 days)")]
       severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
 
     it "draws a period on the obligation a HENCE leads to" $ do
@@ -1795,17 +1795,17 @@ spec = do
             ]
           kinds = [k | Boundary _ k <- map (.nodeKind) (boundaries bx)]
       kinds `shouldSatisfy` elem (TimerAfter "P2D")
-      kinds `shouldSatisfy` notElem (WhenCondition "(days OF 2)")
+      kinds `shouldSatisfy` notElem (WhenCondition "(2 days)")
       severities "P-DEADLINE-PERIOD" bx `shouldSatisfy` elem Advisory
 
     it "gives a period of months no timer, and a blocking note" $ do
       let bx = within api "2 months"
-      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(months OF 2)")]
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(2 months)")]
       severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
 
     it "gives a period of years no timer, and a blocking note" $ do
       let bx = within api "1 years"
-      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(years OF 1)")]
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(1 years)")]
       severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
 
     -- The singulars (card PW, 2026-12-04) are the library's aliases of the
@@ -1830,20 +1830,20 @@ spec = do
 
     it "gives a singular period of no days the note its plural gets" $ do
       let bx = within api "0 day"
-      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(day OF 0)")]
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(0 day)")]
       severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
 
     it "gives a singular month or year no timer, and a blocking note, as its plural" $ do
       let m = within api "1 month"
           y = within api "2 year"
-      map (.nodeKind) (boundaries m) `shouldBe` [Boundary "Task_0" (WhenCondition "(month OF 1)")]
+      map (.nodeKind) (boundaries m) `shouldBe` [Boundary "Task_0" (WhenCondition "(1 month)")]
       severities "P-DEADLINE-PERIOD" m `shouldBe` [Blocking]
-      map (.nodeKind) (boundaries y) `shouldBe` [Boundary "Task_0" (WhenCondition "(year OF 2)")]
+      map (.nodeKind) (boundaries y) `shouldBe` [Boundary "Task_0" (WhenCondition "(2 year)")]
       severities "P-DEADLINE-PERIOD" y `shouldBe` [Blocking]
 
     it "gives a period of days whose count is not written out no timer" $ do
       let bx = periodExportOf api periodImports "late" (["`grace` MEANS 3", ""] <> duty "grace days")
-      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF grace)")]
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(grace days)")]
       severities "P-DEADLINE-PERIOD" bx `shouldBe` [Blocking]
 
     -- The controls: the same spelling, where it is not the library's. Each one
@@ -1857,7 +1857,7 @@ spec = do
     it "draws no timer when the pipeline's library is not read as the API's, and says why" $ do
       drawsTheLibrarys
       let bx = within defaultBpmnOptions "2 days"
-      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF 2)")]
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(2 days)")]
       findingsFor "P-DEADLINE" bx `shouldBe` []
       case findingsFor "P-DEADLINE-PERIOD" bx of
         [f] -> do
@@ -1873,14 +1873,14 @@ spec = do
             , "n `days` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD d PLUS n)"
             , ""
             ] <> duty "2 days"
-      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF 2)")]
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(2 days)")]
       findingsFor "P-DEADLINE-PERIOD" bx `shouldBe` []
       severities "P-DEADLINE" bx `shouldBe` [Blocking]
 
     it "leaves an anchored period to the anchored note" $ do
       drawsTheLibrarys
       let bx = within api "(2 days) OF THE ARMING"
-      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(days OF 2) OF THE ARMING")]
+      map (.nodeKind) (boundaries bx) `shouldBe` [Boundary "Task_0" (WhenCondition "(2 days) OF THE ARMING")]
       findingsFor "P-DEADLINE-PERIOD" bx `shouldBe` []
       case findingsFor "P-DEADLINE" bx of
         [f] -> f `shouldSatisfy` mentions "anchored"

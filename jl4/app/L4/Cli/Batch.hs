@@ -1475,7 +1475,7 @@ generateInputRecord defaults params = Text.unlines $
           typically   = maybe "" ((" TYPICALLY " <>) . prettyLayout) (Map.lookup name defaults)
       in "  " <> quoteIdent name <> " IS " <> tyText <> typically
     -- A type of more than one word is bracketed, as the service's wrapper
-    -- brackets one ('Backend.MaybeLift.liftTypeText'): written with commas
+    -- brackets one ('Backend.MaybeLift.liftTypeToMaybe'): written with commas
     -- between fields, the comma that started the next field was read as one
     -- more of its arguments (@h IS Holding OF NUMBER@ then @, pad IS ...@ was a
     -- parse error).
