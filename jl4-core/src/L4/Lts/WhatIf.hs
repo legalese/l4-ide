@@ -1385,30 +1385,41 @@ moduleReads m imported = MkModuleReads
 -- own module and none of its imports' (see 'actionReads').
 moduleReadsAtDefaults :: Module Resolved -> [Module Resolved] -> ModuleReads
 moduleReadsAtDefaults m imported
-  | importsGiven m imported = base {mrAtDefault = atDefault, mrUnsupplied = unsupplied, mrPartyRules = partyRules}
+  | importsGiven m imported = withUnsupplied m imported (unsuppliedIn modules) base {mrAtDefault = atDefault}
   | otherwise = base
   where
     base = moduleReads m imported
     modules = m : imported
-    supplied = [ r | md <- modules, (_, r) <- implicitSupplySites md ]
-    suppliedUniques = Set.fromList (map getUnique supplied)
-    suppliedSpellings = Set.fromList (map spelling supplied)
-    spelling = unqualifiedNameToText . getOriginal
     atDefault = Set.fromList
       [ u
       | md <- modules
       , (u, b) <- Map.toList (sectionBinders md)
       , isJust b.typically
-      , not (Set.member u suppliedUniques)
-      , not (Set.member (spelling b.resolved) suppliedSpellings) ]
-    -- the same test without the default: what a party is held to (legalese/l4-ide#1255)
-    unsupplied = Set.fromList
-      [ u
-      | md <- modules
-      , (u, b) <- Map.toList (sectionBinders md)
-      , not (Set.member u suppliedUniques)
-      , not (Set.member (spelling b.resolved) suppliedSpellings) ]
-    partyRules = rulesReaching (\ body -> listToMaybe [ rr | rr@ReadsSectionGiven {} <- directReads (partyOpenGivens base {mrUnsupplied = unsupplied}) body ]) (reachableRules m imported)
+      , not (isSupplied modules (u, b)) ]
+
+-- | Whether a @WITH@ in these modules names a section @GIVEN@, by its unique or,
+-- as 'moduleReadsAtDefaults' says, by its spelling.
+isSupplied :: [Module Resolved] -> (Unique, Binder) -> Bool
+isSupplied modules (u, b) = Set.member u suppliedUniques || Set.member (spelling b.resolved) suppliedSpellings
+  where
+    supplied = [ r | md <- modules, (_, r) <- implicitSupplySites md ]
+    suppliedUniques = Set.fromList (map getUnique supplied)
+    suppliedSpellings = Set.fromList (map spelling supplied)
+    spelling = unqualifiedNameToText . getOriginal
+
+-- | The section @GIVEN@s of these modules that no @WITH@ in them names, with a
+-- default or without: what a party is not held to ('partyOpenGivens').
+unsuppliedIn :: [Module Resolved] -> Set Unique
+unsuppliedIn modules = Set.fromList
+  [ u | md <- modules, (u, b) <- Map.toList (sectionBinders md), not (isSupplied modules (u, b)) ]
+
+-- | A reader's 'ModuleReads' with the section @GIVEN@s it knows no @WITH@ for
+-- ('mrUnsupplied') and the rules a party is held to ('mrPartyRules').
+withUnsupplied :: Module Resolved -> [Module Resolved] -> Set Unique -> ModuleReads -> ModuleReads
+withUnsupplied m imported unsupplied base = known {mrPartyRules = partyRules}
+  where
+    known = base {mrUnsupplied = unsupplied}
+    partyRules = rulesReaching (\ body -> listToMaybe [ rr | rr@ReadsSectionGiven {} <- directReads (partyOpenGivens known) body ]) (reachableRules m imported)
 
 -- | Whether these are every module that the module imports, and every module
 -- those import: each @IMPORT@ of the module and of each of them names, by its
@@ -2445,10 +2456,19 @@ closedAction known scope env e = case openLocals scope env e of
 -- the imported file supplies the @GIVEN@ with a @WITH@ the awaited act is
 -- passed over with nothing untried (measured, "LtsListSpec" case 9c), where
 -- @l4 lts@ and @l4 explore@, which give the imports, hold it untried.
+--
+-- A party is held to less ('partyOpenGivens'): to the module's own section
+-- @GIVEN@s that a @WITH@ in the module names. A @WITH@ for one can sit only in the
+-- module itself (an importing file cannot supply an import's, and an import
+-- cannot see this module's), so scanning the module alone is exact for them.
+-- On @unstable@ the position offered the act of a party that is a call on a
+-- @GIVEN@ with a default and no @WITH@ (measured 2026-12-23, "LedgerRoutesSpec",
+-- @partyGivenSpec@), and holding it open as an act's is would take that answer
+-- away.
 actionReads :: Closed -> Rig -> ModuleReads
 actionReads closed rig = case closed.clEval of
   Just _  -> closed.clReads
-  Nothing -> moduleReads rig.rigModule []
+  Nothing -> withUnsupplied rig.rigModule [] (unsuppliedIn [rig.rigModule]) (moduleReads rig.rigModule [])
 
 -- | The names in an expression that the replay cannot resolve and the
 -- residual cannot supply: each @Var@ whose unique the obligation's
