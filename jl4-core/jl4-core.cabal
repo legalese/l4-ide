@@ -168,7 +168,9 @@ library
     L4.Ledger.Row
     L4.Ledger.Store
     L4.Lts.Explore
+    L4.Lts.Explore.By
     L4.Lts.Explore.Check
+    L4.Lts.Explore.Cure
     L4.Lts.Explore.Emit
     L4.Lts.Explore.Emit.Aut
     L4.Lts.Explore.Emit.Model
@@ -363,6 +365,7 @@ test-suite jl4-core-test
     LtsEmitSpec
     LtsExploreSpec
     RuleUseSpec
+    LtsCureSpec
     LtsListSpec
     LtsMarkingSpec
     LtsWhatIfSpec
