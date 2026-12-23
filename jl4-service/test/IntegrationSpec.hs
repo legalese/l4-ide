@@ -5478,6 +5478,68 @@ spec = describe "integration" do
         lookupKey "openapi" body `shouldBe` Just (Aeson.String "3.0.0")
         lookupKey "paths" body `shouldSatisfy` Maybe.isJust
 
+    -- A refusal is an answer (ruled 2026-11-02, on #762), so an evaluation's 200
+    -- is an answer or a refusal, told apart by its tag: a client generated from
+    -- the document must know a 200 may carry a reason and no result. Both
+    -- documents, the deployment's and the organisation's, say so, and the
+    -- evaluation's 200 is the one schema that says it.
+    describe "OpenAPI says that an evaluation's 200 may be a refusal, with a reason and no result" do
+      let at k = \case
+            Aeson.Object o -> Aeson.KeyMap.lookup k o
+            _ -> Nothing
+          schemaOf doc n = at "components" doc >>= at "schemas" >>= at n
+          oneOfRefs doc = case schemaOf doc "EvaluationResponse" >>= at "oneOf" of
+            Just (Aeson.Array rs) -> [ r | Just (Aeson.String r) <- map (at "$ref") (toList rs) ]
+            _ -> []
+          check doc = do
+            -- the evaluation's 200 is that schema
+            let evaluatePosts = case at "paths" doc of
+                  Just (Aeson.Object ps) ->
+                    [ op | (k, item) <- Aeson.KeyMap.toList ps
+                         , "/evaluation" `Text.isSuffixOf` Aeson.Key.toText k
+                         , Just op <- [at "post" item] ]
+                  _ -> []
+            let refOfOk op = at "responses" op >>= at "200" >>= at "content" >>= at "application/json" >>= at "schema" >>= at "$ref"
+            evaluatePosts `shouldSatisfy` (not . null)
+            map refOfOk evaluatePosts
+              `shouldBe` map (const (Just (Aeson.String "#/components/schemas/EvaluationResponse"))) evaluatePosts
+            -- it is an answer or a refusal, and the tag says which
+            oneOfRefs doc `shouldBe`
+              ["#/components/schemas/EvaluationAnswer", "#/components/schemas/EvaluationRefusal"]
+            (schemaOf doc "EvaluationResponse" >>= at "discriminator") `shouldBe` Just (Aeson.object
+              [ "propertyName" Aeson..= ("tag" :: Text)
+              , "mapping" Aeson..= Aeson.object
+                  [ "SimpleResponse" Aeson..= ("#/components/schemas/EvaluationAnswer" :: Text)
+                  , "TraceResponse" Aeson..= ("#/components/schemas/EvaluationAnswer" :: Text)
+                  , "GraphVizResponse" Aeson..= ("#/components/schemas/EvaluationAnswer" :: Text)
+                  , "Refused" Aeson..= ("#/components/schemas/EvaluationRefusal" :: Text)
+                  ]
+              ])
+            -- an answer has a result; a refusal has the reason, as the service writes it
+            (schemaOf doc "EvaluationAnswer" >>= at "properties" >>= at "contents" >>= at "required")
+              `shouldBe` Just (Aeson.toJSON (["result"] :: [Text]))
+            (schemaOf doc "EvaluationRefusal" >>= at "properties" >>= at "tag" >>= at "enum")
+              `shouldBe` Just (Aeson.toJSON (["Refused"] :: [Text]))
+            let refusalContents = schemaOf doc "EvaluationRefusal" >>= at "properties" >>= at "contents"
+            (refusalContents >>= at "required") `shouldBe` Just (Aeson.toJSON (["tag", "contents", "presumed"] :: [Text]))
+            (refusalContents >>= at "properties" >>= at "tag" >>= at "enum")
+              `shouldBe` Just (Aeson.toJSON (["EvaluatorRefused"] :: [Text]))
+            (refusalContents >>= at "properties" >>= at "contents" >>= at "type") `shouldBe` Just (Aeson.String "string")
+            (refusalContents >>= at "properties" >>= at "result") `shouldBe` Nothing
+            -- both say which report they state, as an evaluation response always does
+            [ schemaOf doc n >>= at "properties" >>= at "report" >>= at "enum" | n <- ["EvaluationAnswer", "EvaluationRefusal"] ]
+              `shouldBe` replicate 2 (Just (Aeson.toJSON (["default"] :: [Text])))
+      it "in the deployment's document" do
+        withServiceFromSources "openapi-refused" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
+          resp <- httpGet mgr (baseUrl <> "/deployments/openapi-refused/openapi.json")
+          statusCode' resp `shouldBe` 200
+          maybe (expectationFailure "not JSON") check (Aeson.decode (responseBody resp))
+      it "in the organisation's document" do
+        withServiceFromSources "org-openapi-refused" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
+          resp <- httpGet mgr (baseUrl <> "/openapi.json")
+          statusCode' resp `shouldBe` 200
+          maybe (expectationFailure "not JSON") check (Aeson.decode (responseBody resp))
+
     it "filters deployments by scope" do
       withServiceFromSources "scope-test" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         -- With matching scope
