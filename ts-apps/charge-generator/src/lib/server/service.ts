@@ -5,6 +5,7 @@
  */
 import { evalUrl, ladderUrl, schemaUrl } from '$lib/config'
 import { asCharge } from '$lib/api/validate'
+import { noResultMessage } from '$lib/api/envelope'
 import type {
   Charge,
   ExportedFunctionInfo,
@@ -125,13 +126,8 @@ export async function evaluateCharge(
     }
   }
   // an error (422) and a refusal (200) both come back with no result
-  if (raw.tag === 'Error' || raw.tag === 'Refused')
-    throw new Error(
-      raw.contents?.contents ??
-        (raw.tag === 'Refused'
-          ? 'the rules decline to answer'
-          : 'the rules service reported an error')
-    )
+  const noResult = noResultMessage(raw)
+  if (noResult !== undefined) throw new Error(noResult)
   const value = raw.contents?.result?.value
   if (!value) throw new Error('could not read the evaluation result')
   return asCharge('Charge' in value ? value.Charge : value)
