@@ -318,6 +318,10 @@ An act in the history that no obligation takes changes nothing but the clock: a 
 The coverage line names each one with its place in the history, for example ``HISTORY EVENTS PASSED OVER 1: event 2, `PARTY Buyer DOES payment OF 50 AT 4` (no obligation took it)`` (`jl4/tests-cli/fixtures/explore-from-trace/sale.l4`).
 An act whose only effect was to move the clock past a deadline is named too, and says so, and so is an act after the contract has already been fulfilled or breached with nothing still owed.
 A `WAITUNTIL` is never named: moving the clock is all it is for.
+An act that a later event hands on is not named either: an act past the deadline of an `EVERY … ONCE ALL HAVE WITHIN` barrier, which nothing takes when it arrives, is handed to the barrier's `LEST` when a later member's event arms it, and the act is then taken, late (`jl4/tests-cli/fixtures/history-note/handoff.l4`: the landlord's refund at 11 fulfils the first trace, and the second, with a `WAITUNTIL 11` in its place, is in breach).
+An event that is named for no obligation having taken it is checked against the whole history: it was taken if the history has the same matches without it, which is how a hand-off is seen and what a replay that ends at the event cannot see.
+Of two identical acts at one instant, one of which an obligation took, the later is the one named, and a wrong-valued act at the instant of the right one is named whichever is listed first.
+The coverage line and `l4 run`'s note read it from one function (legalese/l4-ide#1206).
 This does not change the exit status.
 
 `l4 run` says some of this under the result of a `#TRACE`, in the words of that line (a dated trace's events are printed there as day numbers and here as dates) and from the same replay, in its `Notes:` and in the `notes` of `l4 run --json` ([history-note-example.l4](history-note-example.l4), where the Host's act is passed over by the Guest's ban):
