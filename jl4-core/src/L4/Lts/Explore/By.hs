@@ -45,7 +45,8 @@ import L4.Lts.Explore
 import L4.Lts.Explore.Cure
 import L4.Lts.Explore.Emit.Model (actorIs)
 import L4.Lts.Marking (BlameEntry (..))
-import L4.Syntax (Expr (..))
+import L4.Print (prettyLayout)
+import L4.Syntax (Event (..), Expr (..))
 
 -- | What the party is after.
 data ByGoal
@@ -123,7 +124,7 @@ byGraph name mGoal g = MkByResult
       GoalProp p _ -> p
     -- an act edge is the party's when its actor is the name
     mine t = case Map.lookup (key t) g.gEdgeEvents of
-      Just (Event _ ev) -> actorIs bare ev
+      Just (Event _ ev) -> actorIs bare ev || Text.strip (prettyLayout ev.party) `elem` [name, bare]
       _ -> False
     key t = (t.tnFrom, t.tnLabel, t.tnTo)
     firstTick t = case Map.lookup (key t) g.gEdgeInfo of
@@ -155,7 +156,8 @@ byGraph name mGoal g = MkByResult
     -- the failures that decide a breach, by party; a decisive failure that names nobody is a Nothing
     decisive v = [ e.beParty | (i, e) <- zip [0 :: Int ..] v.bvFailures, i `elem` v.bvDecisive ]
     -- a breach names the party by the party's layout (backticks and all); it is the party when it is the head name
-    matchesName txt = layoutHead txt == bare
+    -- (or the whole layout, which names one party of a constructor that builds several: Person OF Ann)
+    matchesName txt = layoutHead txt == bare || Text.strip txt `elem` [name, bare]
     namesParty v = any matchesName (catMaybes (decisive v))
     namesNobody v = any isNothing (decisive v)
     breached = Map.fromList [ (s.snId, v) | s <- g.gStates, Just v <- [s.snVerdict] ]
