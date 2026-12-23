@@ -62,11 +62,13 @@ spec = describe "the passes over JSONDECODE" $ do
   -- same walk, from a build that is not recorded, was 2.95 MB with that change
   -- (0.20% of the check, 0.60% with the passes) and 65.3 MB without it (3.8%).
   -- The 2.95 MB was looked for on 2026-12-23 and not found again; the 65.3 MB
-  -- and the 1,729.2 MB above were not rerun. At 0.5% the passes with a walk are over the limit by either
-  -- figure, and the passes alone, at 0.39%, are not, with 0.11 points of
-  -- headroom. CI builds with GHC 9.10.2, and no figure here is known to come
-  -- from it, so the first run of this suite there is the first measurement with
-  -- that compiler. The test adds a walk to the passes and checks that the sum
+  -- and the 1,729.2 MB above were not rerun. At 0.5% the passes with a walk
+  -- are over the limit by either figure, and the passes alone, at 0.39%, are
+  -- not, with 0.11 points of headroom. CI builds with GHC 9.10.2, and no
+  -- figure here is known to come from it: its runs of this suite on unstable
+  -- showed only that the passes were under 1% and a walk over 1%, before
+  -- 67400defb9, so the first run there of this code is the first with this
+  -- limit. The test adds a walk to the passes and checks that the sum
   -- is over the limit, so that a limit that no longer sees a walk is found
   -- here. What shows that the limit still sees the passes' own work is the
   -- second control.
