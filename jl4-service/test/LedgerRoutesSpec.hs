@@ -546,12 +546,12 @@ refusingGuardSpec = describe "an act whose guard reaches a REFUSE" do
         , "DECLARE Act IS ONE OF go"
         , ""
         , "GIVETH A BOOLEAN"
-        , "`the price is not modelled` MEANS REFUSE \"the price is not modelled\""
+        , "`the price check` MEANS REFUSE \"the price is not modelled\""
         , ""
         , "GIVETH A DEONTIC Actor Act"
         , "`start` MEANS"
         , "    PARTY Bob"
-        , "    MAY go PROVIDED `the price is not modelled`"
+        , "    MAY go PROVIDED `the price check`"
         , "    WITHIN 10"
         , "    HENCE FULFILLED"
         , "    LEST FULFILLED"
@@ -566,6 +566,11 @@ refusingGuardSpec = describe "an act whose guard reaches a REFUSE" do
         (code, r) <- at s 1 (request s "POST" "/deployments/guarded/instances/i1/events"
           (Just (Aeson.object ["party" Aeson..= ("Bob" :: Text), "action" Aeson..= ("go" :: Text), "idempotencyKey" Aeson..= ("k1" :: Text)])))
         (code, str "result" r, field "applied" r) `shouldBe` (503, Just "unknown", Just (Aeson.Bool False))
+        -- `unknown` is also what an error or a timeout in the replay is called, so
+        -- it is the refusal's text in `because` that says the REFUSE was met: its
+        -- reason is not the name of the rule that holds it
+        str "because" r `shouldSatisfy` maybe False ("the price is not modelled" `Text.isInfixOf`)
+        str "because" r `shouldSatisfy` maybe False ("The model refuses to answer" `Text.isInfixOf`)
         -- and the instance is where it was: only the opening is on it
         (_, p) <- position s "guarded" "i1"
         int "head" p `shouldBe` Just 1
