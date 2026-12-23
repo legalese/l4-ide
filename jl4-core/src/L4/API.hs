@@ -413,14 +413,17 @@ evaluateImports evalConfig imports =
         pure (Map.insert n (own <> depEnv) done')
     | otherwise = pure done
 
--- | Evaluate every directive of a module as 'l4Eval' does, under the
--- configuration @change@ makes of the one 'l4Eval' uses, and give the results
--- themselves, not their JSON, with the names of the fields of each record.
--- 'Left' holds the messages of a module that does not parse or type-check.
+-- | Evaluate every directive of a module in safe mode, with the language
+-- server's policy, under the configuration @change@ makes of that one, and give
+-- the results themselves, not their JSON, with the names of the fields of each
+-- record. 'Left' holds the messages of a module that does not parse or
+-- type-check.
 --
--- For tests: one that compares what the machine answers under two
--- configurations, as 'L4.EvaluateLazy.EvalConfig' says of 'memoOperands', and
--- one that writes the results as JSON (@BreachJsonSpec@, with 'id'). No
+-- 'l4Eval' starts from the same configuration and adds the counted budgets
+-- ('EL.withCountedBudgets') and 'EL.LedgerNotShown'. This function adds neither,
+-- so with 'id' a module is evaluated with no budget.
+--
+-- For @BreachJsonSpec@, which writes the results as JSON (with 'id'). No
 -- surface calls it.
 l4EvalResultsWith
   :: (EL.EvalConfig -> EL.EvalConfig)
