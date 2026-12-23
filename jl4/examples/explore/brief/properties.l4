@@ -28,10 +28,9 @@ IMPORT prelude
 -- is not part of the brief's state, and an explorer that kept it would
 -- split the brief's states (README.md, "What the explorer must know").
 --
--- No rule here reads a ledger itself. A rule with no inputs is evaluated
--- once and its value kept, so one that did RECALL would answer every
--- later question with the record as it stood the first time it was asked
--- (README.md, "Traps").
+-- No rule here reads a ledger itself: an explore property cannot (a RECALL in
+-- it would read nothing, outside a run), so each takes the cell's value as its
+-- input (README.md, "Traps").
 
 DECLARE Party IS ONE OF
     World      -- the one party that acts (option C): each act names its actor

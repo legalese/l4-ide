@@ -7,10 +7,11 @@
 -- under a different scope appended a second `RECORD `x`` row.)
 --
 -- READS snapshot PER TEMPORAL SCOPE: a thunk whose force only RECALLs is
--- WHNFWhen-cached on the axes the read observed — an unchanged scope
--- re-serves the first-force value (clause-free programs keep the classic
--- one-binding-one-value sharing), while a DIFFERENT scope re-forces against
--- the current ledger and gets its own scope-correct answer (#914 §2B).
+-- WHNFWhen-cached on the axes the read observed, and on the ledger's version
+-- (NORM-LOG-SPEC N12, option D; legalese/l4-ide#1237) — an unchanged scope
+-- and an unchanged ledger re-serve the first-force value, while a DIFFERENT
+-- scope, or a ledger written since, re-forces against the current ledger and
+-- gets its own scope-correct answer (#914 §2B).
 --
 -- Everything here is INTRA-directive on purpose: cross-directive shapes are
 -- masked by the per-directive heap rebuild ('forEachDirectiveFreshHeap').
@@ -48,7 +49,7 @@ TIMEZONE IS "Etc/UTC"
 #EVAL LIST (`EVAL AS OF SYSTEM TIME` (DATE_FROM_DMY 1 1 2020) `recall or today`), (RECORD `x` IS 7), `recall or today`
 
 ----------------------------------------------------------------------------
--- Control (contract #914 §4): clause-free — same scope, snapshot re-served
+-- Clause-free — same scope, the ledger written between the two uses
 ----------------------------------------------------------------------------
 
 `recall or zero` MEANS
@@ -56,10 +57,11 @@ TIMEZONE IS "Etc/UTC"
   WHEN JUST v THEN v
   WHEN NOTHING THEN 0
 
--- expected: LIST 0, 7, 0 — with NO clause anywhere, both uses of the shared
--- binding run in the one ambient scope: the fingerprint matches and the
--- first-force snapshot is re-served, so the meanwhile-written 7 stays
--- invisible to the shared thunk. Clause-free programs keep the classic
--- pre-bitemporal sharing semantics (and this guards against a never-cache
--- "fix", which would yield LIST 0, 7, 7 here).
+-- expected: LIST 0, 7, 7 — with NO clause anywhere, both uses of the shared
+-- binding run in the one ambient scope, but the RECORD between them has
+-- changed the ledger, and a read is cached on the ledger's version as well as
+-- on the temporal context (NORM-LOG-SPEC N12, option D; legalese/l4-ide#1237),
+-- so the second use reads the 7. Before that it printed LIST 0, 7, 0: the
+-- first-force snapshot was re-served, and the 7 stayed invisible to the
+-- shared thunk.
 #EVAL LIST `recall or zero`, (RECORD `x` IS 7), `recall or zero`

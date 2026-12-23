@@ -989,8 +989,11 @@ What this does **not** promise:
   `l4 explore` does not say a property holds over a step that was refused (see [`l4 explore`](explore.md)).
   `l4 check` warns beforehand where the two sides of an `ROR` can reach a read and a write of one record, and where one side of a `RAND` or an `EVERY` reads a record that the other side makes in an `ROR`'s right side, through rules defined in the same file; it does not follow rules imported from another file, which only the error at run time catches, and it does not warn about a `RAND` or an `EVERY` otherwise.
   To write such a rule, make the record before the compound starts, or make it on the side that reads it.
-  One case is not caught: a rule with no inputs that reads a record is worked out at its first use, and every later use gets the same answer even after the record has changed, inside a compound or not, so the later use makes no read for the check to see.
-  Write the `RECALL` where the record is needed, and pass what it reads to the rule as an input, as `` `the ledger is open` (RECALL ALL OFFICIAL's `dinner status record`) `` does in the [explorer's example](explore.md).
+  A rule with no inputs that reads a record is read again once the record has changed, so each use sees the record as it stands then, as a `RECALL` written where it is needed would.
+  A read made again is checked as any other is.
+  While nothing has been recorded since its last use, the rule keeps its answer, and a use that is given that answer makes no read of its own, so the check does not see it.
+  A rule that also records is worked out once, so that its record is made once.
+  A `RECALL` that names no owner reads the record of the party who is acting, so such a rule gives each party its own answer, as the `RECALL` written where it is needed would.
 - **That an `ROR`'s operands both run.** Once one alternative is fulfilled, the other is not run further, so a `RECORD` it would have made is not made.
   A read inside the rule that could have seen such a record stops evaluation (above), but what reads the ledger after the rule has run does not: `l4 run`'s listing and an `l4 explore` property see no such record, although with the alternatives written the other way round they might.
 - **The decision service's answer.** `jl4-service` reports the same breach without the new `effective`, `observed` and `decisive` fields: `l4 batch` carries them, and `l4 run` prints the decisive failures. It does carry `provisional`.

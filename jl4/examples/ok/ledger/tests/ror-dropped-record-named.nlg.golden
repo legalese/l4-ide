@@ -1,0 +1,2 @@
+executing contract `the sale, by name` at 0 with the following events: party `Clerk` did `check the books` at 2 party `Buyer` did `pay at the counter` at 3 party `Clerk` did `check again` at 5
+executing contract `the sale, in place` at 0 with the following events: party `Clerk` did `check the books` at 2 party `Buyer` did `pay at the counter` at 3 party `Clerk` did `check again` at 5

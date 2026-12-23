@@ -1077,7 +1077,7 @@ GIVETH A DEONTIC Role Act
 ```
 
 `owed` is a fresh name, bound to the amount the charge carries; in `pay n owed` it refers to that amount, so only payment in full matches ([regulative.md](../regulative.md), "Reference and wildcard names").
-The tally takes a parameter so that each use reads the ledger again ([state-ledger.md](../state-ledger.md), "evaluated once per temporal scope").
+The tally takes a parameter, as every reader here does; since legalese/l4-ide#1237 a definition with no parameters is also read again once the ledger has changed ([state-ledger.md](../state-ledger.md)).
 With charges of 120 on 1 May 2026 and 80 on 1 June:
 
 - both paid on time, then a booking on 20 June: `FULFILLED`;

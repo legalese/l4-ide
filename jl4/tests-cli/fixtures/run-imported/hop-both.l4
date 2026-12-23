@@ -1,8 +1,9 @@
 -- smucclaw/l4-ide#1116. hop-via.l4 with this file importing taken.l4 as well as
 -- hop-b.l4, and naming `taken now` where it commits and `shop is closed` (which
 -- is `taken now`) where it allows the buy: one rule reached by two import
--- paths. With every rule in one file the first trace gives two COMMITs and
--- WITHIN 10 and the second one COMMIT and WITHIN 9, and so must this.
+-- paths. With every rule in one file each trace gives one COMMIT and WITHIN 9
+-- (until legalese/l4-ide#1237 the first gave two COMMITs and WITHIN 10), and
+-- so must this.
 
 IMPORT prelude
 IMPORT taken
