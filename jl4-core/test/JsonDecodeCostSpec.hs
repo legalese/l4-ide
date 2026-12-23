@@ -38,31 +38,41 @@ spec = describe "the passes over JSONDECODE" $ do
   -- change that added the second pass: 0.3%. Measured 2026-12-23: 5.7 MB of
   -- the 1,444.6 MB that checking allocates, 0.39%, the same 5.7 MB as before
   -- the change to 'gplate' described under the control, beside a check that
-  -- allocates 1,729.2 MB there.
-  it "cost a module with none under 1% of checking it" $ do
+  -- allocates 1,729.2 MB there. The limit is 0.5%: over the passes' own
+  -- 0.39%, and under what they cost with one more walk over every expression,
+  -- 0.60% or 1.19% as the control says, so that passes that walked again fail
+  -- this test. It was 1%, which one walk did not bring them to in the first of
+  -- the builds described under the control (0.39% and 0.20% make 0.60%).
+  it "cost a module with none under 0.5% of checking it" $ do
     (checkCost, r, m) <- checkedModule (manyRules 400)
     passCost <- allocated (passes r m)
-    passCost / checkCost `shouldSatisfy` (< 0.01)
+    passCost / checkCost `shouldSatisfy` (< passLimit)
 
-  -- The control: on the same module, one walk over every expression, the
-  -- cheapest way the passes have found their nodes, costs something the count
-  -- can see. It used to be over the limit above, so that passes that walked
-  -- again would have failed the test above: 2.0% when this was written. It is
-  -- not any more. A walk over expressions no longer goes through the type, the
-  -- names and the tokens in each node's annotation ('Optics.gplate' stops at an
-  -- annotation: main's 67400defb9, #1190, the only change to a walk in
-  -- "L4.Syntax" between the two builds below), and the same walk allocates
-  -- 2.95 MB for this module, 0.20% of checking it, where it allocated 65.3 MB,
-  -- 3.8%, without that change (measured 2026-12-23, on a build of unstable
-  -- before it and on one with it). So a walk is now under the limit, and this
-  -- test shows only that a walk is over a tenth of it, so that the count is not
-  -- blind to one. A pass that walked every expression once would no longer
-  -- fail the test above, and would cost 0.2% where it cost 3.8%. What shows
-  -- that the limit still sees the passes' own work is the second control.
-  it "would not if they walked every expression (the control)" $ do
-    (checkCost, _, m) <- checkedModule (manyRules 400)
+  -- The control: on the same module, the passes and one walk over every
+  -- expression more (the cheapest way the passes have found their nodes) are
+  -- over the limit above, so that passes that walked again would fail the test
+  -- above. A walk alone was over the limit when this was written: 2.0%. A walk
+  -- over expressions no longer goes through the type, the names and the tokens
+  -- in each node's annotation ('Optics.gplate' stops at an annotation: main's
+  -- 67400defb9, #1190, the only change to a walk in "L4.Syntax" between the two
+  -- builds below), and the same walk allocated 2.95 MB for this module, 0.20%
+  -- of checking it, where it allocated 65.3 MB, 3.8%, without that change
+  -- (measured 2026-12-23, on a build of unstable before it and on one with it:
+  -- the first build below). What one walk costs depends on the build, as above:
+  -- on x86_64 Linux with GHC 9.10.3 (the second build) the same walk allocated
+  -- 11.45 MB, 0.79%, the same day, beside the same check and the same passes
+  -- (1,444.6 MB and 5.7 MB). So the passes with one more walk cost 0.60% of
+  -- checking the module in the first build and 1.19% in the second, and a limit
+  -- of 1% saw the walk in the second and not in the first. At 0.5% both are
+  -- over it, and the passes alone are not (0.39%). The test adds a walk to the
+  -- passes and checks that the sum is over the limit, so that a limit that no
+  -- longer sees a walk is found here. What shows that the limit still sees the
+  -- passes' own work is the second control.
+  it "would be over it with one more walk over every expression (the control)" $ do
+    (checkCost, r, m) <- checkedModule (manyRules 400)
+    passCost <- allocated (passes r m)
     walkCost <- allocated (evaluate (length (Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% cosmosExpr) m)))
-    walkCost / checkCost `shouldSatisfy` (> 0.001)
+    (passCost + walkCost) / checkCost `shouldSatisfy` (> passLimit)
 
   -- A module that has one pays little more: the passes walk only the parts of
   -- it that name JSONDECODE, and collect only the type parameters its types
@@ -85,6 +95,11 @@ spec = describe "the passes over JSONDECODE" $ do
     (checkCost, r, m) <- checkedModule (manyDecodes 400)
     passCost <- allocated (passes r m)
     passCost / checkCost `shouldSatisfy` (> 0.01)
+
+-- | The share of what checking a module allocates that the passes may cost
+-- a module that has no JSONDECODE.
+passLimit :: Double
+passLimit = 0.005
 
 -- | Both passes over a checked module: the zonked module forced in full, and
 -- the errors counted.
