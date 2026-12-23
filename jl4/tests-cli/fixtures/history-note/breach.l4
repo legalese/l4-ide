@@ -1,0 +1,12 @@
+-- The same event is passed over, and the result is a breach: no note, since the
+-- result already says something is wrong.
+DECLARE Person IS ONE OF Guest, Host
+DECLARE Act IS ONE OF pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Act
+`pay the bill` MEANS
+    PARTY Guest MUST pay 100 WITHIN 10 LEST BREACH BY Guest BECAUSE "unpaid"
+
+#TRACE `pay the bill` AT 0 WITH
+    PARTY Host DOES pay 100 AT 3
+    WAITUNTIL 11

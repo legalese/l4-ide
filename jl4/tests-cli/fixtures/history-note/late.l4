@@ -1,0 +1,11 @@
+-- An event that only moves the clock past a deadline: how a breach is tested, so
+-- no note, although the result is FULFILLED (a permission that lapsed).
+DECLARE Person IS ONE OF Guest
+DECLARE Act IS ONE OF pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Act
+`may pay the bill` MEANS
+    PARTY Guest MAY pay 100 WITHIN 10
+
+#TRACE `may pay the bill` AT 0 WITH
+    PARTY Guest DOES pay 100 AT 20

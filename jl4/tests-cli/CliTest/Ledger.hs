@@ -250,7 +250,7 @@ parseEvaluations file out = go (lines out)
         let (entries, rest) = span ("  " `isPrefixOf`) more
         in T.pack h : map (stripStamp . T.strip . T.pack) entries <> ledgerBlocks rest
     isLedgerHeader l = "Ledger" `isPrefixOf` l || l == "Official record:"
-    isHeader l = any (`isPrefixOf` l) ["Ledger", "Official record:", "Trace:", "Evaluation["]
+    isHeader l = any (`isPrefixOf` l) ["Ledger", "Official record:", "Trace:", "Notes:", "Evaluation["]
     -- "COMMIT `x` IS v   [source=COMMIT, at=…]" -> "COMMIT `x` IS v"
     stripStamp t = T.strip (fst (T.breakOn "   [" t))
 

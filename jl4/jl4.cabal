@@ -227,6 +227,7 @@ test-suite l4-cli-test
     CliTest.RunImported
     CliTest.JsonDecode
     CliTest.ArithLayout
+    CliTest.HistoryNote
     CliTest.SiblingReads
     CliTest.WithOverride
     CliTest.Extensions
