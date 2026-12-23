@@ -1,0 +1,91 @@
+-- legalese/l4-ide#1255: a party written in place as a call on a section GIVEN.
+-- section-party.l4 is the control for a party that IS the GIVEN, which the contract
+-- forces and the explorer reads back. Here the party is a call on the GIVEN
+-- (`other `the payer``), which the explorer worked out in the module, outside the run,
+-- where `the payer` is its TYPICALLY default: with the WITH below, a run has `the payer`
+-- Bob, so `other `the payer`` is Alice and her payment is the one the contract awaits,
+-- while the explorer tried Bob's, which it does not await, passed it over, and said
+-- "nothing untried" with exit 0. The party is refused, as an action that reads the
+-- GIVEN is (section-given.l4), with the reason that it is worked out only in a run.
+-- `the unsupplied deal` has a party that is a GIVEN with no default that no WITH names, which
+-- stays drawn under its own name (an act that reads one is untried, section-given.l4).
+-- `the plain deal` is the control where nothing supplies the GIVEN of its section: the
+-- run takes the default, and so does the explorer. `the forced deal` is the control
+-- where the contract has already worked the GIVEN out, so the act is read back.
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF ask, pay
+
+GIVEN p IS AN Actor
+GIVETH AN Actor
+other p MEANS IF p EQUALS Alice THEN Bob ELSE Alice
+
+GIVETH A DEONTIC Actor Act
+`the deal` MEANS `the duty` WITH `the payer` IS other Alice
+
+GIVETH A DEONTIC Actor Act
+`the deal through a rule` MEANS `the duty through a rule` WITH `the payer` IS other Alice
+
+GIVETH A DEONTIC Actor Act
+`the forced deal` MEANS `the forced duty` WITH `the first payer` IS Bob
+
+GIVETH A DEONTIC Actor Act
+`the plain deal` MEANS `the plain duty`
+
+GIVETH A DEONTIC Actor Act
+`the unsupplied deal` MEANS PARTY `the unnamed payer` MUST pay WITHIN 5
+
+§ `Terms`
+    GIVEN `the payer` IS AN Actor TYPICALLY Alice
+          `the first payer` IS AN Actor TYPICALLY Alice
+
+GIVETH AN Actor
+`the other payer` MEANS other `the payer`
+
+GIVETH A DEONTIC Actor Act
+`the duty` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY (other `the payer`) MUST pay WITHIN 5
+
+GIVETH A DEONTIC Actor Act
+`the duty through a rule` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY `the other payer` MUST pay WITHIN 5
+
+GIVETH A DEONTIC Actor Act
+`the forced duty` MEANS
+    PARTY `the first payer` MUST ask WITHIN 5
+    HENCE PARTY (other `the first payer`) MUST pay WITHIN 5
+
+§ `Helpers`
+    GIVEN `the helper` IS AN Actor TYPICALLY Alice
+
+-- no default and no WITH: the party is the GIVEN itself, which nothing supplies. It is drawn
+-- under its own name, as before #1255: that is the one party a run can have there
+§ `Unsupplied`
+    GIVEN `the unnamed payer` IS AN Actor
+
+GIVETH A DEONTIC Actor Act
+`the plain duty` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY (other `the helper`) MUST pay WITHIN 5
+
+#TRACE `the deal` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Alice DOES pay AT 2
+
+#TRACE `the deal through a rule` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Alice DOES pay AT 2
+
+#TRACE `the forced deal` AT 0 WITH
+    PARTY Bob DOES ask AT 1
+    PARTY Alice DOES pay AT 2
+
+#TRACE `the plain deal` AT 0 WITH
+    PARTY Alice DOES ask AT 1
+    PARTY Bob DOES pay AT 2
+
+-- the position after the ask, for `l4 lts`: whose payment is owed
+#TRACE `the deal` AT 0 WITH
+    PARTY Alice DOES ask AT 1

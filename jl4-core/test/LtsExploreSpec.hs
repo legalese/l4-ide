@@ -3534,6 +3534,7 @@ spec = describe "l4 explore" do
                , [ t.tnLabel | t <- g.gTransitions, t.tnKind == EdgeAct ] )
     forM_
       [ ("a call that reads a section GIVEN", "a section GIVEN, which a WITH can supply")
+      , ("an in-place call that reads a section GIVEN", "a section GIVEN, which a WITH can supply")
       , ("a local function", "the party reads `pick`")
       , ("a function input", "the party reads `f`")
       , ("a chain too wide to read back", "too large to read back")
@@ -3543,9 +3544,10 @@ spec = describe "l4 explore" do
         coverageComplete g.gCoverage `shouldBe` False
         notes `shouldSatisfy` any (why `Text.isInfixOf`)
         notes `shouldSatisfy` all (not . ("Internal error" `Text.isInfixOf`))
-    it "does not draw the act of the party the GIVEN's default gives where a WITH supplies another" do
-      (_, _, acts) <- exploreReads "a call that reads a section GIVEN"
-      filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
+    forM_ ["a call that reads a section GIVEN", "an in-place call that reads a section GIVEN"] \ name ->
+      it ("does not draw the act of the party the GIVEN's default gives where a WITH supplies another: " <> Text.unpack name) do
+        (_, _, acts) <- exploreReads name
+        filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
