@@ -236,6 +236,14 @@ spec = do
     keepsEveryTrace "a rule whose clauses hold WITH, WHERE, BRANCH and LET"
       ("jl4" </> "tests-cli" </> "fixtures" </> "batch-rule-operands.l4")
       \ answers -> answers `shouldBe` replicate 5 "FULFILLED"
+    -- The last two #TRACEs hold the same three rules, joined by ROR without
+    -- brackets and with the first two in brackets, and are given the same
+    -- event. Their answers differ, so brackets lost in the print show here.
+    keepsEveryTrace "an ROR whose left operand is an ROR in brackets"
+      ("jl4" </> "examples" </> "lts" </> "compound.l4")
+      \ answers -> case drop (length answers - 2) answers of
+        [plain, bracketed] -> plain `shouldNotBe` bracketed
+        _ -> expectationFailure "expected two #TRACEs at the end of the file"
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then

@@ -1,0 +1,43 @@
+`renewal option` — before anything has happened, the clock stands at 0 (the #TRACE on line 21)
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MAY renew — open until 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - nothing happens by 30 (the clock reaches 31) → fulfilled
+
+  What would move things along (neither ends nor breaches it):
+    - Tenant does renew now (at 0) → then:
+          · Landlord MUST `confirm renewal` — due within 5 from now
+
+  Next deadline: 30 (Tenant: renew)
+
+  Steps, in order:
+    at —: Tenant MAY — no more events; still waiting
+
+`renewal option` — after 1 event, the clock stands at 10 (the #TRACE on line 24)
+    PARTY Tenant DOES renew AT 10
+  Standing: in progress.
+
+  Owed now:
+    - Landlord MUST `confirm renewal` — due by 15 (5 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Landlord does `confirm renewal` now (at 10) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 15 (the clock reaches 16) → Landlord is in breach: MUST `confirm renewal` was due by 15; the clock reached 16 without it
+
+  Next deadline: 15 (Landlord: `confirm renewal`)
+
+  Steps, in order:
+    at 10: Tenant does renew at 10; Tenant MAY — done; on to what follows
+    at 10: Landlord MUST — no more events; still waiting
+
+`renewal option` — after 1 event, the clock stands at 31 (the #TRACE on line 28)
+    WAITUNTIL OF 31
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 0: the clock runs to 31 with nothing happening; Tenant MAY — deadline 30 passed without the act; on to the fallback

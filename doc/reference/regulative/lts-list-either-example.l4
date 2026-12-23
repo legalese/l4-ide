@@ -1,0 +1,28 @@
+-- Two alternatives: the tenant pays the rent, or the landlord repairs.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  `pay rent`
+  repair
+
+GIVETH DEONTIC Party Action
+`either duty` MEANS
+  (PARTY Tenant MUST `pay rent` WITHIN 7)
+  ROR
+  (PARTY Landlord MUST repair WITHIN 10)
+
+-- the tenant's deadline passes
+#TRACE `either duty` AT 0 WITH
+  WAITUNTIL 8
+
+-- the same two alternatives, each ending in a breach that it declares
+GIVETH DEONTIC Party Action
+`either, breach each` MEANS
+  (PARTY Tenant MUST `pay rent` WITHIN 7 LEST BREACH BY Tenant BECAUSE "no rent")
+  ROR
+  (PARTY Landlord MUST repair WITHIN 10 LEST BREACH BY Landlord BECAUSE "no repair")
+
+-- both deadlines pass
+#TRACE `either, breach each` AT 0 WITH
+  WAITUNTIL 8
+  WAITUNTIL 11

@@ -11,9 +11,12 @@ module L4.EvaluateLazy
 , ReductionOutcome(..)
 , EntityInfo
 , execEvalModuleWithEnv
+, execEvalModuleWithDeonticLog
+, captureDeonticSteps
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
 , execEvalExprsInContextOfModule
+, evalExprInEnvironment
 , prettyEvalException
 , prettyRefusal
 , refusalMarker
@@ -37,6 +40,7 @@ where
 import Base
 import qualified Base.Map as Map
 import qualified Base.Text as Text
+import L4.EvaluateLazy.DeonticStep (DeonticLog (..), DeonticStep, newDeonticLog)
 import L4.EvaluateLazy.Machine
 import L4.EvaluateLazy.Trace
 import L4.Evaluate.ValueLazy
@@ -576,9 +580,29 @@ evalAndNF d r = do
 -- the results of the (L)EVAL directives in this module.
 --
 execEvalModuleWithEnv :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO (Environment, [EvalDirectiveResult])
-execEvalModuleWithEnv evalConfig entityInfo env m@(MkModule _ moduleUri _) = do
+execEvalModuleWithEnv = execEvalModuleWith nfDirective
+
+-- | 'execEvalModuleWithEnv' with the deontic step log on: each directive's
+-- result comes with the steps the machine took while it was evaluated. The
+-- result half is exactly what 'execEvalModuleWithEnv' gives; the log is
+-- off for every other entry point, and a run's result does not depend on it.
+execEvalModuleWithDeonticLog :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO (Environment, [(EvalDirectiveResult, [DeonticStep])])
+execEvalModuleWithDeonticLog = execEvalModuleWith (captureDeonticSteps . nfDirective)
+
+-- | Run a directive's evaluation with a fresh step log installed, and
+-- return the steps it took, newest last. The log is one per call, so
+-- directives do not share steps.
+captureDeonticSteps :: Eval a -> Eval (a, [DeonticStep])
+captureDeonticSteps m = do
+  l <- liftIO newDeonticLog
+  r <- local (\ s -> s { deonticLog = Just l }) m
+  steps <- liftIO (readIORef l.dlSteps)
+  pure (r, toList steps)
+
+execEvalModuleWith :: (EvalDirective -> Eval r) -> EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO (Environment, [r])
+execEvalModuleWith runDirective evalConfig entityInfo env m@(MkModule _ moduleUri _) = do
   st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
-  r <- try (runEval st0 (evalModuleAndDirectives env m))
+  r <- try (runEval st0 (evalModuleAndDirectivesWith runDirective env m))
   case r of
     Left exc -> do
       hPutStrLn stderr $ "Eval failure in module: " <> show moduleUri
@@ -596,10 +620,11 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   let temporalCtx = initialTemporalContext actualTime
   temporalContext <- newIORef temporalCtx
   let evalTrace = Nothing
+      deonticLog = Nothing
   reofferedEvents <- newIORef mempty
   contractMemo <- newIORef emptyContractMemo
   maxFrameDepth <- readMaxFrameDepthEnv
-  pure MkEvalState {moduleUri, stack, supply, evalTrace, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, tracePostprocessor = evalConfig.tracePostprocessor, memoOperands = evalConfig.memoOperands, reofferedEvents, contractMemo}
+  pure MkEvalState {moduleUri, stack, supply, evalTrace, deonticLog, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, tracePostprocessor = evalConfig.tracePostprocessor, memoOperands = evalConfig.memoOperands, reofferedEvents, contractMemo}
 
 -- | @JL4_MAX_FRAME_DEPTH@, a whole number from 1 to the largest 'Int',
 -- replaces 'maximumFrameDepth'. Anything else leaves the default.
@@ -619,14 +644,16 @@ parseMaxFrameDepth s = case s of
         , n <= toInteger (maxBound :: Int) -> Just (fromInteger n)
   _ -> Nothing
 
+-- | Evaluate the module, then run each of its directives as given.
+--
 -- TODO: This currently allocates the initial environment once per module.
 -- This isn't a big deal, but can we somehow do this only once per program,
 -- for example by passing this in from the outside?
-evalModuleAndDirectives :: Environment -> Module Resolved -> Eval (Environment, [EvalDirectiveResult])
-evalModuleAndDirectives env m = do
+evalModuleAndDirectivesWith :: (EvalDirective -> Eval r) -> Environment -> Module Resolved -> Eval (Environment, [r])
+evalModuleAndDirectivesWith runDirective env m = do
   ienv <- initialEnvironment
   (env', directives) <- evalModule (env <> ienv) m
-  results <- traverse nfDirective directives
+  results <- traverse runDirective directives
   -- NOTE: We are only returning the new definitions of this module, not any imports.
   -- Depending on future export semantics, this may have to change.
   pure (env', results)
@@ -681,6 +708,37 @@ execEvalExprInContextOfModule evalConfig entityInfo expr (env, m) = do
   where
     prependToModule :: TopDecl Resolved -> Module Resolved -> Module Resolved
     prependToModule newDecl = over moduleTopDecls (newDecl :)
+
+-- | Evaluate an expression to normal form in an environment that an earlier
+-- evaluation left behind, as the machine evaluates an expression it meets in
+-- that environment ('ForwardMachine'), and not as a directive of a module.
+-- It is given the module, and the environment its declarations are evaluated
+-- in (its own top-level bindings over its imports'), and the module's
+-- @TIMEZONE IS@ declarations are applied first in that environment, as they
+-- are while the module is evaluated, so that @TODAY@ and @CURRENTTIME@ mean
+-- what they meant there. That is not the environment of the expression: an
+-- obligation of a rule from an imported file has the imported file's, which
+-- holds neither the zone's name nor the main file's names.
+-- The state is made as every entry point makes it, so the configuration and
+-- the limits (the frame limit among them) are the module's own. An exception
+-- of the evaluator comes back as its message, on one line.
+--
+-- @L4.Lts.WhatIf@ uses it to work out the party of an obligation in force from
+-- the obligation's own environment, so that an act can be built and listed
+-- under the party that the machine itself would name.
+evalExprInEnvironment :: EvalConfig -> EntityInfo -> Module Resolved -> Environment -> Environment -> Expr Resolved -> IO (Either Text NF)
+evalExprInEnvironment evalConfig entityInfo (MkModule ann moduleUri section) docEnv env expr = do
+  st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
+  let MkSection sann sresolved maka _ = section
+      timezones = MkModule ann moduleUri (MkSection sann sresolved maka (timezoneDecls section))
+  r <- runEval st0 (tryEval (evalModule docEnv timezones *> runConfig (ForwardMachine env expr) >>= nf))
+  pure (either (Left . Text.unwords . concatMap Text.words . prettyEvalException) Right r)
+  where
+    timezoneDecls (MkSection _ _ _ decls) = concatMap timezoneDecl decls
+    timezoneDecl = \ case
+      d@(Timezone _ _) -> [d]
+      Section _ sec    -> timezoneDecls sec
+      _                -> []
 
 -- | 'execEvalExprInContextOfModule' for many expressions, in one evaluation
 -- of the module: each one's result, in order, or 'Nothing' for all of them

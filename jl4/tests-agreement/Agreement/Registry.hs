@@ -98,6 +98,7 @@ l4VerbTable =
   , ("verify", NotResult "reads the AND/OR shape of each BOOLEAN decision, and evaluates nothing")
   , ("lsp", Listed "the methods of jl4-lsp")
   , ("coverage", NotRunHere "evaluates each decision at the inputs it finds, and shows the answer there; l4-cli-test's \"shows where a decision REFUSEs, with its reason, as an answer and not an error\" pins its refusal")
+  , ("lts", NotRunHere "runs each #TRACE of a file, and lists for it the standing it comes to and what each act or clock tick that could happen next would do, by running the trace again with that event appended; a REFUSE the evaluator reaches, in the trace or in one of those runs, is shown as a standing that could not be worked out, or as an act that could not be tried, with the refusal's reason, and the exit status stays 0, which l4-cli-test's \"shows a REFUSE the evaluator reaches as a standing that could not be worked out, with its reason, and exits 0\" pins")
   ]
 
 replTable :: [(T.Text, Entry)]

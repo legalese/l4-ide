@@ -1,0 +1,270 @@
+-- A rule can take its party as an input, and the #TRACE hands the party over.
+-- `l4 lts` works the party out, as the machine does when an event arrives, to
+-- try an act by it, and lists the act under that party: whether the #TRACE
+-- wrote a constructor, a name, a record or a function applied, and whatever the
+-- rule goes on to compute from it, a conditional, a field, a function of its own.
+--
+-- Some traces are the ones where it cannot: a party that has no written form, and
+-- a party whose evaluation fails. It says so under "What could not be tried".
+
+DECLARE Side IS ONE OF alice, bank
+DECLARE Person HAS name IS A STRING
+DECLARE Action IS ONE OF
+  repay HAS amount IS A NUMBER
+  deliver
+  pay HAS amount IS A NUMBER
+
+`our borrower` MEANS alice
+ada MEANS Person "Ada"
+bea MEANS Person "Bea"
+sam MEANS Person "Sam"
+
+GIVEN s IS A Side
+GIVETH A Side
+`agent of` s MEANS IF s EQUALS alice THEN bank ELSE alice
+
+GIVEN borrower IS A Side
+      lender IS A Side
+GIVETH DEONTIC Side Action
+`loan repayment` MEANS
+  PARTY borrower
+  MUST repay 1000
+  WITHIN 30
+
+GIVEN borrower IS A Person
+      lender IS A Person
+GIVETH DEONTIC Person Action
+`person repayment` MEANS
+  PARTY borrower
+  MUST repay 1000
+  WITHIN 30
+
+GIVEN seller IS A Person
+      buyer IS A Person
+GIVETH DEONTIC Person Action
+`sale` MEANS
+  PARTY seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY buyer
+    MUST pay 100
+    WITHIN 7
+
+-- the party is a function of an input, and the function is the module's
+GIVEN borrower IS A Side
+GIVETH DEONTIC Side Action
+`agent repayment` MEANS
+  PARTY `agent of` borrower
+  MUST repay 1000
+  WITHIN 30
+
+-- the party is a function of an input, and the function is the rule's own
+GIVEN borrower IS A Side
+GIVETH DEONTIC Side Action
+`own agent repayment` MEANS
+  PARTY `agent for` borrower
+  MUST repay 1000
+  WITHIN 30
+  WHERE
+    `agent for` s MEANS IF s EQUALS alice THEN bank ELSE alice
+
+-- a party that is a constructor
+#TRACE (`loan repayment` alice bank) AT 0 WITH
+
+-- a party that is a name for a constructor
+#TRACE (`loan repayment` `our borrower` bank) AT 0 WITH
+
+-- a party that is a record, passed by name
+#TRACE (`person repayment` ada bea) AT 0 WITH
+
+-- a party that is a record, written out in the #TRACE
+#TRACE (`person repayment` (Person "Alice") (Person "Bank")) AT 0 WITH
+
+-- a party that is an input of an obligation which follows another
+#TRACE (`sale` sam bea) AT 0 WITH
+  PARTY sam DOES deliver AT 2
+
+-- a party that is a function of an input, of the module
+#TRACE (`agent repayment` alice) AT 0 WITH
+
+-- a party that is a function of the module applied, handed over as the input
+#TRACE (`loan repayment` (`agent of` alice) bank) AT 0 WITH
+
+-- a party that is a function of an input, of the rule's own
+#TRACE (`own agent repayment` alice) AT 0 WITH
+
+-- a party that is a conditional, handed over as the input
+#TRACE (`loan repayment` (IF 1 EQUALS 1 THEN alice ELSE bank) bank) AT 0 WITH
+
+-- more parties, computed by the #TRACE and by the rule
+
+DECLARE Acct HAS id IS A NUMBER
+DECLARE Deal HAS seller IS A Side
+                 buyer IS A Side
+
+`the lender` MEANS IF 1 EQUALS 1 THEN bank ELSE alice
+
+ASSUME `mystery party` IS A Side
+
+GIVEN who IS A Acct
+GIVETH DEONTIC Acct Action
+`account repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A Acct
+GIVETH DEONTIC Acct Action
+`account promise` MEANS
+  PARTY who
+  MUST repay 5
+
+GIVEN a IS A Side
+      b IS A Side
+GIVETH DEONTIC Side Action
+`both duties` MEANS
+  (PARTY a MUST repay 1 WITHIN 5) RAND (PARTY b MUST deliver WITHIN 5)
+
+-- a party that is a name for a conditional
+#TRACE (`loan repayment` `the lender` bank) AT 0 WITH
+
+-- a party that is a constructor with a computed field
+#TRACE (`account repayment` (Acct (1 PLUS 1))) AT 0 WITH
+
+-- a party that is a field read, under RAND
+#TRACE (`both duties` alice (Deal alice bank)'s buyer) AT 0 WITH
+
+-- a party that is an assumed term
+#TRACE (`loan repayment` `mystery party` bank) AT 0 WITH
+
+-- a party whose evaluation fails
+#TRACE (`account promise` (Acct (1 DIVIDED BY 0))) AT 0 WITH
+
+-- parties that hold a date and a time, that are nested deeply, and that are not values
+
+DECLARE Booking HAS day IS A DATE
+                    start IS A TIME
+DECLARE Team HAS members IS A LIST OF NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+upto n MEANS IF n EQUALS 0 THEN LIST 0 ELSE n FOLLOWED BY upto (n MINUS 1)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+double x MEANS x TIMES 2
+
+GIVEN who IS A Booking
+GIVETH DEONTIC Booking Action
+`booking repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A Team
+GIVETH DEONTIC Team Action
+`team repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A DATETIME
+GIVETH DEONTIC DATETIME Action
+`moment repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN f IS A FUNCTION FROM NUMBER TO NUMBER
+GIVETH DEONTIC (FUNCTION FROM NUMBER TO NUMBER) Action
+`function repayment` MEANS
+  PARTY f
+  MUST repay 5
+  WITHIN 30
+
+-- a party with a date and a time of day in it
+#TRACE (`booking repayment` (Booking (DATE_FROM_DMY 1 1 2000) (TIME_FROM_HMS 9 30 0))) AT 0 WITH
+
+-- a party that is a list of 251 numbers, nested more deeply than a value is read
+#TRACE (`team repayment` (Team (upto 250))) AT 0 WITH
+
+-- a party that is a date with a time and a time zone
+#TRACE (`moment repayment` (DATETIME_FROM_DTZ (DATE_FROM_DMY 1 1 2000) (TIME_FROM_HMS 9 0 0) "Asia/Singapore")) AT 0 WITH
+
+-- a party that is a function
+#TRACE (`function repayment` double) AT 0 WITH
+
+-- a party that reads the clock, in the zone that the file declares
+
+TIMEZONE IS "America/Los_Angeles"
+
+GIVETH DEONTIC Side Action
+`dated repayment` MEANS
+  PARTY (IF TODAY EQUALS DATE_FROM_DMY 31 12 2025 THEN alice ELSE bank)
+  MUST repay 1000
+  WITHIN 30
+
+#TRACE `dated repayment` AT 0 WITH
+
+-- a party that reads the input that also sets the deadline, which the list then knows
+
+GIVEN borrower IS A Side
+      grace IS A NUMBER
+GIVETH DEONTIC Side Action
+`deadline in the party` MEANS
+  PARTY (IF grace > 5 THEN bank ELSE borrower)
+  MUST repay 5
+  WITHIN grace
+
+GIVEN borrower IS A Side
+      grace IS A NUMBER
+GIVETH DEONTIC Side Action
+`deadline only` MEANS
+  PARTY borrower
+  MUST repay 5
+  WITHIN grace
+
+#TRACE (`deadline in the party` alice 7) AT 0 WITH
+
+-- and the same rule without the party reading it, where the deadline is not known yet
+#TRACE (`deadline only` alice 7) AT 0 WITH
+
+-- parties that hold a part that cannot be written, and a time of day with 60 seconds
+
+DECLARE Meeting HAS title IS A STRING
+                    at IS A DATETIME
+DECLARE Tool HAS name IS A STRING
+                 run IS A FUNCTION FROM NUMBER TO NUMBER
+DECLARE Stamp HAS day IS A DATE
+                  time IS A TIME
+
+GIVEN who IS A Meeting
+GIVETH DEONTIC Meeting Action
+`meeting repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A Tool
+GIVETH DEONTIC Tool Action
+`tool repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+GIVEN who IS A Stamp
+GIVETH DEONTIC Stamp Action
+`stamp repayment` MEANS
+  PARTY who
+  MUST repay 5
+  WITHIN 30
+
+-- a party that holds a date with a time and a time zone
+#TRACE (`meeting repayment` (Meeting "kickoff" (DATETIME_FROM_DTZ (DATE_FROM_DMY 1 1 2000) (TIME_FROM_HMS 9 0 0) "Asia/Singapore"))) AT 0 WITH
+
+-- a party that holds a function
+#TRACE (`tool repayment` (Tool "doubler" double)) AT 0 WITH
+
+-- a party that holds a time of day of 60 seconds, which `TIME_FROM_HMS` does not accept
+#TRACE (`stamp repayment` (Stamp (DATE_FROM_DMY 1 1 2000) (TIME_FROM_SERIAL 1))) AT 0 WITH

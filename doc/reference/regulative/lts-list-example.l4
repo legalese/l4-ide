@@ -1,0 +1,24 @@
+-- The example of lts-list.md: a sale, seen after the seller delivers.
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Action
+`sale contract` MEANS
+  PARTY Seller
+  MUST delivery
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST payment 100
+    WITHIN 7
+    LEST
+      PARTY Buyer
+      MUST payment 120
+      WITHIN 14
+  LEST BREACH BY Seller BECAUSE "late delivery"
+
+#TRACE `sale contract` AT 0 WITH
+  PARTY Seller DOES delivery AT 2

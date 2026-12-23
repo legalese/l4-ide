@@ -1,0 +1,17 @@
+-- Rules in a file of their own, to be listed from a file that declares the time zone.
+
+DECLARE Side IS ONE OF alice, bank
+DECLARE Action IS ONE OF repay HAS amount IS A NUMBER
+
+GIVEN borrower IS A Side
+GIVETH DEONTIC Side Action
+`library loan` MEANS
+  PARTY borrower
+  MUST repay 5
+  WITHIN 30
+
+GIVETH DEONTIC Side Action
+`library dated loan` MEANS
+  PARTY (IF TODAY EQUALS DATE_FROM_DMY 31 12 2025 THEN alice ELSE bank)
+  MUST repay 5
+  WITHIN 30

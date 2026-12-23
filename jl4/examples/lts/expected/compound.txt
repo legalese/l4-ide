@@ -1,0 +1,332 @@
+`both duties` — before anything has happened, the clock stands at 0 (the #TRACE on line 24)
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MUST `pay rent` — due by 7 (7 from now)
+    - Landlord MUST repair — due by 10 (10 from now)
+
+  What would put someone in breach:
+    - nothing happens by 7 (the clock reaches 8) → Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it
+    - nothing happens by 10 (the clock reaches 11) → Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 11 without it
+
+  What would move things along (neither ends nor breaches it):
+    - Tenant does `pay rent` now (at 0) → then:
+          · Landlord MUST repair — due by 10 (10 from now)
+    - Landlord does repair now (at 0) → then:
+          · Tenant MUST `pay rent` — due by 7 (7 from now)
+
+  Next deadline: 7 (Tenant: `pay rent`)
+
+  Steps, in order:
+    at —: Tenant MUST — no more events; still waiting
+    at —: Landlord MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one
+
+`both duties` — after 1 event, the clock stands at 3 (the #TRACE on line 27)
+    PARTY Tenant DOES `pay rent` AT 3
+  Standing: in progress.
+
+  Owed now:
+    - Landlord MUST repair — due by 10 (7 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Landlord does repair now (at 3) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Landlord is in breach: MUST repair was due by 10; the clock reached 11 without it
+
+  Next deadline: 10 (Landlord: repair)
+
+  Steps, in order:
+    at 3: Tenant does `pay rent` at 3; Tenant MUST — done; on to what follows
+    at 3: Tenant does `pay rent` at 3; Landlord MUST — not this party's event; passed over
+    at 3: Landlord MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one
+
+`both duties` — after 1 event, the clock stands at 8 (the #TRACE on line 31)
+    WAITUNTIL OF 8
+  Standing: BREACHED — Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it.
+
+  Steps, in order:
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
+    at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
+    at 8: Landlord MUST — no more events; still waiting
+    at —: both parts together: breached by Tenant (decided by the first part)
+
+`either duty` — before anything has happened, the clock stands at 0 (the #TRACE on line 35)
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MUST `pay rent` — due by 7 (7 from now)
+    - Landlord MUST repair — due by 10 (10 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Tenant does `pay rent` now (at 0) → fulfilled
+    - Landlord does repair now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Landlord is in breach: MUST repair was due by 10; the clock reached 11 without it
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 7 (the clock reaches 8) → then:
+          · no longer available (this alternative was lost; the contract stands): Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it
+          · Landlord MUST repair — due by 10 (2 from now)
+
+  Next deadline: 7 (Tenant: `pay rent`)
+
+  Steps, in order:
+    at —: Tenant MUST — no more events; still waiting
+    at —: Landlord MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+
+`either duty` — after 1 event, the clock stands at 3 (the #TRACE on line 38)
+    PARTY Tenant DOES `pay rent` AT 3
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 3: Tenant does `pay rent` at 3; Tenant MUST — done; on to what follows
+    at —: either part: fulfilled (decided by the first part)
+
+`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 42)
+    WAITUNTIL OF 8
+  Standing: in progress.
+
+  Owed now:
+    - no longer available (this alternative was lost; the contract stands): Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it
+    - Landlord MUST repair — due by 10 (2 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Landlord does repair now (at 8) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Landlord is in breach: MUST repair was due by 10; the clock reached 11 without it
+
+  Next deadline: 10 (Landlord: repair)
+
+  Steps, in order:
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
+    at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
+    at 8: Landlord MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+
+`either duty` — after 2 events, the clock stands at 11 (the #TRACE on line 46)
+    WAITUNTIL OF 8
+    WAITUNTIL OF 11
+  Standing: BREACHED — Landlord is in breach: MUST repair was due by 10; the clock reached 11 without it.
+
+  Steps, in order:
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
+    at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
+    at 8: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; that is a breach
+    at —: either part: breached by Landlord (decided by the second part)
+
+`both, with a condition` — after 1 event, the clock stands at 2 (the #TRACE on line 60)
+    PARTY Landlord DOES repair AT 2
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MUST pay OF amount — due by 7 (5 from now)
+    - Landlord MUST report — due by 7 (5 from now)
+
+  What would put someone in breach:
+    - nothing happens by 7 (the clock reaches 8) → Tenant is in breach: MUST pay amount PROVIDED amount GREATER THAN 20 was due by 7; the clock reached 8 without it
+
+  What would move things along (neither ends nor breaches it):
+    - Landlord does report now (at 2) → then:
+          · Tenant MUST pay amount — due by 7 (5 from now)
+
+  What could not be tried:
+    - Tenant does pay OF amount, with any `amount` for which amount GREATER THAN 20 holds now (at 2) — the rule binds `amount`, which the condition amount GREATER THAN 20 tests; the one value tried, `amount` = 20, was passed over, so what an act drawn from the set would do is not confirmed here
+
+  Next deadline: 7 (Tenant: pay OF amount; Landlord: report)
+
+  Steps, in order:
+    at 2: Landlord does repair at 2; Tenant MUST — not this party's event; passed over
+    at 2: Tenant MUST — no more events; still waiting
+    at 2: Landlord does repair at 2; Landlord MUST — done; on to what follows
+    at 2: Landlord MUST — no more events; still waiting
+    at —: both parts together: kept as two parts, not combined into one
+
+`either, breach each` — after 1 event, the clock stands at 8 (the #TRACE on line 74)
+    WAITUNTIL OF 8
+  Standing: in progress.
+
+  Owed now:
+    - no longer available (this alternative was lost; the contract stands): Tenant is in breach — "no rent"
+    - Landlord MUST repair — due by 10 (2 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Landlord does repair now (at 8) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → Landlord is in breach — "no repair"
+
+  Next deadline: 10 (Landlord: repair)
+
+  Steps, in order:
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
+    at —: BREACH declared by Tenant
+    at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
+    at 8: Landlord MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+
+`either, breach each` — after 2 events, the clock stands at 11 (the #TRACE on line 78)
+    WAITUNTIL OF 8
+    WAITUNTIL OF 11
+  Standing: BREACHED — Landlord is in breach — "no repair".
+
+  Steps, in order:
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
+    at —: BREACH declared by Tenant
+    at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
+    at 8: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
+    at —: BREACH declared by Landlord
+    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+
+`either, one still live` — after 1 event, the clock stands at 11 (the #TRACE on line 113)
+    WAITUNTIL OF 11
+  Standing: in progress.
+
+  Owed now:
+    - Agent MUST inspect — due by 20 (9 from now)
+    - no longer available (this alternative was lost; the contract stands): Landlord is in breach — "no repair"
+
+  What would discharge it (the contract ends fulfilled):
+    - Agent does inspect now (at 11) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 20 (the clock reaches 21) → Landlord is in breach — "no repair"
+
+  Next deadline: 20 (Agent: inspect)
+
+  Steps, in order:
+    at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
+    at 11: Agent MUST — no more events; still waiting
+    at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
+    at —: BREACH declared by Tenant
+    at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
+    at —: BREACH declared by Landlord
+    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at —: either part: kept as two parts, not combined into one
+
+`either, pair first` — after 1 event, the clock stands at 11 (the #TRACE on line 116)
+    WAITUNTIL OF 11
+  Standing: in progress.
+
+  Owed now:
+    - no longer available (this alternative was lost; the contract stands): Landlord is in breach — "no repair"
+    - Agent MUST inspect — due by 20 (9 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Agent does inspect now (at 11) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 20 (the clock reaches 21) → Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it
+
+  Next deadline: 20 (Agent: inspect)
+
+  Steps, in order:
+    at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
+    at —: BREACH declared by Tenant
+    at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
+    at —: BREACH declared by Landlord
+    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
+    at 11: Agent MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+
+`either, one still live` — after 1 event, the clock stands at 8 (the #TRACE on line 120)
+    WAITUNTIL OF 8
+  Standing: in progress.
+
+  Owed now:
+    - Agent MUST inspect — due by 20 (12 from now)
+    - no longer available (this alternative was lost; the contract stands): Tenant is in breach — "no rent"
+    - Landlord MUST repair — due by 10 (2 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Agent does inspect now (at 8) → fulfilled
+    - Landlord does repair now (at 8) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 20 (the clock reaches 21) → Landlord is in breach — "no repair"
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 10 (the clock reaches 11) → then:
+          · Agent MUST inspect — due by 20 (9 from now)
+          · no longer available (this alternative was lost; the contract stands): Landlord is in breach — "no repair"
+
+  Next deadline: 10 (Landlord: repair)
+
+  Steps, in order:
+    at 8: the clock runs to 8 with nothing happening; Agent MUST — not this party's event; passed over
+    at 8: Agent MUST — no more events; still waiting
+    at 0: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
+    at —: BREACH declared by Tenant
+    at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
+    at 8: Landlord MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+    at —: either part: kept as two parts, not combined into one
+
+`both, one part lost` — after 1 event, the clock stands at 11 (the #TRACE on line 124)
+    WAITUNTIL OF 11
+  Standing: BREACHED — Landlord is in breach — "no repair".
+
+  Steps, in order:
+    at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; on to the fallback
+    at —: BREACH declared by Tenant
+    at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
+    at —: BREACH declared by Landlord
+    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
+    at 11: Agent MUST — no more events; still waiting
+    at —: both parts together: breached by Landlord (decided by the first part)
+
+rent ROR repairs ROR inspection — after 1 event, the clock stands at 11 (the #TRACE on line 139)
+    WAITUNTIL OF 11
+  Standing: in progress.
+
+  Owed now:
+    - no longer available (this alternative was lost; the contract stands): Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 11 without it
+    - no longer available (this alternative was lost; the contract stands): Landlord is in breach: MUST repair was due by 10; the clock reached 11 without it
+    - Agent MUST inspect — due by 20 (9 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Agent does inspect now (at 11) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 20 (the clock reaches 21) → Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it
+
+  Next deadline: 20 (Agent: inspect)
+
+  Steps, in order:
+    at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
+    at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; that is a breach
+    at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
+    at 11: Agent MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
+    at —: either part: kept as two parts, not combined into one
+
+(rent ROR repairs) ROR inspection — after 1 event, the clock stands at 11 (the #TRACE on line 144)
+    WAITUNTIL OF 11
+  Standing: in progress.
+
+  Owed now:
+    - no longer available (this alternative was lost; the contract stands): Landlord is in breach: MUST repair was due by 10; the clock reached 11 without it
+    - Agent MUST inspect — due by 20 (9 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Agent does inspect now (at 11) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 20 (the clock reaches 21) → Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it
+
+  Next deadline: 20 (Agent: inspect)
+
+  Steps, in order:
+    at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
+    at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; that is a breach
+    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
+    at 11: Agent MUST — no more events; still waiting
+    at —: either part: kept as two parts, not combined into one
