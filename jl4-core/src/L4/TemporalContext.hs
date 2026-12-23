@@ -8,6 +8,7 @@ module L4.TemporalContext
   -- * Context-read fingerprints (T6: thunk memoization vs temporal scopes)
   , ReadObs (..)
   , CtxReads (..)
+  , LedgerNow (..)
   , noReads
   , hasReads
   , validFor
@@ -184,6 +185,11 @@ data CtxReads = MkCtxReads
     -- ^ the ledger's version ('L4.Evaluate.Ledger.storeVersion') when the force
     -- read it. A cache entry that read the ledger is valid only while the
     -- version is the same: any write, settle or reach since makes it stale.
+  , crLedgerParty :: !(ReadObs Text.Text)
+    -- ^ for a bare @RECALL@, which reads the acting party's own record, the
+    -- party that was acting. A name for such a read gives each party its own
+    -- answer, as the read written in place does; a read that names whose
+    -- record it reads (@OFFICIAL's@, @P's@) records nothing here.
   , crWrites :: !IntSet
     -- ^ NORM-LOG-SPEC N18: the serials of the ledger writes, made inside an
     -- @ROR@'s alternative, that the force made or was served. It decides
@@ -194,15 +200,23 @@ data CtxReads = MkCtxReads
   deriving stock (Eq, Show)
 
 instance Semigroup CtxReads where
-  MkCtxReads a b v rv w r lv s <> MkCtxReads a' b' v' rv' w' r' lv' s' =
-    MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r || r') (lv <> lv') (s <> s')
+  MkCtxReads a b v rv w r lv lp s <> MkCtxReads a' b' v' rv' w' r' lv' lp' s' =
+    MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r || r') (lv <> lv') (lp <> lp') (s <> s')
 
 instance Monoid CtxReads where
   mempty = noReads
 
+-- | What a ledger read depends on besides the temporal context, as it stands
+-- when a cached read is served: the ledger's version and the acting party.
+data LedgerNow = MkLedgerNow
+  { lnVersion :: !Int
+  , lnParty   :: !Text.Text
+  }
+  deriving stock (Eq, Show)
+
 -- | The empty fingerprint: no axis was read.
 noReads :: CtxReads
-noReads = MkCtxReads NotRead NotRead NotRead NotRead False False NotRead IntSet.empty
+noReads = MkCtxReads NotRead NotRead NotRead NotRead False False NotRead NotRead IntSet.empty
 
 -- | Did this force observe the temporal context at all?
 hasReads :: CtxReads -> Bool
@@ -220,12 +234,14 @@ hasReads r = r {crWrites = IntSet.empty} /= noReads
 -- plain WHNF instead); this arm is defensive. 'crLedgerRead' does not veto:
 -- a read-only ledger force is valid while its recorded temporal axes match
 -- (snapshot per temporal scope — see the field doc on 'crLedgerRead') and
--- the ledger is at the version it read ('crLedgerVersion'; the second
--- argument is the ledger's version now).
-validFor :: TemporalContext -> Int -> CtxReads -> Bool
-validFor tc ledgerVersion r =
+-- the ledger is at the version it read ('crLedgerVersion') and, for a bare
+-- @RECALL@, the same party is acting ('crLedgerParty'; the second argument
+-- is the ledger and the acting party now).
+validFor :: TemporalContext -> LedgerNow -> CtxReads -> Bool
+validFor tc now r =
   not r.crLedgerWrite
-    && axisValid ledgerVersion r.crLedgerVersion
+    && axisValid now.lnVersion r.crLedgerVersion
+    && axisValid now.lnParty r.crLedgerParty
     && axisValid tc.tcSystemTime r.crSystemTime
     && axisValid tc.tcDocumentTimezone r.crDocumentTimezone
     && axisValid tc.tcValidTime r.crValidTime

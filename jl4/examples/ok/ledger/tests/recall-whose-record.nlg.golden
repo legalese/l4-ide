@@ -1,0 +1,4 @@
+executing contract `P notes` and `each, by name` at 0 with the following events: party `P` did `note` at 1 party `P` did `x` at 2 party `Q` did `x` at 3
+executing contract `P notes` and `each, in place` at 0 with the following events: party `P` did `note` at 1 party `P` did `x` at 2 party `Q` did `x` at 3
+executing contract `P notes` and `each, by name` at 0 with the following events: party `P` did `note` at 1 party `Q` did `x` at 2 party `P` did `x` at 3
+executing contract `P notes` and `each, in place` at 0 with the following events: party `P` did `note` at 1 party `Q` did `x` at 2 party `P` did `x` at 3

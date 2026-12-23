@@ -189,7 +189,7 @@ import L4.Evaluate.Ledger
   )
 import L4.Evaluate.Operators
 import L4.Evaluate.ValueLazy
-import L4.TemporalContext (CtxReads (..), EvalClause (..), ReadObs (..), TemporalContext (..), applyEvalClauses, hasReads, noReads, validFor)
+import L4.TemporalContext (CtxReads (..), EvalClause (..), LedgerNow (..), ReadObs (..), TemporalContext (..), applyEvalClauses, hasReads, noReads, validFor)
 import Control.Applicative ((<|>))
 import Data.Ord (comparing)
 import qualified Optics
@@ -2630,6 +2630,7 @@ currentLedgerEval :: Eval Ledger
 currentLedgerEval = do
   noteLedgerRead -- a RECALL marks the span as a ledger READ: snapshot per scope
   party <- fromMaybe anonymousParty <$> readEvalRef (.currentParty)
+  noteBareLedgerRead party
   storeOwnLedger party <$> readEvalRef (.envLedger)
 
 -- | Read a NAMED party's own ledger (M4.5 cross-party @RECALL@).
@@ -3569,12 +3570,20 @@ noteLedgerWrite = noteCtxRead noReads { crLedgerWrite = True }
 -- a ledger that has since been written re-forces against the current ledger.
 noteLedgerRead :: Eval ()
 noteLedgerRead = do
-  version <- ledgerVersionNow
+  version <- storeVersion <$> readEvalRef (.envLedger)
   noteCtxRead noReads { crLedgerRead = True, crLedgerVersion = ReadEq version }
 
--- | The ledger's version now ('storeVersion').
-ledgerVersionNow :: Eval Int
-ledgerVersionNow = storeVersion <$> readEvalRef (.envLedger)
+-- | A bare @RECALL@ reads the acting party's own record, so the party is part
+-- of what the read depends on ('crLedgerParty').
+noteBareLedgerRead :: Text -> Eval ()
+noteBareLedgerRead party = noteCtxRead noReads { crLedgerParty = ReadEq party }
+
+-- | The ledger's version and the acting party, now.
+ledgerNow :: Eval LedgerNow
+ledgerNow = do
+  version <- storeVersion <$> readEvalRef (.envLedger)
+  party <- fromMaybe anonymousParty <$> readEvalRef (.currentParty)
+  pure (MkLedgerNow version party)
 
 -- | Install a new accumulator, returning the previous one. Used to open a
 -- fresh span at the start of a thunk force (and to reset residue at
@@ -9545,8 +9554,8 @@ evalRef rf = do
       -- the atomic path. Serving records the fingerprint into the current
       -- span, so a consuming thunk INHERITS the dependency.
       tc <- getTemporalContext
-      ledgerVersion <- ledgerVersionNow
-      if validFor tc ledgerVersion fp
+      now <- ledgerNow
+      if validFor tc now fp
         then noteCtxRead fp >> noteReach rf >> whnfConfig val
         else forceIt
     Unevaluated{} -> forceIt
@@ -9561,7 +9570,7 @@ evalRef rf = do
     forceIt = do
       -- Read the context BEFORE the atomic poke (the poke fn must stay pure).
       tc <- getTemporalContext
-      ledgerVersion <- ledgerVersionNow
+      now <- ledgerNow
       -- Open a fresh read span for this force; the enclosing span's
       -- accumulator travels on the UpdateThunk frame and is merged back
       -- (together with this force's reads) in 'backward'.
@@ -9573,7 +9582,7 @@ evalRef rf = do
           -- Another thread finished it between our read and the atomic poke.
           (thunk, notForced >> noteReach rf >> whnfConfig val)
         thunk@(WHNFWhen fp val e env)
-          | validFor tc ledgerVersion fp -> (thunk, notForced >> noteCtxRead fp >> noteReach rf >> whnfConfig val)
+          | validFor tc now fp -> (thunk, notForced >> noteCtxRead fp >> noteReach rf >> whnfConfig val)
           | otherwise ->
               -- Stale for the current temporal context: re-force under it.
               -- The cache this poke displaced travels on the UpdateThunk

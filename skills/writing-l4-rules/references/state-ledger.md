@@ -98,21 +98,17 @@ To get the value in force on a date, use plain `RECALL` under the pin.
 Within one directive, its first use computes the value, and a later use in the same scope is given that same value only while nothing has been recorded in between.
 A use after a write computes it again, and so does a use in a different scope (inside another `EVAL AS OF SYSTEM TIME` or `EVAL UNDER VALID TIME`).
 So a definition with no parameters reads the record as a `RECALL` written at the use would (NORM-LOG-SPEC N12, option D; legalese/l4-ide#1237).
-Before that was built, a later use in the same scope got the first answer even after a write; `jl4/examples/ok/ledger/record-thunk-once.l4` locks the new behaviour.
+A bare `RECALL`, which names no owner, reads the record of the party who is acting, so such a definition gives each party its own answer (legalese/l4-ide#1259); `RECALL OFFICIAL's` and `RECALL P's` do not depend on who is acting.
+Before that was built, a later use in the same scope got the first answer even after a write, and a parameter was the way to read afresh; `jl4/examples/ok/ledger/record-thunk-once.l4` locks the new behaviour.
 
 ```l4
 `rate or zero` MEANS fromMaybe 0 (RECALL `rate`)
 
 #EVAL LIST `rate or zero`, (RECORD `rate` IS 7), `rate or zero`
--- LIST 0, 7, 0: the second use is given the first use's 0
-
-GIVEN `default` IS A NUMBER
-GIVETH A NUMBER
-`rate or` MEANS fromMaybe `default` (RECALL `rate`)
-
-#EVAL LIST (`rate or` 0), (RECORD `rate` IS 7), (`rate or` 0)
--- LIST 0, 7, 7: with a parameter, each use reads the ledger
+-- LIST 0, 7, 7: the second use reads the ledger again, because the 7 was recorded in between
 ```
+
+A definition that also records (it holds a `RECORD` or a `COMMIT`) is worked out once, so that its record is made once.
 
 ---
 

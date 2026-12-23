@@ -5,6 +5,7 @@ import qualified Data.IntSet as IntSet
 import L4.TemporalContext
   ( CtxReads (..)
   , EvalClause (..)
+  , LedgerNow (..)
   , ReadObs (..)
   , TemporalContext (..)
   , applyEvalClauses
@@ -97,6 +98,7 @@ ctxReadsSpec = describe "CtxReads pointwise Monoid" $ do
         , crLedgerWrite = False
         , crLedgerRead = False
         , crLedgerVersion = NotRead
+        , crLedgerParty = NotRead
         , crWrites = mempty
         }
 
@@ -128,49 +130,59 @@ validForSpec = describe "validFor" $ do
   let ambient = initialTemporalContext t1
 
   it "an empty fingerprint is valid under any context" $ do
-    validFor ambient 0 noReads `shouldBe` True
-    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) 0 noReads `shouldBe` True
+    validFor ambient (MkLedgerNow 0 "") noReads `shouldBe` True
+    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) (MkLedgerNow 0 "") noReads `shouldBe` True
 
   it "ReadEq matches / mismatches the current axis value" $ do
     let fp = noReads { crSystemTime = ReadEq t1 }
-    validFor ambient 0 fp `shouldBe` True
-    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) 0 fp `shouldBe` False
+    validFor ambient (MkLedgerNow 0 "") fp `shouldBe` True
+    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) (MkLedgerNow 0 "") fp `shouldBe` False
 
   it "ReadMixed never validates" $ do
     let fp = noReads { crSystemTime = ReadMixed }
-    validFor ambient 0 fp `shouldBe` False
-    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) 0 fp `shouldBe` False
+    validFor ambient (MkLedgerNow 0 "") fp `shouldBe` False
+    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) (MkLedgerNow 0 "") fp `shouldBe` False
 
   it "a fingerprint carrying crLedgerWrite never validates (defensive; never installed)" $ do
     let fp = noReads { crLedgerWrite = True }
-    validFor ambient 0 fp `shouldBe` False
-    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) 0 fp `shouldBe` False
+    validFor ambient (MkLedgerNow 0 "") fp `shouldBe` False
+    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) (MkLedgerNow 0 "") fp `shouldBe` False
 
   it "crLedgerRead does NOT veto: a read-only ledger fingerprint validates on its axes (#914 snapshot-per-scope)" $ do
     let fp = noReads { crLedgerRead = True, crSystemTime = ReadEq t1 }
     -- same scope: re-served
-    validFor ambient 0 fp `shouldBe` True
+    validFor ambient (MkLedgerNow 0 "") fp `shouldBe` True
     -- different scope: re-forced
-    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) 0 fp `shouldBe` False
+    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) (MkLedgerNow 0 "") fp `shouldBe` False
 
   it "a ledger read is valid only at the ledger version it read (NORM-LOG-SPEC N12, option D)" $ do
     let fp = noReads { crLedgerRead = True, crLedgerVersion = ReadEq 3 }
-    validFor ambient 3 fp `shouldBe` True
+    validFor ambient (MkLedgerNow 3 "") fp `shouldBe` True
     -- a write, a settle or a reach since: the version is higher, the entry is stale
-    validFor ambient 4 fp `shouldBe` False
+    validFor ambient (MkLedgerNow 4 "") fp `shouldBe` False
     -- the temporal axes still decide too
-    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) 3 (fp { crSystemTime = ReadEq t1 }) `shouldBe` False
+    validFor (applyEvalClauses [AsOfSystemTime t2] ambient) (MkLedgerNow 3 "") (fp { crSystemTime = ReadEq t1 }) `shouldBe` False
+
+  it "a bare RECALL is valid only for the party that was acting (a name for it gives each party its own answer)" $ do
+    let fp = noReads { crLedgerRead = True, crLedgerVersion = ReadEq 3, crLedgerParty = ReadEq "P" }
+    validFor ambient (MkLedgerNow 3 "P") fp `shouldBe` True
+    validFor ambient (MkLedgerNow 3 "Q") fp `shouldBe` False
+
+  it "a read that names whose record it reads is valid whoever is acting" $ do
+    let fp = noReads { crLedgerRead = True, crLedgerVersion = ReadEq 3 }
+    validFor ambient (MkLedgerNow 3 "P") fp `shouldBe` True
+    validFor ambient (MkLedgerNow 3 "Q") fp `shouldBe` True
 
   it "a fingerprint that did not read the ledger ignores its version" $ do
     let fp = noReads { crSystemTime = ReadEq t1 }
-    validFor ambient 0 fp `shouldBe` True
-    validFor ambient 99 fp `shouldBe` True
+    validFor ambient (MkLedgerNow 0 "") fp `shouldBe` True
+    validFor ambient (MkLedgerNow 99 "") fp `shouldBe` True
 
   it "two reads at different ledger versions never validate" $ do
     let fp = noReads { crLedgerVersion = ReadEq 1 } <> noReads { crLedgerVersion = ReadEq 2 }
     fp.crLedgerVersion `shouldBe` ReadMixed
-    validFor ambient 1 fp `shouldBe` False
-    validFor ambient 2 fp `shouldBe` False
+    validFor ambient (MkLedgerNow 1 "") fp `shouldBe` False
+    validFor ambient (MkLedgerNow 2 "") fp `shouldBe` False
 
   it "all read axes must match (mixed-axis combinations)" $ do
     let fp =
@@ -182,33 +194,34 @@ validForSpec = describe "validFor" $ do
             , crLedgerWrite = False
             , crLedgerRead = False
             , crLedgerVersion = NotRead
+            , crLedgerParty = NotRead
             , crWrites = mempty
             }
         withTz = ambient { tcDocumentTimezone = Just "Etc/UTC" }
-    validFor withTz 0 fp `shouldBe` True
+    validFor withTz (MkLedgerNow 0 "") fp `shouldBe` True
     -- one axis off: invalid
-    validFor withTz { tcDocumentTimezone = Just "Asia/Singapore" } 0 fp `shouldBe` False
-    validFor (applyEvalClauses [AsOfSystemTime t2] withTz) 0 fp `shouldBe` False
+    validFor withTz { tcDocumentTimezone = Just "Asia/Singapore" } (MkLedgerNow 0 "") fp `shouldBe` False
+    validFor (applyEvalClauses [AsOfSystemTime t2] withTz) (MkLedgerNow 0 "") fp `shouldBe` False
 
   it "a fingerprint recorded under AS OF SYSTEM TIME is invalid at ambient, and vice versa" $ do
     let overridden = applyEvalClauses [AsOfSystemTime t2] ambient
         fpInside = noReads { crSystemTime = ReadEq overridden.tcSystemTime }
         fpAmbient = noReads { crSystemTime = ReadEq ambient.tcSystemTime }
     -- direction 1: forced inside, served outside
-    validFor overridden 0 fpInside `shouldBe` True
-    validFor ambient 0 fpInside `shouldBe` False
+    validFor overridden (MkLedgerNow 0 "") fpInside `shouldBe` True
+    validFor ambient (MkLedgerNow 0 "") fpInside `shouldBe` False
     -- direction 2: forced outside, served inside
-    validFor ambient 0 fpAmbient `shouldBe` True
-    validFor overridden 0 fpAmbient `shouldBe` False
+    validFor ambient (MkLedgerNow 0 "") fpAmbient `shouldBe` True
+    validFor overridden (MkLedgerNow 0 "") fpAmbient `shouldBe` False
 
   it "nested overrides invalidate at each level" $ do
     let outer = applyEvalClauses [AsOfSystemTime t2] ambient
         innerTime = UTCTime (fromGregorian 2010 1 1) (secondsToDiffTime 0)
         inner = applyEvalClauses [AsOfSystemTime innerTime] outer
         fpInner = noReads { crSystemTime = ReadEq inner.tcSystemTime }
-    validFor inner 0 fpInner `shouldBe` True
-    validFor outer 0 fpInner `shouldBe` False
-    validFor ambient 0 fpInner `shouldBe` False
+    validFor inner (MkLedgerNow 0 "") fpInner `shouldBe` True
+    validFor outer (MkLedgerNow 0 "") fpInner `shouldBe` False
+    validFor ambient (MkLedgerNow 0 "") fpInner `shouldBe` False
 
   it "iterator-style per-day contexts VALIDATE a systemTime-only fingerprint (sharing preserved)" $ do
     -- WHEN LAST / WHEN NEXT / EVER / ALWAYS override only the (unread)
@@ -217,11 +230,11 @@ validForSpec = describe "validFor" $ do
     let day = fromGregorian 2020 6 15
         perDay = applyEvalClauses [UnderValidTime day, UnderRulesEffectiveAt day] ambient
         fp = noReads { crSystemTime = ReadEq ambient.tcSystemTime }
-    validFor perDay 0 fp `shouldBe` True
+    validFor perDay (MkLedgerNow 0 "") fp `shouldBe` True
 
   it "a tcDocumentTimezone change invalidates a tz-reading fingerprint" $ do
     -- covers the pre/post `TIMEZONE IS` case (a NOW forced before the decl
     -- records ReadEq Nothing; after the decl the axis is Just tz)
     let fpNoTz = noReads { crDocumentTimezone = ReadEq Nothing }
-    validFor ambient 0 fpNoTz `shouldBe` True
-    validFor ambient { tcDocumentTimezone = Just "Asia/Singapore" } 0 fpNoTz `shouldBe` False
+    validFor ambient (MkLedgerNow 0 "") fpNoTz `shouldBe` True
+    validFor ambient { tcDocumentTimezone = Just "Asia/Singapore" } (MkLedgerNow 0 "") fpNoTz `shouldBe` False
