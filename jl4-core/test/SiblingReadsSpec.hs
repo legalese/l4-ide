@@ -781,6 +781,18 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
         (compound, map isRefused outs) `shouldBe` (compound, [False])
         (compound, map (Text.strip . Text.takeWhile (/= '[')) (concatMap (entriesOf "saw") outs)) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
 
+    it "still refuses a RECALL ALL made after two equal records, and the message says what an author can do (#1252)" do
+      for_ [ "(`w1` RAND `w3`) RAND `reader`", "`reader` RAND (`w1` RAND `w3`)" ] \ compound -> do
+        outs <- run (readAfterWriters "look" "(RECALL ALL OFFICIAL's `x`)" compound)
+        for_ outs (`shouldMention` ["read each other's records", "carry the same value", "plain RECALL", "number the copies"])
+
+    it "does not say that to a RECALL ALL refused for another reason (#1252)" do
+      outs <- run (readAfterWriters "go" "(RECALL ALL OFFICIAL's `x`)" "(`w1` RAND `w3`) RAND `reader`")
+      for_ outs (`shouldMention` ["read each other's records"])
+      for_ outs \ o -> case o of
+        Stopped m -> ("number the copies" `Text.isInfixOf` m) `shouldBe` False
+        Ran _ _   -> expectationFailure "expected a refusal"
+
     it "refuses a record that lands after a sibling's record from a later instant, and answers the order that makes them in time (N10's option B, until N20's settle-first is built)" do
       ms <- run (lateRecord "`matcher` RAND `settler`")
       sm <- run (lateRecord "`settler` RAND `matcher`")

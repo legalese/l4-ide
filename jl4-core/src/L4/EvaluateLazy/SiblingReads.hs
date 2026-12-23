@@ -708,6 +708,7 @@ refusal inst st key cell rule r w s = Text.unwords $
         <> [ "To know whether this changes the ROR's answer, L4 would have to keep running the other alternative too, which it does not do yet, so it refuses the read rather than answer from it."
            | op == "ROR" ] )
   <> [ "An EVERY runs its members as the sides of a RAND, so this holds between its members too." | fork ]
+  <> equalRecordsHint
   <>
   [ "Rewrite the rule so that the side that reads the record also makes it,"
   , "or make the record before the " <> op <> " starts."
@@ -741,6 +742,16 @@ refusal inst st key cell rule r w s = Text.unwords $
     describeSide a = case a.acPath of
       (s', _) : _ | s' /= s, not (fork && maybe False (.scFork) (IntMap.lookup s' st.ssScopes)) -> ", inside " <> sideOf a <> ","
       _ -> ""
+    -- The two records of a read out of order carry one value (checkWrite stops
+    -- every other pair when the second is made), so a plain RECALL, which gives
+    -- the last one, would answer: say so, and say what makes a RECALL ALL
+    -- answer (legalese/l4-ide#1252).
+    equalRecordsHint = case rule of
+      OutOfOrder a | knownEqual a w ->
+        [ "The two records carry the same value, so a plain RECALL, which gives the last record, would answer either way."
+        , "If both come from two copies of one rule that take the same event, number the copies (a charge number in the act) so that each takes only its own."
+        ]
+      _ -> []
     middle = case rule of
       FutureSeen _ ->
         [ whoAt r <> " read " <> record <> at r <> site r <> ","

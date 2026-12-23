@@ -943,6 +943,7 @@ What this does **not** promise:
   One is two sides recording different values while they take one event; the same value on both sides is fine.
   The other is a side recording a cell for an earlier instant after the other side recorded it for a later one, which is what a `LEST` on the right side does when the event that the left side acts on also shows that the right side's deadline had passed.
   After two records of the same value, a `RECALL` made at a later event is answered and gives that value, unless one of the other cases here refuses it.
+  A `RECALL ALL` made at a later event over two such records is still refused, and the message says what to do: a plain `RECALL` gives the last record, and numbering the copies of a rule that records twice at one event makes each copy take only its own.
   Two sides that would record different values at one event cannot get round the error by each reading the cell first and recording it only when it is empty, because that read and that record are made at one event, which is the second case above.
   Record the value on one side only, or make the two sides record the same value.
   An `ROR` run one side after the other (see [RAND and ROR](#rand-and-ror)), or an `EVERY … ONCE ALL HAVE`, on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side, and the group's members after the first), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
