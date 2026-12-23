@@ -129,6 +129,9 @@ module L4.Lts.Explore
   , positionAlong
   , FromNote (..)
   , PassedEvent (..)
+  , PassedKind (..)
+  , passedOverText
+  , historyPassedOver
     -- * What tests hold the scheme to
   , Explorer
   , newExplorer
@@ -814,7 +817,28 @@ data PassedEvent = MkPassedEvent
     -- ^ its place in the history, from 1
   , peEvent :: !Text
   , peWhy   :: !Text
+  , peKind  :: !PassedKind
+  , peLooks :: ![Text]
+    -- ^ what each obligation that looked at the event made of it, where the
+    -- evaluator says: it was for another party, wanted another action, or had
+    -- a guard that was false, each with how many. Empty when none looked
   }
+
+-- | Why a history event was passed over, as a kind, for a reader that says
+-- more of some than of others (legalese/l4-ide#1232: @l4 run@ notes only
+-- 'PassedPlain').
+data PassedKind
+  = PassedPlain
+    -- ^ no obligation took it, and it did not end one: the case worth a note
+  | PassedLate
+    -- ^ its only effect was to move the clock past a deadline: how a breach is
+    -- tested
+  | PassedEarly
+    -- ^ it came before its window opened (a nullity; @l4 run@ says so by its
+    -- own note)
+  | PassedEnded
+    -- ^ the contract had ended before it
+  deriving stock (Eq, Show)
 
 data Stop
   = StopDepth !Int !Int
@@ -2282,30 +2306,66 @@ fromNote ex pos0 steps = do
   deadlines <- liveDeadlines ex pos0
   pure MkFromNote
     { fnClock = pos0.posClock
-    , fnPassed = mapMaybe passed steps
+    , fnPassed = passedEvents steps
     , fnDue = [ (d, Text.unwords [bearerWord live.lnBearer, modalWord live.lnModal, live.lnAction])
               | (raw, Just (Right d)) <- deadlines, d <= pos0.posClock
               , let live = renderLive pos0.posContext raw ]
     }
+
+-- | The coverage line's words for the events of a history that no obligation
+-- took: @HISTORY EVENTS PASSED OVER 1: event 3, `…` (why)@. @l4 run@'s note
+-- says them in the same words (legalese/l4-ide#1232).
+passedOverText :: [PassedEvent] -> Text
+passedOverText ps = "HISTORY EVENTS PASSED OVER " <> textShow (length ps) <> ": "
+  <> Text.intercalate "; " [ "event " <> textShow p.peIndex <> ", `" <> p.peEvent <> "` (" <> p.peWhy <> ")" | p <- ps ]
+
+-- | The events of a history that no obligation took, with why: what
+-- 'fromNote' puts on the coverage line, and what @l4 run@ reads its note from.
+passedEvents :: [HistoryStep] -> [PassedEvent]
+passedEvents = mapMaybe passed
   where
     passed (MkHistoryStep i e _ _ taken ended) = case e of
       Event {}
-        | Just why <- ended -> Just (MkPassedEvent i (oneLine (prettyLayout e)) why)
+        | Just why <- ended -> Just (MkPassedEvent i (oneLine (prettyLayout e)) why PassedEnded [])
         | any matched taken -> Nothing
-        | otherwise -> Just (MkPassedEvent i (oneLine (prettyLayout e)) (whyPassed taken))
+        | otherwise ->
+            let (why, kind) = whyPassed taken
+            in Just (MkPassedEvent i (oneLine (prettyLayout e)) why kind (looksOf taken))
       _ -> Nothing
     matched s = case s.dsOutcome of
       Matched _ -> True
       _         -> False
     whyPassed taken
       | o : _ <- [ o | EarlyAct o <- map (.dsOutcome) taken ] =
-          "it came before its window opened, at " <> prettyRatio o <> ", so it counts for nothing"
-      | any lapse taken = "no obligation took it; it only moved the clock past a deadline"
-      | otherwise = "no obligation took it"
+          ("it came before its window opened, at " <> prettyRatio o <> ", so it counts for nothing", PassedEarly)
+      | any lapse taken = ("no obligation took it; it only moved the clock past a deadline", PassedLate)
+      | otherwise = ("no obligation took it", PassedPlain)
     lapse s = case s.dsOutcome of
       Expired _ _     -> True
       JoinExpired _ _ -> True
       _               -> False
+    -- each obligation that looked at the event, once, and what it made of it
+    looksOf taken =
+      let looks = foldl' (\ acc x -> if x `elem` acc then acc else acc <> [x]) []
+            [ (s.dsNorm, w) | s <- taken, Just w <- [lookWord s.dsOutcome] ]
+          howMany w = length [ () | (_, w') <- looks, w' == w ]
+      in [ textShow n <> (if n == 1 then " obligation " else " obligations ") <> w
+         | w <- nubOrd (map snd looks), let n = howMany w ]
+    lookWord = \ case
+      PartyMismatch  -> Just "for another party"
+      ActionMismatch -> Just "wanting another action"
+      GuardFailed    -> Just "whose guard was false"
+      _              -> Nothing
+
+-- | The events of a @#TRACE@'s history that no obligation took, as
+-- @l4 explore --from-trace@ lists them on its coverage line ('fromNote'), and
+-- nothing else of the exploration: the history is replayed, one event at a
+-- time, and no state beyond it is searched (legalese/l4-ide#1232). 'Nothing'
+-- when the history cannot be replayed.
+historyPassedOver :: ExploreOptions -> ReadSites -> Rig -> Start -> IO (Maybe [PassedEvent])
+historyPassedOver opts sites rig start = do
+  ex <- newExplorer opts sites rig start
+  fmap (passedEvents . snd) <$> historyPosition ex
 
 loop :: Explorer -> Accum -> IO Accum
 loop ex acc = case acc.acQueue of
@@ -2936,8 +2996,7 @@ coverageLine cv = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null
             <> Text.intercalate ", " [ t <> " (deadline " <> prettyRatio d <> ")" | (d, t) <- ds ]
       , case n.fnPassed of
           [] -> "no history event passed over"
-          ps -> "HISTORY EVENTS PASSED OVER " <> textShow (length ps) <> ": "
-            <> Text.intercalate "; " [ "event " <> textShow p.peIndex <> ", `" <> p.peEvent <> "` (" <> p.peWhy <> ")" | p <- ps ]
+          ps -> passedOverText ps
       ])
     stopText = \ case
       StopDepth b n  -> count n "state" <> " with a visit at the depth bound " <> textShow b <> " not expanded"
