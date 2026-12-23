@@ -390,13 +390,14 @@ markingOf ctx v0 = places <> joins
               | otherwise                                   = []
         in ([InEffect live], barrier)
       ValROp _ op l r -> operand op l <> operand op r
+      ValHeld answer _ -> go answer
       ValQuantified _ deonton ->
         ([Created {crSite = rangeOf deonton, crSource = prettyLayout deonton}], [])
       _ -> ([], [])
 
     operand :: LayoutPrinter a => RBinOp -> Either RExpr (Value a) -> ([NormPlacement], [(Maybe SrcRange, Maybe Family)])
     operand _ (Left rexpr) = ([Created {crSite = rangeOf rexpr, crSource = prettyLayout rexpr}], [])
-    operand ValROr (Right (ValBreached r)) = ([Lapsed (blameOf r)], [])
+    operand ValROr (Right v) | ValBreached r <- shownValue v = ([Lapsed (blameOf r)], [])
     operand _ (Right v) = go v
 
     -- one Awaiting per barrier, in first-seen order
@@ -474,6 +475,7 @@ liveObligations = \ case
   ValObligation env party act opens due hence lest ->
     [MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest}]
   ValROp _ _ l r -> operand l <> operand r
+  ValHeld answer _ -> liveObligations answer
   _ -> []
   where
     operand = either (const []) liveObligations

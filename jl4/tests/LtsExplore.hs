@@ -286,7 +286,7 @@ designs =
 -- @LtsList@'s list, for the names this module renders from).
 constructorNames :: [Text]
 constructorNames =
-  [ "ValObligation", "ValBreached", "ValFulfilled", "ValROp", "ValQuantified"
+  [ "ValObligation", "ValBreached", "ValFulfilled", "ValROp", "ValQuantified", "ValHeld"
   , "Discharging", "Breaching", "Advancing", "PassedOver", "Untried"
   , "TickPast", "NoTick", "ActBy", "KeptAll", "KeptLatest"
   , "EdgeAct", "EdgeTick", "EdgeTerminal", "StopDepth", "StopStates", "MkRefusal"

@@ -909,7 +909,10 @@ nfFromTrace m = \ case
   ValBreached reason ->
     MkNF (ValBreached (fmap rec reason))
   ValROp env op l r ->
-    MkNF (ValROp env op (fmap (fmap rec) l) (fmap (fmap rec) r))
+    MkNF (ValROp env op (fmap (fmap rec . answerOnly) l) (fmap (fmap rec . answerOnly) r))
+  -- the answer alone, as the normal form keeps it ('L4.EvaluateLazy.nf')
+  ValHeld answer _ ->
+    nfFromTrace m answer
   ValQuantified env d ->
     MkNF (ValQuantified env d)
   where

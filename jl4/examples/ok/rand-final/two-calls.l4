@@ -1,0 +1,129 @@
+-- A run cut into calls gives the run's answer: EVALTRACE over the first
+-- events, and then a #TRACE of what it returned over the rest, from the time
+-- of the last event the first call had. Card S2 of the Semantics Rulings
+-- bench (2026-12-15, option A: a breach is final once reported, and failures
+-- revealed later still join its list), across calls as within one;
+-- legalese/l4-ide#1260, cases 1 and 2. Before this was built the second call
+-- of each pair left out what the first had not finished with.
+-- Each pair is one run, then two calls; the two answers are the same.
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+GIVETH A NUMBER
+boom MEANS 1 DIVIDED BY 0
+
+-- 1. The open side of a lost RAND. P fails at 1; Q's duty runs on, and its
+-- failure at 5 joins the list.
+GIVETH A DEONTIC Party Act
+`P then Q` MEANS (PARTY P MUST x WITHIN 1) RAND (PARTY Q MUST y WITHIN 5)
+
+#TRACE `P then Q` AT 0 WITH
+    WAITUNTIL 2
+    WAITUNTIL 6
+
+#TRACE (EVALTRACE `P then Q` 0 (LIST (WAITUNTIL 2))) AT 2 WITH
+    WAITUNTIL 6
+
+-- What the first call answers is the breach, as before: the duty that runs
+-- on is not printed.
+#EVAL EVALTRACE `P then Q` 0 (LIST (WAITUNTIL 2))
+
+-- The second call is given nothing: the breach stays settled, because the
+-- first call saw an event later than its instant.
+#EVAL EVALTRACE (EVALTRACE `P then Q` 0 (LIST (WAITUNTIL 2))) 2 EMPTY
+
+-- 2. Both sides fail at 5. The first call ends at 5, before anything shows
+-- Q's failure, so its breach is provisional; the second blames both.
+GIVETH A DEONTIC Party Act
+both MEANS (PARTY P SHANT x WITHIN 10) RAND (PARTY Q MUST y WITHIN 5)
+
+#TRACE both AT 0 WITH
+    PARTY P DOES x AT 5
+    WAITUNTIL 6
+
+#EVAL EVALTRACE both 0 (LIST (EVENT P x 5))
+
+#TRACE (EVALTRACE both 0 (LIST (EVENT P x 5))) AT 5 WITH
+    WAITUNTIL 6
+
+-- 3. The same two duties as a choice. The first call answers with Q's duty
+-- alone, which is all that is still open; P's side is remembered while
+-- nothing later than its failure has come, and is blamed with Q's.
+GIVETH A DEONTIC Party Act
+either MEANS (PARTY P SHANT x WITHIN 10) ROR (PARTY Q MUST y WITHIN 5)
+
+#TRACE either AT 0 WITH
+    PARTY P DOES x AT 5
+    WAITUNTIL 6
+
+#EVAL EVALTRACE either 0 (LIST (EVENT P x 5))
+
+#TRACE (EVALTRACE either 0 (LIST (EVENT P x 5))) AT 5 WITH
+    WAITUNTIL 6
+
+-- Q acts in the second call instead: the choice is fulfilled.
+#TRACE (EVALTRACE either 0 (LIST (EVENT P x 5))) AT 5 WITH
+    PARTY Q DOES y AT 5
+
+-- 4. A lost side of a choice is let go once its instant has passed and the
+-- other side is open, across calls as within one: R's later failure is not
+-- named, in either run.
+GIVETH A DEONTIC Party Act
+`lost side` MEANS ((PARTY P MUST x WITHIN 1) RAND (PARTY R MUST z WITHIN 4)) ROR (PARTY Q MUST y WITHIN 5)
+
+#TRACE `lost side` AT 0 WITH
+    WAITUNTIL 2
+    WAITUNTIL 6
+
+#TRACE (EVALTRACE `lost side` 0 (LIST (WAITUNTIL 2))) AT 2 WITH
+    WAITUNTIL 6
+
+-- 5. An error later than the breach replaces it, in either run (that it
+-- should stand beside the breach is ruled and not built). Before, two calls
+-- answered with the breach.
+GIVETH A DEONTIC Party Act
+`errs late` MEANS (PARTY P MUST x WITHIN 1) RAND (PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 5)
+
+#TRACE `errs late` AT 0 WITH
+    WAITUNTIL 2
+    PARTY Q DOES y AT 3
+
+#TRACE (EVALTRACE `errs late` 0 (LIST (WAITUNTIL 2))) AT 2 WITH
+    PARTY Q DOES y AT 3
+
+-- 6. A group that waits for all its members and has failed: the members that
+-- have not acted are still held to their duties, and Q's failure at 9 joins
+-- the list; R acts in time.
+GIVEN p IS A Party
+GIVETH A NUMBER
+due p MEANS IF p EQUALS P THEN 3 ELSE IF p EQUALS Q THEN 9 ELSE 6
+
+everyone MEANS LIST P, Q, R
+
+GIVETH A DEONTIC Party Act
+group MEANS
+    EVERY p IN everyone MUST x WITHIN due p
+      ONCE ALL HAVE HENCE FULFILLED
+
+#TRACE group AT 0 WITH
+    WAITUNTIL 4
+    PARTY R DOES x AT 5
+    WAITUNTIL 10
+
+#TRACE (EVALTRACE (EVALTRACE group 0 (LIST (WAITUNTIL 4))) 4 (LIST (EVENT R x 5))) AT 5 WITH
+    WAITUNTIL 10
+
+-- 7. When a waiting duty began. P's duty begins at 0, and Q's is due 12 days
+-- after that, however many calls the run is cut into. Before, the second call
+-- took its own start for the beginning, so Q had until 16 and was in time.
+GIVETH A DEONTIC Party Act
+sale MEANS PARTY P MUST x WITHIN 10 HENCE (PARTY Q MUST y WITHIN 12 OF THE ARMING)
+
+#TRACE sale AT 0 WITH
+    WAITUNTIL 4
+    PARTY P DOES x AT 5
+    PARTY Q DOES y AT 14
+
+#TRACE (EVALTRACE sale 0 (LIST (WAITUNTIL 4))) AT 4 WITH
+    PARTY P DOES x AT 5
+    PARTY Q DOES y AT 14
