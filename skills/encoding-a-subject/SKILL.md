@@ -20,7 +20,7 @@ Measured on 2026-09-21 on an Israeli licensing Law and its fee regulations (the 
 The pipeline's extra stages bought no correct answer the single agent missed.
 The one stage that earned its keep was an **independent test author**, who wrote expectations from the sources before reading the encoding, and flagged the one reading the comparison scored as a departure from the source.
 
-So the default this skill teaches is: **one session, a brief that pins everything, the strongest model you have at high effort, and an independent test pass at the end.**
+So the default this skill teaches is: **one session, a brief that pins everything, the strongest model you have at high effort, and at the end an independent test pass whose disagreements a third session settles.**
 Most of the quality comes from the brief.
 
 ## Whose seat
@@ -89,6 +89,28 @@ Everything starts `deferred`; move each row as you land it.
 
 **Why this is not bookkeeping:** `l4 check` proves a module is valid L4. A module that encodes Chapter 1 and stops passes exactly as cleanly as one that encodes the whole Act, and so does every test you wrote for Chapter 1.
 Under-coverage is the one large defect nothing else detects. The table is the detector, and an encoding with rows still `deferred` says so out loud.
+
+**A provision is too coarse a row.**
+Under each provision, give every condition, exception, limit and time limit inside it a row of its own; a list of alternatives is one row.
+Beside its disposition, each such row says:
+
+- **read by**: the rule that reads it;
+- **takes away or changes**: one item, one amount, or the whole right, duty or charge;
+- **set off by**: whose act or state, and when;
+- **must have caused it**: whether it must have caused the loss or the harm (yes, no, or the text does not say);
+- **hangs on**: the rule whose result this one needs ("if the claim is accepted", "10% of", "in addition to").
+
+Put a dash where a column does not fit; in a licensing Act or a tax most rows have a dash under the cause.
+A van hire that keeps the deposit "for burns caused by smoking in the van" takes the cost of the burns and not the whole deposit, looks at who smoked during the hire, and has nothing to say about a flat tyre.
+A surcharge of "10% of the tax payable" hangs on the tax: where no tax is payable there is no surcharge, however high the income.
+
+A row that still has no rule when you finish is a decision to leave it out: list those rows in `NOTES.md` with a reason each.
+"No fact for this" is a reason only with the name of the fact you looked for.
+For a long Act keep the table in a file of its own, one table for each Part, and link it from `NOTES.md`.
+
+**Why so fine:** in our own unpublished review of faults in finished encodings of contracts (December 2026), the largest group was a rule left out, a condition dropped, or a rule that reached the wrong thing, person or time.
+For 11 of the 12 left-out rules and dropped conditions that were looked up, the encoder's own table already named the sentence.
+So this step asks for a row for each condition; whether that lowers the number of faults has not been measured.
 
 ### 4. Nouns first: one shared domain module
 
@@ -171,6 +193,16 @@ The rules that decide whether a reviewer can trust the result:
 
 Write a tests module whose expected values come **from the source**: worked examples the source or the regulator prints, scenarios on both sides of every threshold and every date edge, one per route through each schedule, and — for a law with vintages — the same scenario asserted against each vintage.
 
+- **One fact at a time, for every exported question.**
+  Take one ordinary case, change one fact, run it, and look at which answers move.
+  A condition in your table that moves nothing was dropped, or is hidden by another: set the case so that it alone decides, and try again.
+  An answer that moves when the text gives it no reason to is a rule that reaches too far.
+  Then set two grounds at once, and check that both are still visible in the answer.
+- **Four checks that need no expected answer**, for rules that are right alone and wrong together:
+  - _What hangs on another rule falls with it._ Make the main claim fail, or the main charge nothing: every supplement, percentage and extra that hangs on it falls to nothing.
+  - _A way out that is offered must help._ Before a rule answers "only with a permit" or "only with the option", run the same case with the permit or the option; if that changes nothing, it is no way out.
+  - _An unknown lies between the known._ Take a fact away: the answer says what is missing, or is one of the answers that the case gives with the fact filled in each way.
+  - _Past a limit nothing grows._ Make the time or the sum larger than its limit: nothing that the limit covers rises.
 - **Each leaf is tested for the difference it makes.** In an "or" list, each member alone gives yes and none gives no; in an "and" list, all give yes and each one missing gives no; the answers swap under a negation. Where two lists share a type, keep the member of the same name false in the other list. The full recipe is in "Split every list inside a phrase".
 - **A failing assertion is a finding.** Never edit an expected value until it matches what the code computed. If the source and the encoding disagree, one of them is wrong, and which one is the interesting question.
 - **Some tests are meant to fail.** When you transcribe a table of expectations that the law as enacted does not meet (a draft's test cases run against the final text), keep those in their own file, say how many are expected to fail, and count them. That file doubles as proof your harness can fail.
@@ -223,10 +255,12 @@ The line on stdout that names the rows says `encoding.json`, not its path, so th
 The exit status is the same with or without the recording.
 `l4_version` in `encoding.json` is the older, coarser field and is left alone: it usually names an extension release (`1.6.98 (stable, L4 VS Code extension)`), not a compiler build.
 
-### 8. The independent test pass (recommended)
+### 8. The independent test pass
 
 Start a **fresh session** — one that has not seen your encoding — give it the brief and the sources, and have it decide what the answers should be **before** it opens the encoding. Only then does it read the encoding for names and write `tests-independent.l4` asserting those answers.
-Every assertion it leaves failing is a disagreement between two readings of the source, and each one is worth your time.
+Every assertion that fails, or that the encoding refuses (a warning, with exit code 0), is a disagreement between two readings of the source.
+**Do not settle those yourself, and do not let the test author do it:** give them to a third session that writes its own answer first.
+In the encodings that step 3 speaks of, encoders settled their own disagreements; in about a fifth of the cases where they gave way and a third session was sure of the answer (54 of 279), they had given up the right one (in most of the others giving way was right).
 Prompts for this, for an optional adversarial reviewer and for an optional critique pass that lists the source's silences as opportunities are in [`references/second-pass.md`](references/second-pass.md).
 
 ### 9. Write NOTES.md
@@ -235,7 +269,7 @@ A reviewer reads this first. It carries:
 
 1. **What is encoded and what is not**, in a paragraph — the scope, stated as provisions.
    With it, **every seat** the encoding is written from, under a `## Seat` or `## Seats` heading.
-2. **The coverage table** from step 3, with no row left `deferred` (or with the reason if some are).
+2. **The coverage table** from step 3, or a link to it, with no row left `deferred` (or with the reason if some are), and the list of rows that no rule reads, each with its reason.
 3. **The fork register**: every ambiguity you met — the readings you saw, the one you took, and why, with the text that licenses each reading.[^judgment-calls]
    A fork resolved by a court or the regulator says who settled it. "No ambiguities found" is a claim a reviewer will not believe; if you found none, say where you looked.
    Splitting a list opens forks that a long name hides: whether a list used twice must match (the harm caused being one of those intended), whether separate lists may be satisfied by different acts, and whether a noun is implied by its qualities. Register each.
@@ -267,18 +301,21 @@ The review that turns `draft` into `reviewed` is a human who knows the law readi
 
 Each of these is a way for an encoding to look finished and not be:
 
-| failure                                                           | what prevents it                                         |
-| ----------------------------------------------------------------- | -------------------------------------------------------- |
-| a fifth of the Act encoded, every check green                     | the coverage table (step 3)                              |
-| the same person declared three ways in three chapters             | nouns first (step 4)                                     |
-| one 2,000-line module nobody can review against the source        | split along the source's structure (step 5)              |
-| a home-made `Unresolved` value instead of `REFUSE` / `MAYBE`      | step 5, and `writing-l4-rules`' page 11                  |
-| a number from the amended text answering for the original         | vintages as inputs (step 5)                              |
-| a list of alternatives hidden inside one name                     | one leaf for each alternative (step 5)                   |
-| tests that restate the code, so they cannot fail                  | tests from the source; the independent pass (steps 6, 8) |
-| an expected value edited until the test passed                    | a failing assertion is a finding (step 6)                |
-| "all green" over a run with failed or refused assertions          | `check.sh`, not the exit code (step 7)                   |
-| valid-looking syntax rejected by an old binary                    | a current `l4` (step 0)                                  |
-| an encoding only an `unstable` binary can read, filed for `main`  | the target check in `check.sh` (step 7)                  |
-| a thing as `PARTY`, or one duty cut at a full stop into two rules | the duty is the unit (step 5); a trace per duty (step 6) |
-| a rule and a function for one clause that disagree                | one encoding per clause (step 5)                         |
+| failure                                                           | what prevents it                                                                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| a fifth of the Act encoded, every check green                     | the coverage table (step 3)                                                                                            |
+| the same person declared three ways in three chapters             | nouns first (step 4)                                                                                                   |
+| one 2,000-line module nobody can review against the source        | split along the source's structure (step 5)                                                                            |
+| a home-made `Unresolved` value instead of `REFUSE` / `MAYBE`      | step 5, and `writing-l4-rules`' page 11                                                                                |
+| a number from the amended text answering for the original         | vintages as inputs (step 5)                                                                                            |
+| a condition dropped, or an exclusion that takes too much          | a row for each condition (step 3); one fact at a time (step 6)                                                         |
+| an unknown kind gets the ordinary answer                          | a refusal for what the text leaves unanswered or you have not encoded (`writing-l4-rules`, "Where the encoding stops") |
+| a right answer given up in a disagreement                         | a third session settles it (step 8)                                                                                    |
+| a list of alternatives hidden inside one name                     | one leaf for each alternative (step 5)                                                                                 |
+| tests that restate the code, so they cannot fail                  | tests from the source; the independent pass (steps 6, 8)                                                               |
+| an expected value edited until the test passed                    | a failing assertion is a finding (step 6)                                                                              |
+| "all green" over a run with failed or refused assertions          | `check.sh`, not the exit code (step 7)                                                                                 |
+| valid-looking syntax rejected by an old binary                    | a current `l4` (step 0)                                                                                                |
+| an encoding only an `unstable` binary can read, filed for `main`  | the target check in `check.sh` (step 7)                                                                                |
+| a thing as `PARTY`, or one duty cut at a full stop into two rules | the duty is the unit (step 5); a trace per duty (step 6)                                                               |
+| a rule and a function for one clause that disagree                | one encoding per clause (step 5)                                                                                       |
