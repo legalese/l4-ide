@@ -433,7 +433,7 @@ limitSpec dinner = describe "the ledger's own allocation limit" do
   -- 1,024, not at 1,536). Since the check of an embedded library is shared by
   -- the requests that import it, creating the instance allocates between 96
   -- and 128 MB (stopped at 96, not at 128), and an append between 192 and
-  -- 256 (stopped at 192, not at 256). Measured 2026-12-23 on lhs, in a fresh
+  -- 256 (stopped at 192, not at 256). Measured 2026-12-23 on a 4-core Linux machine, in a fresh
   -- service for each limit, after one request that had checked the libraries.
   -- 64 is a third under what creating needs.
   it "stops a request that allocates more than its limit: under 64 MB, creating a dinner instance is stopped, applies nothing, and says which limit" do
