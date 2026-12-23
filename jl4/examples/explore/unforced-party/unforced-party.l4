@@ -1,0 +1,109 @@
+IMPORT prelude
+
+-- legalese/l4-ide#1193: a rule handed a CALL as an input, whose party is that input
+-- (or a call on it), cannot be asked who does the next act unless the explorer reads
+-- the input back. `l4 run` is FULFILLED for each of these; `l4 explore` used to list
+-- the act as untried with "Internal error: who is not in scope" for every one
+-- but the first.
+DECLARE Who IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF ask, complain
+
+GIVEN p IS A Who
+GIVETH A Who
+other p MEANS IF p EQUALS Ann THEN Bob ELSE Ann
+
+GIVEN who IS A Who
+GIVETH A DEONTIC Who Act
+`complain by` who MEANS PARTY who MAY complain WITHIN 5
+
+GIVEN who IS A Who
+GIVETH A DEONTIC Who Act
+`complain by the other of` who MEANS PARTY (other who) MAY complain WITHIN 5
+
+-- the input is a plain name: Ann complains (this always worked)
+`argument is a name` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `complain by` Ann
+
+-- the input is a call, `other Bob`, which is Ann: Ann complains
+`argument is a call` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `complain by` (other Bob)
+
+-- the party is a call on a call: `other (other Bob)` is Bob: Bob complains
+`party is a call on a call` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `complain by the other of` (other Bob)
+
+-- the argument is a call on the rule's own input, `asker`: Ann asks, `other Ann` is Bob,
+-- and `other Bob` is Ann: Ann complains
+GIVEN asker IS A Who
+GIVETH A DEONTIC Who Act
+`ask by` asker MEANS
+    PARTY asker MUST ask WITHIN 5
+    HENCE `complain by the other of` (other asker)
+
+`call on the rule's own input` MEANS `ask by` Ann
+
+-- ten rules, each handing the next a call on its own input: the explorer reads an
+-- input back through 8 of them, and says why it cannot through the ninth
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 0` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 1` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 1` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 2` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 2` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 3` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 3` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 4` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 4` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 5` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 5` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 6` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 6` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 7` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 7` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 8` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 8` w MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `link 9` (other w)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`link 9` w MEANS
+    PARTY w MAY complain WITHIN 5
+
+`ten rules deep` MEANS `link 0` Bob

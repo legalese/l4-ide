@@ -3494,6 +3494,27 @@ spec = describe "l4 explore" do
       forM_ ["staggered signing", "lost running", "lost side", "lost right", "lost nested", "twice"] \ name -> do
         g <- exploreSrc src name defaultExploreOptions []
         (name, [ st.snId | st <- g.gStates, isNothing st.snVerdict, not (null st.snUnread) ]) `shouldBe` (name, [])
+  describe "17. a party that is a rule's input, handed a call (legalese/l4-ide#1193)" do
+    root <- runIO (getCurrentDirectory >>= findBreachOrderRoot)
+    src <- runIO (Text.readFile (root </> "jl4/examples/explore/unforced-party/unforced-party.l4"))
+    let exploreNamed name = do
+          g <- exploreSrc src name defaultExploreOptions []
+          pure (g, [ t.tnLabel | t <- g.gTransitions, t.tnKind == EdgeAct ])
+    forM_
+      [ ("argument is a name", "PARTY Ann DOES complain")
+      , ("argument is a call", "PARTY Ann DOES complain")
+      , ("party is a call on a call", "PARTY Bob DOES complain")
+      , ("call on the rule's own input", "PARTY Ann DOES complain")
+      ] \ (name, act) ->
+      it ("tries the act of the party it is handed, spelled by who does it: " <> Text.unpack name) do
+        (g, actLabels) <- exploreNamed name
+        coverageComplete g.gCoverage `shouldBe` True
+        actLabels `shouldSatisfy` any (act `Text.isInfixOf`)
+    it "says why a party it cannot read back is not tried, in the rule's own words and never as an internal error" do
+      (g, _) <- exploreNamed "ten rules deep"
+      let notes = [ n.unWhat <> " " <> n.unWhy | n <- g.gCoverage.cvUntried ]
+      notes `shouldSatisfy` any ("the party reads `w`" `Text.isInfixOf`)
+      notes `shouldSatisfy` all (not . ("Internal error" `Text.isInfixOf`))
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))
