@@ -88,6 +88,7 @@ spec = do
     restartSpec dinner
     limitSpec dinner
   importedRuleSpec
+  refusingGuardSpec
 
 ----------------------------------------------------------------------------
 -- The service
@@ -525,3 +526,46 @@ importedRuleSpec = describe "an instance of a contract that reads an imported ru
         imported <- ask "imported" [("closed.l4", takenMainAloneJL4), ("taken.l4", takenLibJL4)]
         local <- ask "local" [("closed.l4", takenLocalAloneJL4)]
         imported `shouldBe` local
+
+----------------------------------------------------------------------------
+-- A rule that refuses, met by the ledger
+----------------------------------------------------------------------------
+
+-- | The ledger appends an act to an instance, and answers whether it did. A
+-- contract whose act has a guard that reaches a @REFUSE@ gives the ledger no
+-- verdict to record, so it appends nothing and says so, loudly: 503, @unknown@,
+-- @applied@ false, as for any act the evaluator cannot decide. That is a write
+-- that did not happen, and not an answer to a question put to the rules, so a
+-- refusal is not answered with a 200 here, as it is by @/evaluation@ (ruled
+-- 2026-11-02, on #762): a client that reads the status alone would take a 200
+-- for an act that was appended.
+refusingGuardSpec :: Spec
+refusingGuardSpec = describe "an act whose guard reaches a REFUSE" do
+  let contract = Text.unlines
+        [ "DECLARE Actor IS ONE OF Bob"
+        , "DECLARE Act IS ONE OF go"
+        , ""
+        , "GIVETH A BOOLEAN"
+        , "`the price is not modelled` MEANS REFUSE \"the price is not modelled\""
+        , ""
+        , "GIVETH A DEONTIC Actor Act"
+        , "`start` MEANS"
+        , "    PARTY Bob"
+        , "    MAY go PROVIDED `the price is not modelled`"
+        , "    WITHIN 10"
+        , "    HENCE FULFILLED"
+        , "    LEST FULFILLED"
+        ]
+  it "is not appended, and the ledger says it could not decide: 503, unknown, not applied" do
+    withStoreDir "ledger-routes-refusing-guard" \ dir -> do
+      clk <- newIORef 0
+      withService dir clk [("guarded", Map.fromList [("guarded.l4", contract)])] \ s -> do
+        created <- at s 0 (request s "POST" "/deployments/guarded/instances"
+          (Just (Aeson.object ["instance" Aeson..= ("i1" :: Text), "contract" Aeson..= ("`start`" :: Text)])))
+        fst created `shouldBe` 201
+        (code, r) <- at s 1 (request s "POST" "/deployments/guarded/instances/i1/events"
+          (Just (Aeson.object ["party" Aeson..= ("Bob" :: Text), "action" Aeson..= ("go" :: Text), "idempotencyKey" Aeson..= ("k1" :: Text)])))
+        (code, str "result" r, field "applied" r) `shouldBe` (503, Just "unknown", Just (Aeson.Bool False))
+        -- and the instance is where it was: only the opening is on it
+        (_, p) <- position s "guarded" "i1"
+        int "head" p `shouldBe` Just 1
