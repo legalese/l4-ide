@@ -150,3 +150,16 @@ Before this reader was merged into `unstable`, a `%` after the last input of an 
 A line written that way gives another number, with no error.
 Keeping the item reading, with a warning wherever a line read the other way (`lint/percent-reach-changed`, `jl4/examples/ok/percent-after-call.l4`), was decided by Claude 2026-12-22, pending Meng's review.
 The warning, like `lint/not-reach-changed`, is for one release; nothing in the build enforces that, and removing `PercentReachChanged` and the code is the end of it.
+
+### A bullet block under a bare name, in a vertical LIST or OF
+
+In a vertical `LIST`, or after `OF`, a bullet block in the column of the items is an item of its own (after `OF`, an input of its own), so `foo` and the block are now two.
+Before this reader was merged into `unstable`, `foo` was applied to the block: `LIST`, then `foo` and a block of `• 1` and `• 2` in one column, was one item, `foo` applied to `[1, 2]`, and is now the two items `foo` and `[1, 2]`.
+It is silent only where `foo` is defined both with no input and with a list input, and then the list has one more item, with no error.
+Otherwise it is a type error (the items of a `LIST` do not have one type) or a wrong argument count (after `OF`, one input more than the function takes).
+A block indented deeper than `foo` is still its input.
+Keeping this reading, because the old one needed a bullet at the margin, was decided by Claude 2026-12-22, pending Meng's review.
+
+### BUT WITH after a call
+
+`sizeOf small BUT WITH size IS 2` is a parse error (`parse/unexpected-BUT`), as it was before this reader was merged into `unstable`; write `sizeOf (small BUT WITH size IS 2)`.
