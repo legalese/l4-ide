@@ -26,7 +26,9 @@ This change keeps main's request handling and carries #562's handling of the wra
   This is the batch-response piece of #549 (`35d7b63b3`) and nothing else from it.
   A case that refuses comes back with its `@id` and, as `@refused`, the reason as a string (`main` writes the object `{"kind": "refused", "reason": …}`), and is counted in `casesProcessed`, not in `casesIgnored`.
   Main has no defaults, so no `@presumed`.
-- A refusal is an answer at every door of this service, and each door writes it with the reason its rule gave.
+- A refusal is an answer at every door of a decision of this service (`/evaluation`, batch, the MCP decision tools and their tasks, the query plan), and each of those writes it with the reason its rule gave.
+  The instance ledger is the one exception.
+  Decided by Claude 2026-12-23, pending Meng's review: an act whose guard reaches a `REFUSE` answers `503` `unknown`, as a write that did not happen.
   Ruled by Meng 2026-11-02, on the second review of #762: a refusal is an answer at every door, so that an org-wide MCP client and a request log do not count it as a failed call.
   `main` has followed the ruling since then; this tree followed it from the change that closes legalese/l4-ide#1208, which had been resolved away at the sync of 2026-12-04 (`7cf530e119`).
   A refusal is told from another error by its tag, `Refused`, and by `contents.tag`, `EvaluatorRefused`.
@@ -36,14 +38,15 @@ This change keeps main's request handling and carries #562's handling of the wra
   `SimpleResponse`'s `FromJSON` reads a body tagged `Refused`, and one tagged `Error` with a refusal in it, as a `SimpleError`, so a refusal written before the change is still read, and is written back tagged `Refused`.
   A batch case carries the reason, a string, as `@refused` (`CaseRefused`, `jl4-service/src/Types.hs`), in a `200` that counts it in `casesProcessed`; it was an answer before.
   An MCP tool call answers it without `isError`, with that body as its text: `mcpOutcome` (`jl4-service/src/McpServer.hs`) gives `ToolRefused` for an `EvaluatorRefused` and `ToolFailed` for any other error, and `evalResultToToolPayload` writes `isError` only for `ToolFailed`.
-  That text still has the tool's spelling of input names put into it, the reason included, as an error's text has: a reason that names the input `age in years` reaches an MCP client as `age-in-years`, because `evalResultToToolPayload` runs `sanitizeFieldNamesInText` over a refusal's text as it did when a refusal was an error result (measured by an example, "still puts the tool's spelling of an input's name into a refusal's reason over MCP", below).
+  That text still has the tool's spelling of input names put into it, in the reason and in `presumed`, as an error's text has: a reason that names the input `age in years` reaches an MCP client as `age-in-years`, because `evalResultToToolPayload` runs `sanitizeFieldNamesInText` over a refusal's text as it did when a refusal was an error result (measured by an example, "still puts the tool's spelling of an input's name into a refusal's reason over MCP", below).
   `main` keeps the reason word for word; that is one of the four differences that #1208 lists and this change leaves alone.
   A task, with which the service answers an MCP tool call from a client that asks for one while the deployment is still compiling, has as its result what the same call made at once answers, a result with no `isError` for a refusal: `runEvalWorker` evaluates the call with `runMcpEvaluationIO` and stores `evalResultToToolPayload`'s result.
   The OpenAPI document gives the evaluation's `200` as a `oneOf` of `EvaluationAnswer` and `EvaluationRefusal`, with a discriminator on `tag` that maps `SimpleResponse`, `TraceResponse` and `GraphVizResponse` to the first and `Refused` to the second (`buildComponents`, `jl4-service/src/OpenApiDoc.hs`); the deployment's document and the organisation's both have it.
   The document does not list the `422`, and did not before.
   A `422` is only an evaluation that stops with an error.
   The query plan answers a rule that may refuse with a `200` and `"verdict": "Refused"`, and was not changed.
-  The instance ledger answers an act whose guard reaches a `REFUSE` with `503`, `"result": "unknown"` and `applied` false, and was not changed: it is a write that did not happen, which a client that reads the status alone must not take for one that did (see the comment on `refusingGuardSpec`, `jl4-service/test/LedgerRoutesSpec.hs`).
+  The instance ledger answers an act whose guard reaches a `REFUSE` with `503`, `"result": "unknown"`, `applied` false and `Retry-After: 1`, the refusal's text in `because`, and was not changed: it is a write that did not happen, which a client that reads the status alone must not take for one that did (see the comment on `refusingGuardSpec`, `jl4-service/test/LedgerRoutesSpec.hs`).
+  `unknown` is also what the ledger calls an evaluator error or a timeout in the replay, so it is `because`, which for a refusal holds `The model refuses to answer:` and the reason, that tells them apart.
   Two doors used to read some inputs differently: the MCP tool dropped an input named `startTime`, `events` or `arguments`, and the evaluation endpoint took a function with inputs named `startTime` and `events` for a contract rule. Both went with the contract path (2026-12-02), since contract rules cannot be deployed, so every door now reads such an input as any other.
 
 ## Where it lives

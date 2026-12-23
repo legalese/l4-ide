@@ -202,12 +202,17 @@ The service's other doors agree:
 
 - A case of `/evaluation/batch` that refuses carries `@refused`, with the reason, in place of a `value`, and is counted in `casesProcessed`.
 - An MCP tool call answers a refusal without `isError`, as it answers an answer, with that body as its text, so that an agent relays the refusal instead of treating the tool as broken.
+  The text has each input's name in the tool's spelling, in the reason and in `presumed`: a reason that names the input `age in years` reaches the agent as `age-in-years`.
   A task, which a client that asks for one gets while the deployment is still compiling, ends with the same result.
 - The WebMCP script for a web page reads the status and the tag the same way.
   Its tool result is an error for a status that is not `2xx` or a body tagged `Error`, so a refusal is a tool result with no error.
 - The query plan answers `200` with `"verdict": "Refused"` and the reason under `"refusal"`, as the table above says.
 
-The published OpenAPI document says so too: an evaluation's `200` is a `oneOf` an answer or a refusal, with a discriminator on `tag`, so a client generated from the document knows that a `200` may carry a reason and no result.
+The published OpenAPI document says so too: an evaluation's `200` is a `oneOf` of an answer and a refusal, with a discriminator on `tag`, so a client generated from the document knows that a `200` may carry a reason and no result.
+
+The instance ledger is the exception.
+An act whose guard reaches a `REFUSE` is not appended: the ledger answers `503`, with `"result": "unknown"`, `applied` false and `Retry-After: 1`, and the refusal's text in `because`.
+See [the ledger's replies](../regulative/ledger.md#reading-a-reply).
 
 ## The query plan reaches a refusal where evaluation does
 

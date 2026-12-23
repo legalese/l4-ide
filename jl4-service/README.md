@@ -286,7 +286,7 @@ An input that sends the bare name of a constructor that carries data, or an obje
 A record input that is not an object, at any depth, is refused the same way: ``Parameter 'p': a `Pair` is an object of its fields (left, right)``.
 A field's name is spelled as declared, spaces included, and not hyphenated as a request's may be: `{"Pair": {"left": 5, "right side": 6}}`.
 A `MAYBE (MAYBE x)` answer cannot tell `NOTHING` from `JUST NOTHING`: both are `null`.
-A function that reaches a `REFUSE` gives no answer: it declines to, with its author's reason.
+A function that reaches a `REFUSE` gives no result: it declines to answer, with its author's reason.
 The response is a `200`, as for an answer, with the body `{"tag":"Refused","contents":{"tag":"EvaluatorRefused","contents":"not modelled","presumed":[]},"report":"default"}`: its `tag` is `Refused`, and its `contents` is the refusal, where an answer's `contents` has a `result`.
 A refusal is how the rules answer that case, so it is not an error: a `422` is only an evaluation that stops with an error.
 The reason is as the rule wrote it.
@@ -747,7 +747,7 @@ curl -X POST http://localhost:8080/my-rules/.mcp \
 A tool call whose function refuses answers without `isError`, as an answer does, and its text is the refusal, the body the evaluation endpoint answers it with: `{"tag":"Refused","contents":{"tag":"EvaluatorRefused","contents":"not modelled","presumed":[]},"report":"default"}`.
 A client tells it from an answer by that `tag`, and relays it rather than treating the tool as broken.
 A client that asks for a task while the deployment is still compiling gets that text as the task's result.
-As in an error's message, the tool's spelling of an input's name is put into the reason: a reason that names the input `age in years` reaches the client as `age-in-years`.
+As in an error's message, the tool's spelling of an input's name is put into the reason and into `presumed`: a reason that names the input `age in years` reaches the client as `age-in-years`.
 
 #### MCP Schema Design
 
