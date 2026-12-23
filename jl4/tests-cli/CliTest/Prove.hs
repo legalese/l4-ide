@@ -2240,14 +2240,18 @@ datesSpec bin = describe "dates" $ do
     verdictOf 7 sout `shouldBe` "unknown"
     unwords (rowFor 7 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
 
-  -- A name that prints as the library's is not the library's name: `y _` prints as `y`, and a section
-  -- GIVEN, which is in no printed text, is what a plain `y` resolves to when the local is `y _`. So the
-  -- text of these copies is the library's and what some name in them is bound to is not. Each is
-  -- refused as recursion, by name, and the twin that spells every reading as the local is read as the
-  -- library's. (With only the text compared, the copies were `proved`, where `l4 run` shows the claim
-  -- false at year 100, and at month 39 of 2021.)
-  it "does not read a copy as the library's when a reading of a local in it is a section GIVEN, though its text is the library's" $ withZ3 $ do
-    forM_ [(datesCaptureFixture, 10), (datesCaptureMonthsFixture, 11)] \(fixture, line) -> do
+  -- A name is the library's only if it is written as the library's is, and what it is bound to is the
+  -- library's too. The printer writes a name as it is written, so `y _` is printed `y _` and is not the
+  -- library's `y` (the second test below). What a printed text cannot say is what a name is bound to, since
+  -- a section GIVEN is in none: under a section whose GIVEN `Months in a year` is 13, the nearer name, a
+  -- reading written `Months in a year` is that GIVEN and not the library's definition (12). So the copy of
+  -- owncapturemonths.l4 is the library's word for word and its `Days in month` divides by 13 (under
+  -- `l4 run`, `Date 1 39 2021` is 3 March 2024 and not 1 March 2024, so the claim is false at month 39 of
+  -- 2021). It is refused as recursion, by name. Its twin, which puts the section after the five
+  -- definitions so that nothing reads it, is read as the library's and proved, and so is the twin of the
+  -- copy below, which writes y as the library does beside a section GIVEN y: the local hides it.
+  it "does not read a copy as the library's when a reading of a name in it is a section GIVEN, though its text is the library's" $ withZ3 $ do
+    forM_ [(datesCaptureMonthsFixture, 11)] \(fixture, line) -> do
       Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
       code `shouldBe` ExitFailure 3
       verdictOf line sout `shouldBe` "unknown"
@@ -2256,6 +2260,16 @@ datesSpec bin = describe "dates" $ do
       Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
       code `shouldBe` ExitSuccess
       verdictOf line sout `shouldBe` "proved"
+
+  -- `y _` and `y` are two names. A copy whose local is written `y _`, and one of whose readings is the
+  -- section GIVEN y, is not the library's: its text says `y _` where the library's says `y`. (Before the
+  -- printer wrote `y _` as it is written it wrote `y`, and a check of the text alone read this copy as
+  -- the library's; under `l4 run` `Date 1 3 100` is 2 March 100 in it, and the claim is false at year 100.)
+  it "does not read a copy whose local is written `y _` as the library's, since a name is read as it is written" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesCaptureFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 10 sout `shouldBe` "unknown"
+    unwords (rowFor 10 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
 
   -- The same edit made in daydate.l4 itself, which a JL4_LIBRARY_PATH can put in place of the library
   -- compiled in. The test copies this checkout's libraries to a directory of its own, edits the copy of

@@ -1218,8 +1218,8 @@ dayFacts st = case reverse st.lsAxioms of
 -- bound to a binder the definition defines itself, to a definition in @decides@ (the
 -- outermost @Decide@s of the modules) that passes the same checks, or to a builtin
 -- on 'libraryDateBuiltins', by unique ('resolvesToKnown'): the text cannot say what a name is bound to, since
--- two names can print alike (@`y _`@ prints as @y@) and a section @GIVEN@ or an
--- @ASSUME@ is in no printed text. A name or a module does not say what a
+-- a section @GIVEN@ or an @ASSUME@ is in no printed text, and a reading written as the library writes it
+-- is the nearer of two names when a section @GIVEN@ has it. A name or a module does not say what a
 -- definition does, and @JL4_LIBRARY_PATH@ can give a different @daydate@. Where any
 -- check fails, @Date@ is not read as the library's but as it is written, like any
 -- rule: if it still reaches `Months since year start to days` that is a refusal as
@@ -1308,12 +1308,17 @@ libraryDateBuiltins = Set.fromList
 -- is the safe direction, and it costs a copy of the library that reads a section
 -- @GIVEN@ or an @ASSUME@ where the library has a definition.)
 --
--- Why this closes what the printed text leaves open. Two names can print as the
--- same text (@`y _`@ prints as @y@, 'L4.Print.mixfixHeadKeyword'), and a
--- section @GIVEN@ is in neither the printed text of a definition nor in
--- @decides@, so a reference written @y@ could resolve to one while the text read
--- as the library's. The text says what shape a definition has and what it writes
--- at each place; this says what each name written is bound to. Together: the
+-- Why this closes what the printed text leaves open. A section @GIVEN@ is in
+-- neither the printed text of a definition nor in @decides@, so a reference
+-- written as the library writes it, @`Months in a year`@ under a section that
+-- has a @GIVEN@ of that name, can resolve to one (the nearer) while the text
+-- reads as the library's. (Two names could once print as the same text: a local
+-- written @`y _`@ printed as @y@, so a reference written @y@ could resolve to a
+-- section @GIVEN@ beside it while the text read as the library's. A name that
+-- is written as one quoted word is printed as it is written now ('L4.Print'),
+-- so the text of such a copy is not the library's.) The text says what shape a
+-- definition has and what it writes at each place; this says what each name
+-- written is bound to. Together: the
 -- binders a definition defines are written in its text, once each, and the library's
 -- are written under distinct names within a definition (checked of each of the
 -- five, 2026-12-18), so a candidate whose text is the library's has binders that
