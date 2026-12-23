@@ -183,7 +183,7 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyReductionOutcome
   )
-import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), FailureSummary (..), NamedParty (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), NamedParty (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..), isLimitStop)
 import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
@@ -2330,9 +2330,10 @@ historyClock steps = case reverse steps of
 fromNote :: Explorer -> Position -> [HistoryStep] -> IO FromNote
 fromNote ex pos0 steps = do
   deadlines <- liveDeadlines ex pos0
+  passed <- eventsNotTaken ex steps
   pure MkFromNote
     { fnClock = pos0.posClock
-    , fnPassed = passedEvents steps
+    , fnPassed = passed
     , fnDue = [ (d, Text.unwords [bearerWord live.lnBearer, modalWord live.lnModal, live.lnAction])
               | (raw, Just (Right d)) <- deadlines, d <= pos0.posClock
               , let live = renderLive pos0.posContext raw ]
@@ -2345,8 +2346,10 @@ passedOverText :: [PassedEvent] -> Text
 passedOverText ps = "HISTORY EVENTS PASSED OVER " <> textShow (length ps) <> ": "
   <> Text.intercalate "; " [ "event " <> textShow p.peIndex <> ", `" <> p.peEvent <> "` (" <> p.peWhy <> ")" | p <- ps ]
 
--- | The events of a history that no obligation took, with why: what
--- 'fromNote' puts on the coverage line, and what @l4 run@ reads its note from.
+-- | The events of a history that no obligation took, as each event's own replay
+-- judges them: the candidates. A replay that ends at an event cannot see an
+-- event that a later one hands on (legalese/l4-ide#1206), so 'eventsNotTaken'
+-- checks them against the whole history.
 passedEvents :: [HistoryStep] -> [PassedEvent]
 passedEvents = mapMaybe passed
   where
@@ -2383,6 +2386,59 @@ passedEvents = mapMaybe passed
       GuardFailed    -> Just "whose guard was false"
       _              -> Nothing
 
+-- | The events of a history that no obligation took, judged on the whole
+-- history (legalese/l4-ide#1206), and the one function both @l4 explore
+-- --from-trace@ and @l4 run@'s note read them from.
+--
+-- An event is judged by the steps it caused when it was replayed, which is
+-- the candidate list 'passedEvents' makes, and no replay that ends at an
+-- event holds a later hand-off: a barrier's @LEST@ is handed an event past
+-- the barrier's deadline when a later member's event arms it, and the matched
+-- step is logged with the later event's. So each candidate that is named for
+-- no obligation having taken it, or for a late act that another obligation
+-- turned away, is checked by replaying the whole history without it: it was
+-- taken if the matches of the history (the place of the norm, how it was
+-- routed, the instant) are not the same. An event after the end took nothing
+-- and comes out of the history first; then the later candidates
+-- go first and each one that was not taken is left out of the history the
+-- next is checked against, so that of two identical submissions, one of which
+-- took, the later is the one named. A history that cannot be replayed
+-- without the event leaves it named: the note says no more than it knows.
+eventsNotTaken :: Explorer -> [HistoryStep] -> IO [PassedEvent]
+eventsNotTaken ex steps = case passedEvents steps of
+  [] -> pure []
+  candidates -> do
+    -- an event after the end took nothing: they come out of the history first,
+    -- so that they cannot stand in for the event that did take. An early act is
+    -- not one of them: a later hand-off can take it
+    let inert = [ p.peIndex | p <- candidates, p.peKind == PassedEnded ]
+    start <- if null inert then pure Nothing else historyPosition (leaving inert)
+    let (left0, base0) = case start of
+          Just (_, hs) -> (inert, matchesOf hs)
+          Nothing      -> ([], matchesOf steps)
+    (_, _, notTaken) <- foldM check (left0, base0, []) (reverse candidates)
+    pure [ p | p <- candidates, not (checkable p) || p.peIndex `elem` notTaken ]
+  where
+    checkable p = p.peKind `elem` [PassedPlain, PassedLate]
+    history = zip [1 :: Int ..] ex.exStart.stHistory
+    leaving idxs = ex {exStart = ex.exStart {stHistory = [ e | (i, e) <- history, i `notElem` idxs ]}}
+    -- the indices left out so far, what the history without them took, and the
+    -- candidates found not taken
+    check (left, base, notTaken) p
+      | not (checkable p) = pure (left, base, notTaken)
+      | otherwise = historyPosition (leaving (p.peIndex : left)) >>= \ case
+          Just (_, alone)
+            | matchesOf alone == base -> pure (p.peIndex : left, base, p.peIndex : notTaken)
+            | otherwise               -> pure (left, base, notTaken)
+          -- cannot be replayed without it: named, as before
+          Nothing -> pure (left, base, p.peIndex : notTaken)
+    -- what the history's events took: the place of the norm in the source, how
+    -- it was routed, and the instant of the event. Not the activation: a late
+    -- act that takes nothing can still change which use of a rule is entered first
+    matchesOf hs =
+      [ (k.nkSite, b, fmap (.ekStamp) s.dsEvent)
+      | MkHistoryStep _ _ _ _ taken _ <- hs, s <- taken, Matched b <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+
 -- | The events of a @#TRACE@'s history that no obligation took, as
 -- @l4 explore --from-trace@ lists them on its coverage line ('fromNote'), and
 -- nothing else of the exploration: the history is replayed, one event at a
@@ -2391,7 +2447,9 @@ passedEvents = mapMaybe passed
 historyPassedOver :: ExploreOptions -> ReadSites -> Rig -> Start -> IO (Maybe [PassedEvent])
 historyPassedOver opts sites rig start = do
   ex <- newExplorer opts sites rig start
-  fmap (passedEvents . snd) <$> historyPosition ex
+  historyPosition ex >>= \ case
+    Nothing         -> pure Nothing
+    Just (_, steps) -> Just <$> eventsNotTaken ex steps
 
 loop :: Explorer -> Accum -> IO Accum
 loop ex acc = case acc.acQueue of

@@ -19,7 +19,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "history-note"
 
-wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces :: FilePath
+wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff :: FilePath
 wrongParty = dir </> "wrong-party.l4"
 wrongAction = dir </> "wrong-action.l4"
 wrongPartyAndLapse = dir </> "wrong-party-and-lapse.l4"
@@ -28,9 +28,10 @@ late = dir </> "late.l4"
 afterFulfilled = dir </> "after-fulfilled.l4"
 taken = dir </> "taken.l4"
 twoTraces = dir </> "two-traces.l4"
+handoff = dir </> "handoff.l4"
 
 fixtures :: [FilePath]
-fixtures = [wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces]
+fixtures = [wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff]
 
 passedOver :: String
 passedOver = "HISTORY EVENTS PASSED OVER"
@@ -100,3 +101,21 @@ spec bin = describe "a history event no obligation took, under l4 run (legalese/
     Output ec sout _ <- runL4 bin ["run", taken]
     ec `shouldBe` ExitSuccess
     sout `shouldNotSatisfy` (passedOver `isInfixOf`)
+
+  -- legalese/l4-ide#1206: an event that a later one hands to a LEST was taken, and one that nothing took
+  -- is still named when another event of the same party at the same instant was
+  it "names an event that nothing took, and not one that a later event hands to a LEST, in l4 run and in l4 explore" $ do
+    Output ec sout _ <- runL4 bin ["run", handoff]
+    ec `shouldBe` ExitSuccess
+    let results = [ drop 2 l | l <- map (filter (/= '\r')) (lines sout), "  FULFILLED" == l || "  DEONTIC BREACHED:" == l ]
+    results `shouldBe` ["FULFILLED", "DEONTIC BREACHED:", "FULFILLED", "FULFILLED"]
+    -- the first trace's refund fulfils it; the third names the wrong-valued refund only; the fourth names the later of two identical ones
+    occurrences passedOver sout `shouldBe` 2
+    sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 2, `PARTY theLandlord DOES Refund OF alice AT 11` (no obligation took it)" `isInfixOf`)
+    sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 3, `PARTY theLandlord DOES Refund OF theLandlord AT 11` (no obligation took it)" `isInfixOf`)
+    Output eec eout _ <- runL4 bin ["explore", handoff, "--from-trace", "--max-depth", "0"]
+    eec `shouldBe` ExitSuccess
+    occurrences "no history event passed over" eout `shouldBe` 2
+    occurrences passedOver eout `shouldBe` 2
+    eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 2, `PARTY theLandlord DOES Refund OF alice AT 11` (no obligation took it)" `isInfixOf`)
+    eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 3, `PARTY theLandlord DOES Refund OF theLandlord AT 11` (no obligation took it)" `isInfixOf`)
