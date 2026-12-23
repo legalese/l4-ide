@@ -17,7 +17,7 @@ env:
 
 jobs:
   # ============================================
-  # Build LSP binaries for each platform
+  # Build l4 for each platform
   # ============================================
 
   # A Mac runner can take hours to be assigned. etc/build-macos-release.sh
@@ -42,7 +42,7 @@ jobs:
           mkdir -p bin/darwin-arm64
           if gh release download macos-prebuilt --pattern "$archive" &&
             tar -xzf "$archive" -C bin/darwin-arm64 &&
-            ls -lh bin/darwin-arm64/{jl4-lsp,l4,z3,z3-LICENSE.txt}; then
+            ls -lh bin/darwin-arm64/{l4,z3,z3-LICENSE.txt}; then
             echo "found=true" >> "$GITHUB_OUTPUT"
             echo "macOS binaries: prebuilt, \`$archive\`" >> "$GITHUB_STEP_SUMMARY"
           else
@@ -53,12 +53,12 @@ jobs:
         if: steps.find.outputs.found == 'true'
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-darwin-arm64
+          name: l4-darwin-arm64
           path: bin/darwin-arm64/
           retention-days: 90
 
   build-lsp-macos-arm64:
-    name: Build jl4-lsp + l4 - macOS ARM64
+    name: Build l4 - macOS ARM64
     # With prebuilt binaries there is nothing to do, and any runner will do. The
     # steps are skipped and not the job, because a skipped job would also skip
     # every job after it, up to the release.
@@ -99,7 +99,7 @@ jobs:
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
-          cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --dry-run
+          cabal build exe:l4 test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
         if: needs.find-macos-prebuilt.outputs.found != 'true'
@@ -124,7 +124,7 @@ jobs:
 
       - name: Install dependencies
         if: needs.find-macos-prebuilt.outputs.found != 'true' && steps.cache.outputs.cache-hit != 'true'
-        run: cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --only-dependencies
+        run: cabal build exe:l4 test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
@@ -133,12 +133,12 @@ jobs:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build jl4-lsp and l4
+      - name: Build l4
         if: needs.find-macos-prebuilt.outputs.found != 'true'
-        run: cabal build exe:jl4-lsp exe:l4
+        run: cabal build exe:l4
 
-      # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
-      # the tests below run against.
+      # The z3 the extension ships beside l4 (etc/z3.pin), which the tests below
+      # run against.
       - name: Fetch the pinned z3
         if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: bash etc/fetch-z3.sh darwin-arm64 bin/darwin-arm64
@@ -147,7 +147,7 @@ jobs:
         if: needs.find-macos-prebuilt.outputs.found != 'true'
         timeout-minutes: 20
         run: |
-          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 says dev: the Name the build step did not run"; exit 1; }
           export Z3_EXE="$PWD/bin/darwin-arm64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
@@ -155,25 +155,22 @@ jobs:
         if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           mkdir -p bin/darwin-arm64
-          cp $(cabal list-bin exe:jl4-lsp) bin/darwin-arm64/jl4-lsp
-          cp $(cabal list-bin exe:l4)      bin/darwin-arm64/l4
-          strip bin/darwin-arm64/jl4-lsp || true
-          strip bin/darwin-arm64/l4      || true
-          codesign -s - bin/darwin-arm64/jl4-lsp || true
-          codesign -s - bin/darwin-arm64/l4      || true
-          chmod +x bin/darwin-arm64/jl4-lsp bin/darwin-arm64/l4
+          cp $(cabal list-bin exe:l4) bin/darwin-arm64/l4
+          strip bin/darwin-arm64/l4 || true
+          codesign -s - bin/darwin-arm64/l4 || true
+          chmod +x bin/darwin-arm64/l4
           ls -lh bin/darwin-arm64/
 
       - name: Upload binary artifact
         if: needs.find-macos-prebuilt.outputs.found != 'true'
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-darwin-arm64
+          name: l4-darwin-arm64
           path: bin/darwin-arm64/
           retention-days: 90
 
   build-lsp-windows:
-    name: Build jl4-lsp + l4 - Windows x64
+    name: Build l4 - Windows x64
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -193,7 +190,7 @@ jobs:
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
-          cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --dry-run
+          cabal build exe:l4 test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
         uses: actions/cache/restore@v5
@@ -218,7 +215,7 @@ jobs:
       - name: Install dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
-        run: cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --only-dependencies
+        run: cabal build exe:l4 test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
@@ -227,12 +224,12 @@ jobs:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build jl4-lsp and l4
+      - name: Build l4
         shell: bash
-        run: cabal build exe:jl4-lsp exe:l4
+        run: cabal build exe:l4
 
-      # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
-      # the tests below run against.
+      # The z3 the extension ships beside l4 (etc/z3.pin), which the tests below
+      # run against.
       - name: Fetch the pinned z3
         shell: bash
         run: bash etc/fetch-z3.sh win32-x64 bin/win32-x64
@@ -241,7 +238,7 @@ jobs:
         timeout-minutes: 20
         shell: bash
         run: |
-          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 says dev: the Name the build step did not run"; exit 1; }
           export Z3_EXE="$(cygpath -w "$PWD/bin/win32-x64/z3.exe")" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
@@ -249,19 +246,18 @@ jobs:
         shell: bash
         run: |
           mkdir -p bin/win32-x64
-          cp $(cabal list-bin exe:jl4-lsp) bin/win32-x64/jl4-lsp.exe
-          cp $(cabal list-bin exe:l4)      bin/win32-x64/l4.exe
+          cp $(cabal list-bin exe:l4) bin/win32-x64/l4.exe
           ls -lh bin/win32-x64/
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-win32-x64
+          name: l4-win32-x64
           path: bin/win32-x64/
           retention-days: 90
 
   build-lsp-linux-x64:
-    name: Build jl4-lsp + l4 + jl4-service - Linux x64
+    name: Build l4 + jl4-service - Linux x64
     # Pinned, not ubuntu-latest: a binary needs at least the glibc it was linked
     # against (see etc/check-glibc.sh). When ubuntu-latest moved to ubuntu-26.04,
     # build 112 came out needing glibc 2.43, and production, on 2.34, could not
@@ -291,12 +287,12 @@ jobs:
           echo "JL4_SERVICE_VERSION=${MAJOR_MINOR}.${{ github.run_number }}" >> "$GITHUB_ENV"
           echo "jl4-service version: ${MAJOR_MINOR}.${{ github.run_number }}"
 
-      # What `l4 --version` and `jl4-lsp --version` report (LSP.L4.BuildInfo bakes it
-      # in at compile time). The same constraint as the version above: it must be
-      # set before any step compiles the local libraries, which "Install
-      # dependencies" does. A library compiled without these variables says `dev`,
-      # and the build step after it finds it up to date; the l4 CLI test suite
-      # checks the binaries against these variables.
+      # What `l4 --version` reports (LSP.L4.BuildInfo bakes it in at compile time).
+      # The same constraint as the version above: it must be set before any step
+      # compiles the local libraries, which "Install dependencies" does. A library
+      # compiled without these variables says `dev`, and the build step after it
+      # finds it up to date; the l4 CLI test suite checks l4 against these
+      # variables.
       - name: Name the build
         run: |
           bash etc/build-identity.sh >> "$GITHUB_ENV"
@@ -326,7 +322,7 @@ jobs:
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
-          cabal build exe:jl4-lsp exe:l4 exe:jl4-service test:l4-cli-test --dry-run
+          cabal build exe:l4 exe:jl4-service test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
         uses: actions/cache/restore@v5
@@ -340,7 +336,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.cache.outputs.cache-hit != 'true'
-        run: cabal build exe:jl4-lsp exe:l4 exe:jl4-service test:l4-cli-test --only-dependencies
+        run: cabal build exe:l4 exe:jl4-service test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
@@ -349,29 +345,27 @@ jobs:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build jl4-lsp, l4, and jl4-service
-        run: cabal build exe:jl4-lsp exe:l4 exe:jl4-service
+      - name: Build l4 and jl4-service
+        run: cabal build exe:l4 exe:jl4-service
 
-      # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
-      # the tests below run against.
+      # The z3 the extension ships beside l4 (etc/z3.pin), which the tests below
+      # run against.
       - name: Fetch the pinned z3
         run: bash etc/fetch-z3.sh linux-x64 bin/linux-x64
 
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         run: |
-          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 says dev: the Name the build step did not run"; exit 1; }
           export Z3_EXE="$PWD/bin/linux-x64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
         run: |
           mkdir -p bin/linux-x64
-          cp $(cabal list-bin exe:jl4-lsp) bin/linux-x64/jl4-lsp
-          cp $(cabal list-bin exe:l4)      bin/linux-x64/l4
-          strip bin/linux-x64/jl4-lsp || true
-          strip bin/linux-x64/l4      || true
-          chmod +x bin/linux-x64/jl4-lsp bin/linux-x64/l4
+          cp $(cabal list-bin exe:l4) bin/linux-x64/l4
+          strip bin/linux-x64/l4 || true
+          chmod +x bin/linux-x64/l4
 
           cp $(cabal list-bin exe:jl4-service) bin/linux-x64/jl4-service
           strip bin/linux-x64/jl4-service || true
@@ -384,7 +378,7 @@ jobs:
           ls -lh bin/linux-x64/
 
       - name: Check the glibc the binaries need
-        run: bash etc/check-glibc.sh bin/linux-x64/jl4-lsp bin/linux-x64/l4 bin/linux-x64/jl4-service bin/linux-x64/z3 $(ls bin/linux-x64/libz3.so 2>/dev/null)
+        run: bash etc/check-glibc.sh bin/linux-x64/l4 bin/linux-x64/jl4-service bin/linux-x64/z3 $(ls bin/linux-x64/libz3.so 2>/dev/null)
 
       # The binary that is released must say the version it is released as:
       # production reads it from /health, and new deployments take their major
@@ -414,12 +408,11 @@ jobs:
             exit 1
           fi
 
-      - name: Upload LSP + CLI binary artifact
+      - name: Upload l4 artifact
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-linux-x64
+          name: l4-linux-x64
           path: |
-            bin/linux-x64/jl4-lsp
             bin/linux-x64/l4
             bin/linux-x64/*z3*
           retention-days: 90
@@ -434,7 +427,7 @@ jobs:
           retention-days: 90
 
   build-lsp-linux-arm64:
-    name: Build jl4-lsp + l4 - Linux ARM64
+    name: Build l4 - Linux ARM64
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
@@ -465,7 +458,7 @@ jobs:
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
-          cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --dry-run
+          cabal build exe:l4 test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
         uses: actions/cache/restore@v5
@@ -488,7 +481,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.cache.outputs.cache-hit != 'true'
-        run: cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --only-dependencies
+        run: cabal build exe:l4 test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
@@ -497,12 +490,12 @@ jobs:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build jl4-lsp and l4
-        run: cabal build exe:jl4-lsp exe:l4
+      - name: Build l4
+        run: cabal build exe:l4
 
-      # The z3 the extension ships beside jl4-lsp and l4 (etc/z3.pin), which
-      # the tests below run against. It is also published alone, as the
-      # release asset z3-linux-arm64, so it must need no libz3.so.
+      # The z3 the extension ships beside l4 (etc/z3.pin), which the tests below
+      # run against. It is also published alone, as the release asset
+      # z3-linux-arm64, so it must need no libz3.so.
       - name: Fetch the pinned z3
         run: |
           bash etc/fetch-z3.sh linux-arm64 bin/linux-arm64
@@ -514,27 +507,25 @@ jobs:
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         run: |
-          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 says dev: the Name the build step did not run"; exit 1; }
           export Z3_EXE="$PWD/bin/linux-arm64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
         run: |
           mkdir -p bin/linux-arm64
-          cp $(cabal list-bin exe:jl4-lsp) bin/linux-arm64/jl4-lsp
-          cp $(cabal list-bin exe:l4)      bin/linux-arm64/l4
-          strip bin/linux-arm64/jl4-lsp || true
-          strip bin/linux-arm64/l4      || true
-          chmod +x bin/linux-arm64/jl4-lsp bin/linux-arm64/l4
+          cp $(cabal list-bin exe:l4) bin/linux-arm64/l4
+          strip bin/linux-arm64/l4 || true
+          chmod +x bin/linux-arm64/l4
           ls -lh bin/linux-arm64/
 
       - name: Check the glibc the binaries need
-        run: bash etc/check-glibc.sh bin/linux-arm64/jl4-lsp bin/linux-arm64/l4 bin/linux-arm64/z3
+        run: bash etc/check-glibc.sh bin/linux-arm64/l4 bin/linux-arm64/z3
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-linux-arm64
+          name: l4-linux-arm64
           path: bin/linux-arm64/
           retention-days: 90
 
@@ -688,13 +679,13 @@ jobs:
       matrix:
         include:
           - target: darwin-arm64
-            artifact: jl4-lsp-darwin-arm64
+            artifact: l4-darwin-arm64
           - target: win32-x64
-            artifact: jl4-lsp-win32-x64
+            artifact: l4-win32-x64
           - target: linux-x64
-            artifact: jl4-lsp-linux-x64
+            artifact: l4-linux-x64
           - target: linux-arm64
-            artifact: jl4-lsp-linux-arm64
+            artifact: l4-linux-arm64
 
     steps:
       - uses: actions/checkout@v5
@@ -722,7 +713,7 @@ jobs:
       - name: Build TypeScript monorepo
         run: npm run build
 
-      - name: Download LSP + l4 binaries
+      - name: Download l4
         uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.artifact }}
@@ -731,7 +722,6 @@ jobs:
       - name: Make binaries executable
         if: matrix.target != 'win32-x64'
         run: |
-          chmod +x ts-apps/vscode/bin/${{ matrix.target }}/jl4-lsp
           chmod +x ts-apps/vscode/bin/${{ matrix.target }}/l4
           chmod +x ts-apps/vscode/bin/${{ matrix.target }}/z3
 
@@ -787,18 +777,18 @@ jobs:
       - name: Build TypeScript monorepo
         run: npm run build
 
-      - name: Download macOS + Windows LSP binaries
+      - name: Download the macOS and Windows l4
         uses: actions/download-artifact@v8
         with:
-          pattern: jl4-lsp-{darwin-arm64,win32-x64}
+          pattern: l4-{darwin-arm64,win32-x64}
           path: ts-apps/vscode/bin
 
       - name: Organize binaries into correct structure
         run: |
           cd ts-apps/vscode/bin
-          mv jl4-lsp-darwin-arm64 darwin-arm64
-          mv jl4-lsp-win32-x64 win32-x64
-          chmod +x darwin-arm64/jl4-lsp darwin-arm64/l4 darwin-arm64/z3
+          mv l4-darwin-arm64 darwin-arm64
+          mv l4-win32-x64 win32-x64
+          chmod +x darwin-arm64/l4 darwin-arm64/z3
 
       - name: Copy L4 libraries
         run: |
@@ -980,16 +970,17 @@ jobs:
           # The agent library, as npm tarballs
           cp artifacts/agent-library/*.tgz release-artifacts/
 
-          # Collect the language server for linux-arm64, with a SHA256.
-          cp artifacts/jl4-lsp-linux-arm64/jl4-lsp release-artifacts/jl4-lsp-linux-arm64
+          # The language server for linux-arm64, with a SHA256: l4, which is
+          # the server when it is started under a name like this one.
+          cp artifacts/l4-linux-arm64/l4 release-artifacts/jl4-lsp-linux-arm64
           sha256sum release-artifacts/jl4-lsp-linux-arm64 | awk '{print $1}' > release-artifacts/jl4-lsp-linux-arm64.sha256
           echo "jl4-lsp-linux-arm64 SHA256: $(cat release-artifacts/jl4-lsp-linux-arm64.sha256)"
 
           # The pinned z3 (etc/z3.pin) for linux-arm64: the one this
           # release's linux-arm64 tests ran against.
-          cp artifacts/jl4-lsp-linux-arm64/z3 release-artifacts/z3-linux-arm64
+          cp artifacts/l4-linux-arm64/z3 release-artifacts/z3-linux-arm64
           sha256sum release-artifacts/z3-linux-arm64 | awk '{print $1}' > release-artifacts/z3-linux-arm64.sha256
-          cp artifacts/jl4-lsp-linux-arm64/z3-LICENSE.txt release-artifacts/z3-LICENSE.txt
+          cp artifacts/l4-linux-arm64/z3-LICENSE.txt release-artifacts/z3-LICENSE.txt
           echo "z3-linux-arm64 SHA256: $(cat release-artifacts/z3-linux-arm64.sha256)"
 
           echo "Release artifacts:"
@@ -1051,9 +1042,9 @@ jobs:
             | `linux-x64` | Linux x64 |
             | `linux-arm64` | Linux ARM64 |
             | `cross-platform` | Single VSIX with macOS + Windows binaries |
-            | `universal` | No bundled binary (requires jl4-lsp on PATH) |
+            | `universal` | No bundled binary (requires l4 on PATH) |
 
-            Each VSIX with binaries ships z3 (the version in `etc/z3.pin`) beside `jl4-lsp` and `l4`, for `l4 prove` and `l4 coverage`.
+            Each VSIX with binaries ships `l4`, which is also the language server (`l4 lsp`), and z3 (the version in `etc/z3.pin`), for `l4 prove` and `l4 coverage`.
 
             ### jl4-service (Decision Service)
 
@@ -1066,7 +1057,7 @@ jobs:
 
             | File | Description |
             |------|-------------|
-            | `jl4-lsp-linux-arm64` | Language server for Linux ARM64 |
+            | `jl4-lsp-linux-arm64` | Language server for Linux ARM64: `l4`, under the name that starts it as the server |
             | `jl4-lsp-linux-arm64.sha256` | SHA256 hash for binary verification |
             | `z3-linux-arm64` | The z3 the extension ships (`etc/z3.pin`), for Linux ARM64 |
             | `z3-linux-arm64.sha256` | SHA256 hash for binary verification |

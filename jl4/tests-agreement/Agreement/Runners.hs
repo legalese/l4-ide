@@ -135,8 +135,8 @@ data LspRun = MkLspRun
 -- and its answer to l4/evalDirectiveResult at each directive, each with its
 -- success.
 runLsp :: FilePath -> FilePath -> [(Int, Int, T.Text)] -> IO LspRun
-runLsp lsp absFile directives =
-  withLspSession lsp absFile \sess -> do
+runLsp l4 absFile directives =
+  withLspSession l4 absFile \sess -> do
     let n = length directives
         sameUri v = fmap LSP.toNormalizedUri (uriOf v) == Just (LSP.toNormalizedUri (LSP.Uri sess.uri))
         uriOf v = case objField v "params" >>= (`objField` "uri") of
@@ -204,8 +204,8 @@ intAt v = \case
 -- command draws the graph, and then l4/queryPlan. A rule with no lens has no
 -- plan.
 runLspPlans :: FilePath -> FilePath -> Map.Map T.Text CoreRule -> [PlanRow] -> IO (Map.Map Int PlanSeen)
-runLspPlans lsp absFile byName rows =
-  withLspSession lsp absFile \sess -> do
+runLspPlans l4 absFile byName rows =
+  withLspSession l4 absFile \sess -> do
     lensAnswer <- sess.request "textDocument/codeLens" (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= sess.uri]])
     let lenses = case lensAnswer >>= (`objField` "result") of
           Just (Aeson.Array ls) -> toList ls

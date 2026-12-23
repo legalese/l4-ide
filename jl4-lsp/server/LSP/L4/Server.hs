@@ -2,8 +2,8 @@
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | The L4 language server. @l4 lsp@ runs it, and so does the program
--- @jl4-lsp@, which older editor set-ups start.
+-- | The L4 language server. @l4 lsp@ runs it, and so does @l4@ started under
+-- the name @jl4-lsp@, which editor set-ups older than @l4 lsp@ start.
 module LSP.L4.Server
   ( ServerOptions
   , serverOptionsParser
@@ -67,7 +67,8 @@ import qualified Options.Applicative as Opa
 
 -- ----------------------------------------------------------------------------
 
--- | The program @jl4-lsp@: the server, with its options on the command line.
+-- | What @l4@ is under the name @jl4-lsp@: the server, with its options on the
+-- command line.
 lspMain :: IO ()
 lspMain = serveLsp =<< Opa.execParser parserInfo
  where

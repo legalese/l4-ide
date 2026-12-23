@@ -257,7 +257,6 @@ executableTable :: [(T.Text, Entry)]
 executableTable =
   [ ("l4", Listed "the verbs of l4")
   , ("jl4-repl", Listed "the inputs jl4-repl reads")
-  , ("jl4-lsp", Listed "the methods of jl4-lsp")
   , ("jl4-service", Listed "the routes of jl4-service")
   , ("jl4-wasm", Listed "the functions the browser's WASM module exports")
   , ("jl4-mlir", NotRunHere "compiles a module to WASM and runs it; `jl4-mlir run` declines a function that may refuse, which jl4-mlir-test's \"jl4-mlir run declines an unsupported export\" pins")
