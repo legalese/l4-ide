@@ -233,11 +233,21 @@
     "legalese/tests/regcf.nlg.golden. They are on l4-ide/merge2 only: commons main's",
     "copies of the four differ from them, so `--check` prints its branch-pin NOTE. To end",
     "the branch pin, put the four goldens on commons main as one commit and bump to it",
-    "with --ref main; owed once the merge of #1112 into unstable has landed."
+    "with --ref main; owed once the merge of #1112 into unstable has landed.",
+    "",
+    "BACK ON COMMONS MAIN, 2026-12-23 UTC. Commons #202 put the four goldens on commons",
+    "main, merged as 2e88106df, and the pin is that commit (--ref main). Its four goldens",
+    "are byte-identical to l4-ide/merge2's. #202 also added eight goldens for us/regcf's",
+    "regcf-2021.l4 and regcf-2021-tests.l4, two modules commons main had gained without",
+    "goldens: the mirror takes every .l4 file of a folder, so it could not pin main without",
+    "them. l4-ide's test harness wrote them at unstable after #1265. The mirror moved in",
+    "those two modules and their eight goldens, and in thirteen other files that commons",
+    "main had changed since 223aa7908, none of them a result golden: eleven encoding.json",
+    "files and two SOURCE-LICENSE.md files."
   ],
   "repo": "legalese/commons",
-  "sha": "223aa790821cdd6fa0d0d44125d04494de40ff13",
-  "ref": "l4-ide/merge2",
+  "sha": "2e88106df14057d606d4e209cdb123d56303079a",
+  "ref": "main",
   "pinned": "2026-12-23",
   "blessed": [
     {
