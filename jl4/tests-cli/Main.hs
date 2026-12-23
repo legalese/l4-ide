@@ -51,7 +51,7 @@ import System.Directory
   )
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode(..), exitFailure)
-import System.FilePath ((</>), takeFileName)
+import System.FilePath ((<.>), (</>), takeFileName)
 import qualified System.Info as Info
 import System.IO (Handle, hClose, hFlush, hSetBinaryMode)
 import System.IO.Error (isPermissionError)
@@ -6266,13 +6266,13 @@ readLspMessage h = go BS.empty
         _ -> pure Nothing
     toLowerAscii c = if c >= 'A' && c <= 'Z' then toEnum (fromEnum c + 32) else c
 
--- | Start @jl4-lsp@, send it @initialize@, and give back its answer and
+-- | Start a language server, send it @initialize@, and give back its answer and
 -- everything it wrote to stderr up to being stopped. 'Nothing' for the answer if
 -- none came within a minute.
-initializeLspServer :: FilePath -> IO (Maybe Value, String)
-initializeLspServer lsp = do
+initializeLspServer :: FilePath -> [String] -> IO (Maybe Value, String)
+initializeLspServer lsp args = do
   (Just hin, Just hout, Just herr, ph) <-
-    createProcess (proc lsp []) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+    createProcess (proc lsp args) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
   mapM_ (`hSetBinaryMode` True) [hin, hout, herr]
   errVar <- newEmptyMVar
   _ <- forkIO (BS.hGetContents herr >>= putMVar errVar)
@@ -6337,9 +6337,29 @@ buildVersionSpec bin = describe "the line that names a build" $ do
       sout `shouldBe` l4Out
 
   describe "the language server" $ do
-    it "reports the line as serverInfo, and logs it when it starts" $ withLsp \lsp -> do
+    it "reports the line as serverInfo, and logs it when it starts" $ withLsp \lsp ->
+      startsAsServer lsp []
+
+    it "is what l4 lsp runs" $
+      startsAsServer bin ["lsp"]
+
+    it "is what l4 runs when it is started as jl4-lsp, whose options it then takes" $
+      -- The second is the name of a release's file for one platform.
+      forM_ ["jl4-lsp", "jl4-lsp-linux-arm64"] \name ->
+        withSystemTempDirectory "l4-as-jl4-lsp" \dir -> do
+          let named = dir </> (if Info.os == "mingw32" then name <.> "exe" else name)
+          program <- makeAbsolute bin
+          if Info.os == "mingw32" then copyFile program named else createFileLink program named
+          startsAsServer named []
+          startsAsServer named ["--cwd", dir]
+          Output code sout _ <- runL4 named ["--version"]
+          code `shouldBe` ExitSuccess
+          expected <- buildExpectedFromEnvironment
+          checkVersionLine expected sout
+ where
+    startsAsServer program args = do
       expected <- buildExpectedFromEnvironment
-      (answer, stderrText) <- initializeLspServer lsp
+      (answer, stderrText) <- initializeLspServer program args
       let line = fromMaybe "dev" expected
           serverInfo = answer >>= (`objField` "result") >>= (`objField` "serverInfo")
       fmap (`objField` "name") serverInfo `shouldBe` Just (Just (String "jl4-lsp"))

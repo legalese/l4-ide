@@ -4,9 +4,13 @@
 -- filepath instead of a known subcommand name, falls through to @l4 run@
 -- so legacy invocations like @l4 foo.l4@ (and @jl4-cli foo.l4@ from older
 -- scripts) keep working.
+--
+-- Started under the name @jl4-lsp@ (a link to it, or a copy), it is that
+-- program: the language server, which @l4 lsp@ runs too.
 module Main where
 
 import Control.Applicative ((<|>))
+import Data.List (isPrefixOf)
 import GHC.IO.Encoding (setLocaleEncoding, utf8)
 import Options.Applicative
   ( Parser
@@ -27,9 +31,11 @@ import Options.Applicative
 import qualified Data.Text as Text
 import qualified Options.Applicative as Options
 import qualified Options.Applicative.Help.Pretty as Pretty
+import System.Environment (getProgName)
 import System.IO (hSetEncoding, stdin, stdout, stderr)
 
 import LSP.L4.BuildInfo (buildInfoLine)
+import LSP.L4.Server (ServerOptions, lspMain, serveLsp, serverOptionsParser)
 
 import L4.Cli.Ast (AstOptions, astCmd, astOptionsParser)
 import L4.Cli.Batch (BatchOptions, batchCmd, batchOptionsParser)
@@ -82,6 +88,7 @@ data Command
   | CmdProve      ProveOptions
   | CmdVerify     VerifyOptions
   | CmdCoverage   CoverageOptions
+  | CmdLsp        ServerOptions
 
 commandParser :: Parser Command
 commandParser =
@@ -151,6 +158,9 @@ commandParser =
            (info (helper <*> (CmdCoverage <$> coverageOptionsParser))
              (progDesc "List every combination of the conditions each DECIDE branches on, with an input that reaches it or a proof that none does"
                <> footerDoc (Just (verbatim coverageBound))))
+      <> command "lsp"
+           (info (helper <*> (CmdLsp <$> serverOptionsParser))
+             (progDesc "Run the language server, which editors start and talk to"))
 
 commandInfo :: ParserInfo Command
 commandInfo = info (helper <*> versionOption <*> commandParser)
@@ -171,6 +181,11 @@ versionOption =
 
 main :: IO ()
 main = do
+  name <- getProgName
+  if "jl4-lsp" `isPrefixOf` name then lspMain else l4Main
+
+l4Main :: IO ()
+l4Main = do
   -- Force UTF-8 everywhere. On Windows, GHC's default locale encoding is
   -- whatever the user codepage happens to be (CP1252 / CP437 / CP850 …),
   -- which means two independent disasters:
@@ -211,6 +226,7 @@ main = do
     CmdProve      opts -> proveCmd      opts
     CmdVerify     opts -> verifyCmd     opts
     CmdCoverage   opts -> coverageCmd   opts
+    CmdLsp        opts -> serveLsp      opts
 
 -- | Help text with its line breaks kept: a plain @footer@ is re-flowed into one
 -- paragraph, which turns a list of exit statuses into a run of words.

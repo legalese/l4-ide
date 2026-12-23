@@ -26,6 +26,12 @@ common defaults
 
 executable l4
   import: defaults
+  -- What the language server (`l4 lsp`) needs, which these options were chosen
+  -- for: threads, no collections while idle, and a larger nursery (it is per
+  -- thread, and the server has one for every two cores). -T is for its heap
+  -- statistics. The other commands take one thread, so for them it is one
+  -- nursery of 32M.
+  ghc-options: -threaded -rtsopts "-with-rtsopts=-I0 -A32M -T"
   -- Leave out what only takes space in a release: on Windows the symbol table,
   -- on macOS the list of exported symbols, which `strip` does not remove.
   if os(windows)
@@ -36,6 +42,7 @@ executable l4
   build-depends:
     jl4-core,
     jl4-lsp,
+    jl4-lsp:server,
     aeson,
     aeson-pretty,
     attoparsec,
