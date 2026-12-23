@@ -52,7 +52,6 @@ prettySrcSpan (MkSrcSpan p1 p2) = prettySrcPos p1 <> prettyPartialSrcPos p1 p2
 -- SrcRange
 -- ----------------------------------------------------------------------------
 
-instance ToExpr NormalizedUri
 
 -- | A range of source positions. We store the length of a range as well.
 data SrcRange =
@@ -63,7 +62,7 @@ data SrcRange =
     , moduleUri :: !NormalizedUri
     }
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | Pretty-print a source range with just the filename (not full path)
 -- to ensure consistent output across platforms (Windows vs Unix paths).
@@ -93,7 +92,7 @@ data SrcPos =
     , column   :: !Int
     }
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 zeroSrcPos :: SrcPos
 zeroSrcPos = MkSrcPos 0 0

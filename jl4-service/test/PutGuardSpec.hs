@@ -38,7 +38,7 @@ import Network.HTTP.Types.Method (Method)
 import Network.HTTP.Types.Status (statusCode)
 import Network.Wai.Handler.Warp (testWithApplication)
 import System.Directory (doesDirectoryExist, removeDirectoryRecursive)
-import Data.String.Interpolate (i)
+import L4Source (l4)
 
 ------------------------------------------------------------------------
 -- L4 fixtures: same function name, three interface/behaviour variants.
@@ -46,7 +46,7 @@ import Data.String.Interpolate (i)
 
 -- | Base: walks/eats/drinks BOOLEAN → BOOLEAN, logic = AND.
 baseSrc :: Text
-baseSrc = [i|
+baseSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
@@ -57,7 +57,7 @@ DECIDE compute_qualifies IF walks AND eats AND drinks
 
 -- | Compatible change: identical interface, logic changed to OR.
 compatSrc :: Text
-compatSrc = [i|
+compatSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
@@ -68,7 +68,7 @@ DECIDE compute_qualifies IF walks OR eats OR drinks
 
 -- | Breaking change: parameter `walks` retyped BOOLEAN → NUMBER.
 breakingSrc :: Text
-breakingSrc = [i|
+breakingSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A NUMBER
       eats  IS A BOOLEAN
@@ -79,7 +79,7 @@ DECIDE compute_qualifies IF walks >= 1 AND eats AND drinks
 
 -- | Does not parse — guarantees a compile failure.
 brokenSrc :: Text
-brokenSrc = [i|
+brokenSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
 GIVETH A BOOLEAN

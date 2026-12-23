@@ -31,7 +31,7 @@ data NodeVisibility
   | -- | A token written by the user.
     Visible
   deriving stock (Show, Ord, Eq, Enum, Bounded, GHC.Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | A 'ConcreteSyntaxNode_' is a collection of tokens that semantically
 -- belong together to form a single node in the concrete syntax of your language.
@@ -44,7 +44,7 @@ data ConcreteSyntaxNode_ t = ConcreteSyntaxNode
   , visibility :: NodeVisibility
   }
   deriving stock (Show, Ord, Eq, GHC.Generic, Functor, Traversable, Foldable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | A Concrete Syntax Node (CSN) cluster is a 'ConcreteSyntaxNode_' for tokens
 -- in the language paired with any trailing information that is not part of
@@ -54,13 +54,13 @@ data CsnCluster_ t = CsnCluster
   , trailing :: ConcreteSyntaxNode_ t
   }
   deriving stock (Show, Ord, Eq, GHC.Generic, Functor, Traversable, Foldable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 data AnnoElement_ t
   = AnnoHole (Maybe SrcRange)
   | AnnoCsn  (Maybe SrcRange) (CsnCluster_ t)
   deriving stock (Show, Ord, Eq, GHC.Generic, Functor, Traversable, Foldable)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 rangeOfAnnoElement :: AnnoElement_ t -> Maybe SrcRange
 rangeOfAnnoElement = \ case
@@ -82,7 +82,7 @@ data Anno_ t e = Anno
   , payload :: [AnnoElement_ t]
   }
   deriving stock (Show, Ord, Eq, GHC.Generic)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 annoExtra :: Lens' (Anno_ t e) e
 annoExtra = #extra

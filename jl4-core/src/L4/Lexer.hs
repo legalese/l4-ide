@@ -35,7 +35,7 @@ data RawToken =
     , end     :: !Offset
     }
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | A pos token is a token with position information attached.
 data PosToken =
@@ -44,13 +44,13 @@ data PosToken =
     , payload :: !TokenType
     }
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 data AnnoType
   = InlineAnno
   | LineAnno
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | A language subtag on an @\@nlg@ annotation: the @he@ in @\@nlg:he@.
 --
@@ -63,7 +63,7 @@ data AnnoType
 -- @\@nlg:klingon@ belongs later, where a diagnostic can carry a source span.
 newtype LangTag = MkLangTag Text
   deriving stock (Eq, Ord, Show, Generic)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | The language part of a tag, before its first hyphen: the @he@ of @he-IL@.
 langPrimary :: LangTag -> Text
@@ -96,7 +96,7 @@ data TDirectives
   | TAssertDirective
   | TDirectiveContinue  -- ^ '# ' at start of line continues a directive
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 directives :: Map Text TDirectives
 directives = Map.fromList
@@ -123,14 +123,14 @@ data TAnnotations
     -- 'displayTokenType' re-emits it for exactprint; the 'LangTag' is the
     -- parsed subtag, so no reader has to re-split the line.
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 data TIdentifiers
   = TIdentifier !Text
   | TQuoted     !Text
   | TGenitive
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 data TSymbols
   = TRefOpen
@@ -152,7 +152,7 @@ data TSymbols
   | TCopy (Maybe TokenType)
   | TOtherSymbolic !Text
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 symbols :: Map Text TSymbols
 symbols = Map.fromList
@@ -258,7 +258,7 @@ data TKeywords
   | TKMean
   | TKUnless
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 keywords :: Map Text TKeywords
 keywords = Map.fromList
@@ -361,7 +361,7 @@ data TOperators
   | TImplies
   | TDividedBy
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 operators :: Map Text TOperators
 operators = Map.fromList
@@ -387,7 +387,7 @@ data TSpaces
   | TBlockComment !Text
   | EOF
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 data TLiterals
   = TIntLit       !Text !Integer
@@ -399,7 +399,7 @@ data TLiterals
   -- exactprint reproduce the source byte-for-byte instead of re-escaping
   -- non-ASCII characters through 'showLitString'.
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 -- | The type of token, plus information needed to reconstruct its contents.
 data TokenType
@@ -412,7 +412,7 @@ data TokenType
   | TIdentifiers !TIdentifiers
   | TOperators   !TOperators
   deriving stock (Eq, Generic, Ord, Show)
-  deriving anyclass (ToExpr, NFData)
+  deriving anyclass (NFData)
 
 annotations :: [Text]
 annotations = ["nlg", "ref", "ref-map", "ref-src"]
