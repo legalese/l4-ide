@@ -7,7 +7,9 @@
  * [--branch <name>] <url>` does. With `folder`, only that folder of it: a
  * partial clone (`--filter=blob:none --sparse`) that checks out the
  * top-level files and `folder`. A later link to the same repository adds
- * its folder to that clone (`git sparse-checkout add`).
+ * its folder to that clone (`git sparse-checkout add`). A folder added to
+ * the repository after the clone was made needs a pull first: with the
+ * user's yes, the clone's branch is fast-forwarded to its upstream.
  *
  * No `vscode` import, so it can be unit-tested.
  */
@@ -148,6 +150,17 @@ export class CloneError extends Error {
   }
 }
 
+/** The user said no: nothing more to show. */
+export class CloneCancelled extends Error {
+  constructor() {
+    super('Cancelled')
+    this.name = 'CloneCancelled'
+  }
+}
+
+/** Asks the user whether to fast-forward `branch` of the clone at `clone`. */
+export type ConfirmPull = (clone: string, branch: string) => Promise<boolean>
+
 /** Run git in `cwd`; its output, trimmed. */
 export type Git = (cwd: string, ...args: string[]) => Promise<string>
 
@@ -167,13 +180,15 @@ export function gitRunner(gitPath: string): Git {
 /**
  * Put `link.folder` of `link.url` in the clone in `parent`, or in
  * `parent/<repository>`, making a partial clone there if there's none.
- * Returns the clone's folder.
+ * A folder newer than an earlier clone is pulled in if `confirmPull` says
+ * yes. Returns the clone's folder.
  */
 export async function cloneFolder(
   git: Git,
   parent: string,
   link: CloneLink & { folder: string },
-  log: (line: string) => void
+  log: (line: string) => void,
+  confirmPull: ConfirmPull = async () => false
 ): Promise<string> {
   const name = repoFolderName(link.url)
   const nested = path.join(parent, name)
@@ -210,14 +225,100 @@ export async function cloneFolder(
     log(`clone: adding ${link.folder} to ${clone}`)
     await git(clone, 'sparse-checkout', 'add', link.folder)
   }
-  if (!(await exists(path.join(clone, ...link.folder.split('/'))))) {
-    throw new CloneError(
-      fresh
-        ? `${repoLabel(link.url)} has no folder “${link.folder}”.`
-        : `“${link.folder}” isn’t in the clone at ${clone}. If it’s new, pull, then open the link again.`
-    )
+  const at = path.join(clone, ...link.folder.split('/'))
+  if (!(await exists(at))) {
+    if (fresh) {
+      throw new CloneError(
+        `${repoLabel(link.url)} has no folder “${link.folder}”.`
+      )
+    }
+    await pullFolderIn(git, clone, link, log, confirmPull)
+    if (!(await exists(at))) {
+      throw new CloneError(`“${link.folder}” isn’t in the clone at ${clone}.`)
+    }
   }
   return clone
+}
+
+/**
+ * Bring `link.folder`, added to the repository after `clone` was made, into
+ * it: fetch, and if the branch's upstream has the folder and the user says
+ * yes, fast-forward the branch to it. Changes nothing otherwise.
+ */
+async function pullFolderIn(
+  git: Git,
+  clone: string,
+  link: CloneLink & { folder: string },
+  log: (line: string) => void,
+  confirmPull: ConfirmPull
+): Promise<void> {
+  const missing = `“${link.folder}” isn’t in the clone at ${clone}`
+  const branch = await git(
+    clone,
+    'symbolic-ref',
+    '--quiet',
+    '--short',
+    'HEAD'
+  ).catch(() => '')
+  if (!branch) {
+    throw new CloneError(`${missing}, and it is on no branch to pull.`)
+  }
+  const upstream = await git(
+    clone,
+    'rev-parse',
+    '--abbrev-ref',
+    '--symbolic-full-name',
+    '@{upstream}'
+  ).catch(() => '')
+  if (!upstream) {
+    throw new CloneError(
+      `${missing}, and its branch “${branch}” has no upstream to pull from.`
+    )
+  }
+  log(`clone: fetching ${upstream} in ${clone}`)
+  await git(clone, 'fetch', '--quiet')
+  const upstreamHas = await git(
+    clone,
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    `${upstream}:${link.folder}`
+  ).then(
+    () => true,
+    () => false
+  )
+  if (!upstreamHas) {
+    throw new CloneError(
+      `${repoLabel(link.url)} has no folder “${link.folder}” on ${upstream}.`
+    )
+  }
+  const behind = await git(
+    clone,
+    'merge-base',
+    '--is-ancestor',
+    'HEAD',
+    upstream
+  ).then(
+    () => true,
+    () => false
+  )
+  if (!behind) {
+    throw new CloneError(
+      `${missing}, and “${branch}” has commits of its own, so it can’t simply be fast-forwarded. Pull it yourself, then open the link again.`
+    )
+  }
+  if (!(await confirmPull(clone, branch))) throw new CloneCancelled()
+  log(`clone: fast-forwarding ${branch} to ${upstream} in ${clone}`)
+  try {
+    await git(clone, 'merge', '--ff-only', '--quiet', upstream)
+  } catch (err) {
+    const stderr = String((err as { stderr?: unknown })?.stderr ?? '')
+    throw new CloneError(
+      /would be overwritten/.test(stderr)
+        ? `Your changes in ${clone} are in files the pull would update. Commit or stash them, then open the link again.`
+        : `Couldn’t pull “${branch}” in ${clone}: ${gitMessage(err)}`
+    )
+  }
 }
 
 /** Whether `dir` is the top of a clone of `url`. */
