@@ -92,10 +92,14 @@ async function ensureLsp() {
     lspChild = spawn(process.env.JL4_LSP, wsArgs, { cwd: REPO });
   } else if (process.env.JL4_LSP_SPAWN === "cabal") {
     console.log(`[playground] cabal run l4 lsp ws on :${LSP_PORT} …`);
-    lspChild = spawn("cabal", ["run", "-v0", "exe:l4", "--", "lsp", ...wsArgs], {
-      cwd: REPO,
-      env: { ...process.env, PATH: `${GHCUP}:${process.env.PATH}` },
-    });
+    lspChild = spawn(
+      "cabal",
+      ["run", "-v0", "exe:l4", "--", "lsp", ...wsArgs],
+      {
+        cwd: REPO,
+        env: { ...process.env, PATH: `${GHCUP}:${process.env.PATH}` },
+      },
+    );
   } else {
     throw new Error(
       `nothing is listening on :${LSP_PORT}. Start a jl4-lsp there ` +
