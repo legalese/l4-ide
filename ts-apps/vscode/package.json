@@ -93,7 +93,7 @@
             "scope": "machine",
             "type": "string",
             "default": "",
-            "markdownDescription": "Path to the `jl4-lsp` executable. Leave empty to use the bundled binary or find `jl4-lsp` on your PATH. Only user settings apply: a workspace can't choose which program runs."
+            "markdownDescription": "Path to the `l4` program to run as the language server (an older `jl4-lsp` works too). Leave empty to use the bundled `l4`, or the one on your PATH. Only user settings apply: a workspace can't choose which program runs."
           },
           "jl4.trace.server": {
             "scope": "resource",

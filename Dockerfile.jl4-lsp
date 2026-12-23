@@ -1,4 +1,4 @@
-# Multi-stage build for jl4-lsp
+# Multi-stage build for the language server, `l4 lsp`
 FROM haskell:9.10.2 AS builder
 
 # Install system dependencies
@@ -8,23 +8,28 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /build
 
-# Copy cabal project files
+# Copy cabal project files: of every package cabal.project lists, or cabal stops
 COPY cabal.project .
 COPY jl4-core/jl4-core.cabal jl4-core/
 COPY jl4/jl4.cabal jl4/
 COPY jl4-lsp/jl4-lsp.cabal jl4-lsp/
+COPY jl4-mlir/jl4-mlir.cabal jl4-mlir/
+COPY jl4-query-plan/jl4-query-plan.cabal jl4-query-plan/
+COPY jl4-repl/jl4-repl.cabal jl4-repl/
+COPY jl4-service/jl4-service.cabal jl4-service/
 
 # Update cabal and build dependencies (cached layer)
-RUN cabal update && cabal build --only-dependencies jl4-lsp
+RUN cabal update && cabal build --only-dependencies exe:l4
 
 # Copy source code
 COPY jl4-core jl4-core
 COPY jl4 jl4
 COPY jl4-lsp jl4-lsp
+COPY jl4-query-plan jl4-query-plan
 
 # Build the project
-RUN cabal build jl4-lsp && \
-    cabal install jl4-lsp --installdir=/opt/jl4-lsp --install-method=copy
+RUN cabal build exe:l4 && \
+    mkdir -p /opt/l4 && cp "$(cabal list-bin exe:l4)" /opt/l4/
 
 # Runtime stage
 FROM debian:bookworm-slim
@@ -38,11 +43,11 @@ RUN apt-get update && apt-get install -y \
 WORKDIR /app
 
 # Copy binary from builder
-COPY --from=builder /opt/jl4-lsp/jl4-lsp /usr/local/bin/
+COPY --from=builder /opt/l4/l4 /usr/local/bin/
 
 # Copy libraries for LSP
 COPY jl4-core/libraries /app/libraries
 
 EXPOSE 8000
 
-CMD ["jl4-lsp", "ws", "--host", "0.0.0.0", "--port", "8000", "--cwd", "/app/libraries"]
+CMD ["l4", "lsp", "ws", "--host", "0.0.0.0", "--port", "8000", "--cwd", "/app/libraries"]

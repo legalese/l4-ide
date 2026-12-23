@@ -7,8 +7,8 @@
 
 -- | Which build of the L4 tools this is, baked in when they are compiled.
 --
--- @l4@ and @jl4-lsp@ print it for @--version@, and @jl4-lsp@ also reports it as
--- its LSP @serverInfo@ and logs it at start-up. A release build says which
+-- @l4@ prints it for @--version@, and the language server (@l4 lsp@) reports it
+-- as its LSP @serverInfo@ and logs it at start-up. A release build says which
 -- release, branch, commit and day it came from; a build made without a release
 -- says @dev@, so a binary built from a working tree can never pass for a
 -- release.

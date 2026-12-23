@@ -21,10 +21,7 @@ import Data.Aeson.Types (Parser, parseMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
-import System.Environment (lookupEnv)
-import System.Exit (ExitCode (..))
 import System.FilePath ((<.>), (</>))
-import System.Process (proc, readCreateProcessWithExitCode)
 import System.Timeout (timeout)
 
 import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing)
@@ -80,24 +77,8 @@ withStubSolver reply args = withClientUsing prepare (object [])
     writeFile (dir </> "z3.reply") reply
     pure (args, [("Z3_EXE", exe)])
 
--- | @l4-solver-stub@: @L4_SOLVER_STUB_BIN@, else on @PATH@, else what
--- @cabal list-bin@ names. It is jl4's, which depends on this package, so this
--- suite cannot name it as a build tool; @cabal build all@ builds it.
 solverStub :: IO FilePath
-solverStub = do
-  fromEnv <- lookupEnv "L4_SOLVER_STUB_BIN"
-  onPath <- maybe (findExecutable "l4-solver-stub") (pure . Just) fromEnv
-  found <- case onPath of
-    Just p -> pure (Just p)
-    Nothing -> do
-      listed <- try (readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:l4-solver-stub"]) "")
-      case listed :: Either IOException (ExitCode, String, String) of
-        Right (ExitSuccess, out, _) -> do
-          let p = takeWhile (`notElem` ("\r\n" :: String)) out
-          ok <- doesFileExist p
-          pure (if ok then Just p else Nothing)
-        _ -> pure Nothing
-  maybe (fail "l4-solver-stub not found: run cabal build all first, or set L4_SOLVER_STUB_BIN") pure found
+solverStub = findExecutable "l4-solver-stub" >>= maybe (fail "l4-solver-stub is not on the PATH: run this with cabal test") pure
 
 -- | Whether the stand-in solver has started on a script, and is waiting,
 -- within the seconds: its @z3.alive@ is there.

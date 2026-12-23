@@ -11,7 +11,7 @@
 -- second, so a test that sees the count stop knows the stub was stopped.
 --
 -- It is a program, not a shell script, so that the same tests run on Windows.
--- jl4-lsp-test uses it too, for the analysis requests.
+-- l4-lsp-test uses it too, for the analysis requests.
 module Main (main) where
 
 import Control.Concurrent (threadDelay)

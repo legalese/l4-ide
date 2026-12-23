@@ -105,7 +105,7 @@ executable jl4-schema
 
 -- A stand-in for z3 and cvc5, for the tests of `l4 prove` in l4-cli-test,
 -- which copy it under a solver's name and write what it answers. Built for
--- the tests only; releases ship `l4` and `jl4-lsp`, not this.
+-- the tests only; releases ship `l4`, not this.
 executable l4-solver-stub
   import: defaults
   hs-source-dirs: tests-cli/solver-stub tests-cli
@@ -171,7 +171,6 @@ test-suite l4-cli-test
     jl4:jl4-schema,
     jl4:l4,
     jl4:l4-solver-stub,
-    jl4-lsp:jl4-lsp,
     jl4-repl:jl4-repl
   build-depends:
     aeson,
@@ -193,6 +192,34 @@ test-suite l4-cli-test
     wai,
     warp,
 
+-- The language server as a client meets it: these examples start `l4 lsp` and
+-- speak the protocol to it.
+test-suite l4-lsp-test
+  import: defaults
+  ghc-options: -threaded -rtsopts
+  type: exitcode-stdio-1.0
+  hs-source-dirs: tests-lsp
+  main-is: Spec.hs
+  other-modules:
+    AnalysisRequestsSpec
+    DocumentSymbolSpec
+    FileCheckedSpec
+  build-tool-depends:
+    hspec-discover:hspec-discover,
+    jl4:l4,
+    jl4:l4-solver-stub
+  build-depends:
+    aeson,
+    bytestring,
+    directory,
+    filepath,
+    hspec,
+    jl4-lsp,
+    lsp-types,
+    process,
+    temporary,
+    text,
+
 test-suite l4-agreement-test
   import: defaults
   ghc-options: -threaded -rtsopts
@@ -213,7 +240,6 @@ test-suite l4-agreement-test
     Agreement.Verdict
   build-tool-depends:
     jl4:l4,
-    jl4-lsp:jl4-lsp,
     jl4-repl:jl4-repl
   build-depends:
     aeson,

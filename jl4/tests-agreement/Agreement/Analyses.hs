@@ -31,19 +31,19 @@ import Agreement.Process (runIn)
 analyses :: [(String, T.Text)]
 analyses = [("verify", "l4/verify"), ("coverage", "l4/coverage"), ("prove", "l4/prove")]
 
-analysesSpec :: Maybe FilePath -> Maybe FilePath -> FilePath -> Spec
-analysesSpec ml4 mlsp root =
+analysesSpec :: Maybe FilePath -> FilePath -> Spec
+analysesSpec ml4 root =
   describe "each analysis of jl4-lsp reports what its l4 command reports with --json" do
     forM_ analyses \(cmd, method) -> describe cmd do
       files <- runIO (fixturesOf (root </> "jl4" </> "tests-cli" </> "fixtures" </> cmd))
       it "has fixtures to compare" do
         files `shouldNotBe` []
       forM_ files \f -> it f do
-        case (ml4, mlsp) of
-          (Just l4, Just lsp) -> do
+        case ml4 of
+          Just l4 -> do
             file <- makeAbsolute (root </> "jl4" </> "tests-cli" </> "fixtures" </> cmd </> f)
             (_, out, _) <- runIn (takeDirectory file) l4 [cmd, "--json", file] ""
-            answer <- withLspSession lsp file \sess ->
+            answer <- withLspSession l4 file \sess ->
               sess.request method (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= sess.uri]])
             let fromCli = Aeson.decodeStrict (TE.encodeUtf8 out) :: Maybe Aeson.Value
                 fromLsp = answer >>= (`objField` "result") >>= (`objField` "report")
@@ -53,7 +53,7 @@ analysesSpec ml4 mlsp root =
               -- the command printed no report: the file is not one it
               -- analyses, and the server must refuse it as well
               Nothing -> refused `shouldBe` True
-          _ -> pendingWith "found no l4 or jl4-lsp binary"
+          Nothing -> pendingWith "found no l4 binary"
 
 -- | The fixtures of one command: its folder's own files, not the folders of
 -- files they import.

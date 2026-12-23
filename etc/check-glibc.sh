@@ -3,7 +3,7 @@
 # the oldest one it has to run on.
 #
 # jl4-service runs in production on Amazon Linux 2023, whose glibc stays at
-# 2.34 for the life of the release, and l4 and jl4-lsp ship in the VS Code
+# 2.34 for the life of the release, and l4 ships in the VS Code
 # extension to Linux machines nobody here controls. A dynamically linked binary
 # records a glibc version for every glibc symbol it uses, and it runs only where
 # glibc is at least the newest of them. Those versions come from the glibc the

@@ -6,7 +6,7 @@ services:
       dockerfile: Dockerfile.jl4-lsp
       target: builder
     command: |
-      sh -c "cd /build/jl4-lsp && cabal run jl4-lsp -- ws --host 0.0.0.0 --port 8000 --cwd /build/jl4-core/libraries"
+      sh -c "cd /build && cabal run exe:l4 -- lsp ws --host 0.0.0.0 --port 8000 --cwd /build/jl4-core/libraries"
     volumes:
       - .:/build
       - cabal-cache:/root/.cabal

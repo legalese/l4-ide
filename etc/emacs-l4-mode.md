@@ -6,16 +6,23 @@ This directory contains Emacs configuration for L4 language support with LSP int
 
 1. **Emacs Prelude** - This guide assumes you're using [Emacs Prelude](https://github.com/bbatsov/prelude)
 
-2. **Install jl4-lsp**:
+2. **Install `l4` and `jl4-lsp`**, the language server:
 
    ```bash
-   cabal install exe:jl4-lsp --overwrite-policy=always
+   curl -fsSL https://legalese.com/l4/install.sh | sh
+   ```
+
+   Or build `l4` from a checkout of this repository. It is the language server when it is started as `jl4-lsp`, so link that name to it:
+
+   ```bash
+   cabal install exe:l4 --overwrite-policy=always
+   ln -sf l4 ~/.cabal/bin/jl4-lsp
    ```
 
 3. **Ensure jl4-lsp is on your PATH**:
    ```bash
    which jl4-lsp
-   # Should output something like: ~/.cabal/bin/jl4-lsp
+   # Should output something like: ~/.local/bin/jl4-lsp
    ```
 
 ## Installation
@@ -55,11 +62,11 @@ Check that `jl4-lsp` is on your PATH:
 which jl4-lsp
 ```
 
-If it's not found, add your Cabal bin directory to your PATH. Create or edit `~/.emacs.d/personal/preload/path-config.el`:
+If it's not found, add the folder it is in to your PATH: `~/.local/bin`, or `~/.cabal/bin` if you built it. Create or edit `~/.emacs.d/personal/preload/path-config.el`:
 
 ```elisp
-(setenv "PATH" (concat (getenv "HOME") "/.cabal/bin:" (getenv "PATH")))
-(add-to-list 'exec-path (concat (getenv "HOME") "/.cabal/bin"))
+(setenv "PATH" (concat (getenv "HOME") "/.local/bin:" (getenv "PATH")))
+(add-to-list 'exec-path (concat (getenv "HOME") "/.local/bin"))
 ```
 
 ### Custom jl4-lsp location

@@ -40,7 +40,7 @@ This repository contains the L4 compiler, IDE tooling (VS Code extension, LSP, R
 ## Releases
 
 The VS Code extension is released from `main` under tags named `l4-ide-build-<n>` on this repository's [releases page](https://github.com/legalese/l4-ide/releases).
-Platform builds bundle `l4` and `jl4-lsp`, and the same page carries a `jl4-service` binary for Linux x64, the WebAssembly build of L4, the Claude Code plugin, and the Legalese AI agent library as npm packages.
+Platform builds bundle `l4`, which is also the language server (`l4 lsp`), and the same page carries a `jl4-service` binary for Linux x64, the WebAssembly build of L4, the Claude Code plugin, and the Legalese AI agent library as npm packages.
 
 ## Writing Rules With an AI Coding Assistant
 

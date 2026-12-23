@@ -6,9 +6,7 @@
 -- The icon was chosen from the text the type prints as, by its first words.
 -- The printer brackets a type argument that has arguments of its own, so
 -- @MAYBE (LIST OF NUMBER)@ prints as @MAYBE OF (LIST OF NUMBER)@, and the list
--- icon was lost. The handler is part of the server and not of the library this
--- suite uses, so these examples start @jl4-lsp@ and speak the protocol to it, as
--- "FileCheckedSpec" does.
+-- icon was lost.
 module DocumentSymbolSpec (spec) where
 
 import Data.Aeson (Value, object, (.!=), (.:), (.:?), (.=))

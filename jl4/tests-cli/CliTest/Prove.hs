@@ -403,7 +403,7 @@ spec bin = describe "l4 prove" $ do
       code' `shouldNotBe` ExitFailure 1
       timesStarted dir "z3" `shouldReturn` 1
 
-  -- The VS Code extension ships the pinned z3 beside l4 and jl4-lsp, and links
+  -- The VS Code extension ships the pinned z3 beside l4, and links
   -- l4 onto PATH: the shipped z3 is the one asked, before any on PATH.
   it "uses the z3 beside l4 before one on PATH, also through a link to l4" $
     withSystemTempDirectory "l4-prove-beside" \dir -> do
