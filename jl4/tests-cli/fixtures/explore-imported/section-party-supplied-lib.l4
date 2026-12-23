@@ -1,0 +1,31 @@
+-- legalese/l4-ide#1255, the library of section-party-supplied-main.l4: a section GIVEN with a default that a WITH in this file
+-- names, in a rule the importing file never reaches, and a rule that reads the GIVEN.
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF ask, pay
+
+GIVEN p IS AN Actor
+GIVETH AN Actor
+other p MEANS IF p EQUALS Alice THEN Bob ELSE Alice
+
+§ `Lib terms`
+    GIVEN `the lib payer` IS AN Actor TYPICALLY Alice
+
+GIVETH AN Actor
+`lib other payer` MEANS other `the lib payer`
+
+GIVETH A DEONTIC Actor Act
+`lib duty` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY (other `the lib payer`) MUST pay WITHIN 5
+
+-- the lib itself supplies its GIVEN somewhere
+GIVETH A DEONTIC Actor Act
+`lib deal` MEANS `lib duty` WITH `the lib payer` IS other Alice
+
+GIVETH A DEONTIC Actor Act
+`lib duty r` MEANS
+    PARTY Alice MUST ask WITHIN 5
+    HENCE PARTY `lib other payer` MUST pay WITHIN 5
+
+GIVETH A DEONTIC Actor Act
+`lib deal r` MEANS `lib duty r` WITH `the lib payer` IS other Alice
