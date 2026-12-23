@@ -23,7 +23,8 @@ DECLARE Act IS ONE OF
 `outstanding limit` MEANS 50
 
 -- The tally: everything charged minus everything paid, read from the official record.
--- The parameter makes each use read the ledger afresh (state-ledger.md, "evaluated once per temporal scope").
+-- The tally takes a parameter, as every reader here does; since legalese/l4-ide#1237 a rule with no
+-- parameters is also read again once the ledger has changed (state-ledger.md).
 GIVEN `reading` IS A NUMBER
 GIVETH A NUMBER
 `amount outstanding` `reading` MEANS

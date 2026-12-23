@@ -1,0 +1,35 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+recall-whose-record.l4:32:1-35:24:
+  DEONTIC BREACHED:
+    BREACH
+    BY Q
+    BECAUSE "Q had not"
+    AT 3
+  Ledger (P):
+    RECORD `mine` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]
+recall-whose-record.l4:37:1-40:24:
+  DEONTIC BREACHED:
+    BREACH
+    BY Q
+    BECAUSE "Q had not"
+    AT 3
+  Ledger (P):
+    RECORD `mine` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]
+recall-whose-record.l4:43:1-46:24:
+  DEONTIC BREACHED:
+    BREACH
+    BY Q
+    BECAUSE "Q had not"
+    AT 2
+  Ledger (P):
+    RECORD `mine` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]
+recall-whose-record.l4:48:1-51:24:
+  DEONTIC BREACHED:
+    BREACH
+    BY Q
+    BECAUSE "Q had not"
+    AT 2
+  Ledger (P):
+    RECORD `mine` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]
