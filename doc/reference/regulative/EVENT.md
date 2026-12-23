@@ -102,8 +102,11 @@ GIVETH A NUMBER
 
 This gives `2`.
 
-A `WAITUNTIL` is an event too, so a rule that reads events may be given one.
-Its party and its action are not equal to any of your own parties or actions: `party EQUALS Seller` is `FALSE` for a `WAITUNTIL`, and `WHEN EVENT Seller action time` does not match it.
+A `WAITUNTIL` is an event too, but nobody acted in it, so it has no real party and no real action.
+A rule that reads events can test them for equality: `party EQUALS Seller` is `FALSE` for a `WAITUNTIL`, and `WHEN EVENT Seller action time` does not match it.
+Using them in arithmetic, an ordering or a text function stops with an internal error, for example `party AT LEAST 100` for a number party, or `STARTSWITH` on a text party.
+Reading a field of a record party stops too, with a message that a `CONSIDER` has no branch for the value.
+So use the party or action of an event that may be a `WAITUNTIL` in any other way only where a test for equality with one of your own values has matched.
 
 A type of your own that is also called `EVENT` and takes two parameters is ambiguous with the built-in one wherever it is named; see [Several definitions with the same name](../errors/README.md#several-definitions-with-the-same-name).
 
