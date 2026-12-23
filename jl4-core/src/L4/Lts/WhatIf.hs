@@ -71,6 +71,7 @@ module L4.Lts.WhatIf
   , position
   , obligationsOf
   , carryBreach
+  , outsetPosition
     -- * Hypotheticals
   , Hypothetical (..)
   , hypotheticalExpr
@@ -482,8 +483,9 @@ data Position = MkPosition
     -- every other position
   , posUnread :: ![NormKey]
     -- ^ norms the log shows waiting behind a breach that no obligation the
-    -- explorer holds accounts for: usually armed after the breach, so the
-    -- breached value, which keeps only its blame, never held them
+    -- explorer holds accounts for: usually armed after the breach, so no
+    -- position before it had them, or left running by an earlier call whose
+    -- answer is what is explored ('outsetPosition')
   , posReplayScope :: !(Set Unique)
     -- ^ the names the replay resolves when it evaluates a hypothetical: the
     -- module's own top-level bindings, as the replay's own pass built them
@@ -530,7 +532,7 @@ obligationsOf pos = maybe [] liveObligations pos.posResidual <> map (.pdRaw) pos
 -- a bearer that one side has not forced yet agreeing with any. A waiting norm
 -- that no obligation here accounts for is, usually, one armed after the breach,
 -- by the continuation of one that was taken (the right side's @HENCE@): the
--- breached value never held it. It can also be a member of an @EVERY@ that the
+-- position before never held it. It can also be a member of an @EVERY@ that the
 -- position did not hold as an obligation of its own (measured 2026-11-23 on
 -- @every/run-lest.l4@). Either way no act or tick can be built for it, and it
 -- is listed in 'posUnread' to be named, never dropped.
@@ -569,7 +571,7 @@ carryBreach closed parent child = case child.posResidual of
     carried <- for knownHere \ (raw, key) -> do
       moved <- retime closed parent child.posClock raw
       pure (MkPending {pdRaw = moved, pdKey = key})
-    let waiting = [ k | s <- child.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+    let waiting = waitingNorms child.posSteps
         still = [ p | p <- carried, any (sameKey p.pdKey) waiting ]
         unread = [ k | k <- waiting, not (any (\ p -> sameKey p.pdKey k) still) ]
     pure child {posPending = still, posUnread = unread}
@@ -577,7 +579,7 @@ carryBreach closed parent child = case child.posResidual of
   Just residual -> do
     let live = liveObligations residual
     mine <- matchKeys [ (raw, keysFor child raw) | raw <- live ]
-    let waiting = nubBy sameActivation [ k | s <- child.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+    let waiting = nubBy sameActivation (waitingNorms child.posSteps)
         -- a member of an @EVERY@ is the join's to carry (it has its own
         -- handling and, for a breach, its own note above), so only a norm that
         -- is not a member is taken here
@@ -617,7 +619,7 @@ carryBreach closed parent child = case child.posResidual of
     -- bearer when the position has forced it
     keysFor pos raw =
       let live = renderLive pos.posContext raw
-          waits = [ k | s <- pos.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm], k.nkSite == live.lnSite ]
+          waits = [ k | k <- waitingNorms pos.posSteps, k.nkSite == live.lnSite ]
       in case live.lnBearer of
            KnownParty name -> [ k | k <- waits, maybe True (== name) k.nkBearerName ]
            UnforcedParty _ -> waits
@@ -709,6 +711,25 @@ carryBreach closed parent child = case child.posResidual of
         bearerText raw = do
           party <- either (fmap Just . reifyExpr raw.roEnv) (reifyNF . MkNF) raw.roParty
           pure (prettyLayout <$> party)
+
+-- | The norms the log says are waiting. A step an earlier call logged for a
+-- norm that this one went on with ('nkResumes') says where that call ended,
+-- and is left out: the norm's own later steps say what became of it.
+waitingNorms :: [DeonticStep] -> [NormKey]
+waitingNorms steps =
+  [ k | s <- steps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm], (k.nkSite, k.nkActivation) `Set.notMember` resumed ]
+  where
+    resumed = Set.fromList [ (k.nkSite, a) | s <- steps, Just k <- [s.dsNorm], Just a <- [k.nkResumes] ]
+
+-- | The position a contract starts from, with what is waiting there and is not
+-- in its residual named ('posUnread'). A contract that is what an earlier
+-- @EVALTRACE@ returned can stand in breach, or have lost a side of an @ROR@,
+-- with duties still running that its answer does not say
+-- ('L4.Evaluate.ValueLazy.ValHeld'), and so can one that is born with a
+-- @BREACH@ beside a duty. There is no position before it to carry them from
+-- ('carryBreach'), so no act or tick can be built for them.
+outsetPosition :: Closed -> Position -> IO Position
+outsetPosition closed pos = carryBreach closed pos {posResidual = Nothing, posPending = []} pos
 
 -- | An obligation, with the countdowns it counted from one clock moved to
 -- count from another: the deadline and the opening are read as instants at the

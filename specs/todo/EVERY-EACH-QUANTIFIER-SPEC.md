@@ -3805,6 +3805,9 @@ The second, a concurrency review (2026-09-29), accepted that algebra on four con
 Within one run they always ran to the end of the events, and their later failures joined the list; what was missing was the value `EVALTRACE` returned, which held the breach alone.
 A compound's value now holds the compound beside its answer when something in it still waits (`ValHeld`, `jl4-core/src/L4/Evaluate/ValueLazy.hs`), for a `RAND`, an `EVERY` fork and a barrier with no `LEST`, and for an `ROR` with a failed side while no event later than that failure has come; the next call goes on with it.
 An `ROR` reads a settled verdict as breached, and lets such a side go while another is open, since the third PR (`readLostAlternatives`); N17, option B, rules it, and card S4's condition (3) says when it does not.
+An obligation still waiting when a call ends also keeps the instant it was armed at, so `OF THE ARMING` counts from there in the next call (`leaveResidual`, `Machine.hs`); that is not one of #1260's cases, and was found by the review of this change.
+A side that holds what is left of an `EVERY … ONCE ALL HAVE` whose join was lost between two calls (#1266) is not held beside an open `ROR`: its breach need not be at the instant one run gives.
+An answer that a run starts before the failures it holds is used as it prints, and not as what an earlier call left running (assumed, not ruled).
 What one run answers is unchanged, printed, serialised or explored, and so is the count of open obligations: the obligations kept beside an answer are not counted in the run that is over.
 Not built: an error or refusal beside the breach (condition 2); text that says which duties still run beside a breach, or that a failure in its list came later than the verdict.
 

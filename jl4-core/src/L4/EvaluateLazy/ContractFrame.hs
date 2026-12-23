@@ -139,8 +139,10 @@ data ContractFrame
   --   'maybeEvaluate') so it can be keyed and the followup (e.g. a RECORD in a
   --   breach reparation) attributed to the real acting party, not the anonymous
   --   ledger. Mirrors how 'Contract6 PartyWHNF' forces the party on the match path.
-  | StampBreach StampBreachFrame
   | ResumeHeld ResumeHeldFrame
+  -- ^ A 'L4.Evaluate.ValueLazy.ValHeld' has met its @[time, events]@; the time
+  -- is being forced, before what it holds is applied to them.
+  | StampBreach StampBreachFrame
   -- ^ SEESAW (EVERY-EACH-QUANTIFIER-SPEC §6.1.2): a breach that names a
   -- declared failure with no timing yet has met the @[time, events]@ of the
   -- hand-off that reached it; the clock is being forced, so the failure can
@@ -708,9 +710,11 @@ data StampBreachFrame = StampBreachFrame
   deriving stock Show
 
 -- | A 'ValHeld' is applied to a time and events: its time is being forced,
--- and then the compound it holds is applied to them.
+-- and then the compound it holds is applied to them, or, when that time is
+-- before the failures the compound has seen, its answer.
 data ResumeHeldFrame = ResumeHeldFrame
-  { compound :: WHNF        -- ^ the compound still running
+  { answer   :: WHNF        -- ^ what the value stands for, and prints as
+  , compound :: WHNF        -- ^ the compound still running
   , args     :: [Reference] -- ^ the time and the events
   }
   deriving stock Show

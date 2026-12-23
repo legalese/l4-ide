@@ -112,3 +112,18 @@ group MEANS
 
 #TRACE (EVALTRACE (EVALTRACE group 0 (LIST (WAITUNTIL 4))) 4 (LIST (EVENT R x 5))) AT 5 WITH
     WAITUNTIL 10
+
+-- 7. When a waiting duty began. P's duty begins at 0, and Q's is due 12 days
+-- after that, however many calls the run is cut into. Before, the second call
+-- took its own start for the beginning, so Q had until 16 and was in time.
+GIVETH A DEONTIC Party Act
+sale MEANS PARTY P MUST x WITHIN 10 HENCE (PARTY Q MUST y WITHIN 12 OF THE ARMING)
+
+#TRACE sale AT 0 WITH
+    WAITUNTIL 4
+    PARTY P DOES x AT 5
+    PARTY Q DOES y AT 14
+
+#TRACE (EVALTRACE sale 0 (LIST (WAITUNTIL 4))) AT 4 WITH
+    PARTY P DOES x AT 5
+    PARTY Q DOES y AT 14

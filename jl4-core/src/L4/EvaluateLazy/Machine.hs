@@ -1405,21 +1405,54 @@ stillRuns = \ case
 -- The breach is not needed to go on: worked out again from the operands it
 -- comes out the same, because later events only add later failures.
 --
--- A barrier's member that has acted in a call after the one that armed it
--- left the checkpoint of a join that is no longer there: the barrier has
--- failed, or its residual did not carry the join line ('barrierFinish'). It
--- has nothing left to do, and it cannot be applied to more events, so it is
--- kept as fulfilled.
+-- A compound that holds what is left of a barrier whose join was lost between
+-- two calls ('joinLost') is held as it is, and read when it goes on
+-- ('ResumeHeld').
 heldBeside :: WHNF -> WHNF -> WHNF
-heldBeside answer whole0
+heldBeside answer whole
   | stillRuns whole = ValHeld (shownValue answer) whole
   | otherwise       = shownValue answer
-  where
-    whole = pastJoin whole0
-    pastJoin = \ case
-      ValROp env op l r                  -> ValROp env op (pastJoin <$> l) (pastJoin <$> r)
-      ValConstructor n _ | isSentinel n  -> ValFulfilled
-      v                                  -> v
+
+-- | Does a value hold what is left of an @EVERY … ONCE ALL HAVE@ that was still
+-- waiting for its members when a call ended? The residual of such a barrier
+-- does not carry its join line ('barrierFinish', legalese/l4-ide#1266): its
+-- members' @HENCE@ and @LEST@ are checkpoints of a join that is no longer
+-- there, and a member that has acted or failed since is that checkpoint.
+joinLost :: WHNF -> Bool
+joinLost = \ case
+  ValConstructor n _                 -> isSentinel n
+  ValObligation _ _ _ _ _ hence lest -> any isCheckpoint (hence : maybeToList lest)
+  ValROp _ _ l r                     -> or [ joinLost v | Right v <- [l, r] ]
+  ValHeld _ whole                    -> joinLost whole
+  _                                  -> False
+
+-- | Is this continuation one of a barrier's two checkpoints?
+isCheckpoint :: Expr Resolved -> Bool
+isCheckpoint = \ case
+  App _ n [] -> isSentinel n
+  _          -> False
+
+-- | A compound that is lost for good, with every checkpoint of a lost join in
+-- it read as fulfilled: a checkpoint cannot be applied to more events. That can
+-- only leave out of the compound's list what the join would have armed, as it
+-- was left out before anything was held, and never decide the compound. An
+-- @ROR@ that is still open must not be read this way: the checkpoint would win
+-- it, where one run goes on with the group's @HENCE@ and may be in breach.
+pastJoin :: WHNF -> WHNF
+pastJoin = \ case
+  ValROp env op l r                 -> ValROp env op (pastJoin <$> l) (pastJoin <$> r)
+  ValConstructor n _ | isSentinel n -> ValFulfilled
+  v                                 -> v
+
+-- | A member still waiting when its barrier failed, for the calls to come. The
+-- join can never fire, so a member that acts later has done all that is left:
+-- its @HENCE@ is fulfilled, and not the checkpoint of the join.
+pastFailedJoin :: WHNF -> WHNF
+pastFailedJoin = \ case
+  ValObligation env party act opens due hence lest
+    | isCheckpoint hence -> ValObligation env party act opens due fulfilExpr lest
+  ValROp env op l r -> ValROp env op (pastFailedJoin <$> l) (pastFailedJoin <$> r)
+  v                 -> v
 
 -- | Does a breach carry card S2's provisional mark?
 isProvisional :: ReasonForBreach a -> Bool
@@ -1661,6 +1694,8 @@ armNormKey env party act = do
   origin <- case mlog of
     Just l | l.dlWriteFates -> originFromEnv l env
     _                       -> pure Nothing
+  -- the entry an earlier run left waiting and this one goes on with
+  resumes <- maybe (pure Nothing) (\ l -> resumedFrom l env) mlog
   -- N13 (P2): the compounds whose operand this norm is armed inside, and for
   -- a member of an @EVERY ... ONCE@ barrier, the barrier itself: it is not an
   -- AND or an OR, so no scope names it, and when it fails it leaves its other
@@ -1674,7 +1709,29 @@ armNormKey env party act = do
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
     , nkBearerSource = source, nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
-    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing }
+    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes }
+
+-- | What an obligation still waiting when its events run out keeps, for a run
+-- that applies it to more events (@EVALTRACE@ on what an earlier @EVALTRACE@
+-- returned): when it was armed, so that @THE ARMING@ and the instant of a
+-- missed deadline are what one run over all the events gives; and, with the
+-- step log on, its own activation there, so that a reader of the log can tell
+-- that its 'Waiting' step is not where the contract now stands ('nkResumes').
+leaveResidual :: NormKey -> Reference -> Environment -> Eval Environment
+leaveResidual norm armedAt env = do
+  resumed <- asks (.deonticLog) >>= traverse \ l -> instantCarrier (ValNumber (originKey l norm.nkActivation))
+  pure (maybe id (Map.insert lifecycleResumedUnique) resumed (Map.insert lifecycleArmedUnique armedAt env))
+
+-- | The activation 'leaveResidual' kept, if this evaluation's own log counted
+-- it: a residual shared from another evaluation carries another epoch.
+resumedFrom :: DeonticLog -> Environment -> Eval (Maybe Int)
+resumedFrom l env = case Map.lookup lifecycleResumedUnique env of
+  Nothing -> pure Nothing
+  Just rf -> peekWHNF rf >>= \ case
+    Just (ValNumber k)
+      | let (e, n) = truncate k `quotRem` (1099511627776 :: Integer)
+      , e == fromIntegral l.dlEpoch -> pure (Just (fromIntegral n))
+    _ -> pure Nothing
 
 -- | The constructor an action pattern names: what a read of the norm log
 -- matches the action on (NORM-LOG-SPEC N2, P2). Read from the syntax, not
@@ -1739,7 +1796,7 @@ armJoinKey env d = do
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
     , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
-    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing }
+    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing }
 
 -- | Register an @EVERY@'s cast, so each member's obligation can find its
 -- membership when it is armed ('armNormKey'). A barrier's arm count starts
@@ -2193,7 +2250,8 @@ heldObligations = \ case
 -- two places keep the residual beside the breach instead of throwing it away
 -- ('ValHeld'), and still close it: nothing in this run will offer it another
 -- event, and a run that applies the value to more events arms it, and counts
--- it, again. So the count, and where it stops a run, are what they were.
+-- it, again. So the count, and where it stops a run, are what they were for
+-- one call; a later call now counts the duties it goes on with.
 --
 -- Known over-count, which errs towards stopping: a residual that L4 code
 -- applies to more events (EVALTRACE in a fold) is armed again while its first
@@ -2769,14 +2827,23 @@ noteClockWHNF = \ case
 -- residual, and every definition, closure, continuation and argument
 -- reachable from it through the heap, without forcing anything (an unforced
 -- thunk is read as its expression), calling the first function on every
--- expression and the second on every value met.
-walkReachable :: Environment -> MaybeEvaluated -> (Expr Resolved -> Eval ()) -> (WHNF -> Eval ()) -> Eval ()
-walkReachable env0 alt onExpr onVal = do
+-- expression and the second on every value met. The walk ends once the test
+-- given says that it has found what it was for.
+--
+-- A residual's right operand is walked before its left. A contract that
+-- re-arms itself in the right side of an @ROR@ leaves, call after call, a
+-- longer chain of residuals nested to the right, with the rule it re-arms
+-- itself through at the far end: that way round a test that the rule
+-- satisfies costs one look per link, and not the walk of every side that was
+-- lost on the way.
+walkReachable :: Eval Bool -> Environment -> MaybeEvaluated -> (Expr Resolved -> Eval ()) -> (WHNF -> Eval ()) -> Eval ()
+walkReachable enough env0 alt onExpr onVal = do
   seen <- liftIO (newIORef Set.empty)
-  let goExpr env e = do
+  let unlessFound act = enough >>= \ found -> unless found act
+      goExpr env e = unlessFound do
         onExpr e
         for_ (Lint.namesIn e) \ u -> for_ (Map.lookup u env) goRef
-      goRef rf = do
+      goRef rf = unlessFound do
         visited <- liftIO (readIORef seen)
         unless (Set.member rf.address visited) do
           liftIO (writeIORef seen (Set.insert rf.address visited))
@@ -2784,7 +2851,7 @@ walkReachable env0 alt onExpr onVal = do
             Unevaluated _ e env  -> goExpr env e
             WHNFWhen _ v e env   -> goExpr env e >> goVal v
             WHNF v               -> goVal v
-      goVal v = do
+      goVal v = unlessFound do
         onVal v
         case v of
           ValClosure _ body env -> goExpr env body
@@ -2792,13 +2859,13 @@ walkReachable env0 alt onExpr onVal = do
             traverse_ (goExpr env) (Lint.actionExprs act)
             goExpr env followup
             traverse_ (goExpr env) lest
-          ValROp env _ l r -> for_ [l, r] (either (goExpr env) goVal)
+          ValROp env _ l r -> for_ [r, l] (either (goExpr env) goVal)
           ValHeld _ whole -> goVal whole
           ValQuantified env d -> traverse_ (goExpr env) (Lint.deontonExprs d)
           _ -> pure ()
         -- the references a value holds (list cells, constructor fields,
         -- partial applications, an obligation's evaluated parts)
-        traverse_ goRef (toList v)
+        unlessFound (traverse_ goRef (toList v))
   either (goExpr env0) goVal alt
 
 -- | Every record an @ROR@ alternative the machine did not run could have
@@ -2809,7 +2876,7 @@ walkReachable env0 alt onExpr onVal = do
 possibleWrites :: Environment -> MaybeEvaluated -> Eval [PossibleWrite]
 possibleWrites env0 alt = do
   found <- liftIO (newIORef Set.empty)
-  walkReachable env0 alt
+  walkReachable (pure False) env0 alt
     (\ e -> liftIO $ modifyIORef' found (Set.union (Set.fromList
       [ MkPossibleWrite official cell site verb | (official, cell, site, verb) <- Lint.writeSitesIn e ])))
     (\ _ -> pure ())
@@ -2832,7 +2899,7 @@ heldBackFromStep :: Environment -> MaybeEvaluated -> Eval Bool
 heldBackFromStep env0 alt = do
   hit <- liftIO (newIORef False)
   let flag b = when b (liftIO (writeIORef hit True))
-  walkReachable env0 alt
+  walkReachable (liftIO (readIORef hit)) env0 alt
     (\ e -> flag (Lint.refusesIn e || Lint.barriersIn e))
     (\ v -> flag (case v of
                     ValAssumed {} -> True
@@ -2894,7 +2961,9 @@ startCompound env op rexpr1 rexpr2 rs appType = do
   rorInStep <- case (op, rs) of
     (ValROr, [_, _]) | stepOn -> asks (.rorInStep) >>= \ case
       False -> pure False
-      True  -> not . or <$> traverse (heldBackFromStep env) [rexpr1, rexpr2]
+      True  -> heldBackFromStep env rexpr2 >>= \ case
+        True  -> pure False
+        False -> not <$> heldBackFromStep env rexpr1
     _                         -> pure False
   let opText = case op of
         ValRAnd -> "RAND"
@@ -3211,10 +3280,16 @@ lockstepSettle ls = case () of
 -- instant, both are blamed (card S4, condition (2)), and what the lost side
 -- still waits on may join its list. Once the instant has passed the lost side
 -- is let go, as it is within one run ('readLostAlternatives', N17).
+--
+-- Where either side holds what is left of a barrier whose join was lost
+-- between two calls ('joinLost'), the lost side is let go too, as it was before
+-- anything was held: its instant and its failures need not be those one run
+-- gives, so they must not be weighed against @v@'s (legalese/l4-ide#1266).
 rorSurvivor :: LockstepFrame -> WHNF -> Eval WHNF
 rorSurvivor ls v
   | stillOpen v
-  , [SlotDone v1, SlotDone v2] <- ls.lsSlots = do
+  , [SlotDone v1, SlotDone v2] <- ls.lsSlots
+  , not (any joinLost [v1, v2]) = do
       settled <- for [ r | ValBreached r <- map shownValue [v1, v2] ] (settledBy (lockstepSpan ls))
       pure (if and settled then v else heldBeside v (ValROp ls.lsEnv ls.lsOp (Right v1) (Right v2)))
   | otherwise = pure v
@@ -4202,14 +4277,19 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
         continueExpr (Map.union env'' env') e
       ValUnappliedConstructor r ->
         continueBackward (ValConstructor r rs)
-      ValObligation env party act opens due followup lest -> do
+      ValObligation env0 party act opens due followup lest -> do
         (time, events) <- case rs of
           [t, r] -> pure (t, r)
           rs' -> internalException $ RuntimeTypeError $
             "expected a time stamp, and a list of events but found: " <> foldMap prettyLayout rs'
+        -- what an earlier run that left this obligation waiting said about it
+        -- ('leaveResidual') is this obligation's alone: its HENCE and LEST
+        -- are evaluated in 'env', and must not take it for their own
+        let env   = Map.delete lifecycleResumedUnique (Map.delete lifecycleArmedUnique env0)
+            armed = Map.findWithDefault time lifecycleArmedUnique env0
         -- P2b: this is the ENTRY into the obligation's site — the activation
         -- the step log's key counts. Lazy when the log is off.
-        norm <- armNormKey env party act
+        norm <- armNormKey env0 party act
         noteHandoff (rangeOf act)
         noteArming act
         -- NORM-LOG-SPEC N1/N13: the norm has met its stream and nothing has
@@ -4229,8 +4309,9 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
         -- this is the arming point: the clock now is what THE ARMING will
         -- name in this obligation's continuation (R-Q7B), so keep it —
         -- 'time' itself advances with every scrutinised event; no event has
-        -- been taken from the stream yet
-        pushFrame (ContractFrame (Contract1 ScrutinizeEvents {armed = time, seen = 0, env = withOwnArming time env, ..}))
+        -- been taken from the stream yet. An obligation an earlier run left
+        -- waiting was armed then, and not now ('leaveResidual')
+        pushFrame (ContractFrame (Contract1 ScrutinizeEvents {seen = 0, env = withOwnArming armed env, ..}))
         continueRef events
       ValQuantified env deonton -> do
         -- EVERY meets its event stream: this is the arming point, so the roll
@@ -4249,9 +4330,9 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       -- earlier call has seen a later event, and this one, which may be
       -- given none, must not mark the breach provisional again
       -- ('provisionalAt')
-      ValHeld _ compound -> case rs of
+      ValHeld answer compound -> case rs of
         [t, _] -> do
-          pushFrame (ContractFrame (ResumeHeld ResumeHeldFrame {compound, args = rs}))
+          pushFrame (ContractFrame (ResumeHeld ResumeHeldFrame {answer, compound, args = rs}))
           continueRef t
         _ -> do
           pushFrame (App1 rs mTy)
@@ -4777,7 +4858,7 @@ backwardContractFrame val = \ case
         -- beside it: its @WITHIN 9@ counts from there, and without it the
         -- text does not say from where. Under a key no program can name;
         -- nothing the machine computes reads it.
-        let residualEnv' = Map.insert lifecycleClockUnique time residualEnv
+        residualEnv' <- leaveResidual norm armed (Map.insert lifecycleClockUnique time residualEnv)
         continueBackward (ValObligation residualEnv' party act opens due followup lest)
       _ -> internalException $ RuntimeTypeError $
         "expected LIST EVENT but found: " <> prettyLayout val <> " when scrutinizing regulative events"
@@ -5351,8 +5432,25 @@ backwardContractFrame val = \ case
   -- the time a held compound is applied at has been forced: apply it
   ResumeHeld ResumeHeldFrame {..} -> do
     datedClockGuard "the time a contract goes on from" val
+    -- A run that goes on from an earlier one starts no earlier than the
+    -- failures that one saw. An answer started before them is not going on
+    -- with its contract: it is used as a value of its own, as the @HENCE@ of
+    -- another rule may be, and it is then what it prints, as it was before a
+    -- compound was held beside it. Going on would date the duties still
+    -- running before the breach they are held beside, and could move its
+    -- instant and its blame (assumed, not ruled).
+    let failures = [ e | ValBreached r <- map shownValue (answer : operands), Just e <- [breachEffective (breachBlame r)] ]
+        operands = case compound of
+          ValROp _ _ l r -> [ v | Right v <- [l, r] ]
+          _              -> []
+        before = case val of
+          ValNumber t -> any (t <) failures
+          _           -> False
+        goingOn = case shownValue answer of
+          ValBreached _ -> pastJoin compound
+          _             -> compound
     pushFrame (App1 args Nothing)
-    continueBackward compound
+    continueBackward (if before then answer else goingOn)
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
   -- rest of one, that is not known is Stuck on it: nobody can say who the
   -- group is.
@@ -6431,10 +6529,8 @@ barrierFinish step = case reverse step.failures of
         tellDeonticStep $ (plainStep clock Nothing NoEvent step.ctx.norm (JoinFailed ToBreach))
           {dsEffective = lostAt, dsObserved = seenAt}
         -- what goes on beside the breach is the members as a RAND, which is
-        -- how the breach is worked out too ('combineAll'). The join can never
-        -- fire now, so a member that acts later has done all that is left:
-        -- the checkpoint it leaves is kept as fulfilled ('heldBeside')
-        let whole = case reverse step.members of
+        -- how the breach is worked out too ('combineAll')
+        let whole = case reverse (map pastFailedJoin step.members) of
               m : ms -> randFoldWHNF step.ctx.env m ms
               []     -> ValBreached verdict
         continueBackward (heldBeside (ValBreached verdict) whole)
@@ -6696,7 +6792,7 @@ barrierStateLest ctx lestExpr tRef cellRef = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -6716,6 +6812,14 @@ lifecycleInstantUnique  = MkUnique 'l' 5 lifecycleUri
 -- ('L4.EvaluateLazy.numberTraceClock'). Not an anchor: no program can read
 -- it, and nothing the machine computes reads it.
 lifecycleClockUnique    = MkUnique 'l' 6 lifecycleUri
+-- | When an obligation still waiting at the end of its events was armed, and,
+-- with the step log on, the activation that log gave it ('leaveResidual').
+-- Read, and taken out again, when the obligation is applied to more events.
+-- Apart from 'lifecycleArmingUnique', which under a @HENCE@ or @LEST@ is when
+-- the obligation this one continues was entered. Not anchors: no program can
+-- read them.
+lifecycleArmedUnique    = MkUnique 'l' 7 lifecycleUri
+lifecycleResumedUnique  = MkUnique 'l' 8 lifecycleUri
 
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
@@ -6728,7 +6832,10 @@ lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
 -- 10 + 5 = 15, exit 0).
 bindLifecycle :: Lifecycle -> Environment -> Environment
 bindLifecycle lc =
-  Map.insert lifecycleArmingUnique lc.armed
+  -- an obligation an earlier run left waiting, handed off to as another
+  -- rule's continuation, is armed there
+  Map.delete lifecycleArmedUnique
+  . Map.insert lifecycleArmingUnique lc.armed
   . maybe (Map.delete lifecycleOriginUnique) (Map.insert lifecycleOriginUnique) lc.origin
   . maybe (Map.delete lifecycleDeadlineUnique) (Map.insert lifecycleDeadlineUnique) lc.deadline
   . maybe (Map.delete lifecycleJoinUnique) (Map.insert lifecycleJoinUnique) lc.join

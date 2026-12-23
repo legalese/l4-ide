@@ -306,3 +306,31 @@ two-calls.l4:113:1-114:17:
           MUST x
         before their deadline, which was at
           9
+two-calls.l4:122:1-125:25:
+  DEONTIC BREACHED:
+    party
+      Q
+    who did action
+      y
+    at
+      14
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      12
+two-calls.l4:127:1-129:25:
+  DEONTIC BREACHED:
+    party
+      Q
+    who did action
+      y
+    at
+      14
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      12

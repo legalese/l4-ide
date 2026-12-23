@@ -124,10 +124,12 @@ data Value a =
     -- one can still share the blame while no later event has come.
     --
     -- Built only where a compound combines its operands
-    -- ('L4.EvaluateLazy.Machine.heldBeside'), and only when something in the
-    -- compound still waits. 'shownValue' reads the answer. The normal form
-    -- keeps the answer alone ('L4.EvaluateLazy.nf'), so nothing that prints,
-    -- serialises or explores a result meets this constructor.
+    -- ('L4.EvaluateLazy.Machine.heldBeside' and @rorSurvivor@), and only when
+    -- something in the compound still waits. 'shownValue' reads the answer.
+    -- The normal form keeps the answer alone ('L4.EvaluateLazy.nf'), so
+    -- nothing that prints, serialises or explores a result meets this
+    -- constructor; an error message that prints a value it was given does,
+    -- and prints the answer.
   deriving stock (Show, Functor, Foldable, Traversable)
 
 -- | The answer a value stands for: itself, unless it is a 'ValHeld'.

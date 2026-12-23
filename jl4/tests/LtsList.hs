@@ -173,7 +173,7 @@ constructorNames =
   , "Created", "InEffect", "Violated", "Lapsed", "Awaiting"
   , "Discharging", "Breaching", "Advancing", "PassedOver", "Untried"
   , "GuardFalse", "TooEarly", "WrongAct", "WrongParty", "NoTaker", "EarlyAct"
-  , "ValObligation", "ValBreached", "ValFulfilled", "ValROp", "ValQuantified"
+  , "ValObligation", "ValBreached", "ValFulfilled", "ValROp", "ValQuantified", "ValHeld"
   , "DeadlineMissed", "ExplicitBreach", "MkBlame", "KnownParty", "UnforcedParty"
   , "NobodyNamed", "PartyNamed", "UnforcedDeadline", "UnforcedBefore", "NoDeadline", "Remaining"
   , "NoOpening", "UnforcedOpening", "OpensIn"

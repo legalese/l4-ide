@@ -936,23 +936,32 @@ The answer of a first call does not show everything the contract still holds, bu
 - **After a breach, the duties that were still running.**
   With `(PARTY P MUST x WITHIN 1) RAND (PARTY Q MUST y WITHIN 5)`, a first call that ends at 2 answers that P is in breach.
   A second call with a tick at 6 names Q's failure in the breach's list as well, as one run over both ticks does.
-  The breach's instant and its decisive failures stay as they were, unless the first call marked it as provisional.
-  The same goes for an `EVERY` that has failed while some of its members are still waiting.
+  The breach keeps its instant, and its decisive failures too unless the first call marked it as provisional.
+  The same goes for an `EVERY … ONCE ALL HAVE` with no `LEST` of its own that has failed while some of its members are still waiting.
 - **The failed side of an `ROR`, while the other side could still fail at the same instant.**
   The first call answers with the side that is still open.
   If that side turns out to have failed at that same instant, the second call blames both sides.
+- **When a waiting duty began.**
+  `WITHIN 12 OF THE ARMING` counts from the start of the duty in the first call, and not from the start of the second call.
+
+A second call that is started earlier than a failure the first call has seen has only the printed answer to go on with, and none of the running duties or failed sides above.
 
 The answer does not say which duties are still running behind a breach.
-`l4 explore` does ([A breach with a part still waiting](explore.md#a-breach-with-a-part-still-waiting)).
+`l4 explore` does, for a contract explored from its own start ([A breach with a part still waiting](explore.md#a-breach-with-a-part-still-waiting)).
+For a contract that is itself the answer of an earlier call, it names those duties as untried and exits 2, because it cannot tell what they ask.
 
-Four things are still lost between two calls ([legalese/l4-ide#1260](https://github.com/legalese/l4-ide/issues/1260)), so run all the events in one call where a contract uses any of them:
+An error in the second call replaces a breach that the first call reported, as an error later in one run does (see [A provisional breach](#a-provisional-breach)).
+
+These things are known to be lost between two calls ([legalese/l4-ide#1260](https://github.com/legalese/l4-ide/issues/1260)), so run all the events in one call where a contract uses any of them:
 
 - which side of an undecided `ROR` made a record ([RAND and ROR](#rand-and-ror) says what is then not skipped);
-- who acted last: a `RECALL` that names no owner reads the record of the party whose act led there, and a second call has no such party until somebody acts;
+- who acted last: a `RECALL` that names no owner reads the record of the party whose act led there, and a second call has no such party until an act has been taken (the `PROVIDED` of that act is checked before it is);
 - what the check on two sides reading each other's records (below) has seen, so two calls can answer where one run stops;
-- the join of an `EVERY … ONCE ALL HAVE` that is still waiting for its members ([EVERY](EVERY.md)).
+- the join of an `EVERY … ONCE ALL HAVE` that is still waiting for its members ([EVERY](EVERY.md)): once a member has acted, a later call usually stops with an internal error, and where the group stands beside a side that is already lost, what its `HENCE` or `LEST` would have added is left out ([legalese/l4-ide#1266](https://github.com/legalese/l4-ide/issues/1266));
+- how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE`, an unknown input or an `EVERY … ONCE ALL HAVE`: if that part is over when the first call ends, the second call runs the two sides in step, so it can meet an error that one run does not reach, or miss one that it does.
+  The second call also leaves a lost side out of an answer that is still open, where one run prints it.
 
-`jl4/examples/ok/rand-final/two-calls.l4` runs each case that is kept, once in one call and once in two.
+`jl4/examples/ok/rand-final/two-calls.l4` runs each case that is kept, once in one call and once in two or three.
 
 What this does **not** promise:
 

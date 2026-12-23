@@ -2293,7 +2293,9 @@ historyPosition ex = do
   let (rig0, tr0) = rigForEvents ex []
   position rig0 tr0 >>= \ case
     Nothing -> pure Nothing
-    Just p0 -> go [] [] p0 (zip [1 ..] ex.exStart.stHistory)
+    Just p0 -> do
+      outset <- outsetPosition ex.exClosed p0
+      go [] [] outset (zip [1 ..] ex.exStart.stHistory)
   where
     go _ steps pos [] = pure (Just (pos, reverse steps))
     go done steps parent ((i, e) : es) = do
@@ -2764,7 +2766,7 @@ expand ex node = do
     -- another) is in no residual the explorer can read; naming it is the least
     -- it owes, because the breached position looks finished and is not
     unreadTried = [ TriedUntried (unreadLine k)
-                      "it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken (a breached value keeps only its blame), or on a side of an ROR that was lost or dropped, so what it asks and when cannot be read back"
+                      "it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken, or on a side of an ROR that was lost or dropped, or left running by an earlier call whose answer is the contract explored here, so what it asks and when cannot be read back"
                   | k <- node.ndPos.posUnread ]
     tickLabel cand d = case cand.cdHypothetical of
       Right (Tick t) -> "time passes the deadline " <> prettyRatio d <> " (WAITUNTIL " <> prettyRatio t <> ")"
