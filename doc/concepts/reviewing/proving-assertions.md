@@ -520,6 +520,82 @@ The prelude's functions over a list or text stay refused for the list or the tex
 What `l4 prove` refuses here, by name, as `unknown`: a `JUST` whose contents do not show their own type (`JUST NOTHING`, a `JUST` of a `REFUSE`), wherever it stands and even beside a value that tells it, a `NOTHING` whose type it cannot tell from the position it is in, a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
 A record or a `JUST` held in a `JUST`, or in a field of an instance, has the limit of any record held in a field of another record (see Limits).
 
+## A worked example: a rebate that pays some people too much
+
+New Zealand's rates rebate gives a ratepayer on a low income some of their council rates back.
+A 2019 conference deck, "Multilateral Isomorphism in L4", encodes it in L4 and prints the rule in words.
+The deck's rendering, with its spacing tidied, is:
+
+> so much of the rates payable for that rating year in respect of the property as represents two-thirds of the amount by which those rates exceed 160.00 reduced by $1 for each $8 by which the ratepayer's income for the preceding tax year exceeded 25180.00, that last-mentioned amount being increased by 500.00 in respect of each person who was a dependant of the ratepayer; or 630.00, whichever amount is smaller
+
+The rule is section 3(1) of the Rates Rebate Act 1973.
+It was checked on 2026-12-23 against the text of the Act as at 1 July 2026 (`subjects/nz/rates-rebate-act-1973` in `legalese/commons`): two-thirds of the amount by which the rates exceed $160, reduced by $1 for each $8 by which the income exceeds a threshold that grows by $500 for each dependant, "whichever amount is smaller" than a maximum, and never more than the rates.
+The Act does not say that a rebate cannot be below 0, so the outer `max 0` of the example is the deck's charts' reading and not the Act's.
+The numbers are the deck's, of 2019, and are not today's: the Act as at 1 July 2026 has a threshold of $33,210 ($46,400 for a SuperGold Card cardholder) and a maximum of $830, and an Order in Council can change them.
+With the Act's numbers in their place (checked on 2026-12-23 on copies of the two files) the solver's verdicts are the same, the buggy rule refuted twice and the fixed rule proved three times, and the figures that the two assertions decided by evaluation check change.
+The example leaves out the rest of the Act (who is a dependant, what counts as income), so a rebate it computes is not what a council would pay.
+
+The deck starts from code that had a bug, which it found by charting the rule's output.
+You can see the bug in one clause of that wording: "reduced by $1 for each $8 by which the ratepayer's income ... _exceeded_ 25180.00".
+A ratepayer with an income of 20000 has not exceeded 25180, so nothing should be taken off.
+The buggy code took off a _negative_ amount, which adds to the rebate:
+
+```l4
+-- the buggy rule: the income excess is a bare MINUS
+`income excess` income dependants MEANS
+  FLOOR ((income MINUS `allowable income` dependants) DIVIDED BY 8)
+```
+
+At rates of 1000, an income of 20000 and no dependants, the income excess comes out as -648.
+Two-thirds of the 840 by which the rates exceed 160 is 560, and taking off -648 makes 1208, which the maximum of 630 then cuts down.
+So the buggy rule pays 630, where the right answer is 560.
+A test at that one input finds the bug, if you happen to test it; the hard part is knowing which input to try.
+
+Write that wording down as an assertion about _any_ ratepayer, by making the rates, the income and the number of dependants section `GIVEN`s:
+
+```l4
+§ `Any ratepayer`
+    GIVEN rates      IS A NUMBER
+          income     IS A NUMBER
+          dependants IS A NUMBER
+
+-- "two-thirds of the amount by which those rates exceed 160, reduced by ..."
+-- so the reduction cannot lift the rebate above two-thirds of the rates excess
+#ASSERT `rebate` rates income dependants AT MOST (2 TIMES `rates excess` rates) DIVIDED BY 3
+```
+
+Then one command, `l4 prove rates-rebate-buggy.l4`, a file in L4's own tests (`jl4/tests-cli/fixtures/prove/`):
+
+```
+  refuted  rates-rebate-buggy.l4:77:1-93  #ASSERT (rebate OF rates, income, dependants) AT MOST ((2 TIMES (`rates excess` OF rates)) DIVIDED BY 3)
+      counterexample: rates = 160.25, income = 23898, dependants = 0
+      the evaluator agrees: the assertion is FALSE there
+```
+
+Read the counterexample as a case to try.
+The rates are 160.25, which is 25 cents over the 160, so two-thirds of the excess is about 17 cents.
+The income of 23898 is below 25180, so the excess is -161 and the rule adds 161 to the 17 cents.
+The rule never pays more than the rates themselves, so the rebate is 160.25: the whole of the rates, where the rule's words allow 17 cents.
+The line "the evaluator agrees" means the same evaluator that `l4 run` uses was given these three values and also found the assertion false, so the case is a real one for the rule as written, not an artefact of the translation.
+The solver chooses the values it reports: another version of z3 may report different ones, and a free choice can be an odd one (a negative number of dependants, say), which is a reason to read a counterexample and not only count it.
+
+The fixed rule clamps the income excess at zero before it divides, so a low income earns no bonus (`max 0 x` is the larger of 0 and x):
+
+```l4
+`income excess` income dependants MEANS
+  FLOOR ((max 0 (income MINUS `allowable income` dependants)) DIVIDED BY 8)
+```
+
+Run `l4 prove` on `rates-rebate-fixed.l4`, which has the same assertion, and the verdict is `proved`: no rates, income or number of dependants makes the rebate exceed its ceiling.
+At rates of 1000 and an income of 20000 the fixed rule pays 560, the figure above.
+
+A proof answers the question you asked, and only that.
+The assertion most people write first is "the rebate never rises when income rises".
+It is true of the buggy rule as well, so it could not have found this bug.
+The reason is that income reaches the rebate only through the income excess, and a larger income never makes that excess smaller; the buggy rule's mistake is that the excess can be negative, which makes the rebate too _large_ for a low income, and not that the rebate moves the wrong way.
+With the rounding down taken out of the income excess, `l4 prove` proves it of both rules (`rates-rebate-no-floor.l4`); with the rounding down left in, z3 gives no verdict on the buggy rule (see the limits below).
+The assertion that found the bug is the one that restates the rule's own words: the property to assert is the sentence of the rule, not an intuition about how the outcome should behave.
+
 ## Limits
 
 These are stated here because you would otherwise find them out from a wrong conclusion.
@@ -542,6 +618,13 @@ These are stated here because you would otherwise find them out from a wrong con
 - **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects and the like) sees only the file you named; when a proof relies on rules from an imported file, the report names them.
 - **A counterexample that needs an irrational number** (for `x TIMES x EQUALS 2`, say) cannot be given as an L4 value, so the verdict is `unknown (model value not a rational: …)`, even though the assertion is refutable.
 - **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the verdict is `unknown` with that reason.
+- **Rounding down (`FLOOR`) across two unknown inputs can defeat z3, even for a true statement.**
+  In the worked example above, "the buggy rebate never rises when income rises" is true.
+  With z3 4.16.0 and no cvc5 installed, `l4 prove` reports it `unknown`, with the reason `timeout after 10s` at the default timeout and `timeout after 120s` with `--timeout 120`.
+  It has not been tried with cvc5, which `l4 prove` asks next where it is installed; [Two solvers](#two-solvers) above shows cvc5 proving a claim that z3 did not settle in 10 seconds, about a grant rounded to a whole number with `FLOOR`.
+  The same question is proved of the fixed rule, and of both rules once the `FLOOR` is taken out, each in a run of about a second or less.
+  `unknown` is the honest answer, and it is not a counterexample.
+  Treat it as "not decided": say so, run it again with cvc5 installed, or restate the question without the rounding.
 - **cvc5 is a second chance, not a second opinion.**
   It is not asked to confirm what z3 proved or refuted; the evaluator's checks above are what stand behind every answer.
   And when z3 finds a counterexample that cannot be written as an L4 number (above), cvc5 is not asked for another.
