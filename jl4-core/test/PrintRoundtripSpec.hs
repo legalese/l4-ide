@@ -226,9 +226,9 @@ spec = do
     -- The one place where it stays bare, as every corpus type spells it.
     roundtrips "a type headed by LIST, bare" ["LIST OF NUMBER"] listTypeSrc
   -- A chain of RAND or ROR is grouped to the right, so a left operand that is a
-  -- chain of the same connective is one operand and has to keep its brackets: the
-  -- evaluator reduces two breaches to one only when they are the two sides of the
-  -- same connective, so `(a ROR b) ROR c` and `a ROR b ROR c` are two contracts.
+  -- chain of the same connective is one operand and has to keep its brackets:
+  -- `(a ROR b) ROR c` and `a ROR b ROR c` parse as two different trees, and
+  -- printed text has to parse back to the tree it was printed from.
   describe "prettyLayout output keeps the brackets of a left operand that is an RAND or an ROR" $
     for_ ["ROR", "RAND"] \ op -> it ("(a " <> T.unpack op <> " b) " <> T.unpack op <> " c") $ do
       let operand who n = "(PARTY " <> who <> " MUST deliver WITHIN " <> n <> ")"

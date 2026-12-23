@@ -2694,10 +2694,12 @@ scanAnd = scanOp \case
 -- right. Only the right operand is flattened: a left operand that is a chain of
 -- the same connective stays one operand, so it keeps its brackets.
 --
--- Unlike for @AND@ and @OR@, the grouping can change the answer: the evaluator
--- reduces two breaches to one only when they are the two sides of the same
--- @RAND@ or @ROR@. Printed without its brackets,
--- @(rent ROR repairs) ROR inspection@ re-parses as a different contract.
+-- The brackets keep the tree, which is what printed text has to do: it must
+-- parse back to the tree it was printed from, whatever an evaluator makes of
+-- the two groupings. @(rent ROR repairs) ROR inspection@ is
+-- @ROr (ROr rent repairs) inspection@. Without its brackets the same words,
+-- @rent ROR repairs ROR inspection@, parse as @ROr rent (ROr repairs inspection)@,
+-- a different tree.
 scanRegulative :: HasName a => (forall r. Expr a -> (r, Expr a -> Expr a -> r) -> r) -> Expr a -> [Expr a]
 scanRegulative match e = match (carameliseNode e) ([e], \e1 e2 -> e1 : scanRegulative match e2)
 
