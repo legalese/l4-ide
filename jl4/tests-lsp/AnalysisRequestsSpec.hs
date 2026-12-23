@@ -2,8 +2,8 @@
 -- meets them: a cancelled one stops, solver and all; a solver is stopped at
 -- the request's timeout; no more run at once than @--max-analyses@ allows,
 -- the rest waiting their turn; and a long analysis holds up no other request.
--- The solver is @l4-solver-stub@, l4-cli-test's stand-in, told never to
--- answer, so that an analysis runs for as long as an example needs; it is a
+-- The solver is @l4-solver-stub@, a stand-in that jl4.cabal builds for this
+-- suite alone, told never to answer, so that an analysis runs for as long as an example needs; it is a
 -- program, not a shell script, so these examples run on Windows too.
 -- On main, l4-agreement-test holds the reports to the @l4@ commands'; this
 -- tree has no such suite, and its commands are a separate implementation (D1
