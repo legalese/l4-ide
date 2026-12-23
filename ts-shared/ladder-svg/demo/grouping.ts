@@ -149,8 +149,9 @@ async function ensureLsp() {
         [
           "run",
           "-v0",
-          "exe:jl4-lsp",
+          "exe:l4",
           "--",
+          "lsp",
           "ws",
           "--host",
           "127.0.0.1",

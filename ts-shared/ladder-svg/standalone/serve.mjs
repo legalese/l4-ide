@@ -14,7 +14,7 @@
  *
  * Which server it talks to, in order: one already listening on JL4_LSP_PORT; else the
  * binary JL4_LSP names, started on that port; else, only with JL4_LSP_SPAWN=cabal,
- * `cabal run exe:jl4-lsp` in REPO. With none of these it stops and says so. It used to run
+ * `cabal run exe:l4 -- lsp` in REPO. With none of these it stops and says so. It used to run
  * cabal whenever the port was closed, which a caller starting its own server a moment
  * earlier could race: that rebuilt jl4-core in the worktree's dist-newstyle beside another
  * build (2026-10-06), against the one-cabal-per-worktree rule (CLAUDE.md §2.1).
@@ -91,8 +91,8 @@ async function ensureLsp() {
     );
     lspChild = spawn(process.env.JL4_LSP, wsArgs, { cwd: REPO });
   } else if (process.env.JL4_LSP_SPAWN === "cabal") {
-    console.log(`[playground] cabal run jl4-lsp ws on :${LSP_PORT} …`);
-    lspChild = spawn("cabal", ["run", "-v0", "exe:jl4-lsp", "--", ...wsArgs], {
+    console.log(`[playground] cabal run l4 lsp ws on :${LSP_PORT} …`);
+    lspChild = spawn("cabal", ["run", "-v0", "exe:l4", "--", "lsp", ...wsArgs], {
       cwd: REPO,
       env: { ...process.env, PATH: `${GHCUP}:${process.env.PATH}` },
     });
