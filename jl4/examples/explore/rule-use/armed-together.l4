@@ -1,10 +1,14 @@
--- Rule-use pattern that `l4 explore` does NOT yet get right (legalese/l4-ide#1205): `X used` and `X written` give
--- bisimilar graphs (the same on the head of #1196; one state more for the one that uses the rule once #1198 is in), but the graph
--- that uses the rule says a tie of instants was not tried (exit status 2) and the written one says nothing.
--- jl4-core/test/RuleUseSpec.hs lists this case as pending and fails the day the two agree on what they leave undrawn, so that
--- the file is moved up one directory.
--- PENDING: loud
--- Two uses of one rule armed together by carol's payment; the one that lapses first is written first (`nth`) or second (`nth2`).
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar, and agree on what they leave undrawn
+-- (jl4-core/test/RuleUseSpec.hs).
+--
+-- Two uses of one rule armed together by carol's payment (legalese/l4-ide#1205): the one that lapses first
+-- is written first (`nth`) or second (`nth2`). Before the fix `X used` said that a tie of instants was not
+-- tried (exit status 2) and `--chains` then drew 104 states for it against 82 for the written form: the two
+-- uses print alike until their parties are worked out, and a deadline was not found again once they had been.
+-- Both forms now say nothing, and `--chains` adds nothing to either. The graph that uses the rule has one
+-- state more, which the key's account of what a name stands for costs (jl4-core/src/L4/Lts/Explore/Meaning.hs).
 
 DECLARE Actor IS ONE OF alice, bob, carol, dave
 DECLARE Act IS ONE OF deliver, pay, sign
