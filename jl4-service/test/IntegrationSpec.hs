@@ -9336,7 +9336,8 @@ mcpRpc baseUrl mgr deployId method' params = do
   pure (lookupKey "result" (decodeObject (responseBody resp)))
 
 -- | The tools of a @tools/list@ result: each one's name, and the name and
--- description of its inputs.
+-- description of its inputs, apart from the reserved @presumption@ that every
+-- tool of a rule carries.
 mcpTools :: Maybe Aeson.Value -> [(Text, [(Text, Text)])]
 mcpTools listed =
   [ (name, inputs)
@@ -9349,6 +9350,7 @@ mcpTools listed =
           [ (Aeson.Key.toText k, case Aeson.KeyMap.lookup "description" p of Just (Aeson.String d) -> d; _ -> "")
           | Just (Aeson.Object props) <- [Aeson.KeyMap.lookup "properties" schema]
           , (k, Aeson.Object p) <- Aeson.KeyMap.toList props
+          , Aeson.Key.toText k /= presumptionKey
           ]
   ]
 
