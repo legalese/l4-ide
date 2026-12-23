@@ -358,6 +358,7 @@ test-suite jl4-core-test
     BitemporalSubstrateSpec
     BitemporalRecallSpec
     BreachClocksSpec
+    GeneratorCoverageSpec
     DatedTraceSpec
     NumberTraceClockSpec
     SiblingReadsSpec
@@ -421,4 +422,5 @@ test-suite jl4-core-test
     QuickCheck,
     text,
     time,
+    tree-diff,
     vector
