@@ -159,7 +159,3 @@ It is silent only where `foo` is defined both with no input and with a list inpu
 Otherwise it is a type error (the items of a `LIST` do not have one type) or a wrong argument count (after `OF`, one input more than the function takes).
 A block indented deeper than `foo` is still its input.
 Keeping this reading, because the old one needed a bullet at the margin, was decided by Claude 2026-12-22, pending Meng's review.
-
-### BUT WITH after a call
-
-`sizeOf small BUT WITH size IS 2` is a parse error (`parse/unexpected-BUT`), as it was before this reader was merged into `unstable`; write `sizeOf (small BUT WITH size IS 2)`.
