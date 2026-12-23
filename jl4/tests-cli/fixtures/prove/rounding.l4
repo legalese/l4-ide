@@ -1,0 +1,49 @@
+-- A rule that rounds down once, inside arithmetic that does not, asked about on
+-- both sides of zero: FLOOR of a negative number is the whole number below it,
+-- so FLOOR of -0.5 is -1.
+-- For `--solver axeyum` ("L4.Prove.Restate"), whose wider question lets a whole
+-- number be a fraction and says only some of what is true of one.
+IMPORT prelude
+
+-- $1 for each $8 by which the income exceeds 100, and less than nothing below
+GIVEN income IS A NUMBER
+GIVETH A NUMBER
+`reduction` income MEANS FLOOR ((income MINUS 100) DIVIDED BY 8)
+
+GIVEN income IS A NUMBER
+GIVETH A NUMBER
+`reduction, at least nothing` income MEANS FLOOR ((max 0 (income MINUS 100)) DIVIDED BY 8)
+
+GIVEN amount IS A NUMBER
+      income IS A NUMBER
+GIVETH A NUMBER
+`paid` amount income MEANS (2 TIMES amount) DIVIDED BY 3 MINUS `reduction, at least nothing` income
+
+§ `Rounding`
+    GIVEN amount IS A NUMBER
+          income IS A NUMBER
+          later  IS A NUMBER
+
+-- proved: below the line, however little, the reduction is a whole dollar less than nothing
+#ASSERT income LESS THAN 100 IMPLIES `reduction` income AT MOST -1
+
+-- refuted: it is not nothing there
+#ASSERT income AT LEAST 92 IMPLIES `reduction` income AT LEAST 0
+
+-- proved: at the line and above it, it is not negative
+#ASSERT income AT LEAST 100 IMPLIES `reduction` income AT LEAST 0
+
+-- refuted: nor is it always more than nothing there
+#ASSERT income AT LEAST 100 IMPLIES `reduction` income GREATER THAN 0
+
+-- proved: more income never means a smaller reduction, on either side of the line
+#ASSERT later AT LEAST income IMPLIES `reduction` later AT LEAST `reduction` income
+
+-- refuted: it need not mean a larger one
+#ASSERT later GREATER THAN income IMPLIES `reduction` later GREATER THAN `reduction` income
+
+-- proved: the reduction never adds to what is paid
+#ASSERT `paid` amount income AT MOST (2 TIMES amount) DIVIDED BY 3
+
+-- refuted: it does take from it, at an income of 108
+#ASSERT `paid` amount income EQUALS (2 TIMES amount) DIVIDED BY 3

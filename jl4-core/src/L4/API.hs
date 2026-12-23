@@ -26,6 +26,8 @@ module L4.API
   , l4Definition
   , l4References
   , l4Ontology
+    -- * For the prover (jl4-wasm's ProveWasm)
+  , proveInputFromSource
   ) where
 
 import Base
@@ -60,9 +62,10 @@ import qualified L4.Viz.Ladder as Ladder
 import qualified L4.StateGraph.Lens as SGLens
 import L4.FindDefinition (findDefinition)
 import L4.FindReferences (findReferences)
+import L4.Prove.Engine (ProveInput(..))
 
 -- Import resolution (VFS + embedded libs)
-import L4.API.VirtualFS (checkWithImports, checkWithImportsLocated, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
+import L4.API.VirtualFS (checkLocatedAs, checkWithImports, checkWithImportsLocated, emptyVFS, TypeCheckWithDepsResult(..), ResolvedImport(..))
 import L4.Import.Resolution (extractImportNames)
 import qualified Data.Map.Strict as Map
 import qualified L4.Export as Export
@@ -289,6 +292,37 @@ l4Eval source =
             [ "success" .= True
             , "results" .= Vector.fromList (map (evalResultToJson conFields) results)
             ]
+
+-- | Check and evaluate a source, and give what "L4.Prove.Engine" reads of it,
+-- with the evaluator configuration of 'l4Eval' (safe mode, counted budgets).
+-- 'Left' is the diagnostics of a source that does not check. The module name is
+-- the file's, without its extension: the report names positions by it.
+proveInputFromSource :: Text -> Text -> IO (Either [Aeson.Value] (EL.EvalConfig, ProveInput))
+proveInputFromSource moduleName source =
+  case checkLocatedAs emptyVFS moduleName source of
+    Left (mRange, errors) -> pure (Left (map (importErrorToDiagnostic mRange) errors))
+    Right result
+      | actualErrors@(_ : _) <- filter (\e -> severity e == SError) result.tcdErrors ->
+          pure (Left (map checkErrorToDiagnostic actualErrors))
+      | otherwise -> do
+          evalConfig0 <- EL.withCountedBudgets <$> EL.resolveEvalConfigWithSafeMode Nothing (lspDefaultPolicy defaultGraphVizOptions) True
+          let evalConfig = evalConfig0 { EL.ledgerDisplay = EL.LedgerNotShown }
+              imports = map (.riTypeChecked) result.tcdResolvedImports
+          importEnv <- evaluateImports evalConfig result.tcdResolvedImports
+          (_env, results) <- EL.execEvalModuleWithEnv evalConfig result.tcdEntityInfo importEnv result.tcdModule
+          pure $ Right
+            ( evalConfig
+            , ProveInput
+                { piModule = result.tcdModule
+                , piImports = map (.program) imports
+                , piEntityInfo = result.tcdEntityInfo
+                , piAllEntityInfo = result.tcdEntityInfo <> foldMap (.entityInfo) imports
+                , piInfos = filter (\e -> severity e /= SError) result.tcdErrors
+                , piSubstitution = result.tcdSubstitution
+                , piEvaluations = results
+                , piImportEnv = importEnv
+                }
+            )
 
 -- | Evaluate a specific directive at a given source position.
 --
