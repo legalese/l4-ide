@@ -124,9 +124,13 @@ export async function evaluateCharge(
       contents?: string
     }
   }
-  if (raw.tag === 'Error')
+  // an error (422) and a refusal (200) both come back with no result
+  if (raw.tag === 'Error' || raw.tag === 'Refused')
     throw new Error(
-      raw.contents?.contents ?? 'the rules service reported an error'
+      raw.contents?.contents ??
+        (raw.tag === 'Refused'
+          ? 'the rules decline to answer'
+          : 'the rules service reported an error')
     )
   const value = raw.contents?.result?.value
   if (!value) throw new Error('could not read the evaluation result')

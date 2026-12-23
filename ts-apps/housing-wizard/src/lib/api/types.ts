@@ -29,6 +29,8 @@ export type EvalEnvelope =
       contents: { result: { value: Record<string, unknown> } }
     }
   | { tag: 'Error'; contents: { tag: string; contents: string } }
+  // a rule that declined to answer: status 200, and no result
+  | { tag: 'Refused'; contents: { tag: 'EvaluatorRefused'; contents: string } }
 
 // The collected form facts. A recursive plain object keyed by the ORIGINAL
 // spaced L4 field names (the keys the eval endpoint expects).
