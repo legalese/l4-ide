@@ -251,13 +251,13 @@ UNTRIED 1: (unread) Seller (as written) MUST (at continuation.l4:19:32-44) (it i
 The state is listed, is not marked terminal, and has no moves, because none can be built for it.
 So for a contract whose seller's side has a continuation, the graph is not complete after a breach on the other side, and the line says it is not.
 Completing it needs the explorer to read the other side's residual, which the evaluator keeps for a later call ([A run in more than one call](consequences.md#a-run-in-more-than-one-call)) and the answer the explorer reads leaves out.
+Of the 78 files measured, 7 name such a norm, and all 7 already exited 2 for another reason; no file changed its exit status for this (2026-11-23).
 
 A contract that is itself what an earlier `EVALTRACE` returned is explored the same way.
 When that call ended in a breach, or in an open `ROR` with one side lost, duties can be running that its answer does not show, and no position before it holds them.
 The explorer names them as untried and exits 2, and a property is then reported as unknown and not as holding (`jl4/tests-cli/fixtures/explore-breached/earlier-call.l4`).
 The same goes for a contract that begins with a `BREACH` beside a duty.
 Explore the contract from its own start, with the earlier events given to [`--from-trace`](#starting-from-a-history---from-trace), to have those duties tried.
-Of the 78 files measured, 7 name such a norm, and all 7 already exited 2 for another reason; no file changed its exit status for this (2026-11-23).
 
 ## Starting from a history: `--from-trace`
 

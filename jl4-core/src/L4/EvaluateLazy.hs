@@ -515,6 +515,14 @@ runConfigStep = \ case
 nfDirective :: LedgerDisplay -> EvalDirective -> Eval EvalDirectiveResult
 nfDirective disp d = fst <$> nfDirectiveWith disp False d
 
+-- | The normal form of a directive's value. A value that holds the marker of
+-- a group's join that was lost between two calls is no answer: it stops the
+-- directive, and says why (legalese/l4-ide#1266).
+nfDirectiveAnswer :: WHNF -> Eval NF
+nfDirectiveAnswer whnf
+  | answersWithCheckpoint whnf = lostJoinRefusal
+  | otherwise                  = nfAnswer whnf
+
 -- | 'nfDirective', optionally with the deontic step log captured for the
 -- directive (P2b). The log is switched on around the evaluation only — the
 -- normal-form pass runs inside it too, because forcing the residual can run
@@ -550,10 +558,10 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
         then second Just <$> withTracedWorkLimit do
           captureTrace $ tryEval $ do
             whnf <- runConfig $ ForwardMachine env expr
-            nfAnswer whnf
+            nfDirectiveAnswer whnf
         else fmap (, Nothing) $ tryEval $ do
           whnf <- runConfig $ ForwardMachine env expr
-          nfAnswer whnf
+          nfDirectiveAnswer whnf
   -- smucclaw/l4-ide#1075, ruling L2: going over the opt-in time or memory
   -- limit stops the run, so every directive after this one is refused
   case v of

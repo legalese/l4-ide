@@ -940,11 +940,12 @@ The answer of a first call does not show everything the contract still holds, bu
   The same goes for an `EVERY … ONCE ALL HAVE` with no `LEST` of its own that has failed while some of its members are still waiting.
 - **The failed side of an `ROR`, while the other side could still fail at the same instant.**
   The first call answers with the side that is still open.
-  If that side turns out to have failed at that same instant, the second call blames both sides.
+  If that side turns out to have failed at that same instant, the second call blames both sides (but not when the failed side holds an `EVERY … ONCE ALL HAVE` that is still waiting; see below).
 - **When a waiting duty began.**
   `WITHIN 12 OF THE ARMING` counts from the start of the duty in the first call, and not from the start of the second call.
+  (Where the first call's answer is instead written as the `HENCE` or `LEST` of another rule, its duties begin when they are reached there.)
 
-A second call that is started earlier than a failure the first call has seen has only the printed answer to go on with, and none of the running duties or failed sides above.
+A second call that is started earlier than the first call ended has only the printed answer to go on with, and none of the running duties or failed sides above.
 
 The answer does not say which duties are still running behind a breach.
 `l4 explore` does, for a contract explored from its own start ([A breach with a part still waiting](explore.md#a-breach-with-a-part-still-waiting)).
@@ -957,9 +958,14 @@ These things are known to be lost between two calls ([legalese/l4-ide#1260](http
 - which side of an undecided `ROR` made a record ([RAND and ROR](#rand-and-ror) says what is then not skipped);
 - who acted last: a `RECALL` that names no owner reads the record of the party whose act led there, and a second call has no such party until an act has been taken (the `PROVIDED` of that act is checked before it is);
 - what the check on two sides reading each other's records (below) has seen, so two calls can answer where one run stops;
-- the join of an `EVERY … ONCE ALL HAVE` that is still waiting for its members ([EVERY](EVERY.md)): once a member has acted, a later call usually stops with an internal error, and where the group stands beside a side that is already lost, what its `HENCE` or `LEST` would have added is left out ([legalese/l4-ide#1266](https://github.com/legalese/l4-ide/issues/1266));
-- how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE`, an unknown input or an `EVERY … ONCE ALL HAVE`: if that part is over when the first call ends, the second call runs the two sides in step, so it can meet an error that one run does not reach, or miss one that it does.
+- the join of an `EVERY … ONCE ALL HAVE` that is still waiting for its members ([EVERY](EVERY.md)).
+  Once a member has acted, a later call whose answer turns on the join stops with an error that says so.
+  Where the group stands beside a part that is already lost, the breach stands, and its list can leave out what the group's `HENCE` or `LEST` would have added, and the failure of a side that the group is an alternative to ([legalese/l4-ide#1266](https://github.com/legalese/l4-ide/issues/1266));
+- how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE`, an unknown input or an `EVERY … ONCE ALL HAVE`.
+  If that part is over when the first call ends, the second call runs the two sides in step, so it can meet an error that one run does not reach, or miss one that it does, and a `RECALL` can skip a record that one run sees.
   The second call also leaves a lost side out of an answer that is still open, where one run prints it.
+
+`EVALTRACE` takes its start and its events' times as numbers: for a contract with dates, write the dates of a first call with `DATE_SERIAL`, and the second call can be a dated `#TRACE`.
 
 `jl4/examples/ok/rand-final/two-calls.l4` runs each case that is kept, once in one call and once in two or three.
 

@@ -852,6 +852,27 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
           (isBreach one, refused three) `shouldBe` (True, True)
           (isBreach one', three') `shouldBe` (True, one')
         other -> expectationFailure ("expected four answers, got " <> show (length other))
+    it "a call whose answer turns on a lost join stops and says why, and never answers with the join's marker (#1266)" do
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P, Q"
+            , "DECLARE Action IS ONE OF x, y"
+            , "pair MEANS LIST P, Q"
+            , "solo MEANS LIST P"
+            , "ASSUME unk IS A BOOLEAN"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`group` MEANS EVERY p IN pair MUST x WITHIN 6 ONCE ALL HAVE HENCE FULFILLED"
+            -- run one side after the other in the second call too
+            , "GIVETH A DEONTIC Actor Action"
+            , "`choice` MEANS ((PARTY Q MUST y PROVIDED unk WITHIN 5) RAND (PARTY P SHANT y WITHIN 5)) ROR (EVERY p IN solo MUST x WITHIN 3 ONCE ALL HAVE HENCE FULFILLED)" ]
+      rs <- runRaw (rule <> Text.unlines
+        [ "#EVAL " <> inCalls "`group`" [["(EVENT P x 1)", "(EVENT Q x 2)"]] [[1, 2]]
+        , "#EVAL " <> inCalls "`choice`" [["(EVENT P y 1)", "(EVENT P x 2)"]] [[1, 2]]
+        , "#EVAL " <> inCalls "`group`" [["(EVENT P x 1)"], ["(EVENT Q x 2)"]] [[1], [2]]
+        , "#EVAL " <> inCalls "`choice`" [["(EVENT P y 1)"], ["(EVENT P x 2)"]] [[1], [2]]
+        , "#EVAL " <> inCalls "`group`" [["(WAITUNTIL 1)"], ["(EVENT P x 2)", "(EVENT Q x 2)"], ["(WAITUNTIL 3)"]] [[1], [2, 2], [3]] ])
+      let (whole, cut) = splitAt 2 (map verdictOf rs)
+      whole `shouldBe` [Fulfilled, Fulfilled]
+      [ "still waiting for its members" `Text.isInfixOf` t | Other t <- cut ] `shouldBe` [True, True, True]
     it "what a group leaves beside a breach does not stop a later call, and a failed group is weighed in a choice as one run weighs it" do
       let rule = Text.unlines
             [ "DECLARE Actor IS ONE OF P, Q, R"
@@ -865,15 +886,21 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
             -- the group has failed at the first cut with Q still bound: its
             -- join is over, not lost, so its failure at 5 still ties with R's
             , "GIVETH A DEONTIC Actor Action"
-            , "`tied` MEANS (EVERY p IN pair SHANT x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED) ROR (PARTY R MUST z WITHIN 5)" ]
+            , "`tied` MEANS (EVERY p IN pair SHANT x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED) ROR (PARTY R MUST z WITHIN 5)"
+            -- the group is the open side and is waiting at both cuts: until a
+            -- member acts it is what one run holds, so P's failure is kept
+            , "GIVETH A DEONTIC Actor Action"
+            , "`open group` MEANS (PARTY P SHANT x WITHIN 10) ROR (EVERY p IN LIST R MUST z WITHIN 5 ONCE ALL HAVE HENCE FULFILLED)" ]
           evs = [["(WAITUNTIL 1)"], ["(EVENT P x 2)"], ["(WAITUNTIL 3)"]]
           evs' = [["(EVENT P x 5)"], ["(EVENT P y 5)"], ["(WAITUNTIL 6)"]]
+          evs'' = [["(WAITUNTIL 1)"], ["(EVENT P x 5)"], ["(WAITUNTIL 6)"]]
       rs <- map verdictOf <$> runRaw (rule <> Text.unlines
         [ "#EVAL " <> inCalls "`beside`" [concat evs] [[1, 2, 3]], "#EVAL " <> inCalls "`beside`" evs [[1], [2], [3]]
-        , "#EVAL " <> inCalls "`tied`" [concat evs'] [[5, 5, 6]], "#EVAL " <> inCalls "`tied`" evs' [[5], [5], [6]] ])
+        , "#EVAL " <> inCalls "`tied`" [concat evs'] [[5, 5, 6]], "#EVAL " <> inCalls "`tied`" evs' [[5], [5], [6]]
+        , "#EVAL " <> inCalls "`open group`" [concat evs''] [[1, 5, 6]], "#EVAL " <> inCalls "`open group`" evs'' [[1], [5], [6]] ])
       [ (v.vEffective, v.vDecisive) | v@Breached {} <- rs ] `shouldBe`
-        concat [ replicate 2 (Just 0, [("R", 0)]), replicate 2 (Just 5, [("P", 5), ("R", 5)]) ]
-    it "an answer started before the failures it holds is what it prints, and not what an earlier call left running" do
+        concat [ replicate 2 (Just 0, [("R", 0)]), replicate 4 (Just 5, [("P", 5), ("R", 5)]) ]
+    it "an answer started before the call that gave it ended is what it prints, and not what that call left running" do
       -- `left of either` prints as Q's duty alone. As the HENCE of a duty done
       -- at 1 it is that duty, missed at 1, and P's failure at 5, which no event
       -- of this trace reaches, is nobody's business
@@ -884,10 +911,36 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
             , "`left of either` MEANS EVALTRACE ((PARTY P SHANT x WITHIN 10) ROR (PARTY Q MUST y WITHIN 5)) 0 (LIST (EVENT P x 5))"
             , "GIVETH A DEONTIC Actor Action"
             , "`left of both` MEANS EVALTRACE ((PARTY P SHANT x WITHIN 10) RAND (PARTY Q MUST y WITHIN 5)) 0 (LIST (EVENT P x 5))"
+            -- P failed at 1 and the call ended at 5: a start between the two
+            -- would count what Q has left from too early
+            , "GIVETH A DEONTIC Actor Action"
+            , "`left at 5` MEANS EVALTRACE ((PARTY P MUST x WITHIN 1) RAND (PARTY Q MUST y WITHIN 5)) 0 (LIST (WAITUNTIL 5))"
             , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left of either`) AT 0 WITH", "  PARTY R DOES z AT 1", "  WAITUNTIL 2"
-            , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left of both`) AT 0 WITH", "  PARTY R DOES z AT 1", "  WAITUNTIL 2" ]
+            , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left of both`) AT 0 WITH", "  PARTY R DOES z AT 1", "  WAITUNTIL 2"
+            , "#TRACE `left at 5` AT 1 WITH", "  WAITUNTIL 9"
+            , "#TRACE `left at 5` AT 5 WITH", "  WAITUNTIL 9" ]
       vs <- map verdictOf <$> runRaw src
-      [ (v.vEffective, v.vDecisive) | v@Breached {} <- vs ] `shouldBe` [(Just 1, [("Q", 1)]), (Just 5, [("P", 5)])]
+      [ (v.vEffective, v.vDecisive) | v@Breached {} <- vs ] `shouldBe`
+        [(Just 1, [("Q", 1)]), (Just 5, [("P", 5)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)])]
+    it "a duty an earlier call left waiting, handed to another rule, begins there: alone, in a RAND and in an EVERY" do
+      -- each is handed off at 20, P's x at 22 arms Q's y, due 12 after its
+      -- predecessor began: at 32 and not at 12
+      let src = Text.unlines $
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "solo MEANS LIST P" ]
+            <> concat
+              [ [ "GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS EVALTRACE (" <> c <> ") 0 (LIST (WAITUNTIL 1))"
+                , "#TRACE (PARTY R MUST z WITHIN 100 HENCE `" <> n <> "`) AT 0 WITH"
+                , "  PARTY R DOES z AT 20", "  PARTY P DOES x AT 22", "  PARTY Q DOES y AT 25", "  PARTY R DOES y AT 25" ]
+              | (n, c) <-
+                [ ("one", duty)
+                , ("two", "(" <> duty <> ") RAND (PARTY R MUST y WITHIN 30)")
+                , ("nested", "(PARTY R MUST y WITHIN 30) RAND ((PARTY R MUST y WITHIN 30) ROR (" <> duty <> "))")
+                , ("each", "EVERY p IN solo MUST x WITHIN 30 UPON EACH HENCE (PARTY Q MUST y WITHIN 12 OF THE ARMING)") ] ]
+          duty = "PARTY P MUST x WITHIN 30 HENCE (PARTY Q MUST y WITHIN 12 OF THE ARMING)"
+      vs <- map verdictOf <$> runRaw src
+      vs `shouldBe` replicate 4 Fulfilled
     it "a member that acts after its barrier has failed, in a call of its own, does not stop the next call" do
       -- its act has no join to report to any more
       let rule = Text.unlines

@@ -69,6 +69,8 @@ module L4.EvaluateLazy.Machine
 -- * What the marking (LTS-VISUALISER §4.2a, P2c) needs to read a residual:
 -- the barrier sentinels' names and the FULFILLED view.
 , joinCheckpointName
+, answersWithCheckpoint
+, lostJoinRefusal
 , joinFailpointName
 , pattern ValFulfilled
 -- * What the what-if (LTS-VISUALISER §2.4: no second semantics) needs to
@@ -1426,6 +1428,40 @@ joinLost = \ case
   ValHeld _ whole                    -> joinLost whole
   _                                  -> False
 
+-- | Has a member of such a group acted or failed since? Then what follows
+-- depends on a join that nobody can tell any more.
+checkpointReached :: WHNF -> Bool
+checkpointReached = \ case
+  ValConstructor n _ -> isSentinel n
+  ValROp _ _ l r     -> or [ checkpointReached v | Right v <- [l, r] ]
+  ValHeld _ whole    -> checkpointReached whole
+  _                  -> False
+
+-- | The same of what a value prints as, without what is held beside it: such
+-- a value is no answer ('lostJoinRefusal').
+answersWithCheckpoint :: WHNF -> Bool
+answersWithCheckpoint v = case shownValue v of
+  ValConstructor n _ -> isSentinel n
+  ValROp _ _ l r     -> or [ answersWithCheckpoint o | Right o <- [l, r] ]
+  _                  -> False
+
+-- | What a run says that needs a join lost between two calls.
+lostJoinRefusal :: Machine a
+lostJoinRefusal = userException $ UserError $ Text.unwords
+  [ "This contract goes on from an earlier call that ended while an EVERY … ONCE ALL HAVE was still waiting for its members."
+  , "What follows once they have all acted, or one has failed, is lost between two calls, and a member has now acted or failed."
+  , "Run all the events in one call. (legalese/l4-ide#1266.)" ]
+
+-- | Where the clock of the run that left this compound stood when its events
+-- ended: every obligation left waiting in it keeps the same one
+-- ('lifecycleClockUnique'), so the first that is found will do.
+clockLeft :: WHNF -> Maybe Reference
+clockLeft = \ case
+  ValObligation env _ _ _ _ _ _ -> Map.lookup lifecycleClockUnique env
+  ValROp _ _ l r                -> listToMaybe (mapMaybe clockLeft [ v | Right v <- [l, r] ])
+  ValHeld _ whole               -> clockLeft whole
+  _                             -> Nothing
+
 -- | Is this continuation one of a barrier's two checkpoints?
 isCheckpoint :: Expr Resolved -> Bool
 isCheckpoint = \ case
@@ -1434,8 +1470,10 @@ isCheckpoint = \ case
 
 -- | A compound that is lost for good, with every checkpoint of a lost join in
 -- it read as fulfilled: a checkpoint cannot be applied to more events. That can
--- only leave out of the compound's list what the join would have armed, as it
--- was left out before anything was held, and never decide the compound. An
+-- leave out of the compound's list what the join would have armed, and what
+-- stands beside the group in an @ROR@ inside the compound, which the
+-- checkpoint wins. All of that was left out before anything was held, and none
+-- of it decides the compound, which is lost already. An
 -- @ROR@ that is still open must not be read this way: the checkpoint would win
 -- it, where one run goes on with the group's @HENCE@ and may be in breach.
 pastJoin :: WHNF -> WHNF
@@ -3281,16 +3319,19 @@ lockstepSettle ls = case () of
 -- still waits on may join its list. Once the instant has passed the lost side
 -- is let go, as it is within one run ('readLostAlternatives', N17).
 --
--- Where either side holds what is left of a barrier whose join was lost
--- between two calls ('joinLost'), the lost side is let go too, as it was before
--- anything was held: its instant and its failures need not be those one run
--- gives, so they must not be weighed against @v@'s (legalese/l4-ide#1266).
+-- Where the lost side holds what is left of a barrier whose join was lost
+-- between two calls ('joinLost'), it is let go too, as it was before anything
+-- was held: its instant and its failures need not be those one run gives, so
+-- they must not be weighed against @v@'s (legalese/l4-ide#1266). Such a barrier
+-- in @v@ is no reason to: until one of its members acts, @v@ is what one run
+-- would hold, and after that there is no answer ('lostJoinRefusal').
 rorSurvivor :: LockstepFrame -> WHNF -> Eval WHNF
 rorSurvivor ls v
   | stillOpen v
   , [SlotDone v1, SlotDone v2] <- ls.lsSlots
-  , not (any joinLost [v1, v2]) = do
-      settled <- for [ r | ValBreached r <- map shownValue [v1, v2] ] (settledBy (lockstepSpan ls))
+  , let lost = [ (x, r) | x <- [v1, v2], ValBreached r <- [shownValue x] ]
+  , not (any (joinLost . fst) lost || checkpointReached v) = do
+      settled <- for (map snd lost) (settledBy (lockstepSpan ls))
       pure (if and settled then v else heldBeside v (ValROp ls.lsEnv ls.lsOp (Right v1) (Right v2)))
   | otherwise = pure v
 
@@ -4414,6 +4455,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
             continueBackward (ValTerm t)
           Nothing -> stuckOnAssumed g gty
       ValTerm t -> stuckOn (termNamesNE t)
+      ValConstructor n _ | isSentinel n -> lostJoinRefusal
       res -> internalException (RuntimeTypeError $ "expected a function but found: " <> prettyLayout res)
   -- Evaluate thunk under overridden system time (serial number)
   Just (EvalAsOfSystemTime1 thunkRef _env) -> do
@@ -5432,20 +5474,17 @@ backwardContractFrame val = \ case
   -- the time a held compound is applied at has been forced: apply it
   ResumeHeld ResumeHeldFrame {..} -> do
     datedClockGuard "the time a contract goes on from" val
-    -- A run that goes on from an earlier one starts no earlier than the
-    -- failures that one saw. An answer started before them is not going on
-    -- with its contract: it is used as a value of its own, as the @HENCE@ of
-    -- another rule may be, and it is then what it prints, as it was before a
-    -- compound was held beside it. Going on would date the duties still
-    -- running before the breach they are held beside, and could move its
-    -- instant and its blame (assumed, not ruled).
-    let failures = [ e | ValBreached r <- map shownValue (answer : operands), Just e <- [breachEffective (breachBlame r)] ]
-        operands = case compound of
-          ValROp _ _ l r -> [ v | Right v <- [l, r] ]
-          _              -> []
-        before = case val of
-          ValNumber t -> any (t <) failures
-          _           -> False
+    -- A run that goes on from an earlier one starts no earlier than that one
+    -- ended. An answer started before then is not going on with its
+    -- contract: it is used as a value of its own, as the @HENCE@ of another
+    -- rule may be, and it is then what it prints, as it was before a compound
+    -- was held beside it. Going on would count what is left of the duties
+    -- still running from too early, and could move the breach's instant and
+    -- its blame (assumed, not ruled).
+    ended <- maybe (pure Nothing) peekWHNF (clockLeft compound)
+    let before = case (val, ended) of
+          (ValNumber t, Just (ValNumber e)) -> t < e
+          _                                 -> False
         goingOn = case shownValue answer of
           ValBreached _ -> pastJoin compound
           _             -> compound
@@ -6860,9 +6899,19 @@ rebindLifecycle lc = \ case
   ValObligation env party act opens due followup lest ->
     ValObligation (bindLifecycle lc env) party act opens due followup lest
   ValQuantified env deonton -> ValQuantified (bindLifecycle lc env) deonton
-  ValROp env op r1 r2       -> ValROp (bindLifecycle lc env) op r1 r2
+  ValROp env op r1 r2       -> ValROp (bindLifecycle lc env) op (armedAnew <$> r1) (armedAnew <$> r2)
   ValHeld answer whole      -> ValHeld (rebindLifecycle lc answer) (rebindLifecycle lc whole)
   v                         -> v
+  where
+    -- an operand that is a value keeps its own bindings ('operandHandoff'),
+    -- but one that an earlier run left waiting is armed here and not there
+    -- ('leaveResidual'), as 'bindLifecycle' has it for a single obligation
+    armedAnew = \ case
+      ValObligation env party act opens due followup lest ->
+        ValObligation (Map.delete lifecycleArmedUnique env) party act opens due followup lest
+      ValROp env op r1 r2  -> ValROp env op (armedAnew <$> r1) (armedAnew <$> r2)
+      ValHeld answer whole -> ValHeld (armedAnew answer) (armedAnew whole)
+      v                    -> v
 
 -- | The lifecycle a compound's environment carries, read back under the
 -- three uniques. Exact, because 'bindLifecycle' deletes the positions a
