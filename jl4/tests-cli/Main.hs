@@ -10168,6 +10168,16 @@ spec bin = do
       hasRow "must Pay (3, recorded as balance) within 14."
       renderRows >>= (`shouldSatisfy` all (not . ("((" `isInfixOf`)))
 
+  -- legalese/l4-ide#1193: the party of an act is a call that the rule was handed, and
+  -- working it out hits the evaluator's step limit. The act is untried, like any act
+  -- whose limit was hit, and the graph is drawn; reading the party back used to end the
+  -- exploration with exit 1 and a message about a deadline.
+  describe "a party handed a call that hits the step limit" $ do
+    it "leaves the act untried and draws the graph, exit 2" $ do
+      Output code sout _ <- runL4 bin ["explore", fixtureDir </> "explore-party" </> "limit.l4", "--contract", "expensive", "--max-steps", "100000"]
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("Coverage:" `isInfixOf`)
+
   -- smucclaw/l4-ide#1068: clause columns decide which rule a HENCE or LEST
   -- belongs to. A nested rule keeps one written at its own clauses, and ends
   -- at one written at the clauses of the rule it is nested in. Before, the

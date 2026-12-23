@@ -3515,6 +3515,29 @@ spec = describe "l4 explore" do
       let notes = [ n.unWhat <> " " <> n.unWhy | n <- g.gCoverage.cvUntried ]
       notes `shouldSatisfy` any ("the party reads `w`" `Text.isInfixOf`)
       notes `shouldSatisfy` all (not . ("Internal error" `Text.isInfixOf`))
+    -- what is not the contract's own to work out is refused, with a reason, and never drawn as
+    -- another party's act: a call that reads a section GIVEN a WITH supplies, a function the
+    -- rule holds, and a call too large to read back
+    readsSrc <- runIO (Text.readFile (root </> "jl4/examples/explore/unforced-party/unforced-party-reads.l4"))
+    let exploreReads name = do
+          g <- exploreSrc readsSrc name defaultExploreOptions []
+          pure ( g
+               , [ n.unWhat <> " " <> n.unWhy | n <- g.gCoverage.cvUntried ]
+               , [ t.tnLabel | t <- g.gTransitions, t.tnKind == EdgeAct ] )
+    forM_
+      [ ("a call that reads a section GIVEN", "a section GIVEN, which a WITH can supply")
+      , ("a local function", "the party reads `pick`")
+      , ("a function input", "the party reads `f`")
+      , ("a chain too wide to read back", "too large to read back")
+      ] \ (name, why) ->
+      it ("refuses with a reason, not an internal error: " <> Text.unpack name) do
+        (g, notes, _) <- exploreReads name
+        coverageComplete g.gCoverage `shouldBe` False
+        notes `shouldSatisfy` any (why `Text.isInfixOf`)
+        notes `shouldSatisfy` all (not . ("Internal error" `Text.isInfixOf`))
+    it "does not draw the act of the party the GIVEN's default gives where a WITH supplies another" do
+      (_, _, acts) <- exploreReads "a call that reads a section GIVEN"
+      filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

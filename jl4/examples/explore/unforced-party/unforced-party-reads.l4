@@ -1,0 +1,100 @@
+-- legalese/l4-ide#1193, the cases `unforced-party.l4` does not read back: a handed call
+-- whose party is not the contract's own to work out is refused with a reason, and never
+-- tried as another party's act (a run takes the act, so `l4 explore` says it did not).
+DECLARE Who IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF ask, pay, complain
+
+GIVEN p IS A Who
+GIVETH A Who
+other p MEANS IF p EQUALS Ann THEN Bob ELSE Ann
+
+GIVEN who IS A Who
+GIVETH A DEONTIC Who Act
+`pay by` who MEANS PARTY who MUST pay WITHIN 5
+
+GIVEN who IS A Who
+GIVETH A DEONTIC Who Act
+`complain by` who MEANS PARTY who MAY complain WITHIN 5
+
+-- the call reads a section GIVEN that a WITH supplies: in a run `the payer` is Bob, so
+-- `other the payer` is Ann and Ann must pay; worked out outside the run it would be the
+-- GIVEN's default, Ann, and the party Bob
+`a call that reads a section GIVEN` MEANS `the duty` WITH `the payer` IS other Ann
+
+§ `Terms`
+    GIVEN `the payer` IS A Who TYPICALLY Ann
+
+GIVETH A DEONTIC Who Act
+`the duty` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `pay by` (other `the payer`)
+
+-- the call applies a function local to the rule that hands it on
+`a local function` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `complain by` (pick Bob)
+  WHERE pick q MEANS other q
+
+-- the party applies a function the rule is handed
+GIVEN f IS A FUNCTION FROM Who TO Who
+      q IS A Who
+GIVETH A DEONTIC Who Act
+`complain by f` f q MEANS PARTY (f q) MAY complain WITHIN 5
+
+`a function input` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `complain by f` other (other Ann)
+
+-- eight rules, each handing the next three calls over all three of its inputs: read back
+-- without sharing, the party is 3 to the power of 8 calls, so the read-back stops
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A Who
+pick v0 v1 v2 MEANS IF v0 EQUALS v1 THEN Ann ELSE Bob
+
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A DEONTIC Who Act
+`wide 0` v0 v1 v2 MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `wide 1` (pick v0 v1 v2) (pick v1 v2 v0) (pick v2 v0 v1)
+
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A DEONTIC Who Act
+`wide 1` v0 v1 v2 MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `wide 2` (pick v0 v1 v2) (pick v1 v2 v0) (pick v2 v0 v1)
+
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A DEONTIC Who Act
+`wide 2` v0 v1 v2 MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `wide 3` (pick v0 v1 v2) (pick v1 v2 v0) (pick v2 v0 v1)
+
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A DEONTIC Who Act
+`wide 3` v0 v1 v2 MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `wide 4` (pick v0 v1 v2) (pick v1 v2 v0) (pick v2 v0 v1)
+
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A DEONTIC Who Act
+`wide 4` v0 v1 v2 MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `wide 5` (pick v0 v1 v2) (pick v1 v2 v0) (pick v2 v0 v1)
+
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A DEONTIC Who Act
+`wide 5` v0 v1 v2 MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `wide 6` (pick v0 v1 v2) (pick v1 v2 v0) (pick v2 v0 v1)
+
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A DEONTIC Who Act
+`wide 6` v0 v1 v2 MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `wide 7` (pick v0 v1 v2) (pick v1 v2 v0) (pick v2 v0 v1)
+
+GIVEN v0 IS A Who, v1 IS A Who, v2 IS A Who
+GIVETH A DEONTIC Who Act
+`wide 7` v0 v1 v2 MEANS PARTY (pick v0 v1 v2) MAY complain WITHIN 5
+
+`a chain too wide to read back` MEANS `wide 0` Ann Bob Ann
