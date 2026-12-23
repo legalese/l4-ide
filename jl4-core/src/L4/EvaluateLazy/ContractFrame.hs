@@ -151,7 +151,7 @@ data ContractFrame
   -- hand-off that reached it; the clock is being forced, so the failure can
   -- take it as its effective instant ('L4.EvaluateLazy.Machine', the @App1@
   -- frame). A breach already timed is never re-stamped.
-  | Handoff Lifecycle
+  | Handoff HandoffKind (Maybe Lifecycle)
   -- ^ R-Q7B: the value a @HENCE@ or @LEST@ evaluated to, about to be applied
   -- to @[time, events]@. Rebinds the hand-off's 'Lifecycle' into that value's
   -- own environment ('L4.EvaluateLazy.Machine.rebindLifecycle'), so that an
@@ -486,11 +486,28 @@ data RBinOp1 = MkRBinOp1
   , clock :: Maybe Rational
     -- ^ the compound's own time, which is the right operand's clock as it
     -- starts, when it was already evaluated as the compound started
+  , clocks :: [Reference]
+    -- ^ the clocks its operands start from ('L4.EvaluateLazy.Machine.startClocks')
   , rsite :: Maybe SrcRange
     -- ^ where the compound is in the source, as its operands place it: what
     -- a join that goes over the open number names ('noteJoin')
   }
   deriving stock Show
+
+-- | What a compound's breach is settled against ('L4.EvaluateLazy.Machine.provisionalAt'):
+-- the clocks that everything in it that can still fail stands at, none when
+-- they are not to count, and the events it was given.
+data Span = MkSpan
+  { spanClocks :: [Reference]
+  , spanEvents :: Reference
+  }
+  deriving stock Show
+
+-- | Is a value handed off to as the next step of a contract (a @HENCE@ or a
+-- @LEST@, or a compound's operand when the compound was), or does it stand in
+-- a compound that is only written inside one?
+data HandoffKind = NextStep | SamePlace
+  deriving stock (Eq, Show)
 
 data RBinOp2 = MkRBinOp2
   { op :: RBinOp
@@ -501,9 +518,9 @@ data RBinOp2 = MkRBinOp2
     -- what the norm log's entry for the compound is found by
   , rsite :: Maybe SrcRange
     -- ^ as 'RBinOp1''s
-  , appliedTo :: Maybe (Reference, Reference)
-    -- ^ the compound's own time and event stream, when it was applied to
-    -- them: what card S2's provisional mark reads the latest instant from
+  , appliedTo :: Maybe Span
+    -- ^ the clocks the compound's operands start from and its event stream,
+    -- when it was applied to them: what card S2's provisional mark reads the latest instant from
     -- ('provisionalAt')
   }
   deriving stock Show

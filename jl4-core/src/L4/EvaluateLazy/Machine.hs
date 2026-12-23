@@ -414,6 +414,8 @@ data LockstepFrame = MkLockstepFrame
     -- ^ where the compound is in the source ('operandsSite')
   , lsTime    :: Reference
     -- ^ the compound's own time, every operand's first clock
+  , lsClocks  :: [Reference]
+    -- ^ the clocks its operands start from ('startClocks')
   , lsType    :: Maybe (Type' Resolved)
   , lsStream  :: Reference
     -- ^ the part of the compound's stream no operand has been handed yet
@@ -1334,9 +1336,10 @@ peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
 -- operand is still open or was itself provisional (@candidate@), and no
 -- event of the stream is later than the breach's effective instant, which
 -- is CSL's test for a potential verdict as the ruling's record cites it. Nor
--- is it provisional when the compound's own time is later than that instant:
--- then it is the rest of a contract that an earlier call ran past it
--- ('ValHeld'), and this call's stream need not hold a later event. The
+-- is it provisional when everything that could still fail stands at a clock
+-- later than that instant ('Span'): then it is the rest of a contract that an
+-- earlier call ran past it ('ValHeld'), and this call's stream need not hold a
+-- later event. The
 -- mark is conservative: an open operand that cannot fail at that instant
 -- still marks it. A breach that came to light after it took effect was
 -- revealed by a later event, so it is settled without reading the stream.
@@ -1345,7 +1348,7 @@ peekWHNF rf = liftIO (readIORef rf.pointer) >>= pure . \ case
 -- stamps an operand looked at are evaluated; where a breach value meets a
 -- further stream, the cells may not be. A stamp nobody evaluated counts as
 -- not later, so the answer errs towards provisional (assumed, not ruled).
-provisionalAt :: Maybe (Reference, Reference) -> Bool -> ReasonForBreach Reference -> Eval (ReasonForBreach Reference)
+provisionalAt :: Maybe Span -> Bool -> ReasonForBreach Reference -> Eval (ReasonForBreach Reference)
 provisionalAt mspan candidate reason = do
   let blame = breachBlame reason
   p <- case (candidate, breachEffective blame, breachObserved blame) of
@@ -1353,19 +1356,48 @@ provisionalAt mspan candidate reason = do
     _ -> pure False
   pure (withProvisional p reason)
   where
-    pastBy e (time, events) = peekWHNF time >>= \ case
-      Just (ValNumber t) | t > e -> pure True
-      _                          -> anyStampAfter e events
+    pastBy e (MkSpan clocks events) = do
+      stand <- traverse peekWHNF clocks
+      if not (null stand) && and [ case c of { Just (ValNumber t) -> t > e; _ -> False } | c <- stand ]
+        then pure True
+        else anyStampAfter e events
 
 -- | Has the breach's instant passed, so that no failure still to come can
 -- share it ('provisionalAt')? The span is the time and the events of the
 -- compound that reads the breach.
-settledBy :: Maybe (Reference, Reference) -> ReasonForBreach Reference -> Eval Bool
+settledBy :: Maybe Span -> ReasonForBreach Reference -> Eval Bool
 settledBy mspan r = not . isProvisional <$> provisionalAt mspan True r
 
 -- | An in-step compound's own time and events, for 'provisionalAt'.
-lockstepSpan :: LockstepFrame -> Maybe (Reference, Reference)
-lockstepSpan ls = Just (ls.lsTime, ls.lsEvents)
+lockstepSpan :: LockstepFrame -> Maybe Span
+lockstepSpan ls = Just (MkSpan ls.lsClocks ls.lsEvents)
+
+-- | The clocks a compound's operands start from: the time it is given, and
+-- for a duty that an earlier run left waiting in it the clock that run left it
+-- at, which that time may be later than ('ResumeDuty').
+startClocks :: Reference -> [MaybeEvaluated] -> [Reference]
+startClocks time operands = time : concat [ clocksIn v | Right v <- operands ]
+
+-- | The clock each obligation left waiting in a value stands at.
+clocksIn :: WHNF -> [Reference]
+clocksIn = \ case
+  ValObligation env _ _ _ _ _ _ -> maybeToList (Map.lookup lifecycleClockUnique env)
+  ValROp _ _ l r                -> concat [ clocksIn v | Right v <- [l, r] ]
+  ValHeld _ whole               -> clocksIn whole
+  _                             -> []
+
+-- | The span as the operands see it that have run and can still fail, those
+-- that wait and those whose breach is provisional. What is left waiting in one
+-- stands at clocks of its own. With nothing left waiting in it, one that is
+-- open stands where the compound started, and one that is provisional has seen
+-- no later event, which a late start does not make up for: only an event can.
+standingAt :: [WHNF] -> Maybe Span -> Maybe Span
+standingAt operands = fmap \ s -> s {spanClocks = maybe [] concat (traverse (clocksOf s) operands)}
+  where
+    clocksOf s v = case clocksIn v of
+      [] | ValBreached r <- shownValue v, isProvisional r -> Nothing
+         | otherwise -> Just s.spanClocks
+      clocks -> Just clocks
 
 -- | Does an evaluated event of a stream carry a stamp later than @e@? Read
 -- without forcing anything, and stops at the first such event.
@@ -1457,8 +1489,10 @@ lostJoinError = UserError $ Text.unwords
   , "Run all the events in one call. (legalese/l4-ide#1266.)" ]
 
 -- | Where the clock of the run that left this compound stood when its events
--- ended: every obligation left waiting in it keeps the same one
--- ('lifecycleClockUnique'), so the first that is found will do.
+-- ended ('lifecycleClockUnique'). Every obligation left waiting in it keeps the
+-- same one, unless a call that started late and took no event left a duty of an
+-- earlier call beside a new one; the first that is found will do for what is
+-- asked here.
 --
 -- 'Left' in a compound that has since been handed off to as another rule's
 -- continuation ('rearmed'), 'Right' in one that only goes on.
@@ -1504,13 +1538,25 @@ startsBefore _ _                                 = False
 -- events up to there have been taken, and which duties are left, and since
 -- when, is what they made it. The ruling on a later start
 -- (legalese/l4-ide#1273) does not speak of this one (assumed, not ruled).
-refuseEarlierStart :: WHNF -> WHNF -> Eval ()
-refuseEarlierStart start ended = do
-  inst <- instantRenderer
-  let at = \ case { ValNumber t -> inst t; v -> prettyLayout v }
-  userException $ UserError $ Text.unwords
-    [ "This contract goes on from an earlier call that ended at " <> at ended <> ", and it cannot start again at " <> at start <> ", which is before that."
-    , "Start it at " <> at ended <> " or later: its deadlines stay where they are." ]
+--
+-- Nor can a dated trace go on from a call that counted in plain numbers: its
+-- deadlines would be dates in the first years of the calendar. The machine
+-- cannot tell such a number from a day's, so it refuses a clock before
+-- about the year 1000, which no contract stands at.
+checkResumption :: WHNF -> WHNF -> Eval ()
+checkResumption start ended = do
+  traceClock <- asks (.traceClock)
+  case ended of
+    ValNumber n | traceClock == DatedClock, n < 365000 -> userException $ UserError $ Text.unwords
+      [ "This contract goes on from an earlier call that counted in plain numbers and ended at " <> prettyRatio n <> ", and this trace counts in dates."
+      , "Write the dates of the earlier call with DATE_SERIAL." ]
+    _ -> pure ()
+  when (startsBefore start ended) do
+    inst <- instantRenderer
+    let at = \ case { ValNumber t -> inst t; v -> prettyLayout v }
+    userException $ UserError $ Text.unwords
+      [ "This contract goes on from an earlier call that ended at " <> at ended <> ", and it cannot start again at " <> at start <> ", which is before that."
+      , "Start it at " <> at ended <> " or later: its deadlines stay where they are." ]
 
 -- | An obligation meets its stream: at the time it is given, its first clock
 -- unless an earlier run left it waiting, when its clock is where that run's
@@ -3119,13 +3165,13 @@ startCompound env op rexpr1 rexpr2 rs appType = do
       liftIO (modifyIORef' sref (setTaken scope 0))
       dyn0 <- captureDyn
       lockstepNext MkLockstepFrame
-        { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsType = appType
+        { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
         , lsStream = events, lsSlots = [SlotPending rexpr1, SlotPending rexpr2]
         , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
         , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsAllLost = False }
     _ -> do
       -- make sure to reassemble the operation after returning
-      pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, ..}
+      pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, clocks = concat [ startClocks t [rexpr1, rexpr2] | t <- take 1 rs ], ..}
       -- apply the arguments of the left hand expression to the
       -- expression
       pushFrame (App1Operand rs appType)
@@ -3134,7 +3180,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
       -- compound anchors to the obligation the compound is attached
       -- to ('operandHandoff').
       operandHandoff env rexpr1
-      maybeEvaluate env rexpr1 -- TODO: build application
+      maybeEvaluate (operandEnv env) rexpr1 -- TODO: build application
 
 -- ----------------------------------------------------------------------------
 -- Operands in step (smucclaw/l4-ide#1069; NORM-LOG-SPEC N10, option A).
@@ -3290,7 +3336,7 @@ lockstepNext ls = case ls.lsRound of
         -- R-Q7B: the operand is handed off here, exactly as a HENCE's value
         -- is ('operandHandoff')
         operandHandoff ls.lsEnv rexpr
-        maybeEvaluate ls.lsEnv rexpr
+        maybeEvaluate (operandEnv ls.lsEnv) rexpr
       SlotPaused po : _ -> do
         setDyn po.poDyn
         cell <- case ls.lsCell of
@@ -3408,7 +3454,7 @@ rorSurvivor ls v
   , [SlotDone v1, SlotDone v2] <- ls.lsSlots
   , let lost = [ (x, r) | x <- [v1, v2], ValBreached r <- [shownValue x] ]
   , not (any (joinLost . fst) lost || checkpointReached v) = do
-      settled <- for (map snd lost) (settledBy (lockstepSpan ls))
+      settled <- for (map snd lost) (settledBy (standingAt [v] (lockstepSpan ls)))
       pure (if and settled then v else heldBeside v (ValROp ls.lsEnv ls.lsOp (Right v1) (Right v2)))
   | otherwise = pure v
 
@@ -4495,7 +4541,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
             -- settled once that stream holds an evaluated later event; one
             -- nobody evaluated leaves the mark as it was
             r' <- case rs of
-              [t, evs] | isProvisional r -> provisionalAt (Just (t, evs)) True r
+              [t, evs] | isProvisional r -> provisionalAt (Just (MkSpan [t] evs)) True r
               _                          -> pure r
             continueBackward (ValBreached r')
       -- An assumed function applied is a term (§4.2), keyed by the function
@@ -4957,8 +5003,8 @@ backwardContractFrame val = \ case
         -- residual keeps it too (legalese/l4-ide#1135, item 3 of Meng's ruling
         -- of 2026-12-15), so that @l4 run@ can print where the clock stands
         -- beside it: its @WITHIN 9@ counts from there, and without it the
-        -- text does not say from where. Under a key no program can name;
-        -- nothing the machine computes reads it.
+        -- text does not say from where. Under a key no program can name. The
+        -- machine reads it when the obligation goes on ('ResumeDuty').
         residualEnv' <- leaveResidual norm armed (Map.insert lifecycleClockUnique time residualEnv)
         continueBackward (ValObligation residualEnv' party act opens due followup lest)
       _ -> internalException $ RuntimeTypeError $
@@ -5506,13 +5552,14 @@ backwardContractFrame val = \ case
   -- R-Q7B: the continuation's value, about to meet its [time, events]: make
   -- the anchors inside it name THIS hand-off's obligation, whatever
   -- environment the value happened to capture ('rebindLifecycle').
-  Handoff lifecycle -> do
+  Handoff kind mlifecycle -> do
     -- N7 rule 2: a declared BREACH about to meet its time and events
     -- remembers the hand-off that reached it
     case val of
-      ValBreached _ -> setBreachOrigin lifecycle.origin
+      ValBreached _ -> for_ mlifecycle (setBreachOrigin . (.origin))
       _             -> pure ()
-    continueBackward (rebindLifecycle lifecycle val)
+    mark <- allocateValue ValNil
+    continueBackward (rebindLifecycle kind mark mlifecycle val)
   -- SEESAW: the hand-off clock a declared breach takes ('StampBreach'). It
   -- is observed at that clock too, unless the stream it was handed starts
   -- with a re-offered event — the event that revealed the miss its LEST (or
@@ -5540,7 +5587,7 @@ backwardContractFrame val = \ case
       Nothing    -> pushFrame (App1 frame.args Nothing) >> continueBackward (goingOn frame)
   ResumeHeld frame@ResumeHeldFrame {startAt = Just start, ..} -> do
     -- A run that goes on from an earlier one starts no earlier than that one
-    -- ended ('refuseEarlierStart'). As the @HENCE@ or @LEST@ of another rule
+    -- ended ('checkResumption'). As the @HENCE@ or @LEST@ of another rule
     -- the answer is a value of its own, which may be reached before then: it
     -- is then what it prints, as it was before a compound was held beside it.
     -- Going on would count what is left of the duties still running from too
@@ -5548,7 +5595,7 @@ backwardContractFrame val = \ case
     -- ruled).
     let before = startsBefore start val
         goesOn = maybe False (either (const False) (const True)) (clockLeft compound)
-    when (before && goesOn) (refuseEarlierStart start val)
+    when goesOn (checkResumption start val)
     pushFrame (App1 args Nothing)
     continueBackward (if before then answer else goingOn frame)
   -- the time an obligation left waiting goes on from has been forced; so is,
@@ -5558,7 +5605,7 @@ backwardContractFrame val = \ case
     pushCFrame (ResumeDuty frame {startSeen = Just val})
     continueRef frame.kept
   ResumeDuty ResumeDutyFrame {startSeen = Just from, ..} -> do
-    when (startsBefore from val) (refuseEarlierStart from val)
+    checkResumption from val
     armObligation start kept events duty
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
   -- rest of one, that is not known is Stuck on it: nobody can say who the
@@ -5827,14 +5874,14 @@ backwardContractFrame val = \ case
     -- push a frame for when the evaluation of the
     -- second argument has completed
     let appliedTo = case args of
-          [t, evs] -> Just (t, evs)
+          [_, evs] -> Just (MkSpan clocks evs)
           _        -> Nothing
     pushCFrame $ RBinOp2 MkRBinOp2 {rval1 = val, ..}
     -- pass the arguments to the regulative expression
     pushFrame $ App1Operand args Nothing
     -- R-Q7B: the right operand is handed off like the left one was
     operandHandoff env rexpr2
-    maybeEvaluate env rexpr2
+    maybeEvaluate (operandEnv env) rexpr2
 
   RBinOp2 MkRBinOp2 {..}
     -- if both obligations have been breached — with ANY mix of breach kinds
@@ -5881,7 +5928,8 @@ backwardContractFrame val = \ case
           BothDecide   -> BothSides)) False
       -- card S2: the compound's breach stays provisional while an operand's
       -- was and no event is later than its instant
-      chosen' <- provisionalAt appliedTo (any isProvisional [r1, r2]) chosen
+      let undecided = [ v | (v, r) <- [(rval1, r1), (val, r2)], isProvisional r ]
+      chosen' <- provisionalAt (standingAt undecided appliedTo) (not (null undecided)) chosen
       -- card S2 (option A): what either operand still waits on runs on
       continueBackward (heldBeside (ValBreached chosen') (ValROp env op (Right rval1) (Right val)))
 
@@ -5912,7 +5960,8 @@ backwardContractFrame val = \ case
       noteDropped [val] -- Note [What the open count counts]
       -- card S2 (condition 1): with the right operand still open, the breach
       -- is provisional until an event later than its instant
-      reason' <- provisionalAt appliedTo (stillOpen val || isProvisional reason) reason
+      let undecided = [ v | (v, True) <- [(rval1, isProvisional reason), (val, stillOpen val)] ]
+      reason' <- provisionalAt (standingAt undecided appliedTo) (not (null undecided)) reason
       continueBackward (heldBeside (ValBreached reason') (ValROp env op (Right rval1) (Right val)))
   RBinOp2 MkRBinOp2 {..}
     | ValRAnd <- op
@@ -5922,7 +5971,8 @@ backwardContractFrame val = \ case
         summary <- breachSummary reason
         joinedStep scope env op (JoinBreached summary) (breachInstants reason) (Just RightSide) False
       noteDropped [rval1] -- Note [What the open count counts]
-      reason' <- provisionalAt appliedTo (stillOpen rval1 || isProvisional reason) reason
+      let undecided = [ v | (v, True) <- [(val, isProvisional reason), (rval1, stillOpen rval1)] ]
+      reason' <- provisionalAt (standingAt undecided appliedTo) (not (null undecided)) reason
       continueBackward (heldBeside (ValBreached reason') (ValROp env op (Right rval1) (Right val)))
 
   -- OR
@@ -6108,7 +6158,7 @@ backwardContractFrame val = \ case
           pure ([time, events, posRef] <> maybeToList lifecycle.deadline)
         _ -> pure [time, events]
       pushFrame (App1 args Nothing)
-      pushCFrame (Handoff lifecycle)
+      pushCFrame (Handoff NextStep (Just lifecycle))
       continueExpr (bindLifecycle lifecycle env) followup
 
     -- the obligation's absolute deadline at hand-off, if it has one: after
@@ -6624,7 +6674,7 @@ barrierFinish step = case reverse step.failures of
         -- card S2 (condition 3, the same rule for a barrier): with members
         -- still waiting, the verdict is provisional until an event later
         -- than its instant
-        verdict <- provisionalAt (Just (step.ctx.time, step.ctx.events)) (not (null step.pending)) (breachOf (combineAll blames))
+        verdict <- provisionalAt (Just (MkSpan [step.ctx.time] step.ctx.events)) (not (null step.pending)) (breachOf (combineAll blames))
         -- P2b: the barrier's own step, logged once the verdict is decided
         -- (every member has run). The clock is the anchoring failure's
         -- revealing stamp — in hand for a missed deadline, absent only when
@@ -6756,7 +6806,7 @@ fireBarrierHence ctx deadlineRef timeRef eventsRef = do
   releasedAt <- peekClock timeRef
   origin <- handoffOriginJoin ctx.norm ViaHence releasedAt
   let lifecycle = MkLifecycle {join = Just timeRef, deadline = deadlineRef, armed = ctx.time, origin}
-  pushFrame (ContractFrame (Handoff lifecycle))
+  pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
   continueExpr (bindLifecycle lifecycle ctx.env) (fromMaybe fulfilExpr ctx.deonton.hence)
 
 -- | Some member did not complete, so the barrier cannot: run the barrier's
@@ -6806,7 +6856,7 @@ barrierFail ctx deadlineRef timeRef eventsRef = case ctx.deonton.lest of
     pushFrame (App1 [timeRef, eventsRef] Nothing)
     origin <- handoffOriginJoin ctx.norm ViaLest revealedAt
     let lifecycle = MkLifecycle {join = Nothing, deadline = deadlineRef, armed = ctx.time, origin}
-    pushFrame (ContractFrame (Handoff lifecycle))
+    pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
     continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
 
 -- | Everyone acted, but the last of them acted after the @ONCE … WITHIN@
@@ -6871,7 +6921,7 @@ barrierStateLest ctx lestExpr tRef cellRef = do
   -- state deadline (NORM-LOG-SPEC 6.2, N8: not built)
   origin <- handoffOriginJoin ctx.norm ViaLest Nothing
   let lifecycle = MkLifecycle {join = Nothing, deadline = Just tRef, armed = ctx.time, origin}
-  pushFrame (ContractFrame (Handoff lifecycle))
+  pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
   continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
 
 -- * The lifecycle bindings an anchored WITHIN reads
@@ -6901,7 +6951,7 @@ barrierStateLest ctx lestExpr tRef cellRef = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -6926,6 +6976,10 @@ lifecycleClockUnique    = MkUnique 'l' 6 lifecycleUri
 -- rule's continuation ('rearmed'): its own clock starts there, so this one only
 -- says when the call that left it ended ('ResumeHeld').
 lifecyclePausedUnique   = MkUnique 'l' 9 lifecycleUri
+-- | Bound in the environment of a compound that was handed off to as the next
+-- step of a contract ('rebindLifecycle'), and read by 'operandHandoff'. What it
+-- is bound to means nothing.
+lifecycleHandedUnique   = MkUnique 'l' 10 lifecycleUri
 -- | When an obligation still waiting at the end of its events was armed, and,
 -- with the step log on, the activation that log gave it ('leaveResidual').
 -- Read, and taken out again, when the obligation is applied to more events.
@@ -6946,10 +7000,7 @@ lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
 -- 10 + 5 = 15, exit 0).
 bindLifecycle :: Lifecycle -> Environment -> Environment
 bindLifecycle lc =
-  -- an obligation an earlier run left waiting, handed off to as another
-  -- rule's continuation, is armed there
-  rearmed
-  . Map.insert lifecycleArmingUnique lc.armed
+  Map.insert lifecycleArmingUnique lc.armed
   . maybe (Map.delete lifecycleOriginUnique) (Map.insert lifecycleOriginUnique) lc.origin
   . maybe (Map.delete lifecycleDeadlineUnique) (Map.insert lifecycleDeadlineUnique) lc.deadline
   . maybe (Map.delete lifecycleJoinUnique) (Map.insert lifecycleJoinUnique) lc.join
@@ -6977,15 +7028,30 @@ rearmed env = maybe id (Map.insert lifecyclePausedUnique) (Map.lookup lifecycleC
 -- anchored @OF THE JOIN@ read the join of the obligation @k@ was WRITTEN
 -- under — 3 + 5 = 8 instead of 50 + 5 = 55, exit 0). Anything else (a
 -- sentinel, FULFILLED, a breach) has no anchors and passes through.
-rebindLifecycle :: Lifecycle -> WHNF -> WHNF
-rebindLifecycle lc = \ case
-  ValObligation env party act opens due followup lest ->
-    ValObligation (bindLifecycle lc env) party act opens due followup lest
-  ValQuantified env deonton -> ValQuantified (bindLifecycle lc env) deonton
-  ValROp env op r1 r2       -> ValROp (bindLifecycle lc env) op (armedAnew <$> r1) (armedAnew <$> r2)
-  ValHeld answer whole      -> ValHeld (rebindLifecycle lc answer) (rebindLifecycle lc whole)
-  v                         -> v
+--
+-- What an earlier run left waiting is armed anew only as the next step of
+-- another contract ('NextStep'). In a compound that is merely written inside
+-- a continuation or a guard, and run there by an @EVALTRACE@ of its own
+-- ('SamePlace'), it goes on as the contract it is, anchors included. With no
+-- lifecycle ('runRecord') there are no anchors to bind.
+rebindLifecycle :: HandoffKind -> Reference -> Maybe Lifecycle -> WHNF -> WHNF
+rebindLifecycle kind mark mlc value = case (kind, clockLeft value) of
+  (SamePlace, Just (Right _)) -> value
+  _                           -> go value
   where
+    go = \ case
+      ValObligation env party act opens due followup lest ->
+        ValObligation (anew (bound env)) party act opens due followup lest
+      ValQuantified env deonton -> ValQuantified (bound env) deonton
+      ValROp env op r1 r2 -> case kind of
+        -- the mark tells the compound's operands that they are handed off
+        -- with it ('operandHandoff')
+        NextStep  -> ValROp (Map.insert lifecycleHandedUnique mark (bound env)) op (armedAnew <$> r1) (armedAnew <$> r2)
+        SamePlace -> ValROp (bound env) op r1 r2
+      ValHeld answer whole      -> ValHeld (go answer) (go whole)
+      v                         -> v
+    bound = maybe id bindLifecycle mlc
+    anew = case kind of { NextStep -> rearmed; SamePlace -> id }
     -- an operand that is a value keeps its own bindings ('operandHandoff'),
     -- but one that an earlier run left waiting is armed here and not there
     -- ('leaveResidual'), as 'bindLifecycle' has it for a single obligation
@@ -7020,10 +7086,21 @@ lifecycleOf env = do
 -- must keep it), or this compound's residual ('RBinOp2') — and carries the
 -- bindings it needs. At the top level there is no lifecycle and nothing is
 -- pushed: the operand keeps whatever its closure captured, as before.
+--
+-- An operand is handed off as the next step of a contract only if the
+-- compound itself was, which the mark in its environment says.
 operandHandoff :: Environment -> MaybeEvaluated -> Machine ()
 operandHandoff env = \ case
-  Left _  -> for_ (lifecycleOf env) (pushFrame . ContractFrame . Handoff)
-  Right _ -> pure ()
+  Left _
+    | Map.member lifecycleHandedUnique env -> pushFrame (ContractFrame (Handoff NextStep (lifecycleOf env)))
+    | Just lc <- lifecycleOf env           -> pushFrame (ContractFrame (Handoff SamePlace (Just lc)))
+  _ -> pure ()
+
+-- | A compound's operand is evaluated without the compound's own mark: a
+-- compound written inside it, and run there by an @EVALTRACE@ of its own, was
+-- not handed off.
+operandEnv :: Environment -> Environment
+operandEnv = Map.delete lifecycleHandedUnique
 
 -- | The unique a lifecycle VALUE reads ('Lifecycle', §2.6 card B1): the
 -- same three the anchors read.
@@ -7227,7 +7304,13 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   when (any inRor path) $ noteCtxRead noReads {crWrites = IntSet.singleton serial}
   case mHence of
     Nothing    -> continueBackward val          -- M1: terminal / expression use
-    Just hence -> continueExpr env hence        -- M5: become the deontic continuation
+    Just hence -> do                            -- M5: become the deontic continuation
+      -- its HENCE is a next step too, so a duty an earlier run left waiting
+      -- begins there ('rearmed'). Under another rule's hand-off, or after
+      -- another record, that frame is on the stack already
+      onStack <- handoffOnTop
+      unless onStack $ pushFrame (ContractFrame (Handoff NextStep Nothing))
+      continueExpr env hence
 
 -- | STATE-AS-LEDGER M1.5 / M4.5 (+ approach B): finish a RECALL (cell read)
 -- against a given ledger, in the requested 'RecallMode'.
@@ -7334,6 +7417,15 @@ topFrameAppliesArguments = do
   pure case st.frames of
     App1 (_ : _) _ : _ -> True
     _                  -> False
+
+-- | Is the value being evaluated about to be handed off as a next step?
+handoffOnTop :: Machine Bool
+handoffOnTop = do
+  stackRef <- asks (.stack)
+  st <- liftIO (readIORef stackRef)
+  pure case st.frames of
+    ContractFrame (Handoff NextStep _) : _ -> True
+    _                                      -> False
 
 -- | An 'App1Operand' as the 'App1' it stands for; every other frame as it is.
 asApp1 :: Frame -> Frame

@@ -489,7 +489,7 @@ inCalls :: Text.Text -> [[Text.Text]] -> [[Integer]] -> Text.Text
 inCalls = inCallsFrom AtLastEvent
 
 -- | Where a later call starts: at the last event of the calls before it, or as
--- late as its own first event, when it has one.
+-- late as its own first event, and a while after them when it has none.
 data CallStart = AtLastEvent | AtNextEvent
 
 inCallsFrom :: CallStart -> Text.Text -> [[Text.Text]] -> [[Integer]] -> Text.Text
@@ -497,7 +497,7 @@ inCallsFrom from contract parts times = foldl call contract (zip3 starts parts [
   where
     starts = case from of
       AtLastEvent -> ends
-      AtNextEvent -> 0 : [ fromMaybe end (listToMaybe ts) | (end, ts) <- drop 1 (zip ends times) ]
+      AtNextEvent -> 0 : [ fromMaybe (end + 3) (listToMaybe ts) | (end, ts) <- drop 1 (zip ends times) ]
     ends = map lastOr0 (scanl (<>) [] times)
     lastOr0 ts = if null ts then 0 else last ts
     call c (start, evs, _) = "(EVALTRACE " <> c <> " " <> Text.pack (show start) <> " " <> listOf evs <> ")"
@@ -768,6 +768,72 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       differ runs `shouldBe` []
       more <- c2TreesFrom AtNextEvent (filter (not . null . snd) cs)
       differ more `shouldBe` []
+    it "a start that is late reveals nothing: a breach stays provisional, and the lost side of an open choice stays, until an event comes (legalese/l4-ide#1273)" do
+      let src = Text.unlines $
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "GIVETH A DEONTIC Actor Action"
+            -- both sides fail at 3, and a call that ends at 3 sees P's only
+            , "`both at 3` MEANS (PARTY R MUST z WITHIN 3) RAND (PARTY P SHANT x WITHIN 9)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`either at 3` MEANS (PARTY R SHANT z WITHIN 9) ROR (PARTY P MUST x WITHIN 3)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`first of both` MEANS EVALTRACE `both at 3` 0 (LIST (EVENT P x 3))"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`first of either` MEANS EVALTRACE `either at 3` 0 (LIST (EVENT R z 3))"
+            , "#EVAL EVALTRACE `first of both` 5 EMPTY"
+            , "#EVAL EVALTRACE (`first of both` RAND (PARTY Q MUST y WITHIN 9)) 5 EMPTY"
+            , "#EVAL EVALTRACE (EVALTRACE `first of both` 5 EMPTY) 5 (LIST (WAITUNTIL 5))"
+            , "#EVAL EVALTRACE (EVALTRACE `first of either` 5 EMPTY) 5 (LIST (WAITUNTIL 9))" ]
+      vs <- map verdictOf <$> runRaw src
+      [ (v.vProvisional, v.vDecisive) | v@Breached {} <- vs ] `shouldBe`
+        [ (True, [("P", 3)]), (True, [("P", 3)]), (False, [("P", 3), ("R", 3)]), (False, [("P", 3), ("R", 3)]) ]
+    it "a compound written out where another rule goes on is resumed as it is under a name, and only a next step begins anew (legalese/l4-ide#1273)" do
+      let src = Text.unlines $
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`three left at 2` MEANS EVALTRACE (PARTY P MUST x WITHIN 5) 0 (LIST (WAITUNTIL 2))"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`Q beside` MEANS PARTY Q MAY y WITHIN 90"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`by name` MEANS `three left at 2` RAND `Q beside`"
+            , "GIVEN k IS A DEONTIC Actor Action"
+            , "GIVETH A BOOLEAN"
+            , "`is broken` k MEANS", "  CONSIDER k", "    WHEN FULFILLED THEN FALSE", "    OTHERWISE TRUE" ]
+            <> [ "#EVAL " <> Text.replace "@" c rule
+               | rule <-
+                 -- P acts at 6, a day late, in a guard, in a LEST and in a HENCE
+                 [ "EVALTRACE (PARTY R MUST z PROVIDED (`is broken` (EVALTRACE (@) 4 (LIST (EVENT P x 6), (WAITUNTIL 200)))) WITHIN 50) 0 (LIST (EVENT R z 1))"
+                 , "EVALTRACE (PARTY R MUST z WITHIN 1 LEST (IF `is broken` (EVALTRACE (@) 4 (LIST (EVENT P x 6), (WAITUNTIL 200))) THEN FULFILLED ELSE BREACH BY R)) 0 (LIST (WAITUNTIL 3))"
+                 , "EVALTRACE (PARTY R MUST z WITHIN 50 HENCE (IF `is broken` (EVALTRACE (@) 4 (LIST (EVENT P x 6), (WAITUNTIL 200))) THEN FULFILLED ELSE BREACH BY R)) 0 (LIST (EVENT R z 1))" ]
+               , c <- ["`three left at 2`", "`by name`", "`three left at 2` RAND `Q beside`"] ]
+            -- a record's own HENCE is a next step too, wherever it stands
+            <> [ "#EVAL EVALTRACE (COMMIT `c` IS 1 HENCE " <> c <> ") 20 (LIST (EVENT P x " <> at <> "), (WAITUNTIL 200))"
+               | c <- ["`three left at 2`", "`by name`", "(`three left at 2` RAND `Q beside`)"], at <- ["23", "24"] ]
+      vs <- map verdictOf <$> runRaw src
+      take 9 vs `shouldBe` replicate 9 Fulfilled
+      [ if v == Fulfilled then [] else v.vDecisive | v <- drop 9 vs ] `shouldBe` concat (replicate 3 [[], [("P", 23)]])
+    it "a call that counted in plain numbers cannot go on in a trace that counts in dates (legalese/l4-ide#1273)" do
+      let src = Text.unlines
+            [ "IMPORT daydate"
+            , "DECLARE Actor IS ONE OF P"
+            , "DECLARE Action IS ONE OF x"
+            , "GIVETH A DEONTIC Actor Action"
+            , "duty MEANS PARTY P MUST x WITHIN 30"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`left at 10` MEANS EVALTRACE duty 0 (LIST (WAITUNTIL 10))"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`left on 10 June` MEANS EVALTRACE duty (DATE_SERIAL (DATE_FROM_DMY 1 6 2026)) (LIST (WAITUNTIL (DATE_SERIAL (DATE_FROM_DMY 10 6 2026))))"
+            , "#TRACE `left at 10` AT (DATE_FROM_DMY 20 6 2026) WITH", "  PARTY P DOES x AT (DATE_FROM_DMY 21 6 2026)"
+            , "#TRACE `left on 10 June` AT (DATE_FROM_DMY 20 6 2026) WITH", "  PARTY P DOES x AT (DATE_FROM_DMY 1 7 2026)"
+            , "#TRACE `left on 10 June` AT (DATE_FROM_DMY 20 6 2026) WITH", "  PARTY P DOES x AT (DATE_FROM_DMY 2 7 2026)" ]
+      results <- runRaw src
+      [ case res.result of
+          Reduction (ReducedErrored e) -> "counted in plain numbers" `Text.isInfixOf` Text.unlines (prettyEvalException e)
+          _ -> False
+        | res <- results ] `shouldBe` [True, False, False]
+      [ v == Fulfilled | v <- drop 1 (map verdictOf results) ] `shouldBe` [True, False]
     it "but a call cannot start before the one it goes on from ended, and what a duty has left counts from where another rule reaches it (legalese/l4-ide#1273)" do
       let src = Text.unlines $
             [ "DECLARE Actor IS ONE OF P, Q, R"
@@ -1015,7 +1081,7 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
         [(Just 1, [("Q", 1)]), (Just 5, [("P", 5)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)])]
       -- how many failures each names: Q's joins the list only in a run that goes on
       take 4 (drop 2 (map failures results)) `shouldBe` [1, 2, 1, 2]
-      length [ () | Reduction (ReducedErrored _) <- map (.result) results ] `shouldBe` 2
+      [ "cannot start again at" `Text.isInfixOf` Text.unlines (prettyEvalException e) | Reduction (ReducedErrored e) <- map (.result) results ] `shouldBe` [True, True]
     it "a duty an earlier call left waiting, handed to another rule, begins there: alone, in a RAND and in an EVERY" do
       -- each is handed off at 20, P's x at 22 arms Q's y, due 12 after its
       -- predecessor began: at 32 and not at 12

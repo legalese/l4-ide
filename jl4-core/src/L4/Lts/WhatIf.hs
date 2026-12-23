@@ -164,7 +164,7 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
-import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleOf)
+import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleClockUnique, lifecycleOf)
 import L4.Lts.Marking
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
@@ -757,7 +757,58 @@ retime closed from dest raw
 
 -- | Replay the trace as written.
 position :: Rig -> Trace -> IO (Maybe Position)
-position rig tr = positionFrom rig tr [] <$> replay rig tr []
+position rig tr = traverse atItsOwnClock . positionFrom rig tr [] =<< replay rig tr []
+
+-- | Everything here takes an obligation's countdowns to run from the
+-- position's clock. One does not: a duty that an earlier @EVALTRACE@ left
+-- waiting, in a trace that starts later than that call ended and has taken no
+-- event yet. It counts from where that call ended (legalese/l4-ide#1273), which
+-- the residual keeps ('lifecycleClockUnique'). So its edges are written again as
+-- the position's clock has them: what is left is less by the time between the
+-- two, and can be less than nothing; and a @WITHIN@ or an @AFTER@ that no event
+-- has measured yet is said to count from that instant (@WITHIN 5 OF 2@).
+--
+-- An @AFTER@ that is not a number written out is left as it was, and so is a
+-- @WITHIN@ beside it: neither is known here ('openingOf', 'deadlineOf').
+atItsOwnClock :: Position -> IO Position
+atItsOwnClock pos = case pos.posResidual of
+  Just v | any stands (liveObligations v) -> do
+    v' <- go v
+    pure pos {posResidual = Just v', posMarking = markingOf pos.posContext v'}
+  _ -> pure pos
+  where
+    stands raw = Map.member lifecycleClockUnique raw.roEnv
+    go = \ case
+      ValObligation env party act opens due hence lest -> do
+        clock <- keptClock env
+        pure case clock of
+          Just at | at /= pos.posClock ->
+            let (opens', due') = from at opens due in ValObligation env party act opens' due' hence lest
+          _ -> ValObligation env party act opens due hence lest
+      ValROp env op l r -> ValROp env op <$> traverse go l <*> traverse go r
+      v -> pure v
+    keptClock env = case Map.lookup lifecycleClockUnique env of
+      Nothing -> pure Nothing
+      Just rf -> readIORef rf.pointer >>= pure . \ case
+        WHNF v           -> either (const Nothing) Just (anchorInstant v)
+        WHNFWhen _ v _ _ -> either (const Nothing) Just (anchorInstant v)
+        Unevaluated{}    -> Nothing
+    from at opens due =
+      ( case opens of
+          Right (Just (ValNumber o)) -> Right (if o > gap then Just (ValNumber (o - gap)) else Nothing)
+          Left (Just (MkOpening ann o@(Lit _ (NumericLit _ _)) Nothing)) -> Left (Just (MkOpening ann o (Just instant)))
+          _ -> opens
+      , case (due, opens) of
+          -- what is left counts from the opening while the window is closed
+          (Right (ValNumber r), Right (Just (ValNumber o))) | o > gap -> Right (ValNumber r)
+                                                            | otherwise -> Right (ValNumber (o + r - gap))
+          (Right (ValNumber r), _) -> Right (ValNumber (r - gap))
+          (Left (Just (MkDeadline ann d Nothing)), Left Nothing)  -> Left (Just (MkDeadline ann d (Just instant)))
+          (Left (Just (MkDeadline ann d Nothing)), Right Nothing) -> Left (Just (MkDeadline ann d (Just instant)))
+          _ -> due )
+      where
+        gap = pos.posClock - at
+        instant = AnchorAt emptyAnno (Lit emptyAnno (NumericLit emptyAnno at))
 
 -- | The position a replay of the trace, with these events appended, stands
 -- at. 'position' is this with nothing appended; 'tryCandidateFrom' is this

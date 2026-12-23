@@ -707,13 +707,15 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
     -- clock stands ('numberTraceClock'; legalese/l4-ide#1135)
     NumberClock -> do
       clockAt <- case v' of
-        Reduction (Reduced nfv) -> numberTraceClock nfv >>= \ case
-          Nothing        -> pure Nothing
-          Just (Just c)  -> pure (Just c)
-          -- an obligation whose clock was not read, or parts that do not
-          -- agree on it: a trace with no event stands at its start, which
-          -- is what @l4 lts@ says of it too, and nothing else says a clock
-          Just Nothing   -> pure (startOfTraceWithoutEvents expr)
+        Reduction (Reduced nfv) -> numberTraceClock nfv >>= \ clocks -> pure case agreedClock clocks of
+          Nothing        -> Nothing
+          Just (Just c)  -> Just c
+          -- no obligation's clock was read: a trace with no event stands at
+          -- its start, which is what @l4 lts@ says of it too, and nothing
+          -- else says a clock. Parts that stand at different clocks have no
+          -- one line to say it in
+          Just Nothing | all isNothing clocks -> startOfTraceWithoutEvents expr
+                       | otherwise            -> Nothing
         _ -> pure Nothing
       pure ((\ c -> MkDatedDisplay Nothing (Just c) True) <$> clockAt, [], Nothing)
     DatedClock  -> do
@@ -1537,13 +1539,11 @@ prettyEvalDirectiveValueWithFields fields  (Reduction (Reduced v))          = pr
 -- count from. Read without forcing anything, so the run cannot change by being
 -- printed: a clock no event forced is not read.
 --
--- 'Nothing' for a result that is not a residual of obligations (a fulfilled
--- contract, a breach, a number); @'Just' 'Nothing'@ for a residual whose
--- clock is not one reading: an obligation whose clock was not read, or
--- obligations that keep different clocks ('agreedClock'); @'Just' ('Just' t)@
--- when every obligation stands at @t@.
-numberTraceClock :: NF -> Eval (Maybe (Maybe Rational))
-numberTraceClock residual = agreedClock <$> case residual of
+-- One for each obligation, 'Nothing' for a clock that was not read; none for a
+-- result that is not a residual of obligations (a fulfilled contract, a
+-- breach, a number). 'agreedClock' says whether they are one reading.
+numberTraceClock :: NF -> Eval [Maybe Rational]
+numberTraceClock residual = case residual of
   MkNF v -> go [] v
   _      -> pure []
   where
@@ -1576,9 +1576,10 @@ numberTraceClock residual = agreedClock <$> case residual of
 -- @jl4/tests-cli/fixtures/number-trace-clock/clock-parts.l4@ reads. That sum
 -- is not the instant of a @WITHIN@ written @OF@ an anchor, which counts from
 -- the anchor, nor of one inside a @HENCE@ or @LEST@ not yet entered, which
--- counts from where it is entered. No case was found in which the clocks
--- disagree, so the refusal to say a clock for parts that do is a guard,
--- tested on this function alone. 'Nothing' for no obligation at all.
+-- counts from where it is entered. The clocks disagree where a call that
+-- starts late and takes no event leaves a duty of an earlier call, which
+-- stands where that call ended, beside a new one (legalese/l4-ide#1273).
+-- 'Nothing' for no obligation at all.
 agreedClock :: [Maybe Rational] -> Maybe (Maybe Rational)
 agreedClock = \ case
   [] -> Nothing

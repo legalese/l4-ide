@@ -375,7 +375,9 @@ placementLine inst confirmed actions clock = \ case
       -- and the reader is told where the window opens
       (Remaining r, _) -> case n.lnOpens of
         OpensIn o -> ["— due by " <> inst (clock + o + r) <> " (" <> prettyRatio (o + r) <> " from now; the window opens at " <> inst (clock + o) <> ")"]
-        _         -> ["— due by " <> inst (clock + r) <> " (" <> prettyRatio r <> " from now)"]
+        -- a contract resumed after its deadline has less than nothing left
+        _ | r < 0     -> ["— due by " <> inst (clock + r) <> " (" <> prettyRatio (negate r) <> " ago)"]
+          | otherwise -> ["— due by " <> inst (clock + r) <> " (" <> prettyRatio r <> " from now)"]
       where
         -- the AFTER clause as the rule wrote it, for a window not yet evaluated
         unforcedOpening = case n.lnOpens of
