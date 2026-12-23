@@ -1,0 +1,7 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+tab-in-string.l4:8:1-20:
+  "Fee	Amount"
+tab-in-string.l4:12:1-22:
+  "	indented"

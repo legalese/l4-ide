@@ -1,0 +1,22 @@
+-- Part of the `imports` allocation budget. See ../budget.tsv.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`double 01` n MEANS n TIMES 2
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is small 01` n MEANS
+        n AT LEAST 0
+    AND n AT MOST 10
+
+DECLARE `Item 01`
+    HAS `label 01` IS A STRING
+        `weight 01` IS A NUMBER
+
+GIVEN x IS A `Item 01`
+GIVETH A NUMBER
+`cost 01` x MEANS
+    IF `is small 01` (x's `weight 01`)
+    THEN `double 01` (x's `weight 01`)
+    ELSE x's `weight 01`

@@ -1,0 +1,21 @@
+-- The library's Date at a month outside 1 to 12 (the conditions write 0, 13 and 25: a month below 2 is January,
+-- and months 13 and 25 are January of the following years) and at a day outside the month (`Date 31 2 2023` is
+-- 3 March 2023 and `Date 0 2 2023` is 31 January 2023, under `l4 run`, checked 2026-12-20).
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+GIVETH A BOOLEAN
+`date at a month` m MEANS
+      DATE_YEAR (Date 1 m 2020) EQUALS 2020
+  AND DATE_MONTH (Date 1 m 2020) EQUALS 1
+  AND m EQUALS 0
+  AND m EQUALS 13
+  AND m EQUALS 25
+
+GIVEN day IS A NUMBER
+GIVETH A BOOLEAN
+`date at a day` day MEANS
+      DATE_MONTH (Date day 2 2023) EQUALS 3
+  AND DATE_DAY (Date day 2 2023) EQUALS 1
+  AND day EQUALS 29
+  AND day EQUALS 0

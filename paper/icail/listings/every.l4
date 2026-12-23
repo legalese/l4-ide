@@ -1,0 +1,33 @@
+-- Probe behind the paragraph on quantified obligations in the paper.
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+    Landlord
+    Tenant HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+    Sign HAS signer IS AN Actor
+    `hand over the keys`
+
+alice MEANS Tenant OF "Alice"
+bob   MEANS Tenant OF "Bob"
+tenants MEANS LIST alice, bob
+
+GIVETH A DEONTIC Actor Action
+`the tenancy` MEANS
+    EVERY Tenant t IN tenants
+        MUST   Sign t
+        WITHIN 14
+        ONCE   ALL HAVE
+        HENCE  PARTY Landlord MUST `hand over the keys` WITHIN 5
+        LEST   BREACH
+
+-- both sign, the landlord hands over within 5 of the last signature
+#TRACE `the tenancy` AT 0 WITH
+    PARTY alice    DOES Sign alice AT 1
+    PARTY bob      DOES Sign bob   AT 9
+    PARTY Landlord DOES `hand over the keys` AT 13
+-- one tenant never signs
+#TRACE `the tenancy` AT 0 WITH
+    PARTY alice DOES Sign alice AT 1
+    WAITUNTIL 15

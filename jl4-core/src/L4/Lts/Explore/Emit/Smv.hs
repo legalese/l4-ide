@@ -57,9 +57,11 @@ emitSmv m = Text.unlines $
      , "  s = 0 & act = outset"
      , "TRANS" ]
   <> zipWith (\ k e -> (if k == (0 :: Int) then "     " else "   | ") <> e) [0 ..] transitions
-  <> (if null m.mdPredicates then [] else
-       "DEFINE" : concat [ [ "  " <> comment ("`" <> p.pdDecision <> "`: the states the evaluator labelled it TRUE in")
-                           , "  " <> p.pdIdent <> " := " <> setOf p.pdTrue <> ";" ] | p <- m.mdPredicates ])
+  <> ("DEFINE"
+        : "  " <> comment "The states in breach, and those whose breach names each party, as --json's `breached` and `breach` give them."
+        : concat [ [ "  " <> comment ("`" <> p.pdDecision <> "`"), "  " <> p.pdIdent <> " := " <> setOf p.pdTrue <> ";" ] | p <- m.mdBreach ])
+  <> concat [ [ "  " <> comment ("`" <> p.pdDecision <> "`: the states the evaluator labelled it TRUE in")
+              , "  " <> p.pdIdent <> " := " <> setOf p.pdTrue <> ";" ] | p <- m.mdPredicates ]
   <> [ "" ]
   <> (case [ a | a <- m.mdActions, a.eaFairness == Fair ] of
         [] -> [ comment "No JUSTICE: no action is fair (see the header)." ]

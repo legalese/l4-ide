@@ -1,0 +1,82 @@
+-- A bare UNLESS, with no left operand (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3,
+-- ruled 2026-12-14).
+--
+-- `a UNLESS b` is `a AND NOT b`. With no left operand, AND's identity, TRUE,
+-- stands in for it: `UNLESS b` is `TRUE AND NOT b`, which is `NOT b`.
+--
+-- UNLESS keeps its low precedence, the lowest there is (1, the same as
+-- IMPLIES), and groups right. So where NOT is the tight negation (R-NOT-2,
+-- SET-OPERATORS-SPEC §18.4), a leading UNLESS negates a whole group:
+-- `UNLESS a AND b` is `NOT (a AND b)`, and the layout rules are those of the
+-- infix form it stands for. It is tried only where an expression starts; the
+-- infix form is unchanged.
+
+-- UNLESS TRUE = NOT TRUE = FALSE
+DECIDE bare_unless_true IF UNLESS TRUE
+#ASSERT NOT bare_unless_true
+
+-- UNLESS FALSE = NOT FALSE = TRUE
+DECIDE bare_unless_false IF UNLESS FALSE
+#ASSERT bare_unless_false
+
+-- One line: the whole group is negated.
+-- UNLESS TRUE AND FALSE = NOT (TRUE AND FALSE) = TRUE
+-- (NOT's tight reading would give (NOT TRUE) AND FALSE = FALSE)
+DECIDE bare_unless_group IF UNLESS TRUE AND FALSE
+#ASSERT bare_unless_group
+
+-- OR, too: UNLESS TRUE OR TRUE = NOT (TRUE OR TRUE) = FALSE
+DECIDE bare_unless_or IF UNLESS TRUE OR TRUE
+#ASSERT NOT bare_unless_or
+
+-- A deeper continuation is inside the group too.
+-- NOT (TRUE AND FALSE) = TRUE
+DECIDE bare_unless_deeper IF
+  UNLESS TRUE
+      AND FALSE
+#ASSERT bare_unless_deeper
+
+-- Assumed, not ruled: a connective in UNLESS's own column is inside the group
+-- as well. That is what the infix form does when an OR lines up with its
+-- UNLESS: the tighter OR goes inside, as in `TRUE UNLESS (TRUE OR TRUE)`.
+-- The bare form is that, with the TRUE left out: NOT (TRUE OR TRUE) = FALSE.
+-- (The prototype of this fixture, draft #1036, gave NOT's layout scope here
+-- and read (NOT TRUE) OR TRUE = TRUE.)
+DECIDE bare_unless_level IF
+  UNLESS TRUE
+  OR     TRUE
+#ASSERT NOT bare_unless_level
+
+-- Assumed, not ruled: a connective LEFT of UNLESS ends the group, as it does
+-- for an infix UNLESS: (NOT TRUE) OR TRUE = TRUE, where NOT (TRUE OR TRUE)
+-- would be FALSE.
+DECIDE bare_unless_shallower IF
+      UNLESS TRUE
+  OR TRUE
+#ASSERT bare_unless_shallower
+
+-- UNLESS groups right, like IMPLIES: UNLESS a UNLESS b is NOT (a AND NOT b).
+-- With a = TRUE and b = TRUE that is NOT (TRUE AND FALSE) = TRUE.
+DECIDE bare_unless_unless IF UNLESS TRUE UNLESS TRUE
+#ASSERT bare_unless_unless
+
+-- Inside brackets, as an argument and as a condition
+DECIDE bare_unless_bracketed IF TRUE AND (UNLESS FALSE)
+#ASSERT bare_unless_bracketed
+
+DECIDE bare_unless_if IF IF UNLESS TRUE THEN FALSE ELSE TRUE
+#ASSERT bare_unless_if
+
+-- On one line, in a directive
+#ASSERT UNLESS FALSE
+#ASSERT NOT (UNLESS TRUE)
+
+-- The infix form is unchanged: TRUE UNLESS FALSE = TRUE AND NOT FALSE = TRUE
+DECIDE infix_unless_unchanged IF TRUE UNLESS FALSE
+#ASSERT infix_unless_unchanged
+
+-- ... and a line that starts with UNLESS after an operand is still infix
+DECIDE infix_unless_next_line IF
+  TRUE
+  UNLESS FALSE
+#ASSERT infix_unless_next_line

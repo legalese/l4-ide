@@ -1,0 +1,53 @@
+IMPORT prelude
+IMPORT daydate
+-- A declared breach (LEST BREACH ...) says when it took effect in the text
+-- `l4 run` prints (smucclaw/l4-ide#1167). Its deadline is the instant: the
+-- Tenant's 30 days run out at 30 whether a tick at 31 or an event at 45 is
+-- what shows it.
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF
+    pay HAS sum IS A NUMBER
+    notice
+
+GIVEN rent IS A NUMBER
+      waived IS A BOOLEAN
+GIVETH A DEONTIC Party Act
+lease rent waived MEANS
+    IF waived
+    THEN FULFILLED
+    ELSE PARTY Tenant MUST pay rent WITHIN 30
+         HENCE FULFILLED
+         LEST  BREACH BY Tenant BECAUSE "rent unpaid"
+
+-- a number trace: the deadline is 30, a tick at 31 shows it
+#TRACE lease 900 FALSE AT 0 WITH
+    WAITUNTIL 31
+
+-- a dated trace: 30 days from 1 June is 1 July, and a tick on 15 July shows it
+#TRACE lease 900 FALSE AT (YMD 2026 6 1) WITH
+    WAITUNTIL (YMD 2026 7 15)
+
+-- control: nothing is breached, so there is no instant to say
+#TRACE lease 900 FALSE AT 0 WITH
+    PARTY Tenant DOES pay 900 AT 29
+
+-- a breach that names nobody and gives no reason: a MAY that lapses to a bare BREACH
+GIVETH A DEONTIC Party Act
+bare MEANS PARTY Tenant MAY notice WITHIN 5 LEST BREACH
+
+#TRACE bare AT 0 WITH
+    WAITUNTIL 6
+
+-- two declared breaches, lost at 5 and at 8: the entry of each says its own
+GIVETH A DEONTIC Party Act
+both MEANS
+        (PARTY Tenant MUST notice WITHIN 5 LEST BREACH BY Tenant BECAUSE "no notice")
+  RAND  (PARTY Landlord MUST notice WITHIN 8 LEST BREACH BY Landlord BECAUSE "no reply")
+
+#TRACE both AT 0 WITH
+    WAITUNTIL 9
+
+-- a late act shows it instead of a tick: the breach is still at the deadline,
+-- 30, and not at the act's 45
+#TRACE lease 900 FALSE AT 0 WITH
+    PARTY Tenant DOES pay 900 AT 45

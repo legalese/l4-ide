@@ -23,6 +23,7 @@ import qualified L4.StateGraph.Lens as SGLens
 import LSP.L4.SemanticTokens (srcPosToPosition)
 import GHC.Generics (Generically (..))
 import L4.Lexer (LexFix (..), PError (..), annotations, directives, keywords)
+import L4.Names (uniqueIsBuiltin)
 import qualified L4.Lexer as Lexer
 import L4.Names (isSynthesisedAnno)
 import L4.Parser.SrcSpan
@@ -55,8 +56,10 @@ import L4.Nlg (simpleLinearizer)
 -- LSP Autocompletions
 -- ----------------------------------------------------------------------------
 
-buildCompletionItem :: RawName -> CheckEntity -> [CompletionItem]
-buildCompletionItem raw = \ case
+-- | The completion items of one entity of the environment, which is a built-in
+-- when the flag is set.
+buildCompletionItem :: RawName -> Bool -> CheckEntity -> [CompletionItem]
+buildCompletionItem raw isBuiltin = \ case
   KnownTerm ty term ->
     pure (defaultTopDeclCompletionItem ty)
       { CompletionItem._kind = Just $ case (term, ty) of
@@ -93,7 +96,7 @@ buildCompletionItem raw = \ case
     unrollForall ty = ty
 
     defaultTopDeclCompletionItem :: Type' Resolved -> CompletionItem
-    defaultTopDeclCompletionItem ty = (defaultCompletionItem $ quoteIfNeeded prepared)
+    defaultTopDeclCompletionItem ty = (defaultCompletionItem label)
       { CompletionItem._filterText = Just prepared
       , CompletionItem._labelDetails
         = Just CompletionItemLabelDetails
@@ -104,6 +107,14 @@ buildCompletionItem raw = \ case
 
     prepared :: Text
     prepared = rawNameToText raw
+
+    -- A built-in is offered as the keyword it is (@LIST@, @FETCH@), because
+    -- that is its syntax; a name a user wrote that spells a keyword (a function
+    -- called @`LESS`@) keeps its backticks, or it would not parse.
+    label :: Text
+    label
+      | isBuiltin = quoteUnlessIdentifier prepared
+      | otherwise = quoteIfNeeded prepared
 
 defaultCompletionItem :: Text -> CompletionItem
 defaultCompletionItem label = CompletionItem label
@@ -570,7 +581,7 @@ completions rope nuri typeCheck pos@(Position ln col) = do
       finalCheckInfos
         = Map.filterWithKey (\name _ -> not (isGeneratedName name))
         $ Map.unionsWith (\a b -> nub $ a <> b)
-        $ map (uncurry combineEnvironmentEntityInfo)
+        $ map (uncurry combineEnvironmentEntityInfoWithOrigin)
         $ (typeCheck.environment, typeCheck.entityInfo)
             : map snd (IV.search (lspPositionToSrcPos pos) typeCheck.scopeMap)
 
@@ -579,12 +590,22 @@ completions rope nuri typeCheck pos@(Position ln col) = do
         $ foldMap
             (\(name, ces) ->
               foldMap
-                (buildCompletionItem name . applyFinalSubstitution typeCheck.substitution nuri)
+                (\ (isBuiltin, ce) -> buildCompletionItem name isBuiltin (applyFinalSubstitution typeCheck.substitution nuri ce))
                 ces
             )
         $ Map.toList finalCheckInfos
 
   map addBacktickTextEdit (keywordItems <> scopedItems)
+
+-- | 'combineEnvironmentEntityInfo', with each entity's origin: whether it is a
+-- built-in, which the completion list spells as the keyword it is.
+combineEnvironmentEntityInfoWithOrigin :: Environment -> EntityInfo -> Map RawName [(Bool, CheckEntity)]
+combineEnvironmentEntityInfoWithOrigin env ei =
+  Map.unionsWith (\ a b -> nub (a <> b)) $ foldMap (uncurry lookupUniques) $ Map.toList env
+  where
+    lookupUniques rn = mapMaybe \ unique -> do
+      (_, ce) <- ei Map.!? unique
+      pure $ Map.singleton rn [(uniqueIsBuiltin unique, ce)]
 
 -- ----------------------------------------------------------------------------
 -- LSP Hovers
@@ -1009,10 +1030,13 @@ wholeDocumentRange contents =
 -- worse than not offering the action at all — the per-diagnostic quick fix
 -- on whatever error remains is still available either way. So this checks
 -- the real lexer on the candidate final text before ever promising success.
+-- A tab outside a string and a comment is not counted against it: that is its
+-- own error with its own fix ('L4.Lexer.tabFix'), which this repair neither
+-- causes nor can make worse.
 straightenDocumentQuickFix :: NormalizedUri -> Text -> Maybe QuickFix
 straightenDocumentQuickFix uri contents
   | n < 2                                       = Nothing
-  | Left _ <- Lexer.execLexer uri final          = Nothing
+  | Left _ <- Lexer.execLexerTabsAllowed uri final = Nothing
   | otherwise = Just MkQuickFix
       { title = "Straighten all smart punctuation in this file (" <> Text.pack (show n) <> " replacements)"
       , edits = [ TextEdit (wholeDocumentRange contents) final ]

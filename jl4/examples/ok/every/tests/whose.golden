@@ -7,10 +7,32 @@ whose.l4:60:1-61:34:
   FULFILLED
 whose.l4:64:1-65:14:
   DEONTIC BREACHED:
-    BREACH
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Tenant OF "Alice", 1200, "current", TRUE
+    who had to do obligatory action
+      MUST Pay t
+    before their deadline, which was at
+      7
 whose.l4:67:1-68:14:
   DEONTIC BREACHED:
-    BREACH
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Tenant OF "Alice", 1200, "current", TRUE
+    who had to do obligatory action
+      MUST Pay t
+    before their deadline, which was at
+      7
 whose.l4:86:1-87:34:
   FULFILLED
 whose.l4:103:1-105:34:

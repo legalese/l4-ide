@@ -5,6 +5,7 @@ import Base
 import Control.Exception (SomeException, evaluate, throwIO, try)
 import Control.Monad.Trans.Maybe
 import Data.Char (isAlphaNum)
+import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Encode.Pretty as AP
 import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Text.Encoding as TE
@@ -25,7 +26,9 @@ import qualified L4.Export.Shape as Shape
 import qualified L4.JsonSchema as JsonSchema
 import qualified L4.Nlg as Nlg
 import L4.DirectiveFilter (filterIdeDirectives)
-import L4.Parser (PError (..), execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
+import qualified L4.Lexer as Lexer
+import qualified L4.Ontology as Ontology
+import L4.Parser (PError (..), declaredModalWords, execProgramParser, execProgramParserUnmemoised)
 import qualified L4.Parser.SrcSpan as JL4
 import L4.Print (prettyLayout, restoreMixfixPatterns)
 import L4.Syntax
@@ -118,6 +121,7 @@ main = do
   nlgFailsFiles <- sort <$> globDir1 (compile "not-ok/nlg/**/*.l4") examplesRoot
   semanticTokenFiles <- sort <$> globDir1 (compile "lsp/semantic-tokens/**/*.l4") examplesRoot
   hoverFiles <- sort <$> globDir1 (compile "lsp/hover/**/*.l4") examplesRoot
+  ontologyFiles <- sort <$> globDir1 (compile "ontology/*.l4") examplesRoot
   -- A cross-IMPORT refusal takes two files: the module that declares the
   -- section binder, and the importer whose @export reaches it. Imports resolve
   -- importer-relative, so the two have to share a directory -- and only the
@@ -160,6 +164,7 @@ main = do
       corpusNonEmpty "hover"           hoverFiles
       corpusNonEmpty "import-refusal"   importRefusalFiles
       corpusNonEmpty "import-unresolved" importUnresolvedFiles
+      corpusNonEmpty "ontology"        ontologyFiles
     describe "ok files" $ tests checkMemo evalConfig (True, True) goldenCorpus examplesRoot
     -- The legal examples are what a reader of a rendered document sees. A change
     -- to the wording shows here as a diff, line by line, across all of them.
@@ -200,7 +205,16 @@ main = do
     -- (smucclaw/l4-ide#932). Unlike exactprint this path has no golden at all,
     -- so it is asserted as a property over the whole corpus rather than on a
     -- fixture: exactly the files the "ok files" block typechecks.
-    describe "prettyLayout round-trip (filter -> print -> parse; #932)" $
+    describe "prettyLayout round-trip (filter -> print -> parse; #932)" $ do
+      -- The leaked-name check builds what it forbids with the printer, so a seed
+      -- that needs backticks is named too.
+      it "names a leaked inference variable, with the backticks its seed needs" $ do
+        let rendered seed = prettyLayout (InfVar JL4.emptyAnno (NormalName seed) 2 :: Type' Resolved)
+        leakedRenderings [rendered "the thing"] "GIVEN x IS A `the thing`2" `shouldBe` ["`the thing`2"]
+        leakedRenderings [rendered "1st"] "DECIDE f IS `1st`2" `shouldBe` ["`1st`2"]
+        leakedRenderings [rendered "x"] "DECIDE f IS x2" `shouldBe` ["x2"]
+        -- not as a whole word: an identifier that ends in the same characters, or goes on
+        leakedRenderings [rendered "x"] "DECIDE s2 IS x22 PLUS x2x" `shouldBe` []
       forM_ goldenCorpus $ \inputFile ->
         it (makeRelative examplesRoot inputFile) $
           jl4PrettyLayoutRoundTrip checkMemo evalConfig inputFile
@@ -235,6 +249,12 @@ main = do
     describe "bpmn export" BpmnExport.spec
     describe "lts list" LtsList.spec
     describe "lts explore" LtsExplore.spec
+    -- What the Ontology view of VS Code and the web editor draws: a change to
+    -- the types or actors it finds shows here as a diff.
+    describe "ontology" $
+      forM_ ontologyFiles $ \inputFile ->
+        it (makeRelative examplesRoot inputFile) $
+          jl4OntologyGolden evalConfig (takeDirectory inputFile </> "tests") inputFile
     KeywordList.keywordListTests dataDir
   where
     tests memo evalConfig (tcOk, nlgOk) files root =
@@ -311,7 +331,9 @@ stripNormLogBlock = unlines . go . lines
 --     exactly as 'LSP.L4.Rules.resolveLibrary' computes them, in this same
 --     process, so they cannot drift from what the resolver printed.
 --
--- Each replacement is a no-op when its prefix is empty.
+-- Each replacement is a no-op when its prefix is empty. A separator at the end
+-- of @JL4_LIBRARY_PATH@ is not part of its prefix, and a value that is a drive
+-- or the root is not scrubbed.
 mkPathScrubber :: String -> IO (String -> String)
 mkPathScrubber examplesRoot = do
   mp <- lookupEnv "JL4_LIBRARY_PATH"
@@ -338,12 +360,23 @@ mkPathScrubber examplesRoot = do
       spellings p
         | null p = []
         | otherwise = List.nub [p, normalise p]
+      -- The library path as the variable spells it, less a separator at the end,
+      -- which is not part of the prefix: the import-resolution log joins the file
+      -- name to the directory with one, so keeping it left
+      -- @$JL4_LIBRARY_PATHprelude.l4@ in a golden written under one spelling of
+      -- the variable and read under the other. A drive or the root is not
+      -- scrubbed at all: as a prefix it would replace every separator in the
+      -- output, those in a diagnostic code included.
+      libPath = dropTrailingPathSeparator (fromMaybe "" mp)
+      libSpellings
+        | isDrive libPath = []
+        | otherwise       = spellings libPath
       -- Longest prefix first. None of these nests inside another on any layout we
       -- build in today, but if one ever does, substituting the shorter one first
       -- would leave the longer one half-replaced -- and a half-scrubbed golden is
       -- machine-specific again while looking scrubbed.
       subs = List.sortOn (negate . length . fst) $ concat
-        [ [ (p, "$JL4_LIBRARY_PATH") | p <- spellings (fromMaybe "" mp) ]
+        [ [ (p, "$JL4_LIBRARY_PATH") | p <- libSpellings ]
         , [ (p, "$JL4_EXAMPLES")     | p <- spellings examplesRoot ]
         , [ (p, "$EXE_DIR")          | p <- spellings exeDir ]
         , [ (p, "$XDG_DATA_JL4")     | p <- spellings xdgJl4 ]
@@ -423,15 +456,15 @@ jl4ExactPrintIdentity evalConfig inputFile = do
             <> "\n  exactprint:" <> show o
 
 -- | Assert that the parser answers the same on a file with its memo of
--- bracketed groups on ('execProgramParserWithHintPass', what the tools run)
--- and off: the same syntax tree, hints and warnings when the file parses, and
+-- bracketed groups on ('execProgramParser', what the tools run) and off: the
+-- same syntax tree and warnings when the file parses, and
 -- the same errors, message and position, when it does not.
 jl4ParserMemoChangesNothing :: FilePath -> IO ()
 jl4ParserMemoChangesNothing inputFile = do
   src <- Text.readFile inputFile
   let uri = toNormalizedUri (filePathToUri inputFile)
-      memoOn = execProgramParserWithHintPass uri src
-      memoOff = execProgramParserWithHintPassUnmemoised uri src
+      memoOn = execProgramParser uri src
+      memoOff = execProgramParserUnmemoised uri src
   when (memoOn /= memoOff) $
     expectationFailure $
       "the parser's memo changed its answer on " <> inputFile <> case (memoOn, memoOff) of
@@ -493,7 +526,7 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
       -- directives kept, so `#EVAL`/`#ASSERT` still fire) next to each source
       -- file, at `<file>.evaldiff.l4`. Next to it, and not in a scratch dir,
       -- because a printed module has to resolve the same IMPORTs. Then
-      -- `l4 run` both and compare the `Result:` blocks; see CLAUDE.md §3.2 for
+      -- `l4 run` both and compare the `Result:` blocks; see AGENTS.md §3.2.1 for
       -- the loop and the cleanup, which you MUST run — these files are inside
       -- the corpus globs and a later run would try to golden them.
       -- (This mode keeps no module for later, so @mtc@ is always there.)
@@ -514,7 +547,7 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
           "prettyLayout leaked an inference variable (gensym) for " <> inputFile
             <> "\n--- leaked ---\n"
             <> unlines [ "  " <> Text.unpack v | v <- leaked ]
-      case execProgramParserWithHintPass printUri printed of
+      case execProgramParser printUri printed of
         Left perrs ->
           expectationFailure $
             "prettyLayout output did NOT re-parse for " <> inputFile
@@ -560,21 +593,33 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
           , Just n <- [readMaybe w] ]
 
 -- | The renderings of every inference variable in @m@ that occur as a whole
--- token in @printed@.
+-- word in @printed@.
 --
--- 'L4.Print' renders @InfVar _ raw uniq@ as @raw <> uniq@; that is the exact
--- string we forbid. Word-boundary matching keeps a legitimate identifier that
--- merely ends in the same characters from counting (and, conversely, catches a
--- gensym wherever it appears — binder annotation, GIVETH, nested type).
+-- 'L4.Print' renders @InfVar _ raw uniq@ as its seed and its number, with
+-- backticks round the seed when it needs them: @A74@, @`the thing`2@,
+-- @`1st`8@. Each rendering is built with that printer, so it is the exact string
+-- forbidden whatever the seed is. See 'leakedRenderings' for what counts as
+-- leaked.
 leakedInfVars :: Module Resolved -> Text -> [Text]
 leakedInfVars m printed =
-  List.nub [ v | v <- renderings, v `elem` tokens ]
+  leakedRenderings
+    [ prettyLayout (InfVar JL4.emptyAnno raw uniq :: Type' Resolved)
+    | InfVar _ raw uniq <- toListOf (gplate @(Type' Resolved)) m
+    ]
+    printed
+
+-- | The @renderings@ that occur in @printed@ as a whole word: with no
+-- identifier character right before or right after. That keeps a legitimate
+-- identifier that merely ends in the same characters (@identity1@, @const1a@,
+-- @s24@) from counting, and catches a gensym wherever it appears (input
+-- annotation, GIVETH, nested type).
+leakedRenderings :: [Text] -> Text -> [Text]
+leakedRenderings renderings printed =
+  List.nub [ v | v <- renderings, any (standsAlone v) (Text.breakOnAll v printed) ]
   where
-    renderings =
-      [ rawNameToText raw <> Text.pack (show uniq)
-      | InfVar _ raw uniq <- toListOf (gplate @(Type' Resolved)) m
-      ]
-    tokens = Text.split (not . isTokenChar) printed
+    standsAlone v (preceding, matched) =
+      maybe True (not . isTokenChar . snd) (Text.unsnoc preceding)
+        && maybe True (not . isTokenChar . fst) (Text.uncons (Text.drop (Text.length v) matched))
     isTokenChar c = isAlphaNum c || c == '_'
 
 -- | What the prettyLayout round-trip derives from a type-checked module before it
@@ -586,10 +631,10 @@ printedOf :: TypeCheckResult -> Printed
 printedOf tc = MkPrinted printed leaked
   where
     -- No gensym may reach the output. Every inference variable in the
-    -- type-checked module is rendered exactly as `seed <> uniq` by the
-    -- 'Type'' printer, so we can name the forbidden strings precisely rather
-    -- than pattern-matching on "looks like an identifier ending in digits" —
-    -- which would false-positive on `identity1`, `const1a`, `s24`.
+    -- type-checked module is rendered by the 'Type'' printer, which we call
+    -- to name the forbidden strings precisely rather than pattern-matching on
+    -- "looks like an identifier ending in digits" — which would
+    -- false-positive on `identity1`, `const1a`, `s24`.
     leaked = leakedInfVars tc.module' printed
     -- restoreMixfixPatterns first: without it the printer emits only a mixfix
     -- name's head keyword and two operators sharing one collapse together
@@ -606,6 +651,11 @@ jl4NlgAnnotationsGolden memo evalConfig isOk dir inputFile = do
     if isOk
       then typeCheckedShared memo "nlg-golden" evalConfig inputFile LogNotNeeded Remember
       else typeCheckedFresh "nlg-golden" evalConfig inputFile
+  -- The words the file itself chooses for its modals, as @l4 nlg@ reads them.
+  source <- Text.readFile inputFile
+  let chosenWords = case Lexer.execLexer (toNormalizedUri (filePathToUri inputFile)) source of
+        Right toks -> declaredModalWords toks
+        Left _     -> Lexer.noModalWords
   let output_ = case moutput of
         Nothing -> "Cannot linearize module that doesn't typecheck\n"
         Just checkResult ->
@@ -615,7 +665,7 @@ jl4NlgAnnotationsGolden memo evalConfig isOk dir inputFile = do
           -- a heralded call in a directive can name a rule an imported module
           -- defines, and its sentence is read from there.
           let deps = map (.module') (Rules.transitiveDependencies checkResult)
-          in Text.unlines $ Nlg.linearizeDirectives Nothing checkResult.module' deps
+          in Text.unlines $ fst $ Nlg.linearizeDirectivesWith chosenWords Nothing checkResult.module' deps
   -- Strip ANSI codes and normalize whitespace for cross-platform consistency
   let output = normalizeWhitespace $ stripAnsiCodes $
         if isOk
@@ -637,6 +687,12 @@ jl4NlgAnnotationsGolden memo evalConfig isOk dir inputFile = do
 jl4RenderGolden :: CheckMemo -> JL4Lazy.EvalConfig -> String -> FilePath -> IO (Golden Text)
 jl4RenderGolden memo evalConfig dir inputFile = do
   (_, moutput) <- typeCheckedShared memo "render-golden" evalConfig inputFile LogNotNeeded Remember
+  -- The words the file itself chooses for its modals, read off its own tokens
+  -- as @l4 render@ does (jl4/app/L4/Cli/Render.hs).
+  source <- Text.readFile inputFile
+  let chosenWords = case Lexer.execLexer (toNormalizedUri (filePathToUri inputFile)) source of
+        Right toks -> declaredModalWords toks
+        Left _     -> Lexer.noModalWords
   let output = normalizeWhitespace $ case moutput of
         Nothing -> "Cannot render a module that doesn't typecheck\n"
         Just checkResult ->
@@ -646,6 +702,7 @@ jl4RenderGolden memo evalConfig dir inputFile = do
                 { Doc.moduleDispositions = Doc.hiddenImports (const False) rawDeps
                 , Doc.mixfixHeadings = Doc.mixfixHeadingsFromRegistry checkResult.mixfixRegistry
                 , Doc.mixfixPatterns = Doc.mixfixPatternsFromRegistry checkResult.mixfixRegistry
+                , Doc.modalWords = chosenWords
                 }
               (mainModule, deps) = Nlg.prepareModules Nothing checkResult.module' rawDeps
               doc = Doc.buildDocument cfg mainModule deps
@@ -661,6 +718,37 @@ jl4RenderGolden memo evalConfig dir inputFile = do
       , actualFile = Just (dir </> takeFileName inputFile -<.> "render.actual")
       , failFirstTime = True
       }
+
+-- | What @l4 ontology@ prints for a file, with each module's URI cut to its
+-- file name, so the golden is the same on every machine.
+jl4OntologyGolden :: JL4Lazy.EvalConfig -> String -> FilePath -> IO (Golden Text)
+jl4OntologyGolden evalConfig dir inputFile = do
+  (_, moutput) <- oneshotL4ActionAndErrors evalConfig inputFile \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFileFromFS nfp
+    Shake.use Rules.SuccessfulTypeCheck uri
+  let output = case moutput of
+        Nothing -> "Cannot draw the ontology of a module that doesn't typecheck\n"
+        Just checkResult ->
+          TE.decodeUtf8 (BL.toStrict (AP.encodePretty (fileNames (Aeson.toJSON
+            (Ontology.extractOntology (Rules.ontologyModules checkResult)))))) <> "\n"
+  pure
+    Golden
+      { output
+      , encodePretty = Text.unpack
+      , writeToFile = Text.writeFile
+      , readFromFile = Text.readFile
+      , goldenFile = dir </> takeFileName inputFile -<.> "ontology.golden"
+      , actualFile = Just (dir </> takeFileName inputFile -<.> "ontology.actual")
+      , failFirstTime = True
+      }
+ where
+  fileNames = \case
+    Aeson.String t
+      | any (`Text.isPrefixOf` t) ["file:", "jl4-embedded:"] -> Aeson.String (last (Text.splitOn "/" t))
+    Aeson.Object o -> Aeson.Object (fmap fileNames o)
+    Aeson.Array a -> Aeson.Array (fmap fileNames a)
+    v -> v
 
 -- | Which of a module's definitions a document does not show once.
 coverageNote :: Doc.ExportPlan -> Doc.Document -> Text

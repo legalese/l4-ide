@@ -1,0 +1,25 @@
+-- The commonest loop: a decision, and a CONSIDER that either ends the process
+-- or sends it back to the start with `refer back`. Each rule hands over to the
+-- other, so neither is a root, and `l4 export bpmn` with no --rule refuses and
+-- names both. Before a CONSIDER was a rule this file had one rule and exported
+-- without --rule; refusing beats guessing which of the two is the process, so it
+-- now needs `--rule 'the review'`. The assertions are in jl4/tests-cli/Main.hs.
+
+DECLARE Choice IS ONE OF
+    `accept`
+    `refer back`
+
+DECLARE Step IS ONE OF
+    `decide` HAS `the choice` IS A Choice
+
+GIVETH A DEONTIC NUMBER Step
+`the review` MEANS
+    PARTY 1 MUST `decide` c WITHIN 2
+    HENCE `after the review` c
+
+GIVEN c IS A Choice
+GIVETH A DEONTIC NUMBER Step
+`after the review` MEANS
+    CONSIDER c
+    WHEN `accept` THEN FULFILLED
+    WHEN `refer back` THEN `the review`

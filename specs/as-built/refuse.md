@@ -1,5 +1,9 @@
 # `REFUSE` and `#ASSERT REFUSED` (as built)
 
+Status, 2026-12-19, after the sync of `main` into `unstable` (legalese/l4-ide#1121): partly a record of `main`, not of this tree.
+This tree has no planner decline: `L4.Refusal` exports no `planDecline` or `declineMessage`, jl4-query-plan has no `L4.Decision.EditorQueryPlan`, and the query plan answers a rule that may refuse with `"verdict": "Refused"` and the reason under `"refusal"` (`doc/reference/control-flow/REFUSE.md`, the query plan's row).
+So the sentences below about a planner's decline, the web editor's planner, the ladder's and the Wizard's handling of a declined rule, the service's `400` with `"kind": "declined"`, `l4-agreement-test`, `QueryPlanWasmDeclineSpec` and the TypeScript tests of a decline describe `main` (and, for `planDecline`, an older `unstable`); the rest describes this tree.
+
 Scope: the expression `REFUSE "reason"`, the directive `#ASSERT REFUSED`, and what each surface does with a refusal.
 The reference page, `doc/reference/control-flow/REFUSE.md`, tells users what they do; this record says where they live and what pins them.
 The service's wire form of a refusal is described in `specs/as-built/service-wire-format.md`, and is summarised here only.
@@ -27,16 +31,17 @@ Code is cited by module and function, not by line.
   `prettyRefusal` (`L4.EvaluateLazy.Exceptions`) writes "The model refuses to answer:" and the reason's lines, indented.
 - **Severity and success.** `evalResultSeverity` and `evalResultSuccess` (`L4.Diagnostic`) give a refusal `DSWarning` and `Nothing`.
   The language server's diagnostics (`LSP.L4.Rules`), its Inspector (`LSP.L4.Inspector`) and the browser API (`L4.API`) take severity and success from them.
-- **The marker.** `refusalMarker` and `parseRefusalMarker` (`L4.EvaluateLazy.Exceptions`) write and read `{"kind": "refused", "reason": …}`.
-  jl4-service writes a refusal with it: `EvaluatorRefused` (`Backend.Api`) for `/evaluation` and the MCP tools, and `CaseRefused` as `@refused` (`Types`) for `/evaluation/batch`.
+- **The marker.** `main` has `refusalMarker` and `parseRefusalMarker` (`L4.EvaluateLazy.Exceptions`), which write and read `{"kind": "refused", "reason": …}`, and its jl4-service writes a refusal with them at every door (`fa4870392d`); this tree has no `refusalMarker` (`grep -rn refusalMarker --include=*.hs` finds nothing).
+  jl4-service here writes a refusal as `EvaluatorRefused` (`jl4-service/src/Backend/Api.hs:327-333`) for `/evaluation` and the MCP tools, and as `CaseRefused`, written as `@refused` (`jl4-service/src/Types.hs:636`), for `/evaluation/batch`.
 - **The command line.** `L4.Cli.Run` writes `"kind": "refused"` for an `#EVAL`, and the reason under `"refused"` for an `#ASSERT`, in `l4 run --json`; `L4.Cli.Batch` gives a refusing row `"status": "refused"`.
 - **Traces.** The text trace marks the step with `↯` and `refused:` and the reason (`printExceptionOrNF`, `printEvalExceptionShort` in `L4.EvaluateLazy.Trace`), and the DOT trace labels its node `↯ refused:` and the reason (`L4.EvaluateLazy.GraphViz2`).
 - **The REPL.** `jl4-repl/app/Main.hs` prints `Refused:` and the reason.
 - **Documents.** `L4.Nlg` writes a `REFUSE` as "the model refuses to answer:" and the reason in curly quotes; `L4.Nlg.Phrasebook` carries its Hebrew.
 - **The query plan.** `L4.Refusal`: `refusalReasons` reads, from what is written and without evaluating, the reason of every `REFUSE` a definition may reach, following names through every module it is given; `planDecline` and `declineMessage` give a planner's decline and its sentence.
-  The callers are jl4-service (`Backend.DecisionQueryPlan`), the language server (`LSP.L4.Actions`), the REPL, and the web editor's planner (`L4.Decision.EditorQueryPlan` in jl4-query-plan, which jl4-wasm's `QueryPlanWasm` exports to JavaScript); the web editor's ladder shows the decline it is given (`ts-shared/l4-ladder-visualizer/src/lib/eval/query-plan-override.ts`).
+  The callers are jl4-service (`Backend.DecisionQueryPlan`), the language server (`LSP.L4.Actions`), the REPL, and the web editor's planner (`L4.Decision.EditorQueryPlan` in jl4-query-plan, which jl4-wasm's `QueryPlanWasm` exports to JavaScript); the ladder, in VS Code and the web editor, gives no verdict for a declined rule and shows the sentence instead (`LadderModel.setDeclined`), and the Wizard shows the sentence and asks nothing (`AskModel`), both in `ts-shared/l4-ladder-visualizer`.
 - **Depth.** A directive reads a value to a fixed depth; an `#ASSERT REFUSED` whose value goes deeper is "could not be evaluated", with the sentence in `L4.EvaluateLazy.Exceptions`.
-  `answerInJust` (`EvalConfig`) makes a caller that asks for `JUST (f args)`, as `l4 batch` and the service's wrapper do, read as deep as a directive that asks for `f args`.
+  `answerInJust` (`EvalConfig`) makes a caller that asks for `JUST (f args)` read as deep as a directive that asks for `f args`.
+  `l4 batch` sets it (`jl4/app/L4/Cli/Batch.hs:581`); the service's wrapper does not (`jl4-service/src/Backend/Jl4.hs:2527-2530`), where `main`'s sets it (`jl4-service/src/Backend/Jl4.hs:1787` at `aabd6968d`).
 - **The WASM backend.** `jl4-mlir`'s `L4.MLIR.Schema` marks a function that may refuse, by `refusalReasons`, unsupported, with `refuseUnsupportedReason`.
 
 ## Behaviour and rules
@@ -49,8 +54,11 @@ Code is cited by module and function, not by line.
   `doc/check-l4-run-output.sh` fails on a `Result:` followed by a line that holds only `assertion refused:`, so `doc/test-docs.sh` fails on a documentation example with such an `#ASSERT`.
 - An `#ASSERT REFUSED` reports `assertion satisfied`; `assertion failed: expected a refusal, but the expression produced a value`; `assertion failed: expected the refusal "…", got "…"`; or `assertion could not be evaluated:` and the cause, an evaluation error or the depth sentence.
 - `l4 batch` reports a refusing row and goes on to the next.
-- jl4-service answers a refusal at `/evaluation` with `200` and `{"contents": {"kind": "refused", "reason": …}, "tag": "Refused"}`; an MCP tool call without `isError`, with that body as its text; `/evaluation/batch` with `@refused` for the case, counted in `casesProcessed`.
-  A `422` and `isError: true` are only an evaluation that stops with an error. Until 2026-11-02 a refusal was a `422` tagged `Error` with `isError: true`; Meng ruled that day, on the second review of #762, that a refusal is an answer at every door, so that an org-wide MCP and a request log do not count it as a failed call.
+- jl4-service answers a refusal at `/evaluation` with `422` and `{"tag": "Error", "contents": {"tag": "EvaluatorRefused", "contents": <reason>, "presumed": […]}, "report": "default"}` (`jl4-service/src/DataPlane.hs:262`, `:737-745`; `jl4-service/src/Types.hs:428-432`; `jl4-service/src/Backend/Api.hs:327-333`); an MCP tool call with `isError: true` and that body as its text, with the tool's spelling of input names put into the reason (`jl4-service/src/McpServer.hs:744-752`, `:682-685`); `/evaluation/batch` with `@refused` for the case, the reason as a string, counted in `casesProcessed` (`jl4-service/src/Types.hs:636`; `jl4-service/src/DataPlane.hs:360-362`, `:371`, `:382`).
+  A refusal is told from another error by `contents.tag`, `EvaluatorRefused` (`jl4-service/test/IntegrationSpec.hs`, "reports a REFUSE as a refusal, not as an interpreter error").
+  The OpenAPI document gives the evaluation's `200` one `EvaluationResponse` object, with no `oneOf` and no discriminator, and does not list the `422` (`jl4-service/src/OpenApiDoc.hs:201-210`, `:315-326`).
+  `main` answers a refusal as a `200` tagged `Refused`, an MCP tool call without `isError`, and documents it as a `oneOf` with a discriminator on `tag` (`jl4-service/src/DataPlane.hs:250`, `jl4-service/src/Types.hs:384`, `jl4-service/src/McpServer.hs:588-589` and `jl4-service/src/OpenApiDoc.hs:304-354` at `aabd6968d`), and that shape was not carried into `unstable` at the sync of 2026-12-04 (`7cf530e119`).
+  Meng ruled on 2026-11-02, on the second review of #762, that a refusal is an answer at every door, so that an org-wide MCP and a request log do not count it as a failed call; `main` follows that ruling and this tree's code does not.
 - A query planner declines a rule whose `refusalReasons` is not empty, whatever inputs it is given.
   The service answers `400` with `"kind": "declined"`, the `rule`, its `reasons` and `declineMessage`'s sentence, `No query plan for <rule>: it may refuse to answer, with the reason "…".`
 
@@ -61,9 +69,9 @@ Code is cited by module and function, not by line.
 - **l4-cli-test.** "l4 run on a directive that refuses", "l4 batch on a row that refuses", "the REPL on an expression that refuses", "the query planners on a rule that may refuse", "l4 run and l4 batch read a long list answer to the same depth", and the refusal cases of "l4 trace", over the fixtures `jl4/tests-cli/fixtures/refuse-*` and `assert-refused-*`.
 - **l4-agreement-test.** "every surface gives core's verdict", "every query planner declines a rule as core does, or agrees with core", and "the registry of surfaces", over the agreement corpus.
   "the reference page for REFUSE" holds the page's table to the registry of surfaces: one table, one row for each surface and none for anything else, each row naming a refusal and its reason and no error, the text by which the test reads each text surface quoted in its row, and the query plan's row quoting `declineMessage`'s sentence for the rule `covered` of `doc/reference/control-flow/refuse-example.l4`.
-- **jl4-service-test.** `IntegrationSpec` ("returns a case that refuses as refused and processed, and every door carries the same refusal", "a module whose #ASSERT REFUSED has its BECAUSE on a line of its own", and "a rule that may refuse" under the query plan); `QueryPlanSpec` ("a rule that may refuse"); `QueryPlanWasmDeclineSpec` ("the web editor's query planner, run natively": `L4.Decision.EditorQueryPlan`); `SchemaSpec` (a refused case read and written back).
+- **jl4-service-test.** `IntegrationSpec` ("returns a case that refuses as refused and processed, and every door carries the same refusal", "a module whose #ASSERT REFUSED has its BECAUSE on a line of its own", and "a rule that may refuse" under the query plan); `QueryPlanSpec` ("a rule that may refuse"); `QueryPlanWasmDeclineSpec` ("the web editor's query planner, run natively": `L4.Decision.EditorQueryPlan`); `SchemaSpec`, which here has no example for a refused case read and written back (`main` has three, named in `specs/as-built/service-wire-format.md`).
 - **jl4-mlir.** "REFUSE marks the export unsupported", and the deontic `REFUSE` cases beside it.
-- **TypeScript.** `declined-ladder.test.ts`, `query-plan-override.test.ts` and `with-elicitation-override.test.ts` in `ts-shared/l4-ladder-visualizer`, and `tools.test.ts` in `ts-shared/legalese-agent`.
+- **TypeScript.** In `ts-shared/l4-ladder-visualizer`: "a declined rule gives no verdict and counts no questions" (`consider-model.test.ts`), "a declined rule gives no answer, and says why" (`view.test.ts`) and "says when the rule is declined" (`ask-model.test.ts`); and `tools.test.ts` in `ts-shared/legalese-agent`.
 - **Documentation.** `doc/test-docs.sh` runs `doc/reference/control-flow/refuse-example.l4` and checks its output with `doc/check-l4-run-output.sh`.
 
 ## Limits

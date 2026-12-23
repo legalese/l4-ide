@@ -1,0 +1,17 @@
+-- Probe, not printed in the paper: a BUT WITH among the inputs after OF that
+-- is refused by the parser, with a message that says nothing about brackets.
+-- It is a file of its own because a parse error hides every other error.
+-- EXPECT-EXIT: 1
+-- EXPECT-ERRORS: 1
+
+DECLARE Person HAS
+    name IS A STRING
+    age  IS A NUMBER
+
+DECLARE Team HAS
+    lead IS A Person
+    name IS A STRING
+
+alice MEANS Person WITH name IS "Alice", age IS 30
+
+#EVAL Team OF alice BUT WITH age IS 41, "B"

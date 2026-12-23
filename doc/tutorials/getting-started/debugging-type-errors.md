@@ -156,7 +156,7 @@ A published rule's inputs travel as JSON, which can carry a value but not a rule
 Give `is eligible` a definition (DECIDE or MEANS), or take what it is asked about as an ordinary input of `may apply`, or remove the @export.
 ```
 
-Hiding the assumed rule behind a helper does not help, because the check follows every rule the exported one reaches. An assumed name that takes **no** inputs is a value, and stays publishable: `ASSUME age IS A NUMBER` is an input the request supplies. Before 2026-09-08 this spelling passed `l4 check` and then failed on every request; both spellings are caught now, at check time. See [ASSUME](../../reference/types/ASSUME.md#function-typed-inputs).
+Hiding the assumed rule behind a helper does not help, because the check follows every rule the exported one reaches. An assumed name that takes **no** inputs is a value, and stays publishable: `ASSUME age IS A NUMBER` is an input the request supplies. (The type has to be there: [`ASSUME age` with no type is an error](../../reference/errors/README.md#an-export-that-reads-an-assume-with-no-type) once an exported rule reads it.) Before 2026-09-08 this spelling passed `l4 check` and then failed on every request; both spellings are caught now, at check time. See [ASSUME](../../reference/types/ASSUME.md#function-typed-inputs).
 
 ---
 

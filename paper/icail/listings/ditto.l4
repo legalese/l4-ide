@@ -1,0 +1,12 @@
+GIVEN territory IS A STRING
+GIVETH A BOOLEAN
+`is on the list` territory MEANS
+       territory EQUALS "Anguilla"
+    OR ^         ^      "Bermuda"
+    OR ^         ^      "Gibraltar"
+    OR ^         ^      "Montserrat"
+
+-- SCAFFOLD (not printed in the paper)
+#ASSERT `is on the list` "Gibraltar"
+#ASSERT `is on the list` "Montserrat"
+#ASSERT NOT `is on the list` "Jersey"

@@ -1,0 +1,15 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/own-order-forms.l4
+
+Decision `at least, a local of a WHERE`  (own-order-forms.l4:8:1-19:57)
+  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+
+Decision `at most, a function that a LET binds`  (own-order-forms.l4:21:1-28:48)
+  NOT COVERED: out of fragment: a call to `__LEQ__`.
+
+Decision `before, a top-level function value`  (own-order-forms.l4:33:1-39:42)
+  NOT COVERED: out of fragment: `__LT__` applied to 2 of its 0 parameters.
+
+Decision `after, a function that a WHERE binds`  (own-order-forms.l4:41:1-49:73)
+  NOT COVERED: out of fragment: a call to `__GT__`.
+
+Coverage: NOTHING COVERED; NOT COVERED: `at least, a local of a WHERE`, `at most, a function that a LET binds`, `before, a top-level function value`, `after, a function that a WHERE binds`.

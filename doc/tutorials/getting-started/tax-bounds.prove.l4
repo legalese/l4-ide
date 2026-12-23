@@ -1,0 +1,7 @@
+-- Two claims about the tax rule, for every income: `l4 prove` checks them.
+IMPORT `checking-rules-example`
+
+ASSUME `some income` IS A NUMBER
+
+#ASSERT `the tax on` `some income` AT LEAST 0
+#ASSERT `the tax on` `some income` AT MOST `some income` TIMES 0.3

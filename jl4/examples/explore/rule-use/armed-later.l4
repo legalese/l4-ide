@@ -1,0 +1,31 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar (jl4-core/test/RuleUseSpec.hs).
+
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF deliver, pay, refund
+
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`payment by` who MEANS PARTY who MUST pay WITHIN 4
+
+-- twins armed after an event, by the HENCE of one act that discharges two sides
+GIVETH A DEONTIC Actor Act
+`armed later used` MEANS (PARTY carol MUST deliver WITHIN 10 HENCE `payment by` alice) RAND (PARTY carol MUST deliver WITHIN 10 HENCE `payment by` bob)
+GIVETH A DEONTIC Actor Act
+`armed later written` MEANS (PARTY carol MUST deliver WITHIN 10 HENCE (PARTY alice MUST pay WITHIN 4)) RAND (PARTY carol MUST deliver WITHIN 10 HENCE (PARTY bob MUST pay WITHIN 4))
+
+-- twins armed by one HENCE in a RAND
+GIVETH A DEONTIC Actor Act
+`hence rand used` MEANS PARTY carol MUST deliver WITHIN 10 HENCE (`payment by` alice RAND `payment by` bob)
+GIVETH A DEONTIC Actor Act
+`hence rand written` MEANS PARTY carol MUST deliver WITHIN 10 HENCE ((PARTY alice MUST pay WITHIN 4) RAND (PARTY bob MUST pay WITHIN 4))
+
+-- three uses with a window
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`late delivery by` who MEANS PARTY who MUST deliver AFTER 5 WITHIN 10
+GIVETH A DEONTIC Actor Act
+`three window used` MEANS `late delivery by` carol RAND `late delivery by` alice RAND `late delivery by` bob
+GIVETH A DEONTIC Actor Act
+`three window written` MEANS (PARTY carol MUST deliver AFTER 5 WITHIN 10) RAND (PARTY alice MUST deliver AFTER 5 WITHIN 10) RAND (PARTY bob MUST deliver AFTER 5 WITHIN 10)

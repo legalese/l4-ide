@@ -3,6 +3,7 @@
 > **Status — moved from `CLAUDE.md` §2.2 on 2026-10-27; the environment facts were measured by hand on 2026-09-24 and not since.**
 > What is installed where in a default cloud environment, and what is on the agent's PATH, are measurements from 2026-09-24.
 > What this repository says (`package.json`, `.npmrc`, `.nvmrc`, the workflow pins, `AGENTS.md`) was re-checked against the tree on 2026-10-27.
+> The pre-commit gate section below was re-read against `AGENTS.md` on 2026-12-09.
 > The setup script below was tested by hand on 2026-09-24, not as an environment setup script; nothing since records running it as one.
 
 A cloud session gets one fresh clone at `/home/user/l4-ide`, checked out on whatever branch the session was pointed at.
@@ -49,7 +50,9 @@ Two things it does not fix:
 
 ## What this means for the pre-commit gate
 
-The pre-commit gate in `AGENTS.md` is `cabal test all && npm ci && npm run format`.
-Neither of its first two steps can run in a default cloud session until the setup script above is in place.
+The pre-commit gate in `AGENTS.md` is `npx prettier@3.4.2 --write --ignore-unknown` on the changed files, after `npm ci` when any of them is under `ts-apps/` or `ts-shared/`.
+It used to be `cabal test all && npm ci && npm run format`, and the measurement here was made against that line: neither `cabal test all` nor `npm ci` can run in a default cloud session until the setup script above is in place.
+`npx prettier@3.4.2 --write` has not been run in a cloud session; the only Prettier run measured here is `npm run format:check`, after the setup script.
+The branch check before pushing builds all the Haskell packages and runs four of their test suites, so the cabal limit applies there.
 
 Node 24 is the version to link: `package.json` requires it, `.nvmrc` says `24`, and every workflow pins `24.x`.

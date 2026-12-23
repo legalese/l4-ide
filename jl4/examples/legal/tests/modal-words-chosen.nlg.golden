@@ -1,0 +1,4 @@
+party `Tenant` shall `pay the rent` has 
+party `Landlord` can `enter the flat` has 
+party `Tenant` shall not `keep a pet` has 
+party `Landlord` will `post a notice` has 

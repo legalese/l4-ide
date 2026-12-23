@@ -192,7 +192,7 @@ GIVETH A DEONTIC `A party under this Part` `An act under section 8`
     -- no events
 ```
 
-_(Neither feature; checked on the section-`GIVEN` binary, exit 0.)_ The three results, in order:
+_(Neither feature; checked on the section-`GIVEN` binary, exit 0; the `AT 14` line is from a reduced copy of the rule, run on an `l4` that includes the change of smucclaw/l4-ide#1167.)_ The three results, in order:
 
 ```text
 FULFILLED
@@ -201,9 +201,14 @@ DEONTIC BREACHED:
   BREACH
   BY `the licence holder P`
   BECAUSE "P did not notify the Registrar within 14 days after the change of address"
+  AT 14
 
 PARTY `the licence holder P` MUST `notify the Registrar of the change of address` WITHIN 14 HENCE FULFILLED LEST (BREACH BY …)
+NOTE: the clock stands at 0
 ```
+
+The last line says where the trace's clock stands, which the `WITHIN 14` counts from: here the start, because the trace has no event (after an event it is that event's time, on a trace that starts at a number).
+It was added by legalese/l4-ide#1149, which was not merged when this was written; the third result above was read from a reduced copy of the rule (its two `DECLARE`s and the rule, with the three traces) run on an `l4` built from that change.
 
 **The deadline is inclusive at both edges, and this is the question the source text most often
 leaves you to settle.** `WITHIN 30` means the act is timely if it happens at 30, and the clock

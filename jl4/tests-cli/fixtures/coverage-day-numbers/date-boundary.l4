@@ -1,0 +1,18 @@
+-- A boundary written with the library's Date. The candidates for a date input include the dates that a rule writes as
+-- DATE_FROM_DMY of three whole numbers and the day either side of each, and not a date that the library's Date makes, so
+-- no candidate is 1 January 2020 in the first decision: the combination that holds the boundary is found at another date,
+-- by the solver. The second decision writes the same boundary as DATE_FROM_DMY, and its combination that holds is witnessed
+-- at the boundary.
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`in 2020, by the library's Date` d MEANS
+      d AT LEAST Date 1 1 2020
+  AND d AT MOST Date 31 12 2020
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`in 2020, by DATE_FROM_DMY` d MEANS
+      d AT LEAST DATE_FROM_DMY 1 1 2020
+  AND d AT MOST DATE_FROM_DMY 31 12 2020

@@ -1,0 +1,26 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar (jl4-core/test/RuleUseSpec.hs).
+-- Here the second use is armed by an act, after the first (#1191): a breach beside it must carry both.
+
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF deliver, pay
+
+-- the IF forces `n`, so the explorer can read the WITHIN
+GIVEN who IS AN Actor
+      n IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`delivery within` who n MEANS
+  IF n GREATER THAN 0 THEN PARTY who MUST deliver WITHIN n ELSE FULFILLED
+
+-- alice's use is armed at the outset; bob's only when carol pays, and it is
+-- due sooner than alice's
+GIVETH A DEONTIC Actor Act
+`carry used` MEANS
+       `delivery within` alice 10
+  RAND (PARTY carol MUST pay WITHIN 2 HENCE `delivery within` bob 3)
+
+GIVETH A DEONTIC Actor Act
+`carry written` MEANS
+       (PARTY alice MUST deliver WITHIN 10)
+  RAND (PARTY carol MUST pay WITHIN 2 HENCE (PARTY bob MUST deliver WITHIN 3))

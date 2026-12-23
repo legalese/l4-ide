@@ -123,6 +123,7 @@ import Optics
 
 import L4.Annotation (Anno_ (..), emptyAnno, getAnno, rangeOf)
 import L4.Desugar (carameliseExpr)
+import L4.Elaborate (elaborateUpdates)
 import L4.Parser.SrcSpan (SrcRange, prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Syntax
@@ -3856,8 +3857,17 @@ bestRange e =
 -- | Every top-level @DECIDE@ becomes a @\<decision\>@; every free term becomes an
 -- @\<inputData\>@; references between decisions become
 -- @\<informationRequirement\>@s.
+--
+-- A record update is elaborated first, here and in every imported module, so
+-- that it lowers as the construction it means (RECORD-UPDATE-SPEC R3.1).
 lowerModule :: DmnLowerOptions -> Module Resolved -> Drg
-lowerModule opts modul@(MkModule _ uri _) =
+lowerModule opts0 modul0 = lowerElaborated opts (elaborateUpdates modul0)
+ where
+  opts = opts0 { dloImportedModules = map elaborateImport opts0.dloImportedModules }
+  elaborateImport im = im { imModule = elaborateUpdates im.imModule }
+
+lowerElaborated :: DmnLowerOptions -> Module Resolved -> Drg
+lowerElaborated opts modul@(MkModule _ uri _) =
   MkDrg
     { drgId        = "definitions_" <> modelId
     , drgName      = opts.dloModelName

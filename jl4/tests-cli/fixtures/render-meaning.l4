@@ -154,6 +154,24 @@ DECIDE `with a deadline and a chain` IS
   LEST BREACH BY `the Tenant`
 
 GIVETH A DEONTIC Party Action
+DECIDE `a permission with a chain` IS
+  PARTY `the Tenant`
+  MAY `give notice`
+  WITHIN 14
+  HENCE
+    PARTY `the Landlord`
+    MUST `repair the roof`
+    WITHIN 30
+    HENCE FULFILLED
+    LEST BREACH BY `the Landlord` BECAUSE "the roof was not repaired"
+  LEST
+    PARTY `the Tenant`
+    MUST `pay the rent`
+    WITHIN 7
+    HENCE FULFILLED
+    LEST BREACH BY `the Tenant`
+
+GIVETH A DEONTIC Party Action
 DECIDE `either obligation` IS
       `no deadline at all`
   ROR `at once`

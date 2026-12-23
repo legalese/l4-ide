@@ -2,6 +2,7 @@
   "id": "legalese",
   "encoder": "legalese",
   "display_name": "What an Israeli teacher is paid, and why half a post is not half the pay",
+  "target": "l4-ide-build-119",
   "status": "draft",
   "version": "0.1.0",
   "license": "Apache-2.0",

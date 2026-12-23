@@ -1,0 +1,5 @@
+executing contract `strict` at 0 with the following events: party `Tenant` did `sublet` at 3
+executing contract `no subletting` at 0 with the following events: party `Tenant` did `sublet` at 10
+executing contract `limited gambling` at 0 with the following events: party `Tenant` did `gamble` with 150 at 12
+executing contract `must repair` at 0 with the following events: `WAITUNTIL` with 6
+executing contract `landlord must not sublet` and `tenant must pay` at 0 with the following events: party `Landlord` did `sublet` at 5 `WAITUNTIL` with 6

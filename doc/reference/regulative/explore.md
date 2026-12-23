@@ -32,6 +32,7 @@ l4 explore lts-list-example.l4
 The file has a `#TRACE` in which the seller delivers on day 2.
 `l4 explore` does not replay that trace.
 It takes from each `#TRACE` only the contract and the day it starts, and explores from the outset, so the delivery on day 2 is one path among the paths it tries.
+To explore from where the trace leaves off instead, give `--from-trace` ([Starting from a history](#starting-from-a-history---from-trace), below).
 The day it starts is read as the clock, whatever it is: negative (`AT -5`), a sum (`AT (10 + 5)`), or a date (`AT (DATE_SERIAL (YMD 2026 6 1))`), each evaluated once.
 A start that is neither a number nor a date is refused with exit 1 and says so.
 (Before 2026-11-23 the explorer read only a literal number, and took any other start for 0, and a start below 0 for 0 too: its clock began later than the contract's and every deadline was measured from the wrong place; one file among the 78 in the repository's examples and docs that carry a `#TRACE` explores a different graph for it, `every/run-anchors.l4` at `AT DATE_SERIAL (YMD 2026 7 1)`, from 2 states to 3.)
@@ -131,15 +132,18 @@ The graph is a picture waiting to be drawn.
 
 ## What a state is
 
-Two positions are **the same state** when four things agree:
+Two positions are **the same state** when five things agree:
 
 1. **The contract as it now stands**, called the _residual_: what is still owed, by whom, by when.
    In the sale above every state has its own residual.
    In the dinner example below every state has the same one, because the rule renews itself, and the ledgers tell the states apart.
+   Where the residual shows a name for something the run has not worked out yet, the states also compare what the name stands for ([Names the run has not worked out](#names-the-run-has-not-worked-out)).
 2. **The ledgers**, but only the cells that some rule or property reads.
    Records made with `RECORD` and `COMMIT` go into ledgers, and `RECALL` reads them back.
    A cell that a `RECALL ALL` reads is kept with its whole history, in the order it was written.
    A cell that only a `RECALL` reads is kept as its latest entry, which is all that read can see.
+   Where an `ROR` has settled, that is the latest entry a `RECALL` does not skip ([RAND and ROR](consequences.md#rand-and-ror)), and where a `RECALL` skips every entry of the cell, the latest is kept all the same.
+   A kept entry that a `RECALL` skips is printed with `(dropped)`, in the text and in `--json`.
    A cell nothing reads is dropped from the state and named on the coverage line.
 3. **The answer of any rule with no inputs that reads a ledger**, if it has been asked.
    L4 keeps such a rule's first answer, so it is part of where the run stands.
@@ -149,10 +153,66 @@ Two positions are **the same state** when four things agree:
    On `unstable`, with the clock fixed (`--fixed-now`), such an imported constant also keeps from one path to the next the answer it gave the first path that asked it.
 4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
    The order of the deadlines and openings is kept because the printed contract does not always say it: a deadline anchored to another (`WITHIN 3 OF THE DEADLINE`) prints the same wherever it falls.
+5. **Which failure decides a breach, in a state that is in breach, and who lost a side of an `ROR` that was lost.**
+   When a contract is breached by several failures, the earliest breach decides who is blamed, and failures that happened together are all blamed ([RAND and ROR](consequences.md#rand-and-ror) says how an `ROR` differs).
+   A declared breach (`LEST BREACH BY …`) prints the same whichever failure came first: `BREACH BY alice BY bob` is what a contract prints whether alice's duty lapsed first, bob's did, or both lapsed together.
+   So two positions that name the same parties in the same order can differ in who is blamed, and they are different states: before this was kept, the three orders were one state, and a question about who is blamed was answered for all three alike.
+   `decisive` in `--json` says which ([A breached state says which failure decides it](#a-breached-state-says-which-failure-decides-it)).
+   When one side of an `ROR` is lost, the contract that is left does not say who lost it, and the failures that did are named later if the `ROR` is breached at that same instant: in `(carol RAND dave) ROR erin` what is left after carol's act and after dave's is erin's duty alone.
+   A state keeps those failures that fell at the clock, in full (who, what and why, and each as many times as it happened), because only they can tie with a later failure, and the duties of the lost side that are still running, as it keeps the verdict of a breach; it did not until #1217, and the graph then blamed a party who never acted.
 
-Two positions that agree on all four are merged into one, and that is what makes the exploration stop.
+Two positions that agree on all five are merged into one, and that is what makes the exploration stop.
 A contract that renews itself would otherwise never finish: each lap would be a new position.
 The merge is also the one place the graph can quietly be wrong, and [the failures below](#loud-and-silent-failures) are mostly about it.
+
+## Names the run has not worked out
+
+A contract can refer to something the run has not worked out yet: an input of a rule it is calling, a definition under `WHERE`, a function the rule was given, or a section's `GIVEN` that a `WITH` supplies.
+The residual then shows the name, and not what it stands for.
+Two positions whose residuals read the same can differ in what the name stands for.
+
+**Example file:** [explore-tender-example.l4](explore-tender-example.l4).
+A buyer awards one of two bids, and must then confirm the appointment of whoever the winning bid names.
+After the first bid and after the second, the contract reads the same, `PARTY buyer MUST confirm WITHIN 10 HENCE (COMMIT "appointed" IS supplier HENCE FULFILLED)`, and `supplier` is a different party in each.
+The explorer keeps the two as two states, so that a property such as "the importer is never appointed" is checked against both ([Checking properties](#checking-properties)):
+
+```bash
+l4 explore explore-tender-example.l4 --contract "the tender" --always "the importer is never appointed"
+```
+
+It gives 7 states, finds that the property is violated after two acts (the second bid is awarded, and the buyer confirms), and exits 4 ([The exit status](#the-exit-status)).
+The two states print the same residual, so a graph can show two states that read alike.
+
+The explorer compares what a name stands for by reading the expression the run has not yet worked out, and what that expression names in turn.
+It works nothing out to do this, because working a value out early could change what a later `RECALL` reads.
+The same is done for what a breached position still waits on: what each pending obligation goes on to do after it, and the guard its act is provided on, which the `[still waiting on: …]` line does not print.
+A ledger value or a rule's answer is held by what it is made of, and not by how it prints, so two numbers that differ by less than a double can tell apart are two states, and so are two constructors spelled alike.
+Two definitions spelled alike (a rule of one name in each of two sections, say) are told apart in the same way, and so are the answers the checker keeps for a property.
+A contract that waits for every member of a group ([`EVERY … ONCE ALL HAVE`](EVERY.md)) shows each member as waiting on `` HENCE `the join` ``, and not the line that follows the join, which can read anything the `EVERY` can read.
+For such a member the states also compare where the `EVERY` is written in the file, and every value the member holds that can differ.
+
+**How far it looks.** The explorer follows a name through at most five links.
+A link is something the run still has to work out, or a function or a contract that the run holds with values of its own.
+The entries of a list and the fields of a record are not links, so a long list is no deeper than a short one.
+A longer chain is a value handed on from round to round of a contract that calls itself, which would be a new state every round, for ever.
+**Example file:** [explore-counter-example.l4](explore-counter-example.l4).
+Its rule `loop` offers the buyer a tick and goes on as `loop (n PLUS 1)`.
+Past five links the explorer compares the name alone and takes the later rounds for one state.
+It says so on the coverage line with `compared by name only: …`, and the graph is incomplete:
+
+```bash
+l4 explore explore-counter-example.l4 --contract "the tender"
+```
+
+It gives 8 states and 15 transitions, and exits 2 ([Loud](#loud-and-silent-failures)).
+
+**What it costs.** The explorer compares the expression the run still has to work out, and not the value it would give, so two ways of writing one value (`1 PLUS 1` and `2`) can make two states where one would have done.
+A value built up in several ways each round and never read multiplies the states at each of the five links: the rule of the counter example, changed to go on as `loop (n PLUS 1)` after one act and as `loop (n PLUS 2)` after a lapse, takes 95 states.
+A guard is a condition on an act, written `PROVIDED`.
+A contract whose guards read a value that differs every round has infinitely many states, and runs to a bound.
+With `PROVIDED n AT LEAST 0` on its act, the counter example reaches the default `--max-depth` at 102 states, where it ends at 8 without the guard.
+The same guard on the rule with two ways grows much faster: 96 states with `--max-depth 12`, and at the default depth minutes and gigabytes of memory.
+Give such a contract a small `--max-depth`.
 
 ## A breach with a part still waiting
 
@@ -194,6 +254,96 @@ So for a contract whose seller's side has a continuation, the graph is not compl
 Completing it needs the evaluator to hand over the other side's residual, which is a change to the evaluator's value type and is not made here.
 Of the 78 files measured, 7 name such a norm, and all 7 already exited 2 for another reason; no file changed its exit status for this (2026-11-23).
 
+## Starting from a history: `--from-trace`
+
+A `#TRACE` records what has happened so far: the seller delivered on day 2.
+With `--from-trace`, `l4 explore` replays each trace's events first, as `l4 run` replays them, and explores what can happen after them.
+The graph is then the map of the contract from where it stands now, not from its outset.
+
+```bash
+l4 explore lts-list-example.l4 --from-trace
+```
+
+```
+saleContract, explored from the position at 0, after the 1 event of the #TRACE on line 27: 4 states, 6 transitions
+
+s0  depth 0, residual r0
+    after the history
+    ledgers: nothing kept
+...
+Transitions (6):
+  s0 -> s1  PARTY Buyer DOES payment OF 100
+  s0 -> s2  time passes the deadline 9 (WAITUNTIL 10)
+  s1 -> s1  terminal
+  s2 -> s1  PARTY Buyer DOES payment OF 120
+  s2 -> s3  time passes the deadline 23 (WAITUNTIL 24)
+  s3 -> s3  terminal
+...
+Coverage: 4 states, 6 transitions; frontier exhausted; as at 2, after the history; no history event passed over; nothing refused; ...
+```
+
+From the outset the same file gives 6 states and 9 transitions, because the seller has not delivered yet.
+After the delivery, state `s0` is the buyer owing 100 by day 9, and everything the seller could have done is behind it.
+The coverage line says where the history left the clock: `as at 2`.
+
+**One exploration per `#TRACE`.**
+Without the flag, two traces of one contract that start on the same day are one exploration, since their events are not replayed.
+With it, each trace is its own exploration, because each leaves the contract somewhere different.
+`--from-trace` cannot be given with `--contract`, which names a rule with no events, and the run exits 1 if both are.
+
+**Part of a history: `--events N`.**
+Only the first N events of each trace are replayed.
+`--events 0` is the outset, and gives the graph the run without the flag gives.
+A trace with fewer than N events is refused, naming its line, and the run exits 1.
+
+**Time passing: `--now T`.**
+After the events, time passes to T, as `(WAITUNTIL T)` at the end of the trace would make it.
+A T earlier than the history's last instant is refused (exit 1), since time does not run backwards.
+A deadline passes only at an instant after it: an obligation due by day 9 is still owed on day 9 and is in breach on day 10.
+So `--now 9` does not show the buyer's lapse, and the coverage line says so:
+
+```
+Coverage: 4 states, 6 transitions; frontier exhausted; as at 9, after the history; deadlines at or before 9 not yet passed, because a deadline passes only at a later instant (--now past it): Buyer MUST payment (EXACTLY 100) (deadline 9); ...
+```
+
+`--now 10` shows it: the buyer now owes 120, the graph has 3 states and 4 transitions, and no deadline is listed.
+The same holds for a history whose last event falls on a deadline, and for a `SHANT` or a `MAY`, whose deadline at that instant has not yet ended the prohibition or the permission.
+`--now` can be below 0, for a trace that starts before 0 (`AT -5`).
+
+**Events written out.**
+Each history event must be written as `PARTY p DOES a AT t` or `WAITUNTIL t`, where the explorer can read when it happened.
+An event written as an expression, such as an `IF`, a `WHERE` or a rule that names an event, is refused, naming the event, and the run exits 1, even though `l4 run` replays it.
+
+**An event no obligation took.**
+An act in the history that no obligation takes changes nothing but the clock: a payment of 50 where exactly 100 is owed, an act by another party while one party's obligation is pending, or an act before its window opens.
+The coverage line names each one with its place in the history, for example ``HISTORY EVENTS PASSED OVER 1: event 2, `PARTY Buyer DOES payment OF 50 AT 4` (no obligation took it)`` (`jl4/tests-cli/fixtures/explore-from-trace/sale.l4`).
+An act whose only effect was to move the clock past a deadline is named too, and says so, and so is an act after the contract has already been fulfilled or breached with nothing still owed.
+A `WAITUNTIL` is never named: moving the clock is all it is for.
+This does not change the exit status.
+
+**What is printed.**
+Each state's `first reached by` is the explorer's own moves after the history, and `--max-depth` counts only those.
+A counterexample or witness of a property is printed as the whole trace, the history first, then a comment, then the explorer's moves, so that pasted into the file it runs under `l4 run` as it stands:
+
+```
+#TRACE `the arrangement` AT 64800 WITH
+    PARTY World DOES `Alice checks whether dinner is bought` AT 65100
+    -- l4 explore's own moves from here
+    PARTY World DOES `ledger records Bob's purchase` AT 65100
+    PARTY World DOES `Alice buys dinner` AT 65100
+```
+
+That is the dinner example's first trace after its first event, checked against `every dinner was accepted while open` (`jl4/examples/explore/brief/d1-naive.l4 --from-trace --events 1`, with the brief's safety flags; `violated after the history and 2 events`, exit 4).
+The history's instants are written as numbers, as the explorer writes its own; a dated trace's are written back as dates where every instant is a whole day.
+On a dated trace the explorer counts in day numbers, as `DATE_SERIAL` does: `--now` takes a day number (`DATE_SERIAL (YMD 2026 6 20)` is 740151), the coverage line's `as at` is one, and so are the instants of the `from` events in the JSON, which replay from the start's day number.
+The explorer runs a dated trace on day numbers, so a contract that counts a calendar period (`WITHIN 1 months`) cannot be run that way: from the outset the act is untried (exit 2), and after a history in which the period is counted the contract cannot be run at all, so the run says so and exits 1 (`jl4/examples/ok/period-deadline-dated.l4`, measured 2026-12-09).
+With `--json`, each graph gains a `from` object: the history's `events`, the `traceLine`, `eventsOfTrace` and `traceEvents`, `now`, `asAt`, `passedOver` and `deadlinesNotPassed`.
+The `from` events followed by a state's `path` are what replays to that state.
+
+A history that ends in a breach with a part still waiting keeps that part ([A breach with a part still waiting](#a-breach-with-a-part-still-waiting), above): on `jl4/tests-cli/fixtures/explore-from-trace/carry.l4`, after `WAITUNTIL 3` the buyer is in breach and the graph still explores the seller's deadline passing at 5.
+
+The three flag names, the naming of an event no obligation took and the refusals above were decided by Claude 2026-12-09, pending Meng's review.
+
 ## What the explorer tries
 
 **Acts.**
@@ -225,7 +375,15 @@ So the explorer tries an act at:
 - the earliest live deadline itself, and never past it, because the contract would expire the deadline first and the arrow would carry the act's name for the deadline's effect (a later instant is reached by the tick past the deadline, then the act);
 - the instant its own window opens, when it has one that has not opened yet (`AFTER`), and the instants other live windows open, since an act is taken or not according to which side of an opening it falls on;
 - each **tie**: the instant at which a deadline the act starts would fall on one already fixed, and the instant at which one already fixed, that only the position the act leads to holds (`WITHIN 3 OF THE ARMING`), is reached;
-- and one whole instant between each two of those, when there is one.
+- one whole instant between each two of those, when there is one;
+- and, when the position holds no deadline at all and there is no `--until`, one whole instant past the last of them.
+
+The last of these is for a deadline that only the next position holds, when this one holds none.
+Take `PARTY Post DO deliver`, which has no `WITHIN`, followed by `HENCE PARTY Body MUST answer WITHIN 30 OF 0 LEST BREACH BY Body`.
+The Body's deadline is fixed at day 30 whenever the letter is delivered, so delivery on day 31 leaves the Body no move that avoids the breach, and no tick leads there, because before delivery nothing has a deadline.
+The explorer therefore tries the delivery `AT 31` as well, and gets 5 states; on an `unstable` build of 2026-12-17, without this instant, it got 4 ([legalese/l4-ide#1085](https://github.com/legalese/l4-ide/issues/1085)).
+A position that holds a deadline gets no such instant, whether the deadline is still ahead, has passed, or cannot be read.
+What lies further on is left to the tick, and that does not reach everything: the coverage line names what it can of the rest, as "positions that differ only in the clock" ([below](#loud-the-exit-status-is-not-0-and-the-line-says-why)).
 
 The ties are found by running the contract, as everything else here is: the act is tried at the instants the position names, and the deadlines of the positions it leads to say, for each obligation, which moved with the act and which did not.
 It is never tried past `--until`.
@@ -249,7 +407,7 @@ Measured on the 78 files in this repository's examples and docs that carry a `#T
   The largest growth is a block of `run-after.l4`, `EVERY Tenant t IN tenants MUST Sign t AFTER 3 WITHIN 30`, from 1 state to 11: the old explorer passed both acts over at every instant it tried and stopped at the outset, and the new one tries them at the instant the window opens;
 - `--chains` costs states, and some time: the wall-clock figures this machine gave were too noisy to quote (the whole set took 505 and 593 seconds on two runs by default and 720 and 1169 on two under `--chains`, four files at a time, under a load that changed between them; `run-in.l4` under `--chains` took 254 seconds on one and ran past the sweep's 300 second limit on the other), so read the states and not the seconds.
   `run-modals.l4` still exits 2 under it, because the offsets kept growing after three passes, and the line says so.
-  With no live deadline and no `--until`, the instants are the first one the act's window is open and the one after it.
+  With no live deadline and no `--until`, nothing limits how late an act can be, so the explorer takes the first instant the act's window is open and the one after it, the ties, and, when the position holds no deadline at all, one instant past the last of them.
   The boundaries matter: a rule that treats an act at exactly the deadline differently from one just before it is only visible if the explorer tries the deadline itself, and a breach that names two parties is only visible if it tries the instant at which the deadlines meet.
   The coverage line says which scheme was used (`time by regions`) and how many acts were tried at how many instants (`instants: …`).
   By default a fraction is not an instant it chooses: a deadline or window opening that is not a whole number leaves the instants it needs untried, and the line says so.
@@ -257,14 +415,14 @@ Measured on the 78 files in this repository's examples and docs that carry a `#T
 
 **What the cap and the window mean for a long deadline.**
 Take `room.l4` with its numbers changed to deadlines of 365, 400 and 400 days (R, `a` and `u`) and acts that start deadlines of 30 and 14 days (Q and V), measured 2026-11-23.
-Under regions it has 503 states and exits 2, in about 6 seconds; with `--chains` it has 818 states and exits 2, in about 16 seconds (measured 2026-11-23; the exit is 2 under both because of the norms behind a breach, and under regions also because of the chain).
+Under regions it has 541 states and exits 2, in about 6 seconds; with `--chains` it has 861 states and exits 2, in about 15 seconds (measured 2026-12-22; they were 503 and 818, measured 2026-11-23 and again 2026-12-22, until a state kept which failure decides its breach; the exit is 2 under both because of the norms behind a breach, and under regions also because of the chain).
 `--grid 1` on the same contract tries every day of every window, so each act in each state needs more than the cap of 256 instants, the clock tells states apart, and the run was stopped by the state bound (10000 states, 423,356 more not added) after 18 minutes, with the instant cap named for three acts (measured before the breached-position change and not run again: it is the one measurement here that takes that long).
 A long deadline is therefore cheap under regions and expensive under a grid: `--grid` is for a contract that is short, or for the one rule that reads the clock arithmetically.
 
 **What the regions graph is.**
 It is an abstraction of contract time, and it says what it skipped.
 Two positions with the same order of deadlines and different gaps between them have different futures, so the order alone is not enough, and the only exact abstraction is the graph of every whole instant: `--grid 1`, below.
-Regions is the cheaper graph that tries to find every position the evaluator can reach, and where it knows it may not have (a chain tie, a fraction, the instant cap, a norm waiting behind a breach) the line says "UNTRIED" and never "nothing untried".
+Regions is the cheaper graph that tries to find every position the evaluator can reach, and where it knows it may not have (a chain tie, a fraction, the instant cap, a norm waiting behind a breach, positions merged across clocks) the line says "UNTRIED" and never "nothing untried".
 What `nothing untried` promises is narrower than that: every move the contract offers in a state was tried at every instant the scheme chose, and whatever was not tried is named.
 It does not promise that the graph holds every position the evaluator can reach: the scheme tries a sample of the instants and its state does not hold the clock, and the cases it is known to miss without saying so are listed under "Where the region scheme stops being exact".
 `--grid 1 --until N` is the graph of every whole instant up to a deadline or `N`, for a contract small enough.
@@ -344,8 +502,8 @@ Here it is for the sale, with each clause labelled:
 | `no write-only cell dropped`                                                                            | no ledger cell was thrown away from the state                                                                                                                                                                                          | `write-only cells dropped: …` names the ledger cells that were written and never read. Positions that differ only in those cells are one state                                                                                         |
 | `time by regions (…)`                                                                                   | which way of choosing instants was used (the section above), and, with `--until`, `clock bounded at T`; with a bound, `n ticks past the clock bound not taken` says how many moves the bound cut                                       | `time on a grid of N (the clock is in the state)` with `--grid`                                                                                                                                                                        |
 | `instants: n acts tried at m instants (k ties, g gaps)`                                                 | how many (state, act) pairs were tried, at how many instants in all, and why those: `k` of them because a deadline the act starts fell on one already live, `g` as the whole instant between two others. A grid prints no ties or gaps | an account, not a verdict: what the scheme could not try is among the `UNTRIED` entries, which is why this clause comes last                                                                                                           |
-| _(only when present)_ `compared by name only: …`                                                        | a residual held a local value the run never worked out, so two positions that differ only in it would be merged                                                                                                                        | it names each such local                                                                                                                                                                                                               |
-| _(only when present)_ `n ledger values compared by printed form`, `answers compared by printed form: …` | a ledger value, or a rule's answer, has no literal form (a function, say), so the state compares how it prints                                                                                                                         | two different values that print alike would be merged                                                                                                                                                                                  |
+| _(only when present)_ `compared by name only: …`                                                        | a value a residual holds is handed on or built up more than five links deep, so two positions that differ only in it are taken for one state                                                                                           | it names each such name; for a value a join reads, or a ledger value or answer, it says that instead, and `UNTRIED` has `positions that differ only in what a name stands for`. Exit status 2                                          |
+| _(only when present)_ `n ledger values compared by printed form`, `answers compared by printed form: …` | a ledger value, or a rule's answer, has no literal form (a function, say), so the graph can only show how it prints                                                                                                                    | states that print the value alike are still told apart by what it holds                                                                                                                                                                |
 
 Two cautions on reading it.
 **"Frontier exhausted" does not mean complete.**
@@ -359,14 +517,14 @@ It is true with ticks cut by `--until`, and true when write-only cells merged st
 
 The exit status is for scripts, so that a CI job cannot read a partial run as a green one.
 
-| status | means                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | the frontier was exhausted with nothing refused and nothing untried, and every property named holds                                                                                                                                                                                                                                                                                     |
-| 1      | the file does not type-check; an option names nothing (a property, a `--contract`, a `--fair`); a property input named for a cell nothing writes; an `--until` before the outset; a property, `--emit` or `--fair` asked of a file with nothing to explore; a contract cannot be run at its outset; working out a deadline was stopped at a limit; an emitted file could not be written |
-| 2      | an act was refused, or a move could not be tried, or an act could not be tried at an instant the scheme chose (including a tie through a chain of acts, below)                                                                                                                                                                                                                          |
-| 3      | nothing refused or untried, but `--max-depth` or `--max-states` stopped the exploration                                                                                                                                                                                                                                                                                                 |
-| 4      | a property is violated (its counterexample is printed, and is real whatever else the run did)                                                                                                                                                                                                                                                                                           |
-| 5      | the exploration was complete but a property's verdict is unknown (every liveness property)                                                                                                                                                                                                                                                                                              |
+| status | means                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | the frontier was exhausted with nothing refused and nothing untried, and every property named holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 1      | the file does not type-check; an option names nothing (a property, a `--contract`, a `--fair`); a property input named for a cell nothing writes; an `--until` before the outset; a property, `--emit`, `--fair` or `--from-trace` asked of a file with nothing to explore; a contract cannot be run at its outset; working out a deadline was stopped at a limit; an emitted file could not be written; `--from-trace` with `--contract`, `--events` or `--now` without `--from-trace`, `--events` past a trace's events, `--now` before the history's last instant, an `--until` before the end of the history, or a history event written as an expression or whose instant cannot be read |
+| 2      | an act was refused, or a move could not be tried, or an act could not be tried at an instant the scheme chose (including a tie through a chain of acts, below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 3      | nothing refused or untried, but `--max-depth` or `--max-states` stopped the exploration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 4      | a property is violated (its counterexample is printed, and is real whatever else the run did)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 5      | the exploration was complete but a property's verdict is unknown (every liveness property)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 When a run has more than one of these, the order of the table is not the order of precedence: 1 wins, then 4, then 2, then 3, then 5.
 A tick past `--until` is the exploration you asked for, not a failure of it, and does not change the status.
@@ -384,7 +542,7 @@ Bob's purchase is an act in the contract, because otherwise no exploration could
 
 A property is an ordinary rule that gives a `BOOLEAN`.
 It takes the ledger cells it reads as inputs, each input named for its cell.
-An input that is a `LIST` is filled with the cell's whole history, as `RECALL ALL` would; an input that is a `MAYBE` is filled with its latest entry, as `RECALL` would.
+An input that is a `LIST` is filled with the cell's whole history, as `RECALL ALL` would; an input that is a `MAYBE` is filled with the latest entry a `RECALL` does not skip, as `RECALL` would.
 There is no property syntax, so the flag carries the property's class:
 
 | flag                             | asks                                                                                                                                                              | verdicts                                                     |
@@ -434,9 +592,172 @@ The clock times are not, and a rule whose guard reads the clock would not reprod
 
 With `--json` the object also carries `checks`, each verdict with its path, and `labels`, each property's value state by state.
 
+## A breached state says which failure decides it
+
+A contract can be in breach for several things at once: the seller missed delivery and the buyer missed payment.
+Who is blamed then is not everyone who failed.
+The rule L4 follows (Hvitved's contract language, CSL) is that the earliest breach decides, and that failures which happened together are all blamed.
+In an `ROR`, which is lost only when both sides are, it is the latest failure that decides.
+In a barrier (`EVERY … ONCE ALL HAVE`) it is the earliest, whichever member comes first on the roll.
+
+A breached state in `--json` says which failures decide it, in three keys that carry the names `l4 batch` uses for a breach (`l4 run --json` prints a breach as text, so it has none of them):
+
+- `failures` is every failure the breach names, in the order the breach lists them, which is the contract's and not the order they happened.
+  Each has its `type` (`deadline_missed`, or `explicit_breach` for a `BREACH` the contract declares) and its `party` (`null` when the breach names nobody).
+  A missed deadline also has the `action` it missed and its `deadline`, and a declared breach with a `BECAUSE` has its `reason`.
+  A failure here carries less than `l4 batch`'s: no `effective` or `observed` instant, and the party is the text the contract prints, not a JSON value.
+- `decisive` lists the positions in `failures`, counting from 0, of the failures that decide the breach.
+  One position means that failure decides it alone.
+  All of them means they happened together.
+  `breach` lists the parties the failures name, and a failure that names nobody (a `BREACH BECAUSE "…"` with no `BY`) is left out of it, so `breach` and `failures` need not line up: read `decisive` as positions in `failures`, never in `breach`.
+- `provisional` is there only when it is true.
+  The breach stands: what may still change is which failures decide it.
+  A part of the contract is still open, so another failure may turn out to have happened at that same instant and join the deciding ones.
+  An event at a later instant settles it, or the open part coming to an end; another event at the same instant does not.
+
+On the contract above (`sold2`, written seller first, with the buyer's deadline on day 2 and the seller's on day 5), the state that blames both says:
+
+```json
+{
+  "breach": ["Seller", "Buyer"],
+  "failures": [
+    { "party": "Seller", "type": "explicit_breach" },
+    { "party": "Buyer", "type": "explicit_breach" }
+  ],
+  "decisive": [1]
+}
+```
+
+`decisive` is `[1]`: the buyer's, because the buyer's deadline (day 2) is earlier than the seller's (day 5).
+Had both deadlines been day 5 it would be `[0, 1]`.
+`sold2`'s deadlines are fixed when the contract starts, so it has one order.
+Where which duty lapses first depends on when the acts that armed them were done, the three orders (alice's first, bob's first, both together) print the same breach and are three states, not one: `two clocks` in `jl4/examples/explore/breach-order/breach-order.l4`, which also has an `ROR`, a barrier and a breach that is still provisional.
+The text output and `--dot` mark it too: a state whose breach names several parties but is decided by fewer has a line `breach decided by …` under its number in the text output, and `decided by …` in its label in `--dot`; a failure that names nobody is written `(nobody named)`; and a provisional state says `may still grow`.
+A state where every failure decides, and nothing is open, says nothing.
+
+A contract that is not in breach can hold failures too.
+When one side of an `ROR` is lost, the evaluator takes it out of the contract it prints, and keeps who lost it, and the duties of that side that are still running, because what the `ROR`'s breach names depends on them.
+In `jl4/examples/explore/breach-order/breach-order.l4`, `lost side` is `((PARTY carol MAY go … HENCE BREACH BY carol) RAND (PARTY dave MAY go … HENCE BREACH BY dave)) ROR (PARTY erin MAY go … HENCE BREACH BY erin)`: after dave's act and then erin's, at day 0, the breach names dave and erin; after carol's and then erin's, carol and erin.
+The state after the first act is two states, one for each way the side was lost, and in `lost running` a duty of the lost side goes on: carol's act, erin's at day 0 and then time passing day 5 give a breach that names carol, dave and erin with their days; carol's act, time passing day 5 and then erin's act on day 6 give one that names erin alone.
+Two kinds of duty on a lost side cannot be carried, and the state names them unread instead, so the run exits 2 and the coverage line says so: the members of an `EVERY` on the lost side (`lost fork`), and the duties of a position whose own obligations cannot all be matched to a step, such as one rule used twice for one party (`twins`).
+A state then says `(unread)` for them in its `[still waiting on: …]` line, which is part of its residual in the text output and in `--json`, and the coverage line counts them as untried.
+This is done only where the step log holds a failure (a breach, a missed deadline that breaches, a barrier that fails or whose join deadline passes, as in `lost by join`) or an `ROR` that was decided on one side, and only at a site that has more steps waiting than the residual lists as live.
+It is a heuristic, and it errs towards naming: a barrier beside such a part whose own `LEST` has fired has members that no longer run, and the state can name one of them all the same.
+The cost is a run that exits 2 for a contract with nothing missing, never a wrong answer.
+The same holds for the other side of an `ROR` that has been fulfilled, when a side holds a refusal and L4 runs the sides one after the other (`jl4/tests-cli/fixtures/sibling-reads/ror-in-rand-swapped.l4`): a plain duty there is a move, and the members of an `EVERY` and twin duties there are named unread (`sibling fork`).
+`jl4-core/test/LtsExploreSpec.hs`, block 15, follows those histories through the graph and through the evaluator and requires the same names, and the reasons where a party can lose two sides for different reasons.
+
+`jl4-core/test/LtsExploreSpec.hs`, block 14, checks this on the evaluator.
+For every breached state of those contracts, and of the 29 corpus files where an order could have been lost (`corpus-files.txt` in the same directory, three of which import another file and are not read alone), it replays the path that first reached the state and requires the verdict to equal the state's.
+For each of those contracts it also requires the graph under regions to have the same breach verdicts as a graph that tries every day (`--grid 1 --until 20`), where the clock tells states apart, and that the three orders of `two clocks` are three states.
+It does not replay the other paths into a merged state one by one: an edge says where it goes, not which of its source's merged positions it was taken from, so the evaluator cannot be asked about each.
+
+## What a party can bring about: `--by`
+
+The graph shows every move. `--by NAME` asks a narrower question: what can this one party, NAME, make happen, whatever the others do?
+A tenant wants to know whether they can be sure the repair is made, or only if the landlord lets them, or not at all.
+
+```sh
+l4 explore jl4/tests-cli/fixtures/explore-cure/lease.l4 --contract lease --by Lessee --goal 'the repair was made'
+```
+
+```text
+By Lessee, goal: the repair was made:
+  NEEDS COOPERATION: Lessee can reach it only if the others let it happen, in the model
+  The acts taken as Lessee's: PARTY Lessee DOES repair
+```
+
+The answer is one of three fixed words, or `unknown`.
+
+| answer            | means                                                                                                                      |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| UNILATERAL        | NAME can make sure of the goal, whatever the others do                                                                     |
+| NEEDS COOPERATION | some course of events reaches the goal, but the others can stand in the way, so NAME needs them                            |
+| OUT OF REACH      | no course of events reaches it, whoever moves                                                                              |
+| unknown           | the graph leaves out something the answer depends on; the output says what, and `--chains` or a bigger bound may settle it |
+
+"Whatever the others do" is read as a game.
+At every position the others move first, by any acts they can do and as many as they like.
+Then NAME acts, or lets the next deadline pass, one deadline at a time.
+Then the others move again.
+NAME is sure of the goal only if it can get there however the others play.
+The others going round in circles for ever, switching a porch light on and off, do not stop NAME: NAME can act at any point on the circle.
+Waiting is NAME's own choice, so a party can always let a deadline pass.
+
+### Choosing the goal
+
+`--goal` says what NAME is after.
+
+- **a boolean decision of the module**, such as `the repair was made`: NAME reaches a position where it is true, or there is a breach and the verdict on it does not name NAME.
+  The verdict is the one the evaluator gives: the earliest failure decides, and a tie names all of those at that moment.
+  A breach at the same moment as NAME's own is a loss.
+- **`unblamed`**: NAME can make sure it is never named in a breach.
+- **`fulfilled`**: NAME can make sure nobody ever is in breach.
+
+With no `--goal`, `--by` means `unblamed`, and the output says "(assumed, not ruled)".
+
+When the others can end the contract in a breach that is not NAME's, and NAME is still unblamed, the output says so:
+
+```text
+By Lessor, goal: unblamed (assumed, not ruled):
+  UNILATERAL: Lessor can make sure of it, whatever the others do, in the model
+  The win rests on another's breach in some of the others' plays: they can end this in a breach that is not Lessor's, and Lessor is unblamed all the same.
+  The acts taken as Lessor's: PARTY Lessor DOES `pay fine`; PARTY Lessor DOES lock
+```
+
+The line is printed when NAME can make sure it is unblamed and cannot make sure nobody is ever in breach: whatever NAME does, some play of the others ends in a breach, and it is not NAME's.
+It does not say that NAME's own route involves a breach: if the others do their part, nobody need be in breach at all.
+
+NAME's acts are found as `--fair` finds an actor: a party, an act's constructor, or the first words of a constructor's name.
+A name that is written in backticks in the file can be given with or without them.
+Parties built by one constructor, `Person OF Ann` and `Person OF Bob`, are one party to `--by Person`; `--by 'Person OF Ann'` names Ann alone.
+The output lists the acts it took, so a name that matches too much shows.
+A name that matches no act of a graph that is complete, and that no breach names, is refused, exit 1.
+A party with no act of its own, such as a guarantor who is only ever named in a breach, is not refused.
+A graph that was cut short may have left out every act of a real party, so there the name is not refused and the answer is `unknown`.
+
+### When the graph is not finished
+
+The answer is about the graph, and a graph can leave things out: acts the explorer did not try at some instant, ticks past `--until`, a position cut at a bound, a norm it could not draw.
+A reader takes the answer and skips a note, so an answer is given only where what was left out cannot change it.
+UNILATERAL stands only if NAME's winning route never passes through a position with moves that were not drawn, and OUT OF REACH never stands over a position that can still be reached.
+Otherwise the answer is `unknown`, and says what was left out:
+
+```text
+By Lessee, goal: the repair was made:
+  unknown: Lessee is not settled on the graph drawn
+  The acts taken as Lessee's: PARTY Lessee DOES repair
+  Not settled: the graph has 16 state(s) with moves the explorer did not draw (ties through chains of acts, for PARTY Lessor DOES `switch off`, PARTY Lessor DOES `switch on`), and the answer turns on it.
+```
+
+That is the porch contract of `jl4/tests-cli/fixtures/explore-cure/porch.l4`, where the landlord switches a light on and off, with the run exiting 2 for the same untried ties.
+With `--chains`, which tries those ties, the graph is complete and the answer is UNILATERAL.
+A rent paid again and again for ever is `unknown` for `unblamed`, because nothing in the graph shows time passing.
+The same holds, more cautiously than it needs to, where an act of NAME's can be repeated with no deadline passing in between and NAME also needs that act once on the way into a loop that does have a deadline in it: the answer is `unknown`, and the exit status 5.
+A goal that is a decision of the module is `unknown` where the decision could not be worked out in some state (it divides by zero there, or reads a cell written to different ledgers in different states): those states are counted open and named.
+A contract after its last deadline, where a breach names nobody, is `unknown` too:
+
+```text
+By Buyer, goal: unblamed (assumed, not ruled):
+  unknown: Buyer is not settled on the graph drawn
+  The graph has no act left in it, so none of Buyer's is.
+  Not settled: the graph has a breach that names nobody, so no party is blamed for it, and the answer turns on it.
+```
+
+### What it does not say
+
+- It reads the graph the explorer drew, at the instants it tried. `--grid` tries more.
+- It treats everyone but NAME as one player who chooses against NAME. A contract whose other parties are known to cooperate is not modelled; that is what NEEDS COOPERATION says.
+- It does not print the route that wins. It says when some plays of the others end in a breach that is not NAME's, and does not show which.
+- With `--dot` the graph is the output, so the answer is written to standard error, as the coverage line is. With `--json` it is under `by`, with `openStates` (how many states the answer could not read) and `graphComplete`.
+
+The exit status is the run's, as in the table above: 2 where something was left untried, 3 where a bound stopped the run.
+Status 5 is also given where the answer at the outset is `unknown` and nothing else is wrong.
+The rulings behind the answers, and the cases checked, are in [`specs/todo/EXPLORER-BY-SPEC.md`](../../../specs/todo/EXPLORER-BY-SPEC.md).
+
 ## Handing the graph to other tools
 
-`--json` prints the graph as JSON, one object per contract explored: `contract`, `at`, `states` (each with `id`, `depth`, `path`, `residual`, `ledger`, `terminal`, `breached` and `breach`), `transitions` (`from`, `to`, `label`, and `kind`: `act`, `tick` or `terminal`, with the keys below for an act or a tick) and `coverage`.
+`--json` prints the graph as JSON, one object per contract explored: `contract`, `at`, `states` (each with `id`, `depth`, `path`, `residual`, `ledger`, `terminal`, `breached` and `breach`, and for a breached state `failures` and `decisive`, and `provisional` when it is true), `transitions` (`from`, `to`, `label`, and `kind`: `act`, `tick` or `terminal`, with the keys below for an act or a tick) and `coverage`.
 The coverage object carries every clause of the line as a key, and `line` holds the line itself.
 `--dot` prints GraphViz.
 With either, the coverage line also goes to standard error, so that a run piped into another program still says where a person will see it how much it covered.
@@ -462,9 +783,9 @@ From the outset of `jl4/tests-cli/fixtures/explore-breached/sale.l4`, the tick n
 Four of these are choices, decided by Claude 2026-11-30, pending Meng's review: `whose` lists everything the evaluator lapsed (a first version listed only the duties of the deadline the tick is named for, and left the buyer's lapse out of the tick named for the seller's day 5), `rank`, `breached` (so that an empty `breach` is not read as "nobody is blamed"), and `whose` on an act that reveals a lapse.
 None of this is an error; the cases below return an answer that reads more firmly than it is.
 
-- **The order in `breach` is the contract's, not the order the duties lapsed.**
+- **The order in `breach` is the contract's, not the order the duties lapsed; `decisive` says which of them decides.**
   Written seller first, the same two duties give `["Seller", "Buyer"]` although the buyer's deadline is the earlier.
-  The order they lapsed is the order of the edges along a path and, within one event, `rank`.
+  The order they lapsed is the order of the edges along a path and, within one event, `rank`; and which of the failures decides the breach is `decisive`, below.
   Measured 2026-11-30 on this contract, explored from day 0:
 
   ```l4
@@ -503,15 +824,13 @@ None of this is an error; the cases below return an answer that reads more firml
   }
   ```
 
-````
-
   The same state is also reached by the tick named for day 2 and then the tick named for day 5, and along that path the buyer's edge comes first as well.
 
-- **A bare `LEST BREACH` names nobody, and a breach that names some parties lists only those.**
-  The state is `breached` with an empty `breach`, and one such state can be entered by two different parties' lapses (measured 2026-11-30 on a chain of two duties, each `WITHIN 10`, with a bare `LEST BREACH` on both: the one breached state was entered by the first party's lapse and by the second's).
+- **A `BREACH` with no `BY` names nobody, and a breach that names some parties lists only those.**
+  The exception is a plain `LEST BREACH`, with no `BY` and no `BECAUSE`, on one party's `MUST`, `SHANT` or `DO`: it means what leaving the `LEST` off means, so, like a breach with no `LEST`, it names the party whose deadline was missed or who broke the `SHANT` (measured 2026-12-09 on a chain of two duties, each `WITHIN 10`, with a plain `LEST BREACH` on both: two breached states, one naming each party).
+  Any other breach with no `BY` gives a state that is `breached` with an empty `breach`, and one such state can be entered by two different parties' lapses (measured 2026-12-09 on the same chain with `LEST BREACH BECAUSE "late"` on both: the one breached state was entered by the first party's lapse and by the second's).
   Where it was a lapse, the blame is the `whose` of the edge that led into it, not a field of the state.
   Where an act broke a `SHANT`, it is the `party` of that act edge, which has `SHANT` in its `modals`, and where the state was already breached and the act completed a part still waiting, it is on the edge that first breached it.
-  A breach with no `LEST` does name the party whose deadline was missed.
   When one breach names a party and another names nobody, `breach` holds only the named one, so a non-empty `breach` can leave an unnamed failure out.
 - **A group's own deadline is not listed.**
   The `ONCE ALL HAVE ... WITHIN` of an `EVERY` is a deadline of the group, not a duty of one party, so `whose` does not list it, and the breach it causes names nobody.
@@ -541,6 +860,29 @@ None of this is an error; the cases below return an answer that reads more firml
 `--emit DIR` writes the graph for model checkers, one set of files per contract explored.
 For `explore-example.l4` and one property it writes `explore_example.aut` (Aldebaran, which mCRL2 reads), `explore_example.tla` with `explore_example.cfg` and one `.cfg` per property (TLC), `explore_example.smv` (NuSMV), `explore_example.dot` and `explore_example.pnml` (a Petri net, for TAPAAL).
 The properties named become the models' predicates and properties, each the set of states the evaluator labelled true, so a checker never interprets L4.
+Every file also says which states are in breach, and which of those blame each party, with the `breached` and `breach` that `--json` gives each state.
+The names are `breached` and, for a party the breach names, `breached_by_` and the party, spelled as an identifier (`breached_by_Body`).
+In that spelling every run of characters other than ASCII letters and digits is one `_`, so `podmiot właściwy` is `breached_by_podmiot_w_a_ciwy`, and two parties spelled alike (`A-B` and `A B`) are told apart by a `_2` on the second.
+The comment beside each name in `.tla`, `.smv` and `.pnml` says which party it is; read it before writing a property.
+A party that no breach names has no name of its own, so a property that mentions one is refused by the checker as unknown.
+In `.tla`, `.smv` and `.pnml`, `breached` is there even when nothing is breached, so "never breached" can be asked of any of them.
+
+| file    | how a state in breach says so                                              | to ask whether a breach can be reached                                                                          |
+| ------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `.tla`  | `breached` and `breached_by_Body` are operators, the set of states         | in a module that `EXTENDS` the emitted one, define `NeverBreached == ~ breached` and check it as an `INVARIANT` |
+| `.smv`  | the same names are `DEFINE`s                                               | `SPEC AG !breached`, or `SPEC EF breached_by_Body`                                                              |
+| `.pnml` | each name is a place, marked exactly while the net is on such a state      | `EF breached_by_Body >= 1`                                                                                      |
+| `.aut`  | a self-loop on each such state, labelled `breached` and `breached by Body` | match the label, after whatever renaming your tool needs for the other labels                                   |
+| `.dot`  | the node says `breached by Body` under its number                          | read it                                                                                                         |
+
+The labels in `.aut` are not moves.
+A state with no edge of its own, one the exploration did not go past, gets no loop even when it is in breach, so that mCRL2 still reports it as a deadlock; the headers of the `.tla` and `.smv` files list those states.
+
+The question a lawyer often means is whether a party can be left with no way to comply.
+In NuSMV that is `SPEC EF (!breached & AX breached)`: some position is not in breach, and every step from it is; with `breached_by_` and a party, `AX` asks it of that party.
+It is true of the delivery contract in "[What the explorer tries](#what-the-explorer-tries)", because of the delivery on day 31, and of the Petitions Act model of Poland in `legalese/commons` under the literal reading of art. 7(2), but false under the purposive reading (measured 2026-12-17 with NuSMV 2.7.0).
+An answer of false is about the graph, so it is no stronger than the graph.
+An `UNTRIED` entry says the graph is not complete, and the absence of one does not say that it is (the cases under "[Where the region scheme stops being exact](#silent-not-on-the-coverage-line-either)").
 The liveness properties that the in-process checker leaves `unknown` are for those tools to decide.
 
 A liveness property needs to know which actors are assumed to keep acting.
@@ -582,6 +924,21 @@ These are sorted by which signal carries them.
   A party that a section's `GIVEN` names is not affected, because the explorer reads the party back from the contract: `explore-actions/section-party.l4` explores to Bob's act, as its run has it.
 - **An act that applies a function local to the rule (exit 2).** `pay (f 3)`, with `f` an input of the rule or a function a `WHERE` defines, however it is applied (``pay (`twice` WITH y IS 3)``), is untried with ``the action applies `f`, a function local to the rule, which the what-if cannot supply``.
   It was untried on `unstable` too, but with the evaluator's `Internal error: f is not in scope. Please report this as a bug.` as its reason, over four lines (`jl4/tests-cli/fixtures/explore-actions/local-function.l4`, measured 2026-11-25).
+- **Positions that differ only in the clock are one state (exit 2).** The line has `UNTRIED` and `positions that differ only in the clock`.
+  Under `time by regions` the state holds no clock: it keeps the countdowns, which deadlines have passed, and the order they come in.
+  A position is explored from the earliest clock it was reached at, and a later arrival is taken for the same one.
+  That loses something when a day fixed in absolute time is still ahead, because the earlier arrival and the later one have different time left to it.
+  Take the delivery contract of "[What the explorer tries](#what-the-explorer-tries)" with a cure, `LEST PARTY Body MUST pay WITHIN 5 OF THE DEADLINE`: delivery on day 31 and on day 36 print the same position, and the graph keeps day 31, after which the Body can still cure; after a delivery on day 36 it cannot.
+  A recurring duty running beside the delivery does the same, and so does a day already running beside a countdown that starts afresh.
+  `--grid 1` finds 15 positions with no way to comply on the cure contract (`--until 50`) and 60 on the recurring one (`--until 40`), where the default and `--chains` find none (measured 2026-12-17; both are in [legalese/l4-ide#1088](https://github.com/legalese/l4-ide/issues/1088)).
+  The entry counts the states where this can have happened and names the days.
+  It is raised only for an arrival the run actually tried: on the cure contract the default run tries no delivery late enough, and names a chain of acts instead; under `--chains` it raises this entry.
+  A day counts as one that may be fixed when the text writes it `OF` something or `BEFORE` a date, when it is the deadline of a window that opens on such a day (`AFTER 20 OF 0 WITHIN 10` fixes day 30), or when the lapse of such a deadline brings it into force.
+  `OF THE ARMING` counts too: it is measured from when the enclosing obligation was armed, which at the outset is a fixed day.
+  **It errs towards saying so**: it is raised where an arrival was dropped, a countdown had moved or a deadline had passed, and such a day was still ahead of the clock explored, and it does not check that anything was in fact lost.
+  On the explorer's own test contracts it also fires on some where no edge is missing against `--grid 1`.
+  The way out is `--grid 1` with `--until`, which keeps the clock in the state.
+  The absence of this entry is not proof that nothing was lost: "[Where the region scheme stops being exact](#silent-not-on-the-coverage-line-either)" lists the cases known, and there may be others.
 - **A norm armed behind a breach (exit 2).** The coverage line has `UNTRIED` and `(unread)`, as above: a part of the contract that the evaluator is still waiting on after a breach, and that the explorer holds no obligation for.
   Nothing was explored from it, and the state is not called terminal.
 - **A bound stopped it (exit 3).** `frontier NOT exhausted`, with the number of states left.
@@ -596,7 +953,7 @@ These are sorted by which signal carries them.
     `--grid 1` with no `--until` used to exit 0 on such a contract; it now exits 2, which is a change to say plainly (2026-11-22).
   - _a tie through a chain of acts_: an act that starts a deadline sets the limit for the next act, so where the first act falls decides whether the second can tie with a deadline already fixed.
     The line names the acts and the instants that could put such a tie in reach (`ties through chains of acts, for PARTY U DOES u, …`), and says `--chains` tries them.
-    `jl4/tests-cli/fixtures/explore-instants/room.l4` gives 308 states and `UNTRIED 5` by default (the chain, and four norms behind a breach) and 366 states and `UNTRIED 4` under `--chains` (measured 2026-11-23).
+    `jl4/tests-cli/fixtures/explore-instants/room.l4` gives 344 states and `UNTRIED 5` by default (the chain, and four norms behind a breach) and 407 states and `UNTRIED 4` under `--chains` (measured 2026-12-22; they were 308 and 366, measured 2026-11-23 and again 2026-12-22, until a state kept which failure decides its breach).
     This is a change to say plainly: the explorer before these changes printed `nothing untried` and exited 0 on that file (244 states, measured 2026-11-23).
 - **A property is violated (exit 4)**, or **unknown (exit 5)**: every liveness property, and any path that fails its replay.
 - **An option names nothing (exit 1).** A property that is not a rule in the file or its imports; one that takes no inputs, or that reads a ledger itself (a `RECALL` inside it would read nothing, outside a run); a `--contract` that is not a rule with no inputs; a `--fair` that names no act; an `--until` earlier than the outset (`--until 0 is before the outset at 64800, so no act could fire`); a property, `--emit` or `--fair` asked of a file with no `#TRACE` and no `--contract`.
@@ -609,39 +966,49 @@ These are sorted by which signal carries them.
   A misspelt `--unwritten` leaves the real refusal in place, since it lifts only the cell it names.
   Nothing is refused in a file where some write names its cell by an expression that is not a literal, because any cell may be written there.
 
+- **Positions that differ only in what a name stands for (exit 2).** The line has `UNTRIED` and `positions that differ only in what a name stands for`, and `compared by name only: …` says which.
+  A value handed on from round to round of a contract that calls itself is a new position every round, so past five links the explorer compares the name alone and takes the rounds for one state.
+  [explore-counter-example.l4](explore-counter-example.l4) ends at 8 states and 15 transitions with ``compared by name only: `n` ``, and exits 2 ([Names the run has not worked out](#names-the-run-has-not-worked-out)).
+  A breach or an environment held in a name gets the same entry, because it has no text that two runs agree on.
+
 ### Silent unless you read the output: the exit status can be 0, and the JSON says `complete`
 
 These are all in the output, on the coverage line or the property's own line, and a script keyed on the exit status alone misses every one of them.
+
+- **A history event no obligation took (`--from-trace`).** The coverage line has `HISTORY EVENTS PASSED OVER n` and names each event, and the JSON's `from.passedOver` lists them, but the exit status is 0.
+  The graph is of the contract after a history in which that event did nothing, which may not be the history you meant ([An event no obligation took](#starting-from-a-history---from-trace), above).
+- **A deadline at the history's last instant (`--from-trace`).** It has not passed, because a deadline passes only at a later instant, so the graph explores the obligation as still in force.
+  The coverage line names it after `deadlines at or before`, and the JSON's `from.deadlinesNotPassed` lists it; give `--now` past the deadline to see it pass.
 
 - **Write-only cells dropped.** A ledger cell that is written and never read is not in the state.
   Run the dinner example without naming the property:
 
   ```bash
   l4 explore explore-example.l4 --until 100
-````
+  ```
 
-It gives 7 states and 7 transitions and exits 0, and its coverage line says ``write-only cells dropped: OFFICIAL's `open at acceptance` ``.
-Two histories have become one state: `s3 -> s6` is Alice buying after Bob's purchase (the bad one), and `s4 -> s6` is Bob buying after Alice's (the good one).
+  It gives 7 states and 7 transitions and exits 0, and its coverage line says ``write-only cells dropped: OFFICIAL's `open at acceptance` ``.
+  Two histories have become one state: `s3 -> s6` is Alice buying after Bob's purchase (the bad one), and `s4 -> s6` is Bob buying after Alice's (the good one).
 
-```text
-Transitions (7):
-  s0 -> s1  PARTY World DOES `Alice checks whether dinner is bought`
-  s0 -> s2  PARTY World DOES `Bob buys dinner`
-  s1 -> s3  PARTY World DOES `Bob buys dinner`
-  s1 -> s4  PARTY World DOES `Alice buys dinner`
-  s2 -> s5  PARTY World DOES `Alice checks whether dinner is bought`
-  s3 -> s6  PARTY World DOES `Alice buys dinner`
-  s4 -> s6  PARTY World DOES `Bob buys dinner`
-```
+  ```text
+  Transitions (7):
+    s0 -> s1  PARTY World DOES `Alice checks whether dinner is bought`
+    s0 -> s2  PARTY World DOES `Bob buys dinner`
+    s1 -> s3  PARTY World DOES `Bob buys dinner`
+    s1 -> s4  PARTY World DOES `Alice buys dinner`
+    s2 -> s5  PARTY World DOES `Alice checks whether dinner is bought`
+    s3 -> s6  PARTY World DOES `Alice buys dinner`
+    s4 -> s6  PARTY World DOES `Bob buys dinner`
+  ```
 
-Name the property and the explorer keeps the cells it reads, and the same run has 8 states and exits 4, as above.
-`--keep CELL` and `--keep-latest CELL` keep a cell without naming a property.
-`--emit DIR` with no property named keeps the cell that every property of the file or its imports reads, and lists them on standard error, because the emitted model goes to a checker whose properties the run cannot see.
-A property is any rule that gives a `BOOLEAN`, takes only `LIST` and `MAYBE` inputs named for cells, and reads no ledger itself.
-A cell that no write names is left out of the list: it is empty in every state, and keeping it changes nothing.
-`d1-naive.l4` with `--until 75600 --emit DIR` and nothing else writes a `.aut` of 12 states, and the same run without `--emit` is 10.
-With `--emit` and a property named, only that property's cells are kept.
-On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 states against 12.
+  Name the property and the explorer keeps the cells it reads, and the same run has 8 states and exits 4, as above.
+  `--keep CELL` and `--keep-latest CELL` keep a cell without naming a property.
+  `--emit DIR` with no property named keeps the cell that every property of the file or its imports reads, and lists them on standard error, because the emitted model goes to a checker whose properties the run cannot see.
+  A property is any rule that gives a `BOOLEAN`, takes only `LIST` and `MAYBE` inputs named for cells, and reads no ledger itself.
+  A cell that no write names is left out of the list: it is empty in every state, and keeping it changes nothing.
+  `d1-naive.l4` with `--until 75600 --emit DIR` and nothing else writes a `.aut` of 12 states, and the same run without `--emit` is 10.
+  With `--emit` and a property named, only that property's cells are kept.
+  On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 states against 12.
 
 - **Ticks cut by the clock bound.** With `--until 100` the explorer does not take the move to just past the closing time.
   The line says `8 ticks past the clock bound not taken` and the JSON says `"complete": true`.
@@ -649,9 +1016,6 @@ On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 sta
 - **A property reads a cell that no state explored writes.** The property's line says `never written in any state explored`.
   The file's text does write the cell (a cell that no write names is refused, above), but no state the exploration reached has it written, so the property reads an empty cell and can hold vacuously.
   The verdict is `holds` and the exit status is 0.
-- **Compared by name only; compared by printed form.** The clauses in the coverage table that appear only when they apply.
-  Each means two positions that differ in one value could be merged.
-  None of the files on this page produces them, so what they say here is taken from the explorer's source and not from a run.
 
 ### Silent: not on the coverage line either
 
@@ -664,6 +1028,9 @@ On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 sta
   Under `l4 run`, a trace in which Bob's purchase is recorded while the payment is pending never records it (`taken` is absent from the official record), and one in which it is recorded after the payment does.
   So the graph of such a contract is the graph of a world in which Bob cannot buy while Alice owes the restaurant, and a property checked on it is checked on that world.
   Keep the recurring permission a `MAY` throughout, as the files on this page do.
+- **The `BECAUSE` of a declared breach on a lost side is not kept in the state (legalese/l4-ide#1225).**
+  The step log records such a breach without its reason, so two histories that differ only in which side a party lost, for different reasons, are told apart by who is named and not by the reason, and the breach after one can show the other's `BECAUSE`.
+  The parties named are right.
 - **Two rules of one name (exit 1).** When two sections each define a rule called `NAME` that takes no inputs, `--contract NAME` refuses the bare name and exits 1, as does `l4 lts --contract` (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
   The language itself calls a mention of `NAME` outside both sections ambiguous (`check/ambiguous-identifier`) when the rules are of one type, and takes the contract beside a number declared with `GIVETH` (`different-types.l4`, below); with the `#TRACE` before the first section, as this page tests it, a number written with no `GIVETH` after it makes the name ambiguous (`number-no-giveth-section.l4`); `--contract` refuses the name either way (measured 2026-11-30).
   Where some rule of the name may be a contract, it lists each candidate by the name the language prints for it, with its section, and the line it is defined on, and says how to pick one (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings):
@@ -710,18 +1077,19 @@ On the fixture `jl4/examples/explore/brief/d1-naive.l4` the difference is 10 sta
   The line names the scheme and that is all it does.
   What it does say, loudly (exit 2): a tie that needs a chain of acts (above), a deadline or window opening that is not a whole number, and a state that needs more instants than the cap.
   What it does not say: an act whose behaviour changes at some instant for a reason that is neither a deadline nor a window opening, and a window opening the explorer cannot read (an `AFTER` that names a date).
-  Two cases a review found (2026-11-23) were silent and are now handled, and are listed so that the next one is looked for in the same places.
+  Three cases were silent and are now handled, and are listed so that the next one is looked for in the same places; a review found the first two (2026-11-23).
   A deadline started by a lapse (a `LEST` that arms a cure) is not started by an act, so no act's own offset named the tie it makes.
   Ticks are now read the way an act's successors are: what a lapse arms is learned at the tick that reveals it, and the acts tried in that state are tied with it, whether the deadline that lapsed was started by an act or was fixed at the outset (a second review found the fixed case still silent, 2026-11-23).
   A tie that needs a chain of acts through a lapse is named by default and searched by `--chains`, like any other chain.
+  A deadline that only the successor holds, after an act in a position with no deadline and with no `--until`: nothing tried the act after that deadline, until the instant past the last one was added (2026-12-17, the section "What the explorer tries").
   An act whose own deadline lapses is tied with the cure that lapse arms, in the chain note as in its instants: the cure exists only if the act is never done, unless the act's continuation arms the same deadline and the same cure again, and then the tie is real and only a chain reaches it (a case a review found, `succ4.l4`).
   The explorer cannot tell the two apart without one more step of lookahead, so the note is raised for both and `--chains` clears the one that is not real: a loud false alarm, chosen over a silent miss (`own-lapse.l4` is the one that is not real).
   Checked against the enumeration of every act at every whole instant, by default and under `--chains`: the lapse of a deadline fixed at the outset (the cure of a lapse at 6 that an act ties with, including inside an `EVERY` fork and an `EVERY` barrier, a cure anchored to `THE DEADLINE`, and an act whose continuation arms the same deadline and the same cure again), and two lapses in a row from one when the act is done after the first lapse.
   Checked under `--chains` (by default the chain it needs is named, exit 2): a lapse of a deadline an act started, a recurring rent with a guarantor's cure, and an outset that is a literal date serial.
-  Not checked, and silent: (1) two lapses in a row from a deadline fixed at the outset when the act is done BEFORE the first lapse, because the tie is with the cure of the second lapse, which no state the act is tried in has seen yet; (2) a state whose text is the same at every clock although it holds an instant fixed in absolute time (a `WITHIN 10 OF 0` anchor, running or not, or the cure a lapse will arm) beside a fresh countdown: neither clock can do everything the other can, and only an earlier one is explored again; (3) a lapse whose cure reads the clock arithmetically.
-  For (1) and (2) the graph misses positions and the coverage line says `nothing untried`, by default and under `--chains`. The exception is a contract in which a chain is also left out: its note then says that `--chains` does not reach them and that `--grid 1` tries every whole instant up to a deadline or `--until`, but a contract without such a chain gets no warning. On the contracts that showed them (two lapses in a row; `WITHIN 10 OF 0` under a later branch, and the same anchor already running beside a fresh countdown; a cure armed by a lapse) `--grid 1` missed none (measured 2026-11-23), and where its window has no end it names the act whose grid points it could not finish.
+  Not checked, and silent: (1) two lapses in a row from a deadline fixed at the outset when the act is done BEFORE the first lapse, because the tie is with the cure of the second lapse, which no state the act is tried in has seen yet: an instant is never tried, so the merged-clock entry cannot see it; (2) a lapse whose cure reads the clock arithmetically.
+  For (1) the graph misses positions and the coverage line says `nothing untried`, by default and under `--chains`. The exception is a contract in which a chain is also left out: its note then says that `--chains` does not reach them and that `--grid 1` tries every whole instant up to a deadline or `--until`, but a contract without such a chain gets no warning. On the contracts that showed it `--grid 1` missed none (measured 2026-11-23).
   Two positions with one state key can be at different clocks, and a deadline anchored in absolute time prints the same at every clock, so the later one first found stood for the earlier one, which can still do more: a state reached again at an earlier clock is explored again from there.
-  The converse is not covered: a state first reached at an earlier clock and again at a later one is not explored again, and the later clock can do more when the state holds an instant fixed in absolute time that its text does not count down, beside a fresh countdown (the second gap above).
+  The converse is not covered: a state first reached at an earlier clock and again at a later one is not explored again, and the two can differ when a day fixed in absolute time is still ahead; that is the entry "[positions that differ only in the clock](#loud-the-exit-status-is-not-0-and-the-line-says-why)".
   (Read from the code, not measured, 2026-11-22: a deadline the explorer cannot read is listed as untried, so that case is loud; an opening it cannot read is left out without a word.)
   The exact graph, for a contract small enough, is `--grid 1`.
 

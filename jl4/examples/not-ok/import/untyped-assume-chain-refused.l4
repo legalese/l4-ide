@@ -1,0 +1,10 @@
+-- The same refusal as `untyped-assume-refused.l4`, one file further out: this
+-- module imports `untyped-assume-wrapper`, which imports `untyped-assume-lib`,
+-- and only the last of the three has the ASSUME.
+
+IMPORT `untyped-assume-wrapper`
+
+@export Reads an untyped ASSUME two files away.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`chained cost of` amount MEANS `wrapped scale` amount

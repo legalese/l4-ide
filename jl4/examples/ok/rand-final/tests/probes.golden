@@ -1,0 +1,241 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+probes.l4:79:1-80:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+probes.l4:85:1-87:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          10
+probes.l4:93:1-94:24:
+  DEONTIC BREACHED, PROVISIONALLY:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+probes.l4:98:1-100:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+probes.l4:106:1-108:24:
+  Division by zero in the operation:
+  DIVIDED BY
+probes.l4:110:1-112:24:
+  Division by zero in the operation:
+  DIVIDED BY
+probes.l4:118:1-119:16:
+  PARTY Q MUST y WITHIN 4 HENCE FULFILLED
+  NOTE: the clock stands at 6
+probes.l4:125:1-127:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      10
+probes.l4:130:1-132:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY R BECAUSE "declared" AT 0
+    BY Q
+      who had to do obligatory action
+        MUST x
+      before their deadline, which was at
+        1
+probes.l4:136:1-137:16:
+  PARTY R MUST z WITHIN 14 HENCE FULFILLED
+  NOTE: the clock stands at 6
+probes.l4:139:1-141:17:
+  PARTY R MUST z WITHIN 9 HENCE FULFILLED
+  NOTE: the clock stands at 11
+probes.l4:143:1-145:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      21
+    surpassed the deadline of party
+      R
+    who had to do obligatory action
+      MUST z
+    before their deadline, which was at
+      20
+probes.l4:148:1-149:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+probes.l4:151:1-153:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          10
+probes.l4:156:1-158:24:
+  FULFILLED
+probes.l4:161:1-163:24:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+probes.l4:171:1-173:24:
+  FULFILLED
+probes.l4:178:1-180:24:
+  Division by zero in the operation:
+  DIVIDED BY
+probes.l4:184:1-185:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+probes.l4:190:1-192:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      5
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          5
+      Q
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          10
+probes.l4:196:1-198:24:
+  Division by zero in the operation:
+  DIVIDED BY

@@ -21,7 +21,7 @@ import qualified Data.Text.Lazy as TL
 import qualified Data.Text.Lazy.Encoding as TL
 import L4.Lexer (showStringLit)
 import L4.Presumption (requestRecordName)
-import L4.Print (prettyLayout)
+import L4.Print (prettyLayout, quoteIfNeeded)
 import L4.Syntax (Type'(..), Resolved, getUnique)
 import L4.TypeCheck.Environment (booleanUnique, dateUnique, timeUnique, datetimeUnique, maybeUnique)
 import Backend.Api (TraceLevel(..))
@@ -43,17 +43,30 @@ stringConversionFn ty = coreConversion (unwrapMaybe ty)
     unwrapMaybe (TyApp _ _ [inner]) = unwrapMaybe inner
     unwrapMaybe t = t
 
+-- | The expression that converts a string input, given the conversion
+-- function's name: @TODATE x@ and @TOTIME x@ give a MAYBE, and the wrapper
+-- declines when the string does not parse. A DATETIME is read by
+-- @DATETIME_FROM_TEXT@, which gives the DATETIME and, where the reader refuses
+-- the text (a time its document's zone skips, say), stops the evaluation with
+-- the reader's own words, as JSONDECODE does for a field; so it is wrapped in
+-- @JUST@ for the nested @CONSIDER@ and never makes the wrapper decline without
+-- a reason (decided by Claude 2026-12-05, pending Meng's review).
+conversionOf :: Text -> Text -> Text
+conversionOf "TODATETIME" var = "JUST (DATETIME_FROM_TEXT " <> var <> ")"
+conversionOf fn var = fn <> " " <> var
+
 -- | Check if a type is MAYBE X (one level)
 isMaybeType :: Type' Resolved -> Bool
 isMaybeType (TyApp _ name [_]) = getUnique name == maybeUnique
 isMaybeType _ = False
 
--- | Quote an identifier with backticks if it contains spaces or special characters
--- L4 requires backticks for identifiers with spaces
+-- | Quote an identifier with backticks unless it is a plain identifier: a
+-- letter followed by letters, digits and underscores, as the lexer reads one.
+-- A space is not the only character that needs them: @self-employed@ unquoted
+-- lexes as @self - employed@. Every name this module generates goes through
+-- here, including the variables it names after an input.
 quoteIdent :: Text -> Text
-quoteIdent name
-  | Text.any (== ' ') name = "`" <> name <> "`"
-  | otherwise = name
+quoteIdent = quoteIfNeeded
 
 -- | Prefix for InputArgs field names to avoid collision with source identifiers.
 -- The generated InputArgs record creates accessor functions, which would otherwise
@@ -67,12 +80,10 @@ inputFieldName name = name <> " (input)"
 quoteInputField :: Text -> Text
 quoteInputField = quoteIdent . inputFieldName
 
--- | Create a safe unwrapped variable name
--- For names with spaces, creates a backtick-quoted identifier like `unwrapped_tranche number`
+-- | Create a safe unwrapped variable name, backtick-quoted unless it is a
+-- plain identifier, like `unwrapped_tranche number` or `unwrapped_net-income`
 unwrappedVar :: Text -> Text
-unwrappedVar name
-  | Text.any (== ' ') name = "`unwrapped_" <> name <> "`"
-  | otherwise = "unwrapped_" <> name
+unwrappedVar name = quoteIdent ("unwrapped_" <> name)
 
 -- | The placeholder for a BOOLEAN input the request did not supply.
 -- It is an assumed term, so it costs nothing unless the rule reads it; if the
@@ -84,9 +95,7 @@ notSuppliedTerm name = quoteIdent (name <> " (not supplied)")
 
 -- | The variable a BOOLEAN input is bound to: its value, or its placeholder.
 suppliedVar :: Text -> Text
-suppliedVar name
-  | Text.any (== ' ') name = "`supplied_" <> name <> "`"
-  | otherwise = "supplied_" <> name
+suppliedVar name = quoteIdent ("supplied_" <> name)
 
 -- | One ASSUME per BOOLEAN input, declaring its placeholder.
 placeholderAssumes :: [((Text, Type' Resolved), Bool, Bool, Maybe Text, Bool)] -> [Text]
@@ -122,7 +131,7 @@ inputLetBindings = mapMaybe binding
       | isM, Just fn <- convFn =
           Just ( maybeConvertedVar name
                , [ "CONSIDER args's " <> quoteInputField name
-                 , "  WHEN JUST " <> unwrappedVar name <> " THEN " <> fn <> " " <> unwrappedVar name
+                 , "  WHEN JUST " <> unwrappedVar name <> " THEN " <> conversionOf fn (unwrappedVar name)
                  , "  WHEN NOTHING THEN NOTHING"
                  ] )
       | otherwise = Nothing
@@ -170,9 +179,11 @@ data GeneratedCode = GeneratedCode
     -- ^ How the wrapper's #EVAL delivers the function's answer
   , requiredInputs :: [RequiredInput]
     -- ^ The inputs the wrapper cannot go on without, in the order it unwraps
-    -- them: see 'isRequiredInput'. When one of them is absent, or is a DATE,
-    -- TIME or DATETIME string that does not parse, the wrapper answers NOTHING
-    -- without calling the function.
+    -- them: see 'isRequiredInput'. When one of them is absent, or is a DATE or
+    -- TIME string that does not parse, the wrapper answers NOTHING without
+    -- calling the function. A DATETIME string is read by DATETIME_FROM_TEXT,
+    -- which never answers NOTHING: where the reader refuses the text it stops
+    -- the evaluation with the reader's own message ('conversionOf').
   }
   deriving (Show, Eq)
 
@@ -459,7 +470,7 @@ generateNestedConsiderWithAssumes (((name, _), _, _, convFn, _):rest) functionCa
        -- Type needs string->value conversion: unwrap MAYBE STRING, then convert
        [ indentStr <> "CONSIDER args's " <> quotedFieldName
        , indentStr <> "  WHEN JUST " <> unwrappedVar name <> " THEN"
-       , indentStr <> "    CONSIDER " <> fn <> " " <> unwrappedVar name
+       , indentStr <> "    CONSIDER " <> conversionOf fn (unwrappedVar name)
        , indentStr <> "      WHEN JUST " <> convertedVar name <> " THEN"
        ] ++
        generateNestedConsiderWithAssumes rest functionCall assumeParamInfo (indent + 4) ++
@@ -477,13 +488,9 @@ generateNestedConsiderWithAssumes (((name, _), _, _, convFn, _):rest) functionCa
 
 -- | Create a variable name for converted values (DATE/TIME/DATETIME from string)
 convertedVar :: Text -> Text
-convertedVar name
-  | Text.any (== ' ') name = "`converted_" <> name <> "`"
-  | otherwise = "converted_" <> name
+convertedVar name = quoteIdent ("converted_" <> name)
 
 -- | Create a variable name for MAYBE converted values
 -- Used when the original type is MAYBE DATE/TIME/DATETIME (string->value conversion preserving MAYBE)
 maybeConvertedVar :: Text -> Text
-maybeConvertedVar name
-  | Text.any (== ' ') name = "`maybeConverted_" <> name <> "`"
-  | otherwise = "maybeConverted_" <> name
+maybeConvertedVar name = quoteIdent ("maybeConverted_" <> name)

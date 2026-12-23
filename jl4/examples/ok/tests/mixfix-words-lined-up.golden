@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+mixfix-words-lined-up.l4:34:1-18:
+  7
+mixfix-words-lined-up.l4:35:1-26:
+  14
+mixfix-words-lined-up.l4:36:1-24:
+  7
+mixfix-words-lined-up.l4:37:1-20:
+  LIST 7, 14

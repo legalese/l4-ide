@@ -1,0 +1,27 @@
+`DATETIME_IN_TZ` with `summer evening` and America/New_York is equal to `summer evening`
+`summer evening`, as the clock reads in America/New_York is equal to `summer evening`
+the IANA time zone name of `summer evening`, as the clock reads in America/Phoenix is equal to America/Phoenix
+the hour of `summer evening` on the 24-hour clock in its own time zone is equal to 3
+the hour of `summer evening`, as the clock reads in America/New_York on the 24-hour clock in its own time zone is equal to 23
+the hour of `summer evening`, as the clock reads in America/Chicago on the 24-hour clock in its own time zone is equal to 22
+the hour of `summer evening`, as the clock reads in America/Denver on the 24-hour clock in its own time zone is equal to 21
+the hour of `summer evening`, as the clock reads in America/Phoenix on the 24-hour clock in its own time zone is equal to 20
+the hour of `summer evening`, as the clock reads in America/Los_Angeles on the 24-hour clock in its own time zone is equal to 20
+`the sale is barred` with `summer evening` and America/New_York
+not `the sale is barred` with `summer evening` and America/Chicago
+`the sale is barred` with `summer night` and America/Phoenix
+`the sale is barred` with `summer night` and America/Los_Angeles
+not `the sale is barred` with `summer night` and America/Denver
+`the sale is barred` with `winter night` and America/Phoenix
+`the sale is barred` with `winter night` and America/Denver
+not `the sale is barred` with `winter night` and America/Los_Angeles
+the moment in America/Chicago with the same clock reading as 2026-07-02T03:30:00Z has in the zone it names, or else in the document's time zone, if it can be read is equal to `JUST` with `UTC at` with 2, 7, 2026, 16 and 30
+not the moment in America/Chicago with the same clock reading as 2026-07-02T03:30:00Z has in the zone it names, or else in the document's time zone, if it can be read is equal to `JUST` with `summer evening`
+the hour of `UTC at` with 1, 7, 2040, 15 and 0, as the clock reads in Asia/Tokyo on the 24-hour clock in its own time zone is equal to 0
+the hour of `UTC at` with 31, 12, 2037, 23 and 59, as the clock reads in America/Chicago on the 24-hour clock in its own time zone is equal to 17
+`UTC at` with 1, 1, 2038, 0 and 0, as the clock reads in America/Chicago
+`UTC at` with 1, 7, 2040, 4 and 0, as the clock reads in Europe/London
+`summer evening`, as the clock reads in Nowhere/Land
+`summer evening`, as the clock reads in america/new_york
+`summer evening`, as the clock reads in../../etc/hosts
+`DATETIME_FROM_DTZ` with 2 July 2026, `TIME_FROM_HMS` with 3, 30 and 0 and Nowhere/Land

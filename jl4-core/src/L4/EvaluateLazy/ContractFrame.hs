@@ -495,6 +495,10 @@ data RBinOp2 = MkRBinOp2
     -- what the norm log's entry for the compound is found by
   , rsite :: Maybe SrcRange
     -- ^ as 'RBinOp1''s
+  , events :: Maybe Reference
+    -- ^ the compound's own event stream, when it was applied to one: what
+    -- card S2's provisional mark reads the latest stamp from
+    -- ('provisionalAt')
   }
   deriving stock Show
 

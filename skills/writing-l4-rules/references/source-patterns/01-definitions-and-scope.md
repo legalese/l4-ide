@@ -636,7 +636,7 @@ clause runs to a table rather than a list.
 > `(2) _Funding portal_ means a broker acting as an intermediary in a transaction involving the offer or sale of securities in reliance on section 4(a)(6) of the Securities Act …, that does not: (i) Offer investment advice or recommendations; (ii) Solicit purchases, sales or offers to buy the securities displayed on its platform; …`
 >
 > — 17 CFR (Code of Federal Regulations) 227.300(c)(2), at
-> `source/part227.txt:458` of the `us/regcf` subject in `legalese/canon`
+> `source/part227.txt:458` of the `us/regcf` subject in `legalese/commons`
 
 The same instrument's sibling definition carries the other common form, an exception rather than a
 condition: "except that any person … whose functions are solely clerical or ministerial shall not be
@@ -819,7 +819,7 @@ active — quote the label, not the sentence", for the second destination.
 > `36.—(1) Notwithstanding any other written law, a minor who has attained the age of 18 years and who is not otherwise under any legal disability — (a) may, in his own name and without a litigation representative, bring, defend, conduct or intervene in any legal proceeding or action specified in the Schedule as if he were of full age`
 >
 > — Civil Law Act 1909 (Singapore) s 36(1)(a), at
-> `CLA1909.txt:1766-1772` of the `pdftotext -layout` rendering that legalese/canon's `subjects/sg/succession/encodings/cleanroom-2026-08/source/fetch-sso.py` re-creates byte for byte
+> `CLA1909.txt:1766-1772` of the `pdftotext -layout` rendering that legalese/commons's `subjects/sg/succession/encodings/cleanroom-2026-08/source/fetch-sso.py` re-creates byte for byte
 
 **It is doing** putting the extension of a term somewhere the operative section is not, usually
 because the list is long, or ordered, or meant to be amended without touching the section. The

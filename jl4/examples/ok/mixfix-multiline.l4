@@ -1,7 +1,7 @@
 § `Mixfix Multiline Regression`
 
--- Verifies that mixfix/postfix operators can be invoked across multiple
--- lines when keywords stay aligned with the operand indentation.
+-- A call of a mixfix rule can go on to later lines: right of where it
+-- starts, or, in brackets, in line with each other.
 
 IMPORT prelude
 
@@ -19,19 +19,21 @@ payer `remits` payee `to settle` ledger MEANS payer + payee + ledger
 
 DECIDE demo_multiline_postfix radius IS
   radius
-  `squared`
+    `squared`
 
 DECIDE demo_multiline_mixfix base exponent IS
-  base
-  `raised to`
-  exponent
+  (
+    base
+    `raised to`
+    exponent
+  )
 
 DECIDE demo_multiline_chain payer payee ledger IS
   payer
-  `remits`
-  payee
-  `to settle`
-  ledger
+    `remits`
+    payee
+    `to settle`
+    ledger
 
 #EVAL demo_multiline_postfix OF 3
 #EVAL demo_multiline_mixfix OF 2,4

@@ -85,6 +85,9 @@ jobs:
               - '.github/workflows/pr-checks.yml'
               # It checks the jl4-service binary this job builds.
               - 'etc/check-glibc.sh'
+              # The z3 the tests run against, and the extension ships.
+              - 'etc/z3.pin'
+              - 'etc/fetch-z3.sh'
             typescript:
               - '**/*.ts'
               - '**/*.tsx'
@@ -133,6 +136,12 @@ jobs:
               - '.github/workflows/pr-checks.yml'
             wasm-runtime:
               - 'jl4-mlir/runtime/**'
+              # runtime/datetime-reader.test.mjs reads this file, which is the
+              # interpreter's reader's answers; a change to that reader
+              # (readDatetimeText, readDatetime) in jl4-core alone leaves the
+              # file and the JS reader stale, and ran no node test before.
+              - 'jl4-mlir/test/fixtures/datetime-reader.expected.json'
+              - 'jl4-core/src/L4/EvaluateLazy/Machine.hs'
             # specs/** must trigger doc checks too: a spec-only PR that skips
             # both this filter and 'haskell' never runs test-docs.sh or
             # prettier, so a broken link or unformatted file merges silently.
@@ -485,8 +494,24 @@ jobs:
           node-version: "24.x"
       # The checker must still be able to fail, so its own mutations run first.
       # A mirror check that cannot go red would report every mirror clean.
+      # Exit 0 is not enough here. A selftest that never runs (the script's
+      # entry-point check false for the path it was started from) also exits 0
+      # and prints nothing, so the step must SEE the verdict line. The output
+      # streams to the log as it is written, so a run that hangs still shows how
+      # far it got, and is kept in a file for the grep: no `grep -q` at the end
+      # of a pipeline, which can SIGPIPE its writer under pipefail. `--check`
+      # below has the same hole. Its exit-0 output is one of two lines ("mirror
+      # matches" or "sources match ... golden(s) DIFFER"), so it needs a
+      # two-line rule and is left for a separate change.
       - name: The mirror checker can still tell right from wrong
-        run: node etc/sync-canon.mjs --selftest
+        shell: bash
+        run: |
+          out="$RUNNER_TEMP/sync-canon-selftest.out"
+          node etc/sync-canon.mjs --selftest 2>&1 | tee "$out"
+          if ! grep -qx 'sync-canon selftest: all checks passed' "$out"; then
+            echo "::error::etc/sync-canon.mjs --selftest exited 0 without printing 'sync-canon selftest: all checks passed', so it did not run"
+            exit 1
+          fi
       - name: The vendored mirror equals canon at the pin
         run: node etc/sync-canon.mjs --check
       # A mode difference is invisible to --check, which compares content. The
@@ -524,28 +549,7 @@ jobs:
       - name: Every corpus .l4 ships its four goldens
         run: node etc/check-corpus-goldens.mjs
 
-      # Second instance of the same reasoning. `NOT` in L4 is delimited by
-      # LAYOUT, not by precedence: on one line it swallows every operator that
-      # follows it, so `NOT a AND b` means `NOT (a AND b)` and bracketing the
-      # OPERAND -- `NOT (a) AND b` -- does not narrow it. The compiler now
-      # refuses that spelling (SET-OPERATORS-SPEC §18.3), but only in a file
-      # something type-checks; measured 2026-09-07, at least 187 `.l4` files
-      # under jl4/experiments/, paper/ and p4-design/ are checked by nothing
-      # in CI, and a `.l4` under jl4/examples/ matches no paths filter, so
-      # this must run unfiltered. Node-only, ~1 s, no build.
-      - name: No NOT swallows a same-line connective
-        run: node etc/check-not-precedence.mjs --dir .
-
-      # The checker landed in the same PR as the tree it checks, so it had no
-      # independent test -- and "it passes" is indistinguishable from "it cannot
-      # see anything". It has already been wrong in both directions: it flagged
-      # two `AND`s inside a backticked legal name, and its advice line
-      # recommended the one spelling its own header calls broken. These cases
-      # are regressions, not hypotheticals.
-      - name: The NOT checker can still tell right from wrong
-        run: node etc/check-not-precedence.mjs --selftest
-
-      # Same lane, same reasoning: a word we coined and then retired can be put
+      # Same lane, node-only, no `paths:` filter: a word we coined and then retired can be put
       # back by a PR touching any page at all, so no `paths:` filter could be
       # right about which PRs need checking. Measured: on 2026-09-05 #336
       # removed the word from `doc/reference/syntax/section-given.md`, and #338
@@ -596,7 +600,8 @@ jobs:
       # rather than passing silently.
       #
       # The stakes are doubled by duplication: skills/writing-l4-rules/ is copied
-      # verbatim into legalese/l4-plugin and shipped as a marketplace bundle, so a
+      # verbatim into the plugin bundle that legalese/legal-formalization-resources
+      # publishes as a marketplace plugin, so a
       # citation that rots here rots in two repositories at once, and the bundle's
       # readers are the ones least able to notice.
       #
@@ -1035,8 +1040,18 @@ jobs:
           zlib1g-dev
           liblzma-dev
           xz-utils
-          z3
+          unzip
           nodejs
+      # cvc5, the solver `l4 prove` asks where z3 gives no answer. Its own
+      # release, pinned by checksum: the stub solvers' replies in l4-cli-test
+      # were taken from what cvc5 1.4.2 printed.
+      - name: Install cvc5
+        run: |
+          curl -fsSL -o /tmp/cvc5.zip https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.2/cvc5-Linux-x86_64-static.zip
+          echo "7eb18f8c814c36a46c5a7d003983e9cfbc4b0a9828d6dd596239291bd4cc61d8  /tmp/cvc5.zip" | sha256sum -c -
+          unzip -q /tmp/cvc5.zip -d /tmp/cvc5
+          install -m 755 "$(find /tmp/cvc5 -type f -name cvc5 | head -n 1)" /usr/local/bin/cvc5
+          cvc5 --version | head -n 1
       - name: Update git config
         run: git config --global --add safe.directory $GITHUB_WORKSPACE
       - uses: actions/checkout@v5
@@ -1044,13 +1059,24 @@ jobs:
       - name: Update git submodules
         run: git submodule update --init
 
+      # The z3 the extension ships (etc/z3.pin), so that the tests run against
+      # the very z3 a release ships; and the glibc it needs, held to the floor
+      # of the binaries it ships beside.
+      - name: Install the pinned z3
+        run: |
+          bash etc/fetch-z3.sh linux-x64 /opt/z3
+          echo /opt/z3 >> "$GITHUB_PATH"
+          bash etc/check-glibc.sh /opt/z3/z3
+
       - name: Set up GHC
         uses: haskell-actions/setup@v2
         id: setup
         with:
           ghc-version: "9.10.2"
           cabal-version: "latest"
-          cabal-update: true
+          # "Configure the build" updates the index, with a retry. The action's
+          # own update is a single attempt that fails this step.
+          cabal-update: false
 
       # ---- Merge-queue warm start (artifact route, 2026-08-09) ---------------
       # GitHub scopes cache READS to {the run's own ref, the default branch},
@@ -1220,7 +1246,17 @@ jobs:
 
       - name: Configure the build
         run: |
-          cabal update
+          # Retry, as in "Build WASM binary". This is the job's only index update:
+          # the setup step's is off. -v2 logs which servers were tried.
+          for delay in 20 60 120 give-up; do
+            cabal update -v2 && break
+            if [ "$delay" = give-up ]; then
+              echo "::error::cabal update failed 4 times"
+              exit 1
+            fi
+            echo "cabal update failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
           cabal configure --enable-tests --disable-documentation
           cabal build all --dry-run
 
@@ -1267,9 +1303,11 @@ jobs:
         run: cabal test all
         env:
           JL4_LIBRARY_PATH: ${{ github.workspace }}/jl4-core/libraries
-          # z3 is installed above for `l4 prove`; without this, a missing solver
-          # would leave its CLI tests PENDING rather than red.
+          # z3 is installed above for `l4 prove` and `l4 coverage`, and cvc5
+          # for `l4 prove`; without these, a test that needs one would be
+          # pending, not failing, if it went missing
           Z3_CHECK_REQUIRED: "1"
+          CVC5_CHECK_REQUIRED: "1"
 
       - name: Run documentation tests
         run: ./doc/test-docs.sh
@@ -2130,7 +2168,19 @@ jobs:
       - name: Build WASM binary
         run: |
           source ~/.ghc-wasm/env
-          wasm32-wasi-cabal update
+          # cabal tries hackage.haskell.org first, then the mirrors Hackage lists, and
+          # reports only the last failure. On 2026-12-17 neither mirror was serving,
+          # so one failure at the first server failed this step. Retry with longer
+          # waits; -v2 logs which servers were tried.
+          for delay in 20 60 120 give-up; do
+            wasm32-wasi-cabal update -v2 && break
+            if [ "$delay" = give-up ]; then
+              echo "::error::wasm32-wasi-cabal update failed 4 times"
+              exit 1
+            fi
+            echo "wasm32-wasi-cabal update failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
           wasm32-wasi-cabal build jl4-wasm --project-file=cabal-wasm.project
 
       # Every step below used to repeat `find dist-newstyle -name jl4-wasm.wasm
@@ -2385,7 +2435,7 @@ jobs:
         run: |
           set -e
           fail=0
-          for f in test datetime-probe list-probe either-probe implies-probe deontic-sale deontic-seatbelt deontic-breach; do
+          for f in test datetime-probe datetime-input datetime-input-none datetime-input-chicago datetime-input-sgt list-probe either-probe implies-probe deontic-sale deontic-seatbelt deontic-breach; do
             p="jl4-mlir/test/fixtures/$f.l4"
             if [ ! -s "$p" ]; then echo "MISSING/EMPTY fixture: $p" >&2; fail=1; fi
           done
@@ -2394,6 +2444,20 @@ jobs:
           # fix could silently regress.
           if [ ! -s "jl4-mlir/test/fixtures/datetime-probe.cases.json" ]; then
             echo "MISSING/EMPTY cases sidecar: jl4-mlir/test/fixtures/datetime-probe.cases.json" >&2; fail=1
+          fi
+          # datetime-input*.cases.json guard the DATETIME input and TODATETIME
+          # reader of the compiled backend (card Z1b): before it, every DATETIME
+          # input was read as 1970-01-01T00:00:00Z, and TODATETIME ignored the
+          # document's zone. Without the sidecars the harness generates one
+          # case per function and compares nothing worth comparing.
+          for f in datetime-input datetime-input-none datetime-input-chicago datetime-input-sgt; do
+            p="jl4-mlir/test/fixtures/$f.cases.json"
+            if [ ! -s "$p" ]; then echo "MISSING/EMPTY cases sidecar: $p" >&2; fail=1; fi
+          done
+          # The interpreter's answers the runtime's reader is tested against
+          # (runtime/datetime-reader.test.mjs).
+          if [ ! -s "jl4-mlir/test/fixtures/datetime-reader.expected.json" ]; then
+            echo "MISSING/EMPTY: jl4-mlir/test/fixtures/datetime-reader.expected.json" >&2; fail=1
           fi
           # list-probe.cases.json guards the lambda-lifted-local-helper symbol
           # collision: every arity-2 `go` in the prelude (sum, product, count,
@@ -2551,6 +2615,10 @@ jobs:
             --out jl4-mlir/parity-report \
             jl4-mlir/test/fixtures/test.l4 \
             jl4-mlir/test/fixtures/datetime-probe.l4 \
+            jl4-mlir/test/fixtures/datetime-input.l4 \
+            jl4-mlir/test/fixtures/datetime-input-none.l4 \
+            jl4-mlir/test/fixtures/datetime-input-chicago.l4 \
+            jl4-mlir/test/fixtures/datetime-input-sgt.l4 \
             jl4-mlir/test/fixtures/list-probe.l4 \
             jl4-mlir/test/fixtures/either-probe.l4 \
             jl4-mlir/test/fixtures/implies-probe.l4 \

@@ -1192,9 +1192,9 @@ GIVEN date1 IS A Date
       date2 IS A Date
 GIVETH A NUMBER
 `days between dates` MEANS
-    (date2's year - date1's year) * 365 +
-    (date2's month - date1's month) * 30 +
-    (date2's day - date1's day)
+    (date2's year - date1's year) * 365
+  + (date2's month - date1's month) * 30
+  + (date2's day - date1's day)
 
 -- Appeal deadline calculations
 GIVEN decisionDate IS A Date

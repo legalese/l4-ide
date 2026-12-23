@@ -4,6 +4,8 @@
 -- Integration tests that require mlir-opt / wasmtime are separate.
 module Main (main) where
 
+import Control.Monad (when)
+import Data.List (sort)
 import qualified Data.Text as Text
 import System.Exit (ExitCode (..), exitFailure, exitSuccess)
 import System.Directory (findExecutable)
@@ -23,7 +25,8 @@ import L4.MLIR.Dialect.SCF
 import L4.MLIR.Runtime.Builtins (builtinDeclarations)
 import L4.MLIR.Lower (lowerProgramWithInfo, lowerProgramWithDiagnostics)
 import L4.MLIR.Pipeline (compileToMLIR)
-import L4.MLIR.Schema (bundleExports, applyDiagnostics, encodeBundle)
+import L4.MLIR.Schema (DeonticExpr (..), bundleExports, applyDiagnostics, encodeBundle, patternToDeonticExpr)
+import L4.Syntax (Decide (..), Deonton (..), Expr (..), Module (..), RAction (..), Section (..), TopDecl (..))
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
@@ -36,7 +39,12 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
 import qualified L4.Lexer as Lexer
-import qualified L4.Print as Print
+
+import qualified Data.ByteString.Char8 as B8
+import qualified Data.Time.Zones as TZ
+import Data.Time.Format.ISO8601 (iso8601Show)
+import L4.EvaluateLazy.Machine (readDatetime)
+import Data.Time.Zones.All (TZLabel, toTZName, tzByLabel)
 
 import L4.API.VirtualFS (checkWithImports, checkWithImportsAndUri, emptyVFS, vfsFromList)
 import L4.Import.Resolution (TypeCheckWithDepsResult(..), ResolvedImport(..))
@@ -56,10 +64,10 @@ substitutedEntityInfo r =
 
 -- | The WASM runtime backticks a name in its trace's source text the way
 -- L4's printer does ('Print.quoteIfNeeded'), and for that it carries its own copy
--- of the reserved words: the lexer's keywords, except those the grammar also
--- accepts as a name ('Print.keywordsUsableAsNames'). Read the copy out of the
--- runtime and compare it with the lexer's set, so a keyword added to the lexer
--- fails here until it is added to the runtime.
+-- of the reserved words: the lexer's keywords, all of them (the printer leaves
+-- `LIST` bare only at the head of a type, which the runtime never prints). Read
+-- the copy out of the runtime and compare it with the lexer's set, so a keyword
+-- added to the lexer fails here until it is added to the runtime.
 testReservedWordsInSync :: IO Bool
 testReservedWordsInSync = do
   let paths = ["runtime/jl4-runtime.mjs", "jl4-mlir/runtime/jl4-runtime.mjs"]
@@ -78,15 +86,117 @@ testReservedWordsInSync = do
           -- the words are the odd-numbered pieces between double quotes
           quoted t = [w | (i, w) <- zip [0 :: Int ..] (T.splitOn "\"" t), odd i]
           inRuntime = Set.fromList (quoted section)
-          inLexer =
-            Set.fromList (Map.keys Lexer.keywords)
-              `Set.difference` Set.fromList Print.keywordsUsableAsNames
+          inLexer = Set.fromList (Map.keys Lexer.keywords)
       if not (Set.null inRuntime) && inRuntime == inLexer
         then pure True
         else do
           putStrLn $ "\n    in the lexer, not the runtime: " <> show (Set.toList (inLexer `Set.difference` inRuntime))
           putStrLn $ "    in the runtime, not the lexer: " <> show (Set.toList (inRuntime `Set.difference` inLexer))
           pure False
+
+-- | The WASM runtime reads a DATETIME from text with its own copy of the time
+-- zone list the interpreter reads one with (@knownTZ@, jl4-core/src/L4/Print.hs)
+-- and of which of those zones change their clocks during 2037
+-- (@zoneDataEndsEarly@, jl4-core/src/L4/EvaluateLazy/Machine.hs), between the
+-- BEGIN GENERATED and END GENERATED markers of runtime/jl4-runtime.mjs. Read
+-- the copy out of the runtime and compare it with the list the program is built
+-- with, so a tzdata update that adds or moves a zone fails here until the block
+-- is regenerated (jl4-mlir/scripts/known-zones.hs).
+testZoneListInSync :: IO Bool
+testZoneListInSync = do
+  let paths = ["runtime/jl4-runtime.mjs", "jl4-mlir/runtime/jl4-runtime.mjs"]
+      firstReadable [] = pure Nothing
+      firstReadable (p : ps) = do
+        r <- E.try (TIO.readFile p) :: IO (Either E.IOException T.Text)
+        either (const (firstReadable ps)) (pure . Just) r
+  mJs <- firstReadable paths
+  case mJs of
+    Nothing -> do
+      putStrLn $ "\n    cannot read the runtime from " <> show paths
+      pure False
+    Just js -> do
+      let between a b t = fst (T.breakOn b (snd (T.breakOn a t)))
+          section = between "BEGIN GENERATED" "END GENERATED" js
+          (knownPart, changingPart) = T.breakOn "const ZONE_NAMES_CHANGING_IN_2037" section
+          -- the names are the words of the odd-numbered pieces between double quotes
+          quotedWords t = Set.fromList (concatMap T.words [w | (i, w) <- zip [0 :: Int ..] (T.splitOn "\"" t), odd i])
+          labels = [minBound .. maxBound] :: [TZLabel]
+          nameOf = T.pack . B8.unpack . toTZName
+          startOf2037 = 2114380800 :: Int
+          endOf2037 = 2145916800 :: Int
+          changes l =
+            let offsets = [TZ.diffForPOSIX (tzByLabel l) (fromIntegral t) | t <- [startOf2037, startOf2037 + 86400 .. endOf2037 - 1] ++ [endOf2037 - 1]]
+             in or (zipWith (/=) offsets (drop 1 offsets))
+          knownHere = Set.fromList (map nameOf labels)
+          changingHere = Set.fromList [nameOf l | l <- labels, changes l]
+          knownRuntime = quotedWords knownPart
+          changingRuntime = quotedWords changingPart
+          report what here runtime = do
+            putStrLn $ "\n    " <> what <> ": in the program's list, not the runtime: " <> show (take 10 (Set.toList (here `Set.difference` runtime)))
+            putStrLn $ "    " <> what <> ": in the runtime, not the program's list: " <> show (take 10 (Set.toList (runtime `Set.difference` here)))
+      if not (Set.null knownRuntime) && knownRuntime == knownHere && changingRuntime == changingHere
+        then pure True
+        else do
+          if knownRuntime == knownHere then pure () else report "zone names" knownHere knownRuntime
+          if changingRuntime == changingHere then pure () else report "zones that change their clocks in 2037" changingHere changingRuntime
+          putStrLn "    regenerate the block: cabal exec -v0 -- runghc jl4-mlir/scripts/known-zones.hs"
+          pure False
+
+-- | The interpreter's answers that the compiled backend's reader test is run
+-- against, @test/fixtures/datetime-reader.expected.json@, are written by hand
+-- from a built @l4@ (scripts/gen-datetime-expected.mjs). This fails when the
+-- file disagrees with 'readDatetime', the interpreter's reader, so that
+-- @cabal test all@ catches a file gone stale when that reader changes (a pull
+-- request that changes only jl4-core runs no node test).
+testExpectedAnswersInSync :: IO Bool
+testExpectedAnswersInSync = do
+  let paths = ["test/fixtures/datetime-reader.expected.json", "jl4-mlir/test/fixtures/datetime-reader.expected.json"]
+      firstReadable [] = pure Nothing
+      firstReadable (p : ps) = do
+        r <- E.try (LBS.readFile p) :: IO (Either E.IOException LBS.ByteString)
+        either (const (firstReadable ps)) (pure . Just) r
+  mBytes <- firstReadable paths
+  case mBytes >>= Aeson.decode of
+    Just (Aeson.Object top) | Just (Aeson.Object docs) <- Aeson.KeyMap.lookup "documents" top
+                            , Just (Aeson.Array days) <- Aeson.KeyMap.lookup "zoneClockDays" top
+                            , Just (Aeson.Object clocks) <- Aeson.KeyMap.lookup "zoneClocks" top -> do
+      let answerOf documentZone text = case readDatetime documentZone text of
+            Left _ -> "refused"
+            Right (utc, zone) -> T.pack (iso8601Show utc) <> " " <> zone
+          str (Aeson.String t) = Just t
+          str _ = Nothing
+          zoneOf z = if T.null z then Nothing else Just z
+          documentRows =
+            [ (z, text, want)
+            | (zk, Aeson.Object doc) <- Aeson.KeyMap.toList docs
+            , let z = Aeson.Key.toText zk
+            , section <- ["read", "readByTheInterpreterOnly"]
+            , Just (Aeson.Object rows) <- [Aeson.KeyMap.lookup (Aeson.Key.fromText section) doc]
+            , (tk, v) <- Aeson.KeyMap.toList rows
+            , Just want <- [str v]
+            , let text = Aeson.Key.toText tk
+            ]
+          dayList = [d | Just d <- map str (foldr (:) [] days)]
+          clockRows =
+            [ (text, want)
+            | (zk, Aeson.Array wants) <- Aeson.KeyMap.toList clocks
+            , let z = Aeson.Key.toText zk
+            , (d, Just want) <- zip dayList (map str (foldr (:) [] wants))
+            , let text = d <> "T12:00:00[" <> z <> "]"
+            ]
+          wrongDocs = [(z, text, want, got) | (z, text, want) <- documentRows, let got = answerOf (zoneOf z) text, got /= want]
+          wrongClocks = [(text, want, got) | (text, want) <- clockRows, let got = T.takeWhile (/= ' ') (answerOf Nothing text), got /= want]
+      if not (null documentRows) && not (null clockRows) && null wrongDocs && null wrongClocks
+        then pure True
+        else do
+          putStrLn $ "\n    rows read: " <> show (length documentRows) <> " document rows, " <> show (length clockRows) <> " zone clock rows"
+          mapM_ (\(z, text, want, got) -> putStrLn $ "    document " <> show z <> ": " <> show text <> " is " <> show got <> ", the file says " <> show want) (take 5 wrongDocs)
+          mapM_ (\(text, want, got) -> putStrLn $ "    zone clock " <> show text <> " is " <> show got <> ", the file says " <> show want) (take 5 wrongClocks)
+          putStrLn "    regenerate the file: node jl4-mlir/scripts/gen-datetime-expected.mjs --l4 <l4>"
+          pure False
+    _ -> do
+      putStrLn $ "\n    cannot read or decode the expected answers from " <> show paths
+      pure False
 
 main :: IO ()
 main = do
@@ -100,7 +210,10 @@ main = do
     , test "internal callers pass ASSUMEs on"  testInternalCallFillsAssumes
     , test "helper-read ASSUME threads through" testHelperReadAssumeThreaded
     , test "schema picks up imported DECLAREs" testSchemaUsesImportedDeclares
+    , test "an action that names an input maps as the name" testActionNamingAnInput
     , test "WASM trace reserved words match the lexer" testReservedWordsInSync
+    , test "WASM runtime time zone list matches the interpreter's" testZoneListInSync
+    , test "the compiled reader's expected answers are the interpreter's" testExpectedAnswersInSync
     , test "plain fn stays supported"          testPlainFunctionSupported
     , test "REFUSE marks the export unsupported" testRefuseUnsupported
     , test "jl4-mlir run declines an unsupported export" testRunDeclinesUnsupported
@@ -134,6 +247,80 @@ main = do
     , test "a DEONTIC result is left out of the schema" $
         testExportRefused
           ["GIVETH A DEONTIC Party Act", "`refused` MEANS PARTY alice MUST ping WITHIN 3"]
+    -- An ASSUME of the file is an input of an @export that reads it, itself or
+    -- through another rule of the file, so the schema publishes both. The export
+    -- check refuses an @export that reads an ASSUME that an imported module
+    -- declares, itself or through a rule. The bundle leaves it out, as
+    -- jl4-service leaves it out of a deployment ('withoutRefused'), and the
+    -- file still compiles.
+    , test "an export that reaches an ASSUME of the file through another rule is published, as one that reads it directly is" $
+        testExportNames []
+          [ "ASSUME rate IS A NUMBER"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`scaled` n MEANS n TIMES rate"
+          , ""
+          , "@export Reach it through a helper"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via` n MEANS `scaled` n"
+          , ""
+          , "@export Read it directly"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`direct` n MEANS n PLUS rate"
+          ]
+          ["direct", "via"]
+    , test "an export that reaches an ASSUME that an imported module declares through another rule is left out of the schema" $
+        testExportNames
+          [ ( "lib"
+            , T.unlines
+                [ "ASSUME rate IS A NUMBER"
+                , ""
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`scaled` n MEANS n TIMES rate"
+                ]
+            )
+          ]
+          [ "IMPORT lib"
+          , ""
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`through the file` n MEANS `scaled` n"
+          , ""
+          , "@export Reach it through a rule of the import"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via` n MEANS `scaled` n"
+          , ""
+          , "@export Reach it through a rule of the file"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via the file` n MEANS `through the file` n"
+          , ""
+          , "@export Read none"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`same` n MEANS n PLUS 1"
+          ]
+          ["same"]
+    , test "an export that reads an ASSUME that an imported module declares is left out of the schema" $
+        testExportNames [("lib", "ASSUME rate IS A NUMBER\n")]
+          [ "IMPORT lib"
+          , ""
+          , "@export Read it from the import"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`via` n MEANS n PLUS rate"
+          , ""
+          , "@export Read none"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "`same` n MEANS n PLUS 1"
+          ]
+          ["same"]
     , test "a rule the check has nothing to say about is compiled" testPlainExportCompiled
     , test "REFUSE in a called definition is unsupported" $
         testExportMark refuseMark [] (feeInYear oldFeeRefuses "`the old fee`")
@@ -317,6 +504,35 @@ testExportRefused rule = do
     (c, j) -> do
       putStrLn $ "\n    compiled: " <> show c <> "\n    exports: " <> show (exportedNames <$> j)
       pure False
+
+-- | A module that imports the given modules (name and source) and has these
+-- lines: the names that the schema of its bundle publishes, as the export check
+-- leaves them. A module with no import is compiled as well, as it is where it is
+-- compiled that the file must still stand.
+testExportNames :: [(T.Text, T.Text)] -> [T.Text] -> [T.Text] -> IO Bool
+testExportNames imports srcLines want =
+  case checkWithImportsAndUri (vfsFromList imports) "main" src of
+    Left errs -> do
+      putStrLn $ "\n    the module did not check: " <> show errs
+      pure False
+    Right r
+      | not r.tcdSuccess -> do
+          putStrLn $ "\n    the module has type errors: " <> show (length r.tcdErrors)
+          pure False
+      | otherwise -> do
+          let deps = map (\ri -> ri.riTypeChecked.program) r.tcdResolvedImports
+              (_mlir, diags) = lowerProgramWithDiagnostics r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps
+              bundle = applyDiagnostics diags
+                (bundleExports "test.wasm" "test" r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps)
+              names = exportedNames (TE.decodeUtf8 (LBS.toStrict (encodeBundle bundle)))
+          compiled <- if null imports then compileFixture src else pure Nothing
+          if sort names == sort want && compiled == Nothing
+            then pure True
+            else do
+              putStrLn $ "\n    exports: " <> show names <> ", wanted " <> show want <> "\n    compiled: " <> show compiled
+              pure False
+ where
+  src = T.unlines srcLines
 
 -- | The names of the functions a schema publishes.
 exportedNames :: T.Text -> [T.Text]
@@ -1132,6 +1348,80 @@ testHelperReadAssumeThreaded = do
           && f64Arity "is_adult" mlir == Just 1
           && T.isInfixOf "func.call @is_adult" mlir
           && not (T.isInfixOf "func.call @age()" mlir)
+
+-- | An action that is a name of an input of the rule is a reference, and it
+-- maps as the name does: a parameter reference, as a 'PatVar' does. An @EXACTLY@
+-- before the name is the same pinned name. A name that is only an action stays a
+-- bare name. A name of a value the file defines is rule source, since the
+-- runtime would look a parameter reference for it up in the arguments and not
+-- find it. An action that carries a pinned name or expression is rule source,
+-- spelled as the command line spells it.
+--
+-- Contract rules are left out of a bundle, so this goes through
+-- 'patternToDeonticExpr' itself.
+testActionNamingAnInput :: IO Bool
+testActionNamingAnInput =
+  case checkWithImportsAndUri emptyVFS "main" source of
+    Left errs -> do
+      putStrLn $ "\n    the module did not check: " <> show errs
+      pure False
+    Right r
+      | not r.tcdSuccess -> do
+          putStrLn $ "\n    the module has type errors: " <> show (length r.tcdErrors)
+          pure False
+      | otherwise -> do
+          let MkModule _ _ (MkSection _ _ _ _ decls) = r.tcdModule
+              got = [ patternToDeonticExpr (`elem` ["chosen", "price"]) deonton.action.action
+                    | Decide _ (MkDecide _ _ _ (Regulative _ deonton)) <- decls
+                    ]
+              want =
+                [ DEParam "chosen"
+                , DEParam "chosen"
+                , DEName "pay"
+                , DELiteral "payment price"
+                , DELiteral "payment (price PLUS 50)"
+                , DELiteral "fixed"
+                ]
+          when (got /= want) $
+            putStrLn $ "\n    expected " <> show want <> "\n    got      " <> show got
+          pure (got == want)
+  where
+    source = T.unlines
+      [ "DECLARE Party IS ONE OF Buyer"
+      , "DECLARE Act IS ONE OF"
+      , "  pay"
+      , "  payment HAS amount IS A NUMBER"
+      , ""
+      , "GIVEN chosen IS AN Act"
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an input` chosen MEANS"
+      , "  PARTY Buyer MUST chosen WITHIN 1"
+      , ""
+      , "GIVEN chosen IS AN Act"
+      , "GIVETH A DEONTIC Party Act"
+      , "`pins an input` chosen MEANS"
+      , "  PARTY Buyer MUST (EXACTLY chosen) WITHIN 1"
+      , ""
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an action` MEANS"
+      , "  PARTY Buyer MUST pay WITHIN 1"
+      , ""
+      , "GIVEN price IS A NUMBER"
+      , "GIVETH A DEONTIC Party Act"
+      , "`names an input in an argument` price MEANS"
+      , "  PARTY Buyer MUST payment price WITHIN 1"
+      , ""
+      , "GIVEN price IS A NUMBER"
+      , "GIVETH A DEONTIC Party Act"
+      , "`brackets an expression in an argument` price MEANS"
+      , "  PARTY Buyer MUST payment (price PLUS 50) WITHIN 1"
+      , ""
+      , "fixed MEANS pay"
+      , ""
+      , "GIVETH A DEONTIC Party Act"
+      , "`names a value of the file` MEANS"
+      , "  PARTY Buyer MUST fixed WITHIN 1"
+      ]
 
 -- | When the @export-ed function's parameter type is DECLAREd in an
 -- IMPORTed module (not in the main file), the schema must still expand

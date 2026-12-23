@@ -1,0 +1,33 @@
+-- smucclaw/l4-ide#1155 refuses an @export that reads an ASSUME with no type
+-- written (not-ok/tc/export-assume-untyped-input.l4). Nothing here is refused.
+
+-- Its type is written after IS A.
+ASSUME `typed rate` IS A NUMBER
+
+-- Its type is written in a GIVETH above it.
+GIVETH A NUMBER
+ASSUME `rate typed by a GIVETH`
+
+-- It has no type, and no @export reads it.
+ASSUME `internal rate`
+
+`internal figure` MEANS `internal rate` PLUS 1
+
+-- A section GIVEN with no type is not an ASSUME.
+§ `Fees`
+    GIVEN `the fee`
+
+@export Reads an ASSUME typed with IS A.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`by the typed rate` amount MEANS amount TIMES `typed rate`
+
+@export Reads an ASSUME typed with a GIVETH.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`by the other rate` amount MEANS amount TIMES `rate typed by a GIVETH`
+
+@export Reads a section input that has no type.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`plus the fee` amount MEANS amount PLUS `the fee`

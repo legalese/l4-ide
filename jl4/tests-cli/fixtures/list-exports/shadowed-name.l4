@@ -1,0 +1,15 @@
+-- A name that the file and a module it imports both define. The file checks:
+-- the name is ambiguous only where it is used. Evaluating `forum` is the one
+-- export that cannot be done, so it alone comes to an error that says why, and
+-- the exports beside it are still listed with their values.
+
+IMPORT `shadowed-name-lib`
+
+@export The first fact
+`first fact` MEANS 1
+
+@export This file's own forum
+forum MEANS "from this file"
+
+@export The last fact
+`last fact` MEANS 2

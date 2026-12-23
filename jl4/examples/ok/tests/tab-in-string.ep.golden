@@ -1,0 +1,12 @@
+-- A tab inside a string literal is legal: it is text, not layout. The #EVAL
+-- gives the string back as it is, tab included.
+--
+-- See doc/reference/errors/README.md, "A tab character".
+
+DECIDE `the heading` IS "Fee	Amount"
+
+#EVAL `the heading`
+
+DECIDE `tab then word` IS "	indented"
+
+#EVAL `tab then word`

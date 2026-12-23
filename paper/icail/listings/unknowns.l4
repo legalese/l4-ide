@@ -1,0 +1,31 @@
+-- Probe behind the table of unknown-input evaluation in the paper.
+-- x, y and n are section inputs that nothing supplies.
+§ `Unknowns`
+    GIVEN x IS A BOOLEAN
+          y IS A BOOLEAN
+          n IS A NUMBER
+
+GIVETH A BOOLEAN
+r MEANS REFUSE "not encoded"
+
+-- Decided although an input is unknown:
+#ASSERT (x AND FALSE) EQUALS FALSE
+#ASSERT (FALSE AND x) EQUALS FALSE
+#ASSERT (x OR TRUE) EQUALS TRUE
+#ASSERT (FALSE AND r) EQUALS FALSE
+#ASSERT (TRUE OR r) EQUALS TRUE
+#ASSERT x EQUALS x
+#ASSERT REFUSED (r AND FALSE)
+
+-- Not decided (each is reported as undetermined, naming the inputs it waits for):
+#EVAL x AND TRUE
+#EVAL NOT x
+#EVAL x AND y
+#EVAL x OR NOT x
+#EVAL x IMPLIES TRUE
+#EVAL IF x THEN 1 ELSE 1
+#EVAL n GREATER THAN 3
+#EVAL x AND r
+
+-- EXPECT-EXIT: 1
+-- EXPECT-ERRORS: 8

@@ -108,7 +108,7 @@ describe('PartialEvalAnalyzer', () => {
     }
 
     const analyzer = new PartialEvalAnalyzer(expr, [1])
-    const assignment = new Assignment([])
+    const assignment = new Assignment()
     const ev = evalResultOf(
       new UnknownVal(),
       [[rootId, new UnknownVal()]],

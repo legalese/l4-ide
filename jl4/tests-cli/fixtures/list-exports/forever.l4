@@ -1,0 +1,14 @@
+-- An export that never ends, then two more. A time limit stops the run: the
+-- one that went over is an error naming the limit, and nothing after it is
+-- evaluated, in this file or in the files listed after it.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+DECIDE `go on` n IS `go on` (n PLUS 1)
+
+@export A fact that never comes
+GIVETH A NUMBER
+`never` MEANS `go on` 0
+
+@export A fact that comes after
+`after` MEANS "not reached"

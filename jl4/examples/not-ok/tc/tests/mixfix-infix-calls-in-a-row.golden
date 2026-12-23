@@ -1,0 +1,30 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: mixfix-infix-calls-in-a-row.l4
+  Hidden: no
+  Range: 12:7-12:26
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-phrase
+  Message:
+    This can be read in more than one way, such as
+
+      1 plus (2 plus 3)
+      (1 plus 2) plus 3
+
+    Add brackets to say which is meant.
+
+File: mixfix-infix-calls-in-a-row.l4
+  Hidden: no
+  Range: 13:7-13:27
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-phrase
+  Message:
+    This can be read in more than one way, such as
+
+      1 plus (2 times 3)
+      (1 plus 2) times 3
+
+    Add brackets to say which is meant.

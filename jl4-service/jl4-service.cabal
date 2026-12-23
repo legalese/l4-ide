@@ -125,6 +125,7 @@ library
     containers,
     directory,
     filepath,
+    hls-graph,
     lens,
     lsp-types,
     optics,
@@ -158,6 +159,7 @@ test-suite jl4-service-test
   type: exitcode-stdio-1.0
   main-is: Spec.hs
   other-modules:
+    ActionTextSpec
     ApiSpec
     BooleanDecisionQuerySpec
     BundleStoreSpec

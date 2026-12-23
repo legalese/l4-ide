@@ -1,0 +1,15 @@
+-- The candidates for `m` include 5999, 6000 and 6001 (a number that the rule mentions and one either side of it), and the library's
+-- Date at a month of 6000 takes far more than the 3000 steps that the test allows, so those values of `m` are heavy and no candidate
+-- with a month of 6000 or more is tried. The two combinations where `m` is at least 6000 and the date is on or after the
+-- 13th month of year 1 have no candidate, and go to the solver, whose witness is a month of 6000 or more, which L4 takes more than
+-- 3000 steps to evaluate: both are UNDECIDED, naming `--max-steps`, and neither is proved impossible. The two combinations where `m`
+-- is at least 6000 and the date is before that are impossible, which only the solver says.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+GIVETH A BOOLEAN
+`far month` m x MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND m AT LEAST 6000
+  AND x AT LEAST 5

@@ -71,6 +71,7 @@ Result:
     BREACH
     BY `Ms Ng`
     BECAUSE "no receipt was issued"
+    AT 11
 ```
 
 Notice who is in breach. Alice did everything she had to. The chain moved on to Ms Ng's obligation, and that is the one that failed, so the screen names Ms Ng and prints the sentence written against her obligation, not Alice's.
@@ -85,6 +86,7 @@ Now stop the story after Alice's payment:
 ```
 Result:
   PARTY `Ms Ng` MUST Receipt `Ms Ng` Alice 1500 WITHIN 5 HENCE FULFILLED LEST (BREACH BY `Ms Ng` BECAUSE "no receipt was issued")
+  NOTE: the clock stands at 6
 ```
 
 The "still owed" line no longer mentions Alice at all. What is still owed is the receipt, and it is owed by Ms Ng. A chain, played forward, shows you only the link you have reached.
@@ -102,6 +104,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the rent was not paid by the seventh day"
+    AT 7
 ```
 
 ---
@@ -149,6 +152,7 @@ Look at what is owed on day 8, when the miss has just come to light:
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1550 WITHIN 13 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent and the late fee were not paid")
+  NOTE: the clock stands at 8
 ```
 
 The original obligation is gone; the second chance is what stands, with thirteen days left on its clock. **Where does the second clock start?** At day 7 — the deadline Alice missed — and not at day 8, the day the miss came to light. Fourteen days from day 7 is day 21, which is what a lease saying "fourteen more days from the seventh" means; on day 8, one of those days has already gone. L4 only _learns_ that a deadline has passed when the next event arrives, but the second obligation is counted from the deadline regardless of when that is, so a tenant who misses the seventh and then goes quiet does not gain a day for every day of silence. The `(WAITUNTIL 8)` that every miss on this page begins with is there to show the miss on the screen before anything else happens; it does not set the clock.
@@ -164,6 +168,7 @@ Alice pays the plain rent on day 15, forgetting the fee:
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1550 WITHIN 6 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent and the late fee were not paid")
+  NOTE: the clock stands at 15
 ```
 
 Not the payment the second chance asks for, so it is passed over, and she has six days left — until day 21 — to make the right one. And if nobody does anything for a month, both chances are gone and the sentence on the screen is the inner one:
@@ -180,6 +185,7 @@ Result:
     BREACH
     BY Alice
     BECAUSE "the rent and the late fee were not paid"
+    AT 21
 ```
 
 So the two "then what" lines are symmetrical. `HENCE` names what the good outcome leads to; `LEST` names what the bad one leads to; either may be `FULFILLED`, `BREACH`, or another obligation; and a chain can go as deep as the lease does.
@@ -245,6 +251,7 @@ Stop the story after the payment:
 ```
 Result:
   PARTY `Ms Ng` MUST Receipt `Ms Ng` who amount WITHIN 5 HENCE FULFILLED LEST (BREACH BY `Ms Ng` BECAUSE "no receipt was issued")
+  NOTE: the clock stands at 6
 ```
 
 The receipt is owed — but the screen writes it with the rule's own input names, `who` and `amount`, rather than Alice and 1600. The figure has been carried in (the next example proves it, by offering a receipt for the wrong amount); the screen does not print it in a "still owed" line.
@@ -264,6 +271,7 @@ Result:
     BREACH
     BY `Ms Ng`
     BECAUSE "no receipt was issued"
+    AT 11
 ```
 
 And a payment of $1,000 on day 3 fails the test, so it is passed over and the clock moves on:
@@ -276,6 +284,7 @@ And a payment of $1,000 on day 3 fails the test, so it is passed over and the cl
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` amount PROVIDED (amount AT LEAST 1500) WITHIN 4 HENCE (`a receipt to` OF Alice, amount) LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day")
+  NOTE: the clock stands at 3
 ```
 
 The "still owed" line writes the act as you wrote it, as a pattern rather than a value already equalled — with the blank still unfilled, the test still to be passed, and the receipt rule still waiting for its inputs.
@@ -339,6 +348,7 @@ Now the case that shows what kind of guarantee this is. Mr Lim, being careful, p
 ```
 Result:
   PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 14 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent"))
+  NOTE: the clock stands at 3
 ```
 
 It did nothing. On day 3 the only obligation standing is Alice's, and Mr Lim's payment is not Alice paying, so it is passed over like the inspection was in [One Obligation](one-obligation.md). His obligation does not exist until hers has failed. That is the guarantee the civil codes call _simple_, and it comes with a right the lawyers call the benefit of discussion: go to the debtor first.
@@ -371,6 +381,7 @@ Result:
     BREACH
     BY `Mr Lim`
     BECAUSE "the guarantor did not pay the rent"
+    AT 21
 ```
 
 ---
@@ -411,7 +422,7 @@ Result:
   FULFILLED
 ```
 
-Alice paying on day 5 settles it just the same. With nothing paid yet, both obligations stand, and the screen shows them joined by `OR`:
+Alice paying on day 5 settles it just the same. With nothing paid yet, both obligations stand, and the screen shows them joined by `ROR`:
 
 ```l4
 #TRACE `rent, Alice or Mr Lim` AT 0 WITH
@@ -420,10 +431,11 @@ Alice paying on day 5 settles it just the same. With nothing paid yet, both obli
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day") OR PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent")
+  PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day") ROR PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent")
+  NOTE: the clock stands at 3
 ```
 
-(The screen writes `ROR` as `OR` in a "still owed" line. It is the same choice.)
+(The screen joins a "still owed" line with the word the rule used, `ROR` here and `RAND` in [Several Parties](several-parties.md). The members of an `EVERY` that are still owed are joined with `RAND` too, because an `EVERY` asks for all of its members, as `RAND` does. A side that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.)
 
 And if neither pays by the seventh:
 
@@ -436,11 +448,11 @@ And if neither pays by the seventh:
 Result:
   DEONTIC BREACHED:
     BREACH
-    BY Alice BECAUSE "the rent was not paid by the seventh day"
-    BY `Mr Lim` BECAUSE "the guarantor did not pay the rent"
+    BY Alice BECAUSE "the rent was not paid by the seventh day" AT 7
+    BY `Mr Lim` BECAUSE "the guarantor did not pay the rent" AT 7
 ```
 
-Both of them failed, and the screen names both, in the order the rule wrote them, each with the reason from their own side. A choice between obligations is only broken when every one of its sides is lost; when that happens the breach carries one line per side — whom, and why — so you do not have to guess whose reason you are reading. [Several Parties](several-parties.md) comes back to this, because it matters more when there are three flatmates than when there is one guarantor.
+Both of them failed, and the screen names both, in the order the rule wrote them, each with the reason from their own side. A choice between obligations is only broken when every one of its sides is lost; when that happens the breach names the sides that failed last, here both, since both had seven days, with one line per side — whom, and why — so you do not have to guess whose reason you are reading. A side that failed earlier, while another could still be performed, is not named: it was a choice nobody took. [Several Parties](several-parties.md) comes back to this, because it matters more when there are three flatmates than when there is one guarantor.
 
 ---
 
@@ -511,6 +523,7 @@ GIVETH A DEONTIC Actor Action
 ```
 Result:
   PARTY `Ms Ng` MUST Pay `Ms Ng` Alice 500 AFTER 11 WITHIN 16 HENCE FULFILLED
+  NOTE: the clock stands at 5
 Notes:
   PARTY `Ms Ng` did Pay `Ms Ng` Alice 500 at 5, before the window opened at 16: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 32), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
 ```
@@ -525,11 +538,11 @@ If the lease measures both edges from the same point — "no sooner than fourtee
 
 The three things the screen can say are the same as for one obligation, but they now say something about a chain, and it is worth being exact:
 
-| The screen says                           | For a chain, it means                                                                                                              |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `FULFILLED`                               | the whole chain reached a `FULFILLED`, by whatever route: paid on time, or paid late with the fee, or paid by the guarantor        |
-| `DEONTIC BREACHED:` and then who, and why | some link ended in `BREACH`; the `BY` and the `BECAUSE` are the ones written against that link, so they tell you which link it was |
-| an obligation, written out                | the link the chain has reached, and nothing about the links before it; its `WITHIN` is what is left of its own window              |
+| The screen says                                | For a chain, it means                                                                                                                                                       |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FULFILLED`                                    | the whole chain reached a `FULFILLED`, by whatever route: paid on time, or paid late with the fee, or paid by the guarantor                                                 |
+| `DEONTIC BREACHED:` and then who, why and when | some link ended in `BREACH`; the `BY` and the `BECAUSE` are the ones written against that link, so they tell you which link it was, and the `AT` is the instant it was lost |
+| an obligation, written out                     | the link the chain has reached, and nothing about the links before it; its `WITHIN` is what is left of its own window                                                       |
 
 ---
 

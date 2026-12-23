@@ -19,7 +19,8 @@
 -- desugarer makes up, which printed as text could be captured by a drafter's
 -- definition of the same text; and clauses copied out of the source text,
 -- whose dittos then resolved against the printer's lines, whose infix
--- operators lost their brackets, and whose tab indentation did not re-parse.
+-- operators lost their brackets, and whose indentation, a tab then, did not
+-- re-parse.
 -- And every kind of pattern a clause head can hold, which must print as one
 -- the parser reads back the same.
 module MultiClausePrintSpec (spec) where
@@ -40,6 +41,8 @@ import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Print (prettyLayout, restoreMixfixPatterns)
 import L4.Syntax (Anno, Decide (..), Module, Resolved, annPmMatrix, annPmSynthetic)
 import L4.TracePolicy (apiDefaultPolicy)
+import L4.TypeCheck (prettyCheckErrorWithContext)
+import L4.TypeCheck.Types (CheckErrorWithContext (..), Severity (..), checkErrorCode, severity)
 import L4.Transform (inlineLocalBindingsInDecide)
 
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
@@ -57,6 +60,11 @@ checkAndPrint :: (TypeCheckWithDepsResult -> Text.Text) -> Text.Text -> IO (Text
 checkAndPrint = checkPassAndPrint id
 
 -- | As 'checkAndPrint', but the answers are those of the module changed by the given pass.
+--
+-- A module that parses but does not check comes back as a 'Right' that holds
+-- its errors, and its tree is not what the source means: a phrase that does
+-- not read, for one, is left in it with no items, and prints as nothing. So
+-- an error is a failure here too, and the failure names it.
 checkPassAndPrint :: (Module Resolved -> Module Resolved) -> (TypeCheckWithDepsResult -> Text.Text) -> Text.Text -> IO (Text.Text, [Text.Text])
 checkPassAndPrint pass printer src = do
   cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
@@ -64,10 +72,19 @@ checkPassAndPrint pass printer src = do
     Left errs -> do
       expectationFailure ("typecheck failed: " <> show errs <> "\n--- source ---\n" <> Text.unpack src)
       pure ("", [])
-    Right r -> do
-      (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment (pass r.tcdModule)
-      pure (printer r, map answer results)
+    Right r
+      | errs@(_ : _) <- filter ((== SError) . severity) r.tcdErrors -> do
+          expectationFailure
+            ( "typecheck failed:\n"
+                <> Text.unpack (Text.unlines (concatMap described errs))
+                <> "--- source ---\n" <> Text.unpack src
+            )
+          pure ("", [])
+      | otherwise -> do
+          (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment (pass r.tcdModule)
+          pure (printer r, map answer results)
   where
+    described e = checkErrorCode e.kind : map ("  " <>) (prettyCheckErrorWithContext e)
     answer (MkEvalDirectiveResult _ v _ l n p s d) = prettyEvalDirectiveResult (MkEvalDirectiveResult Nothing v Nothing l n p s d)
 
 -- | The source without its @#EVAL@ lines, and those lines.
@@ -298,14 +315,16 @@ spec = describe "a multi-clause group, printed and run again" $ do
     , "#EVAL calc Red"
     , "#EVAL calc Green"
     ]
-  describe "indented with tabs" $ answersAgain $ Text.unlines
+  -- Clauses indented well past their GIVEN, which printed from the source text
+  -- did not re-parse when the indentation was a tab (the lexer refuses one now).
+  describe "indented by eight spaces and by sixteen" $ answersAgain $ Text.unlines
     [ "DECLARE Colour IS ONE OF Red, Green, Blue"
     , "GIVEN c IS A Colour"
     , "GIVETH A NUMBER"
-    , "\tDECIDE fee Red   IS 1"
-    , "\tDECIDE fee Green IS"
-    , "\t\t2 + 1"
-    , "\tDECIDE fee c     IS 3"
+    , "        DECIDE fee Red   IS 1"
+    , "        DECIDE fee Green IS"
+    , "                2 + 1"
+    , "        DECIDE fee c     IS 3"
     , "#EVAL fee Red"
     , "#EVAL fee Green"
     , "#EVAL fee Blue"

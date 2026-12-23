@@ -1,0 +1,34 @@
+-- A residual that is still waiting on both of its parts prints the connective
+-- the contract was written with: RAND for "both parts", ROR for "either part"
+-- (smucclaw/l4-ide#1167). They used to print as AND and OR, which are
+-- different words: AND and OR join two true-or-false conditions, and RAND and
+-- ROR join two contracts.
+DECLARE Party IS ONE OF P, Q
+DECLARE Act IS ONE OF x, y
+
+GIVETH A DEONTIC Party Act
+px MEANS PARTY P MUST x WITHIN 5
+
+GIVETH A DEONTIC Party Act
+qy10 MEANS PARTY Q MUST y WITHIN 10
+
+-- P acts at 1, so P's part is FULFILLED and Q's is still open: the residual
+-- keeps the FULFILLED part and says RAND.
+#TRACE px RAND qy10 AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- the same, written the other way round: the open part comes first
+#TRACE qy10 RAND px AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- nobody has acted: both parts are open
+#TRACE px RAND qy10 AT 0 WITH
+    WAITUNTIL 1
+
+-- ROR in the same position says ROR
+#TRACE px ROR qy10 AT 0 WITH
+    WAITUNTIL 1
+
+-- and the other way round
+#TRACE qy10 ROR px AT 0 WITH
+    WAITUNTIL 1

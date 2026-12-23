@@ -1,0 +1,26 @@
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+    delivery
+    payment HAS amount IS A NUMBER
+
+saleContract MEANS
+    PARTY  Seller
+    MUST   delivery
+    WITHIN 3
+    HENCE ( PARTY  Buyer
+            MUST   payment 100
+            WITHIN 7
+            HENCE  FULFILLED
+            LEST   BREACH BY Buyer BECAUSE "payment late" )
+    LEST   BREACH BY Seller BECAUSE "delivery late"
+
+#TRACE saleContract AT 0 WITH
+    PARTY Seller DOES delivery     AT 2
+    PARTY Buyer  DOES payment 100  AT 5
+
+#TRACE saleContract AT 0 WITH
+    PARTY Seller DOES delivery     AT 2
+
+#TRACE saleContract AT 0 WITH
+    PARTY Seller DOES delivery     AT 2
+    PARTY Buyer  DOES payment 100  AT 10

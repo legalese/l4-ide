@@ -266,12 +266,20 @@ data Timing a = Timing
 -- the one observed first, then the first in order. The scalars a breach
 -- prints and serialises describe it; 'alsoDecisive' holds the positions (in
 -- 'blameList') of the others. 'blameList' is @before ++ [anchor] ++ after@.
--- A single obligation's breach is @Blame [] f [] []@.
+-- A single obligation's breach is @Blame [] f [] [] False@ ('singleBlame').
 data Blame a = Blame
   { before       :: [Failure a]
   , anchor       :: Failure a
   , after        :: [Failure a]
   , alsoDecisive :: [Int]
+  , provisional  :: Bool
+    -- ^ card S2 of the Semantics Rulings bench (2026-12-15, condition 1):
+    -- the breach was reported by a compound with an operand still open, and
+    -- no event of its stream is later than its effective instant, so its
+    -- decisive entries may still grow at that instant, as CSL's potential
+    -- verdict may. Set where a compound combines its operands
+    -- ('L4.EvaluateLazy.Machine', the 'RBinOp2' arms); a blame built
+    -- anywhere else is final.
   }
   deriving stock (Generic, Show, Functor, Foldable, Traversable)
   deriving anyclass NFData
@@ -296,6 +304,12 @@ data ReasonForBreach a
   deriving stock (Generic, Show, Functor, Foldable, Traversable)
   deriving anyclass NFData
 
+-- | The breach with its blame's provisional mark set to the given value.
+withProvisional :: Bool -> ReasonForBreach a -> ReasonForBreach a
+withProvisional p = \ case
+  DeadlineMissed party act stamp b -> DeadlineMissed party act stamp b {provisional = p}
+  ExplicitBreach b                 -> ExplicitBreach b {provisional = p}
+
 -- | The blame of a breach, whichever kind it is anchored at.
 breachBlame :: ReasonForBreach a -> Blame a
 breachBlame = \ case
@@ -312,7 +326,7 @@ breachOf b = case b.anchor of
 
 -- | A single failure, its own anchor.
 singleBlame :: Failure a -> Blame a
-singleBlame f = Blame [] f [] []
+singleBlame f = Blame [] f [] [] False
 
 -- | Every failure, in order: @before ++ [anchor] ++ after@.
 blameList :: Blame a -> NonEmpty (Failure a)
@@ -384,17 +398,24 @@ blameParties = mapMaybe failureParty . toList . blameList
 data Decider = LeftDecides | RightDecides | BothDecide
   deriving stock (Eq, Show)
 
--- | Two breached operands' blames, concatenated left first (the drafter's
--- order), with the decisive entries the operator picks along the operand
--- tree (SEESAW, spec §6.1.2): a @RAND@ (and a barrier) is lost at the
--- EARLIER of its operands' effective instants, an @ROR@ at the LATER, and
--- the entries that fix that instant are the deciding operand's own decisive
--- entries — both operands' when the instants are equal. An operand with no
--- instant (a declared breach evaluated outside any run) neither wins nor
--- loses: both decide.
+-- | Two breached operands' blames, with the decisive entries the operator
+-- picks along the operand tree (SEESAW, spec §6.1.2): a @RAND@ (and a
+-- barrier) is lost at the EARLIER of its operands' effective instants, an
+-- @ROR@ at the LATER, and the entries that fix that instant are the deciding
+-- operand's own decisive entries — both operands' when the instants are
+-- equal. An operand with no instant (a declared breach evaluated outside any
+-- run) neither wins nor loses: both decide.
+--
+-- Which failures the result names depends on the operator. A @RAND@ names
+-- both operands' failures, left first (the drafter's order; R-T3, spec
+-- §6.1.1). An @ROR@ names only the operands that decide it, each with its
+-- whole list: an alternative whose failure took effect earlier is not named,
+-- whatever event revealed it, and on a tie both are named, left first (card
+-- S4 of the Semantics Rulings bench, option C, CSL's answer, amending R-T3
+-- for @ROR@; NORM-LOG-SPEC §6.1).
 --
 -- Commutative and associative in everything but the order of the list:
--- swapping the operands decides the same entries.
+-- swapping the operands decides, and for an @ROR@ names, the same entries.
 combineBlame :: RBinOp -> Blame a -> Blame a -> (Decider, Blame a)
 combineBlame op l r = (decider, rebuild)
   where
@@ -406,12 +427,13 @@ combineBlame op l r = (decider, rebuild)
       _                            -> BothDecide
     ls = toList (blameList l)
     rs = toList (blameList r)
-    entries = ls ++ rs
     shift = length ls
-    decisive = case decider of
-      LeftDecides  -> decisiveIndices l
-      RightDecides -> map (+ shift) (decisiveIndices r)
-      BothDecide   -> decisiveIndices l ++ map (+ shift) (decisiveIndices r)
+    (entries, decisive) = case (op, decider) of
+      (ValROr, LeftDecides)  -> (ls, decisiveIndices l)
+      (ValROr, RightDecides) -> (rs, decisiveIndices r)
+      (_, LeftDecides)       -> (ls ++ rs, decisiveIndices l)
+      (_, RightDecides)      -> (ls ++ rs, map (+ shift) (decisiveIndices r))
+      (_, BothDecide)        -> (ls ++ rs, decisiveIndices l ++ map (+ shift) (decisiveIndices r))
     rebuild = reanchor (representative entries decisive) decisive entries
 
 -- | Several breaches' blames, concatenated in order, combined as a @RAND@: the
@@ -447,9 +469,9 @@ representative entries decisive = case sortOn key [ (i, f) | (i, f) <- zip [0 ..
 -- @i@ be out of range), with the other decisive positions recorded beside it.
 reanchor :: Int -> [Int] -> [Failure a] -> Blame a
 reanchor i decisive entries = case splitAt i entries of
-  (pre, f : post) -> Blame pre f post others
+  (pre, f : post) -> Blame pre f post others False
   _ -> case entries of
-    f : post -> Blame [] f post (filter (/= 0) (nubOrd (sort decisive)))
+    f : post -> Blame [] f post (filter (/= 0) (nubOrd (sort decisive))) False
     []       -> error "reanchor: a blame names at least one failure"
   where
     others = filter (/= i) (nubOrd (sort decisive))
@@ -515,7 +537,8 @@ data UnaryBuiltinFun
   | UnaryDatetimeTime     -- DATETIME → TIME (local time via stored tz)
   | UnaryDatetimeSerial   -- DATETIME → NUMBER (UTC-based serial)
   | UnaryDatetimeTzName   -- DATETIME → STRING (IANA timezone name)
-  | UnaryToDatetime       -- STRING → DATETIME (parse ISO-8601)
+  | UnaryToDatetime       -- STRING → MAYBE DATETIME (parse ISO-8601)
+  | UnaryDatetimeFromText -- STRING → DATETIME (TODATETIME's reading; stops with the reason where TODATETIME gives NOTHING)
   deriving stock (Show)
 
 data TernaryBuiltinFun
@@ -619,6 +642,7 @@ instance NFData UnaryBuiltinFun where
   rnf UnaryDatetimeSerial = ()
   rnf UnaryDatetimeTzName = ()
   rnf UnaryToDatetime = ()
+  rnf UnaryDatetimeFromText = ()
 
 instance NFData TernaryBuiltinFun where
   rnf :: TernaryBuiltinFun -> ()

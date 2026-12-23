@@ -119,3 +119,5 @@ test-suite jl4-mlir-test
     process,
     temporary,
     text >= 2 && < 2.1.2,
+    time,
+    tz,

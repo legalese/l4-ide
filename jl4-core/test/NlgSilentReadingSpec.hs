@@ -15,18 +15,18 @@ import Base
 import qualified Base.Text as Text
 import L4.API (l4Check)
 import L4.Lexer (LangTag (..))
-import L4.Parser (execProgramParserWithHintPass, spacedSlotsIn)
+import L4.Parser (execProgramParser, spacedSlotsIn)
 import L4.Parser.ResolveAnnotation (Warning (..), WithSpan (..))
 import L4.Syntax (nameToText, nlgLangTag)
 import Test.Hspec
 
 warningsOf :: Text -> IO [Warning]
 warningsOf src =
-  case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///nlg-silent-reading-spec")) src of
+  case execProgramParser (toNormalizedUri (Uri "file:///nlg-silent-reading-spec")) src of
     Left errs -> do
       expectationFailure ("fixture source failed to parse: " <> show errs)
       error "unreachable"
-    Right (_, _, ws) -> pure ws
+    Right (_, ws) -> pure ws
 
 -- | The lone tags a parse reports, each as @(the name it is on, the tag)@.
 lone :: [Warning] -> [(Text, Text)]

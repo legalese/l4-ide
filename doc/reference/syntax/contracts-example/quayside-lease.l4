@@ -1,0 +1,19 @@
+-- An invented lease of a harbour-side warehouse, with the same names for the
+-- same facts as the supply agreement beside it.
+
+DECLARE Jurisdiction IS ONE OF
+  Singapore
+  `England and Wales`
+  Delaware
+
+@export default Which law governs this agreement
+`governing law` MEANS `England and Wales`
+
+@export The number of months the agreement runs
+`term in months` MEANS 120
+
+@export The days of notice that end the agreement
+`notice period in days` MEANS 90
+
+@export The rent for one month
+`monthly rent` MEANS 8500

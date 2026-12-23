@@ -2,7 +2,7 @@
 
 ## What Blawx is
 
-[Blawx](https://www.blawx.com) is a web-based, **visual** rules-as-code tool aimed at people who
+[Blawx](https://github.com/Lexpedite/blawx) is a web-based, **visual** rules-as-code tool aimed at people who
 know the law but do not write code. Instead of typing syntax you assemble rules from drag-and-drop
 blocks in the browser, describe the concepts your rules talk about, and then ask questions of them.
 

@@ -1,0 +1,50 @@
+-- An invented services agreement whose named facts are exported, so that a
+-- script can read them with `l4 list-exports` and not by running each one by
+-- hand. One fixture holds every kind of answer an export can come to that
+-- leaves the exit status at 0: a value of each common type, an export that
+-- needs input, one that declines to answer, and a missing value.
+
+TIMEZONE IS "Asia/Singapore"
+
+DECLARE Jurisdiction IS ONE OF
+  Singapore
+  `England and Wales`
+  Delaware
+
+DECLARE `Governing law` HAS
+  jurisdiction IS A Jurisdiction
+  `excluding conflict rules` IS A BOOLEAN
+
+@export default Which law governs this agreement
+`governing law` MEANS `Governing law` OF Singapore, TRUE
+
+@export The courts that hear a dispute
+forum MEANS Singapore
+
+@export The name of the supplier
+supplier MEANS "Harbourlight Marine Supplies Pte Ltd"
+
+@export The number of months the agreement runs
+`term in months` MEANS 24
+
+@export The day the agreement was signed
+`signing date` MEANS DATE_FROM_DMY 15 3 2026
+
+@export The day the clock says it is
+`read on` MEANS TODAY
+
+@export The days on which a payment falls due
+GIVETH A LIST OF NUMBER
+`payment days` MEANS LIST 1, 15
+
+@export The notice period, if the agreement has one
+GIVETH A MAYBE NUMBER
+`notice period` MEANS NOTHING
+
+@export The fee for a month, which depends on the seats
+GIVEN seats IS A NUMBER
+`monthly fee` seats MEANS 40 TIMES seats
+
+@export A fact that the agreement declines to state
+GIVETH A STRING
+`renewal terms` MEANS REFUSE "the agreement is silent on renewal"

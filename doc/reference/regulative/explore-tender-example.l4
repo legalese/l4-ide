@@ -1,0 +1,41 @@
+-- The example on explore.md, "Names the run has not worked out": a tender.
+-- The buyer awards one of two bids, and then must confirm the appointment of
+-- whoever the winning bid names. The supplier is an input of
+-- `confirmation of`, so when the buyer has awarded a bid and not yet
+-- confirmed, the contract reads the same after either bid: the buyer must
+-- confirm, and then `supplier` is appointed. Only what `supplier` stands for
+-- differs.
+--
+-- The importer is appointed if the second bid is awarded, so
+-- `the importer is never appointed` is false, and `l4 explore` says so:
+--
+--   l4 explore explore-tender-example.l4 --contract "the tender" \
+--     --always "the importer is never appointed"
+
+DECLARE Person IS ONE OF buyer, `the wholesaler`, `the importer`
+DECLARE Bid IS ONE OF `the first bid`, `the second bid`
+DECLARE Act IS ONE OF
+  award HAS winner IS A Bid
+  confirm
+
+GIVEN b IS A Bid
+GIVETH A Person
+`the bidder of` b MEANS
+  IF b EQUALS `the first bid` THEN `the wholesaler` ELSE `the importer`
+
+GIVEN supplier IS A Person
+GIVETH A DEONTIC Person Act
+`confirmation of` supplier MEANS
+  PARTY buyer MUST confirm WITHIN 10
+  HENCE COMMIT `appointed` IS supplier
+        HENCE FULFILLED
+
+GIVETH A DEONTIC Person Act
+`the tender` MEANS
+  PARTY buyer MUST award b WITHIN 5
+  HENCE (`confirmation of` (`the bidder of` b))
+
+GIVEN `appointed` IS A MAYBE Person
+GIVETH A BOOLEAN
+`the importer is never appointed` MEANS
+  NOT (`appointed` EQUALS JUST `the importer`)

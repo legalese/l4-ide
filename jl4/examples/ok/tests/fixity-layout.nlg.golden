@@ -1,0 +1,21 @@
+`left, declared`
+`inset, declared`
+`after IS, declared`
+`trailing, declared`
+`one column, declared`
+`tighter first, declared`
+`chain, then a line, declared`
+`three lines, declared`
+`two chains, declared`
+`longer first line, declared`
+`left, declared` is equal to `left, built in`
+`inset, declared` is equal to `inset, built in`
+`after IS, declared` is equal to `after IS, built in`
+`trailing, declared` is equal to `trailing, built in`
+`one column, declared` is equal to `one column, built in`
+`tighter first, declared` is equal to `tighter first, built in`
+`chain, then a line, declared` is equal to `chain, then a line, built in`
+`three lines, declared` is equal to `three lines, built in`
+`two chains, declared` is equal to `two chains, built in`
+`longer first line, declared` is equal to `longer first line, built in`
+`mixed directions over lines`

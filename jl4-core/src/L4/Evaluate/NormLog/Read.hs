@@ -42,13 +42,18 @@
 --     decided yet, except that a @RAND@ cannot have decided before its last
 --     operand's fate;
 --   * a miss under a compound that an @ROR@ fulfilled (also
---     'CompoundNoInstant'): the machine runs an @ROR@'s left operand over the
---     whole trace, so the log holds a miss the contract never had, and a
---     fulfilment cannot say whether the miss came first (N17 and N18, not
---     built). The miss may be a real one, inside the alternative that won,
---     and the reader cannot tell it from the loser's: a read whose pattern
---     matches it refuses from the instant the norm is armed, and one whose
---     pattern leaves it out answers.
+--     'CompoundNoInstant'): an @ROR@ held off the in-step path (an
+--     alternative that could refuse, read an unknown input or hold a
+--     barrier) runs its left operand over the whole trace, so the log can
+--     hold a miss the contract never had, and a fulfilment cannot say whether
+--     the miss came first (N18, not built). The miss may be a real one,
+--     inside the alternative that won, and the reader cannot tell it from
+--     the loser's: a read whose pattern matches it refuses from the instant
+--     the norm is armed, and one whose pattern leaves it out answers. An
+--     @ROR@ run in step (N17) drops a losing alternative with no fate when
+--     another settles it; its norms have no fate, and a read that matches
+--     them refuses in the same way until N18's settle record places them
+--     (NormLogSpec, S1 and D2).
 --
 -- A refusal is raised only for a norm that the rest of the pattern (modal,
 -- action constructor, how it was armed) matches, and naming a different
@@ -331,10 +336,10 @@ viewNorm ctx r = ownNorm ctx r >>= \case
   Just (armed, seen) -> do
     st <- case seen of
       Just e  -> do
-        -- a miss under a compound that an ROR fulfilled: the machine runs an
-        -- ROR's left operand over the whole trace, so the log holds a miss
-        -- the contract never had, and a fulfilment carries no time to say
-        -- whether this one came first (N17 and N18, not built)
+        -- a miss under a compound that an ROR fulfilled: an ROR held off the
+        -- in-step path runs its left operand over the whole trace, so the log
+        -- can hold a miss the contract never had, and a fulfilment carries no
+        -- time to say whether this one came first (N18, not built)
         when (negative e.neFate) (settledByRor ctx armed)
         Right (stateOfFate e.neFate)
       Nothing -> do

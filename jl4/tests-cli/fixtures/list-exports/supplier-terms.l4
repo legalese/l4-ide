@@ -1,0 +1,5 @@
+-- A module whose exports are not the importing file's: `l4 list-exports`
+-- lists a file's own exports only.
+
+@export The supplier's own fact
+`supplier fact` MEANS "in the imported module"

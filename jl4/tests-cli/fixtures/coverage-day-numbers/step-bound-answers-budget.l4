@@ -1,0 +1,20 @@
+-- Where the first condition holds, the answer counts down from a TIMES 1000, which is over the 3000 steps that the test allows at
+-- every input that realises it (a is at least 6 there): the 16 combinations in which it holds have no witness whose answer is worked
+-- out, and are undecided. The other 16 have cheap answers and every one is witnessed, though the heavy ones come first, one in two, in
+-- the order that the combinations are worked out in. The answers that go over the bound are counted apart from the evaluations that
+-- try candidates, so the 16 heavy ones, which are more than the 8 that the search may have, do not use up what the light ones need.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down` n MEANS IF n AT MOST 0 THEN 0 ELSE `count down` (n MINUS 1)
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+`fee` a b MEANS
+  BRANCH
+    IF a GREATER THAN 5 THEN `count down` (a TIMES 1000)
+    IF b GREATER THAN 9 THEN 1
+    IF a MODULO 2 EQUALS 0 THEN 2
+    IF b MODULO 3 EQUALS 0 THEN 3
+    IF b MODULO 5 EQUALS 0 THEN 5
+    OTHERWISE 4

@@ -17,6 +17,10 @@ export const EvalAppRequestParams = Schema.Struct({
     description:
       'To serve as an independent check that the backend and frontend are talking about the same version of the document / to avoid race conditions.',
   }),
+  rule: Schema.optional(Schema.String).annotations({
+    description:
+      "In a rule's own tab (l4/ruleLadder), the rule, as drawn; else the decision graph's.",
+  }),
 }).annotations({
   identifier: 'EvalAppRequestParams',
   description:

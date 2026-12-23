@@ -8,6 +8,7 @@
 - [Reading like the law](language-design/linguistic-syntax.md)
 - [Flowcharts, Decision Tables, and Real Logic](language-design/logic-not-flowcharts.md)
 - [Related Work: Tables, Trees, Diagrams, and Order](language-design/related-work.md)
+- [L4 and law in Lean](language-design/l4-and-lean.md)
 
 ## Legal modeling
 

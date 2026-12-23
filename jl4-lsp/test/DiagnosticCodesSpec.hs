@@ -12,8 +12,9 @@ import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.IO as T
 import System.FilePath ((<.>), (</>))
+import System.Timeout (timeout)
 
-import Language.LSP.Protocol.Types (CodeDescription (..), Diagnostic (..), Uri (..), normalizedFilePathToUri, type (|?) (..))
+import Language.LSP.Protocol.Types (CodeDescription (..), Diagnostic (..), DiagnosticSeverity (..), Uri (..), fromNormalizedUri, normalizedFilePathToUri, type (|?) (..))
 
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
@@ -39,20 +40,44 @@ codeOf d = case d._code of
 codesOf :: T.Text -> IO [T.Text]
 codesOf source = mapMaybe codeOf <$> diagnosticsOf [("entry", source)] "entry"
 
--- | The diagnostics of the export check alone, over one file.
-exportDiagnosticsOf :: T.Text -> IO [Diagnostic]
-exportDiagnosticsOf source = withTree "export-codes" [("entry", source)] \dir -> do
+-- | 'diagnosticsOf' for a run that must finish within a minute. A ring of
+-- imports that becomes a ring of rule calls waits for ever; this fails the
+-- example instead of stopping the suite.
+diagnosticsWithin :: [(String, T.Text)] -> String -> IO [Diagnostic]
+diagnosticsWithin files entry =
+  timeout 60000000 (diagnosticsOf files entry)
+    >>= maybe (fail "no answer within 60 s: the rules waited on each other") pure
+
+-- | What the export check is asked of the file called @entry@, over these
+-- files: the diagnostics that are the entry's own, those of the files it imports
+-- left out. The type check of the entry is run first, so its diagnostics are in
+-- the answer too.
+exportDiagnosticsOf :: [(String, T.Text)] -> IO [Diagnostic]
+exportDiagnosticsOf files = withTree "export-codes" files \dir -> do
   evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
   (_logs, diags, _) <- oneshotL4ActionAndDiagnostics evalConfig (dir </> "entry" <.> "l4") \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     Shake.use ExportCheck uri
-  pure (map (.fdLspDiagnostic) diags)
+  pure [d.fdLspDiagnostic | d <- diags, "/entry.l4" `T.isSuffixOf` (fromNormalizedUri d.fdFilePath).getUri]
+
+-- | The module that 'exportSource' imports: it declares an ASSUME, and a rule that
+-- reads it.
+ratesSource :: T.Text
+ratesSource = T.unlines
+  [ "ASSUME rate IS A NUMBER"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`scaled` n MEANS n TIMES rate"
+  ]
 
 -- | One @\@export@ for each kind of finding the export check has.
 exportSource :: T.Text
 exportSource = T.unlines
-  [ "DECLARE Party IS ONE OF alice, bob"
+  [ "IMPORT rates"
+  , ""
+  , "DECLARE Party IS ONE OF alice, bob"
   , "DECLARE Act IS ONE OF ping, pong"
   , "DECLARE Rule HAS"
   , "  name IS A STRING"
@@ -93,6 +118,23 @@ exportSource = T.unlines
   , "GIVEN n"
   , "GIVETH A BOOLEAN"
   , "`is it positive` MEANS n > 0"
+  , ""
+  , "@export Scale it"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`scale it` n MEANS `scaled` n"
+  ]
+
+-- | An @\@export@ that reads an ASSUME with no written type, which is an error of
+-- the type check and not a finding of the export check.
+untypedSource :: T.Text
+untypedSource = T.unlines
+  [ "ASSUME bonus"
+  , ""
+  , "@export Add the bonus"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`add the bonus` n MEANS n PLUS bonus"
   ]
 
 -- | A code that is a slug, with the link one formula gives.
@@ -126,7 +168,8 @@ userText =
   , ("DECLARE Foo HAS `zzq a` `zzq b`\n", "parse/unexpected-identifier")
   , ("DECLARE \"zzq\"\n", "parse/unexpected-string")
   , ("DECLARE 98765\n", "parse/unexpected-number")
-  , ("DECIDE x IS 1 \"zzq\"\n", "parse/unexpected-string")
+  , ("DECIDE x IS 1 WHERE \"zzq\"\n", "parse/unexpected-string")
+  , ("DECIDE x IS 1 \"zzq\"\n", "check/unreadable-phrase")
   , ("DECIDE zzq IS \"zzq\n", "parse/unexpected-end-of-input")
   , ("DECIDE zzq IS 1 \\ 98765\n", "parse/syntax-error")
   ]
@@ -159,6 +202,16 @@ spec = describe "diagnostic codes" do
 
     it "report indentation" do
       codesOf "DECIDE x IS\n  IF TRUE THEN 1 ELSE\nDECIDE y IS 1\n" `shouldReturn` ["parse/indentation"]
+
+    it "name a tab, once for each run of tabs" do
+      codesOf "DECIDE x IS\n\t1\n" `shouldReturn` ["parse/tab-character"]
+      codesOf "DECIDE x\tIS\t\t1\n" `shouldReturn` ["parse/tab-character", "parse/tab-character"]
+    it "name a HENCE or LEST that its rule cannot take" do
+      let deal clauses = T.unlines (["DECLARE Party IS ONE OF alice, bob", "DECLARE Act IS ONE OF ping", "deal MEANS", "  PARTY alice", "  MUST ping"] <> clauses)
+      codesOf (deal ["  LEST BREACH", "  LEST BREACH"]) `shouldReturn` ["parse/second-lest"]
+      codesOf (deal ["  HENCE FULFILLED", "  HENCE FULFILLED"]) `shouldReturn` ["parse/second-hence"]
+      codesOf (deal ["  LEST BREACH", "  HENCE FULFILLED"]) `shouldReturn` ["parse/hence-after-lest"]
+      codesOf (deal ["  HENCE", "    PARTY bob", "    MUST ping", "LEST BREACH"]) `shouldReturn` ["parse/hence-or-lest-belongs-to-no-rule"]
 
   describe "type errors" do
     it "name an identifier nothing defines" do
@@ -236,9 +289,41 @@ spec = describe "diagnostic codes" do
       codes <- codesOf "IMPORT entry\n\nDECIDE x IS 1\n"
       codes `shouldContain` ["import/self-import"]
 
+    -- The call @5 `lies within` 1 10@ parses only once the parser reads every
+    -- input after a keyword, which the first parse retries with when it fails.
+    -- A file's imports come from that same parse, so a ring through such a
+    -- file is named as a ring, and not as an error of the engine.
+    describe "of a file that parses only on the first parse's retry" do
+      let rule = "GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER\nGIVETH A BOOLEAN\nx `lies within` low high MEANS x >= low AND x <= high\n\n"
+          call = "#EVAL 5 `lies within` 1 10\n"
+
+      it "name a file that imports itself" do
+        codes <- codesOf ("IMPORT entry\n\n" <> rule <> call)
+        codes `shouldContain` ["import/self-import"]
+        codes `shouldNotContain` ["internal/rule-exception"]
+
+      it "name a ring of imports" do
+        diags <- diagnosticsWithin
+          [ ("left", "IMPORT right\n\n" <> rule <> call)
+          , ("right", "IMPORT left\n\n" <> call)
+          ]
+          "left"
+        mapMaybe codeOf diags `shouldContain` ["import/cycle"]
+        mapMaybe codeOf diags `shouldNotContain` ["internal/rule-exception"]
+
+      it "name the ring for a file that imports it" do
+        diags <- diagnosticsWithin
+          [ ("left", "IMPORT right\n\n" <> rule <> call)
+          , ("right", "IMPORT left\n\n" <> call)
+          , ("entry", "IMPORT left\nIMPORT right\n\nDECIDE x IS 1\n")
+          ]
+          "entry"
+        mapMaybe codeOf diags `shouldContain` ["import/cycle"]
+        mapMaybe codeOf diags `shouldNotContain` ["internal/rule-exception"]
+
   describe "exports" do
-    it "name what an @export cannot send, and the one input that has no written type" do
-      diags <- exportDiagnosticsOf exportSource
+    it "name what an @export cannot send, the ASSUME of an imported module that one reaches through a rule, and the one input that has no written type" do
+      diags <- exportDiagnosticsOf [("rates", ratesSource), ("entry", exportSource)]
       forM_ diags \d -> d._source `shouldBe` Just "export"
       forM_ diags hasCodeAndLink
       sort (mapMaybe codeOf diags) `shouldBe` sort
@@ -248,12 +333,26 @@ spec = describe "diagnostic codes" do
         , "check/export-deontic-type"
         , "check/export-function-input"
         , "check/export-function-input"
+        , "check/export-assume-reached"
         , "lint/export-untyped-given"
         ]
+
+    -- The type checker refuses it, so it is an error with the source of the type
+    -- check, and the export check is not asked of a file that does not type-check.
+    it "name the ASSUME that one reads that has no written type, as an error of the type check" do
+      diags <- exportDiagnosticsOf [("entry", untypedSource)]
+      let untyped = [d | d <- diags, codeOf d == Just "check/export-assume-untyped-input"]
+      length untyped `shouldBe` 1
+      forM_ untyped \d -> do
+        d._source `shouldBe` Just "check"
+        d._severity `shouldBe` Just DiagnosticSeverity_Error
+        hasCodeAndLink d
+      [d | d <- diags, d._source == Just "export"] `shouldBe` []
 
   describe "every code" do
     let examples =
           [ "DECLARE Foo HAS\n  x WITH\n"
+          , "DECIDE x IS\n\t1\n"
           , fun "f" "`nothing by that name`"
           , "#ASSERT FALSE\n#ASSERT TRUE\n#EVAL 1\n#EVAL 1 / 0\n#CHECK 1\n"
           , "@lang en\n\nDECIDE x IS 1\n"
@@ -265,6 +364,17 @@ spec = describe "diagnostic codes" do
         diags <- diagnosticsOf [("entry", source)] "entry"
         diags `shouldNotBe` []
         forM_ diags hasCodeAndLink
+
+    -- legalese/l4-ide#1234: the editor shows the warning that `l4 check` does,
+    -- from the parser, as a warning, with a code and its link.
+    it "of the warning for arithmetic over several lines is a parser warning, with its link" do
+      diags <- diagnosticsOf [("entry", "`r` MEANS\n    200 TIMES 1 PLUS\n    7\n")] "entry"
+      let arith = [d | d <- diags, codeOf d == Just "lint/arithmetic-layout-changed"]
+      length arith `shouldBe` 1
+      forM_ arith \d -> do
+        d._source `shouldBe` Just "parser"
+        d._severity `shouldBe` Just DiagnosticSeverity_Warning
+        hasCodeAndLink d
 
     it "never contains what the user wrote" do
       forM_ userText \(source, expected) -> do

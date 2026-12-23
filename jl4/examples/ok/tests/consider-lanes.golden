@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+consider-lanes.l4:70:3-73:31:
+  I found a problem while checking the definition of `is an employee`:
+    The following branches still need to be considered:
+    
+      WHEN intern THEN
+    
+consider-lanes.l4:91:1-51:
+  TRUE

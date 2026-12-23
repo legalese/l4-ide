@@ -1,0 +1,585 @@
+<!--
+  The Ask tab: the rule's inputs, one at a time, in the order that settles the rule soonest,
+  until it is decided. Each is asked by its type (`value-editor.svelte`). The answers so far
+  are listed, each with Change. A box is answered Yes or No (Y and N), and a CONSIDER no
+  input decides by its cases (1 to 9). An input that is a yes or no is answered the same way,
+  with Unsure (U) too for a MAYBE of one. A rule that works out a value, not yes or no, ends
+  with the value; it has no decision graph to show the answers on. A question about an input
+  says what the input is, as its `@desc` does.
+-->
+<script lang="ts">
+  import { onMount, tick } from 'svelte'
+  import type { UBoolValue } from '@repo/ladder-core'
+  import {
+    AskModel,
+    answerText,
+    choiceOptions,
+    valueText,
+    yesNoOptions,
+    type AskAnswer,
+    type AskQuestion,
+  } from './ask-model.js'
+  import { followAsk } from './follow.svelte.js'
+  import ValueEditor from './value-editor.svelte'
+
+  interface Props {
+    model: AskModel
+    /** The rule, as its `@export` text describes it, or its name. */
+    title: string
+    /** The parameters' `@desc`, saying who or what the questions are about: each shown with
+     *  the questions about its input. */
+    params?: { name: string; desc: string }[]
+    /** Open the ladder with these answers. */
+    onshowladder?: (answers: Map<string, UBoolValue>) => void
+  }
+  let { model, title, params = [], onshowladder }: Props = $props()
+
+  /** The `@desc` of the input a question is about: of the input itself, or, for one of its
+   *  fields, of the input it is read from. */
+  function about(q: AskQuestion) {
+    if (q.kind !== 'input') return undefined
+    const bare = (n: string) => n.replaceAll('`', '').trim()
+    const p = params.find((x) => bare(x.name) === bare(q.path[0] ?? ''))
+    return p && { name: bare(p.name), desc: p.desc, field: q.path.length > 1 }
+  }
+
+  let card: HTMLElement | undefined = $state()
+
+  const ask = followAsk(() => model)
+  const s = $derived(ask.state)
+  const steps = $derived(ask.steps)
+
+  onMount(() => focusCard())
+
+  async function focusCard() {
+    await tick()
+    card
+      ?.querySelector<HTMLElement>('input, select, textarea, button')
+      ?.focus({ preventScroll: true })
+  }
+
+  async function give(a: AskAnswer) {
+    await model.answer(a)
+    void focusCard()
+  }
+
+  /** The value typed into a question's fields, while it is asked. */
+  // raw: $state would wrap a list or a record in a proxy, which VS Code cannot post to the
+  // extension ("could not be cloned")
+  let draft: unknown = $state.raw(undefined)
+
+  /** The answers a box, a CONSIDER's cases or an input that is a yes or no are given with,
+   *  in order, with their keys. Any other input is answered in a form, by its type. */
+  function buttons(
+    q: AskQuestion
+  ): { text: string; value: unknown; key?: string }[] | undefined {
+    if (q.kind === 'box')
+      return [
+        { text: 'Yes', value: true, key: 'y' },
+        { text: 'No', value: false, key: 'n' },
+      ]
+    if (q.kind === 'choice')
+      return choiceOptions(q).map((text, i) => ({
+        text,
+        value: i,
+        key: i < 9 ? String(i + 1) : undefined,
+      }))
+    return yesNoOptions(q.type)?.map((o) => ({
+      ...o,
+      key: o.text[0].toLowerCase(),
+    }))
+  }
+
+  function onkeydown(e: KeyboardEvent) {
+    if (s.kind !== 'asking' || e.metaKey || e.ctrlKey || e.altKey) return
+    const target = e.target as HTMLElement
+    if (target.closest('.answered, input, select, textarea')) return
+    const k = e.key.toLowerCase()
+    const hit = buttons(s.question)?.find((b) => b.key === k)
+    if (hit) {
+      e.preventDefault()
+      void give(hit.value)
+    }
+  }
+
+  const plural = (n: number, one: string, many: string) =>
+    `${n} ${n === 1 ? one : many}`
+
+  /** A record, or a case with fields: an object of values by name. */
+  const isFields = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v)
+
+  /** A value with parts: shown field by field, or item by item, not on one line. */
+  const hasParts = (v: unknown): boolean =>
+    isFields(v) || (Array.isArray(v) && v.some(isFields))
+
+  /** A value short enough to read as a heading. */
+  const isShort = (text: string): boolean =>
+    text.length <= 60 && !text.includes('\n')
+</script>
+
+<!-- The end of an Interview: what decided it, and beside it what to do next. The decision graph
+     only for a rule that has one: one that answers yes or no. -->
+{#snippet ending(why: string, graph: boolean, restart = true)}
+  <div class="ending">
+    <p class="why">{why}</p>
+    <div class="row">
+      {#if graph && onshowladder}
+        <button
+          type="button"
+          onclick={() => onshowladder(model.answersForLadder())}
+          >Show decision graph</button
+        >
+      {/if}
+      {#if restart}
+        <button type="button" onclick={() => model.restart()}
+          >Start again</button
+        >
+      {/if}
+    </div>
+  </div>
+{/snippet}
+
+{#snippet shown(v: unknown)}
+  {#if isFields(v)}
+    <dl class="fields">
+      {#each Object.entries(v) as [name, x] (name)}
+        <dt>{name}</dt>
+        <dd>{@render shown(x)}</dd>
+      {/each}
+    </dl>
+  {:else if Array.isArray(v) && v.some(isFields)}
+    <ol class="items">
+      {#each v as x, i (i)}
+        <li>{@render shown(x)}</li>
+      {/each}
+    </ol>
+  {:else}
+    {valueText(v)}
+  {/if}
+{/snippet}
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="l4-ask" {onkeydown}>
+  <div class="column">
+    <header>
+      <div class="heading">
+        <h1>{title}</h1>
+      </div>
+      <span
+        class="pill"
+        class:yes={(s.kind === 'decided' && s.holds) || s.kind === 'result'}
+        class:no={s.kind === 'decided' && !s.holds}
+        role="status"
+        aria-live="polite"
+      >
+        {#if s.kind === 'decided'}
+          {s.holds ? 'Holds' : 'Does not hold'}
+        {:else if s.kind === 'result'}
+          Decided
+        {:else if s.kind === 'declined' || s.kind === 'stops' || s.kind === 'fails'}
+          No answer
+        {:else}
+          Not decided
+        {/if}
+      </span>
+    </header>
+
+    {#if s.kind === 'loading' && steps.length === 0}
+      <p class="quiet">Working out the first question…</p>
+    {:else if s.kind === 'asking'}
+      {@const q = s.question}
+      {@const bs = buttons(q)}
+      {@const d = about(q)}
+      <section class="card" bind:this={card} aria-label="Question {s.number}">
+        <p class="number">Question {s.number}</p>
+        <p class="question">{q.label}</p>
+        {#if d}
+          <!-- a field's question: the input it is a field of -->
+          <p class="desc">
+            {#if d.field}<i>{d.name}</i>:{' '}{/if}{d.desc}
+          </p>
+        {/if}
+        {#key q.key}
+          {#if bs}
+            <div class="row">
+              {#each bs as b, i (i)}
+                <button type="button" onclick={() => give(b.value)}
+                  >{b.text}{#if b.key}
+                    <kbd>{b.key.toUpperCase()}</kbd>{/if}</button
+                >
+              {/each}
+              <button type="button" class="link" onclick={() => model.skip()}
+                >Skip for now</button
+              >
+            </div>
+          {:else if q.kind === 'input'}
+            <!-- a MAYBE has a None button beside its value -->
+            {@const t = q.type}
+            {@const none = t.kind === 'maybe'}
+            <form
+              class="row"
+              onsubmit={(e) => {
+                e.preventDefault()
+                if (draft !== undefined) void give(draft)
+              }}
+            >
+              <ValueEditor
+                type={none && t.kind === 'maybe' ? t.of : t}
+                label={q.label}
+                autofocus
+                onvalue={(v) => (draft = v)}
+              />
+              <button
+                type="submit"
+                class="primary"
+                disabled={draft === undefined}>Answer</button
+              >
+              {#if none}
+                <button type="button" onclick={() => give(null)}>None</button>
+              {/if}
+              <button type="button" class="link" onclick={() => model.skip()}
+                >Skip for now</button
+              >
+            </form>
+          {/if}
+        {/key}
+        <p class="why">
+          {#if s.wasSkipped}
+            You skipped this earlier; nothing else is left to ask.
+          {:else if s.others === 0}
+            Nothing else is left to ask.
+          {:else if s.estimate}
+            {plural(
+              s.others,
+              'other question may still matter',
+              'other questions may still matter'
+            )}.
+          {:else}
+            {plural(
+              s.others,
+              'other question still matters',
+              'other questions still matter'
+            )}.
+          {/if}
+        </p>
+      </section>
+    {:else if s.kind === 'decided'}
+      <section
+        class="card"
+        class:yes={s.holds}
+        class:no={!s.holds}
+        bind:this={card}
+      >
+        <p class="question">
+          {s.holds ? 'The rule holds' : 'The rule does not hold'}
+        </p>
+        <!-- only a rule that answers yes or no is decided so, and has a decision graph -->
+        {@render ending(
+          `Decided after ${plural(steps.length, 'answer', 'answers')}.`,
+          true
+        )}
+      </section>
+    {:else if s.kind === 'result'}
+      {@const text = valueText(s.value)}
+      <!-- a value worked out is green, like a rule that holds -->
+      <section class="card yes" bind:this={card}>
+        <p class="number">The answer</p>
+        {#if hasParts(s.value)}
+          <div class="answer">{@render shown(s.value)}</div>
+        {:else if isShort(text)}
+          <p class="question">{text}</p>
+        {:else}
+          <p class="answer long">{text}</p>
+        {/if}
+        {@render ending(
+          `Decided after ${plural(steps.length, 'answer', 'answers')}.`,
+          false
+        )}
+      </section>
+    {:else if s.kind === 'fails'}
+      <section class="card" bind:this={card}>
+        <p class="question">The rule cannot be worked out with these answers</p>
+        {@render ending(s.message, false)}
+      </section>
+    {:else if s.kind === 'stops'}
+      <section class="card" bind:this={card}>
+        <p class="question">The rule has no answer for this case</p>
+        <!-- a rule that works out a value says why it fails instead -->
+        {@render ending(
+          `Evaluation stops where the rule considers ${s.label}: it has no branch for ${s.missing.join(' or ')}.`,
+          true
+        )}
+      </section>
+    {:else if s.kind === 'declined'}
+      <section class="card">
+        <p class="question">This rule is not answered here</p>
+        <p class="why">{s.sentence}</p>
+      </section>
+    {:else if s.kind === 'stuck'}
+      <section class="card">
+        <p class="question">Not decided</p>
+        {@render ending(
+          s.graph
+            ? 'What is left cannot be asked here. Show the decision graph to see which parts are still open.'
+            : 'The rule reads something that no input gives, so it cannot be worked out here.',
+          s.graph
+        )}
+      </section>
+    {:else if s.kind === 'error'}
+      <section class="card">
+        <p class="question">The next question could not be worked out</p>
+        <p class="why">{s.message}</p>
+        <div class="row">
+          <button type="button" onclick={() => model.refresh()}
+            >Try again</button
+          >
+        </div>
+      </section>
+    {/if}
+
+    {#if steps.length}
+      <h2>Answered · {steps.length}</h2>
+      <ul class="answered">
+        {#each steps as step (step.question.key)}
+          <li>
+            <span>{step.question.label} · <b>{answerText(step)}</b></span>
+            <button
+              type="button"
+              onclick={async () => {
+                await model.change(step.question.key)
+                void focusCard()
+              }}>Change</button
+            >
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+</div>
+
+<style>
+  .l4-ask {
+    /* the theme's light or dark, so native controls (a date field's calendar icon and
+       picker, a list's menu) match it, as in the decision graph */
+    color-scheme: light;
+    --ask-bg: var(--vscode-editor-background, #ffffff);
+    --ask-ink: var(--vscode-editor-foreground, #1f2328);
+    --ask-muted: var(--vscode-descriptionForeground, #6e7781);
+    --ask-line: color-mix(in srgb, var(--ask-ink) 18%, var(--ask-bg));
+    --ask-yes: var(--vscode-testing-iconPassed, #1a7f37);
+    --ask-no: var(--vscode-testing-iconFailed, #c0392b);
+    /* a focused control is marked in the text's colour, as the sidebar's fields are */
+    --ask-focus: var(--vscode-foreground, currentColor);
+    /* Legalese's primary, as the webview's Deploy and Submit: crimson, whatever the theme */
+    --ask-primary: #c8376a;
+    --ask-primary-hover: #d94d7e;
+
+    height: 100%;
+    overflow: auto;
+    padding: 18px 16px 24px;
+    box-sizing: border-box;
+    font-family: var(--vscode-font-family, system-ui, sans-serif);
+    font-size: 13px;
+    color: var(--ask-ink);
+    background: var(--ask-bg);
+  }
+  :global(body.vscode-dark) .l4-ask,
+  :global(body.vscode-high-contrast:not(.vscode-high-contrast-light)) .l4-ask {
+    color-scheme: dark;
+  }
+  .column {
+    max-width: 580px;
+    margin: 0 auto;
+    display: grid;
+    gap: 14px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .desc {
+    margin: -8px 0 12px !important;
+    color: var(--ask-muted);
+  }
+  h2 {
+    margin: 4px 0 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ask-muted);
+  }
+  .pill {
+    display: inline-flex;
+    gap: 8px;
+    align-items: baseline;
+    border-radius: 99px;
+    padding: 6px 12px;
+    font-weight: 600;
+    background: color-mix(in srgb, var(--ask-ink) 8%, var(--ask-bg));
+  }
+  .pill.yes {
+    color: var(--ask-yes);
+    background: color-mix(in srgb, var(--ask-yes) 14%, var(--ask-bg));
+  }
+  .pill.no {
+    color: var(--ask-no);
+    background: color-mix(in srgb, var(--ask-no) 12%, var(--ask-bg));
+  }
+  .quiet {
+    color: var(--ask-muted);
+  }
+  .card {
+    border: 1px solid var(--ask-line);
+    border-radius: 8px;
+    padding: 14px 16px;
+  }
+  .card.yes {
+    border-color: var(--ask-yes);
+  }
+  .card.no {
+    border-color: var(--ask-no);
+  }
+  .card p {
+    margin: 0;
+  }
+  .number {
+    margin-bottom: 6px !important;
+    font-size: 12px;
+    color: var(--ask-muted);
+  }
+  .question {
+    margin-bottom: 12px !important;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .why {
+    margin-top: 10px !important;
+    color: var(--ask-muted);
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  /* the end of an Interview: the buttons on the right, beside the text, under it when the card
+     is too narrow for both */
+  .ending {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+  .ending .why {
+    margin-top: 0 !important;
+    flex: 1 1 16em;
+  }
+  .ending .row {
+    margin-left: auto;
+  }
+  button {
+    font: inherit;
+    color: var(--vscode-button-secondaryForeground, var(--ask-ink));
+    background: var(--vscode-button-secondaryBackground, transparent);
+    border: 1px solid var(--ask-line);
+    border-radius: 4px;
+    /* as tall as a field beside it (value-editor.svelte), as VS Code's are */
+    min-height: 26px;
+    padding: 0 12px;
+    cursor: pointer;
+  }
+  button:hover {
+    border-color: var(--ask-muted);
+  }
+  button:focus-visible {
+    outline: 2px solid var(--ask-focus);
+    outline-offset: 2px;
+  }
+  button.primary {
+    color: #ffffff;
+    background: var(--ask-primary);
+    border-color: transparent;
+  }
+  button.primary:hover:not(:disabled) {
+    background: var(--ask-primary-hover);
+  }
+  button.link {
+    border: none;
+    background: none;
+    color: var(--ask-primary);
+    padding: 0 6px;
+  }
+  button.link:hover {
+    color: var(--ask-primary-hover);
+  }
+  kbd {
+    margin-left: 6px;
+    font: inherit;
+    font-size: 11px;
+    color: var(--ask-muted);
+  }
+  .answered {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .answered li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid var(--ask-line);
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  form.row {
+    align-items: flex-start;
+  }
+  .answered button {
+    min-height: 26px;
+    font-size: 12px;
+  }
+  /* the value a rule works out: a long text as it is written, a record field by field */
+  .answer {
+    margin-bottom: 12px !important;
+  }
+  .answer.long {
+    white-space: pre-wrap;
+  }
+  .fields {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 4px 12px;
+    margin: 0;
+  }
+  .fields dt {
+    color: var(--ask-muted);
+  }
+  .fields dd {
+    margin: 0;
+    font-weight: 600;
+  }
+  .items {
+    margin: 0;
+    padding-left: 18px;
+    display: grid;
+    gap: 8px;
+  }
+</style>

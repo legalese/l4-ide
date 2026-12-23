@@ -20,11 +20,14 @@
 --   whether or not a run happened to force them). Printing erases source
 --   ranges and spells every name as the rule wrote it, which is the
 --   renaming-in-order-of-occurrence of §4.1 for residuals that come from one
---   source. A local the residual still holds UNFORCED prints by its name
---   only, so two positions that differ in its value would merge: that is the
---   one silent faithfulness risk of §4.1, and every state in which it
---   happened is named in the coverage ('cvMergedByName') rather than left
---   silent;
+--   source;
+-- * beside the printed text, what each name left in it stands for
+--   ('L4.Lts.Explore.Meaning'): a local the replay has not worked out, a
+--   function local to the rule, or a section @GIVEN@ a @WITH@ has given
+--   another value prints by its name only, and two positions that differ in
+--   it are two states (legalese/l4-ide#1165). The same is kept for a ledger
+--   value and a kept answer that have no literal form. So two states of a
+--   graph can print alike;
 -- * a projection of the ledgers: a cell some @RECALL ALL@ reads keeps its
 --   whole history in recorded order; a cell read only by @RECALL@ keeps its
 --   latest entry, which is all a last-write-wins read can see; a cell
@@ -83,11 +86,18 @@
 -- would expire the deadline first and the edge would carry the act's name for
 -- the deadline's effect, so a later instant is reached by the tick past the
 -- deadline and then the act, which is the same position with honest labels.
+-- A deadline that only the act's successor holds has no tick to take: in a
+-- position that holds no deadline, with no @--until@, the act is also tried
+-- once past the last instant at which anything can change. What a lapse
+-- behind such a deadline arms can still be missed (legalese/l4-ide#1088).
 module L4.Lts.Explore
   ( -- * Where an exploration starts
     Start (..)
+  , TraceOrigin (..)
   , startsOf
+  , startsFromTraces
   , startNamed
+  , startText
     -- * Options
   , ExploreOptions (..)
   , TimeScheme (..)
@@ -99,6 +109,8 @@ module L4.Lts.Explore
     -- * The graph
   , Graph (..)
   , StateNode (..)
+  , BreachVerdict (..)
+  , breachVerdictOf
   , Transition (..)
   , EdgeKind (..)
   , EdgeInfo (..)
@@ -113,8 +125,11 @@ module L4.Lts.Explore
   , UntriedNote (..)
   , explore
   , coverageComplete
+  , openStates
   , replayPath
   , positionAlong
+  , FromNote (..)
+  , PassedEvent (..)
     -- * What tests hold the scheme to
   , Explorer
   , newExplorer
@@ -151,11 +166,11 @@ import Data.Sequence (Seq (..))
 import qualified Optics
 import Control.Exception (handle, throwIO)
 
-import L4.Annotation (emptyAnno, getAnno)
-import L4.Parser.SrcSpan (prettySrcRange)
-import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..))
+import L4.Annotation (HasSrcRange (..), emptyAnno, getAnno)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..), skipped)
 import L4.Evaluate.ValueLazy hiding (Blame)
-import L4.EvaluateLazy.Machine (anchorInstant)
+import L4.EvaluateLazy.Machine (anchorInstant, pattern ValFulfilled)
 import L4.EvaluateLazy
   ( EntityInfo
   , EvalDirectiveResult (..)
@@ -165,8 +180,9 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyReductionOutcome
   )
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), FailureSummary (..), NamedParty (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..), isLimitStop)
+import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
 import L4.Lts.Marking (Bearer (..), Blame (..), BlameEntry (..), Countdown (..), LiveNorm (..), RawObligation (..), blameOf, liveObligations, modalWord, renderLive)
 import L4.Lts.WhatIf
@@ -191,6 +207,27 @@ data Start = MkStart
     -- ^ the clock it is, once read ('explore' reads it): the replay is handed
     -- this as a literal, so a start below 0, or one that is an expression
     -- (@AT (10 + 5)@, @AT (DATE_SERIAL ...)@), is where the clock begins
+  , stHistory  :: ![Expr Resolved]
+    -- ^ events replayed before anything is explored, in order: none for the
+    -- outset; with @--from-trace@, a @#TRACE@'s events, and a @WAITUNTIL@
+    -- for @--now@. Every replay of the exploration is handed them first
+    -- ('rigFor'), so a state's 'snPath' is the explorer's own moves after
+    -- them. 'explore' writes each one's instant as a number, as it does the
+    -- start's ('resolveStart')
+  , stFrom     :: !(Maybe TraceOrigin)
+    -- ^ where the history came from, for the reader; 'Nothing' at the outset
+  }
+
+-- | The @#TRACE@ a history was taken from.
+data TraceOrigin = MkTraceOrigin
+  { toLine   :: !(Maybe Int)
+    -- ^ the line the @#TRACE@ is on
+  , toEvents :: !Int
+    -- ^ how many of its events the history replays
+  , toOf     :: !Int
+    -- ^ how many events it has
+  , toNow    :: !(Maybe Rational)
+    -- ^ @--now@: the instant a @WAITUNTIL@ after them takes the clock to
   }
 
 -- | What the replay is told the start is: the clock when it is read, else the
@@ -203,8 +240,41 @@ startExpr s = maybe s.stAt (Lit emptyAnno . NumericLit emptyAnno) s.stClock
 -- they are one path among those the exploration walks.
 startsOf :: Module Resolved -> [Start]
 startsOf m = nubOrdOn (\ s -> (s.stName, prettyLayout s.stAt))
-  [ MkStart {stName = prettyLayout tr.trContract, stContract = tr.trContract, stAt = tr.trStart, stClock = Nothing}
+  [ MkStart {stName = prettyLayout tr.trContract, stContract = tr.trContract, stAt = tr.trStart, stClock = Nothing, stHistory = [], stFrom = Nothing}
   | tr <- tracesOf m ]
+
+-- | @--from-trace@: one start for EVERY @#TRACE@ of the module, in source
+-- order, each at the position its events leave: the first @n@ of them when a
+-- number is given (@--events@), all of them otherwise, then, with @--now T@, a
+-- @WAITUNTIL T@. Two traces of one contract are two starts, since their
+-- histories differ. A number larger than a trace's events is refused, naming
+-- the trace, rather than read as all of them.
+startsFromTraces :: Maybe Int -> Maybe Rational -> Module Resolved -> Either Text [Start]
+startsFromTraces mEvents mNow m = for (tracesOf m) \ tr -> do
+  let line = (.start.line) <$> rangeOf tr.trDirective
+      total = length tr.trEvents
+      n = fromMaybe total mEvents
+      where_ = maybe "the #TRACE" (\ l -> "the #TRACE on line " <> textShow l) line
+  when (n < 0) (Left "--events N: N must be 0 or more")
+  when (n > total) (Left ("--events " <> textShow n <> ": " <> where_ <> " has " <> count total "event"))
+  Right MkStart
+    { stName = prettyLayout tr.trContract
+    , stContract = tr.trContract
+    , stAt = tr.trStart
+    , stClock = Nothing
+    , stHistory = take n tr.trEvents <> [ hypotheticalExpr (Tick t) | Just t <- [mNow] ]
+    , stFrom = Just MkTraceOrigin {toLine = line, toEvents = n, toOf = total, toNow = mNow}
+    }
+
+-- | Where a graph starts, for a heading or a model's comment: @at T@ for the
+-- outset, and with a history, which events of which @#TRACE@ it replays.
+startText :: Start -> Text
+startText s = case s.stFrom of
+  Nothing -> "at " <> prettyLayout s.stAt
+  Just o -> "at " <> prettyLayout s.stAt <> ", after "
+    <> (if o.toEvents == o.toOf then "the " <> count o.toOf "event" else textShow o.toEvents <> " of the " <> count o.toOf "event")
+    <> " of " <> maybe "its #TRACE" (\ l -> "the #TRACE on line " <> textShow l) o.toLine
+    <> maybe "" (\ t -> ", then time passing to " <> prettyRatio t) o.toNow
 
 -- | A rule with no inputs, at this @AT@: at the top level or under a @§@
 -- heading, found as 'L4.Lts.List.freshTrace' finds it for @l4 lts@
@@ -218,6 +288,8 @@ startNamed info m wanted at = do
     , stContract = contract
     , stAt = Lit emptyAnno (NumericLit emptyAnno at)
     , stClock = Just at
+    , stHistory = []
+    , stFrom = Nothing
     }
 
 ----------------------------------------------------------------------------
@@ -286,10 +358,47 @@ data ReadSites = MkReadSites
     -- ^ the rules with no inputs whose answer depends on a ledger read,
     -- directly or through another rule: the main module's, and those of the
     -- modules it imports that it reaches by name ('reachableRules')
+  , rsDatedDue   :: !(Set SrcRange)
+    -- ^ the obligations (by their action's place in the source) whose deadline
+    -- may be fixed in absolute time: @BEFORE date@, or @WITHIN d OF …@
+  , rsDatedOpen  :: !(Set SrcRange)
+    -- ^ and those whose opening is: @AFTER d OF …@, or an @AFTER@ whose
+    -- operand is not a literal number, which may be a date
+  , rsAmbiguous  :: !(Set Unique)
+    -- ^ the top-level terms (rules, constants, constructors, fields: not
+    -- types, not inputs or locals) of the module and of the modules it imports
+    -- that another is spelled like (two sections each with a rule of one
+    -- name): the printed residual cannot tell them apart, so the state key says
+    -- which (legalese/l4-ide#1167)
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
     -- module and the modules it imports ('moduleReadsAtDefaults')
   }
+
+-- | What a module defines at its top level that a residual can print in place
+-- of another: rules with their @AKA@ names, constants, constructors and fields,
+-- in every section. The inputs and locals of a rule are not among them (a local
+-- in a residual is bound by the run and the key holds what it is bound to), and
+-- neither are the names of types, which a residual does not print as a term: a
+-- record type and its constructor are spelled alike without being confused
+-- (legalese/l4-ide#1167).
+topTermNames :: Module Resolved -> [Resolved]
+topTermNames (MkModule _ _ section) = inSection section
+  where
+    inSection (MkSection _ _ _ _ decls) = concatMap inDecl decls
+    inDecl = \ case
+      Decide _ (MkDecide _ _ (MkAppForm _ name _ aka) _) -> name : aliases aka
+      Assume _ (MkAssume _ _ (MkAppForm _ name _ aka) _ _) -> name : aliases aka
+      Declare _ (MkDeclare _ _ _ typeDecl) -> inType typeDecl
+      Section _ s -> inSection s
+      _ -> []
+    -- a rule's @AKA@ names are names of it too, and a residual prints the one
+    -- the call was written with
+    aliases = maybe [] \ (MkAka _ names) -> names
+    inType = \ case
+      RecordDecl _ con fields -> maybeToList con <> [ n | MkTypedName _ n _ _ _ <- fields ]
+      EnumDecl _ cons -> concat [ n : [ f | MkTypedName _ f _ _ _ <- fields ] | MkConDecl _ n fields <- cons ]
+      _ -> []
 
 -- | The read sites of the module explored and of the modules it imports.
 -- A ledger-reading constant is keyed by its kept answer wherever it is
@@ -310,9 +419,25 @@ readSitesOf main imported = MkReadSites
       [ (u, nameToText n)
       | (Def u n, [], _) <- rules
       , Set.member u readers ]
+  , rsDatedDue = Set.fromList
+      [ r | Regulative _ d <- everyExpr, maybe False datedDue d.due, Just r <- [rangeOf d.action] ]
+  , rsDatedOpen = Set.fromList
+      [ r | Regulative _ d <- everyExpr, maybe False datedOpen d.opens, Just r <- [rangeOf d.action] ]
+  , rsAmbiguous = Set.unions [ us | us <- Map.elems spelt, Set.size us > 1 ]
   , rsReads = moduleReadsAtDefaults main imported
   }
   where
+    spelt = Map.fromListWith Set.union
+      [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- topTermNames m ]
+    datedDue = \ case
+      MkBefore _ _ -> True
+      MkDeadline _ _ anchor -> isJust anchor
+    -- every anchor counts, the three lifecycle ones too: @OF THE ARMING@
+    -- counts from when the ENCLOSING obligation was armed, which at the outset
+    -- is a fixed day (a review found the miss when it was left out)
+    datedOpen (MkOpening _ offset anchor) = isJust anchor || case offset of
+      Lit _ (NumericLit _ _) -> False
+      _ -> True
     everyExpr = concatMap exprsOf (main : imported)
     -- every name in the modules, however it is spelt, as 'readers' below
     scoped r = getUnique r `elem` [TypeCheck.evalAsOfSystemTimeUnique, TypeCheck.evalUnderValidTimeUnique]
@@ -374,6 +499,11 @@ data Graph = MkGraph
     -- wherever it was written, so positions that differ in it may be one
     -- state ("L4.Lts.Explore.Check" labels nothing by such a cell)
   , gCoverage    :: !Coverage
+  , gOpenAt      :: !(Map Int Text)
+    -- ^ the states with moves the explorer did not draw, and why, apart from
+    -- what the untried notes place ('openStates'): a state at the depth bound
+    -- left unexpanded, one whose successor the state bound kept out, one with
+    -- ticks past the clock bound, one with a refusal
   }
 
 data StateNode = MkStateNode
@@ -401,7 +531,38 @@ data StateNode = MkStateNode
     -- names, in the order it lists them (none, for a bare @LEST BREACH@). The
     -- key holds the residual's text, which prints the same entries, so the
     -- merged positions agree on it
+  , snUnread   :: ![Text]
+    -- ^ the norms the log shows waiting in this state that the explorer holds
+    -- no obligation for, one line each ('unreadLine'): what is running there
+    -- and cannot be drawn, so what is said of the state is not settled
+    -- (legalese/l4-ide#1225)
+  , snVerdict  :: !(Maybe BreachVerdict)
+    -- ^ 'Nothing' unless the residual is breached; then which of its failures
+    -- decide it. The residual's text does not always say it (a declared
+    -- @BREACH BY@ prints the same whichever failure came first; a missed
+    -- deadline prints its anchor first), so it is part of the key
   }
+
+-- | Which failures of a breach decide it: CSL's verdict, "the earliest breach
+-- decides, and a tie blames everyone in it", which the evaluator works out
+-- (SEESAW, spec §6.1.2; @decisiveIndices@) for @RAND@, @ROR@ and a barrier.
+-- Two positions that name the same failures in the same order can differ in
+-- it: carol's act arms alice's duty and dave's arms bob's, and which of the
+-- two lapses first depends on which act came first, while the printed breach
+-- (each a declared @BREACH BY@) is @BY alice BY bob@ either way.
+data BreachVerdict = MkBreachVerdict
+  { bvFailures    :: ![BlameEntry]
+    -- ^ every failure the breach names, in the evaluator's order
+  , bvDecisive    :: ![Int]
+    -- ^ the positions in 'bvFailures' of the decisive ones: the ones that fix
+    -- the breach's effective instant (the earliest for @RAND@ and a barrier,
+    -- the latest for @ROR@, all of them when they took effect together)
+  , bvProvisional :: !Bool
+    -- ^ the breach comes from a compound with an operand still open, so its
+    -- decisive failures may still grow at that instant; the verdict is not
+    -- final
+  }
+  deriving stock (Eq, Show)
 
 data Transition = MkTransition
   { tnFrom  :: !Int
@@ -520,6 +681,78 @@ blamedBy pos = case pos.posResidual of
   Just (ValBreached r) -> Just [ p | e <- (blameOf r).blNamed, Just p <- [e.beParty] ]
   _                    -> Nothing
 
+-- | Which failures of a breached position decide its breach; 'Nothing' for a
+-- position that is not breached.
+breachVerdictOf :: Position -> Maybe BreachVerdict
+breachVerdictOf pos = case pos.posResidual of
+  Just (ValBreached r) ->
+    let b = blameOf r
+    in Just MkBreachVerdict {bvFailures = b.blNamed, bvDecisive = b.blDecisive, bvProvisional = b.blProvisional}
+  _ -> Nothing
+
+-- | The verdict as the key holds it: the positions that decide, and whether
+-- the verdict can still grow. Compared and never shown.
+verdictKeyText :: BreachVerdict -> Text
+verdictKeyText v =
+  "breach decided by " <> Text.intercalate "," (map textShow v.bvDecisive) <> (if v.bvProvisional then " (provisional)" else "")
+
+-- | What a breached state says about who decides it, beyond the parties it
+-- names, as the text output and the dot picture write it: the deciders, when
+-- they are not all of the failures (a failure that names nobody is written
+-- @(nobody named)@, as the evaluator writes it), and that the verdict may
+-- still grow. Nothing for the plainest breach, where every failure decides and
+-- nothing is open.
+verdictNotes :: BreachVerdict -> [Text]
+verdictNotes v =
+  [ "decided by " <> Text.intercalate ", " deciders | not everyone ]
+    <> [ "may still grow" | v.bvProvisional ]
+  where
+    everyone = length v.bvDecisive == length v.bvFailures
+    deciders = [ maybe "(nobody named)" oneLine e.beParty | (i, e) <- zip [0 :: Int ..] v.bvFailures, i `elem` v.bvDecisive ]
+
+-- | The failures the log records that the residual does not show and that can
+-- still matter, one line each, in no order, with their multiplicity
+-- (legalese/l4-ide#1217).
+-- When one side of an @ROR@ is lost the evaluator drops it from the value, with
+-- the failures that lost it, and keeps them outside, to name them if the
+-- @ROR@'s own breach turns out to be decided at the same instant: after dave's
+-- act and carol's, in @(carol RAND dave) ROR erin@, what is left is erin's duty
+-- either way, and who lost the other side is in the log and nowhere else.
+-- Only a failure at the clock can matter. An @ROR@ is breached at the latest of
+-- its sides' deciding instants, and a side's deciding instant is its earliest
+-- failure; every failure still to come is at or after the clock, so a side
+-- lost before it is passed by the open side and never named, and one at the
+-- clock can tie. A failure whose instant is not known is kept.
+-- Each line says the whole failure (who, what and why), because the breach that
+-- names it later prints those: two failures of one party for different reasons
+-- are not one.
+-- A breached residual prints every failure it names, and a fulfilled one has
+-- nothing left to decide, so neither has any.
+lostFailures :: Position -> [Text]
+lostFailures pos = case pos.posResidual of
+  Just (ValBreached _) -> []
+  Just ValFulfilled    -> []
+  _ -> sort [ line | (line, mInstant) <- go Nothing pos.posSteps, maybe True (== pos.posClock) mInstant ]
+  where
+    -- the instant of a declared breach is the stamp of the event that reached
+    -- it, which is the last step before it that has one
+    go _ [] = []
+    go lastClock (st : rest) =
+      let clock' = maybe lastClock Just st.dsClock
+          here = case (st.dsOutcome, st.dsNorm) of
+            (Breached summary, _)        -> [ (line, lastClock) | line <- map summaryLine summary.bsFailures ]
+            (Matched ToBreach, Just k)   -> [ ("missed by " <> bearer k <> site k, st.dsClock) ]
+            (Expired ToBreach d, Just k) -> [ ("missed by " <> bearer k <> site k, maybe (Just d) Just st.dsEffective) ]
+            _ -> []
+      in here <> go clock' rest
+    summaryLine = \ case
+      MissedSummary mParty action _ -> "missed " <> action <> " by " <> fromMaybe "an unforced party" mParty
+      DeclaredSummary NobodyNamed reason -> "declared, naming nobody" <> because reason
+      DeclaredSummary (PartyNamed mParty) reason -> "declared by " <> fromMaybe "an unforced party" mParty <> because reason
+    because = maybe "" (" because " <>)
+    bearer k = fromMaybe (fromMaybe "an unforced party" k.nkBearer) k.nkBearerName
+    site k = maybe "" (\ r -> " at " <> textShow r.start.line <> ":" <> textShow r.start.column) k.nkSite
+
 -- | One cell of one ledger, as the state keeps it.
 data LedgerCell = MkLedgerCell
   { lcLedger :: !Text
@@ -549,7 +782,8 @@ data Coverage = MkCoverage
   , cvBeyondClock  :: !Int
     -- ^ ticks not taken because they fall past the clock bound
   , cvMergedByName :: ![Text]
-    -- ^ unforced locals a residual held, compared by name
+    -- ^ what a state's key could not write in full, compared by name only
+    -- ('depthLimit'): the graph is incomplete
   , cvUnspellable  :: !Int
     -- ^ ledger values with no literal form, compared by their printed form
   , cvAnswersByForm :: ![Text]
@@ -557,6 +791,35 @@ data Coverage = MkCoverage
     -- form, compared by its printed form
   , cvInstants     :: !InstantStats
     -- ^ how many acts were tried at how many instants, and why those
+  , cvFrom         :: !(Maybe FromNote)
+    -- ^ with a history ('stHistory'): where it left the clock, which of its
+    -- events the contract passed over, and the deadlines at that clock,
+    -- which have not yet passed
+  }
+
+-- | What replaying a start's history showed, for the coverage line.
+data FromNote = MkFromNote
+  { fnClock  :: !Rational
+    -- ^ the clock after the history: the graph is "as at" this instant
+  , fnPassed :: ![PassedEvent]
+    -- ^ history events that no obligation took
+  , fnDue    :: ![(Rational, Text)]
+    -- ^ deadlines in force at or before the clock: not yet passed, because a
+    -- deadline passes only at an instant strictly after it, and the history
+    -- stops at the clock. A MUST's has not lapsed; a SHANT's or a MAY's has not
+    -- ended. Each with the obligation, as the residual prints it
+  }
+
+-- | A history event that no obligation took: it changed nothing but the
+-- clock. A party's act passed over by every obligation, or one that came
+-- before its window opened (a nullity), or one whose only effect was to
+-- move the clock past a deadline. A @WAITUNTIL@ is never one: moving the
+-- clock is all it is for.
+data PassedEvent = MkPassedEvent
+  { peIndex :: !Int
+    -- ^ its place in the history, from 1
+  , peEvent :: !Text
+  , peWhy   :: !Text
   }
 
 data Stop
@@ -585,8 +848,22 @@ data UntriedNote = MkUntriedNote
   { unWhat   :: !Text
   , unWhy    :: !Text
   , unStates :: !Int
+  , unAt     :: !(Maybe [Int])
+    -- ^ the states it is about; 'Nothing' where it cannot be placed in one
+    -- (the offsets were too many to list), which leaves every state open
   }
   deriving stock (Eq, Show)
+
+-- | The states whose moves are not all drawn, each with why, and the reasons
+-- that leave every state open. A claim about what a party can bring about may
+-- rely on a state only if it is not here, since a move that was not drawn can
+-- be the others' (and spoil the claim) or the party's (and make one).
+openStates :: Graph -> (Map Int [Text], [Text])
+openStates g =
+  ( Map.fromListWith (flip (<>)) $
+      [ (i, [why]) | (i, why) <- Map.toList g.gOpenAt ]
+      <> [ (i, [u.unWhat]) | u <- g.gCoverage.cvUntried, Just is <- [u.unAt], i <- is ]
+  , [ u.unWhat | u <- g.gCoverage.cvUntried, isNothing u.unAt ] )
 
 -- | Nothing refused, nothing untried, the frontier exhausted. What a CI job
 -- may read as a complete exploration; anything else exits non-zero.
@@ -723,6 +1000,10 @@ nameText = unqualifiedNameToText . getOriginal
 
 data StateKey = MkStateKey
   { skResidual :: !Text
+    -- ^ the residual as printed, which is what a graph shows
+  , skMeaning  :: ![Text]
+    -- ^ what the names in it stand for, and in the ledger values and kept
+    -- answers with no literal form ('meanings'); compared and never shown
   , skLedger   :: ![LedgerCell]
   , skCafs     :: ![(Text, Text)]
   , skClock    :: !ClockKey
@@ -747,11 +1028,23 @@ data ClockKey
 -- | What the state key leaves out, for the coverage.
 data KeyNotes = MkKeyNotes
   { knMergedByName  :: ![Text]
+    -- ^ what the key could not write in full, and so compared by name only
+    -- ('depthLimit')
   , knDropped       :: ![(Text, Text)]
   , knUnspellable   :: !Int
   , knAnswersByForm :: ![Text]
     -- ^ ledger-reading rules with no inputs whose answer has no literal
     -- form (a function, say), compared by its printed form
+  , knHeld          :: ![Maybe Rational]
+    -- ^ the instants of the live deadlines, then of the openings, obligation by
+    -- obligation in the residual's order, so that two positions with one key
+    -- line up. The key keeps their order and which have passed, not the instants
+  , knPassed        :: !Bool
+    -- ^ the clock has passed a live deadline
+  , knDated         :: ![Rational]
+    -- ^ the instants of the live deadlines and openings the source writes
+    -- against something ('rsDatedDue', 'rsDatedOpen'): the ones that may be
+    -- fixed in absolute time, however the obligation came into force
   }
 
 -- | Everything one exploration shares.
@@ -776,6 +1069,16 @@ data Explorer = MkExplorer
     -- ('chainsLeftOut')
   , exRecords    :: !(IORef [ActRecord])
     -- ^ every act whose instants were chosen, newest first
+  , exHeld       :: !(IORef (Map Int [Maybe Rational]))
+    -- ^ per state, 'knHeld' of the earliest visit queued ('acBest')
+  , exLate       :: !(IORef (Map Int Rational))
+    -- ^ the states reached again at a later clock, and dropped, where the two
+    -- visits may differ ('lateClockNotes'), each with the clock explored
+  , exDated      :: !(IORef (Map Int (Set Rational)))
+    -- ^ per state, 'knDated' of every visit
+  , exArmed      :: !(IORef (Set Rational))
+    -- ^ the instants a lapse of a dated deadline armed: fixed too, though the
+    -- source writes them as a bare @WITHIN@
   }
 
 -- | One act in one state, as its instants were chosen, and what its probes
@@ -794,9 +1097,14 @@ data ActRecord = MkActRecord
     -- ^ the instants fixed in absolute time that its successors held
   }
 
--- | The rig and trace that replay this path.
+-- | The rig and trace that replay this path: the start's history, then the
+-- path's own events.
 rigFor :: Explorer -> [Expr Resolved] -> (Rig, Trace)
-rigFor ex events =
+rigFor ex path = rigForEvents ex (ex.exStart.stHistory <> path)
+
+-- | 'rigFor' for every event from the start, the history's included.
+rigForEvents :: Explorer -> [Expr Resolved] -> (Rig, Trace)
+rigForEvents ex events =
   let directive = Contract emptyAnno ex.exStart.stContract (startExpr ex.exStart) events
       MkModule a uri (MkSection sa sn saka sg decls) = ex.exRig.rigModule
       m' = MkModule a uri (MkSection sa sn saka sg (decls <> [Directive emptyAnno directive]))
@@ -805,10 +1113,10 @@ rigFor ex events =
 
 stateKey :: Explorer -> Position -> IO (StateKey, KeyNotes)
 stateKey ex pos = do
-  (residual, merged) <- case pos.posResidual of
+  (residual, parts) <- case pos.posResidual of
     Just v  -> canonResidual pos.posReplayScope v
     Nothing -> pure (standingText pos.posResult, [])
-  (cells, dropped, unspellable) <- projectLedger ex.exSites pos.posResult.ledger
+  (cells, dropped, unspellable, ledgerParts) <- projectLedger ex.exSites pos.posResult.ledger
   -- the heap this directive forced, as the obligations in force closed over it
   let heaps = [ raw.roEnv | raw <- maybe [] liveObligations pos.posResidual ]
   -- an obligation of an imported rule that reads no ledger closes over the
@@ -823,8 +1131,8 @@ stateKey ex pos = do
           Unevaluated{}    -> Nothing
     case (mapMaybe forced thunks, thunks) of
       (v : _, _)  -> answerText v
-      ([], _ : _) -> pure ("not yet asked", True)
-      ([], [])    -> pure ("no obligation in force reads it", True)
+      ([], _ : _) -> pure ("not yet asked", True, [])
+      ([], [])    -> pure ("no obligation in force reads it", True, [])
   deadlines <- liveDeadlines ex pos
   openings <- for (obligationsOf pos) (openingOf pos.posClock)
   let (dueRanks, openRanks) = ranksOf [ d | (_, d) <- deadlines ] openings
@@ -834,22 +1142,65 @@ stateKey ex pos = do
       -- a breached position holds on to what it still waits on: two that blame
       -- the same party are not one state when one has a sibling pending
       waiting = waitingLines True pos [ d | (_, d) <- deadlines ] openings
-  pure ( MkStateKey {skResidual = residual <> waitingText waiting, skLedger = cells, skCafs = map (second fst) cafs, skClock = clock}
+  -- a breached position still holds what it waits on, and what those obligations
+  -- go on to do
+  pendingParts <- fmap concat $ for pos.posPending \ p -> case p.pdRaw of
+    raw -> do
+      (_, parts') <- reifyResidual pos.posReplayScope
+        (ValObligation raw.roEnv raw.roParty raw.roAction raw.roOpens raw.roDue raw.roHence raw.roLest)
+      -- the waiting line prints who, the action's pattern and when, and nothing
+      -- of what the obligation goes on to do, nor of the guard its action is
+      -- provided on (legalese/l4-ide#1168). They are printed as written: what
+      -- the names in them stand for is in 'parts'', and a local the replay
+      -- worked out in one position and not in the other would otherwise make
+      -- two states of two positions that mean the same
+      let continuation =
+            [ RootText (prettyLayout raw.roAction <> " HENCE " <> prettyLayout raw.roHence <> maybe "" (\ l -> " LEST " <> prettyLayout l) raw.roLest) ]
+      pure (parts' <> continuation)
+  let verdictParts = [ RootText (verdictKeyText v) | Just v <- [breachVerdictOf pos] ]
+                     <> [ RootText ("failure outside the residual, at the clock: " <> l) | l <- lostFailures pos ]
+  (held, cut) <- keyMeanings ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
+  pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
+                    , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
        , MkKeyNotes
-           { knMergedByName = merged
+           { knHeld = [ either (const Nothing) Just =<< x | x <- map snd deadlines <> openings ]
+           , knPassed = or [ pos.posClock > d | (_, Just (Right d)) <- deadlines ]
+           , knDated =
+               -- a deadline counts from its window's opening, so a fixed
+               -- opening fixes it too, although its own text is a bare WITHIN
+               -- (@AFTER 20 OF 0 WITHIN 10@ is due on day 30)
+               [ d | (raw, Just (Right d)) <- deadlines
+                   , dated ex.exSites.rsDatedDue raw || dated ex.exSites.rsDatedOpen raw ]
+                 <> [ o | (raw, Just (Right o)) <- zip (obligationsOf pos) openings, dated ex.exSites.rsDatedOpen raw ]
+           , knMergedByName = cut
            , knDropped = dropped
            , knUnspellable = unspellable
-           , knAnswersByForm = [ name | (name, (_, False)) <- cafs ] } )
+           , knAnswersByForm = [ name | (name, (_, False, _)) <- cafs ] } )
   where
+    dated sites raw = maybe False (`Set.member` sites) (rangeOf raw.roAction)
     -- A rule whose answer is a contract is keyed by the contract's printed
     -- source form: its own RECALLs run under events, not when it is forced,
     -- and a rule that chose one contract or another by a RECALL prints
     -- whichever it chose. Any other answer is read back as a value.
     answerText v = case v of
-      ValObligation{} -> pure (prettyLayout v, True)
-      ValROp{}        -> pure (prettyLayout v, True)
-      ValQuantified{} -> pure (prettyLayout v, True)
-      _               -> valueText v
+      ValObligation{} -> contract
+      ValROp{}        -> contract
+      ValQuantified{} -> contract
+      _               -> do
+        (t, literal) <- valueText v
+        pure (t, literal, [ RootValue v ])
+      where
+        contract = pure (prettyLayout v, True, [RootValue v])
+
+-- | What the names in the parts of a position stand for ('meanings'), and
+-- what was too deep to write.
+keyMeanings :: Explorer -> Position -> [Root] -> IO ([Text], [Text])
+keyMeanings ex pos = meanings scope
+  where
+    scope = MkScope
+      { scTopLevel = pos.posReplayScope
+      , scAmbiguous = ex.exSites.rsAmbiguous
+      , scRebound = Map.keysSet ex.exSites.rsReads.mrSectionGivens }
 
 -- | The state key as text: two positions with the same text are one state.
 keyText :: Explorer -> Position -> IO Text
@@ -872,15 +1223,17 @@ keyText ex pos = textShow . fst <$> stateKey ex pos
 -- deadline and of every known opening among one another, ties equal.
 timeSignature :: Explorer -> Position -> IO Text
 timeSignature ex pos = do
-  (residual, _) <- case pos.posResidual of
+  (residual, parts) <- case pos.posResidual of
     Just v  -> canonResidual pos.posReplayScope (withoutTimes v)
     Nothing -> pure (standingText pos.posResult, [])
-  (cells, _, _) <- projectLedger ex.exSites pos.posResult.ledger
+  (cells, _, _, ledgerParts) <- projectLedger ex.exSites pos.posResult.ledger
+  (held, _) <- keyMeanings ex pos (parts <> ledgerParts)
   deadlines <- liveDeadlines ex pos
   openings <- for (obligationsOf pos) (openingOf pos.posClock)
   let (dueRanks, openRanks) = ranksOf [ d | (_, d) <- deadlines ] openings
   pure (Text.unlines
     [ residual <> waitingText (waitingLines False pos [ d | (_, d) <- deadlines ] openings)
+    , textShow held
     , textShow cells
     , "passed " <> textShow [ pos.posClock > d | (_, Just (Right d)) <- deadlines ]
     , "opening ranks " <> textShow openRanks
@@ -965,13 +1318,13 @@ standingText res = case res.result of
   Assertion _ -> "not a #TRACE"
 
 -- | The residual, printed with its locals read back (see the module
--- header), and the unforced locals that are left in it by name.
-canonResidual :: Set Unique -> Value NF -> IO (Text, [Text])
+-- header), and its expressions with what each closed over, for 'meanings'.
+canonResidual :: Set Unique -> Value NF -> IO (Text, [Root])
 canonResidual scope v = do
-  (v', merged) <- reifyResidual scope v
-  pure (prettyLayout v', nubOrd merged)
+  (v', parts) <- reifyResidual scope v
+  pure (prettyLayout v', parts)
 
-reifyResidual :: Set Unique -> Value NF -> IO (Value NF, [Text])
+reifyResidual :: Set Unique -> Value NF -> IO (Value NF, [Root])
 reifyResidual scope = \ case
   ValObligation env p a o t f l -> do
     (p', m1) <- case p of
@@ -988,7 +1341,9 @@ reifyResidual scope = \ case
     (l', m6) <- case l of
       Nothing -> pure (Nothing, [])
       Just e  -> first Just <$> expr env e
-    pure (ValObligation env p' a' o' t' f' l', concat [m1, m2, m3, m4, m5, m6])
+    -- a member waiting on a join: what comes after it is not written here
+    let waits = any ((== 's') . (.sort) . getUnique) (concatMap (Optics.toListOf (Optics.gplate @Resolved)) (f : maybeToList l))
+    pure (ValObligation env p' a' o' t' f' l', concat [m1, m2, m3, m4, m5, m6, [ RootEnv env (maybe "" prettySrcRange (rangeOf a)) | waits ]])
   ValROp env op l r -> do
     (l', m1) <- side env l
     (r', m2) <- side env r
@@ -996,13 +1351,15 @@ reifyResidual scope = \ case
   ValQuantified env d -> first (ValQuantified env) <$> inside env d
   other -> pure (other, [])
   where
+    -- the names of the expression as written, not as read back: a number a
+    -- name stands for is read back through a Double (legalese/l4-ide#1169)
     expr env e = do
       e' <- reifyLocals scope env e
-      pure (e', map unqualifiedNameToText (openLocals scope env e'))
-    inside :: Optics.GPlate (Expr Resolved) x => Environment -> x -> IO (x, [Text])
+      pure (e', [RootExpr env e])
+    inside :: Optics.GPlate (Expr Resolved) x => Environment -> x -> IO (x, [Root])
     inside env x = do
       x' <- Optics.traverseOf (Optics.gplate @(Expr Resolved)) (reifyLocals scope env) x
-      pure (x', concatMap (map unqualifiedNameToText . openLocals scope env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x'))
+      pure (x', map (RootExpr env) (Optics.toListOf (Optics.gplate @(Expr Resolved)) x))
     side env = \ case
       Left e  -> first Left <$> expr env e
       Right x -> first Right <$> reifyResidual scope x
@@ -1025,7 +1382,7 @@ valueText v = reifyValue reifyRef v >>= pure . \ case
 
 -- | The ledgers as the state keeps them (see the module header), the
 -- write-only cells dropped, and how many kept values had no literal form.
-projectLedger :: ReadSites -> LedgerStore -> IO ([LedgerCell], [(Text, Text)], Int)
+projectLedger :: ReadSites -> LedgerStore -> IO ([LedgerCell], [(Text, Text)], Int, [Root])
 projectLedger sites store = do
   let ledgers = ("OFFICIAL", store.officialLedger) : Map.toList store.ownLedgers
       byCell =
@@ -1037,16 +1394,26 @@ projectLedger sites store = do
     Nothing -> pure (Left (name, cell))
     Just readsAll -> do
       let keepAll = readsAll || sites.rsTimeScoped
-          chosen = if keepAll then entries else lastOf entries
+          -- N18: what is kept as the latest is what a plain RECALL answers.
+          -- A dropped entry that is still kept is marked, so that two states
+          -- a RECALL tells apart are two states
+          latest = case lastOf (filter (not . skipped store . snd) entries) of
+            [] -> lastOf entries
+            es -> es
+          chosen = if keepAll then entries else latest
       texts <- for chosen \ (v, prov) -> do
         (t, ok) <- valueText v
         let stamped = if sites.rsTimeScoped then t <> maybe "" (\ d -> " (valid from " <> Text.pack (show d) <> ")") prov.vtFrom else t
-        pure (stamped, ok)
-      pure (Right ( MkLedgerCell {lcLedger = name, lcCell = cell, lcKeep = if keepAll then KeptAll else KeptLatest, lcValues = map fst texts}
-                  , length (filter (not . snd) texts) ))
+            marked = if skipped store prov then stamped <> " (dropped)" else stamped
+        -- every value is held as the evaluator holds it, and not only as it
+        -- prints: a number with no finite decimal prints through a Double
+        pure (marked, ok, [ RootValue v ])
+      pure (Right ( MkLedgerCell {lcLedger = name, lcCell = cell, lcKeep = if keepAll then KeptAll else KeptLatest, lcValues = [ t | (t, _, _) <- texts ]}
+                  , (length [ () | (_, False, _) <- texts ], concat [ ps | (_, _, ps) <- texts ]) ))
   pure ( [ c | Right (c, _) <- kept ]
        , [ d | Left d <- kept ]
-       , sum [ n | Right (_, n) <- kept ] )
+       , sum [ n | Right (_, (n, _)) <- kept ]
+       , concat [ ps | Right (_, (_, ps)) <- kept ] )
   where
     lastOf xs = case reverse xs of
       (x : _) -> [x]
@@ -1116,13 +1483,45 @@ evalInstantIn rig e = do
 -- that is neither a number nor a date is refused: the explorer would otherwise
 -- take it for 0 and explore a contract that had not begun where it says it did.
 resolveStart :: Rig -> Start -> IO (Either Text Start)
-resolveStart rig start = case start.stClock of
-  Just _ -> pure (Right start)
-  Nothing -> case start.stAt of
-    Lit _ (NumericLit _ r) -> pure (Right start {stClock = Just r})
-    e -> evalInstantIn rig e >>= \ case
-      Just r  -> pure (Right start {stClock = Just r})
-      Nothing -> pure (Left ("the start of the trace, `AT " <> prettyLayout e <> "`, is neither a number nor a date the explorer can read, so it cannot say where the clock begins"))
+resolveStart rig start0 = resolveHistory rig start0 >>= \ case
+  Left e -> pure (Left e)
+  Right start -> case start.stClock of
+    Just _ -> pure (Right start)
+    Nothing -> case start.stAt of
+      Lit _ (NumericLit _ r) -> pure (Right start {stClock = Just r})
+      e -> evalInstantIn rig e >>= \ case
+        Just r  -> pure (Right start {stClock = Just r})
+        Nothing -> pure (Left ("the start of the trace, `AT " <> prettyLayout e <> "`, is neither a number nor a date the explorer can read, so it cannot say where the clock begins"))
+
+-- | The history's instants, each read once and written as a number, as the
+-- start's is: the replay is handed the start as a number, and a dated
+-- trace's events are stamped with dates, which a trace that starts at a
+-- number refuses. The explorer's own events are stamped with numbers too, so
+-- the history and the moves after it are on one scale ('traceText' writes
+-- them back as dates). A stamp that is neither a number nor a date is refused.
+--
+-- So is an event written as an expression (an @IF@, a @WHERE@, a rule that
+-- names an event): its instant is not written where the explorer can read it,
+-- so on a dated trace its date would reach a replay that starts at a number,
+-- and nothing could say when it happened or whether an obligation took it
+-- (decided by Claude 2026-12-09, pending Meng's review).
+resolveHistory :: Rig -> Start -> IO (Either Text Start)
+resolveHistory rig start = fmap (\ h -> start {stHistory = h}) . sequence <$> traverse literal start.stHistory
+  where
+    literal e = case e of
+      Event a (MkEvent b p act t atFirst) -> fmap (\ r -> Event a (MkEvent b p act (number r) atFirst)) <$> instant e t
+      App a f [t] | getUnique f == TypeCheck.waitUntilUnique -> fmap (\ r -> App a f [number r]) <$> instant e t
+      _ -> pure (Left ("the history's event " <> quoted (oneLine (prettyLayout e)) <> " is written as an expression, not as `PARTY p DOES a AT t` or `WAITUNTIL t`,"
+             <> " so the explorer cannot read when it happened or say whether an obligation took it; write it out in the #TRACE to explore from it"))
+    instant e = \ case
+      Lit _ (NumericLit _ r) -> pure (Right r)
+      t -> evalInstantIn rig t >>= \ case
+        Just r  -> pure (Right r)
+        Nothing -> pure (Left ("the history's event `" <> oneLine (prettyLayout e) <> "` is at `" <> prettyLayout t
+          <> "`, which is neither a number nor a date the explorer can read, so it cannot say when it happened"))
+    number = Lit emptyAnno . NumericLit emptyAnno
+    -- a name already printed in backticks is not quoted again
+    quoted t = if "`" `Text.isPrefixOf` t && "`" `Text.isSuffixOf` t then t else "`" <> t <> "`"
 
 ----------------------------------------------------------------------------
 -- The instants an act is tried at
@@ -1141,6 +1540,11 @@ data Window = MkWindow
     -- act is never tried past it, because the machine would expire the
     -- deadline first and the edge would carry the act's name for the
     -- deadline's effect. 'Nothing': no live deadline and no bound
+  , wnDue        :: !Bool
+    -- ^ the position holds a deadline, live, passed or unreadable, so no
+    -- instant past the last boundary is added here: what lies past it is left
+    -- to the tick, where there is one (legalese/l4-ide#1088 has what that
+    -- misses)
   , wnOpen       :: !(Maybe Rational)
     -- ^ the instant the act's own window opens, when the obligation has an
     -- opening edge and its instant is known: before it the act is a nullity
@@ -1197,8 +1601,10 @@ instance Monoid InstantStats where
 -- what happens next, and the tie @t + w = d@ is a case of its own: it is where
 -- two deadlines fall together, and a breach names both parties. So the
 -- instants are the clock; the limit; the act's own opening; every other
--- opening between the clock and the limit; every tie; and one whole instant
--- inside each gap between two of those that has one. Only whole instants
+-- opening between the clock and the limit; every tie; one whole instant
+-- inside each gap between two of those that has one; and, when the position
+-- holds no deadline and there is no --until, one whole instant past the last
+-- of them. Only whole instants
 -- are tried, and the clock where the position stands (contract time is
 -- discrete, T2; the clock is a fraction after a fractional start or after
 -- time passes a fractional deadline).
@@ -1286,7 +1692,29 @@ regionInstants ex w probe = go Map.empty
             , let rep = fromInteger (floor x + 1)
             , rep < y
             , not (any (\ t -> t > x && t < y) (Map.keys tried)) ]
-          wanted = filter (`Map.notMember` tried) (critical <> gapReps)
+          -- With no deadline held and no --until there is no tick to carry
+          -- the act past the last instant at which anything can change, so
+          -- the act is tried there itself. That instant can be a deadline
+          -- only the successor holds (legalese/l4-ide#1085): done after it,
+          -- the act arms an obligation that is already past its deadline.
+          -- A position that holds a deadline gets no such extra instant. A
+          -- tick takes a live or passed one (an unreadable one is named
+          -- untried), and the act is tried again from the state the tick leads
+          -- to; trying it past the last boundary here as well would add edges
+          -- that carry the effect of the lapse under the act's name. (An act
+          -- is still tried at the clock of a position whose deadline has
+          -- already passed, as before.) The tick does not reach everything
+          -- (legalese/l4-ide#1088).
+          -- The boundaries are the named instants, not the instants tried, or
+          -- the search would chase its own last one up to the cap.
+          lastChange = maximum (c : lo : w.wnOtherOpens <> filter inRange early <> ties)
+          beyond =
+            [ fromInteger (floor lastChange + 1)
+            | isNothing w.wnLimit
+            , not w.wnDue
+            , not (any (> lastChange) critical)
+            , not (any (> lastChange) (Map.keys tried)) ]
+          wanted = filter (`Map.notMember` tried) (critical <> gapReps <> beyond)
           room = max 0 (cap - Map.size tried)
           (now, cutOff) = splitAt room wanted
       if null now
@@ -1331,10 +1759,11 @@ regionInstants ex w probe = go Map.empty
 -- tried past the earliest live deadline, and the deadline the first act
 -- starts is that one: a later act's tie is in reach only if the first act was
 -- done early enough, so the sum of both offsets is a boundary of the first
--- act's instants. An act that starts no deadline adds no such boundary: what
--- it leaves behind is a lower bound on the clock, so trying it early reaches
--- everything trying it later does (the offset 0 stays bare, for a deadline
--- fixed in absolute time that only its successor holds).
+-- act's instants. An act that starts no deadline adds no such sum. What tells
+-- its instants apart is the fixed instants themselves (the offset 0 stays bare,
+-- for a deadline fixed in absolute time that only its successor holds) and,
+-- with no deadline and no --until, the region past the last of them
+-- ('regionInstants').
 chainOffsets :: [Rational] -> [Rational] -> [Rational]
 chainOffsets own following = nubOrd (own <> [ o + x | o <- own, o > 0, x <- following ])
 
@@ -1348,6 +1777,10 @@ tiesOf inRange fixeds sums = nubOrd [ x | f <- fixeds, y <- sums, let x = f - y,
 -- and which of several such it is), with an instant it holds.
 data Held = MkHeld
   { heldNorm :: !LiveNorm
+  , heldIx   :: !Int
+    -- ^ the obligation's place among the position's live obligations
+    -- ('obligationsOf'): what tells the act's own obligation from a second
+    -- use of its rule, which 'sameNorm' does not
   , heldNth  :: !Int
   , heldKind :: !HeldKind
   , heldAt   :: !Rational
@@ -1355,6 +1788,19 @@ data Held = MkHeld
 
 data HeldKind = HeldDeadline | HeldOpening
   deriving stock (Eq)
+
+-- | The thresholds a position holds without one obligation's (its place @ix@,
+-- its rendering @own@), numbered as its successors number theirs: 'heldNth'
+-- counts every live obligation before it that renders alike, and the one left
+-- out is no longer among them, so a later one that renders as it does is one
+-- lower. Without this the twin of the act's own obligation is @heldNth 1@ here
+-- and @heldNth 0@ in every successor, so it is never found to be "left where it
+-- was". It is taken from the number 'thresholdsOf' gave and not counted again
+-- here, because that counts obligations that hold no threshold too.
+withoutObligation :: Int -> LiveNorm -> [Held] -> [Held]
+withoutObligation ix own held =
+  [ h {heldNth = h.heldNth - (if ix < h.heldIx && sameNorm own h.heldNorm then 1 else 0)}
+  | h <- held, h.heldIx /= ix ]
 
 sameHeld :: Held -> Held -> Bool
 sameHeld a b = a.heldKind == b.heldKind && a.heldNth == b.heldNth && sameNorm a.heldNorm b.heldNorm
@@ -1381,12 +1827,23 @@ thresholdsOf ex pos = do
   let norms = [ renderLive pos.posContext raw | (raw, _) <- deadlines ]
       nth i n = length [ () | n' <- take i norms, sameNorm n' n ]
   pure
-    [ MkHeld {heldNorm = n, heldNth = nth i n, heldKind = kind, heldAt = at}
+    [ MkHeld {heldNorm = n, heldIx = i, heldNth = nth i n, heldKind = kind, heldAt = at}
     | (i, n, (_, due), open) <- zip4' [0 :: Int ..] norms deadlines (openings <> repeat Nothing)
     , (kind, Just (Right at)) <- [(HeldDeadline, due), (HeldOpening, open)] ]
   where
     zip4' (a : as) (b : bs) (c' : cs) (d : ds) = (a, b, c', d) : zip4' as bs cs ds
     zip4' _ _ _ _ = []
+
+-- | The thresholds of the second list that none of the first accounts for: each
+-- of the first matches at most one, by place, bearer, kind and instant.
+unaccountedFor :: [Held] -> [Held] -> [Held]
+unaccountedFor = go
+  where
+    go _ [] = []
+    go bs (h : hs) = case break (matches h) bs of
+      (pre, _ : post) -> go (pre <> post) hs
+      (_, []) -> h : go bs hs
+    matches h b = b.heldKind == h.heldKind && b.heldAt == h.heldAt && sameNorm b.heldNorm h.heldNorm
 
 -- | From the instants an act was tried at and what each position it led to
 -- holds: the offsets by which it starts deadlines (they moved with the
@@ -1440,8 +1897,9 @@ data Node = MkNode
     -- clock than the one explored from: it is explored again, for the acts
     -- and instants the later clock no longer allows. A key says nothing of
     -- how far the clock is from a deadline that is anchored in absolute time,
-    -- so two positions with one key can differ in what is still possible; the
-    -- earlier clock allows all the later one does
+    -- so two positions with one key can differ in what is still possible, in
+    -- either direction. Only an earlier clock is explored again; what a later
+    -- one may have had is named ('lateClockNotes')
   }
 
 -- | What one try of one candidate came to.
@@ -1484,6 +1942,8 @@ data Accum = MkAccum
     -- takes some of them according to where the clock is)
   , acDepthCutIds :: !(Set Int)
     -- ^ the states at the depth bound with something left to try
+  , acCutFrom    :: !(Set Int)
+    -- ^ the states a successor of which the state bound kept out
   , acCutKeys    :: !(Set StateKey)
     -- ^ the states the state bound kept out, each once: what the line says is a
     -- number of states, and a state reached by ten moves is one state
@@ -1496,6 +1956,9 @@ data Accum = MkAccum
   , acRefusedSeen :: !(Set (Int, (Text, Text, Maybe Text, Text)))
   , acDropped    :: !(Set (Text, Text))
   , acMerged     :: !(Set Text)
+    -- ^ what a key could not write in full ('knMergedByName')
+  , acMergedKeys :: !(Set StateKey)
+    -- ^ the states whose key could not
   , acUnspell    :: !Int
   , acByForm     :: !(Set Text)
   , acInstants   :: !InstantStats
@@ -1512,6 +1975,10 @@ newExplorerWith :: Map Text (Set Rational, Set Rational) -> ExploreOptions -> Re
 newExplorerWith hint opts sites rig0 start = do
   cache <- newIORef Map.empty
   records <- newIORef []
+  held <- newIORef Map.empty
+  late <- newIORef Map.empty
+  datedAt <- newIORef Map.empty
+  armed <- newIORef Set.empty
   let rig = rig0 {rigModule = withoutDirectives rig0.rigModule}
   pure MkExplorer
     { exOptions = opts
@@ -1522,6 +1989,10 @@ newExplorerWith hint opts sites rig0 start = do
     , exClosed = exploreClosed rig sites cache
     , exHint = hint
     , exRecords = records
+    , exHeld = held
+    , exLate = late
+    , exDated = datedAt
+    , exArmed = armed
     }
 
 -- | Explore a contract from its outset. 'Left' when the outset itself
@@ -1551,12 +2022,16 @@ exploreFrom opts sites rig0 start = case opts.eoTime of
         Left e -> pure (Left e)
         Right g -> do
           records <- readIORef ex.exRecords
+          late <- readIORef ex.exLate
+          datedAt <- readIORef ex.exDated
+          armed <- readIORef ex.exArmed
           let (pools, cut) = pathPools g records
               after = actPools g records pools
               missing = (if opts.eoChains then [] else chainsLeftOut after)
                 <> [ MkUntriedNote "ties through chains of acts"
-                       "the sums of offsets along the paths of acts were too many to list (20000 for one state), so the ties through the ones left out were not searched" 1
+                       "the sums of offsets along the paths of acts were too many to list (20000 for one state), so the ties through the ones left out were not searched" 1 Nothing
                    | cut ]
+                <> lateClockNotes g datedAt armed late
           pure (Right (g {gCoverage = g.gCoverage {cvUntried = g.gCoverage.cvUntried <> missing}}, hintsOf after))
     -- The ties an act is tried at depend on the offsets of the acts that can
     -- follow it, which a state only learns by exploring them. So with
@@ -1574,7 +2049,7 @@ exploreFrom opts sites rig0 start = case opts.eoTime of
               { gCoverage = g.gCoverage
                   { cvUntried = g.gCoverage.cvUntried <>
                       [ MkUntriedNote "ties through chains of acts"
-                          "the offsets by which acts start deadlines were still growing after three passes, so the last pass searched ties with what the one before had learned" 1 ] } })
+                          "the offsets by which acts start deadlines were still growing after three passes, so the last pass searched ties with what the one before had learned" 1 Nothing ] } })
           | otherwise -> passes (Map.unionWith (\ (a, b) (c, d) -> (a <> c, b <> d)) hint learned) (left - 1)
 
 -- | For each state, what the acts that start there and after it were found to
@@ -1641,6 +2116,7 @@ chainsLeftOut after =
          <> " (an OF anchor, running or not, or the cure a lapse will arm),"
          <> " nor one with the cure of a second lapse in a row, for an act done before the first lapse: --grid 1 tries every whole instant up to a deadline or --until")
       (Set.size (Set.fromList [ st | (st, _, _) <- short ]))
+      (Just (nubOrd [ st | (st, _, _) <- short ]))
   | not (null short) ]
   where
     perRecord =
@@ -1653,24 +2129,70 @@ chainsLeftOut after =
     acts = nubOrd [ l | (_, l, _) <- short ]
     instants = nubOrd (sort (concatMap (\ (_, _, ts) -> ts) short))
 
+-- | The positions the graph cannot tell apart although they may differ
+-- (legalese/l4-ide#1088). A state is explored from the earliest clock it was
+-- reached at, and an arrival at a later clock is taken for the same position.
+-- That can lose something when a day fixed in absolute time is still ahead:
+-- the two visits have different time left to it, and the later one is then a
+-- different position. Named here: the states with a dropped later arrival
+-- whose live deadlines had moved or already passed, where such a day, held in
+-- that state or in one reachable from it, is not before the explored clock.
+--
+-- A day counts as one that may be fixed when the source writes the deadline or
+-- opening against something, @OF …@ or @BEFORE@ ('knDated'), or when the lapse
+-- of such a deadline armed it ('exArmed', counted wherever it is in the graph).
+-- It errs towards naming: what an anchor names may itself move with the clock,
+-- and nothing checks that anything was lost. What it does not see: a day that no
+-- position of the graph holds, and an instant that was never tried, such as
+-- the tie with the cure of a second lapse in a row.
+lateClockNotes :: Graph -> Map Int (Set Rational) -> Set Rational -> Map Int Rational -> [UntriedNote]
+lateClockNotes g datedAt armed late =
+  [ MkUntriedNote "positions that differ only in the clock"
+      ("the graph may be missing positions here, and nothing has checked whether it is: an arrival at a later clock than the one explored was taken for the same position, while a deadline or opening that may be fixed at "
+         <> Text.intercalate ", " (map prettyRatio (take 4 instants)) <> (if length instants > 4 then ", …" else "")
+         <> " was still ahead at the clock explored; --grid 1 with --until keeps them apart")
+      (length ahead)
+      (Just [ j | (j, _) <- aheadAt ])
+  | not (null ahead) ]
+  where
+    aheadAt = [ (j, fs) | (j, c) <- Map.toList late
+                        , let fs = Set.filter (>= c) (armed <> Map.findWithDefault Set.empty j reachable)
+                        , not (Set.null fs) ]
+    ahead = map snd aheadAt
+    instants = Set.toAscList (Set.unions ahead)
+    -- per state, the dated instants held there or anywhere after it
+    reachable = close datedAt
+    close m =
+      let m' = foldl' (\ acc t -> Map.insertWith Set.union t.tnFrom (Map.findWithDefault Set.empty t.tnTo acc) acc) m g.gTransitions
+      in if m' == m then m else close m'
+
+noteDated :: Explorer -> Int -> KeyNotes -> IO ()
+noteDated ex j notes = modifyIORef' ex.exDated (Map.insertWith Set.union j (Set.fromList notes.knDated))
+
 -- | One exploration, with the hint its 'Explorer' carries.
 exploreWith :: Explorer -> IO (Either Text Graph)
 exploreWith ex = do
   let opts = ex.exOptions
-      (rig, tr) = rigFor ex []
-  mpos <- position rig tr
+      outset = if null ex.exStart.stHistory then "at its outset" else "after its history"
+  mpos <- historyPosition ex
   case mpos of
-    Nothing -> pure (Left "the contract produced no result at its outset")
-    Just pos0 -> case pos0.posResidual of
-      Nothing -> pure (Left ("the contract could not be run at its outset: " <> standingText pos0.posResult))
+    Nothing -> pure (Left ("the contract produced no result " <> outset))
+    Just (pos0, passed) -> case pos0.posResidual of
+      Nothing -> pure (Left ("the contract could not be run " <> outset <> ": " <> standingText pos0.posResult))
+      Just _
+        | Just o <- ex.exStart.stFrom, Just t <- o.toNow, Just c <- historyClock passed, t < c ->
+            pure (Left ("--now " <> prettyRatio t <> " is before the history's last instant, " <> prettyRatio c
+              <> ", and time does not run backwards"))
       Just _
         | Just u <- opts.eoUntil, pos0.posClock > u ->
-            pure (Left ("--until " <> prettyRatio u <> " is before the outset at " <> prettyRatio pos0.posClock
+            pure (Left ("--until " <> prettyRatio u <> " is before " <> (if null ex.exStart.stHistory then "the outset" else "the end of the history") <> " at " <> prettyRatio pos0.posClock
               <> ", so no act could fire and every property would hold of the one state"))
       Just _ -> do
         (key0, notes0) <- stateKey ex pos0
+        modifyIORef' ex.exHeld (Map.insert 0 notes0.knHeld)
+        noteDated ex 0 notes0
         let node0 = MkNode {ndId = 0, ndDepth = 0, ndEvents = [], ndPos = pos0, ndRe = False}
-            acc0 = noteKey notes0 MkAccum
+            acc0 = noteKey key0 notes0 MkAccum
               { acSeen = Map.singleton key0 0
               , acNodes = [stateNode 0 0 [] key0 pos0]
               , acNext = 1
@@ -1683,19 +2205,23 @@ exploreWith ex = do
               , acFiredAt = Map.empty
               , acBeyondAt = Map.empty
               , acDepthCutIds = Set.empty
+              , acCutFrom = Set.empty
               , acCutKeys = Set.empty
               , acUntriedAt = Map.empty
               , acRefused = []
               , acRefusedSeen = Set.empty
               , acDropped = Set.empty
               , acMerged = Set.empty
+              , acMergedKeys = Set.empty
               , acUnspell = 0
               , acByForm = Set.empty
               , acInstants = mempty
               , acBest = Map.singleton 0 pos0.posClock
               }
         acc <- loop ex acc0
-        pure (Right (finish ex acc))
+        from <- for ex.exStart.stFrom \ _ -> fromNote ex pos0 passed
+        let g = finish ex acc
+        pure (Right g {gCoverage = g.gCoverage {cvFrom = from}})
 
 -- | Replay a path of events from a start, afresh, with nothing the
 -- exploration computed: what a counterexample is held to before it is
@@ -1706,8 +2232,9 @@ exploreWith ex = do
 -- runs over its own copy of the imports' heap
 -- ('L4.EvaluateLazy.freshImportsHeap'), as it does the exploration's replays.
 replayPath :: Rig -> Start -> [Expr Resolved] -> IO (Maybe Position)
-replayPath rig start events = do
-  let directive = Contract emptyAnno start.stContract (startExpr start) events
+replayPath rig start path = do
+  let events = start.stHistory <> path
+      directive = Contract emptyAnno start.stContract (startExpr start) events
       MkModule a uri (MkSection sa sn saka sg decls) = withoutDirectives rig.rigModule
       rig' = rig {rigModule = MkModule a uri (MkSection sa sn saka sg (decls <> [Directive emptyAnno directive]))}
   position rig' MkTrace {trDirective = directive, trContract = start.stContract, trStart = startExpr start, trEvents = events}
@@ -1720,8 +2247,7 @@ replayPath rig start events = do
 -- state's key from its path must use.
 positionAlong :: Explorer -> [Expr Resolved] -> IO (Maybe Position)
 positionAlong ex events = do
-  let (rig0, tr0) = rigFor ex []
-  start <- position rig0 tr0
+  start <- fmap fst <$> historyPosition ex
   go [] events start
   where
     go _ _ Nothing = pure Nothing
@@ -1732,6 +2258,80 @@ positionAlong ex events = do
       position rig tr >>= \ case
         Nothing    -> pure Nothing
         Just child -> carryBreach ex.exClosed parent child >>= go done' es . Just
+
+-- | The position the start's history leaves, as the exploration holds it: the
+-- outset, then each event of the history replayed in turn with what a breach
+-- on the way left standing carried ('carryBreach'), as 'positionAlong' carries
+-- it along a path. With no history it is the outset. Beside it, what each
+-- event did, for 'fromNote'.
+historyPosition :: Explorer -> IO (Maybe (Position, [HistoryStep]))
+historyPosition ex = do
+  let (rig0, tr0) = rigForEvents ex []
+  position rig0 tr0 >>= \ case
+    Nothing -> pure Nothing
+    Just p0 -> go [] [] p0 (zip [1 ..] ex.exStart.stHistory)
+  where
+    go _ steps pos [] = pure (Just (pos, reverse steps))
+    go done steps parent ((i, e) : es) = do
+      let (rig, tr) = rigForEvents ex done
+      (taken, mchild) <- stepEvent rig tr parent e
+      case mchild of
+        Nothing -> pure Nothing
+        Just child -> do
+          carried <- carryBreach ex.exClosed parent child
+          go (done <> [e]) (MkHistoryStep i e parent.posClock carried.posClock taken (endedAt parent) : steps) carried es
+    -- a contract that has ended before the event takes nothing more, whatever
+    -- the steps say: the evaluator can still log a match by the alternative an
+    -- ROR has already decided against (a breach with a part still waiting,
+    -- carried or unread, has not ended: 'carryBreach')
+    endedAt pos = case pos.posResidual of
+      Just ValFulfilled -> Just "the contract was already fulfilled"
+      Just (ValBreached _) | null pos.posPending, null pos.posUnread -> Just "the contract was already in breach, with nothing still owed"
+      _ -> Nothing
+
+-- | One event of a history, replayed: its place, the event, the clock before
+-- and after, and the steps it caused.
+data HistoryStep = MkHistoryStep !Int !(Expr Resolved) !Rational !Rational ![DeonticStep] !(Maybe Text)
+
+-- | The clock the history's last event left, before a @--now@: what @--now@
+-- may not be earlier than.
+historyClock :: [HistoryStep] -> Maybe Rational
+historyClock steps = case reverse steps of
+  [] -> Nothing
+  MkHistoryStep _ (App _ f [_]) before _ _ _ : _ | getUnique f == TypeCheck.waitUntilUnique -> Just before
+  MkHistoryStep _ _ _ after _ _ : _ -> Just after
+
+-- | What the coverage line says about a history: the clock it left, its
+-- events that no obligation took, and the deadlines due at that clock.
+fromNote :: Explorer -> Position -> [HistoryStep] -> IO FromNote
+fromNote ex pos0 steps = do
+  deadlines <- liveDeadlines ex pos0
+  pure MkFromNote
+    { fnClock = pos0.posClock
+    , fnPassed = mapMaybe passed steps
+    , fnDue = [ (d, Text.unwords [bearerWord live.lnBearer, modalWord live.lnModal, live.lnAction])
+              | (raw, Just (Right d)) <- deadlines, d <= pos0.posClock
+              , let live = renderLive pos0.posContext raw ]
+    }
+  where
+    passed (MkHistoryStep i e _ _ taken ended) = case e of
+      Event {}
+        | Just why <- ended -> Just (MkPassedEvent i (oneLine (prettyLayout e)) why)
+        | any matched taken -> Nothing
+        | otherwise -> Just (MkPassedEvent i (oneLine (prettyLayout e)) (whyPassed taken))
+      _ -> Nothing
+    matched s = case s.dsOutcome of
+      Matched _ -> True
+      _         -> False
+    whyPassed taken
+      | o : _ <- [ o | EarlyAct o <- map (.dsOutcome) taken ] =
+          "it came before its window opened, at " <> prettyRatio o <> ", so it counts for nothing"
+      | any lapse taken = "no obligation took it; it only moved the clock past a deadline"
+      | otherwise = "no obligation took it"
+    lapse s = case s.dsOutcome of
+      Expired _ _     -> True
+      JoinExpired _ _ -> True
+      _               -> False
 
 loop :: Explorer -> Accum -> IO Accum
 loop ex acc = case acc.acQueue of
@@ -1797,8 +2397,18 @@ record ex node acc = \ case
     (key, notes) <- stateKey ex pos'
     case Map.lookup key acc.acSeen of
       Just j -> do
-        let acc1 = addEdge (noteKey notes acc) (Just event) info (MkTransition node.ndId label j kind)
+        let acc1 = addEdge (noteKey key notes acc) (Just event) info (MkTransition node.ndId label j kind)
             earlier = maybe False (pos'.posClock <) (Map.lookup j acc.acBest)
+        -- an arrival at a later clock is dropped here. Where a deadline has
+        -- moved since the visit explored, or has passed, the two can differ
+        -- ('lateClockNotes')
+        noteDated ex j notes
+        held <- Map.findWithDefault [] j <$> readIORef ex.exHeld
+        case Map.lookup j acc.acBest of
+          Just c | pos'.posClock > c, notes.knHeld /= held || notes.knPassed ->
+            modifyIORef' ex.exLate (Map.insert j c)
+          _ -> pure ()
+        when earlier $ modifyIORef' ex.exHeld (Map.insert j notes.knHeld)
         pure if not earlier then acc1
           else if node.ndDepth + 1 < ex.exOptions.eoMaxDepth
             then acc1
@@ -1810,12 +2420,14 @@ record ex node acc = \ case
             else acc1 {acDepthCutIds = Set.insert j acc1.acDepthCutIds}
       Nothing
         | Map.size acc.acSeen >= ex.exOptions.eoMaxStates ->
-            pure acc {acCutKeys = Set.insert key acc.acCutKeys}
+            pure acc {acCutKeys = Set.insert key acc.acCutKeys, acCutFrom = Set.insert node.ndId acc.acCutFrom}
         | otherwise -> do
             let j = acc.acNext
                 events = node.ndEvents <> [event]
                 new = MkNode {ndId = j, ndDepth = node.ndDepth + 1, ndEvents = events, ndPos = pos', ndRe = False}
-            pure $ addEdge (noteKey notes acc
+            modifyIORef' ex.exHeld (Map.insert j notes.knHeld)
+            noteDated ex j notes
+            pure $ addEdge (noteKey key notes acc
               { acSeen = Map.insert key j acc.acSeen
               , acBest = Map.insert j pos'.posClock acc.acBest
               , acNodes = stateNode j (node.ndDepth + 1) events key pos' : acc.acNodes
@@ -1839,10 +2451,11 @@ addEdge acc mevent minfo t
     k = (t.tnFrom, t.tnLabel, t.tnTo)
     info = maybe acc.acEdgeInfo (\ i -> Map.insertWith (\ new old -> mergeInfo old new) k i acc.acEdgeInfo) minfo
 
-noteKey :: KeyNotes -> Accum -> Accum
-noteKey n acc = acc
+noteKey :: StateKey -> KeyNotes -> Accum -> Accum
+noteKey key n acc = acc
   { acDropped = acc.acDropped <> Set.fromList n.knDropped
   , acMerged = acc.acMerged <> Set.fromList n.knMergedByName
+  , acMergedKeys = if null n.knMergedByName then acc.acMergedKeys else Set.insert key acc.acMergedKeys
   , acUnspell = acc.acUnspell + n.knUnspellable
   , acByForm = acc.acByForm <> Set.fromList n.knAnswersByForm
   }
@@ -1859,6 +2472,8 @@ stateNode i depth events key pos = MkStateNode
   , snClock = pos.posClock
   , snTerminal = False
   , snBlame = blamedBy pos
+  , snUnread = map unreadLine pos.posUnread
+  , snVerdict = breachVerdictOf pos
   }
 
 finish :: Explorer -> Accum -> Graph
@@ -1875,8 +2490,14 @@ finish ex acc = MkGraph
       , cvStops = [ StopDepth ex.exOptions.eoMaxDepth depthCut | depthCut > 0 ]
                <> [ StopStates ex.exOptions.eoMaxStates (Set.size acc.acCutKeys) | not (Set.null acc.acCutKeys) ]
       , cvRefused = acc.acRefused
-      , cvUntried = [ MkUntriedNote what why n
-                    | ((what, why), n) <- Map.toList (Map.fromListWith (+) [ ((l, why'), 1 :: Int) | ((_, l), whys) <- Map.toList acc.acUntriedAt, why' <- whys ]) ]
+      , cvUntried = [ MkUntriedNote what why n (Just (nubOrd ids))
+                    | ((what, why), (n, ids)) <- Map.toList (Map.fromListWith (\ (a, as) (b, bs) -> (a + b, as <> bs)) [ ((l, why'), (1 :: Int, [i])) | ((i, l), whys) <- Map.toList acc.acUntriedAt, why' <- whys ]) ]
+                 <> [ MkUntriedNote "positions that differ only in what a name stands for"
+                        ("what " <> Text.intercalate ", " [ "`" <> n <> "`" | n <- Set.toList acc.acMerged ]
+                           <> " holds could not be compared in full (it is handed on or built up more than " <> textShow depthLimit <> " links deep, or it is a breach or an environment, which has no text that two runs agree on), so positions that differ in it were taken for one state and the graph may be missing positions")
+                        (Set.size acc.acMergedKeys)
+                        (Just [ i | k <- Set.toList acc.acMergedKeys, Just i <- [Map.lookup k acc.acSeen] ])
+                    | not (Set.null acc.acMerged) ]
       , cvPassedOver = sum [ Set.size (ps `Set.difference` Map.findWithDefault Set.empty i acc.acFiredAt) | (i, ps) <- Map.toList acc.acPassedAt ]
       , cvDropped = Set.toList acc.acDropped
       , cvTime = timeText ex.exOptions
@@ -1885,9 +2506,16 @@ finish ex acc = MkGraph
       , cvUnspellable = acc.acUnspell
       , cvAnswersByForm = Set.toList acc.acByForm
       , cvInstants = acc.acInstants
+      , cvFrom = Nothing
       }
+  , gOpenAt = Map.fromListWith (\ a b -> a <> "; " <> b) $
+      [ (i, "the depth bound left it unexpanded") | i <- Set.toList (acc.acDepthCutIds `Set.difference` terminals) ]
+      <> [ (i, "the state bound kept a successor out") | i <- Set.toList acc.acCutFrom ]
+      <> [ (i, "a tick past the clock bound was not taken") | (i, n) <- Map.toList acc.acBeyondAt, n > 0 ]
+      <> [ (i, "an act was refused") | (i, _) <- Set.toList acc.acRefusedSeen ]
   }
   where
+    terminals = Set.fromList [ st.snId | st <- acc.acNodes, st.snTerminal ]
     -- a state that was cut and then found to be terminal had nothing left to try
     depthCut = Set.size (acc.acDepthCutIds `Set.difference` Set.fromList [ st.snId | st <- acc.acNodes, st.snTerminal ])
 
@@ -1928,11 +2556,24 @@ expand ex node = do
       pos = node.ndPos
   cands <- candidatesWith ex.exClosed rig tr pos
   deadlines <- liveDeadlines ex pos
-  -- each candidate's obligation, found again by the 'LiveNorm' the what-if
-  -- rendered it to from the very same residual ('candidatesWith')
+  -- every live obligation, in the order the what-if made its candidates from
+  -- them ('candidatesWith'): an act's candidate carries its obligation's place
+  -- in this list, and the 'LiveNorm' is only a check on it
   let lives :: [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
       lives = [ (renderLive pos.posContext raw, (raw, due)) | (raw, due) <- deadlines ]
       known = nubOrd [ d | (_, Just (Right d)) <- deadlines ]
+      -- Two uses of one rule render to one LiveNorm (one place in the source, one
+      -- bearer as written), so an obligation is not found again by its LiveNorm:
+      -- a lookup by it gave the second party the first party's acts
+      -- (legalese/l4-ide#1170). The candidate carries the place of its obligation
+      -- among the live ones, which is the place in 'lives'; the rendering is only
+      -- checked, so that a mismatch is named, and never pairs the wrong
+      -- obligation. The place is returned with the obligation: what is left out
+      -- of the act's own "others" is that obligation, and not every one that
+      -- renders as it does
+      rawFor cand live = case cand.cdObligation of
+        Just ix | ((l, r) : _) <- drop ix lives, l == live -> Just (ix, r)
+        _ -> Nothing
       -- every deadline this visit offers a tick for, for the tick that is first
       -- (a deadline the exploration could not read has none: 'NoTick')
       offeredTicks = [ d | MkCandidate {cdKind = TickPast d _} <- cands ]
@@ -1983,7 +2624,14 @@ expand ex node = do
       tickRecord label d t pos' = do
         before <- thresholdsOf ex pos
         after <- thresholdsOf ex pos'
-        let new = [ h | h <- after, h.heldKind == HeldDeadline, not (any (sameHeld h) before) ]
+        -- a deadline that was running before the tick keeps its instant across it, so
+        -- one at the same place at ANOTHER instant is a use armed by the lapse (a rule
+        -- that comes back on a miss, or a second use of a rule), not the one that
+        -- lapsed. Each deadline before the tick accounts for at most one after it, by
+        -- place, bearer, kind and instant; 'heldNth' is not looked at, because a later
+        -- use that ran across the tick is numbered from 0 once an earlier use lapses
+        -- (legalese/l4-ide#1194)
+        let new = unaccountedFor before [ h | h <- after, h.heldKind == HeldDeadline ]
             anchoredH h = case h.heldNorm.lnDue of
               UnforcedDeadline _ (Just _) -> True
               _                           -> False
@@ -1995,6 +2643,11 @@ expand ex node = do
           , arTried = Set.singleton t, arFixed = []
           , arOffsets = [ h.heldAt - d | h <- new, movesH h ]
           , arLearnedFixed = [ h.heldAt | h <- new, anchoredH h || not (movesH h) ] } :)
+        -- what the lapse of a fixed deadline arms is fixed too ('lateClockNotes')
+        datedHere <- Map.findWithDefault Set.empty node.ndId <$> readIORef ex.exDated
+        armedSoFar <- readIORef ex.exArmed
+        when (Set.member d datedHere || Set.member d armedSoFar) $
+          modifyIORef' ex.exArmed (<> Set.fromList [ h.heldAt | h <- new ])
         pure [ h.heldAt | h <- new ]
       tickMove cand = case cand.cdKind of
         TickPast d _ -> let cand' = retimed d cand in tick (tickLabel cand' d) d cand'
@@ -2012,16 +2665,16 @@ expand ex node = do
   moves <- fmap concat $ for (zip [0 :: Int ..] cands) \ (i, cand) -> case cand.cdKind of
     TickPast {} -> pure (maybe [] fst (lookup i ticked))
     NoTick {} -> pure (maybe [] fst (lookup i ticked))
-    ActBy live -> case lookup live lives of
+    ActBy live -> case rawFor cand live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
-      Just (raw, _) -> do
+      Just (ownIx, (raw, _)) -> do
         mparty <- partyOf raw
         acts <- actsOf ex pos raw cand
         case (mparty, acts) of
           (Nothing, _) -> pure [TriedUntried live.lnAction "the party was never forced and could not be read back"]
           (Just party, Left why) -> pure [TriedUntried (obligationText party raw) why]
           (Just party, Right (actions, refusals)) -> do
-            win0 <- windowOf ex node pos "" live lives raw
+            win0 <- windowOf ex node pos "" ownIx lives raw
             -- the instants a lapse arms are tied with by every act of the state,
             -- the act whose own deadline lapses included. An instant tried on
             -- account of the cure of its own lapse is a real run whatever the
@@ -2051,7 +2704,7 @@ expand ex node = do
     -- another) is in no residual the explorer can read; naming it is the least
     -- it owes, because the breached position looks finished and is not
     unreadTried = [ TriedUntried (unreadLine k)
-                      "it is waiting behind a breach and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken (a breached value keeps only its blame), so what it asks and when cannot be read back"
+                      "it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken (a breached value keeps only its blame), or on a side of an ROR that was lost or dropped, so what it asks and when cannot be read back"
                   | k <- node.ndPos.posUnread ]
     tickLabel cand d = case cand.cdHypothetical of
       Right (Tick t) -> "time passes the deadline " <> prettyRatio d <> " (WAITUNTIL " <> prettyRatio t <> ")"
@@ -2066,12 +2719,16 @@ expand ex node = do
       , rfStates = 1
       }
 
--- | What the instants of one act are chosen from, at one position.
+-- | What the instants of one act are chosen from, at one position. The act's
+-- own obligation is the one at the given place in the list of every live
+-- obligation; the others are every other place, and not every obligation that
+-- renders as this one, because a second use of one rule renders as it does
+-- and its deadline is a fixed instant for this act's ties (#1170).
 windowOf
-  :: Explorer -> Node -> Position -> Text -> LiveNorm
+  :: Explorer -> Node -> Position -> Text -> Int
   -> [(LiveNorm, (RawObligation NF, Maybe (Either Text Rational)))]
   -> RawObligation NF -> IO Window
-windowOf ex node pos label live lives own = do
+windowOf ex node pos label ownIx lives own = do
   let c = pos.posClock
       ahead = [ d | (_, (_, Just (Right d))) <- lives, d >= c ]
       limit = case (ahead, ex.exOptions.eoUntil) of
@@ -2079,7 +2736,7 @@ windowOf ex node pos label live lives own = do
         ([], Just u)  -> Just u
         (ds, Nothing) -> Just (minimum ds)
         (ds, Just u)  -> Just (min u (minimum ds))
-      others = [ (raw, due) | (l, (raw, due)) <- lives, l /= live ]
+      others = [ (raw, due) | (ix, (_, (raw, due))) <- zip [0 :: Int ..] lives, ix /= ownIx ]
   held <- thresholdsOf ex pos
   ownOpen <- openingOf c own
   otherOpens <- for others \ (raw, _) -> openingOf c raw
@@ -2089,12 +2746,19 @@ windowOf ex node pos label live lives own = do
     , wnLabel = label
     , wnClock = c
     , wnLimit = limit
+    , wnDue = any (isJust . snd . snd) lives
     , wnOpen = case ownOpen of
         Just (Right o) -> Just o
         _              -> Nothing
     , wnFixed = [ d | (_, Just (Right d)) <- others ] <> opens
     , wnOtherOpens = filter (> c) opens
-    , wnHeld = held
+    -- what the position holds, without the act's own obligation: the act
+    -- discharges it, and a second use of its rule that the act arms at the same
+    -- place and instant is not the same deadline left where it was
+    -- (legalese/l4-ide#1194)
+    , wnHeld = case drop ownIx lives of
+        ((ownNorm, _) : _) -> withoutObligation ownIx ownNorm held
+        [] -> [ h | h <- held, h.heldIx /= ownIx ]
     }
 
 -- | On a grid, a position whose clock, deadline or window opening is not a
@@ -2211,15 +2875,16 @@ renderGraph g = Text.unlines $
   <> detailLines g.gCoverage
   <> [ "", coverageLine g.gCoverage ]
   where
-    heading = g.gStart.stName <> ", explored from its outset at " <> prettyLayout g.gStart.stAt
+    heading = g.gStart.stName <> (if isJust g.gStart.stFrom then ", explored from the position " else ", explored from its outset ") <> startText g.gStart
       <> ": " <> count g.gCoverage.cvStates "state" <> ", " <> count g.gCoverage.cvTransitions "transition"
     residuals = nubOrd' (map (.snResidual) g.gStates)
     residualIndex r = maybe "?" (\ i -> "r" <> textShow i) (elemIndex r residuals)
     stateLines s =
       [ "s" <> textShow s.snId <> "  depth " <> textShow s.snDepth <> ", residual " <> residualIndex s.snResidual
           <> (if s.snTerminal then ", terminal" else "") ]
+      <> [ "    breach " <> n | Just v <- [s.snVerdict], n <- verdictNotes v ]
       <> (case s.snEvents of
-            [] -> ["    at the outset"]
+            [] -> [if not (null g.gStart.stHistory) then "    after the history" else "    at the outset"]
             es -> "    first reached by:" : map ("      " <>) es)
       <> (case s.snLedger of
             [] -> ["    ledgers: nothing kept"]
@@ -2241,9 +2906,6 @@ detailLines :: Coverage -> [Text]
 detailLines cv =
   (if null cv.cvRefused then [] else "" : "Refused (not explored, no sample tried in their place):" : map refusalLine cv.cvRefused)
   <> (if null cv.cvUntried then [] else "" : "Untried:" : map untriedLine cv.cvUntried)
-  <> (if null cv.cvMergedByName then [] else
-        [ "", "Compared by name only (a residual held these locals unforced; positions differing in their values would be merged):"
-        , "  " <> Text.intercalate ", " (map (\ n -> "`" <> n <> "`") cv.cvMergedByName) ])
   where
     untriedLine u = "  - " <> u.unWhat <> ", in " <> count u.unStates "state" <> ": " <> u.unWhy
 
@@ -2271,6 +2933,7 @@ coverageLine cv = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null
   , case cv.cvStops of
       [] -> "frontier exhausted"
       ss -> "frontier NOT exhausted: " <> Text.intercalate ", " (map stopText ss)
+  , maybe "" fromClause cv.cvFrom
   , case cv.cvRefused of
       [] -> "nothing refused"
       rs -> "REFUSED " <> textShow (length rs) <> ": " <> Text.intercalate "; " (map refusalShort rs)
@@ -2295,6 +2958,20 @@ coverageLine cv = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null
       | st.isActs == 0 = ""
       | otherwise = "instants: " <> count st.isActs "act" <> " tried at " <> count st.isInstants "instant"
           <> (if st.isTies + st.isGaps > 0 then " (" <> count st.isTies "tie" <> ", " <> count st.isGaps "gap" <> ")" else "")
+    -- where the history left the clock, and what it leaves unseen there: a
+    -- deadline at the clock has not lapsed, and an event no obligation took
+    -- changed nothing but the clock
+    fromClause n = Text.intercalate "; " (filter (not . Text.null)
+      [ "as at " <> prettyRatio n.fnClock <> ", after the history"
+      , case n.fnDue of
+          [] -> ""
+          ds -> "deadlines at or before " <> prettyRatio n.fnClock <> " not yet passed, because a deadline passes only at a later instant (--now past it): "
+            <> Text.intercalate ", " [ t <> " (deadline " <> prettyRatio d <> ")" | (d, t) <- ds ]
+      , case n.fnPassed of
+          [] -> "no history event passed over"
+          ps -> "HISTORY EVENTS PASSED OVER " <> textShow (length ps) <> ": "
+            <> Text.intercalate "; " [ "event " <> textShow p.peIndex <> ", `" <> p.peEvent <> "` (" <> p.peWhy <> ")" | p <- ps ]
+      ])
     stopText = \ case
       StopDepth b n  -> count n "state" <> " with a visit at the depth bound " <> textShow b <> " not expanded"
       StopStates b n -> count n "new state" <> " past the state bound " <> textShow b <> " not added"
@@ -2306,14 +2983,27 @@ coverageLine cv = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null
 -- transition, and the coverage.
 graphJson :: Graph -> Aeson.Value
 graphJson g = Aeson.object
-  [ "contract" .= g.gStart.stName
-  , "at" .= prettyLayout g.gStart.stAt
-  , "states" .= map stateJson g.gStates
+  ( [ "contract" .= g.gStart.stName
+  , "at" .= prettyLayout g.gStart.stAt ]
+  <> [ "from" .= fromJson o note | Just o <- [g.gStart.stFrom], Just note <- [g.gCoverage.cvFrom] ] <>
+  [ "states" .= map stateJson g.gStates
   , "transitions" .= map transitionJson g.gTransitions
   , "coverage" .= coverageJson g.gCoverage
-  ]
+  ] )
   where
-    stateJson s = Aeson.object
+    -- the history: its events, as the start's replay is handed them, are
+    -- what comes before every state's path; with them, a path replays
+    fromJson o note = Aeson.object
+      [ "traceLine" .= o.toLine
+      , "events" .= map (oneLine . prettyLayout) g.gStart.stHistory
+      , "eventsOfTrace" .= o.toEvents
+      , "traceEvents" .= o.toOf
+      , "now" .= fmap (fromRational :: Rational -> Double) o.toNow
+      , "asAt" .= (fromRational note.fnClock :: Double)
+      , "passedOver" .= [ Aeson.object ["event" .= p.peIndex, "text" .= p.peEvent, "why" .= p.peWhy] | p <- note.fnPassed ]
+      , "deadlinesNotPassed" .= [ Aeson.object ["deadline" .= (fromRational d :: Double), "obligation" .= t] | (d, t) <- note.fnDue ]
+      ]
+    stateJson s = Aeson.object $
       [ "id" .= s.snId
       , "depth" .= s.snDepth
       , "path" .= s.snEvents
@@ -2323,6 +3013,22 @@ graphJson g = Aeson.object
       , "breached" .= isJust s.snBlame
       , "breach" .= fromMaybe [] s.snBlame
       ]
+      <> maybe [] verdictJson s.snVerdict
+    -- the names @l4 batch@ (and the decision service) use for a breach:
+    -- @failures@, @decisive@ (positions in @failures@) and @provisional@, only
+    -- when true. A failure here carries less than theirs: its @type@, its
+    -- @party@ as the residual prints it, the @action@ it missed and its @deadline@
+    -- for a missed deadline, and the @reason@ of a declared breach
+    verdictJson v =
+      [ "failures" .= map failureJson v.bvFailures
+      , "decisive" .= v.bvDecisive
+      ] <> [ "provisional" .= True | v.bvProvisional ]
+    failureJson e = Aeson.object $
+      [ "type" .= (if isJust e.beDeadline || isJust e.beObliged then "deadline_missed" else "explicit_breach" :: Text)
+      , "party" .= e.beParty
+      ] <> [ "action" .= a | Just a <- [e.beObliged] ]
+        <> [ "deadline" .= (fromRational d :: Double) | Just d <- [e.beDeadline] ]
+        <> [ "reason" .= r | Just r <- [e.beReason] ]
     cellJson c = Aeson.object
       [ "ledger" .= c.lcLedger
       , "cell" .= c.lcCell
@@ -2391,15 +3097,19 @@ coverageJson cv = Aeson.object
 graphDot :: Graph -> Text
 graphDot g = Text.unlines $
   [ "digraph explore {"
-  , "  label=" <> quote (g.gStart.stName <> " at " <> prettyLayout g.gStart.stAt) <> ";"
+  , "  label=" <> quote (g.gStart.stName <> " " <> startText g.gStart) <> ";"
   , "  node [shape=circle];"
   ]
-  <> [ "  s" <> textShow s.snId <> " [label=" <> quote ("s" <> textShow s.snId) <> (if s.snTerminal then ", shape=doublecircle" else "") <> "];"
+  <> [ "  s" <> textShow s.snId <> " [label=" <> quote ("s" <> textShow s.snId <> maybe "" breachText s.snBlame <> maybe "" verdictText s.snVerdict) <> (if s.snTerminal then ", shape=doublecircle" else "") <> "];"
      | s <- g.gStates ]
   <> [ "  s" <> textShow t.tnFrom <> " -> s" <> textShow t.tnTo <> " [label=" <> quote t.tnLabel <> "];"
      | t <- g.gTransitions ]
   <> [ "  // " <> coverageLine g.gCoverage, "}" ]
   where
+    -- a state in breach says so under its number, and whom the breach names
+    breachText parties = "\nbreached" <> (if null parties then "" else " by " <> Text.intercalate ", " (map oneLine parties))
+    -- who decides it, when that is not everyone it names (CSL: the earliest breach decides)
+    verdictText v = Text.concat [ "\n" <> n | n <- verdictNotes v ]
     quote t = "\"" <> Text.concatMap escape t <> "\""
     escape = \ case
       '"'  -> "\\\""

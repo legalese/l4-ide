@@ -31,6 +31,9 @@ import Control.Concurrent (getNumCapabilities, setNumCapabilities, threadDelay)
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVarIO)
 import Control.Exception (bracket, finally, throwIO, try)
 import Control.Monad.IO.Class (liftIO)
+import Data.Int (Int64)
+import GHC.Conc (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
+import GHC.IO.Exception (AllocationLimitExceeded (..))
 import Data.Char (isSpace)
 import Data.Foldable (for_, toList)
 import Data.IORef (newIORef, readIORef, writeIORef)
@@ -63,7 +66,7 @@ import System.IO.Error (isPermissionError)
 import System.Timeout (timeout)
 import TestData (maybeSynonymJL4, synonymWrapperJL4)
 
-import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, ruleDefaultJL4, recordDefaultJL4, maybeHardJL4, sectionSecondJL4, twoDefaultsJL4, refuseDefaultJL4, exactDecimalJL4, enumSchemaJL4, wrapperNullJL4, enumNullJL4, recordWrapJL4, ownDecodeJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, headingDecodeJL4, withalJL4, refuseNamedDefaultJL4, namedSiteDefaultJL4, constructorNamedDefaultJL4, collideSectionsJL4, collideSpacedJL4, echoRecordJL4, directivesAboveDefaultJL4, truncatedTraceJL4)
+import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, ruleDefaultJL4, recordDefaultJL4, maybeHardJL4, sectionSecondJL4, twoDefaultsJL4, refuseDefaultJL4, exactDecimalJL4, enumSchemaJL4, wrapperNullJL4, enumNullJL4, recordWrapJL4, ownDecodeJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, headingDecodeJL4, withalJL4, refuseNamedDefaultJL4, namedSiteDefaultJL4, constructorNamedDefaultJL4, collideSectionsJL4, collideSpacedJL4, echoRecordJL4, directivesAboveDefaultJL4, truncatedTraceJL4)
 import TestStoreDir (withStoreDir)
 import TestData (takenLibJL4, takenMainJL4, takenMainAloneJL4, takenLocalJL4)
 
@@ -204,6 +207,30 @@ spec = describe "integration" do
               [] -> expectationFailure "Could not find may_drive function in deployment response"
           other -> expectationFailure ("Expected JSON array of deployments, got: " <> show other)
 
+    -- The type of this ASSUME is in the GIVETH above it, and not after IS A.
+    -- The export publishes it as an input of that type and the direct-AST path
+    -- binds it ('extractAssumeParamResolveds'), so a request answers.
+    it "binds an ASSUME whose type is written in a GIVETH, from the caller's input" do
+      let source = Text.unlines
+            [ "GIVETH A NUMBER"
+            , "ASSUME rate"
+            , ""
+            , "@export Add the rate"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "addRate n MEANS n PLUS rate"
+            ]
+      withServiceFromSources "assume-giveth" [("rate.l4", source)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "assume-giveth" "addRate"
+          (Aeson.object
+            [ "arguments" Aeson..= Aeson.object
+                [ "n" Aeson..= (1 :: Int)
+                , "rate" Aeson..= (10 :: Int)
+                ]
+            ])
+        assertSuccess resp \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 11)
+
     it "lists functions for a deployment" do
       withServiceFromSources "list-fns" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         req <- parseRequest (baseUrl <> "/deployments/list-fns/functions")
@@ -272,19 +299,20 @@ spec = describe "integration" do
 
   -- smucclaw/l4-ide#1025: `l4 run` and the editor do not evaluate a file whose
   -- import has errors. The service deploys a bundle whose imported file's only
-  -- error is a name it reads and never declares, which 'Compiler' tolerates as
-  -- an implicit input, and it builds a deployed file's environment as it did
+  -- errors are names it reads and never declares, which 'Compiler' tolerates
+  -- ('isOutOfScope'), and it builds a deployed file's environment as it did
   -- before, without the imported file. So a function that reads nothing from
   -- that file is answered on the direct path, and the wrapper path, which a
-  -- `{}` for an input takes, must answer it too, not refuse what the direct path
-  -- answers.
+  -- `{}` for an input takes, must answer it too, not refuse what the direct
+  -- path answers.
   --
-  -- A function that does read a name from the imported file is the limit
-  -- doc/reference/errors/README.md documents: on both paths it answers an
-  -- internal error that the name is not in scope. This pins today's answer, not
-  -- the right one; `l4 deploy` and the editor's Deploy refuse such a bundle,
-  -- so only one posted straight to the service reaches it.
-  describe "a function over an import whose only error is an implicit input (#1025)" do
+  -- A function that does read a name from the imported file is told, on both
+  -- paths, that the name is defined in a file that is not evaluated, and which
+  -- names that file reads and never declares ('notInScopeAnswer'). It used to
+  -- answer an internal error that the name is not in scope, which asks to be
+  -- reported as a bug. `l4 deploy` and the editor's Deploy refuse such a
+  -- bundle, so only one posted straight to `/deployments` reaches it.
+  describe "a function over an import whose only errors are names it reads and never declares (#1025)" do
     let implicitBundle =
           [ ("implicit_lib.l4", "`the answer` MEANS 42\n\n`the flag value` MEANS flag\n")
           , ("implicit_main.l4", Text.unlines
@@ -312,19 +340,87 @@ spec = describe "integration" do
       withServiceFromSources "implicit-import" implicitBundle \baseUrl mgr ->
         forM_ bothPaths \args -> do
           resp <- call baseUrl mgr "holds" args
-          ( statusCode' resp
-            , case Aeson.decode (responseBody resp) of
-                Just (SimpleResponse r) -> Map.lookup "value" r.fnResult
-                _ -> Nothing )
-            `shouldBe` (200, Just (FnLitBool True))
+          answerOrError resp `shouldBe` (200, Right (FnLitBool True))
 
-    it "answers a function that reads a name from the import with an internal error, on both paths (a documented limit)" do
+    it "tells a function that reads a name from the import which file is not evaluated, and why, on both paths" do
       withServiceFromSources "implicit-import" implicitBundle \baseUrl mgr ->
         forM_ bothPaths \args -> do
           resp <- call baseUrl mgr "answered" args
-          statusCode' resp `shouldBe` 422
-          LBS.toStrict (responseBody resp) `shouldSatisfy` BS.isInfixOf "Internal error"
-          LBS.toStrict (responseBody resp) `shouldSatisfy` BS.isInfixOf "is not in scope"
+          answerOrError resp `shouldBe`
+            ( 422
+            , Left "`the answer` is defined in implicit_lib.l4, which is not evaluated, because it reads `flag` and never declares it. Declare it in implicit_lib.l4 and deploy again." )
+
+  -- The same tolerance in the deployed file itself: the deploy lists a name
+  -- the file reads and never declares as an input ('extractImplicitAssumeParams'),
+  -- but nothing binds a value to it, so a call that reaches it is told so, on
+  -- both paths, whatever value it gives. Such a file has no heap of its own
+  -- ('Rules.GetLazyEvaluationDependencies' needs its 'SuccessfulTypeCheck'), and
+  -- used to be called with no environment at all, so even a function that never
+  -- reaches the name answered an internal error for a name from a sound import;
+  -- it is evaluated on top of its imports now ('evaluateDeployedFile').
+  describe "a function in a file that reads a name it never declares (#1025)" do
+    let flagBundle =
+          [ ("sound_helper.l4", Text.unlines
+              [ "GIVEN n IS A NUMBER"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE `is big` IF n > 10"
+              ])
+          , ("flagged.l4", Text.unlines
+              [ "IMPORT sound_helper"
+              , ""
+              , "@export Whether the number is big"
+              , "GIVEN threshold IS A NUMBER"
+              , "      pad IS A BOOLEAN"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE big IF `is big` threshold"
+              , ""
+              , "@export Whether the number is big while a standing flag holds"
+              , "GIVEN threshold IS A NUMBER"
+              , "      pad IS A BOOLEAN"
+              , "GIVETH A BOOLEAN"
+              , "DECIDE flagged IF `is big` threshold AND flag"
+              ])
+          ]
+        call baseUrl mgr fn args =
+          evalFunction baseUrl mgr "flagged-file" fn
+            (Aeson.object [ "arguments" Aeson..= Aeson.object args ])
+        bothPaths = [ [ "threshold" Aeson..= (20 :: Int), "pad" Aeson..= False ], [ "threshold" Aeson..= (20 :: Int), "pad" Aeson..= Aeson.object [] ] ]
+
+    it "answers a function that reads only a sound import, on both paths" do
+      withServiceFromSources "flagged-file" flagBundle \baseUrl mgr ->
+        forM_ bothPaths \args -> do
+          resp <- call baseUrl mgr "big" args
+          answerOrError resp `shouldBe` (200, Right (FnLitBool True))
+
+    it "tells a function that reads the undeclared name which name it is and where, on both paths, with or without a value for it" do
+      withServiceFromSources "flagged-file" flagBundle \baseUrl mgr ->
+        forM_ [ args <> flag | args <- bothPaths, flag <- [[], [ "flag" Aeson..= True ]] ] \args -> do
+          resp <- call baseUrl mgr "flagged" args
+          answerOrError resp `shouldBe`
+            ( 422
+            , Left "`flag` is read in flagged.l4 and never declared, so it has no value, even when the call gives it one. Declare it in flagged.l4, as a GIVEN or an ASSUME, and deploy again." )
+
+    -- A library that sat on the service's host is not found ('bundleScope'),
+    -- and a name it declared is then one the file reads and never declares.
+    -- The service's WARN names the module, but the Logs page of Legalese Cloud
+    -- does not show that field, so the answer names it too.
+    it "names an IMPORT of the file that finds no module, where the name may have been meant to come from" do
+      let bundle =
+            [ ("main.l4", Text.unlines
+                [ "IMPORT sitelib"
+                , ""
+                , "@export The pay with the site's bonus"
+                , "GIVEN pay IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "DECIDE `pay with bonus` IS pay PLUS `site bonus`"
+                ])
+            ]
+      withServiceFromSources "missing-import" bundle \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "missing-import" "pay with bonus"
+          (Aeson.object [ "arguments" Aeson..= Aeson.object [ "pay" Aeson..= (1 :: Int) ] ])
+        answerOrError resp `shouldBe`
+          ( 422
+          , Left "`site bonus` is read in main.l4 and never declared, so it has no value, even when the call gives it one. main.l4 imports `sitelib`, which is neither a file of the deployment nor a module of the standard library. Add that module to the deployment, or declare it in main.l4, as a GIVEN or an ASSUME, and deploy again." )
 
   describe "MAYBE parameter handling" do
     it "handles NOTHING (null) for a MAYBE parameter" do
@@ -387,6 +483,43 @@ spec = describe "integration" do
             other ->
               expectationFailure ("Expected FnObject with named fields, got: " <> show other)
 
+    -- A synonym for a MAYBE is a MAYBE: the service read only a type written
+    -- as MAYBE itself, so a value given for `MaybeYear` reached the rule as a
+    -- bare number ("reached a CONSIDER that has no branch for it") and a null
+    -- or an omitted one was "missing required parameter", both a 422.
+    it "reads a synonym for a MAYBE as a MAYBE: a value, a null and an omitted one" do
+      withServiceFromSources "maybe-synonym" [("synonym.l4", maybeSynonymJL4)] \baseUrl mgr ->
+        forM_ ["year maybe", "optional number" :: Text] \fn -> do
+          let answer args = do
+                resp <- evalFunction baseUrl mgr "maybe-synonym" fn
+                  (Aeson.object [ "arguments" Aeson..= Aeson.object args ])
+                pure ( statusCode' resp
+                     , case Aeson.decode (responseBody resp) of
+                         Just (SimpleResponse r) -> Map.lookup "value" r.fnResult
+                         _ -> Nothing )
+          answer [ "y" Aeson..= (2020 :: Int) ] >>= (`shouldBe` (200, Just (FnLitInt 2021)))
+          answer [ "y" Aeson..= Aeson.Null ]    >>= (`shouldBe` (200, Just (FnLitInt 0)))
+          answer []                             >>= (`shouldBe` (200, Just (FnLitInt 0)))
+
+    -- The same fault showed on a synonym for a record, an enum and a list: the
+    -- service looked for each by the synonym's own name, and answered
+    -- "FnObject but expected type is not a known record", "check equality on
+    -- types that do not support it" and "FnArray but expected type is not LIST".
+    -- The spare MAYBE input, pad, is left out, so each request takes the direct path.
+    it "reads a synonym for a record, an enum and a list as the type it stands for" do
+      withServiceFromSources "kinds-synonym" [("kinds.l4", synonymWrapperJL4)] \baseUrl mgr -> do
+        let answer fn args = do
+              resp <- evalFunction baseUrl mgr "kinds-synonym" fn
+                (Aeson.object [ "arguments" Aeson..= Aeson.object args ])
+              pure ( statusCode' resp
+                   , case Aeson.decode (responseBody resp) of
+                       Just (SimpleResponse r) -> Map.lookup "value" r.fnResult
+                       _ -> Nothing )
+        answer "point x" [ "p" Aeson..= Aeson.object [ "x" Aeson..= (5 :: Int) ] ]
+          >>= (`shouldBe` (200, Just (FnLitInt 5)))
+        answer "hue code" [ "h" Aeson..= ("Red" :: Text) ] >>= (`shouldBe` (200, Just (FnLitInt 1)))
+        answer "hue code" [ "h" Aeson..= ("Green" :: Text) ] >>= (`shouldBe` (200, Just (FnLitInt 2)))
+        answer "first year" [ "ys" Aeson..= [2020, 2021 :: Int] ] >>= (`shouldBe` (200, Just (FnLitInt 2020)))
     -- A synonym for a MAYBE twenty deep is a MAYBE too. The service's wrapper
     -- and the decoder followed a chain for 16 steps, so past that a null for the
     -- input was refused although JSONDECODE accepted one for a field.
@@ -1153,6 +1286,28 @@ spec = describe "integration" do
         single <- batch "single" [input 1 5]
         answers single `shouldBe` Just ([Just (Aeson.toJSON [5 :: Int])], 0)
 
+      -- Case 1 has no n, so it takes the wrapper (its pad is null) and the
+      -- wrapper cannot call the function. It used to come back answered
+      -- "NOTHING", and then not at all, counted only in casesIgnored; it comes
+      -- back with its @error, and the batch still answers 200.
+      it "batch, where null takes the wrapper: a case with no n comes back with its @error" \(baseUrl, mgr) -> do
+        let batch fn cases = do
+              req <- buildJsonPost (baseUrl <> "/deployments/wire/functions/" <> fn <> "/evaluation/batch")
+                (Aeson.object ["outcomes" Aeson..= ([] :: [Text]), "cases" Aeson..= cases])
+              httpLbs req mgr
+            input :: Int -> [(Aeson.Key, Aeson.Value)] -> Aeson.Value
+            input caseId kvs = Aeson.object (("@id" Aeson..= caseId) : ("pad" Aeson..= Aeson.Null) : kvs)
+            n :: Int -> [(Aeson.Key, Aeson.Value)]
+            n v = ["n" Aeson..= v]
+            answers resp = do
+              Aeson.Array cs <- either (const Nothing) Just (wireAt resp ["cases"])
+              Aeson.Number ignored <- either (const Nothing) Just (wireAt resp ["summary", "casesIgnored"])
+              pure ([ Aeson.KeyMap.lookup "value" c | Aeson.Object c <- toList cs ], ignored)
+        twice <- batch "twice" [input 1 [], input 2 (n 4)]
+        answers twice `shouldBe` Just ([Nothing, Just (Aeson.Number 8)], 1)
+        caseKeys twice ["@id", "@error"] `shouldBe`
+          Just [ [Just (Aeson.Number 1), Just (Aeson.String "Parameter 'n': missing required parameter")]
+               , [Just (Aeson.Number 2), Nothing] ]
     describe "when the wrapper cannot call the function" do
       it "quotes a TIME it could not read, and names a missing one" do
         withServiceFromSources "decline-time" [("timed.l4", timeInputsJL4)] \baseUrl mgr -> do
@@ -1218,6 +1373,28 @@ spec = describe "integration" do
           -- and a client decoding the body reads the same outcomes
           fmap (map (.outcome) . (.cases)) (Aeson.decode (responseBody resp) :: Maybe BatchResponse)
             `shouldBe` Just [CaseErrored "Parameter 'end date': could not read \"garbage\" as a DATE, a string such as \"2026-01-31\"", CaseAnswered]
+
+      it "quotes a DATE it could not read, and names a missing one" do
+        withServiceFromSources "decline-date" [("labels.l4", declineBatchJL4)] \baseUrl mgr -> do
+          let call d = evalFunction baseUrl mgr "decline-date" "date%20first" $ Aeson.object
+                [ "arguments" Aeson..= Aeson.object (("pad" Aeson..= Aeson.object []) : d) ]
+          unread <- call ["end date" Aeson..= ("garbage" :: Text)]
+          unread `shouldCarry` Refuses "Parameter 'end date': could not read \"garbage\" as a DATE"
+          missing <- call []
+          missing `shouldCarry` Refuses "Parameter 'end date': missing required parameter"
+
+      -- An ASSUME the export reads is an input of it. Left out, it is named as
+      -- an ASSUME on the direct path. Sent as {}, which takes the wrapper, it is
+      -- named as not known, as an EITHER input sent as {} is in "reads an EITHER
+      -- input as ..." below; main called it missing.
+      it "names a missing ASSUME on the direct path, and one sent as {} as not known" do
+        withServiceFromSources "decline-assume-rate" [("labels.l4", declineBatchJL4)] \baseUrl mgr -> do
+          let call rate = evalFunction baseUrl mgr "decline-assume-rate" "plus%20rate" $
+                Aeson.object ["arguments" Aeson..= Aeson.object (("n" Aeson..= (1 :: Int)) : rate)]
+          wrapped <- call ["rate" Aeson..= Aeson.object []]
+          wrapped `shouldCarry` Refuses "Field 'rate' is {}, which means the value is not known: supply a value"
+          direct <- call []
+          direct `shouldCarry` Refuses "ASSUME 'rate': missing required parameter"
 
       it "labels a missing DATE as the direct path does" do
         withServiceFromSources "decline-labels" [("dated.l4", declineLabelsJL4)] \baseUrl mgr -> do
@@ -1781,6 +1958,86 @@ spec = describe "integration" do
           Nothing -> expectationFailure ("Failed to decode batch response: " <> show (responseBody resp))
           Just batch -> map (\c -> c.presumed) batch.cases `shouldBe` [["has capacity"], []]
 
+  describe "a BOOLEAN ASSUME left uncertain on the wrapper path (smucclaw/l4-ide#992)" do
+    -- A {} anywhere in a request sends it through the generated wrapper.
+    -- The missing GIVEN BOOLEANs are tested under "missing BOOLEAN on the
+    -- wrapper path" above.
+    let uncertain = Aeson.object []
+
+    -- This pins the answer, not the wrapper's binding for the ASSUME. The
+    -- wrapper binds an ASSUME with a LET around the call, and that LET never
+    -- reaches the rule's body: the rule reads the module's own ASSUME, so
+    -- evaluation stops on it whatever the LET binds. A value supplied for an
+    -- ASSUME is ignored on this path for the same reason; that is not fixed
+    -- here. 'evaluateDirectAST' in Backend/Jl4.hs explains why the direct
+    -- path binds ASSUMEs around the inlined body instead.
+    it "refuses, naming the rule's own ASSUME, when a BOOLEAN ASSUME is left uncertain" do
+      withServiceFromSources "w1-assume" [("eligible.l4", assumeBooleanJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "w1-assume" "eligible"
+          (Aeson.object
+            [ "arguments" Aeson..= Aeson.object
+                [ "is resident" Aeson..= True
+                , "has criminal record" Aeson..= uncertain
+                ]
+            ])
+        assertStopsOn resp "has criminal record"
+        responseBody resp `shouldNotSatisfy` (BS8.isInfixOf "(not supplied)" . LBS.toStrict)
+
+  describe "an input name that needs backticks but has no space, on the wrapper path" do
+    -- The wrapper names its own variables after each input (supplied_<name>,
+    -- unwrapped_<name>, converted_<name>) and binds an ASSUME under its own
+    -- name. Each must be backticked whenever it is not a plain identifier,
+    -- not only when it contains a space: `LET supplied_self-employed =` does
+    -- not parse, so every wrapper request to such a rule failed.
+    let uncertain = Aeson.object []
+        taxDue args = Aeson.object [ "arguments" Aeson..= Aeson.object (("unused flag" Aeson..= uncertain) : args) ]
+        income = "net-income" Aeson..= (1000 :: Int)
+        filed = "filing-date" Aeson..= ("2025-01-31" :: Text)
+
+    it "answers when the hyphenated BOOLEAN, NUMBER and DATE are supplied" do
+      withServiceFromSources "hy-all" [("tax.l4", hyphenatedInputsJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-all" "tax%20due" $
+          taxDue ["self-employed" Aeson..= True, income, filed]
+        resp `shouldCarry` Answers (Aeson.Number 100)
+
+    it "stops and names a hyphenated BOOLEAN that is left out" do
+      withServiceFromSources "hy-bool" [("tax.l4", hyphenatedInputsJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-bool" "tax%20due" $ taxDue [income, filed]
+        assertStopsOn resp "self-employed (not supplied)"
+
+    -- On this path a missing NUMBER is named by the decoder, as for any input
+    -- (the limits in jl4-service/README.md); main's wrapper gives the direct
+    -- path's message instead.
+    it "names a hyphenated NUMBER that is left out" do
+      withServiceFromSources "hy-num" [("tax.l4", hyphenatedInputsJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-num" "tax%20due" $
+          taxDue ["self-employed" Aeson..= True, filed]
+        resp `shouldCarry` Refuses "Missing required field 'net-income'"
+
+    it "stops and names a hyphenated BOOLEAN ASSUME that is left uncertain" do
+      withServiceFromSources "hy-assume" [("eligible.l4", hyphenatedAssumeJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-assume" "eligible" $ Aeson.object
+          [ "arguments" Aeson..= Aeson.object
+              [ "is resident" Aeson..= True, "unused flag" Aeson..= uncertain, "on-record" Aeson..= uncertain ] ]
+        assertStopsOn resp "on-record"
+
+    -- `on-motorway` is read by the rule, and the input beside it carries the
+    -- {} that sends the request through the wrapper.
+    it "answers when a hyphenated BOOLEAN that the rule reads is supplied, true or false" do
+      withServiceFromSources "hy-motorway" [("speed.l4", hyphenatedMotorwayJL4)] \baseUrl mgr -> do
+        let call onMotorway = evalFunction baseUrl mgr "hy-motorway" "speed%20limit" $ Aeson.object
+              [ "arguments" Aeson..= Aeson.object [ "on-motorway" Aeson..= (onMotorway :: Bool), "unused flag" Aeson..= uncertain ] ]
+        on <- call True
+        on `shouldCarry` Answers (Aeson.Number 70)
+        off <- call False
+        off `shouldCarry` Answers (Aeson.Number 30)
+
+    it "stops and names a hyphenated BOOLEAN that the rule reads and the request leaves out" do
+      withServiceFromSources "hy-motorway-missing" [("speed.l4", hyphenatedMotorwayJL4)] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "hy-motorway-missing" "speed%20limit" $ Aeson.object
+          [ "arguments" Aeson..= Aeson.object [ "unused flag" Aeson..= uncertain ] ]
+        assertStopsOn resp "on-motorway (not supplied)"
+
   describe "field name sanitization (hyphen remapping)" do
     it "accepts hyphenated field names and hyphenated function name in URL" do
       withServiceFromSources "hyphen-eval" [("spaced.l4", spacedFieldsJL4)] \baseUrl mgr -> do
@@ -2021,6 +2278,84 @@ spec = describe "integration" do
           resp <- postSpinBatch baseUrl mgr "spin-40-n2" (replicate 40 spinFast)
           expectBatchOutcomes resp (replicate 40 CaseAnswered)
 
+    -- A REFUSE the rule reaches comes back with the reason its author wrote at
+    -- every door: a single request answers 422 with the refusal, a batch case
+    -- carries the reason as @refused, and is counted in casesProcessed and not
+    -- in casesIgnored, and an MCP tool result is an error result whose text is
+    -- the body of the single request.
+    it "returns a case that refuses as refused and processed, and every door carries the same refusal" do
+      let src = Text.unlines
+            [ "@export Whether a person qualifies"
+            , "GIVEN `age in years` IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "qualifies `age in years` MEANS"
+            , "  IF `age in years` >= 18 THEN TRUE ELSE REFUSE \"this schedule does not cover anyone under 18\""
+            ]
+          reason = "this schedule does not cover anyone under 18"
+      withServiceFromSources "refuse-batch" [("refuse.l4", src)] \baseUrl mgr -> do
+        req <- buildJsonPost (baseUrl <> "/deployments/refuse-batch/functions/qualifies/evaluation/batch")
+          (Aeson.object
+            [ "outcomes" Aeson..= ([] :: [Text])
+            , "cases" Aeson..=
+                [ Aeson.object ["@id" Aeson..= (1 :: Int), "age in years" Aeson..= (10 :: Int)]
+                , Aeson.object ["@id" Aeson..= (2 :: Int), "age in years" Aeson..= (20 :: Int)]
+                ]
+            ])
+        resp <- httpLbs req mgr
+        statusCode' resp `shouldBe` 200
+        wireAt resp ["summary", "casesIgnored"] `shouldBe` Right (Aeson.Number 0)
+        wireAt resp ["summary", "casesProcessed"] `shouldBe` Right (Aeson.Number 2)
+        caseKeys resp ["@id", "@error", "@refused", "value"] `shouldBe`
+          Just [ [Just (Aeson.Number 1), Nothing, Just (Aeson.String reason), Nothing]
+               , [Just (Aeson.Number 2), Nothing, Nothing, Just (Aeson.Bool True)] ]
+        single <- evalFunction baseUrl mgr "refuse-batch" "qualifies"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["age in years" Aeson..= (10 :: Int)]])
+        single `shouldCarry` Refuses reason
+        wireAt single ["contents", "tag"] `shouldBe` Right (Aeson.String "EvaluatorRefused")
+        mcpReq <- buildJsonPost (baseUrl <> "/deployments/refuse-batch/.mcp") $ Aeson.object
+          [ "jsonrpc" Aeson..= ("2.0" :: Text)
+          , "id" Aeson..= (1 :: Int)
+          , "method" Aeson..= ("tools/call" :: Text)
+          , "params" Aeson..= Aeson.object
+              [ "name" Aeson..= ("qualifies" :: Text)
+              , "arguments" Aeson..= Aeson.object ["age-in-years" Aeson..= (10 :: Int)]
+              ]
+          ]
+        mcp <- httpLbs mcpReq mgr
+        let toolResult = fmap (fmap (Aeson.decodeStrict . Text.Encoding.encodeUtf8)) (mcpToolText (responseBody mcp))
+        statusCode' mcp `shouldBe` 200
+        fmap fst toolResult `shouldBe` Just True
+        -- the text of the tool result is the body of the single request
+        (snd =<< toolResult) `shouldBe` (Aeson.decode (responseBody single) :: Maybe Aeson.Value)
+
+    -- A tool call that arrives while its deployment is still compiling, from a
+    -- client that asked for tasks, is answered with a task, which evaluates the
+    -- call once the deployment is compiled. The task's result is what the call
+    -- answers: for a refusal, the error result a call to a refusing rule gets,
+    -- and for an answer, the answer.
+    it "answers an MCP tool called as a task, while its deployment compiles, as a call is answered, a refusal among them" do
+      let src = Text.unlines
+            [ "@export Whether a person qualifies"
+            , "GIVEN `age in years` IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "qualifies `age in years` MEANS"
+            , "  IF `age in years` >= 18 THEN TRUE ELSE REFUSE \"this schedule does not cover anyone under 18\""
+            ]
+          reason = "this schedule does not cover anyone under 18"
+      withCompilingService "refuse-task" [("refuse.l4", src)] \compiling ready baseUrl mgr -> do
+        let args :: Int -> Aeson.Value
+            args age = Aeson.object ["age-in-years" Aeson..= age]
+            called age = askMcpWith baseUrl mgr "refuse-task" "qualifies" (args age)
+            asTask age = askMcpTask baseUrl mgr "refuse-task" "qualifies" compiling ready (args age)
+        ready
+        refused <- called 10
+        answered <- called 20
+        either (reason `Text.isInfixOf`) (const False) refused `shouldBe` True
+        fmap (Map.lookup "value") answered `shouldBe` Right (Just (FnLitBool True))
+        refusedTask <- asTask 10
+        answeredTask <- asTask 20
+        refusedTask `shouldBe` refused
+        answeredTask `shouldBe` answered
   -- SIEVE (2026-10-07): the three gaps the README listed under "What the
   -- limits do not cover yet".
   describe "evaluation limits that used to miss" do
@@ -2358,8 +2693,8 @@ spec = describe "integration" do
   -- nor indented further than the directive. A BECAUSE of an #ASSERT REFUSED
   -- on a line of its own is indented further (the parser rejects one that is
   -- not), so it is taken out with its directive, and the function answers on
-  -- both paths. Both measure indentation in columns, a tab reaching the next
-  -- multiple of eight, so they agree on a line indented by a tab as well.
+  -- both paths. Both measure indentation in columns, so they agree on whether a
+  -- line is indented further than the directive.
   -- A {} for a MAYBE input takes the wrapper, and a null stays direct.
   describe "a module whose #ASSERT REFUSED has its BECAUSE on a line of its own" do
     it "answers on the direct path and on the wrapper path" do
@@ -2387,7 +2722,7 @@ spec = describe "integration" do
         wrapped <- call baseUrl mgr (Aeson.object [])
         wrapped `shouldCarry` Answers (Aeson.Number 100)
 
-    it "answers on both paths in a section, for a BECAUSE indented by a tab and by spaces" do
+    it "answers on both paths in a section, for a BECAUSE indented by eight spaces and by six" do
       let src = Text.unlines
             [ "§ `Fees`"
             , "    GIVETH A NUMBER"
@@ -2401,27 +2736,27 @@ spec = describe "integration" do
             , "        IF y AT LEAST 2000 THEN 100 ELSE `not modelled`"
             , ""
             , "    #ASSERT REFUSED fee 1999 NOTHING"
-            , "\tBECAUSE \"not modelled\""
+            , "        BECAUSE \"not modelled\""
             , ""
             , "    #ASSERT REFUSED fee 1999 NOTHING"
             , "      BECAUSE \"not modelled\""
             , ""
             , "    #ASSERT fee 2001 NOTHING EQUALS 100"
             ]
-          call baseUrl mgr pad = evalFunction baseUrl mgr "because-tab" "fee"
+          call baseUrl mgr pad = evalFunction baseUrl mgr "because-eight-spaces" "fee"
             (Aeson.object ["arguments" Aeson..= Aeson.object ["y" Aeson..= (2001 :: Int), "pad" Aeson..= pad]])
-      withServiceFromSources "because-tab" [("fee.l4", src)] \baseUrl mgr -> do
+      withServiceFromSources "because-eight-spaces" [("fee.l4", src)] \baseUrl mgr -> do
         direct <- call baseUrl mgr Aeson.Null
         direct `shouldCarry` Answers (Aeson.Number 100)
         wrapped <- call baseUrl mgr (Aeson.object [])
         wrapped `shouldCarry` Answers (Aeson.Number 100)
 
-    -- A line the filter keeps must not be read as a directive's continuation
-    -- either. Here the section's items stand at column 9, eight spaces in or
-    -- two spaces and a tab in, which the parser reads as the same column; the
-    -- function after the #ASSERT REFUSED is indented the second way, and the
-    -- filter keeps it, so the wrapper path finds the function.
-    it "answers on both paths in a section whose items are indented by spaces, and by spaces and a tab" do
+    -- A line at the directive's own column is not a continuation of it, so the
+    -- filter keeps a function that follows an #ASSERT REFUSED, and the wrapper
+    -- path finds the function. No other case here has anything the filter
+    -- keeps after the directive: the lines after it are another directive, or
+    -- blank.
+    it "answers on both paths in a section, for a function that follows the #ASSERT REFUSED in its own column" do
       let src = Text.unlines
             [ "§ `Fees`"
             , "        GIVETH A NUMBER"
@@ -2429,18 +2764,18 @@ spec = describe "integration" do
             , ""
             , "        #ASSERT REFUSED `not modelled` BECAUSE \"not modelled\""
             , ""
-            , "  \t@export default the fee"
-            , "  \tGIVEN y IS A NUMBER"
-            , "  \t      pad IS A MAYBE NUMBER"
-            , "  \tGIVETH A NUMBER"
-            , "  \tfee y pad MEANS"
-            , "  \t    IF y AT LEAST 2000 THEN 100 ELSE `not modelled`"
+            , "        @export default the fee"
+            , "        GIVEN y IS A NUMBER"
+            , "              pad IS A MAYBE NUMBER"
+            , "        GIVETH A NUMBER"
+            , "        fee y pad MEANS"
+            , "            IF y AT LEAST 2000 THEN 100 ELSE `not modelled`"
             , ""
-            , "  \t#ASSERT fee 2001 NOTHING EQUALS 100"
+            , "        #ASSERT fee 2001 NOTHING EQUALS 100"
             ]
-          call baseUrl mgr pad = evalFunction baseUrl mgr "items-tab" "fee"
+          call baseUrl mgr pad = evalFunction baseUrl mgr "function-after-directive" "fee"
             (Aeson.object ["arguments" Aeson..= Aeson.object ["y" Aeson..= (2001 :: Int), "pad" Aeson..= pad]])
-      withServiceFromSources "items-tab" [("fee.l4", src)] \baseUrl mgr -> do
+      withServiceFromSources "function-after-directive" [("fee.l4", src)] \baseUrl mgr -> do
         direct <- call baseUrl mgr Aeson.Null
         direct `shouldCarry` Answers (Aeson.Number 100)
         wrapped <- call baseUrl mgr (Aeson.object [])
@@ -2454,9 +2789,9 @@ spec = describe "integration" do
     -- At the margin a "\r" line is indented further than the #ASSERT as
     -- well, so the CRLF case runs in a section too, where only its being
     -- blank keeps it in the directive, and so does a line of each other
-    -- whitespace character alone. A section indented by one tab, with a
-    -- BECAUSE indented by two, asks that a tab after a tab count to the next
-    -- multiple of eight as well.
+    -- whitespace character alone. A tab is the one whitespace character left
+    -- out: the lexer refuses it ("TabCharacterSpec" in jl4-core-test), so
+    -- neither path has a file to answer for.
     let (feeHead, feeTail) =
           ( [ "GIVETH A NUMBER"
             , "`not modelled` MEANS REFUSE \"not modelled\""
@@ -2487,9 +2822,9 @@ spec = describe "integration" do
             pure (statusCode' resp, wireAt resp ["contents", "result", "value"])
         answersOnBoth = replicate 2 (200, Right (Aeson.Number 100))
 
-    it "answers on both paths for a BECAUSE indented by two of any whitespace character but a newline" do
-      let whitespace = [ c | c <- [minBound .. maxBound], isSpace c, c /= '\n' ]
-      whitespace `shouldSatisfy` \cs -> all (`elem` cs) ("\t\v\f\r \x00A0\x2003\x3000" :: String)
+    it "answers on both paths for a BECAUSE indented by two of any whitespace character but a newline and a tab" do
+      let whitespace = [ c | c <- [minBound .. maxBound], isSpace c, c /= '\n', c /= '\t' ]
+      whitespace `shouldSatisfy` \cs -> all (`elem` cs) ("\v\f\r \x00A0\x2003\x3000" :: String)
       outcomes <- forM whitespace \c ->
         (,) c <$> bothPaths ("because-ws-" <> Text.pack (show (fromEnum c)))
           (Text.unlines (feeModule [Text.pack [c, c] <> "BECAUSE \"not modelled\""]))
@@ -2505,16 +2840,16 @@ spec = describe "integration" do
         (Text.concat [ l <> "\r\n" | l <- sectionFeeModule "    " ["", "      BECAUSE \"not modelled\""] ])
       outcome `shouldBe` answersOnBoth
 
-    it "answers on both paths in a section, for a BECAUSE after a line of any one whitespace character but a newline" do
-      let whitespace = [ c | c <- [minBound .. maxBound], isSpace c, c /= '\n' ]
+    it "answers on both paths in a section, for a BECAUSE after a line of any one whitespace character but a newline and a tab" do
+      let whitespace = [ c | c <- [minBound .. maxBound], isSpace c, c /= '\n', c /= '\t' ]
       outcomes <- forM whitespace \c ->
         (,) c <$> bothPaths ("blank-ws-" <> Text.pack (show (fromEnum c)))
           (Text.unlines (sectionFeeModule "    " [Text.singleton c, "      BECAUSE \"not modelled\""]))
       [ (c, outcome) | (c, outcome) <- outcomes, outcome /= answersOnBoth ] `shouldBe` []
 
-    it "answers on both paths in a section indented by a tab, for a BECAUSE indented by two" do
-      outcome <- bothPaths "because-tabs-section"
-        (Text.unlines (sectionFeeModule "\t" ["\t\tBECAUSE \"not modelled\""]))
+    it "answers on both paths in a section indented by eight spaces, for a BECAUSE indented by sixteen" do
+      outcome <- bothPaths "because-sixteen-section"
+        (Text.unlines (sectionFeeModule "        " ["                BECAUSE \"not modelled\""]))
       outcome `shouldBe` answersOnBoth
 
   -- One @export that cannot be sent no longer refuses its file: the deploy
@@ -2635,6 +2970,105 @@ spec = describe "integration" do
         functionNames (responseBody listed) `shouldBe` ["big"]
         callBig baseUrl mgr "refused-one"
         callRefused baseUrl mgr "refused-one"
+
+    -- An ASSUME of the file is an input of each @export that reads it, itself
+    -- or through a helper of the file. One that an imported file declares
+    -- cannot be supplied: the @export that reaches it, here through a rule of
+    -- that file, is refused, and the deploy applies with the others.
+    it "deploys an @export that reads an ASSUME of its file, itself or through a helper, and refuses one that reaches an ASSUME of an imported file" do
+      let rates = Text.unlines
+            [ "ASSUME markup IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`marked up` n MEANS n TIMES markup"
+            ]
+          reachMixed = Text.unlines
+            [ "IMPORT rates"
+            , ""
+            , "ASSUME rate IS A NUMBER"
+            , ""
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`scaled` n MEANS n TIMES rate"
+            , ""
+            , "@export Read it directly"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`direct` n MEANS n PLUS rate"
+            , ""
+            , "@export Reach it through a helper"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`via` n MEANS `scaled` n"
+            , ""
+            , "@export Reach one of the import through its rule"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`marked` n MEANS `marked up` n"
+            ]
+          reachReason = "it reaches the ASSUME `markup` through `marked up`"
+          refusedAsReach = \case
+            [("marked", [reason])] -> reachReason `Text.isInfixOf` reason
+            _ -> False
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "reach-mixed"
+          (createZipBundle [("reach.l4", reachMixed), ("rates.l4", rates)])
+        statusCode' resp `shouldBe` 202
+        pollUpdate baseUrl mgr "reach-mixed" resp `shouldReturn` ("applied", Nothing)
+        status <- httpGet mgr (baseUrl <> "/deployments/reach-mixed")
+        wireAt status ["status"] `shouldBe` Right (Aeson.String "ready")
+        refusedAt status ["metadata", "refusedExports"] `shouldSatisfy` refusedAsReach
+        listed <- httpGet mgr (baseUrl <> "/deployments/reach-mixed/functions")
+        List.sort (functionNames (responseBody listed)) `shouldBe` ["direct", "via"]
+        -- `direct` is served, and `rate` is an input of it
+        called <- evalFunction baseUrl mgr "reach-mixed" "direct"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        assertSuccess called \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 7)
+        -- so is `via`, which reads `rate` through `scaled`
+        throughHelper <- evalFunction baseUrl mgr "reach-mixed" "via"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "rate" Aeson..= (4 :: Int)]])
+        assertSuccess throughHelper \r ->
+          Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 12)
+        -- `marked` is not found, and says why
+        refused <- evalFunction baseUrl mgr "reach-mixed" "marked"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (3 :: Int), "markup" Aeson..= (4 :: Int)]])
+        statusCode' refused `shouldBe` 404
+        case wireAt refused ["error"] of
+          Right (Aeson.String e) -> do
+            e `shouldSatisfy` Text.isInfixOf "Function not found: `marked` cannot be deployed, because"
+            e `shouldSatisfy` Text.isInfixOf reachReason
+          other -> expectationFailure ("Expected an error naming the refusal, got " <> show other)
+
+    -- An ASSUME with no written type, read by the exported rule itself, was
+    -- published as a required input that a request could not make use of: the
+    -- rule stopped with an assumed term whatever was sent. It is a type error
+    -- now, so the file is rejected, and nothing in it is deployed.
+    it "rejects a file with an @export that reads an ASSUME with no written type, with the type error" do
+      let untyped = Text.unlines
+            [ "ASSUME rate"
+            , "ASSUME bonus IS A NUMBER"
+            , ""
+            , "@export Add the rate"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`addRate` n MEANS n PLUS rate"
+            , ""
+            , "@export Add the bonus"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`addBonus` n MEANS n PLUS bonus"
+            ]
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "untyped-assume"
+          (createZipBundle [("untyped.l4", untyped)])
+        statusCode' resp `shouldBe` 202
+        (st, err) <- pollUpdate baseUrl mgr "untyped-assume" resp
+        st `shouldBe` "rejected"
+        err `shouldSatisfy` maybe False (Text.isInfixOf "The @export rule `addRate` reads `rate`, which is assumed with no type written.")
+        gone <- httpGet mgr (baseUrl <> "/deployments/untyped-assume")
+        statusCode' gone `shouldBe` 404
 
     it "answers an MCP call to the refused export with why, and names it under the tool list's _meta" do
       withServiceFromSources "refused-mcp" [("mixed.l4", mixed)] \baseUrl mgr -> do
@@ -3267,16 +3701,34 @@ spec = describe "integration" do
       -- connection closed with no status once Warp's own timeout ran out.
       -- evalTimeout is dropped to 2s so the suite stays pleasant. If plans
       -- get faster and this one stops running out, raise the count.
+      --
+      -- Measured 2026-12-22 on the plan as it is after the merge of main into
+      -- unstable, at 2 s: the plan of 22 kinds took 0.6 s, which is not out of
+      -- reach, and the time grew by about 40 ms for each kind, so 64 kinds
+      -- finished in 2.6 s, 80 kinds and more ran out (500 after 2.8 s, 3.6 s at
+      -- 160, 4.1 s at 240).
       let impatient = testOptions { evalTimeout = 2 }
-      withServiceFromSourcesOpts impatient "qp-timeout" [("carries.l4", considerPlanJL4 22)]
+      --
+      -- The decision structure is built once, cached, and held to the same
+      -- limit. Asking for the ladder first builds it, so that only the plan is
+      -- left to run out. On a host so loaded that the structure itself takes
+      -- longer than the limit (seen 2026-12-22 on 4 cores, with the other
+      -- suites running beside this one), the ladder runs out instead, and the
+      -- plan request answers with the structure's own timeout. Both are this
+      -- limit, so both are accepted.
+      withServiceFromSourcesOpts impatient "qp-timeout" [("carries.l4", considerPlanJL4 160)]
         \baseUrl mgr -> do
+          _ <- getLadder baseUrl mgr "qp-timeout" "carries"
           started <- getCurrentTime
           resp <- queryPlan' baseUrl mgr "qp-timeout" "carries"
             (Aeson.object ["arguments" Aeson..= Aeson.object []])
           finished <- getCurrentTime
           statusCode' resp `shouldBe` 500
           lookupKey "error" (decodeObject (responseBody resp))
-            `shouldBe` Just (Aeson.String "Query plan timed out")
+            `shouldSatisfy` (`elem`
+              [ Just (Aeson.String "Query plan timed out")
+              , Just (Aeson.String "Building the decision structure for this function exceeded the evaluation timeout")
+              ])
           -- The client gives up at 30 s, so a bound at that is no bound.
           diffUTCTime finished started `shouldSatisfy` (< 15)
 
@@ -3416,8 +3868,9 @@ spec = describe "integration" do
     -- A rule written as DECIDE clauses is the same rule as the CONSIDER
     -- it stands for, so its plan and its ladder must be the same: the same
     -- inputs, the same questions, the same nodes. Compared whole, modulo the
-    -- numbering of nodes ('withoutNodeIds'), so that a clause group drawn as
-    -- one leaf that asks nothing (or one that names a generated binding) fails.
+    -- numbering of nodes and the head as written ('withoutNodeIds'), so that a
+    -- clause group drawn as one leaf that asks nothing (or one that names a
+    -- generated binding) fails.
     describe "a BOOLEAN rule written as DECIDE clauses" do
       let sameAsHandWritten :: Text -> Text -> Text -> SpecWith ()
           sameAsHandWritten name clauses hand =
@@ -3994,8 +4447,8 @@ spec = describe "integration" do
     it "lists an input the module never declared as it did before the restart" do
       -- The deploy turns a name the type checker finds out of scope into an
       -- input, from the type checker's errors, which a cache of the checked
-      -- module did not hold. (Calling `above` answers "flag is not in scope"
-      -- on a fresh deploy too, so only the listing is compared.)
+      -- module did not hold. (Calling `above` is told that `flag` is never
+      -- declared, on a fresh deploy too, so only the listing is compared.)
       let probe baseUrl mgr deployId =
             answerOf baseUrl deployId <$> httpGet mgr (baseUrl <> "/deployments/" <> Text.unpack deployId <> "/functions/above")
       (fresh, restarted) <- beforeAndAfterRestart "implicit-restart" [("flag.l4", implicitFlagJL4)] probe
@@ -6297,41 +6750,48 @@ spec = describe "integration" do
           call baseUrl mgr "day of" (given extra "d" (str d)) >>= (`shouldCarry` Refuses (notRead "d" d))
           call baseUrl mgr "dated day" (given extra "e" (dated d)) >>= (`shouldCarry` Refuses (notRead "e" d))
       -- A DATETIME with no zone, or with the name of a zone after a space, is
-      -- read by the direct path, as main reads it; JSONDECODE, which
-      -- the wrapper path reads a field with, refuses it, as it did on unstable,
-      -- until card Z1b (option B, 2026-12-04) is built: the interim the card
-      -- sets for the sync of main into unstable.
-      it "reads a DATETIME with no zone, or a zone's name after a space, on the direct path only, until card Z1b" \(baseUrl, mgr) -> do
+      -- read on both paths since card Z1b (option B, 2026-12-04): the direct
+      -- path read it, as main reads it, and JSONDECODE, which the wrapper path
+      -- reads a field with, refused it on unstable until card Z1b was built. This
+      -- module declares no TIMEZONE, so a time with no zone is UTC on both.
+      -- A zone's name in brackets with no offset is the local time in that zone
+      -- (D5, decided by Claude 2026-12-05, pending Meng's review): 23:00 in
+      -- Singapore is 15:00 UTC. The direct path and its check before routing
+      -- read it too, where they refused it before.
+      it "reads a DATETIME with no zone, a zone's name after a space, or a name in brackets with no offset, on both paths" \(baseUrl, mgr) -> do
         let held w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str "10:30", "w" Aeson..= str w]
-            forms = ["2026-01-31 10:30", "2026-01-31T10:30:00", "2026-01-31 18:30:00 Asia/Singapore"]
-        forM_ forms \w ->
-          call baseUrl mgr "held when" (given [] "h" (held w)) >>= (`shouldCarry` Answers (str "2026-01-31T10:30:00Z"))
-        forM_ forms \w ->
-          call baseUrl mgr "held when" (given wrapped "h" (held w))
-            >>= (`shouldCarry` Refuses ("Could not parse datetime string '" <> w <> "'"))
-      -- The direct path reads a DATETIME followed by a space and a zone's name
-      -- that has no "/", EST, CET or Singapore, as the local time there, as
-      -- main and unstable both read it; the sync had refused them (decided by
-      -- Claude 2026-12-05, pending Meng's review; review of the sync of main).
-      -- It keeps what the sync repaired, where unstable stopped on an internal
-      -- error or read a wrong instant: an offset, a zone's name in brackets
-      -- after an offset or Z, and " UTC" after a T are read; an abbreviation
-      -- the tz list does not have, after a space or straight after the time,
-      -- and a zone's name after a time with no seconds, which unstable read as
-      -- that clock in UTC, are refused.
-      it "reads a DATETIME with a zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
+            forms =
+              [ ("2026-01-31 10:30", "2026-01-31T10:30:00Z")
+              , ("2026-01-31T10:30:00", "2026-01-31T10:30:00Z")
+              , ("2026-01-31 18:30:00 Asia/Singapore", "2026-01-31T10:30:00Z")
+              , ("2026-07-01T23:00:00[Asia/Singapore]", "2026-07-01T15:00:00Z")
+              ]
+        forM_ paths \extra -> forM_ forms \(w, answer) ->
+          call baseUrl mgr "held when" (given extra "h" (held w)) >>= (`shouldCarry` Answers (str answer))
+      -- The direct path reads a DATETIME followed by a space and an Area/City
+      -- zone's name as the local time there. A name with no "/", other than UTC
+      -- and GMT, EST, CET and Singapore among them, which main and unstable
+      -- read there as the local time in that zone, is refused as an abbreviation
+      -- is: it narrows what this path read (decided by Claude 2026-12-05,
+      -- pending Meng's review). It keeps what the sync repaired, where unstable
+      -- stopped on an internal error or read a wrong instant: an offset, a
+      -- zone's name in brackets after an offset or Z, and " UTC" after a T are
+      -- read; an abbreviation the tz list does not have, after a space or
+      -- straight after the time, and a zone's name after a time with no
+      -- seconds, which unstable read as that clock in UTC, are refused.
+      it "reads a DATETIME with an Area/City zone's name after a space as the local time there, on the direct path" \(baseUrl, mgr) -> do
         let reads' =
-              [ ("2026-01-31 10:30:00 EST", "2026-01-31T15:30:00Z")
-              , ("2026-01-31 10:30:00 CET", "2026-01-31T09:30:00Z")
-              , ("2026-01-31 10:30:00 Singapore", "2026-01-31T02:30:00Z")
-              , ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31T02:30:00Z")
+              [ ("2026-01-31 10:30:00 Asia/Singapore", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+08:00", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+0800", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00+08:00[Asia/Singapore]", "2026-01-31T02:30:00Z")
               , ("2026-01-31T10:30:00Z[Asia/Singapore]", "2026-01-31T10:30:00Z")
               , ("2026-01-31T10:30:00 UTC", "2026-01-31T10:30:00Z")
               ]
-            refused = ["2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"]
+            refused =
+              [ "2026-01-31 10:30:00 CST", "2026-01-31T10:30:00CST", "2026-01-31 10:30 Asia/Singapore", "2026-01-31 10:30 EST"
+              , "2026-01-31 10:30:00 EST", "2026-01-31 10:30:00 CET", "2026-01-31 10:30:00 Singapore", "2026-07-01T23:00:00[CET]"
+              ]
         forM_ reads' \(w, answer) ->
           call baseUrl mgr "when" (Aeson.object ["w" Aeson..= str w]) >>= (`shouldCarry` Answers (str answer))
         forM_ refused \w ->
@@ -6376,9 +6836,12 @@ spec = describe "integration" do
             reasons =
               [ ("2026-01-31 10:30:00 CST", "the time zone abbreviation 'CST' is not read, because an abbreviation does not fix one offset")
               , ("2026-01-31T10:30:00CST", "the time zone abbreviation 'CST' is not read")
-              , ("2026-01-31T10:30:00[Asia/Singapore]", "a zone name needs the offset before it")
+              , ("2026-03-08T02:30:00[America/New_York]", "that local time does not exist in America/New_York")
+              , ("2026-11-01T01:30:00[America/Chicago]", "that local time occurs twice in America/Chicago, at -05:00 and -06:00")
+              , ("2026-07-01 10:30:00 CET", "the time zone name 'CET' is not read, because a name with no Area/City form")
               , ("2026-01-31T10:30:00+09:00[Asia/Singapore]", "the offset +09:00 is not the offset of Asia/Singapore at that time, which is +08:00")
               , ("2026-03-08 02:30:00 America/New_York", "that local time does not exist in America/New_York")
+              , ("2026-01-31T23:59:60", "the second 60 is not read as a local time, which has no leap second")
               ]
         forM_ paths \extra -> do
           forM_ reasons \(w, why) -> do
@@ -6387,6 +6850,87 @@ spec = describe "integration" do
             call baseUrl mgr "held when" (given extra "h" (held w)) >>= (`shouldCarry` Refuses (quoted "h"))
           call baseUrl mgr "when" (given extra "w" (str "garbage"))
             >>= (`shouldCarry` Refuses "Parameter 'w': could not read \"garbage\" as a DATETIME, a string such as \"2026-01-31T14:30:00Z\"")
+
+  -- A DATETIME input is read in the document's zone on both paths (card Z1b,
+  -- option B, accepted by Meng 2026-12-04). The direct path read a "Z", an
+  -- offset or a time with no zone on the UTC clock until then, so 10:30Z in a
+  -- document in Asia/Singapore was hour 10 on the direct path and hour 18 on
+  -- the wrapper path. Both read through the evaluator's reader, so they give
+  -- the same instant, the same zone and the same refusals, in the reader's own
+  -- words (decided by Claude 2026-12-05, pending Meng's review).
+  describe "reads a DATETIME in the document's zone, the same on both paths" do
+    let call baseUrl mgr deployment fn extra v =
+          evalFunction baseUrl mgr deployment fn (Aeson.object ["arguments" Aeson..= Aeson.object (("w" Aeson..= (v :: Text)) : extra)])
+        wrapped = ["pad" Aeson..= Aeson.object []]
+        paths = [[], wrapped]
+        -- what a text reads as: its hour, its zone and its instant
+        reads' deployment baseUrl mgr (text, hour, zone, instant) = forM_ paths \extra -> do
+          call baseUrl mgr deployment "hour read" extra text >>= (`shouldCarry` Answers (Aeson.Number hour))
+          call baseUrl mgr deployment "zone read" extra text >>= (`shouldCarry` Answers (Aeson.String zone))
+          call baseUrl mgr deployment "when read" extra text >>= (`shouldCarry` Answers (Aeson.String instant))
+    aroundAll (\k -> withServiceFromSources "zone-sg" [("zone.l4", zoneReadJL4 (Just "Asia/Singapore"))] (curry k)) do
+      it "in a document in Asia/Singapore: Z and an offset on its clock, a time with no zone in it, a name its own" \(baseUrl, mgr) ->
+        mapM_ (reads' "zone-sg" baseUrl mgr)
+          [ ("2026-01-31T10:30:00Z", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
+          , ("2026-01-31T10:30:00+08:00", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
+          , ("2026-01-31 10:30:00 UTC", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
+          , ("2026-01-31 10:30:00 GMT", 18, "Asia/Singapore", "2026-01-31T10:30:00Z")
+          , ("2026-01-31T10:30:00", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
+          , ("2026-01-31 10:30", 10, "Asia/Singapore", "2026-01-31T02:30:00Z")
+          , ("2026-01-31 10:30:00 Asia/Tokyo", 10, "Asia/Tokyo", "2026-01-31T01:30:00Z")
+          , ("2026-07-01T23:00:00[Asia/Singapore]", 23, "Asia/Singapore", "2026-07-01T15:00:00Z")
+          ]
+    aroundAll (\k -> withServiceFromSources "zone-none" [("zone.l4", zoneReadJL4 Nothing)] (curry k)) do
+      it "in a document with no TIMEZONE: the zone is Etc/UTC, and a time with no zone is UTC" \(baseUrl, mgr) ->
+        mapM_ (reads' "zone-none" baseUrl mgr)
+          [ ("2026-01-31T10:30:00Z", 10, "Etc/UTC", "2026-01-31T10:30:00Z")
+          , ("2026-01-31T10:30:00+08:00", 2, "Etc/UTC", "2026-01-31T02:30:00Z")
+          , ("2026-01-31T10:30:00", 10, "Etc/UTC", "2026-01-31T10:30:00Z")
+          , ("2026-01-31 10:30:00 Asia/Tokyo", 10, "Asia/Tokyo", "2026-01-31T01:30:00Z")
+          ]
+    aroundAll (\k -> withServiceFromSources "zone-chicago" [("zone.l4", zoneReadJL4 (Just "America/Chicago"))] (curry k)) do
+      it "in a document in America/Chicago: a time the zone skips, has twice or has after 2037 is refused in the reader's words, on both paths" \(baseUrl, mgr) -> do
+        mapM_ (reads' "zone-chicago" baseUrl mgr)
+          [ ("2026-07-01T23:00:00", 23, "America/Chicago", "2026-07-02T04:00:00Z")
+          , ("2026-07-02T04:00:00Z", 23, "America/Chicago", "2026-07-02T04:00:00Z")
+          ]
+        forM_ paths \extra -> do
+          call baseUrl mgr "zone-chicago" "when read" extra "2026-03-08T02:30:00"
+            >>= (`shouldCarry` Refuses "that local time does not exist in America/Chicago, the time zone of the document")
+          call baseUrl mgr "zone-chicago" "when read" extra "2026-11-01T01:30:00"
+            >>= (`shouldCarry` Refuses "that local time occurs twice in America/Chicago, the time zone of the document")
+          call baseUrl mgr "zone-chicago" "hour read" extra "2040-07-01T23:00:00"
+            >>= (`shouldCarry` Refuses "cannot be relied on after 2037 for America/Chicago, the time zone of the document")
+      -- a refusal that needs the document's zone is made after routing, in the
+      -- reader's words, which quote the text and do not name the input
+      it "a refusal that depends on the document's zone has status 422 and the reader's words, with no input named" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          resp <- call baseUrl mgr "zone-chicago" "when read" extra "2026-03-08T02:30:00"
+          statusCode' resp `shouldBe` 422
+          wireAt resp ["contents", "contents"] `shouldSatisfy` \case
+            Right (Aeson.String msg) ->
+              "Could not parse datetime string '2026-03-08T02:30:00': that local time does not exist in America/Chicago, the time zone of the document: " `Text.isPrefixOf` msg
+                && not ("Parameter" `Text.isInfixOf` msg)
+            _ -> False
+      -- the reading is made when the rule reads the input
+      it "an input the rule never reads is not refused" \(baseUrl, mgr) ->
+        forM_ paths \extra ->
+          call baseUrl mgr "zone-chicago" "ignores" extra "2026-03-08T02:30:00" >>= (`shouldCarry` Answers (Aeson.Number 7))
+      -- a MAYBE DATETIME is converted by the wrapper in its own LET
+      it "a MAYBE DATETIME is read the same way" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          call baseUrl mgr "zone-chicago" "maybe hour" extra "2026-07-01T23:00:00" >>= (`shouldCarry` Answers (Aeson.Number 23))
+          call baseUrl mgr "zone-chicago" "maybe hour" extra "2026-03-08T02:30:00"
+            >>= (`shouldCarry` Refuses "that local time does not exist in America/Chicago, the time zone of the document")
+      -- the direct path rebuilt the local time through DATETIME_FROM_DTZ, which
+      -- takes the later of the two instants of a repeated hour, so it answered
+      -- 07:30 UTC where the offset in the text says 06:30
+      it "a name in brackets after an offset keeps the instant the offset names, on the night the clocks go back, on both paths" \(baseUrl, mgr) ->
+        forM_ paths \extra -> do
+          call baseUrl mgr "zone-chicago" "when read" extra "2026-11-01T01:30:00-05:00[America/Chicago]"
+            >>= (`shouldCarry` Answers (Aeson.String "2026-11-01T06:30:00Z"))
+          call baseUrl mgr "zone-chicago" "when read" extra "2026-11-01T01:30:00-06:00[America/Chicago]"
+            >>= (`shouldCarry` Answers (Aeson.String "2026-11-01T07:30:00Z"))
 
   -- A type whose only constructor is named like it and carries fields is what
   -- DECLARE T HAS declares, to the evaluator, so JSONDECODE reads it as a
@@ -6803,6 +7347,110 @@ spec = describe "integration" do
             "Expected rejection, but published "
               <> show [fs.fsName | fs <- meta.metaFunctions]
 
+    -- A rule of an imported file is evaluated in its own defining environment,
+    -- and nothing binds an ASSUME that it reads, whatever a request sends: the
+    -- call would stop with an assumed term whenever that read was evaluated.
+    -- The export check refuses it instead, so the deploy leaves it out; here it
+    -- is the file's only @export, so the deploy fails, with the reason.
+    it "rejects an @export that reaches an ASSUME of an imported file through a rule of that file" do
+      logger <- newLogger False
+      result <- compileBundle logger "test" $ Map.fromList
+        [ ( "rates.l4"
+          , Text.unlines
+              [ "ASSUME rate IS A NUMBER"
+              , ""
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`scaled` n MEANS n TIMES rate"
+              ]
+          )
+        , ( "reach.l4"
+          , Text.unlines
+              [ "IMPORT rates"
+              , ""
+              , "@export Scaled again"
+              , "GIVEN n IS A NUMBER"
+              , "GIVETH A NUMBER"
+              , "`scaled again` n MEANS `scaled` n"
+              ]
+          )
+        ]
+      case result of
+        Left err -> do
+          err `shouldSatisfy` Text.isInfixOf "it reaches the ASSUME `rate` through `scaled`"
+          err `shouldSatisfy` Text.isInfixOf "scaled again"
+        Right (_fns, meta) ->
+          expectationFailure $
+            "Expected rejection, but published "
+              <> show [fs.fsName | fs <- meta.metaFunctions]
+
+    -- The service refuses a deployment whose compile allocates more than
+    -- @--max-compile-memory-mb@ (256 MB by default), and the export check
+    -- follows every rule that an @export calls. It used to start that walk
+    -- again for each @export, and to pay about half a megabyte for each rule it
+    -- visited: 40 exports over a chain of 60 one-line rules, with no ASSUME in
+    -- sight, needed a limit of between 1,200 and 1,280 MB, where `main` needs
+    -- between 20 and 24, and the deploy was rejected as "compilation timed out
+    -- or exceeded the memory limit" at the default (found before this change,
+    -- on 2026-12-11, by trying limits on a local service).
+    it "compiles 40 exports over a chain of 60 rules within the default compile memory" do
+      logger <- newLogger False
+      let rule i = "`helper " <> Text.pack (show i) <> "`"
+          source = Text.unlines $
+            concat
+              [ ["", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", rule i <> " n MEANS " <> (if i < 60 then rule (i + 1) <> " n PLUS 1" else "n")]
+              | i <- [1 .. 60 :: Int]
+              ]
+            ++ concat
+              [ [ ""
+                , "@export Export " <> Text.pack (show j)
+                , "GIVEN n IS A NUMBER"
+                , "GIVETH A NUMBER"
+                , "`export " <> Text.pack (show j) <> "` n MEANS " <> rule (1 :: Int) <> " n PLUS " <> Text.pack (show j)
+                ]
+              | j <- [1 .. 40 :: Int]
+              ]
+          limit = 256 * 1024 * 1024 :: Int64
+      outcome <- try
+        ( (setAllocationCounter limit *> enableAllocationLimit *> compileBundle logger "test" (Map.singleton "chain.l4" source))
+            `finally` disableAllocationLimit
+        )
+      case outcome of
+        Left AllocationLimitExceeded ->
+          expectationFailure "The compile allocated more than the default 256 MB, which the service refuses."
+        Right (Left err) -> expectationFailure ("Expected the deploy to apply, got: " <> Text.unpack err)
+        Right (Right (fns, _meta)) -> Map.size fns `shouldBe` 40
+
+    -- The prelude's TBD is a REFUSE, not an ASSUME, so an @export that reads it
+    -- has no ASSUME for the check to refuse. The service reads the prelude from
+    -- its embedded copy, so this pins that it is one there too, and not only in
+    -- the editor's tree.
+    it "publishes an @export that reads the prelude's TBD, itself or through a helper" do
+      logger <- newLogger False
+      result <- compileBundle logger "test" $ Map.singleton "tbd.l4" tbdBundleJL4
+      case result of
+        Right (_fns, meta) ->
+          List.sort [fs.fsName | fs <- meta.metaFunctions] `shouldBe` ["draft", "draft via"]
+        Left err -> expectationFailure ("Expected the deploy to apply, got: " <> Text.unpack err)
+
+    -- A rule that reads the prelude's TBD answers for an input that does not
+    -- reach it, and refuses, with the reason that the prelude gives, for one
+    -- that does: the answer that a rule's own REFUSE gets.
+    it "answers an input that avoids the prelude's TBD, and refuses one that reaches it" do
+      let reason = "TBD: this rule has not been written yet"
+      withServiceFromSources "tbd-refuse" [("tbd.l4", tbdBundleJL4)] \baseUrl mgr ->
+        forM_ ["draft", "draft via"] \fn -> do
+          let call n = evalFunction baseUrl mgr "tbd-refuse" fn
+                (Aeson.object ["arguments" Aeson..= Aeson.object ["n" Aeson..= (n :: Int)]])
+          answered <- call 5
+          answered `shouldCarry` Answers (Aeson.Number 5)
+          refused <- call 0
+          -- a refusal reaches the caller as 'EvaluatorRefused', as in
+          -- "reports a REFUSE as a refusal, not as an interpreter error"
+          case Aeson.decode (responseBody refused) :: Maybe SimpleResponse of
+            Just (SimpleError (EvaluatorRefused r _)) -> r `shouldBe` reason
+            other -> expectationFailure ("Expected a refusal, got: " <> show other)
+
     -- A rule that returns a DEONTIC is a contract, and contract rules cannot be
     -- deployed: the export check refuses it, and the service no longer takes a
     -- startTime and events for one. The rule still evaluates in the editor.
@@ -6921,6 +7569,27 @@ withNoLibraryOnTheHost act = bracket acquire release (\(_, _, empty) -> withCurr
 
 statusCode' :: Response a -> Int
 statusCode' = statusCode . responseStatus
+
+-- | Two published rules that read the prelude's TBD for an input of 0 or less:
+-- one in its own body, and one through a helper.
+tbdBundleJL4 :: Text
+tbdBundleJL4 = Text.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`pending` n MEANS IF n > 0 THEN n ELSE TBD"
+  , ""
+  , "@export Draft"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`draft` n MEANS IF n > 0 THEN n ELSE TBD"
+  , ""
+  , "@export Draft through a helper"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`draft via` n MEANS `pending` n"
+  ]
 
 -- | A clause group published with @export, under the given signature lines
 -- (none: no GIVEN at all).
@@ -8071,6 +8740,24 @@ assertNotSupplied resp name =
     other ->
       expectationFailure ("Expected evaluation to stop on " <> show name <> ", got: " <> show other)
 
+-- | A call's status, and its answer or the message of its error.
+answerOrError :: Response LBS.ByteString -> (Int, Either Text FnLiteral)
+answerOrError resp =
+  ( statusCode' resp
+  , case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
+      Just (SimpleResponse r) -> maybe (Left "no value") Right (Map.lookup "value" r.fnResult)
+      Just (SimpleError (InterpreterError msg)) -> Left msg
+      other -> Left ("not an answer: " <> Text.pack (show other)) )
+
+-- | Assert an evaluation stopped, with a message that names the given term.
+assertStopsOn :: Response LBS.ByteString -> Text -> IO ()
+assertStopsOn resp term =
+  case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
+    Just (SimpleError (InterpreterError msg)) ->
+      msg `shouldSatisfy` Text.isInfixOf ("`" <> term <> "`")
+    other ->
+      expectationFailure ("Expected evaluation to stop on " <> show term <> ", got: " <> show other)
+
 -- | Poll a deployment until its status is "ready", with a timeout in seconds.
 pollUntilReady :: String -> Manager -> String -> Int -> IO ()
 pollUntilReady baseUrl mgr deployId timeoutSec = go timeoutSec
@@ -8336,12 +9023,15 @@ testOptions = Options
 
 -- | A JSON answer without the numbers the visualizer gave its nodes: the
 -- @id@ and @unique@ fields, the per-node @impact@ table keyed by them, and the
--- document version. What is left is the shape of the answer and its atom ids.
+-- document version; and without the ladder's @head@, the rule's head as written,
+-- which clauses and the CONSIDER they stand for write differently, and its
+-- @line@, where the rule starts. What is left is the shape of the answer and
+-- its atom ids.
 withoutNodeIds :: Aeson.Value -> Aeson.Value
 withoutNodeIds = \case
   Aeson.Object o ->
     Aeson.Object (Aeson.KeyMap.map withoutNodeIds
-      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId"]) o))
+      (Aeson.KeyMap.filterWithKey (\k _ -> k `notElem` ["id", "unique", "impact", "verDocId", "head", "line"]) o))
   Aeson.Array xs -> Aeson.Array (fmap withoutNodeIds xs)
   v -> v
 
@@ -8434,6 +9124,50 @@ recordFormJL4 = Text.unlines
   , "GIVEN h IS A Holder"
   , "GIVETH A NUMBER"
   , "`held sum` MEANS h's q's left + h's q's right"
+  ]
+
+-- | A document, with or without a TIMEZONE, with one function per thing read
+-- of a DATETIME input: its hour, its zone and the instant it names; one that
+-- never reads it; and one that takes it as a MAYBE. A pad of @{}@ sends a
+-- request through the wrapper path, and a request with no pad takes the
+-- direct path.
+zoneReadJL4 :: Maybe Text -> Text
+zoneReadJL4 mZone = Text.unlines $
+  [ "IMPORT prelude", "" ]
+  <> maybe [] (\z -> ["TIMEZONE IS \"" <> z <> "\"", ""]) mZone
+  <>
+  [ "@export Hour read"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`hour read` MEANS TIME_HOUR (DATETIME_TIME w)"
+  , ""
+  , "@export Zone read"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A STRING"
+  , "`zone read` MEANS DATETIME_TZ w"
+  , ""
+  , "@export When read"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A DATETIME"
+  , "`when read` MEANS w"
+  , ""
+  , "@export Ignores"
+  , "GIVEN w IS A DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`ignores` MEANS 7"
+  , ""
+  , "@export Maybe hour"
+  , "GIVEN w IS A MAYBE DATETIME"
+  , "      pad IS A MAYBE NUMBER"
+  , "GIVETH A NUMBER"
+  , "`maybe hour` MEANS"
+  , "  CONSIDER w"
+  , "    WHEN JUST d THEN TIME_HOUR (DATETIME_TIME d)"
+  , "    WHEN NOTHING THEN 99"
   ]
 
 scalarFormJL4 :: Text

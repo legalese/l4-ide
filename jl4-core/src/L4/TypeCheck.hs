@@ -16,6 +16,7 @@ module L4.TypeCheck
   , prettyCheckError
   , prettyCheckErrorWithContext
   , qualifiedOwner
+  , prettyMissingPattern
   -- what the merge of 'checkExpr' tells values apart by; exported to be tested
   , headKey
   -- 'severity' is re-exported via @module X@ (it lives in
@@ -24,6 +25,7 @@ module L4.TypeCheck
   -- The combinators that put a whole 'CheckState' back, which a plural outcome
   -- ('CheckState.plural') has to survive; exported to be tested.
   , quietly
+  , laterWordsOf
   , settleOneClause
   , speculatively
   -- The passes over JSONDECODE, run on every module checked; exported to be
@@ -116,9 +118,10 @@ import L4.TypeCheck.Unify
 import L4.TypeCheck.With as X
 import qualified L4.Utils.IntervalMap as IV
 import L4.Lexer (FixityDirection (..), fixityHerald)
+import L4.TypeCheck.Phrase (PhraseItem (..), PhraseReading (..), PhraseRule (..), Reading (..), readPhrase, readingClashes, readingItems)
 import qualified L4.Lexer as Lexer
 import qualified L4.ExactPrint as ExactPrint
-import L4.Mixfix (MixfixInfo(..), MixfixPatternToken(..), extractMixfixInfo, canonicalMixfixName, firstKeyword, isBinaryInfixPattern, buildCanonicalNameFromKeywords)
+import L4.Mixfix (MixfixInfo(..), MixfixPatternToken(..), extractMixfixInfo, canonicalMixfixName, firstKeyword, givenParamNames, isBinaryInfixPattern)
 import qualified L4.Discharge as Discharge
 import qualified L4.Export as Export
 
@@ -132,16 +135,16 @@ import qualified Data.List as List
 import qualified Data.List.NonEmpty as NE
 import Data.Tuple.Extra (firstM)
 import Data.List.Split (splitWhen)
-import Optics ((%~), (^.), (?~), gplate, toListOf)
+import Optics ((%), (%~), (^.), (?~), gplate, toListOf)
 import qualified Optics
 import qualified Base.Set as Set
 import Data.Function (on)
 import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
-import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, recordFieldTable, shadowCandidates)
-import L4.Lint.NotReach (NotReachSite (..), detectSameLineNotReach)
+import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
 import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
+import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
 import L4.Cycles.Warning (cycleNoteText, cycleWarningText)
 
@@ -161,6 +164,7 @@ mkInitialCheckState substitution =
     , bindLog      = []
     , bindLogLen   = 0
     , overloadedCallees = Map.empty
+    , openedPhraseReads = Set.empty
     }
 
 mkInitialCheckEnv :: NormalizedUri -> Environment -> EntityInfo -> CheckEnv
@@ -179,6 +183,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , sectionBinderDecls = Map.empty
     , visibleInputDefaults = Map.empty
     , importedImplicitReaders = Set.empty
+    , importedUntypedAssumeReaders = Map.empty
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , onJoinLine = False
@@ -188,8 +193,12 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , moduleUri
     , sectionStack = []
     , localBindings = Set.empty
+    , keptPlaceholders = Set.empty
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
+    , scopeDepth = 0
+    , bindingDepths = Map.empty
+    , openedPhraseItems = Map.empty
     }
 
 -- | Main entry point for scope- and type-checking.
@@ -248,43 +257,52 @@ doCheckProgramWithDependencies checkState checkEnv program =
         | n <- detectRestatedSectionBinders program
         ]
         ++
-        -- R-NOT-1 (SET-OPERATORS-SPEC §18.1): a NOT that reaches over a
-        -- connective on its own line -- `NOT a AND b`, `NOT (a) AND b` --
-        -- parses, checks and returns the wrong BOOLEAN for every reader who
-        -- took it as `(NOT a) AND b`. Refused here rather than in the
-        -- parser so that the rest of the module is still checked and the
-        -- message can show both readings spelled out.
-        [ MkCheckErrorWithContext (NotReachesConnective site) None
-        | site <- detectSameLineNotReach program
+        -- RECORD-UPDATE-SPEC R6: around a BUT WITH there are places where,
+        -- without brackets, the program would read two ways and run the one
+        -- the author may not have meant. Refused here, as the NOT above is,
+        -- so that the rest of the module is still checked.
+        [ MkCheckErrorWithContext (UpdateNeedsBrackets place site) None
+        | (place, site) <- detectUnbracketedUpdates program
         ]
-        ++
-        -- R5 (IMPLICIT-PROPS-DESIGN §11.7): a field name two binders of one
-        -- signature both open, read bare. Once at the read, naming every
-        -- binder; and once at each binder after the first, so that the
-        -- declaration that made the name ambiguous is marked too. The
-        -- opening-site errors are deduplicated per (field, binders): a body
-        -- that reads the name three times gets three read errors and one
-        -- per later binder.
+      -- R5 (IMPLICIT-PROPS-DESIGN §11.7), reported once the module is
+      -- checked, because a name in a phrase is a read of the field only if
+      -- the phrase reads it as a value ('phraseOutcome'), which the checker
+      -- records ('CheckState.openedPhraseReads').
+      --
+      -- A field name two binders of one signature both open, read bare. Once
+      -- at the read, naming every binder; and once at each binder after the
+      -- first, so that the declaration that made the name ambiguous is marked
+      -- too. The opening-site errors are deduplicated per (field, binders): a
+      -- body that reads the name three times gets three read errors and one
+      -- per later binder.
+      --
+      -- And the one silent rung of the rank: an opened field that outranks a
+      -- 0-ary constructor or top-level definition of the same name. A
+      -- warning, so nothing that checked before stops checking.
+      openingErrors :: CheckState -> [CheckErrorWithContext]
+      openingErrors st =
         [ MkCheckErrorWithContext (OpenedFieldCollisionAtRead c) None
-        | c <- fieldCollisions
+        | c <- collisions
         ]
         ++
         [ MkCheckErrorWithContext (OpenedFieldCollisionAtOpening c b (fieldsOf c)) None
-        | c <- nubBy (\ x y -> x.binders == y.binders) fieldCollisions
+        | c <- nubBy (\ x y -> x.binders == y.binders) collisions
         , b <- drop 1 c.binders
         ]
         ++
-        -- R5, the one silent rung of the rank: an opened field that outranks
-        -- a 0-ary constructor or top-level definition of the same name. A
-        -- warning, so nothing that checked before stops checking.
         [ MkCheckErrorWithContext (CheckWarning (OpenedFieldShadowsDefinition s)) None
-        | s <- nubBy (\ x y -> rangeOf x.fieldRead == rangeOf y.fieldRead) fieldShadows
+        | s <- nubBy (\ x y -> rangeOf x.fieldRead == rangeOf y.fieldRead) shadows
         ]
-      -- Every field name one pair of binders collides on, in the order the
-      -- reads were found, deduplicated by spelling.
-      fieldsOf c =
-        nubBy (\ a b -> rawName a == rawName b)
-          [ c'.fieldRead | c' <- fieldCollisions, c'.binders == c.binders ]
+        where
+          readInPhrases =
+            [ op | (r, op) <- Map.toList phraseOpenings, r `Set.member` st.openedPhraseReads ]
+          collisions = fieldCollisions ++ mapMaybe (.collision) readInPhrases
+          shadows = fieldShadows ++ mapMaybe (.shadow) readInPhrases
+          -- Every field name one pair of binders collides on, in the order the
+          -- reads were found, deduplicated by spelling.
+          fieldsOf c =
+            nubBy (\ a b -> rawName a == rawName b)
+              [ c'.fieldRead | c' <- collisions, c'.binders == c.binders ]
       -- Section binders are elaborated LAST, so that the ASSUME each one becomes
       -- sits at the very head of its section's declaration list. Computed-field
       -- desugaring only ever inserts DECIDEs after a DECLARE, so the two passes
@@ -294,7 +312,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
       -- which the elaboration leaves in place. Its record table is read off
       -- the ORIGINAL module and the import environment, so computed fields —
       -- which the first pass strips from their DECLARE — are still in it.
-      (desugaredProgram, fieldCollisions, fieldShadows) =
+      (desugaredProgram, fieldCollisions, fieldShadows, phraseOpenings) =
         openFields (recordFieldTable checkEnv.entityInfo program)
           (shadowCandidates checkEnv.entityInfo program)
           (desugarSectionGivens (desugarComputedFields program))
@@ -302,6 +320,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
         { computedFields = extractComputedFieldNames program
         , sectionBinderNames = collectSectionBinderNames program
         , sectionBinderDecls = collectSectionBinderDecls program
+        , openedPhraseItems = phraseOpenings
         }
   in case runCheckUnique (checkProgram desugaredProgram) checkEnv' checkState of
     (w, s) ->
@@ -309,7 +328,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
         (errs, (rprog, topEnv, localMixfixRegistry)) = runWith w
       in
         -- might be nicer to be able to do this within the inferProgram call / at the end of it
-        case runCheckUnique (traverse applySubst (cycleErrors ++ errs)) checkEnv s of
+        case runCheckUnique (traverse applySubst (cycleErrors ++ openingErrors s ++ errs)) checkEnv s of
           (w', s') ->
             let (moreErrs, substErrs) = runWith w'
                 env = extendEnv topEnv checkEnv
@@ -317,11 +336,15 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- so importing modules can use mixfix functions defined here
                 combinedMixfixRegistry = unionMixfixRegistry localMixfixRegistry env.mixfixRegistry
                 -- The checks on an @export that stay here (R-X4's assumed
-                -- rule, and a GIVEN that clashes with an ASSUME). What an
-                -- @export may take and give back is checked by
-                -- 'Export.checkExports', a pass of its own (#779).
+                -- rule, a GIVEN that clashes with an ASSUME, and an ASSUME
+                -- with no type written). What an @export may take and give
+                -- back is checked by 'Export.checkExports', a pass of its own
+                -- (#779).
                 exportErrs =
                   Export.validateExportInputs rprog
+                  ++
+                  Export.validateExportUntypedAssumes
+                    checkEnv.importedUntypedAssumeReaders rprog
                   ++
                   -- §11.19 / OF-7: the refusal comes BEFORE the closure. An
                   -- export that reaches an imported reader validates rows it
@@ -399,6 +422,8 @@ doCheckProgramWithDependencies checkState checkEnv program =
               { program = zonkDecodeTargets s'.substitution typeParams rprog
               , implicitReaders =
                   Discharge.implicitReaders checkEnv.importedImplicitReaders rprog
+              , untypedAssumeReaders =
+                  Export.untypedAssumeReaders checkEnv.importedUntypedAssumeReaders rprog
               , inputDefaults =
                   Map.union (moduleInputDefaults rprog) checkEnv.visibleInputDefaults
               , errors = others ++ cycleWarns
@@ -665,7 +690,9 @@ checkProgram written = do
     rdecides <- scanFunSigModule module'
     paths <- use #sectionPaths
     withDecides paths rdecides do
-      (rprog, topEnv) <- withCheckedFieldDefaults module' (inferProgram module')
+      -- Every binding made from here on is local, inside a body: see
+      -- 'scopeDepth'.
+      (rprog, topEnv) <- local (set #scopeDepth 1) (withCheckedFieldDefaults module' (inferProgram module'))
       warnRenamedBuiltins rprog
       -- Build the mixfix registry from THIS module's function signatures
       -- so it can be propagated to importing modules
@@ -880,11 +907,12 @@ withExtraMixfix :: MixfixRegistry -> Check a -> Check a
 withExtraMixfix mixfixAdds =
   local (updateMixfix mixfixAdds)
   where
-    -- positional match: 'mixfixRegistry' is a duplicated field name, so a
-    -- record update here would be ambiguous under DuplicateRecordFields
+    -- through the optic, not record syntax: 'mixfixRegistry' is a duplicated
+    -- field name, so a record update here would be ambiguous under
+    -- DuplicateRecordFields, and a positional match breaks whenever a field
+    -- is added to 'CheckEnv'
     updateMixfix :: MixfixRegistry -> CheckEnv -> CheckEnv
-    updateMixfix adds (MkCheckEnv a b c d e f g reg cf sb sd idf ir ne eo jl dt ig os h i lb apos uo) =
-      MkCheckEnv a b c d e f g (unionMixfixRegistry adds reg) cf sb sd idf ir ne eo jl dt ig os h i lb apos uo
+    updateMixfix adds = over #mixfixRegistry (unionMixfixRegistry adds)
 
 -- | Make the input defaults of a @WHERE@ or @LET@'s own rules visible to the
 -- expression the bindings scope over, which is checked after the bindings'
@@ -1393,15 +1421,56 @@ warnDeprecatedAssume origin ann n role mReplacement aliases carried =
 -- R2 admits a bare parenthesised expression in pattern position, and that
 -- produces the very same 'PatExpr'. 'L4.Parser.patExpr' is the only production
 -- that puts a 'TKExact' into a pattern's own annotation.
-warnDeprecatedExactly :: Anno -> Expr Name -> Check ()
-warnDeprecatedExactly ann expr = do
+--
+-- The two forms that say the keyword cannot be dropped are given here, before
+-- the check of what is pinned, which this takes as its last argument: they say
+-- nothing about whether the file checks, and stand beside the error of an
+-- operand that does not check, as the advice for it. The form that says to drop
+-- the keyword is 'warnDropExactly', given after the pattern has been checked.
+warnDeprecatedExactly :: Anno -> Expr Name -> Check a -> Check a
+warnDeprecatedExactly ann expr pinned = do
+  advice <- exactlyAdvice ann expr
+  case advice of
+    Just (kwRange, a@KeepItUnresolved) -> emitDeprecatedExactly kwRange a *> pinned
+    Just (kwRange, a@(KeepItShadowedByConstructor _)) -> emitDeprecatedExactly kwRange a *> pinned
+    _ -> pinned
+
+-- | The form of the warning that says to drop the keyword, for every @EXACTLY@
+-- in an action pattern, an element of a @FOLLOWED BY@ or an argument of a
+-- constructor included. It also says that nothing is broken and that the rule
+-- means what it meant, so it follows the check of the whole action pattern, the
+-- action type it is checked against included, and is given only when that check
+-- found no error: not beside an operand that is ambiguous, a function that
+-- cannot be compared, or a value that does not fit its slot, wherever in the
+-- pattern the error is. Each element is read where the checker read it, at an
+-- argument position, which decides how a selector-spelled name reads.
+warnDropExactly :: Pattern Name -> Check ()
+warnDropExactly = \ case
+  PatExpr ann expr -> do
+    advice <- exactlyAdvice ann expr
+    case advice of
+      Just (kwRange, a@(DropTheKeyword _)) -> emitDeprecatedExactly kwRange a
+      _                                    -> pure ()
+  PatCons _ p1 p2 -> descendActionPattern (warnDropExactly p1 *> warnDropExactly p2)
+  PatApp _ _ ps   -> descendActionPattern (traverse_ warnDropExactly ps)
+  _               -> pure ()
+
+-- | The range of an @EXACTLY@ written in an action, and what to write instead.
+exactlyAdvice :: Anno -> Expr Name -> Check (Maybe (SrcRange, ExactlyAdvice))
+exactlyAdvice ann expr = do
   inAction <- inActionPattern
-  forM_ (guard inAction *> exactlyKeywordRange ann) \ kwRange -> do
-    advice <- exactlyReplacement expr
-    addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
-      { range = Just kwRange
-      , advice
-      }
+  case guard inAction *> exactlyKeywordRange ann of
+    Nothing      -> pure Nothing
+    Just kwRange -> do
+      advice <- exactlyReplacement expr
+      pure (Just (kwRange, advice))
+
+emitDeprecatedExactly :: SrcRange -> ExactlyAdvice -> Check ()
+emitDeprecatedExactly kwRange advice =
+  addWarning $ DeprecatedExactly MkDeprecatedExactlyInfo
+    { range = Just kwRange
+    , advice
+    }
 
 -- | What to write instead of @EXACTLY \<operand\>@. A bare name loses the
 -- keyword and nothing else (R1 makes the name refer); anything else keeps its
@@ -1464,11 +1533,11 @@ assumeRoleOf dHead declaredType =
 -- | The declaration's own type variables (@GIVEN a IS A TYPE@ on its head).
 ownTypeVariablesOf :: FunTypeSig -> [Unique]
 ownTypeVariablesOf dHead =
-  [ getUnique n | MkCheckInfo ns KnownTypeVariable <- dHead.arguments, n <- ns ]
+  [ getUnique n | MkCheckInfo ns KnownTypeVariable _ <- dHead.arguments, n <- ns ]
 
 -- | The types of the declaration's term inputs, in head order.
 termInputTypesOf :: FunTypeSig -> [Type' Resolved]
-termInputTypesOf dHead = [ ty | MkCheckInfo _ (KnownTerm ty _) <- dHead.arguments ]
+termInputTypesOf dHead = [ ty | MkCheckInfo _ (KnownTerm ty _) _ <- dHead.arguments ]
 
 -- | The pasteable line 'DeprecatedAssume' offers in place of a term-form
 -- @ASSUME@. A term becomes @GIVEN name IS A type@ (the article is optional to
@@ -1728,7 +1797,8 @@ resolveSectionGiven rdecls (MkGivenSig gann otns) =
 inferLocalDecl :: LocalDecl Name -> Check (LocalDecl Resolved, [CheckInfo])
 inferLocalDecl (LocalDecide ann decide) = asValue do
   checkEndsBecauseOnDecide decide
-  (rdecide, extends) <- softprune $ inferDecide decide
+  refused <- refuseDefinitionsInMixfixForm decide
+  (rdecide, extends) <- softprune $ (if refused then withoutWarnings else id) (inferDecide decide)
   pure (LocalDecide ann rdecide, extends)
 inferLocalDecl (LocalAssume ann assume@(MkAssume _ _ (MkAppForm _ an _ _) _ _)) = asValue do
   rejectEndsBecause "an assumption" (Just (rawNameToText (rawName an))) ann
@@ -1769,7 +1839,17 @@ inferTopDecl _ (Decide ann decide) = do
   rejectNonassertableOnInput decide
   checkEndsBecauseOnDecide decide
   refuseExportedClausesWithoutGiven decide
-  (rdecide, extends) <- prune $ inferDecide decide
+  refused <- refuseDefinitionsInMixfixForm decide
+  (rdecide, extends) <- prune $ (if refused then withoutWarnings else id) (inferDecide decide)
+  -- A top-level rule's body, with its inputs, for the performer check to read
+  -- a call through ('performerOfExpr'). Only here, and not in 'inferDecide':
+  -- a @WHERE@ local is checked under 'softprune', which does not merge an
+  -- outcome that recorded a body, and a local rule would then stop outcomes
+  -- from merging that merge today.
+  case rdecide of
+    MkDecide _ _ (MkAppForm _ hd params@(_ : _) _) rbody ->
+      modifying' #constBodies (Map.insert (getUnique hd) (params, rbody))
+    _ -> pure ()
   pure (Decide ann rdecide, extends)
 inferTopDecl origin (Assume ann assume@(MkAssume _ _ (MkAppForm _ an _ _) _ _)) = do
   rejectNonassertable "an input" (Just (rawNameToText (rawName an))) ann
@@ -1915,7 +1995,7 @@ inferDecide dec@(MkDecide ann _tysig _appForm expr) = do
         -- not record values, so we skip them.
         case decide of
           MkDecide _ _ (MkAppForm _ hd [] _) rbody ->
-            modifying' #constBodies (Map.insert (getUnique hd) rbody)
+            modifying' #constBodies (Map.insert (getUnique hd) ([], rbody))
           _ -> pure ()
         pure (decide, [dHead.name])
   where
@@ -2054,6 +2134,77 @@ refuseExportedClausesWithoutGiven dec@(MkDecide ann (MkTypeSig _ (MkGivenSig _ o
           let at = (view annDesc ann >>= rangeOf) <|> (listToMaybe matrix.clauses >>= (.headRange))
           in addError (ExportedClausesWithoutGiven at (getName appForm))
     _ -> pure ()
+
+-- | Refuse a definition, or a clause, written the way a mixfix rule in scope
+-- is written, but not with that rule's inputs.
+--
+-- A mixfix rule, such as @c `costs` n MEANS n@, is one definition, found by
+-- its words wherever it is called, and has no clauses. A line written in its
+-- form for one case of it, @Red `costs` 0 MEANS 1@ (a clause, for its
+-- literal) or @Red `costs` n MEANS 1@ (a definition), was read as a rule
+-- named @Red@ with the inputs @costs@ and the rest: the file checked, and
+-- @Red `costs` 0@ went on giving the one definition's answer, 0, where the
+-- line meant 1 (found by the pre-review of legalese\/l4-ide#545,
+-- 2026-10-13). What the drafter meant is plain from the line, so it is
+-- refused, once.
+--
+-- A line is written like a rule when it has the rule's words where the rule
+-- has them, none of them an input its GIVEN names, and as many tokens as the
+-- rule. A definition so written is that rule's own, or another of the same
+-- words for other types, when every token where the rule has an input is an
+-- input its GIVEN names; one that holds a name which is none is refused. A
+-- definition whose GIVEN names, where the rule has a word, an input of its
+-- own (@total plus y@ with a GIVEN of @plus@ and @y@) is a rule called
+-- @total@ that takes those two, beside a rule @a `plus` b@, and is not
+-- touched. A clause is never a rule's own, so a clause so written is refused.
+--
+-- Says whether it refused the definition. A refused definition is still
+-- checked, for what it holds, but gives no warnings ('withoutWarnings'): read
+-- as what it is not, its clauses miss cases they were never meant to have.
+--
+-- The rules are those in scope where the definition is: the module's own and
+-- its imports', and those of the definitions around it.
+--
+-- A clause that begins with an input of its GIVEN and then a word that is
+-- none, the other sign, needs no rules, and the parser refuses it
+-- ('L4.Parser.mixfixFormClause').
+refuseDefinitionsInMixfixForm :: Decide Name -> Check Bool
+refuseDefinitionsInMixfixForm (MkDecide ann sig (MkAppForm _ hd args _) _) = do
+  registry <- asks (.mixfixRegistry)
+  let rules = nubOrdOn (.pattern) [ info | sigs <- Map.elems registry.byCanonicalName, Just info <- map (.mixfixInfo) sigs ]
+      writtenAs toks =
+        [ info
+        | info <- rules
+        , length info.pattern == length toks
+        , and (zipWith slotHolds info.pattern toks)
+        ]
+      slotHolds = \ case
+        MixfixKeyword kw -> \ tok -> tok == Just kw && kw `notElem` inputNames
+        MixfixParam _    -> const True
+  case view annPmMatrix ann of
+    Just matrix ->
+      case [ (cl.headRange, rule) | cl <- matrix.clauses, rule : _ <- [writtenAs (Just (rawName cl.clauseHead) : map barePattern cl.patterns)] ] of
+        (r, rule) : _ -> True <$ addError (ClauseInMixfixForm r (showMixfixPattern rule))
+        [] -> pure False
+    Nothing ->
+      let toks = hd : args
+          strays rule = [ t | (MixfixParam _, t) <- zip rule.pattern toks, rawName t `notElem` inputNames ]
+      in case [ (rule, stray) | rule <- writtenAs (map (Just . rawName) toks), stray : _ <- [strays rule] ] of
+        (rule, stray) : _ -> True <$ addError (DefinitionInMixfixForm (rangeOf hd) (showMixfixPattern rule) stray)
+        [] -> pure False
+  where
+    inputNames = givenParamNames sig
+    barePattern = \ case
+      PatApp _ n [] -> Just (rawName n)
+      _             -> Nothing
+
+-- | A mixfix rule's form as it is written, such as @c `costs` n@.
+showMixfixPattern :: MixfixInfo -> Text
+showMixfixPattern info = Text.unwords (map word info.pattern)
+  where
+    word = \ case
+      MixfixKeyword kw -> "`" <> rawNameToText kw <> "`"
+      MixfixParam n    -> rawNameToText n
 
 -- | The names a multi-clause group's generated CONSIDERs read its GIVEN
 -- inputs by ('L4.Parser.scrutineeRef'): each input's name respelled with
@@ -2519,6 +2670,15 @@ warnUnreachableClauses matrix headName redundant newNameCatchAll = do
       for_ (headRangeAt i) \ r ->
         addWarning (PatternClauseUnreachable r headName CoveredByClausesAbove)
 
+-- | Run, leaving out the warnings it gives; its errors and everything else
+-- stay.
+withoutWarnings :: Check a -> Check a
+withoutWarnings m = MkCheck $ \ e s ->
+  [ (foldr With (Plain a) (filter ((/= SWarn) . severity) diags), s')
+  | (w, s') <- runCheck m e s
+  , let (diags, a) = runWith w
+  ]
+
 -- | We allow the following cases:
 --
 -- 1. Arguments specified in the appform, but not in GIVEN. This is the same as providing
@@ -2571,10 +2731,10 @@ checkTermAppFormTypeSigConsistency appForm@(MkAppForm _ headName args maka) tysi
         keywords = filter (\n -> not (rawName n `Set.member` givenNames)) allTokens
         params = filter (\n -> rawName n `Set.member` givenNames) allTokens
 
-        -- The function name is the first keyword
+        -- The function name is the first keyword, with all of them on it
         funcName = case keywords of
           []    -> headName -- fallback, shouldn't happen for valid mixfix
-          (k:_) -> k
+          (k:ks) -> namedByKeywordNames k ks
 
         -- Restructure: function name as head, params as args
         restructuredAppForm = MkAppForm (getAnno appForm) funcName params maka
@@ -2586,12 +2746,26 @@ checkTermAppFormTypeSigConsistency appForm@(MkAppForm _ headName args maka) tysi
         givenNames = Set.fromList $ map (rawName . getName) (filter isTerm otns)
         params = filter (\n -> rawName n `Set.member` givenNames) args
 
-        -- Keep head as function name, filter args to only params
-        restructuredAppForm = MkAppForm (getAnno appForm) headName params maka
+        keywords = filter (\n -> not (rawName n `Set.member` givenNames)) args
+
+        -- Keep head as function name, with all keywords on it; filter args
+        -- to only params
+        restructuredAppForm = MkAppForm (getAnno appForm) (namedByKeywordNames headName keywords) params maka
       in
         checkTermAppFormTypeSigConsistency' restructuredAppForm tysig
 checkTermAppFormTypeSigConsistency appForm tysig =
   checkTermAppFormTypeSigConsistency' appForm tysig
+
+-- | A mixfix rule's name in its definition, at its first keyword, with its
+-- other keywords on it too, hidden: they are its name as much as the first,
+-- as on a call of it ('phraseOutcome').
+namedByKeywordNames :: Name -> [Name] -> Name
+namedByKeywordNames headKeyword others = name
+  where
+    MkNamedByKeywords name _ =
+      namedByKeywords headKeyword keep (written headKeyword <> concatMap written others)
+    keep = filter (not . isVisibleElem) (getAnno headKeyword).payload
+    written n = filter (\ el -> isVisibleElem el && isJust (preview #_AnnoCsn el)) (getAnno n).payload
 
 -- | Check if an AppForm represents a mixfix pattern where the head is a GIVEN parameter.
 isMixfixPatternHeadIsParam :: AppForm Name -> TypeSig Name -> Bool
@@ -3172,54 +3346,43 @@ ensureDistinct ndc ns = do
 --   never merged.
 --
 -- * 'inferDecide' records the body of a nullary definition in
---   'CheckState.constBodies', and 'subjectOfActionExpr' reads it back by name.
+--   'CheckState.constBodies', and 'performerOfExpr' reads it back by name.
 --   A @WHERE@ or @LET@ local is checked while the rest of the enclosing
---   definition, which reads it, is still part of the search. That reader reads
---   a body only through 'bodyRead', and 'headKey' is made of what 'bodyRead'
---   reads, so two outcomes with the same key are read back the same.
+--   definition, which reads it, is still part of the search. That reader looks
+--   at the head of a body, the names of its arguments and, for a named
+--   construction, the order the checker recorded, and 'headKey' is made of
+--   those, so two outcomes with the same key are read back the same. The callee
+--   of a call is not in the key, and never was: two overloads that agree on
+--   every argument are merged, and the performer is read from the one kept.
 softpruneExpr :: Check (Expr Resolved) -> Check (Expr Resolved)
 softpruneExpr = softpruneAlike headKey
 
--- | How 'subjectOfActionExpr' reads the body of a nullary definition, and the
--- only way it does: the arguments of an application, whose heads it looks at,
--- or a bare name, whose own body it then reads in turn. Anything else it does
--- not look into.
-data BodyRead
-  = ReadsArgs [Expr Resolved]
-  | ReadsName Resolved
-  | ReadsNothing
-
-bodyRead :: Expr Resolved -> BodyRead
-bodyRead = \ case
-  App _ _ args@(_ : _) -> ReadsArgs args                           -- applied / positional record
-  -- The declared order only where the checker FILLED a default: a field left out
-  -- is added after the written ones, so the written order would skip it. A
-  -- named application with nothing filled keeps the order it was written in,
-  -- which is what it has always been read in (see 'declaredOrderArgs').
-  AppNamed _ _ nes mo
-    | any isDefaultFill nes -> ReadsArgs (declaredOrderArgs nes mo)
-    | otherwise             -> ReadsArgs [ a | MkNamedExpr _ _ a <- nes ]
-  App _ f []           -> ReadsName f                              -- a bare name: resolve its body
-  _                    -> ReadsNothing
-
 -- | What anything that reads the value a 'checkExpr' returns can tell it
 -- apart by, other than by embedding it in a larger expression: the key of
--- 'softpruneAlike'. It is what 'bodyRead' reads, down to the 'Unique' of the
--- name, or of the head of each argument ('exprHeadConstructor', which is what
--- 'subjectField' looks at); and whether the value is a literal.
+-- 'softpruneAlike'. It is what 'performerOfExpr' reads of a value that is
+-- recorded in 'CheckState.constBodies', down to the 'Unique' of a bare name, or
+-- of each argument that is one ('argHead'); and whether the value is a literal.
 headKey :: Expr Resolved -> ExprHead
-headKey e = case bodyRead e of
-  ReadsName f    -> HeadName (getUnique f)
-  ReadsArgs args -> HeadApplied (map (fmap getUnique . exprHeadConstructor) args)
-  ReadsNothing   -> case e of
-    Lit {} -> HeadLiteral
-    _      -> HeadOther
+headKey = \ case
+  App _ f []           -> HeadName (getUnique f)
+  App _ _ args@(_ : _) -> HeadApplied (map (fmap getUnique . argHead) args)
+  -- Both orders of a named application, the declared one the checker recorded
+  -- and the one it was written in: a constructor's fields are read by name and
+  -- a rule's inputs by the recorded order.
+  AppNamed _ _ nes mo  ->
+    HeadApplied (map (fmap getUnique . argHead)
+                     (declaredOrderArgs nes mo ++ [ a | MkNamedExpr _ _ a <- nes ]))
+  Update _ base nes _  ->
+    HeadUpdated (headKey base) [ (u, getUnique <$> argHead v) | (u, v) <- writtenFields nes ]
+  Lit {}               -> HeadLiteral
+  _                    -> HeadOther
 
 -- | What 'headKey' tells expressions apart by.
 data ExprHead
   = HeadLiteral
   | HeadName Unique
   | HeadApplied [Maybe Unique]
+  | HeadUpdated ExprHead [(Unique, Maybe Unique)]
   | HeadOther
   deriving stock (Eq, Ord, Show)
 
@@ -3913,14 +4076,14 @@ checkDeontonBody mPartyR partyT actionT action opens due joinHasDeadline hence l
   (actionR, boundByPattern) <- ownSlots $ checkAction action actionT
   checkPartyActionAgreement partyT actionT
   forM_ mPartyR \partyR ->
-    checkRegulativeActorAgreement partyT partyR (actionExprOfPattern actionR.action)
+    checkRegulativeActorAgreement partyT partyR (actionReadOfPattern actionR.action)
   let rTy = contract partyT actionT
       hasDeadline = isJust due || joinHasDeadline
       inSlot slot = local \ env -> env { enclosingObligation = Just (MkEnclosingObligation slot hasDeadline action.modal True), onJoinLine = False }
   opensR <- ownSlots $ traverse checkOpening opens
   dueR <- ownSlots $ traverse (checkDeadline ActDeadline) due
   checkWindowNotEmpty opens due
-  henceR <- traverse (\e -> extendKnownMany boundByPattern $ inSlot InHence $ checkExpr ExpectRegulativeFollowupContext e rTy) hence
+  henceR <- traverse (\e -> extendKnownBound boundByPattern $ inSlot InHence $ checkExpr ExpectRegulativeFollowupContext e rTy) hence
   lestR <- traverse (\e -> inSlot InLest $ checkExpr ExpectRegulativeFollowupContext e rTy) lest
   pure (actionR, opensR, dueR, henceR, lestR)
 
@@ -4069,7 +4232,7 @@ checkAction MkAction {anno, modal, action, provided = mprovided} actionT = do
   (pat, bounds) <- checkActionPattern action actionT
   -- NOTE: the provided clauses must evaluate to booleans
   provided <- forM mprovided \provided -> do
-    providedR <- extendKnownMany bounds $ local (\ env -> env {inGuard = True}) do
+    providedR <- extendKnownBound bounds $ local (\ env -> env {inGuard = True}) do
       checkExpr ExpectRegulativeProvidedContext provided boolean
     -- N4 (P2): NOW here is the wall clock; the time of the event is THE INSTANT.
     -- Only this guard is walked, never the module.
@@ -4133,118 +4296,488 @@ checkPartyActionAgreement partyT actionT = do
 --
 -- This is a /value/ comparison (both actors are constructors of the same party
 -- type), not a type equality, so it complements — rather than duplicates —
--- 'checkPartyActionAgreement' (which fires only for type-indexed actions). It
--- only bites when both the party and the performer are statically-known
--- constructors; a computed action is left to runtime, so existing contracts are
--- unaffected.
-checkRegulativeActorAgreement :: Type' Resolved -> Expr Resolved -> Maybe (Expr Resolved) -> Check ()
-checkRegulativeActorAgreement partyT partyR mActionExpr =
-  case (exprHeadConstructor partyR, mActionExpr) of
-    (Just party, Just actionExpr@(App _ actionName _)) -> do
-      mPerformer <- subjectOfActionExpr partyT actionExpr
-      forM_ mPerformer \ performer ->
-        unless (getUnique party == getUnique performer) $
-          addError (RegulativeActorMismatch party performer actionName)
+-- 'checkPartyActionAgreement' (which fires only for type-indexed actions).
+--
+-- The principle (decided by Claude 2026-12-14, pending Meng): the check refuses
+-- only what it can decide at check time. It refuses when the party and the
+-- performer are both known members of the party type, that is, two different
+-- data constructors. It says nothing when either is a value it cannot see: an
+-- input, a local, a constant that is not defined as a bare constructor, a call.
+-- Two different inputs may be equal at run time, and a constructor against an
+-- input may be the same one, so neither is refused.
+--
+-- What it can see, besides a constructor written out:
+--
+--   * a constant defined as a bare constructor (@who MEANS Alice@), through its
+--     definition ('actorOfName');
+--   * a pinned action (@eat MEANS Action OF Eater, "eat"@) and a call to a rule
+--     (@send Alice Bob@), which it reads /through/: the rule's body, a plain
+--     constructor application over the rule's inputs, with the call's arguments
+--     put in for the inputs ('performerOfExpr'). A rule whose body is anything
+--     else is not read, and neither is a rule declared in another file.
+--   * an action written out as a constructor with its fields, in an obligation
+--     ('ActionAsConstructor') or as a named construction ('AppNamed').
+--
+-- Which field is the performer is decided by the constructor's declared field
+-- types, not by the values written in them: it is the first field whose type is
+-- the party type, and if the text does not settle that field, nothing is said
+-- ('firstActorField'). A field after it is never read in its place.
+checkRegulativeActorAgreement :: Type' Resolved -> Expr Resolved -> Maybe ActionRead -> Check ()
+checkRegulativeActorAgreement partyT partyR mAction = do
+  partyT' <- expandedType [] partyT
+  case (partyT', mAction) of
+    (TyApp {}, Just action) -> let ph = PartyTy partyT' in
+      actorOfValue ph 0 noInputs partyR >>= \ case
+        FieldIsParty party -> do
+          mPerformer <- performerOfAction ph action
+          forM_ mPerformer \ performer ->
+            unless (getUnique party == getUnique performer) $
+              -- The party as it is written, so that the error points at it and
+              -- not at the definition of a constant it was read through.
+              addError (RegulativeActorMismatch (fromMaybe party (partySite partyR)) performer (actionName action))
+        _ -> pure ()
     _ -> pure ()
+ where
+  actionName = \ case
+    ActionAsExpr n _        -> n
+    ActionAsConstructor n _ -> n
+  partySite = \ case
+    App _ n [] -> Just n
+    Var _ n    -> Just n
+    _          -> Nothing
+
+-- | The party type of the contract, applied to its arguments, with its synonyms
+-- expanded: @Party NUMBER@, and not the type constructor @Party@ alone. A
+-- member of @Party STRING@ is not a member of it.
+newtype PartyTy = PartyTy (Type' Resolved)
+
+-- | What the performer check reads of an action: the name that the diagnostic
+-- reports, and the shape its performer is looked for in.
+data ActionRead
+  = ActionAsExpr Resolved (Expr Resolved)
+    -- ^ An action that is an expression: a bare pinned name, a call, a named
+    -- construction, the action of an event. Read by 'performerOfExpr'.
+  | ActionAsConstructor Resolved [Pattern Resolved]
+    -- ^ A data constructor applied to its fields in an obligation's action
+    -- pattern. Read on the pattern: a field it binds (@d@) has no expression
+    -- spelling.
+
+-- | What the performer check reads of an action that is an expression: an
+-- event's action, or a parenthesised one in an obligation.
+actionReadOfExpr :: Expr Resolved -> Maybe ActionRead
+actionReadOfExpr = \ case
+  e@(App _ n _)       -> Just (ActionAsExpr n e)
+  e@(AppNamed _ n _ _) -> Just (ActionAsExpr n e)
+  _                   -> Nothing
+
+-- | Recover what the performer check can read from a regulative action
+-- pattern: a bare pinned action name (already turned into a value reference by
+-- the pattern checker), the @EXACTLY f a b@ form used for an applied action, or
+-- a data constructor applied to its fields (@\`give a direction\` x d@).
+actionReadOfPattern :: Pattern Resolved -> Maybe ActionRead
+actionReadOfPattern = \ case
+  PatExpr _ e                 -> actionReadOfExpr e
+  PatApp ann n []             -> Just (ActionAsExpr n (App ann n []))
+  PatApp _   n fields@(_ : _) -> Just (ActionAsConstructor n fields)
+  _                           -> Nothing
+
+-- | A rule's input, bound to the argument a call gave it, together with the
+-- scope that argument was written in.
+newtype ActorEnv = ActorEnv (Map Unique (Expr Resolved, ActorEnv))
+
+-- | No inputs bound: the scope of a constant, or of the action itself.
+noInputs :: ActorEnv
+noInputs = ActorEnv Map.empty
+
+bindInputs :: [(Unique, (Expr Resolved, ActorEnv))] -> ActorEnv
+bindInputs = ActorEnv . Map.fromList
+
+lookupInput :: Resolved -> ActorEnv -> Maybe (Expr Resolved, ActorEnv)
+lookupInput n (ActorEnv m) = Map.lookup (getUnique n) m
+
+-- | How many steps the performer check follows before it gives up: the rules
+-- called, the constants named and the arguments passed through, each counted
+-- once. A chain this long is not one anyone wrote, and a cycle is cut by it. A
+-- rule that calls a rule costs two steps, one for the call and one for each
+-- argument's hop back to its caller, so the limit is generous: a chain of 100
+-- rules is followed, and so is one of 250 constants.
+actorDepthLimit :: Int
+actorDepthLimit = 256
+
+-- | What one value is, to the performer check.
+data ActorField
+  = FieldIsParty Resolved
+    -- ^ A data constructor of the party type, written bare or reached through a
+    -- constant defined as one: a known value.
+  | FieldNotParty
+    -- ^ A value that cannot be the party: a literal, or a constructor of some
+    -- other type.
+  | FieldUnreadable
+    -- ^ Anything the text does not settle: a fresh name the pattern binds, an
+    -- input, a local, a constant that is not a bare constructor, a call, a
+    -- constructor with fields of its own, a @FOLLOWED BY@, a field a named
+    -- construction has no entry for.
+
+-- | The performer of an action, if the text settles it.
+performerOfAction :: PartyTy -> ActionRead -> Check (Maybe Resolved)
+performerOfAction ph = \ case
+  ActionAsExpr _ e -> performerOfExpr ph 0 noInputs e
+  ActionAsConstructor c fields ->
+    declaredFields c >>= \ case
+      Just (quantified, slots) | length slots == length fields ->
+        firstActorField ph quantified
+          [ (ty, patternField p) | ((_, ty), p) <- zip slots fields ]
+      _ -> pure Nothing
+ where
+  patternField = \ case
+    PatApp _ n []  -> actorOfName ph 0 noInputs n
+    PatExpr _ e    -> actorOfValue ph 0 noInputs e   -- @EXACTLY Ctor@, a reference
+    PatLit {}      -> pure FieldNotParty
+    _              -> pure FieldUnreadable
 
 -- | The /performer/ of an action expression, by the SVO subject-first canon:
--- the first actor-typed thing in positional order. One rule covers both ways an
--- action carries its actors —
+-- the first actor-typed field of the value it builds. One rule covers every way
+-- an action carries its actors —
 --
 --   * a /pinned/ constant — @eat MEANS Action OF Eater, …@ or
 --     @aliceToBob MEANS SendMessage OF Alice, Bob, …@ — whose actors live in
 --     the record body (resolve the name, recurse into the body);
---   * an /unpinned/ (parameterised) action applied at the use site —
---     @EXACTLY send Alice Bob@ — whose actors are supplied as arguments.
+--   * a constructor applied at the use site, positionally or by name;
+--   * a call to a rule — @send Alice Bob@ — read through its body, with the
+--     arguments put in for the rule's inputs, so that the performer is the one
+--     the rule builds into the act and not the first argument it takes;
+--   * a record update, whose written fields replace the base's.
 --
--- In both cases the performer is the first argument whose value is a
--- constructor of the party type, so the one canon governs pinning AND
--- overloading: the duplex @send@ is performed by whichever actor sits in the
--- first slot, which is exactly what lets one action type carry both directions.
-subjectOfActionExpr :: Type' Resolved -> Expr Resolved -> Check (Maybe Resolved)
-subjectOfActionExpr partyT = go (0 :: Int)
+-- 'Nothing' whenever the text does not settle it.
+performerOfExpr :: PartyTy -> Int -> ActorEnv -> Expr Resolved -> Check (Maybe Resolved)
+performerOfExpr ph depth env e
+  | depth > actorDepthLimit = pure Nothing
+  | otherwise = case e of
+      App _ f []           -> throughName f
+      App _ f args@(_ : _) -> call f [ (a, env) | a <- args ]
+      AppNamed _ f nes mo  -> namedCall f nes mo
+      Update {}            -> update
+      _                    -> pure Nothing
+ where
+  -- A name: one of the inputs of the rule being read through, or a constant.
+  throughName f = case lookupInput f env of
+    Just (e', env') -> performerOfExpr ph (depth + 1) env' e'
+    Nothing ->
+      use #constBodies >>= \ bodies ->
+        case Map.lookup (getUnique f) bodies of
+          Just ([], body) -> performerOfExpr ph (depth + 1) noInputs body
+          _               -> pure Nothing
+
+  -- A positional call: a constructor's fields, or a rule's inputs.
+  call f args =
+    termEntry f >>= \ case
+      Just (_, Constructor) ->
+        declaredFields f >>= \ case
+          Just (quantified, slots) | length slots == length args ->
+            firstActorField ph quantified
+              [ (ty, actorOfValue ph (depth + 1) aenv a) | ((_, ty), (a, aenv)) <- zip slots args ]
+          _ -> pure Nothing
+      _ ->
+        ruleBody f >>= \ case
+          Just (params, body) | length params == length args ->
+            performerOfExpr ph (depth + 1)
+              (bindInputs (zip (map getUnique params) args)) body
+          _ -> pure Nothing
+
+  -- A named call: a constructor's fields by name, or a rule's inputs by the
+  -- order the checker recorded.
+  namedCall f nes mo =
+    termEntry f >>= \ case
+      Just (_, Constructor) ->
+        declaredFields f >>= \ case
+          Just (quantified, slots)
+            | Just named <- traverse (\ (mu, ty) -> fmap (\ u -> (u, ty)) mu) slots ->
+                let written = writtenFields nes
+                in firstActorField ph quantified
+                     [ (ty, maybe (pure FieldUnreadable) (actorOfValue ph (depth + 1) env) (lookup u written))
+                     | (u, ty) <- named ]
+          _ -> pure Nothing
+      _ ->
+        ruleBody f >>= \ case
+          Just (params, body)
+            | Just order <- mo, length order == length nes ->
+                performerOfExpr ph (depth + 1)
+                  (bindInputs
+                    [ (getUnique p, (a, env))
+                    | (MkNamedExpr _ _ a, i) <- zip nes order
+                    , i >= 0
+                    , Just p <- [listToMaybe (drop i params)] ])
+                  body
+          _ -> pure Nothing
+
+  update =
+    recordRead (depth + 1) env e >>= \ case
+      Just (quantified, fields) ->
+        firstActorField ph quantified
+          [ (ty, maybe (pure FieldUnreadable) (\ (v, venv) -> actorOfValue ph (depth + 1) venv v) mv)
+          | (_, ty, mv) <- fields ]
+      Nothing -> case e of
+        Update _ _ nes _ -> subjectOverUnreadBase ph depth env (writtenFields nes)
+        _                -> pure Nothing
+
+-- | The body of a rule, with its inputs: only for a rule declared in this file
+-- ('CheckState.constBodies' is not carried across imports).
+ruleBody :: Resolved -> Check (Maybe ([Resolved], Expr Resolved))
+ruleBody f =
+  use #constBodies >>= \ bodies ->
+    pure case Map.lookup (getUnique f) bodies of
+      Just (params@(_ : _), body) -> Just (params, body)
+      _                           -> Nothing
+
+-- | What a value is: a bare data constructor of the party type, a constant
+-- defined as one, a name one of the rule's inputs stands for, or nothing the
+-- text settles.
+actorOfValue :: PartyTy -> Int -> ActorEnv -> Expr Resolved -> Check ActorField
+actorOfValue ph depth env = \ case
+  App _ n [] -> actorOfName ph depth env n
+  Var _ n    -> actorOfName ph depth env n
+  Lit {}     -> pure FieldNotParty
+  _          -> pure FieldUnreadable
+
+actorOfName :: PartyTy -> Int -> ActorEnv -> Resolved -> Check ActorField
+actorOfName ph depth env n
+  | depth > actorDepthLimit = pure FieldUnreadable
+  | Just (e, env') <- lookupInput n env = actorOfValue ph (depth + 1) env' e
+  | otherwise =
+      termEntry n >>= \ case
+        Just (ty, Constructor) -> do
+          let (quantified, resultTy) = splitForall ty
+          typeVsParty ph quantified resultTy >>= \ case
+            IsParty    -> pure (FieldIsParty n)
+            NotParty   -> pure FieldNotParty
+            MaybeParty -> pure FieldUnreadable
+        -- An input, a local or a constant. Only a constant defined as a bare
+        -- constructor has a value the check can see.
+        _ ->
+          use #constBodies >>= \ bodies ->
+            case Map.lookup (getUnique n) bodies of
+              Just ([], body) -> actorOfValue ph (depth + 1) noInputs body
+              _               -> pure FieldUnreadable
+-- | The type variables a type quantifies, and what is left of it.
+splitForall :: Type' Resolved -> ([Unique], Type' Resolved)
+splitForall = go []
   where
-    go depth e
-      | depth > 8 = pure Nothing            -- guard against pathological alias chains
-      | otherwise = case bodyRead e of
-          ReadsArgs args -> subjectField partyT args
-          ReadsName f    ->
-            use #constBodies >>= \ bodies ->
-              maybe (pure Nothing) (go (depth + 1)) (Map.lookup (getUnique f) bodies)
-          ReadsNothing   -> pure Nothing
+    go qs = \ case
+      Forall _ ns t -> go (qs ++ map getUnique ns) t
+      t             -> (qs, t)
+
+-- | The fields of a record value that can be read off the text, with their types
+-- and each one's value where it is known, in declared order, and the type
+-- variables the record's constructor quantifies. 'Nothing' when the value
+-- cannot be read, as for an input or the result of a rule that is not a plain
+-- constructor application.
+recordRead :: Int -> ActorEnv -> Expr Resolved -> Check (Maybe ([Unique], [(Unique, Type' Resolved, Maybe (Expr Resolved, ActorEnv))]))
+recordRead depth env e
+  | depth > actorDepthLimit = pure Nothing
+  | otherwise = case e of
+      AppNamed _ c nes _ ->
+        namedRecord c >>= \ case
+          Just (q, fields) ->
+            let written = writtenFields nes
+            in pure (Just (q, [ (u, ty, (\ v -> (v, env)) <$> lookup u written) | (u, ty) <- fields ]))
+          Nothing -> pure Nothing
+      App _ c args@(_ : _) ->
+        termEntry c >>= \ case
+          Just (_, Constructor) ->
+            namedRecord c >>= \ case
+              Just (q, fields) | length fields == length args ->
+                pure (Just (q, [ (u, ty, Just (a, env)) | ((u, ty), a) <- zip fields args ]))
+              _ -> pure Nothing
+          _ ->
+            ruleBody c >>= \ case
+              Just (params, body) | length params == length args ->
+                recordRead (depth + 1) (bindInputs (zip (map getUnique params) [ (a, env) | a <- args ])) body
+              _ -> pure Nothing
+      App _ f [] -> case lookupInput f env of
+        Just (e', env') -> recordRead (depth + 1) env' e'
+        Nothing ->
+          use #constBodies >>= \ bodies ->
+            case Map.lookup (getUnique f) bodies of
+              Just ([], body) -> recordRead (depth + 1) noInputs body
+              _               -> pure Nothing
+      Update _ base nes _ ->
+        recordRead (depth + 1) env base >>= \ case
+          Just (q, fields) ->
+            let written = writtenFields nes
+            in pure (Just (q, [ (u, ty, maybe mv (\ v -> Just (v, env)) (lookup u written)) | (u, ty, mv) <- fields ]))
+          Nothing -> pure Nothing
+      _ -> pure Nothing
+ where
+  -- A record constructor's fields, when every one of them has a name.
+  namedRecord c =
+    declaredFields c >>= \ case
+      Just (q, slots) | Just named <- traverse (\ (mu, ty) -> fmap (\ u -> (u, ty)) mu) slots -> pure (Just (q, named))
+      _ -> pure Nothing
+
+-- | The performer of an update of a record that cannot be read: the written
+-- fields are all there is to go on, so the record's fields are taken in the
+-- order they were declared, and the answer is given up ('Nothing') at the first
+-- field that is carried from the base and could hold a party.
+subjectOverUnreadBase :: PartyTy -> Int -> ActorEnv -> [(Unique, Expr Resolved)] -> Check (Maybe Resolved)
+subjectOverUnreadBase ph depth env written = do
+  ei <- asks (.entityInfo)
+  let declared =
+        listToMaybe
+          [ (q, named)
+          | (_, (_, KnownTerm ty Constructor)) <- Map.toList ei
+          , let (q, fields) = declaredFieldsOfType ty
+          , Just named <- [traverse (\ (mu, t) -> fmap (\ u -> (u, t)) mu) fields]
+          , any ((`elem` map fst named) . fst) written
+          ]
+  case declared of
+    Nothing -> pure Nothing
+    Just (q, named) ->
+      firstActorField ph q
+        [ (ty, maybe (pure FieldUnreadable) (actorOfValue ph (depth + 1) env) (lookup u written))
+        | (u, ty) <- named ]
+
+-- | A type with the synonym at its head expanded, and the arguments left as they
+-- are. A field declared with a synonym of the party type is of the party type,
+-- and a bare comparison of heads does not see it.
+--
+-- Given the type variables a constructor quantifies, it stops at one: a variable
+-- has no entry in the environment to expand, so asking for one is an internal
+-- error, and a synonym can expand to one (@DECLARE Id a IS a@, then a field of
+-- type @Id a@), after which the walk lands on it.
+expandedType :: [Unique] -> Type' Resolved -> Check (Type' Resolved)
+expandedType variables t = applySubst t >>= go (0 :: Int)
+ where
+  go fuel ty = case ty of
+    TyApp _ r _ | getUnique r `elem` variables -> pure ty
+    TyApp _ r args
+      | fuel < 32 -> tryExpandTypeSynonym r args >>= \ case
+          Just t' -> go (fuel + 1) t'
+          Nothing -> pure ty
+    _ -> pure ty
+
+-- | Whether a type is the party type, as far as the text settles it.
+data PartyMatch
+  = IsParty
+    -- ^ The same type constructor once synonyms are expanded, and arguments that
+    -- agree; a type variable the constructor quantifies agrees with anything.
+  | NotParty
+    -- ^ A different type constructor, or a different argument: a member of
+    -- @Party STRING@ is not a member of @Party NUMBER@.
+  | MaybeParty
+    -- ^ An argument that is not settled yet, as the argument of the party type is
+    -- when a contract is checked before its @GIVETH@ has fixed it. Nothing can
+    -- be said, and the check says nothing.
+  deriving stock (Eq)
+
+-- | Whether a type is the party type of the contract, argument for argument.
+typeVsParty :: PartyTy -> [Unique] -> Type' Resolved -> Check PartyMatch
+typeVsParty (PartyTy partyT) quantified ty0 = agree (0 :: Int) ty0 partyT
+ where
+  agree fuel a b = do
+    a' <- expandedType quantified a
+    b' <- expandedType [] b
+    case (a', b') of
+      (TyApp _ r1 args1, _)
+        | null args1 && getUnique r1 `elem` quantified -> pure IsParty
+      (InfVar {}, _) -> pure MaybeParty
+      (_, InfVar {}) -> pure MaybeParty
+      (TyApp _ r1 args1, TyApp _ r2 args2)
+        | getUnique r1 /= getUnique r2             -> pure NotParty
+        | length args1 /= length args2 || fuel > 8 -> pure MaybeParty
+        | otherwise -> combine <$> traverse (uncurry (agree (fuel + 1))) (zip args1 args2)
+      _ -> pure IsParty
+  combine ms
+    | NotParty `elem` ms   = NotParty
+    | MaybeParty `elem` ms = MaybeParty
+    | otherwise            = IsParty
+
+-- | The written fields of a list, by the 'Unique' of the field.
+writtenFields :: [NamedExpr Resolved] -> [(Unique, Expr Resolved)]
+writtenFields nes = [ (getUnique n, v) | MkNamedExpr _ n v <- nes ]
 
 -- | The arguments of a named application, in the order of the callee's declared
 -- parameters (the type checker's @order@ list), not in the order they were
--- written or filled in.
+-- written or filled in. A default the checker adds ('supplyAppNamed') comes
+-- last in the list, so reading the list as it stands made the performer the
+-- next party-typed field after the one left out: an action that left its
+-- subject field out to a @TYPICALLY@ was performed by the recipient (review
+-- silent N1, 2026-10-03). An entry for a section binder the site overrides (a
+-- negative index, see 'implicitSupplyIndex') is not a field of the callee and
+-- is left out. With no order recorded, the written order stands.
 --
--- Used only for an application in which the checker filled a default
--- ('bodyRead'). "Positional" in 'subjectField' means the declared order, and a
--- default the checker adds ('supplyAppNamed') comes last in the list, so
--- reading the list as it stands made the performer the next party-typed field
--- after the one left out: an action that left its subject field out to a
--- @TYPICALLY@ was performed by the recipient (review silent N1, 2026-10-03).
--- An application that fills nothing keeps the order it was written in: reading
--- THAT in the declared order as well would change an older verdict, with no
--- default involved, and is kept out of this change.
---
--- An entry for a section binder the site overrides (a negative index, see
--- 'implicitSupplyIndex') is not a field of the callee and is left out. With no
--- order recorded, the written order stands.
+-- Used only for the key of a value ('headKey'), which has to tell apart what
+-- the performer check can tell apart.
 declaredOrderArgs :: [NamedExpr Resolved] -> Maybe [Int] -> [Expr Resolved]
 declaredOrderArgs nes = \ case
   Just order | length order == length nes ->
     map snd (sortOn fst [ (i, a) | (i, MkNamedExpr _ _ a) <- zip order nes, i >= 0 ])
   _ -> [ a | MkNamedExpr _ _ a <- nes ]
 
--- | Recover an action /expression/ from a regulative action pattern: a bare
--- pinned action name (already turned into a value reference by the pattern
--- checker) or the @EXACTLY f a b@ form used for an applied action. A pattern
--- that binds variables is left to runtime.
-actionExprOfPattern :: Pattern Resolved -> Maybe (Expr Resolved)
-actionExprOfPattern (PatExpr _ e)     = Just e
-actionExprOfPattern (PatApp ann n []) = Just (App ann n [])
-actionExprOfPattern _                 = Nothing
+-- | The head of an argument, for the key of a value: the name it is, if it is
+-- a bare name.
+argHead :: Expr Resolved -> Maybe Resolved
+argHead = \ case
+  App _ n [] -> Just n
+  Var _ n    -> Just n
+  _          -> Nothing
 
--- | The action's /subject/ (the agent who performs it) is, by canon, the
--- __first__ field of its record whose value is a constructor of the party type
--- — "subject-first", mirroring English SVO word order, and matching the way a
--- clause reads: @PARTY Alice MUST send Alice Bob@ ≈ "Alice sends [to] Bob".
---
--- This is deliberately positional. An action such as
--- @SendMessage WITH from IS ..., to IS ...@ is /duplex/: the very same type
--- carries both directions, and which actor is the subject is decided by
--- position, not by a fixed agent field. So @PARTY Alice MUST send(Alice, Bob)@
--- is allowed while @PARTY Bob MUST send(Alice, Bob)@ is rejected, and swapping
--- the two actors swaps the permission. The order-dependence is therefore not a
--- bug but the governing convention — a footgun elevated to canon, in the long
--- tradition of legal drafting conventions. Authors who want the other actor to
--- bear the obligation construct the action with that actor in the subject slot.
-subjectField :: Type' Resolved -> [Expr Resolved] -> Check (Maybe Resolved)
-subjectField _      []       = pure Nothing
-subjectField partyT (e : es) =
-  case exprHeadConstructor e of
-    Just ctor -> do
-      isParty <- constructorHasType partyT ctor
-      if isParty then pure (Just ctor) else subjectField partyT es
-    Nothing -> subjectField partyT es
-
-exprHeadConstructor :: Expr Resolved -> Maybe Resolved
-exprHeadConstructor (App _ n []) = Just n
-exprHeadConstructor _            = Nothing
-
-constructorHasType :: Type' Resolved -> Resolved -> Check Bool
-constructorHasType partyT ctor = do
+-- | The type of a name, and what kind of name it is, as the checker registered
+-- it.
+termEntry :: Resolved -> Check (Maybe (Type' Resolved, TermKind))
+termEntry n = do
   ei <- asks (.entityInfo)
-  case snd <$> Map.lookup (getUnique ctor) ei of
-    Just (KnownTerm ty _) -> do
-      ty'     <- applySubst ty
-      partyT' <- applySubst partyT
-      pure (sameTypeHead ty' partyT')
-    _ -> pure False
+  pure case snd <$> Map.lookup (getUnique n) ei of
+    Just (KnownTerm ty tk) -> Just (ty, tk)
+    _                      -> Nothing
 
-sameTypeHead :: Type' Resolved -> Type' Resolved -> Bool
-sameTypeHead (TyApp _ r1 _) (TyApp _ r2 _) = getUnique r1 == getUnique r2
-sameTypeHead _              _              = False
+-- | The first field that is an actor, read as 'checkRegulativeActorAgreement'
+-- says: a bare member of the party type is the performer; a field of the party's
+-- type (or of a type that may be it) that is not one ends the search with no
+-- answer; any other field is passed over. Takes the field types in declared
+-- order, each with the reading of the value that fills it.
+--
+-- The difference from taking the first value that happens to be a constructor of
+-- the party type is the one that matters: a field that holds a name the pattern
+-- binds, an input or a call is not skipped, because skipping it takes a later
+-- field, the recipient of @\`copy to\` x \`the Committee\`@, for the performer, and
+-- refuses a party that may well be the performer.
+firstActorField :: PartyTy -> [Unique] -> [(Type' Resolved, Check ActorField)] -> Check (Maybe Resolved)
+firstActorField ph quantified = go
+  where
+    go [] = pure Nothing
+    go ((slotTy, readField) : rest) =
+      -- A field whose type is not settled (an unsolved variable, a quantified
+      -- one) may be the party type, so it counts as an actor field, and so does
+      -- a synonym of one. A field of another instance of a type with a
+      -- parameter does not: a member of @Party STRING@ is not a performer of a
+      -- contract over @Party NUMBER@. Where the text does not settle which it
+      -- is, nothing is said.
+      typeVsParty ph quantified slotTy >>= \ case
+        NotParty   -> go rest
+        MaybeParty -> pure Nothing
+        IsParty ->
+          readField >>= \ case
+            FieldIsParty c  -> pure (Just c)
+            FieldNotParty   -> go rest
+            FieldUnreadable -> pure Nothing
+
+-- | The quantified type variables of a data constructor, and its fields, in
+-- declared order, each with its name when it has one; 'Nothing' for a name that
+-- is not a constructor.
+declaredFields :: Resolved -> Check (Maybe ([Unique], [(Maybe Unique, Type' Resolved)]))
+declaredFields c =
+  termEntry c >>= \ case
+    Just (ty, Constructor) -> pure (Just (declaredFieldsOfType ty))
+    _                      -> pure Nothing
+
+-- | The quantified type variables and the fields of a constructor's type.
+declaredFieldsOfType :: Type' Resolved -> ([Unique], [(Maybe Unique, Type' Resolved)])
+declaredFieldsOfType = go []
+  where
+    go qs = \ case
+      Forall _ ns t -> go (qs ++ map getUnique ns) t
+      Fun _ onts _  -> (qs, [ (getUnique <$> mn, t) | MkOptionallyNamedType _ mn t <- onts ])
+      _             -> (qs, [])
 
 -- | Check the action of a regulative @MUST@\/@MAY@\/@SHANT@\/@DO@ clause
 -- against the action type declared in the contract's
@@ -4285,7 +4818,9 @@ sameTypeHead _              _              = False
 -- 2026-09-16 review restored: see 'actionNameReading'.
 checkActionPattern :: Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
 checkActionPattern action actionT =
-  enterActionPattern (checkPattern ExpectRegulativeActionContext action actionT)
+  enterActionPattern $
+    checkPattern ExpectRegulativeActionContext action actionT
+      `afterIfClean` \ _ -> warnDropExactly action
 
 -- | How a bare name written in a regulative action pattern reads (R1).
 data ActionNameReading
@@ -4304,12 +4839,14 @@ data ActionNameReading
     -- ^ A lexical local — a @GIVEN@, a lambda parameter, a @WHERE@\/@LET@
     -- local, an outer action's binder, a @CONSIDER@ or @EVERY@ variable.
     -- Unambiguously a reference; draws no notice.
-  | ReadsAsOuterReference Name
+  | ReadsAsOuterReference
     -- ^ Some other in-scope term that is not a selector: a same-module
     -- top-level, a section-level binder, an @ASSUME@d term, an imported name.
     -- Also a reference — the rule is uniform, @a pattern name never silently
     -- shadows anything in scope@ — but it draws the R5 notice in argument
-    -- position. Carries the referent's defining name.
+    -- position. The notice names what the reference resolved to, which is
+    -- known only once it has: a name that has several meanings is resolved by
+    -- type.
   | ReadsAsBinder
     -- ^ Nothing in scope, or only selectors: a genuine fresh wildcard.
 
@@ -4345,9 +4882,49 @@ actionNameReading n = do
       then if null values then ReadsAsConstructor else ReadsAsConstructorShadowingTerm
       else case values of
         []            -> ReadsAsBinder
-        ((_, o) : _)
+        _ : _
           | any (\ (u, _) -> Set.member u locals) values -> ReadsAsLexicalReference
-          | otherwise                                    -> ReadsAsOuterReference o
+          | otherwise                                    -> ReadsAsOuterReference
+
+-- | The meanings a name has in an action argument, other than a field selector
+-- or a constructor, when there is at least one and every one of them is a
+-- function; else none. See 'inferPatternAt', where it is read.
+actionArgumentFunctions :: Name -> Check [(Unique, Name, Type' Resolved, TermKind)]
+actionArgumentFunctions n = do
+  options <- lookupRawNameInEnvironment (rawName n)
+  locals  <- asks (.localBindings)
+  placeholders <- asks (.keptPlaceholders)
+  let candidates =
+        [ (u, o, t, tk)
+        | (u, o, KnownTerm t tk) <- options
+        , tk `notElem` [Constructor, Selector, ComputedSelector]
+        ]
+      -- A lexical local takes absolute priority over a top-level or imported
+      -- binding of the name ('resolveTermFilteredIn'), so where there is one
+      -- the others are not meanings of the name here. The exception is the
+      -- placeholder that an earlier action of the rule kept
+      -- ('CheckEnv.keptPlaceholders'): it is not counted among those locals,
+      -- and stays among the meanings where there is one, as it does there.
+      lexical = [ c | c@(u, _, _, _) <- candidates, u `Set.member` locals, not (u `Set.member` placeholders) ]
+      meanings
+        | null lexical = candidates
+        | otherwise    = [ c | c@(u, _, _, _) <- candidates, u `Set.member` locals ]
+  allFunctions <- and <$> traverse (\ (_, _, t, _) -> isFunctionTypeNow t) meanings
+  pure (if not (null meanings) && allFunctions then meanings else [])
+
+-- | Run a computation with the field selectors of this name out of the
+-- environment, so that nothing in it resolves the name to one.
+withoutSelectorsNamed :: Name -> Check a -> Check a
+withoutSelectorsNamed n act = do
+  options <- lookupRawNameInEnvironment (rawName n)
+  let selectors = [ u | (u, _, KnownTerm _ tk) <- options, tk == Selector || tk == ComputedSelector ]
+  if null selectors
+    then act
+    else local (hide selectors) act
+  where
+    hide :: [Unique] -> CheckEnv -> CheckEnv
+    hide selectors env =
+      env & #environment %~ Map.adjust (filter (`notElem` selectors)) (rawName n)
 
 -- | Read a pattern as the expression it is spelled like, for R1's applied
 -- form. Total except for @FOLLOWED BY@, which has no bare expression spelling
@@ -4648,146 +5225,566 @@ checkConsider ec ann e branches t = do
 
   pure (Consider ann re rbranches)
 
--- | Infer a plain (non-re-associated) application: the pre-existing App
--- inference logic, factored out of 'inferExpr' so the fixity chain
--- pre-pass can fall through to it unchanged.
---
--- The 'Bool' says whether the caller already emitted an Error-severity
--- diagnostic for this node before delegating here (the 'FixityConflict'
--- fall-through). Together with a partial mixfix match diagnosed below
--- ('MixfixMatchErrorCheck'), it forces the ambiguity fallback in overload
--- resolution — see the CAVEAT on 'forkWithLazyFallback'.
 -- | Infer an application. A type error in an argument names the argument by
 -- the given context ('inferOperatorApp'), or else as an input of the function
--- applied.
---
--- If this is a flat chain of fixity-declared binary operators, first
--- re-associate it into nested binary applications and infer the result; see
--- 'tryReassociateFixityChain' (a no-op for anything else). Otherwise fall
--- through to the ordinary application logic (including the route-α
--- variadic-construction rescue), which lives in 'inferFlatApp'. The 'Bool'
--- reports whether the pre-pass emitted an Error-severity diagnostic
--- ('FixityConflict') on the fall-through route; it must reach overload
--- resolution so that the ambiguity fallback is not skipped (see
--- 'forkWithLazyFallback').
+-- applied. A call of a mixfix rule reaches here as an application of the
+-- rule's canonical name, once its phrase is read ('phraseOutcome').
 inferApp :: Maybe (Int -> ExpectationContext) -> Anno -> Name -> [Expr Name] -> Check (Expr Resolved, Type' Resolved)
 inferApp argContext ann n es = asValue do
-  (fixityErrEmitted, mReassociated) <- tryReassociateFixityChain ann n es
-  case mReassociated of
-    Just reassociated -> inferExpr reassociated
-    Nothing -> inferFlatApp argContext fixityErrEmitted ann n es
+  -- We want good type error messages. Therefore, we pursue the
+  -- following strategy:
+  --
+  -- 1. We infer the type of the function and instantiate it.
+  --
+  -- 2. Then, we introduce fresh variables for the arguments and the result.
+  --
+  -- 3. Then, we unify the type of the function against a constructed
+  -- function type from the generated variables.
+  --
+  -- 4. At this point, if unification fails, we know that the function
+  -- is either not a function at all or expects a different number of
+  -- arguments than have been supplied.
+  --
+  -- 5. If unification succeeds, we can now proceed by *checking* all
+  -- arguments of the function against their expected result types.
 
-inferFlatApp :: Maybe (Int -> ExpectationContext) -> Bool -> Anno -> Name -> [Expr Name] -> Check (Expr Resolved, Type' Resolved)
-inferFlatApp argContext preambleErr ann n es = do
-      (initialFuncName, initialArgs, rewrotePostfix) <- reinterpretPostfixAppIfNeeded n es
-      -- We want good type error messages. Therefore, we pursue the
-      -- following strategy:
-      --
-      -- 1. We infer the type of the function and instantiate it.
-      --
-      -- 2. Then, we introduce fresh variables for the arguments and the result.
-      --
-      -- 3. Then, we unify the type of the function against a constructed
-      -- function type from the generated variables.
-      --
-      -- 4. At this point, if unification fails, we know that the function
-      -- is either not a function at all or expects a different number of
-      -- arguments than have been supplied.
-      --
-      -- 5. If unification succeeds, we can now proceed by *checking* all
-      -- arguments of the function against their expected result types.
+  -- 1. - 5. Direct inference first; the variadic-construction rescue
+  -- (SET-OPERATORS-SPEC §D7.1, "route α") is a biased FALLBACK via
+  -- 'orElse': it participates only when NO direct resolution of the call
+  -- site succeeds, so any program that typechecks without it — e.g. a
+  -- same-named function overload outcompeting a same-named constructor —
+  -- keeps its meaning verbatim. Within the fallback, a record constructor
+  -- with exactly one LIST-typed field applied to two or more arguments
+  -- collects the arguments into a synthesized List literal:
+  -- C OF e1, ..., en  ==>  C OF (LIST e1, ..., en); every other candidate
+  -- re-fails exactly as the direct attempt did, preserving error
+  -- messages. One-argument applications never rescue (SET OF xs keeps
+  -- its wrap-this-list reading), and a synonym-obscured LIST field
+  -- misses the rescue rather than guessing.
+  --
+  -- Note that if there are no arguments, then matchFunTy does not
+  -- actually insist on the type t being a function.
+  let directApp = do
+        -- Definite-incompatibility overload pre-filter (#929): drop
+        -- candidates whose parameter types provably cannot match the
+        -- arguments' possible result-type heads, BEFORE the per-candidate
+        -- fork re-checks every argument subtree. See 'appCandidateFilter'
+        -- and 'resolveTermFiltered' for the byte-identity argument. The
+        -- other Error-severity diagnostic that can precede it inside
+        -- 'inferExpr' is a 'DesugarAnnoRewritingError' of an operator, which
+        -- leaves no arguments: every candidate then succeeds, the fork sees
+        -- two or more, and appends the fallback anyway.
+        viab <- appCandidateFilter es
+        resolveTermFiltered (const True) viab n \ (rn, pt) -> do
+          -- A call of a mixfix rule has all its words on its name
+          -- ('phraseOutcome'); each word after the first tells of the rule as
+          -- the first does.
+          for_ (laterWordsOf n) \ r -> traverse_ (addInfoForSrcRange r) (getActual rn ^. annoOf % annInfo)
+          t <- datedWaitUntil rn =<< instantiate pt
+          (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t es
+          pure (App ann rn res, rt)
 
-      -- First, try to match this as a mixfix call-site pattern.
-      -- If the function is a registered mixfix and the args contain the expected
-      -- keywords, restructure the args to remove the keywords.
-      -- For param-first patterns, this also returns the correct function name.
-      mMixfixMatch <- tryMatchMixfixCall initialFuncName initialArgs
-      let (actualFuncName, actualArgs, needsAnnoRebuild, mMixfixError) = case mMixfixMatch of
-            Nothing -> (initialFuncName, initialArgs, rewrotePostfix, Nothing)  -- Not a mixfix call, use original
-            Just (funcRawName, restructuredArgs, mErr) ->
-              -- Create a Name with the correct function name, preserving the annotation
-              let MkName nameAnno _ = initialFuncName
-                  newName = MkName nameAnno funcRawName
-                  -- We need to rebuild annotation if args were restructured
-                  -- (i.e., keyword placeholders were removed)
-                  argsChanged = length restructuredArgs /= length initialArgs || rewrotePostfix
-              in (newName, restructuredArgs, argsChanged, mErr)
+      variadicRescue = do
+        (rn, pt) <- resolveTerm n
+        t <- instantiate pt
+        case t of
+          Fun _ [MkOptionallyNamedType _ _ argT] _
+            | isConstructorKind rn
+            , isListTyCon argT
+            -> do
+              -- Known limitations, deliberately deferred (adversarial
+              -- review 2026-07-18): element-type mismatches inside the
+              -- collected arguments surface as "LIST literal" errors
+              -- although the source has no LIST literal; and the anno
+              -- rebuild drops the OF/comma concrete-syntax tokens from
+              -- the typechecked AST (highlighting-only; exactprint reads
+              -- the parsed AST and is unaffected).
+              let collected = [collectIntoListLiteral es]
+              (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t collected
+              pure (App (rebuildMixfixAppAnno ann n collected) rn res, rt)
+          _ -> do
+              (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t es
+              pure (App ann rn res, rt)
 
-      -- Report any mixfix matching errors (e.g., wrong keyword, typo)
-      case mMixfixError of
-        Just err -> addError (MixfixMatchErrorCheck n err)
-        Nothing -> pure ()
+  -- The rescue is asked for only when the head could be such a
+  -- constructor ('couldCollectVariadically'), decided before any argument
+  -- is checked: otherwise its fallback only checks the arguments a second
+  -- time and fails as the direct attempt did (the overload pre-filter of
+  -- #929 aside), and a nest of calls with an error at the bottom doubled
+  -- its work at every level. Nor is it asked for when an input is written
+  -- before the constructor, as in @1 Bag 2@, an infix name that a phrase
+  -- reads as @Bag 1 2@ ('phraseOutcome'), or when the constructor's name
+  -- has no source range: neither is the spelling @C OF e1, ..., en@ the
+  -- rescue is for (pinned by @not-ok/tc/variadic-construction-limits.l4@).
+  case es of
+    _ : _ : _ | writtenFirst n es -> do
+      rescuable <- couldCollectVariadically n
+      if rescuable
+        then directApp `orElseKeepAll` variadicRescue
+        else directApp
+    _ -> directApp
+  where
+    writtenFirst m args = case rangeOf m of
+      Just r -> all (\ a -> maybe True (\ ar -> ar.start > r.start) (rangeOf a)) args
+      Nothing -> False
 
-      -- 1. - 5. Direct inference first; the variadic-construction rescue
-      -- (SET-OPERATORS-SPEC §D7.1, "route α") is a biased FALLBACK via
-      -- 'orElse': it participates only when NO direct resolution of the call
-      -- site succeeds, so any program that typechecks without it — e.g. a
-      -- same-named function overload outcompeting a same-named constructor —
-      -- keeps its meaning verbatim. Within the fallback, a record constructor
-      -- with exactly one LIST-typed field applied to two or more arguments
-      -- collects the arguments into a synthesized List literal:
-      -- C OF e1, ..., en  ==>  C OF (LIST e1, ..., en); every other candidate
-      -- re-fails exactly as the direct attempt did, preserving error
-      -- messages. One-argument applications never rescue (SET OF xs keeps
-      -- its wrap-this-list reading), and a synonym-obscured LIST field
-      -- misses the rescue rather than guessing.
-      --
-      -- Note that if there are no arguments, then matchFunTy does not
-      -- actually insist on the type t being a function.
-      let directApp = do
-            -- Definite-incompatibility overload pre-filter (#929): drop
-            -- candidates whose parameter types provably cannot match the
-            -- arguments' possible result-type heads, BEFORE the per-candidate
-            -- fork re-checks every argument subtree. See 'appCandidateFilter'
-            -- and 'resolveTermFiltered' for the byte-identity argument.
-            viab <- appCandidateFilter actualArgs
-            -- An Error-severity diagnostic emitted before the overload fork
-            -- (FixityConflict fall-through or partial mixfix match) makes the
-            -- one-success fallback skip unsound; force the fallback then.
-            let preambleDiag = preambleErr || isJust mMixfixError
-            resolveTermFiltered preambleDiag (const True) viab actualFuncName \ (rn, pt) -> do
-              t <- datedWaitUntil rn =<< instantiate pt
-              (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t actualArgs
-              let finalAnn = if needsAnnoRebuild
-                             then rebuildMixfixAppAnno ann actualFuncName actualArgs
-                             else ann
-              pure (App finalAnn rn res, rt)
+-- ----------------------------------------------------------------------------
+-- Phrases
+-- ----------------------------------------------------------------------------
 
-          variadicRescue = do
-            (rn, pt) <- resolveTerm actualFuncName
-            t <- instantiate pt
-            case t of
-              Fun _ [MkOptionallyNamedType _ _ argT] _
-                | isConstructorKind rn
-                , isListTyCon argT
-                -> do
-                  -- Known limitations, deliberately deferred (adversarial
-                  -- review 2026-07-18): element-type mismatches inside the
-                  -- collected arguments surface as "LIST literal" errors
-                  -- although the source has no LIST literal; and the anno
-                  -- rebuild drops the OF/comma concrete-syntax tokens from
-                  -- the typechecked AST (highlighting-only; exactprint reads
-                  -- the parsed AST and is unaffected).
-                  let collected = [collectIntoListLiteral actualArgs]
-                  (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t collected
-                  pure (App (rebuildMixfixAppAnno ann actualFuncName collected) rn res, rt)
-              _ -> do
-                  (res, rt) <- matchFunTy (fromMaybe (ExpectAppArgContext False rn) argContext) rn t actualArgs
-                  pure (App ann rn res, rt)
+-- | What a phrase reads as in the scope it is in.
+data PhraseOutcome
+  = PhraseReads (Expr Name) [SrcRange] [PercentReachChange]
+    -- ^ The expression that makes the phrase's calls, where the names are in
+    -- it that it reads as opened fields ('CheckEnv.openedPhraseItems'), and
+    -- the calls in it whose last input has a @%@ that divided what the call
+    -- gives until this release ('PercentReachChanged').
+  | PhraseUnreadable CheckError
+    -- ^ The phrase reads no way, or more than one: the error that says so.
+    -- Nothing inside it is checked, as none of its readings is the one
+    -- meant.
 
-      -- The rescue is asked for only when the head could be such a
-      -- constructor ('couldCollectVariadically'), decided before any argument
-      -- is checked: otherwise its fallback only checks the arguments a second
-      -- time and fails as the direct attempt did (the overload pre-filter of
-      -- #929 aside), and a nest of calls with an error at the bottom doubled
-      -- its work at every level.
-      case actualArgs of
-        _ : _ : _ -> do
-          rescuable <- couldCollectVariadically actualFuncName
-          if rescuable
-            then directApp `orElseKeepAll` variadicRescue
-            else directApp
-        _         -> directApp
+-- | Read a phrase in the scope it is in ('L4.TypeCheck.Phrase').
+--
+-- Scope says what each item can be. A name, not in brackets, can be a word of
+-- a mixfix rule in scope that has a word spelled like it. A rule's first word
+-- is its name, so a binding deeper than the rule with that spelling
+-- ('scopeDepth') hides the rule, as any nearer name hides a further one: a
+-- rule's own inputs, and names from @LET@, @WHERE@, @CONSIDER@ and @YIELD@,
+-- are deeper than any rule outside them. The rule's later words name nothing,
+-- so nothing hides them: a name spelled like one can be that word or that
+-- name, and the reading with the most words is the one taken
+-- ('L4.TypeCheck.Phrase'). A name can be applied to the items after it when it is
+-- a function, when its type is not known yet, or when nothing in scope has it
+-- (so that applying it reports that).
+--
+-- A binary infix rule whose signatures all declare the same fixity
+-- (@\@infixl@, @\@infixr@, @\@infix@, 'applyFixityAnnotation') is grouped
+-- by it ('PhraseRule'): of two such operators in a row the one of higher
+-- priority takes the input between them, and of equal priority the
+-- direction decides. Operators of equal priority whose directions do not
+-- agree are reported as a clash ('FixityReassociationClash') when every
+-- reading kept has one, and an operator whose signatures declare different
+-- fixities, read two ways, as a conflict ('FixityConflict'). A rule whose
+-- signatures do not all declare a fixity is grouped by nothing, so an
+-- unbracketed chain of it is ambiguous, and so is a chain that it shares
+-- with operators that clash: a clash is never a reason to prefer a reading.
+-- No fixity is applied in a phrase that a rule other than a binary infix
+-- one, sharing a word with an operator that declares one, could also read
+-- ('fixityApplies'): the fixity of the operators must not take the phrase
+-- from that rule without a word said.
+--
+-- The reading is made into the calls it makes: an application of a name to
+-- items, a call of an infix name with the item before it first, or a call of
+-- a rule by its canonical name, @_ plus _@, with all the rule's words on that
+-- name and its inputs in order, as 'inferApp' takes it. A phrase that reads
+-- no way and starts with a name, with no word of a rule in it, is the name
+-- applied to the rest, which 'inferApp' reports on as it reports any
+-- application.
+--
+-- Pure, on the environment alone, so that the overload pre-filter can read a
+-- phrase argument without checking it ('approxArgHeads').
+phraseOutcome :: CheckEnv -> Anno -> [Expr Name] -> PhraseOutcome
+phraseOutcome env ann items =
+  case readPhrase phraseRules phraseItems of
+    OneReading r
+      | clash : _ <- readingClashes phraseRules phraseItems r -> PhraseUnreadable (clashError clash)
+      | otherwise -> PhraseReads (top (build r)) (fieldsReadIn r) (percentChanges r)
+    Ambiguous r1 r2
+      | conflict : _ <- conflictsIn [r1, r2] -> PhraseUnreadable conflict
+      | clash : _ <- readingClashes phraseRules phraseItems r1
+      , _ : _ <- readingClashes phraseRules phraseItems r2 -> PhraseUnreadable (clashError clash)
+      | otherwise -> PhraseUnreadable (AmbiguousPhrase (render r1) (render r2))
+    NoReading
+      | null wordedRules, Just _ <- phraseName =<< listToMaybe items ->
+          let applied0 = Applied 0 [1 .. length items - 1]
+          in PhraseReads (top (build applied0)) (fieldsReadIn applied0) []
+      | otherwise -> PhraseUnreadable (UnreadablePhrase wordedRules hiddenWords)
+  where
+    itemAt :: Int -> Expr Name
+    itemAt k = fromMaybe (Phrase ann []) (listToMaybe (drop k items))
+
+    spellings :: Set RawName
+    spellings = Set.fromList [ rawName m | Just m <- map phraseName items ]
+
+    -- The rules in scope with words in the phrase, one per canonical name.
+    rulesWithWordsHere :: [(RawName, MixfixInfo, [FunTypeSig])]
+    rulesWithWordsHere =
+      [ (canon, info, sigs)
+      | (canon, sigs@(sig : _)) <- Map.toList env.mixfixRegistry.byCanonicalName
+      , Just info <- [sig.mixfixInfo]
+      , any (`Set.member` spellings) info.keywords
+      ]
+
+    -- Those all of whose words are in it: the rules the phrase can call,
+    -- with what their signatures declare about fixity.
+    callable :: [(RawName, MixfixInfo, [FunTypeSig], RuleFixity)]
+    callable =
+      [ (canon, info, sigs, ruleFixity sigs)
+      | (canon, info, sigs) <- rulesWithWordsHere
+      , all (`Set.member` spellings) info.keywords
+      ]
+
+    -- Is fixity applied in this phrase? Not when a rule it can call that is
+    -- not a binary infix rule shares a word with one that declares a fixity:
+    -- the phrase may be a call of that rule, and no fixity says it is not.
+    fixityApplies :: Bool
+    fixityApplies = null
+      [ ()
+      | (_, other, _, _) <- callable
+      , not (isBinaryInfixPattern other)
+      , (_, operator, _, fx) <- callable
+      , fx /= RuleUndeclared
+      , any (`elem` operator.keywords) other.keywords
+      ]
+
+    rules :: [(RawName, PhraseRule, [FunTypeSig])]
+    rules =
+      [ (canon, MkPhraseRule info.pattern declared, sigs)
+      | (canon, info, sigs, fx) <- callable
+      , let declared = case fx of
+              RuleDeclared f | fixityApplies -> Just f
+              _ -> Nothing
+      ]
+
+    phraseRules :: [PhraseRule]
+    phraseRules = [ rule | (_, rule, _) <- rules ]
+
+    -- The operator's word and declared fixity of the rule at a place in
+    -- 'rules'.
+    operatorAt :: Int -> (RawName, Int, FixityDirection)
+    operatorAt k = case drop k callable of
+      (canon, info, _, fx) : _ ->
+        let (prio, dir) = case fx of
+              RuleDeclared f -> f
+              _ -> (0, FixityNone)
+        in (fromMaybe canon (listToMaybe info.keywords), prio, dir)
+      [] -> (NormalName "", 0, FixityNone)
+
+    clashError :: (Int, Int) -> CheckError
+    clashError (l, r) = FixityReassociationClash ann.range (operatorAt l) (operatorAt r)
+
+    -- The conflicts of fixity among the rules the readings call.
+    conflictsIn :: [Reading] -> [CheckError]
+    conflictsIn rs =
+      [ FixityConflict (fromMaybe canon (listToMaybe info.keywords)) fs
+      | fixityApplies
+      , (k, (canon, info, _, RuleConflicting fs)) <- zip [0 ..] callable
+      , any ((k `elem`) . calledRules) rs
+      ]
+
+    calledRules :: Reading -> [Int]
+    calledRules = \ case
+      Called r _ ins -> r : concatMap calledRules ins
+      _ -> []
+
+    wordedRules :: [RawName]
+    wordedRules = [ canon | (canon, _, _) <- rulesWithWordsHere ]
+
+    phraseItems :: [PhraseItem]
+    phraseItems = map itemOf items
+
+    itemOf :: Expr Name -> PhraseItem
+    itemOf e = case phraseName e of
+      Nothing -> MkPhraseItem
+        { spelling = Nothing, standsAlone = True, wordOf = Set.empty, applies = False, startsAt = startOf e }
+      Just m -> let sp = rawName m in MkPhraseItem
+        { spelling = Just sp
+        , standsAlone = isJust (openingOf e) || not (onlyAWord sp)
+        , wordOf = wordOf sp
+        , applies = applies sp && not (onlyAWord sp)
+        , startsAt = startOf e
+        }
+
+    -- Where an item starts, for the layout of a chain of operators.
+    startOf :: Expr Name -> Maybe (Int, Int)
+    startOf e = (\ r -> (r.start.line, r.start.column)) <$> rangeOf e
+
+    -- The opened field a name in the phrase is, where it is read as a value
+    -- ('L4.Desugar.openFields'). As a function applied to the items after
+    -- it, or as a word of a rule, the same name is the name in scope, as if
+    -- no field were opened: whether it can be either is decided as for any
+    -- other name ('applies', 'wordOf').
+    openingOf :: Expr Name -> Maybe PhraseOpening
+    openingOf e = case e of
+      App _ _ [] -> (`Map.lookup` env.openedPhraseItems) =<< rangeOf e
+      _ -> Nothing
+
+    -- An item read as a value: the opened field, or the item itself.
+    valueAt :: Int -> Expr Name
+    valueAt k = case itemAt k of
+      e@(App a m []) | Just op <- openingOf e -> openedFieldProjection a op.openedFrom m
+      e -> e
+
+    -- Where the names are that a reading takes as opened fields: the items
+    -- it reads as values.
+    fieldsReadIn :: Reading -> [SrcRange]
+    fieldsReadIn r =
+      [ range
+      | k <- valuesIn r
+      , let e = itemAt k
+      , isJust (openingOf e)
+      , Just range <- [rangeOf e]
+      ]
+      where
+        valuesIn = \ case
+          AsItem k -> [k]
+          Applied _ as -> as
+          InfixName _ x as -> x : as
+          Called _ _ ins -> concatMap valuesIn ins
+
+    -- A name that nothing in scope has, but rules have as a word, is that
+    -- word and nothing else: in @`myif` TRUE `myelse` 1 `mythen` 2@, with
+    -- the words out of order, @myelse@ is no unknown name, and the phrase is
+    -- no call of anything.
+    onlyAWord :: RawName -> Bool
+    onlyAWord sp =
+      null (Map.findWithDefault [] sp env.environment)
+        && any (\ (_, info, _) -> sp `elem` info.keywords) rulesWithWordsHere
+
+    -- The names in the phrase that are the first word of one of its rules,
+    -- where a binding deeper than the rule hides the rule.
+    hiddenWords :: [RawName]
+    hiddenWords = nubOrd
+      [ sp
+      | Just m <- map phraseName items
+      , let sp = rawName m
+      , (_, info, sigs) <- rulesWithWordsHere
+      , hides sp info.keywords sigs
+      ]
+
+    -- The rules the spelling is a word of, where no deeper binding hides the
+    -- rule.
+    wordOf :: RawName -> Set Int
+    wordOf s = Set.fromList
+      [ k
+      | (k, (_, rule, sigs)) <- zip [0 ..] rules
+      , MixfixKeyword s `elem` rule.pattern
+      , not (hides s [ w | MixfixKeyword w <- rule.pattern ] sigs)
+      ]
+
+    -- Does a deeper binding of the spelling hide the rule? Only a binding of
+    -- its first word does: that word is the rule's name, the others name
+    -- nothing.
+    hides :: RawName -> [RawName] -> [FunTypeSig] -> Bool
+    hides s ws sigs = take 1 ws == [s] && shadowed s sigs
+
+    -- Is the spelling bound deeper than the rule (any of its overloads)?
+    shadowed :: RawName -> [FunTypeSig] -> Bool
+    shadowed s sigs = any (\ u -> depthOf u > ruleDepth) shadowers
+      where
+        ruleUniques = Set.fromList [ getUnique r | sig <- sigs, r <- sig.name.names ]
+        ruleDepth = maximum (0 : map depthOf (Set.toList ruleUniques))
+        shadowers =
+          [ u
+          | u <- Map.findWithDefault [] s env.environment
+          , u `Set.notMember` ruleUniques
+          , Just (_, KnownTerm {}) <- [Map.lookup u env.entityInfo]
+          ]
+
+    depthOf :: Unique -> Int
+    depthOf u = Map.findWithDefault 0 u env.bindingDepths
+
+    applies :: RawName -> Bool
+    applies s = case Map.findWithDefault [] s env.environment of
+      [] -> True
+      us -> any mayApply us
+      where
+        mayApply u = case Map.lookup u env.entityInfo of
+          Just (_, KnownTerm t _) -> mayBeFunction t
+          _ -> False
+        mayBeFunction = \ case
+          Fun {} -> True
+          Forall _ _ t -> mayBeFunction t
+          InfVar {} -> True
+          _ -> False
+
+    build :: Reading -> Expr Name
+    build = \ case
+      AsItem k -> valueAt k
+      Applied h as -> applied h (map valueAt as)
+      InfixName f x as -> applied f (valueAt x : map valueAt as)
+      Called r ws ins -> case drop r rules of
+        (canon, _, _) : _ -> call (calledName canon ws) (map build ins)
+        [] -> Phrase ann []
+
+    applied :: Int -> [Expr Name] -> Expr Name
+    applied h args = case phraseName (itemAt h) of
+      Just m -> call m args
+      Nothing -> itemAt h
+
+    -- A call's range is that of everything it was read from, wherever the
+    -- function is written among its inputs.
+    call :: Name -> [Expr Name] -> Expr Name
+    call m args = App callAnno m args
+      where
+        holes = mkAnno [mkHoleWithSrcRange m, mkHoleWithSrcRange args]
+        callAnno = Anno holes.extra (spanning (mapMaybe id (rangeOf m : map rangeOf args))) holes.payload
+
+    spanning :: [SrcRange] -> Maybe SrcRange
+    spanning rs = case rs of
+      [] -> Nothing
+      r : _ -> Just MkSrcRange
+        { start = minimum (map (.start) rs)
+        , end = maximum (map (.end) rs)
+        , length = sum (map (.length) rs)
+        , moduleUri = r.moduleUri
+        }
+
+    -- A rule's name in a call of it, with all the call's words on it: the
+    -- first in its place, the others hidden ('laterWordsOf').
+    calledName :: RawName -> [Int] -> Name
+    calledName canon ws = m
+      where
+        MkNamedByKeywords m _ = namedByKeywords (MkName emptyAnno canon) [] (concatMap wordElems ws)
+
+    -- A word's tokens, for the call's name.
+    wordElems :: Int -> [AnnoElement]
+    wordElems w = case itemAt w of
+      App a m [] -> (getAnno m).payload <> [ el | el@AnnoCsn {} <- a.payload ]
+      _ -> []
+
+    -- What was written about the phrase as a whole, such as an @\@nlg@, is
+    -- about the expression it reads as.
+    -- So are the tokens handed to it, written before or after it: the
+    -- keyword of an operator it is an operand of, or brackets around it.
+    top :: Expr Name -> Expr Name
+    top = overAnno \ a ->
+      Anno
+        (ann.extra <> a.extra)
+        (spanning (mapMaybe elemRange before <> maybeToList a.range <> mapMaybe elemRange after))
+        (before <> a.payload <> after)
+      where
+        (before, rest) = span (not . isHole) ann.payload
+        after = drop 1 rest
+        isHole = \ case
+          AnnoHole _ -> True
+          _ -> False
+        elemRange = \ case
+          AnnoCsn _ c | isCsnClusterVisible c -> c.payload.range
+          _ -> Nothing
+
+    -- The calls in a reading whose last input is an item with a @%@ written
+    -- after it, and that read differently until this release
+    -- ('PercentReachChanged'): an application, and a call of a rule that
+    -- starts with a word and ends with an input, at the top of the phrase or
+    -- as an input of a call of a rule that starts and ends with an input
+    -- (an infix call), however deep. Until this release such a @%@ divided
+    -- what the call gives. A @%@ after an input of an infix call divided
+    -- that input then too, as it does now, and an application inside an
+    -- input of any other call, with a @%@ after it, was refused; so nothing
+    -- else is warned. A @%@ inside brackets of its own, @inc (50%)@, is
+    -- not after the call's last input but inside it, and is not warned.
+    percentChanges :: Reading -> [PercentReachChange]
+    percentChanges = \ case
+      Applied h as@(_ : _) | percentAfter (List.last as) -> [percentChange h (List.last as)]
+      Called r ws ins | (_, rule, _) : _ <- drop r rules -> case (rule.pattern, List.reverse rule.pattern) of
+        (MixfixKeyword _ : _, MixfixParam _ : _)
+          | AsItem l : _ <- List.reverse ins, percentAfter l, f : _ <- List.sort ws -> [percentChange f l]
+        (MixfixParam _ : _, MixfixParam _ : _) -> concatMap percentChanges ins
+        _ -> []
+      _ -> []
+
+    percentAfter :: Int -> Bool
+    percentAfter k = case itemAt k of
+      Percent a _ -> not (bracketed a)
+      _ -> False
+
+    -- The call from the item at @f@ to the one at @l@, which has the @%@.
+    percentChange :: Int -> Int -> PercentReachChange
+    percentChange f l = MkPercentReachChange
+      { range = spanning (mapMaybe (rangeOf . itemAt) [f .. l])
+      , nowReads = before <> " (" <> lastInput <> "%)"
+      , usedToRead = "(" <> before <> " " <> lastInput <> ")%"
+      }
+      where
+        before = writtenText (map itemAt [f .. l - 1])
+        lastInput = case itemAt l of
+          Percent _ e -> writtenText [e]
+          e -> writtenText [e]
+
+    -- Items as they are written, without comments, and with one space
+    -- wherever there was any.
+    writtenText :: [Expr Name] -> Text
+    writtenText es = case traverse (runExcept . ExactPrint.concreteNodesToTokens) es of
+      Right tokss -> joined [ t | t <- concat tokss, not (isTrivia t.payload) ]
+      Left _ -> Text.unwords (map prettyLayout es)
+      where
+        isTrivia = \ case
+          Lexer.TSpaces _ -> True
+          _ -> False
+        joined :: [Lexer.PosToken] -> Text
+        joined ts = Text.concat (zipWith (\ prev t -> spaceAfter prev t <> Lexer.displayPosToken t) (Nothing : map Just ts) ts)
+        spaceAfter prev t = case prev of
+          Just p | p.range.end /= t.range.start -> " "
+          _ -> ""
+
+    -- A reading as the phrase written with brackets around each call in it.
+    render :: Reading -> Text
+    render = go True
+      where
+        go isTop r = case r of
+          AsItem k -> itemText k
+          _ -> (if isTop then id else \ t -> "(" <> t <> ")")
+                 (Text.unwords (map snd (List.sortOn fst (parts r))))
+        parts = \ case
+          AsItem k -> [(k, itemText k)]
+          Applied h as -> [ (k, itemText k) | k <- h : as ]
+          InfixName f x as -> [ (k, itemText k) | k <- f : x : as ]
+          Called _ ws ins ->
+            [ (w, itemText w) | w <- ws ]
+              <> [ (minimum (readingItems i), go False i) | i <- ins ]
+        itemText k = prettyLayout (itemAt k)
+
+-- | What the signatures of a mixfix rule declare about its fixity.
+data RuleFixity
+  = RuleUndeclared
+    -- ^ It is not a binary infix rule, or one of its signatures declares no
+    -- fixity.
+  | RuleDeclared (Int, FixityDirection)
+    -- ^ Every signature declares this one.
+  | RuleConflicting [(Int, FixityDirection)]
+    -- ^ Every signature declares one, and they are not all the same.
+  deriving stock (Eq, Show)
+
+-- | The fixity of a rule, from all its signatures (its overloads, imported
+-- ones too, as the registry holds them under its canonical name).
+ruleFixity :: [FunTypeSig] -> RuleFixity
+ruleFixity sigs
+  | null infos || any isNothing fixities = RuleUndeclared
+  | otherwise = case nubOrd (catMaybes fixities) of
+      [f] -> RuleDeclared f
+      fs -> RuleConflicting fs
+  where
+    infos = [ info | sig <- sigs, Just info <- [sig.mixfixInfo], isBinaryInfixPattern info ]
+    fixities = map (.fixity) infos
+
+-- | The name an item of a phrase is: a name not in brackets.
+phraseName :: Expr Name -> Maybe Name
+phraseName e = case e of
+  App _ m [] | not inBrackets -> Just m
+  _ -> Nothing
+  where
+    inBrackets = case (getAnno e).payload of
+      AnnoCsn _ c : _ -> any (\ t -> t.payload == Lexer.TSymbols Lexer.TPOpen) (take 1 c.payload.tokens)
+      _ -> False
+
+-- | Where each word of a call's name after the first is written: the name
+-- holds them as hidden clusters of names ('phraseOutcome'). Its other hidden
+-- clusters, such as an @\@nlg@ annotation, are not words of the name.
+laterWordsOf :: Name -> [SrcRange]
+laterWordsOf n =
+  [ r
+  | AnnoCsn _ c <- (getAnno n).payload
+  , not (isCsnClusterVisible c)
+  , not (null c.payload.tokens)
+  , all (isName . (.payload)) c.payload.tokens
+  , Just r <- [c.payload.range]
+  ]
+  where
+    isName = \ case
+      Lexer.TIdentifiers _ -> True
+      _ -> False
 
 -- ----------------------------------------------------------------------------
 -- Definite-incompatibility overload pre-filter (smucclaw/l4-ide#929)
@@ -5000,10 +5997,11 @@ approxArgHeads env subst = goE
       List {}               -> rigid1 listRef
       Percent {}            -> rigid1 numberRef
       Var _ n               -> finalize (headsOfName valueHead (rawName n))
-      App _ f []
-        | mixfixSuspicious (rawName f) -> AHUnknown
-        | otherwise                    -> finalize (headsOfName valueHead (rawName f))
+      App _ f []            -> finalize (headsOfName valueHead (rawName f))
       App _ f fargs         -> appHeads (rawName f) fargs
+      Phrase ann es         -> case phraseOutcome env ann es of
+        PhraseReads e _ _    -> goE e
+        PhraseUnreadable _   -> AHUnknown
       Proj _ base l         -> projHeads base l
       -- Surface binary\/unary operators desugar to applications of builtin
       -- names ('desugarBinOpToFunction'); approximate them as exactly that
@@ -5033,48 +6031,10 @@ approxArgHeads env subst = goE
     binop nm = appHeads (rawName nm)
 
     -- An application argument: union of the result heads of the head name's
-    -- candidates — unless the mixfix\/postfix\/fixity machinery could
-    -- restructure the call site to resolve a DIFFERENT name, in which case
-    -- we know nothing.
+    -- candidates. A call of a mixfix rule is a 'Phrase' until it is read, and
+    -- is read before this looks at it, so the name is the one resolved.
     appHeads :: RawName -> [Expr Name] -> ArgHeads
-    appHeads frn fargs
-      | mixfixSuspicious frn = AHUnknown
-      | any (maybe False mixfixSuspicious . bareArgName) fargs = AHUnknown
-      | binaryLeftSpineSuspicious = AHUnknown
-      | otherwise = finalize (headsOfName (appliedHead (length fargs)) frn)
-      where
-        -- 'tryMatchMixfixCall''s binary flattening ('flattenBinaryMixfixApp')
-        -- engages on the FIRST keyword of the left spine of a binary
-        -- application, which can sit arbitrarily deep in nested binary apps.
-        binaryLeftSpineSuspicious = case fargs of
-          [l, _r] -> maybe False mixfixSuspicious (leftSpineName l)
-          _       -> False
-
-    -- A bare-name argument (a 'Var' or nullary 'App'): the shape the mixfix
-    -- machinery inspects via 'getExprName' \/ @markerName@.
-    bareArgName :: Expr Name -> Maybe RawName
-    bareArgName = \ case
-      Var _ n1    -> Just (rawName n1)
-      App _ n1 [] -> Just (rawName n1)
-      _           -> Nothing
-
-    -- Head names along the left spine of left-nested binary applications,
-    -- innermost first — mirrors @flattenLeft@ + 'findFirstKeyword'.
-    leftSpineName :: Expr Name -> Maybe RawName
-    leftSpineName = \ case
-      App _ g [x, _y] -> leftSpineName x <|> Just (rawName g)
-      _               -> Nothing
-
-    -- Could this raw name cause 'tryMatchMixfixCall',
-    -- 'reinterpretPostfixAppIfNeeded' or 'tryReassociateFixityChain' to
-    -- restructure a call site? All of those trigger only on names that are
-    -- registered mixfix keywords or first keywords (a binary infix
-    -- operator's keyword is the operator name itself, so declared-fixity
-    -- chain operators are covered too).
-    mixfixSuspicious :: RawName -> Bool
-    mixfixSuspicious rn =
-      isRegisteredKeyword rn env.mixfixRegistry
-        || not (null (lookupByFirstKeyword rn env.mixfixRegistry))
+    appHeads frn fargs = finalize (headsOfName (appliedHead (length fargs)) frn)
 
     -- Union the head contributions of every in-scope 'KnownTerm' candidate
     -- of a name. 'resolveTerm'' selects a SUBSET of these (locals priority,
@@ -5738,6 +6698,21 @@ inferExpr' g =
     -- among them is handed to the function, which may attach it anywhere.
     -- The function itself is a name, so the whole node is checked that way.
     App ann n es -> inferApp Nothing ann n es
+    -- A phrase is checked as what it reads as in scope ('phraseOutcome'): the
+    -- calls it makes, which are applications. One that reads no way, or more
+    -- than one, is reported, and nothing in it is checked.
+    Phrase ann es -> do
+      env <- ask
+      case phraseOutcome env ann es of
+        PhraseReads e opened percents -> do
+          unless (null opened) $
+            modifying' #openedPhraseReads (Set.union (Set.fromList opened))
+          traverse_ (addWarning . PercentReachChanged) percents
+          inferExpr' e
+        PhraseUnreadable err -> do
+          addError err
+          t <- fresh (NormalName "phrase")
+          pure (Phrase ann [], t)
     AppNamed ann n nes _morder -> asValue do
       -- Whether the callee is an overload is a fact about THIS site: it is read
       -- straight after the name resolves, from a mark cleared just before, so
@@ -5767,6 +6742,44 @@ inferExpr' g =
             inferAppNamed noDefault rn t nes
       let (order, rnes) = unzip ornes
       pure (AppNamed ann rn rnes (Just order), rt)
+    -- Record update (RECORD-UPDATE-SPEC R3). The node survives into
+    -- 'CheckResult.program' (R3.1); the evaluator and the translators expand it
+    -- themselves ("L4.Elaborate"). The checker's part is to refuse what cannot
+    -- be expanded, and to record on the node which record is being rebuilt.
+    --
+    -- Head resolution needs no filter of its own, which is worth stating
+    -- because R3.2 expected one. The head is inferred as an ORDINARY
+    -- expression, so a name bound both as a record value and as a
+    -- named-argument function (R3.2's two-@acme@ witness) forks the usual way;
+    -- the function-typed candidate then fails here with 'UpdateHeadNotRecord',
+    -- an SError, and 'L4.TypeCheck.Types.viableCandidate' drops it. The
+    -- type-directed disambiguation R3.2 asked for is what the existing
+    -- machinery already does once a non-record head is a hard error.
+    Update ann base nes _ -> asValue do
+      (rbase, tbase) <- inferExpr base
+      tbase' <- applySubst tbase
+      updateBaseRecord tbase' >>= \ case
+        Left err -> do
+          addError err
+          -- Still infer the field VALUES, so mistakes inside them are reported
+          -- on this pass rather than only after the head is fixed. Their names
+          -- cannot be resolved — that needs the field list we just failed to
+          -- find — so, as in 'inferAppNamed', the node keeps no arguments.
+          traverse_ (\ (MkNamedExpr _ _ e) -> void (inferExpr e)) nes
+          v <- fresh (NormalName "update")
+          pure (Update ann rbase [] Nothing, v)
+        Right (ctor, onts) -> do
+          -- Obligation 2 of R3.1, first of three: construction gets the
+          -- duplicate-field rejection for free from 'supplyAppNamed' consuming
+          -- the parameter list as it matches, and reports the second mention as
+          -- out of scope. On a partial list that reading would be actively
+          -- misleading, so say what it is.
+          for_ (duplicateNames [n | MkNamedExpr _ n _ <- nes]) (addError . DuplicateUpdateField)
+          rnes <- supplyUpdateFields ctor (zip [0 ..] onts) nes
+          let named r = (getUnique r, rawName (getOriginal r))
+              target = MkUpdateTarget (named ctor) <$>
+                traverse (\ (MkOptionallyNamedType _ mn _) -> named <$> mn) onts
+          pure (Update ann rbase rnes target, tbase')
     IfThenElse ann e1 e2 e3 -> do
       v <- fresh (NormalName "ifthenelse")
       re <- checkIfThenElse ExpectIfBranchesContext ann e1 e2 e3 v
@@ -5853,9 +6866,9 @@ inferExpr' g =
       -- timing worry completely) would need a separate well-formedness pass and is
       -- deferred — see STATE-AS-LEDGER-SPEC Appendix B.5(1).
       cell' <- checkExpr ExpectRecordCellContext cell string
-      -- NOTIFY v1: an optional recipient qualifier is typechecked EXACTLY as a
+      -- ADVISE: an optional recipient qualifier is typechecked EXACTLY as a
       -- cross-party RECALL's party is (a fresh party type,
-      -- 'ExpectRegulativePartyContext'), so a NOTIFY recipient and a RECALL party
+      -- 'ExpectRegulativePartyContext'), so an ADVISE recipient and a RECALL party
       -- are the same kind of value. The recipient does not change the result type.
       mParty' <- traverse (\p -> do
                    partyT <- fresh (NormalName "party")
@@ -5977,7 +6990,7 @@ inferEvent (MkEvent ann party action timestamp atFirst) = do
   -- Rung 3: an event's acting party must own the action it performs, so a
   -- @PARTY Drinker DOES eat@ event is rejected even though the union contract
   -- type accepts it. This is what makes cross-actor /driving/ actor-correct.
-  checkRegulativeActorAgreement partyT party' (Just action')
+  checkRegulativeActorAgreement partyT party' (actionReadOfExpr action')
   -- on a dated trace's own event list, the stamp is a DATE (Time Units U4)
   dated <- asks (.datedTraceList)
   timestamp' <- if dated
@@ -6444,6 +7457,107 @@ supplyAppNamed  noDefault r onts (ne@(MkNamedExpr ann n e) : nes) =
           rnes <- supplyAppNamed noDefault r onts' nes
           pure ((i, MkNamedExpr ann rn re) : rnes)
 
+-- | Check the field list of a @BUT WITH@ (RECORD-UPDATE-SPEC R3/R4).
+--
+-- The difference from 'supplyAppNamed' is the whole feature: this one does NOT
+-- complain about the parameters that are left over, because carrying them
+-- through from the base is what an update means. Everything else is deliberately
+-- the same call — 'findOptionallyNamedType' consumes the matched field, reports
+-- a supplied COMPUTED field as such ('SuppliedComputedField', R4) and an unknown
+-- one as out of scope, exactly as construction does.
+--
+-- There is no section-binder path here: a @BUT WITH@ field is a field of the
+-- record being rebuilt or it is nothing, so R1's implicit-supply reading (which
+-- 'supplyAppNamed' has to consider for a function head) cannot arise.
+supplyUpdateFields
+  :: Resolved
+  -> [(Int, OptionallyNamedType Resolved)]
+  -> [NamedExpr Name]
+  -> Check [NamedExpr Resolved]
+supplyUpdateFields r allOnts = go allOnts
+ where
+  -- 'onts' shrinks as fields are matched, so a name still in the FULL list but
+  -- no longer in the remaining one is the second mention of a field already
+  -- written. 'DuplicateUpdateField' has been reported for it; check its value
+  -- against the field's declared type anyway (so a wrong value is reported on
+  -- this pass too) and then drop it, rather than letting the miss fall through
+  -- to 'findOptionallyNamedType' and be reported a second time as an unknown
+  -- name. Construction does report it that way, and on a total field list the
+  -- reading is at least defensible; on a partial one it is not.
+  go _onts []                          = pure []
+  go  onts (MkNamedExpr ann n e : nes) =
+    case lookupOptionallyNamedType n onts of
+      Just (_i, n', t, onts') -> do
+        rn <- ref n n'
+        re <- checkExpr (ExpectNamedArgContext r rn) e t
+        (MkNamedExpr ann rn re :) <$> go onts' nes
+      Nothing -> case lookupOptionallyNamedType n allOnts of
+        Just (_i, n', t, _) -> do
+          rn <- ref n n'
+          _  <- checkExpr (ExpectNamedArgContext r rn) e t
+          go onts nes
+        Nothing -> do
+          (_i, rn, t, onts') <- findOptionallyNamedType n onts
+          re <- checkExpr (ExpectNamedArgContext r rn) e t
+          (MkNamedExpr ann rn re :) <$> go onts' nes
+
+-- | The names that occur more than once, each reported once, at the position of
+-- the SECOND occurrence — which is the one the author should delete.
+duplicateNames :: [Name] -> [Name]
+duplicateNames = go Set.empty
+  where
+    go _    []       = []
+    go seen (n : ns)
+      | rawName n `Set.member` seen = n : go seen ns
+      | otherwise                   = go (Set.insert (rawName n) seen) ns
+
+-- | Resolve the type of a @BUT WITH@ base to the ONE constructor that rebuilds
+-- it, and that constructor's declared fields (RECORD-UPDATE-SPEC R4).
+--
+-- Every rejection is a 'Left', because there is nothing sensible to carry
+-- through in any of them:
+--
+--   * an inference variable — R3.2's fail safe: which constructor to rebuild is
+--     not known yet, so say so rather than guess;
+--   * a type with zero or two-or-more constructors in scope — an enum value
+--     (@red BUT WITH …@) or a multi-arm sum (§5.3). This is stricter than
+--     Haskell, which permits update over a multi-constructor type and fails at
+--     runtime;
+--   * a nullary constructor, i.e. a constructor whose type is not a function:
+--     it has no fields at all;
+--   * anything that is not a type application at the head — a function, a
+--     forall, @TYPE@ itself.
+--
+-- A type SYNONYM standing in front of a record is expanded rather than
+-- rejected; the fuel bounds a cycle arriving through an import, the same
+-- reasoning as 'L4.TypeCheck.Unify.synonymExpansionFuel'.
+updateBaseRecord
+  :: Type' Resolved
+  -> Check (Either CheckError (Resolved, [OptionallyNamedType Resolved]))
+updateBaseRecord = go (0 :: Int)
+  where
+    go fuel t
+      | fuel > 32 = pure (Left (UpdateHeadNotRecord t))
+      | otherwise = case t of
+          InfVar {} -> pure (Left (UpdateHeadTypeUnknown t))
+          TyApp _ r args -> tryExpandTypeSynonym r args >>= \ case
+            Just t' -> go (fuel + 1) t'
+            Nothing -> do
+              ei <- asks (.entityInfo)
+              case Map.findWithDefault [] (getUnique r) (constructorsInScopeFromEntityInfo ei) of
+                [ctor] -> case snd <$> Map.lookup (getUnique ctor) ei of
+                  Just (KnownTerm cty Constructor) -> instantiate cty >>= \ case
+                    Fun _ onts tres -> do
+                      -- Pin the constructor's type parameters to the base's, so
+                      -- that a field of a POLYMORPHIC record is checked against
+                      -- the type the base actually has.
+                      expect ExpectUpdateBaseContext t tres
+                      pure (Right (ctor, onts))
+                    _ -> pure (Left (UpdateHeadNotRecord t))
+                  _ -> pure (Left (MissingEntityInfo ctor))
+                _ -> pure (Left (UpdateHeadNotRecord t))
+          _ -> pure (Left (UpdateHeadNotRecord t))
+
 -- | The declared parameter this name supplies, if it is one of them, together
 -- with the remaining parameters. Pure: unlike 'findOptionallyNamedType' it
 -- reports nothing and resolves nothing, so a caller can act on the miss.
@@ -6556,8 +7670,15 @@ checkBranch ec _patternEc _tscrutinee tresult (MkBranch ann' (Otherwise ann) e) 
     <$> nlgExpr re
 
 checkPattern :: ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
-checkPattern ec p t = errorContext (WhileCheckingPattern p) do
-  (rp, rt, extend) <- inferPattern p
+checkPattern ec p t = checkPatternAt (Just t) ec p t
+
+-- | 'checkPattern', where the slot that a pinned value is refused against (R7)
+-- may differ from the type the pattern is unified with. The tail of a
+-- @FOLLOWED BY@ is unified with the list its head makes, and its own head is
+-- refused against the element type of the slot the whole list fills.
+checkPatternAt :: Maybe (Type' Resolved) -> ExpectationContext -> Pattern Name -> Type' Resolved -> Check (Pattern Resolved, [CheckInfo])
+checkPatternAt slot ec p t = errorContext (WhileCheckingPattern p) do
+  (rp, rt, extend) <- inferPatternAt slot p
   -- R7: when R1 turned a bare name into a reference, the slot's own
   -- expectation context ("the 2nd input of function Pay is expected to be
   -- ...") is the wrong sentence: the reader needs to be told that the name
@@ -6576,9 +7697,17 @@ checkPattern ec p t = errorContext (WhileCheckingPattern p) do
 -- PatApps that are not in scope with PatVar applications here in the
 -- scope and type checker.
 inferPattern :: Pattern Name -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
-inferPattern g@(PatVar _ann n)      = errorContext (WhileCheckingPattern g) do
+inferPattern = inferPatternAt Nothing
+
+-- | 'inferPattern', for a pattern that fills a slot of the given type, where
+-- the type is known. A pinned value in an argument slot of a regulative action
+-- is refused when the slot holds a function (R7), whatever the value's own type
+-- turns out to be: a name defined further down the file has no type yet when
+-- the action is checked, and the slot is what says it cannot be compared.
+inferPatternAt :: Maybe (Type' Resolved) -> Pattern Name -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
+inferPatternAt _slot g@(PatVar _ann n)      = errorContext (WhileCheckingPattern g) do
   inferPatternVar n
-inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
+inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
   -- R1 lives here. Outside a regulative action this is the old behaviour
   -- verbatim: try the constructor reading, else bind a fresh name. Inside
   -- one, 'actionNameReading' decides, and a name that resolves to something
@@ -6590,21 +7719,110 @@ inferPattern g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g) do
       ReadsAsConstructor              -> asBinder
       ReadsAsConstructorShadowingTerm -> asBinder
       ReadsAsBinder           -> asBinder
-      ReadsAsLexicalReference -> asReference
-      ReadsAsOuterReference o -> do
+      ReadsAsLexicalReference -> keepAsPlaceholder pos (functionsOnly pos asReference)
+      ReadsAsOuterReference
         -- R5: a notice, never a request. Argument position only — a bare
         -- action NAME denoting a module-level action is the ordinary idiom
         -- at the head, and the head's declared type already catches a
         -- mis-capture.
-        when (pos == InActionArgument) $ addError (ActionPatternReference n o)
-        asReference
+        --
+        -- Written after the reference is checked, and only along an outcome
+        -- in which that check found no error. The notice says the name
+        -- "refers to" the thing; beside an error that says the checker could
+        -- not choose between two things of that spelling, or that the thing
+        -- cannot be compared, it would say the opposite. It names the thing
+        -- the reference resolved to, read off the checked pattern: a name
+        -- that has several meanings is resolved by type, and the first of
+        -- them is not necessarily the one the rule uses.
+        | pos == InActionArgument ->
+            keepAsPlaceholder pos $
+              functionsOnly pos $
+                asReference `afterIfClean` \ (rpat, _, _) -> case rpat of
+                  PatExpr _ (App _ r []) -> addError (ActionPatternReference n (getOriginal r))
+                  _                      -> pure ()
+        | otherwise -> asReference
   where
+    -- An argument that names a function, or another value that cannot be
+    -- compared, is refused, and the rule is wrong however its later parts read.
+    -- Where the place the argument fills holds a value that can be compared, a
+    -- number say, the author's name is still a name for that value, as it is
+    -- when nothing is refused: a use of it in the @PROVIDED@ or after @HENCE@ is
+    -- that value. Without the binding the name would find what it was refused
+    -- as, and whatever else has its spelling, and report a choice between them,
+    -- and the operator it is compared by would be reported as a choice of its
+    -- own: the refusal is the one error.
+    --
+    -- The name is bound whatever it is refused as and whatever has its spelling
+    -- (a field of a record, a function of the file, a rule's input or a @WHERE@
+    -- local, an imported function), but only where the type of the place is
+    -- settled and holds no function. Where it holds a function, a list of
+    -- functions, or a type that is still a variable, the name the author
+    -- wrote is as likely the function itself, and a binding at the place's type
+    -- would be a second candidate of the function's own type: the name would be
+    -- reported as a choice between the two wherever it is used again, and a
+    -- later argument that repeats it would be refused against the binding. The
+    -- name is left as it was refused.
+    --
+    -- This changes what the rest of the rule reports, and not whether this
+    -- pattern is refused: the binding is added only to an outcome that already
+    -- carries the refusal.
+    --
+    -- The binding is made by 'makeKeptPlaceholder', which marks it for
+    -- 'extendKnownBound': there it is recorded in 'CheckEnv.keptPlaceholders',
+    -- so that it does not shadow a function of the same spelling that the rule
+    -- applies.
+    keepAsPlaceholder pos m
+      | pos == InActionArgument =
+          afterIfReported isRefusedAsNotComparable m \ (rpat, patTy, extends) -> do
+            comparable <- maybe (pure False) settledAndComparableNow slot
+            if not comparable
+              then pure (rpat, patTy, extends)
+              else do
+                rn <- def n
+                pure (rpat, patTy, extends <> [makeKeptPlaceholder rn (KnownTerm patTy Local)])
+      | otherwise = m
+
+    isRefusedAsNotComparable = \ case
+      ActionPatternNotComparable {}      -> True
+      ActionPatternNotComparableNames {} -> True
+      ActionPatternNotComparableSlot {}  -> True
+      ActionPatternNotComparableHolds {} -> True
+      _                                  -> False
+
+    -- In an argument slot, a field of the action is a placeholder, so a name
+    -- whose meanings other than field selectors (and constructors) are all
+    -- functions has only functions to mean, and none of them can be compared.
+    -- The refusal is then the one diagnostic, whichever function the name is:
+    -- with one function the reference is resolved with the field's selector
+    -- out of the environment, which leaves the function alone, and the
+    -- pattern is refused where it is checked; with several (the prelude's two
+    -- @max@) the checker does not choose between them and need not. A name
+    -- with any meaning that is not a function reads as before.
+    functionsOnly pos ifNot
+      | pos == InActionArgument = actionArgumentFunctions n >>= \ case
+          []                 -> ifNot
+          [_]                -> withoutSelectorsNamed n ifNot
+          fns@(lead : _ : _) -> refuseFunctions lead fns
+      | otherwise = ifNot
+
+    -- One error, whichever function the name is: the pattern stands at a
+    -- fresh type, as in 'inferPatternAt' for a 'PatExpr' that is not
+    -- comparable, and refers to the first of them.
+    refuseFunctions (u, o, t, tk) fns = do
+      tys <- traverse (\ (_, o', ty, _) -> (o',) <$> applySubst (withoutForall ty)) fns
+      addError (ActionPatternNotComparableNames n tys)
+      n' <- setAnnResolvedType t (Just tk) n
+      resPat <- setAnnResolvedType t Nothing
+        (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) (Ref n' u o)))
+      patTy <- fresh (NormalName "p")
+      pure (resPat, patTy, [])
+
     -- A reference reads exactly as the explicit @EXACTLY@ form always did.
     -- The two annotations are deliberately different: see
     -- Note [Hole arity of a synthesised reference].
-    asReference = inferPattern (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) n))
-    asBinder    = inferPatternApp ann n [] `orElse` inferPatternVar n
-inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
+    asReference = inferPatternAt slot (PatExpr (wrapperAnno ann) (Var (soleHoleAnno ann) n))
+    asBinder    = inferPatternApp Nothing ann n [] `orElse` inferPatternVar n
+inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- R1, applied form. @MUST `pay invoice` (`fee for` tier)@ — a head that
   -- names something in scope which is NOT a data constructor cannot be a
   -- pattern at all ('resolveConstructor' would refuse it); read the whole
@@ -6634,41 +7852,100 @@ inferPattern g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- Reported by the 2026-09-16 review: 3 of the 26 notices in the goldens were
   -- this class, notices with no hazard behind them.
   case (reading, patternAsExpr (PatApp ann n ps)) of
-    (ReadsAsLexicalReference, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
-    (ReadsAsOuterReference _, Just e)  -> inferPattern (PatExpr (wrapperAnno ann) e)
-    _                                  -> inferPatternApp ann n ps
-inferPattern g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
-  (rp1, rt1, extend1) <- descendActionPattern (inferPattern p1)
+    (ReadsAsLexicalReference, Just e)  -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
+    (ReadsAsOuterReference, Just e)    -> inferPatternAt slot (PatExpr (wrapperAnno ann) e)
+    _                                  -> inferPatternApp slot ann n ps
+inferPatternAt slot g@(PatCons ann p1 p2) = errorContext (WhileCheckingPattern g) do
+  -- When the pattern fills a slot that holds a list, the head fills a slot of
+  -- the list's element type, and R7 refuses a pinned value against that slot
+  -- as it does for an argument of its own. The tail fills the list's slot.
+  elementSlot <- maybe (pure Nothing) listElementNow slot
+  (rp1, rt1, extend1) <- descendActionPattern (inferPatternAt elementSlot p1)
   let listType = list rt1
-  (rp2, extend2) <- descendActionPattern (checkPattern ExpectConsArgument2Context p2 listType)
+  (rp2, extend2) <- descendActionPattern (checkPatternAt slot ExpectConsArgument2Context p2 listType)
 
   -- Allows us to hover over the 'FOLLOWED BY',
   -- giving us a type signature.
   patCons <- setAnnResolvedType listType Nothing (PatCons ann rp1 rp2)
   pure (patCons, listType, extend1 <> extend2)
-inferPattern g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
+inferPatternAt slot g@(PatExpr ann expr) = errorContext (WhileCheckingPattern g) do
   -- R3: an @EXACTLY@ written inside a deontic action is now redundant, and
   -- says so. The keyword is read back off the concrete syntax because R2's
   -- bare parenthesised expression produces the very same 'PatExpr'.
-  warnDeprecatedExactly ann expr
-  pos <- asks (.actionPatternPos)
-  -- 'leaveActionPattern': below this point we are in an EXPRESSION, which may
-  -- contain a @CONSIDER@ whose branch patterns are ordinary patterns (R6).
-  (rexpr, ty) <- leaveActionPattern (inferExpr expr)
-  -- R7, extended by the 2026-09-16 review: a pinned value is matched by
-  -- EQUALITY, and a function has none. Both spellings land here — the
-  -- reference R1 synthesised and the @EXACTLY@ an author wrote — so refusing
-  -- it once here covers both, and covers it at @l4 check@ rather than at the
-  -- first @#TRACE@, where it arrived as "trying to check equality on types
-  -- that do not support it" with nothing to say which name was at fault.
-  -- Argument position only: at the head a function-typed action already fails
-  -- the rule's declared @DEONTIC OF …@ type, and that message is the better
-  -- one.
-  when (pos == InActionArgument && isFunctionType ty) $
-    addError (ActionPatternNotComparable expr ty)
-  resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
-  pure (resPatExpr, ty, [])
-inferPattern g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
+  --
+  -- The forms that say the keyword cannot be dropped are given before the
+  -- check of what is pinned; the form that says nothing is broken is given by
+  -- 'checkActionPattern' once the whole action has checked: see
+  -- 'warnDeprecatedExactly' and 'warnDropExactly'.
+  warnDeprecatedExactly ann expr pinned
+  where
+    pinned = do
+      pos <- asks (.actionPatternPos)
+      -- 'leaveActionPattern': below this point we are in an EXPRESSION, which may
+      -- contain a @CONSIDER@ whose branch patterns are ordinary patterns (R6).
+      (rexpr, ty) <- leaveActionPattern (inferExpr expr)
+      -- R7, extended by the 2026-09-16 review: a pinned value is matched by
+      -- EQUALITY, and a function has none. Both spellings land here — the
+      -- reference R1 synthesised and the @EXACTLY@ an author wrote — so refusing
+      -- it once here covers both, and covers it at @l4 check@ rather than at the
+      -- first @#TRACE@, where it arrived as "trying to check equality on types
+      -- that do not support it" with nothing to say which name was at fault.
+      -- Argument position only: at the head a function-typed action already fails
+      -- the rule's declared @DEONTIC OF …@ type, and that message is the better
+      -- one.
+      --
+      -- The pattern then stands in the slot at a type of its own, not at the
+      -- function's: 'checkPattern' unifies the pattern's type with the slot's, and
+      -- a function in a slot that is not a function's would report a second error
+      -- for the same mistake. The annotation keeps the function's type, which is
+      -- what the name has.
+      --
+      -- Whether the type is a function's is read as it stands now, after the
+      -- substitution so far and through type synonyms: a name defined as a lambda
+      -- has a type that is an inference variable until it is solved, and
+      -- @DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER@ is a function type
+      -- under another name.
+      tyNow <- applySubst ty
+      pinnedFunction <- if pos == InActionArgument then isFunctionTypeNow tyNow else pure False
+      --
+      -- The slot's own type is read the same way, for a value whose own type
+      -- does not hold a function but still has an unsolved variable in it. A name
+      -- defined LOWER in the file than the rule, with no signature, is such a
+      -- value, and so is a list or a @MAYBE@ made of one (@LIST bump@, @JUST
+      -- bump@): its type has no function in it yet when the action is checked,
+      -- so its own type says nothing. But if the slot holds a function where the
+      -- unsolved variable stands, so would whatever fits it, and no function can
+      -- be compared.
+      --
+      -- The two types are walked together ('unsolvedStandsWhereSlotHolds'): the
+      -- refusal is for a value whose known part fits the slot. A value whose known
+      -- part does not, @NOTHING@ in a slot that holds a function, goes to
+      -- unification, which reports the type mismatch it is. A value whose type is
+      -- fully known is judged by that type: a function, or a type that holds one,
+      -- is refused as above, and any other type goes to unification.
+      --
+      -- So @NOTHING@ in a slot that is a @MAYBE@ of a function, and an empty
+      -- @LIST@ in a slot that is a @LIST@ of functions, whose element type is
+      -- unsolved, are refused, though they would compare.
+      slotType <- traverse applySubst (guard (pos == InActionArgument) *> slot)
+      --
+      -- A value of a type that holds a function, a @LIST OF@ functions, is not
+      -- comparable either: comparing two lists compares their elements.
+      pinnedHolds <- if pos == InActionArgument && not pinnedFunction then holdsFunctionNow tyNow else pure False
+      -- Beside either of those the value is already refused, and once is enough.
+      slotRefuses <- if pinnedFunction || pinnedHolds
+        then pure False
+        else maybe (pure False) (unsolvedStandsWhereSlotHolds tyNow) slotType
+      let notComparable = pinnedFunction || pinnedHolds || slotRefuses
+      when (pinnedFunction || pinnedHolds) $ do
+        shown <- declaredTypeOf rexpr tyNow
+        addError $ (if pinnedFunction then ActionPatternNotComparable else ActionPatternNotComparableHolds) rexpr shown
+      forM_ (guard slotRefuses *> slotType) \ st ->
+        addError (ActionPatternNotComparableSlot rexpr st)
+      resPatExpr <- setAnnResolvedType ty Nothing (PatExpr ann rexpr)
+      patTy <- if notComparable then fresh (NormalName "p") else pure ty
+      pure (resPatExpr, patTy, [])
+inferPatternAt _slot g@(PatLit ann lit) = errorContext (WhileCheckingPattern g) do
   ty <- inferLit lit
   resPatLit <- setAnnResolvedType ty Nothing (PatLit ann lit)
   pure (resPatLit, ty, [])
@@ -6684,8 +7961,8 @@ inferPatternVar n = do
         rn
   pure (patVar, rt, [makeKnown rn (KnownTerm rt Local)])
 
-inferPatternApp :: Anno -> Name -> [Pattern Name] -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
-inferPatternApp ann n ps = do
+inferPatternApp :: Maybe (Type' Resolved) -> Anno -> Name -> [Pattern Name] -> Check (Pattern Resolved, Type' Resolved, [CheckInfo])
+inferPatternApp slot ann n ps = do
   -- We are employing a similar strategy as in the App case for expressions.
   --
   -- 1.
@@ -6693,7 +7970,7 @@ inferPatternApp ann n ps = do
   t <- instantiate pt
 
   -- 2. - 5.
-  (rps, rt, extend) <- matchPatFunTy rn t ps
+  (rps, rt, extend) <- matchPatFunTy slot rn t ps
 
   ann' <- setAnnResolvedType rt (Just Constructor) ann
 
@@ -6731,6 +8008,35 @@ data LitKey
   = LitNum Rational
   | LitStr Text
   deriving stock (Eq, Ord, Show, Generic)
+
+-- | A name at its first keyword: the given elements of its annotation that
+-- are not keywords, and the keywords in source order, the first visible and
+-- the others hidden, with where each of the others is.
+data NamedByKeywords = MkNamedByKeywords Name [AnnoElement]
+
+namedByKeywords :: Name -> [AnnoElement] -> [AnnoElement] -> NamedByKeywords
+namedByKeywords name keep keywordElems =
+  MkNamedByKeywords (MkName anno' (rawName name)) laterKeywords
+  where
+    ordered = List.sortOn elemStart (nubOrdOn elemStart keywordElems)
+    (firstKeywords, laterKeywords) = case ordered of
+      k : ks -> ([withVisibility Visible k], map (withVisibility Hidden) ks)
+      [] -> ([], [])
+    payload' = List.sortOn elemStart (keep <> firstKeywords <> laterKeywords)
+    anno0 = set #payload payload' (getAnno name)
+    anno' = set #range (rangeOf anno0) anno0
+    elemStart = fmap (.start) . elemRange
+    elemRange = \ case
+      AnnoCsn _ c -> c.payload.range
+      AnnoHole r -> r
+    withVisibility v = \ case
+      AnnoCsn r c -> AnnoCsn r (set (#payload % #visibility) v c)
+      el -> el
+
+isVisibleElem :: AnnoElement -> Bool
+isVisibleElem = \ case
+  AnnoCsn _ c -> isCsnClusterVisible c
+  AnnoHole _ -> True
 
 litKey :: Lit -> LitKey
 litKey = \ case
@@ -7269,10 +8575,10 @@ matchFunTy  argContext r t0 args =
 -- names, and we need to collect these. With a little bit of work, we could probably unify
 -- this with matchFunTy.
 --
-matchPatFunTy :: Resolved -> Type' Resolved -> [Pattern Name] -> Check ([Pattern Resolved], Type' Resolved, [CheckInfo])
-matchPatFunTy _r t []   =
+matchPatFunTy :: Maybe (Type' Resolved) -> Resolved -> Type' Resolved -> [Pattern Name] -> Check ([Pattern Resolved], Type' Resolved, [CheckInfo])
+matchPatFunTy _slot _r t []   =
   pure ([], t, [])
-matchPatFunTy  r t args =
+matchPatFunTy  slot r t args =
   case t of
     InfVar _ann _pre i -> do
       subst <- use #substitution
@@ -7291,14 +8597,16 @@ matchPatFunTy  r t args =
           (rargs, extends) <- unzip <$> traverse (\ (j, e, t') -> descendActionPattern (checkPattern (ExpectAppArgContext False r j) e t')) (zip3 [1 ..] args argts)
           pure (rargs, rt, concat extends)
 
-        Just t' -> matchPatFunTy r t' args
+        Just t' -> matchPatFunTy slot r t' args
     Fun _ann onts rt
       -- We know already that the type of the thing we're applying
       -- is a function, good. So we can check the number of arguments
       -- and then check the arguments against their expected result
       -- types.
       | nonts == nargs -> do
-        (rargs, extends) <- unzip <$> traverse (\ (j, e, t') -> descendActionPattern (checkPattern (ExpectAppArgContext False r j) e t')) (zip3 [1 ..] args (optionallyNamedTypeType <$> onts))
+        let argts = optionallyNamedTypeType <$> onts
+        argSlots <- argumentSlots slot rt argts
+        (rargs, extends) <- unzip <$> traverse (\ (j, e, t', s') -> descendActionPattern (checkPatternAt (Just s') (ExpectAppArgContext False r j) e t')) (List.zip4 [1 ..] args argts argSlots)
         pure (rargs, rt, concat extends)
 
       | otherwise -> do
@@ -7313,6 +8621,56 @@ matchPatFunTy  r t args =
       addError (IllegalApp r t (length args))
       (rargs, _, extends) <- unzip3 <$> traverse (descendActionPattern . inferPattern) args
       pure (rargs, t, concat extends)
+
+-- | The slot each argument of a constructor pattern fills, for R7. An argument
+-- keeps its own type as its slot, except that a variable of the constructor's
+-- that appears in its result type, wherever it stands in the argument's type, is
+-- replaced by the component of the slot it stands for, when the application
+-- fills a slot of the same type constructor. In a slot @MAYBE OF FUNCTION FROM
+-- NUMBER TO NUMBER@, the argument of @JUST@ fills a slot that holds a function;
+-- in a slot @Box OF FUNCTION FROM NUMBER TO NUMBER@, where a @Box@ has a field
+-- @LIST OF a@, the field fills a slot that is a @LIST@ of functions.
+--
+-- Only a regulative action reads a slot, so a constructor pattern anywhere else
+-- keeps its argument types as they are.
+argumentSlots :: Maybe (Type' Resolved) -> Type' Resolved -> [Type' Resolved] -> Check [Type' Resolved]
+argumentSlots Nothing _ argts = pure argts
+argumentSlots (Just slot) result argts = do
+  inAction <- inActionPattern
+  if not inAction then pure argts else do
+    slotNow <- expandHeadNow slot
+    resultNow <- applySubst result
+    let components = shapeComponents resultNow slotNow
+    for argts \ t -> replaceVariables components <$> applySubst t
+  where
+    shapeComponents :: Type' Resolved -> Type' Resolved -> [(Int, Type' Resolved)]
+    shapeComponents (InfVar _ _ i) c = [(i, c)]
+    shapeComponents (TyApp _ n ts) (TyApp _ m cs)
+      | getUnique n == getUnique m, length ts == length cs = concat (zipWith shapeComponents ts cs)
+    shapeComponents _ _ = []
+
+    replaceVariables :: [(Int, Type' Resolved)] -> Type' Resolved -> Type' Resolved
+    replaceVariables cs = go
+      where
+        go = \ case
+          InfVar a r i  -> fromMaybe (InfVar a r i) (lookup i cs)
+          TyApp a n ts  -> TyApp a n (go <$> ts)
+          Fun a onts r  -> Fun a [MkOptionallyNamedType oa mname (go t) | MkOptionallyNamedType oa mname t <- onts] (go r)
+          Forall a ns t -> Forall a ns (go t)
+          t@Type {}     -> t
+
+-- | A type after the substitution so far, with a type synonym at its head
+-- expanded.
+expandHeadNow :: Type' Resolved -> Check (Type' Resolved)
+expandHeadNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check (Type' Resolved)
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        TyApp _ n ts
+          | fuel > 0 -> tryExpandTypeSynonym n ts >>= maybe (pure ty') (go (fuel - 1))
+        _ -> pure ty'
 
 -- ----------------------------------------------------------------------------
 -- Forward References high level helpers
@@ -7356,7 +8714,7 @@ quarantineResolvedSynonymCycles decls = do
     synonyms =
       [ (getUnique r, getOriginal r, map getUnique (typeHeads body))
       | MkDeclChecked _ cis <- decls
-      , MkCheckInfo (r : _) (KnownType _ _ (Just body)) <- cis
+      , MkCheckInfo (r : _) (KnownType _ _ (Just body)) _ <- cis
       ]
 
     -- Each cycle's members in declaration order, the cycles in the order of
@@ -7377,7 +8735,7 @@ quarantineResolvedSynonymCycles decls = do
 
     unbody :: CheckInfo -> CheckInfo
     unbody ci = case ci of
-      MkCheckInfo (r : _) (KnownType k ps (Just _))
+      MkCheckInfo (r : _) (KnownType k ps (Just _)) _
         | getUnique r `Set.member` cyclic -> ci { checkEntity = KnownType k ps Nothing }
       _ -> ci
 
@@ -7670,381 +9028,137 @@ scanTyDeclAssume _ = do
 -- Call-site Mixfix Pattern Matching
 -- ----------------------------------------------------------------------------
 
--- | Try to match a function application against registered mixfix patterns.
--- Given a function name and its arguments, check if this could be a mixfix call.
--- If so, return Just (function RawName, restructured arguments).
--- The function RawName is needed because for param-first patterns like `a `and` b`,
--- the first keyword (`and`) identifies the function, not the outermost operator.
---
--- For example, if we have:
---   Definition: `myif` cond `mythen` thenVal `myelse` elseVal MEANS ...
---   Call: `myif` TRUE `mythen` 42 `myelse` 0
---
--- The call parses as: App myif [TRUE, mythen, 42, myelse, 0]
--- We return: Just (myif, [TRUE, 42, 0])
---
--- For patterns that start with a param (like `a `and` b `had` c`), the binary
--- infix parsing creates nested applications:
---   Call: "Alice" `and` "Bob" `had` "Charlie"
---   Parses as: App had [App and ["Alice", "Bob"], "Charlie"]
---
--- We flatten this to find the first keyword, look up the pattern, and match.
--- We return: Just (funcName, args, maybeError)
--- - funcName: the resolved function name (may differ from input for param-first patterns)
--- - args: restructured args (keywords removed) or original args if error
--- - maybeError: Just error if a mixfix pattern partially matched but had issues
---
-tryMatchMixfixCall :: Name -> [Expr Name] -> Check (Maybe (RawName, [Expr Name], Maybe MixfixMatchError))
-tryMatchMixfixCall funcName args = do
-  registry <- asks (.mixfixRegistry)
-
-  -- First, check if this is a binary mixfix application that needs flattening
-  -- This handles param-first patterns like `a `and` b `had` c`
-  case args of
-    [l, r] | isSimpleName funcName -> do
-      -- Binary application with simple function name - could be:
-      -- 1. A real mixfix call like `and` applied to [a, b] (funcName is a keyword)
-      -- 2. A mis-parsed infix like x `plus` y -> App x [`plus`, y] (funcName is left operand)
-
-      -- Check case 2: is the first arg a potential keyword?
-      -- We only do this reinterpretation if funcName is NOT itself callable.
-      -- This prevents `elem == elem` from being reinterpreted as `elem` applied to [==, elem].
-      funcNameInScope <- lookupRawNameInEnvironment (rawName funcName)
-      let isCallable = any isCallableEntity funcNameInScope
-      case (not isCallable, getExprName l) of
-        (True, Just potentialOpName) | isRegisteredKeyword (rawName potentialOpName) registry -> do
-          -- funcName is NOT a known function, but l is a registered mixfix keyword!
-          -- Reinterpret: App funcName [l, r] -> potentialOp applied to [funcName, r]
-          -- For infix: `plus` applied to [x, y]
-          let opRawName = rawName potentialOpName
-              sigs = lookupByFirstKeyword opRawName registry
-          case sigs of
-            [] -> tryFlatteningApproach registry
-            _ -> do
-              -- Create args as [funcName-as-expr, r]
-              let funcAsExpr = App (getAnno funcName) funcName []
-                  newArgs = [funcAsExpr, r]
-              -- For reinterpreted infix, use matchParamPositions instead of tryMatchAnyPattern
-              -- because we've already identified the keyword and just need to match args to params
-              let result = tryMatchParamPositions newArgs sigs
-              case result of
-                Just (canonName, restructuredArgs) -> pure $ Just (canonName, restructuredArgs, Nothing)
-                Nothing -> tryFlatteningApproach registry  -- Fall through to original logic
-        _ -> tryFlatteningApproach registry
-
-    -- Multi-arg case: App funcName [kw1, arg1, kw2, arg2, ...]
-    -- This handles cases like: alice `copulated with` bob `to make` charlie
-    -- which parses as: App alice [`copulated with`, bob, `to make`, charlie]
-    (firstArg:restArgs) | isSimpleName funcName && length args >= 2 -> do
-      funcNameInScope <- lookupRawNameInEnvironment (rawName funcName)
-      let isCallable = any isCallableEntity funcNameInScope
-      case (not isCallable, getExprName firstArg) of
-        (True, Just potentialOpName) | isRegisteredKeyword (rawName potentialOpName) registry -> do
-          -- funcName is NOT callable, and firstArg is a registered mixfix keyword
-          -- Reinterpret as mixfix: funcName becomes first param, firstArg is the function
-          let opRawName = rawName potentialOpName
-              sigs = lookupByFirstKeyword opRawName registry
-          case sigs of
-            [] -> tryRegularMatch
-            _ -> do
-              -- funcName is the first param, restArgs are [arg1, kw2, arg2, ...]
-              let funcAsExpr = App (getAnno funcName) funcName []
-                  -- Build the new args: [funcAsExpr, arg1, Var kw2, arg2, ...]
-                  -- which is [funcAsExpr] ++ restArgs
-                  newArgs = funcAsExpr : restArgs
-              -- Try to match against the mixfix pattern
-              result <- tryMatchAnyPattern opRawName newArgs sigs
-              case result of
-                Just (canonName, restructuredArgs, mErr) -> pure $ Just (canonName, restructuredArgs, mErr)
-                Nothing -> tryRegularMatch
-        _ -> tryRegularMatch
-
-    _ -> tryRegularMatch
-  where
-    tryFlatteningApproach registry = do
-      -- Original flattening logic for nested mixfix like `a `and` b `had` c`
-      -- args is guaranteed to have exactly 2 elements (binary application)
-      let (arg0, arg1) = case args of
-            [a, b] -> (a, b)
-            _ -> error "tryFlatteningApproach: expected exactly 2 args"
-          flattened = flattenBinaryMixfixApp funcName arg0 arg1
-      case findFirstKeyword flattened of
-        Just firstKw ->
-          let sigs = lookupByFirstKeyword firstKw registry
-          in case sigs of
-            [] -> tryRegularMatch
-            _ ->
-              fmap (fmap (\(canonName, r) -> (canonName, r, Nothing))) $ tryMatchFlattenedPattern firstKw flattened sigs
-        Nothing -> tryRegularMatch  -- No keywords found (shouldn't happen)
-
-    tryRegularMatch = do
-      registry <- asks (.mixfixRegistry)
-      let funcRawName = rawName funcName
-      -- Try direct canonical name lookup first (for keyword-first patterns
-      -- where funcName IS the canonical name or first keyword)
-      let sigsByFirstKw = lookupByFirstKeyword funcRawName registry
-      case sigsByFirstKw of
-        [] -> pure Nothing  -- Not a registered mixfix function
-        sigs -> tryMatchAnyPattern funcRawName args sigs
-
--- | Extract a Name from an Expr if it's a simple variable or nullary application.
--- Used to check if an expression could be a mixfix keyword.
-getExprName :: Expr Name -> Maybe Name
-getExprName (Var _ n) = Just n
-getExprName (App _ n []) = Just n
-getExprName _ = Nothing
-
--- | Reinterpret a mis-parsed postfix application of the form:
---   App operand [keyword]
--- into the expected form:
---   App keyword [operand]
--- when keyword is a registered postfix mixfix operator and operand is not callable.
-reinterpretPostfixAppIfNeeded :: Name -> [Expr Name] -> Check (Name, [Expr Name], Bool)
-reinterpretPostfixAppIfNeeded operandName args =
-  case args of
-    [kwExpr]
-      | Just kwName <- getExprName kwExpr -> do
-          registry <- asks (.mixfixRegistry)
-          let kwRaw = rawName kwName
-              sigs = lookupByFirstKeyword kwRaw registry
-          case sigs of
-            _ | not (null sigs) && any isPostfixMixfix sigs -> do
-              funcNameInScope <- lookupRawNameInEnvironment (rawName operandName)
-              let isCallable = any isCallableEntity funcNameInScope
-              if isCallable
-                then pure (operandName, args, False)
-                else do
-                  let operandExpr = App (getAnno operandName) operandName []
-                  pure (kwName, [operandExpr], True)
-            _ -> pure (operandName, args, False)
-    _ -> pure (operandName, args, False)
-
--- | Detects mixfix signatures that define pure postfix operators
--- of the shape: <param> <keyword>
-isPostfixMixfix :: FunTypeSig -> Bool
-isPostfixMixfix MkFunTypeSig {mixfixInfo = Just MkMixfixInfo {pattern = [MixfixParam _, MixfixKeyword _], arity = 1}} = True
-isPostfixMixfix _ = False
-
 -- | Check if a CheckEntity is a term (as opposed to a type, section, or type variable).
 -- This is used to filter environment lookups when we specifically need term bindings.
 isTermEntity :: (Unique, Name, CheckEntity) -> Bool
 isTermEntity (_, _, KnownTerm _ _) = True
 isTermEntity _ = False
 
--- | Check if a CheckEntity is callable (function, constructor, etc.)
--- This is used to determine if a name can be applied to arguments.
-isCallableEntity :: (Unique, Name, CheckEntity) -> Bool
-isCallableEntity (_, _, KnownTerm t _) = isFunctionType t
-isCallableEntity _ = False
+-- | A type without the quantifier of a polymorphic function, whose variables
+-- then read as the function's declaration names them.
+withoutForall :: Type' n -> Type' n
+withoutForall = \ case
+  Forall _ _ t -> withoutForall t
+  t            -> t
 
--- | Check if a type is a function type.
-isFunctionType :: Type' n -> Bool
-isFunctionType (Fun _ _ _) = True
-isFunctionType (Forall _ _ t) = isFunctionType t
-isFunctionType _ = False
+-- | The type to show for a pinned expression that is a name: its declared type,
+-- so that a polymorphic function reads @FUNCTION FROM LIST OF a TO NUMBER@ and
+-- not with the inference variable it was instantiated at. Any other
+-- expression, and a name with no declaration known, is shown at the type it was
+-- checked at.
+declaredTypeOf :: Expr Resolved -> Type' Resolved -> Check (Type' Resolved)
+declaredTypeOf e fallback = case e of
+  App _ r [] -> do
+    ei <- asks (.entityInfo)
+    case Map.lookup (getUnique r) ei of
+      Just (_, KnownTerm t _) -> applySubst (withoutForall t)
+      _                       -> pure fallback
+  _ -> pure fallback
 
--- | Try to match against any of the registered patterns for this function name.
--- Returns:
--- - Just (restructuredArgs, Nothing) on successful match
--- - Just (args, Just error) on partial match with error (use original args + report error)
--- - Nothing if no pattern matches at all
--- | Returns: Just (canonicalName, restructuredArgs, maybeError) or Nothing
-tryMatchAnyPattern :: RawName -> [Expr Name] -> [FunTypeSig] -> Check (Maybe (RawName, [Expr Name], Maybe MixfixMatchError))
-tryMatchAnyPattern funcRawName args sigs = go sigs Nothing
+-- | Is this a function type as it stands now? The type is read after the
+-- substitution so far, and through type synonyms, which 'isFunctionType' does
+-- not do: an inference variable that has been solved to a function, and a
+-- name that stands for one (@DECLARE Pricer IS A FUNCTION FROM NUMBER TO
+-- NUMBER@), are function types too.
+isFunctionTypeNow :: Type' Resolved -> Check Bool
+isFunctionTypeNow = go synonymExpansionFuel
   where
-    go [] bestErr = pure $ case bestErr of
-      Nothing -> Nothing  -- No pattern matched at all
-      Just err -> Just (funcRawName, args, Just err)  -- Report the best error from partial matches
-    go (sig:rest) bestErr =
-      case sig.mixfixInfo of
-        Nothing -> go rest bestErr  -- Not actually mixfix
-        Just info ->
-          case matchMixfixPattern funcRawName args info of
-            MixfixSuccess restructuredArgs ->
-              -- Return the canonical name so the caller can resolve the right function
-              pure (Just (canonicalMixfixName info, restructuredArgs, Nothing))
-            MixfixError err ->
-              -- Don't short-circuit! Keep trying other candidates.
-              -- A WrongKeyword error from one candidate just means this isn't the right
-              -- function — another candidate with different keywords may match.
-              go rest (bestErr <|> Just err)
-            MixfixNoMatch -> go rest bestErr
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure True
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts
+          | fuel > 0  -> tryExpandTypeSynonym n ts >>= maybe (pure False) (go (fuel - 1))
+        _             -> pure False
 
--- | Match a list of expressions against a mixfix pattern.
---
--- Two cases:
--- 1. Keyword-first patterns like `myif cond mythen thenVal myelse elseVal`
---    Pattern: [Kw "myif", Param, Kw "mythen", Param, Kw "myelse", Param]
---    Args:    [cond, mythen, thenVal, myelse, elseVal]  (old nested binary repr)
---    OR Args: [cond, thenVal, Var myelse, elseVal]      (new linear repr - mythen absorbed)
---
--- 2. Param-first patterns like `a op1 b op2 c`
---    Pattern: [Param, Kw "op1", Param, Kw "op2", Param]
---    funcName = op1 (first keyword)
---    Args:    [a, b, Var op2, c]  (new linear repr)
---    - args[0] = param before first keyword
---    - args[1:] = rest, alternating [param, Var kw, param, ...]
---
--- Returns: MixfixMatchResult with extracted params if matched
-matchMixfixPattern :: RawName -> [Expr Name] -> MixfixInfo -> MixfixMatchResult [Expr Name]
-matchMixfixPattern funcRawName args info =
-  case info.pattern of
-    [] -> MixfixNoMatch  -- Empty pattern, shouldn't happen
-    (headToken:restPattern) ->
-      case headToken of
-        MixfixKeyword k | k == funcRawName ->
-          -- Keyword-first pattern: funcName is the head keyword
-          -- Try new linear format first, then fall back to old format
-          case matchLinearAfterHeadKeyword restPattern args of
-            MixfixSuccess matched -> MixfixSuccess (extractParamArgs matched)
-            MixfixError err -> MixfixError err
-            MixfixNoMatch ->
-              -- Fall back to old format (matchPatternTokens returns Maybe)
-              case matchPatternTokens restPattern args of
-                Just params -> MixfixSuccess params
-                Nothing -> MixfixNoMatch
-
-        MixfixParam _ ->
-          -- Param-first pattern: funcName should be the FIRST KEYWORD in pattern
-          -- Find it and check args match
-          matchParamFirstPattern funcRawName args info.pattern
-
-        _ -> MixfixNoMatch
-
--- | Match args for param-first patterns in the new linear representation.
--- Pattern: [Param, Kw op1, Param, Kw op2, Param, ...]
--- funcName: op1 (the first keyword)
--- Args: [a, b, Var op2, c, ...] where a is before op1, rest alternates
-matchParamFirstPattern :: RawName -> [Expr Name] -> [MixfixPatternToken] -> MixfixMatchResult [Expr Name]
-matchParamFirstPattern funcRawName args pattern =
-  case (splitAtFirstKeyword funcRawName pattern, args) of
-    (Just (paramsBefore, paramsAfter), firstArg:restArgs) ->
-      -- paramsBefore should be [Param] (the param before first keyword)
-      -- paramsAfter is pattern after first keyword: [Param, Kw op2, Param, ...]
-      if length paramsBefore == 1 && maybe False isParam (listToMaybe paramsBefore)
-      then
-        -- First arg is the param before keyword
-        -- Rest args should match paramsAfter pattern
-        case matchLinearAfterHeadKeyword paramsAfter restArgs of
-          MixfixSuccess matched -> MixfixSuccess (firstArg : extractParamArgs matched)
-          MixfixError err -> MixfixError err
-          MixfixNoMatch -> MixfixNoMatch
-      else MixfixNoMatch
-    _ -> MixfixNoMatch
+-- | Is this a type whose values cannot be compared, as it stands now? It is a
+-- function type, or a type application with one among its arguments (a @LIST
+-- OF@ functions, a @MAYBE@ of one, any constructor's), read after the
+-- substitution so far and through type synonyms. The field types of a record
+-- are not read: a record with a function field is a limit of the rule (spec
+-- "Limits of this change").
+holdsFunctionNow :: Type' Resolved -> Check Bool
+holdsFunctionNow = go synonymExpansionFuel
   where
-    isParam (MixfixParam _) = True
-    isParam _ = False
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure True
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts  -> do
+          expanded <- if fuel > 0 then tryExpandTypeSynonym n ts else pure Nothing
+          case expanded of
+            Just t' -> go (fuel - 1) t'
+            Nothing -> or <$> traverse (go fuel) ts
+        _             -> pure False
 
--- | Split pattern at the first occurrence of the given keyword.
--- Returns (tokens before keyword, tokens after keyword)
-splitAtFirstKeyword :: RawName -> [MixfixPatternToken] -> Maybe ([MixfixPatternToken], [MixfixPatternToken])
-splitAtFirstKeyword _ [] = Nothing
-splitAtFirstKeyword kw (MixfixKeyword k : rest) | k == kw = Just ([], rest)
-splitAtFirstKeyword kw (t : rest) = do
-  (before, after) <- splitAtFirstKeyword kw rest
-  Just (t : before, after)
+-- | Is this type settled, and without a function in it? It is read after the
+-- substitution so far and through type synonyms, as 'holdsFunctionNow' reads
+-- one, and is no when it is or holds a function, and no when any part of it is
+-- an unsolved variable. The field types of a record are not read.
+settledAndComparableNow :: Type' Resolved -> Check Bool
+settledAndComparableNow = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Check Bool
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        Fun {}        -> pure False
+        InfVar {}     -> pure False
+        Forall _ _ t  -> go fuel t
+        TyApp _ n ts  -> do
+          expanded <- if fuel > 0 then tryExpandTypeSynonym n ts else pure Nothing
+          case expanded of
+            Just t' -> go (fuel - 1) t'
+            Nothing -> and <$> traverse (go fuel) ts
+        _             -> pure True
 
--- | Match args in the new linear format after the head keyword.
--- Pattern (after head kw): [Param, Kw op2, Param, Kw op3, Param, ...]
--- Args: [val1, val2, Var op3, val3, ...] (interleaved params and keyword vars)
+-- | Walk the type of a pinned value and the type of the slot it fills together,
+-- after the substitution so far and through type synonyms. Is there an unsolved
+-- variable in the value's type at a place where the slot holds a function, with
+-- the known part of the value's type agreeing with the slot's everywhere else?
 --
--- This handles the "curried" representation where keywords appear as Var nodes
--- at their expected positions in the argument list.
---
--- Returns: MixfixMatchResult with info about which args are keywords vs params.
--- This allows the caller to:
--- 1. Extract only param args for type checking against function parameter types
--- 2. Keep keyword args in the AST, typed as Keyword
--- 3. Report better error messages if keywords don't match
-matchLinearAfterHeadKeyword :: [MixfixPatternToken] -> [Expr Name] -> MixfixMatchResult [MixfixArgMatch (Expr Name)]
-matchLinearAfterHeadKeyword [] [] = MixfixSuccess []
-matchLinearAfterHeadKeyword [] (_:_) = MixfixNoMatch  -- Extra args
-matchLinearAfterHeadKeyword (_:_) [] = MixfixNoMatch  -- Missing args
-matchLinearAfterHeadKeyword (token:tokens) (arg:args) =
-  case token of
-    MixfixParam _ ->
-      -- Expect a value argument - keep it in result as a param
-      (MixfixParamArg arg :) <$> matchLinearAfterHeadKeyword tokens args
-    MixfixKeyword expectedKw ->
-      -- Expect either a Var with the keyword name (new format)
-      -- or we're in old format and should skip checking here
-      case arg of
-        Var _ n | rawName n == expectedKw ->
-          -- New format: keyword marker present, keep it as validated keyword
-          (MixfixKeywordArg expectedKw :) <$> matchLinearAfterHeadKeyword tokens args
-        App _ n [] | rawName n == expectedKw ->
-          -- Also accept App with empty args (nullary application)
-          (MixfixKeywordArg expectedKw :) <$> matchLinearAfterHeadKeyword tokens args
-        Var _ n ->
-          -- Found a Var that doesn't match the expected keyword
-          -- This is likely a typo or wrong keyword - report as error
-          MixfixError (WrongKeyword expectedKw (rawName n))
-        App _ n [] ->
-          -- Found an App with wrong keyword name
-          MixfixError (WrongKeyword expectedKw (rawName n))
-        _ ->
-          -- Old format or mismatch - try treating this as old format
-          -- where keyword was already consumed by parser
-          -- This means arg is actually the next param value
-          matchLinearAfterHeadKeyword tokens (arg:args)
-
--- | Extract only the param args from a mixfix match result.
--- This is what gets passed to the function's type checking.
-extractParamArgs :: [MixfixArgMatch a] -> [a]
-extractParamArgs = mapMaybe getParam
+-- The known parts agree where both are applications of the same type
+-- constructor to the same number of arguments, which are then walked in turn.
+-- An unsolved variable agrees with whatever the slot has at its place, and is
+-- the answer when that holds a function. A place where the slot is itself an
+-- unsolved variable agrees, and holds nothing. Any other pair disagrees, and the
+-- answer is no: unification reports the mismatch, which is the error the author
+-- needs, not advice to pin something that can be compared.
+unsolvedStandsWhereSlotHolds :: Type' Resolved -> Type' Resolved -> Check Bool
+unsolvedStandsWhereSlotHolds value slot = (== Just True) <$> walk value slot
   where
-    getParam (MixfixParamArg a) = Just a
-    getParam (MixfixKeywordArg _) = Nothing
+    -- Nothing: the known parts disagree. Just b: they agree, and b says whether
+    -- an unsolved variable of the value stands where the slot holds a function.
+    walk :: Type' Resolved -> Type' Resolved -> Check (Maybe Bool)
+    walk v s = do
+      v' <- expandHeadNow v
+      s' <- expandHeadNow s
+      case (v', s') of
+        (InfVar {}, _) -> Just <$> holdsFunctionNow s'
+        (_, InfVar {}) -> pure (Just False)
+        (TyApp _ n vs, TyApp _ m ss)
+          | getUnique n == getUnique m, length vs == length ss ->
+              fmap (fmap or . sequenceA) (zipWithM walk vs ss)
+        _ -> pure Nothing
 
--- | Check if any keywords were matched (new format).
--- If so, the args list contains keyword placeholders that need special handling.
--- NOTE: Currently unused but kept for future enhanced error reporting.
-_hasMatchedKeywords :: [MixfixArgMatch a] -> Bool
-_hasMatchedKeywords = any isKeyword
+-- | The element type of a list type, as it stands now: after the substitution
+-- so far and through type synonyms.
+listElementNow :: Type' Resolved -> Check (Maybe (Type' Resolved))
+listElementNow = go synonymExpansionFuel
   where
-    isKeyword (MixfixKeywordArg _) = True
-    isKeyword _ = False
-
--- ----------------------------------------------------------------------------
--- Fuzzy matching for keyword suggestions
--- ----------------------------------------------------------------------------
-
--- | Find similar keywords to a given unknown keyword.
--- Returns keywords with edit distance <= threshold from the unknown one.
--- NOTE: Prefixed with underscore as it's prepared for future use in enhanced error messages.
-_suggestKeywords :: RawName -> [RawName] -> [RawName]
-_suggestKeywords unknown knowns =
-  let unknownText = _rawNameText unknown
-      candidates = [(k, _editDistance unknownText (_rawNameText k)) | k <- knowns]
-      threshold = max 2 (Text.length unknownText `div` 3)  -- Adaptive threshold
-  in map fst $ filter ((<= threshold) . snd) candidates
-
--- | Extract text from a RawName for comparison purposes.
-_rawNameText :: RawName -> Text
-_rawNameText (NormalName t) = t
-_rawNameText (QualifiedName _ t) = t  -- Use just the name part for comparison
-_rawNameText (PreDef t) = t
-
--- | Compute Levenshtein edit distance between two texts.
--- This is a simple O(m*n) implementation using dynamic programming with lists.
-_editDistance :: Text -> Text -> Int
-_editDistance s1 s2
-  | Text.null s1 = Text.length s2
-  | Text.null s2 = Text.length s1
-  | otherwise = editDistanceList (Text.unpack s1) (Text.unpack s2)
-  where
-    -- Simple DP implementation using list folding
-    editDistanceList :: String -> String -> Int
-    editDistanceList xs ys = last $ foldl transform [0..length xs] ys
-      where
-        transform :: [Int] -> Char -> [Int]
-        transform row@(prevDiag:prevRow) c =
-          scanl computeStep (prevDiag + 1) (zip3 xs row prevRow)
-          where
-            computeStep :: Int -> (Char, Int, Int) -> Int
-            computeStep left (xc, diag, up) =
-              minimum [left + 1, up + 1, diag + if xc == c then 0 else 1]
-        transform [] _ = []  -- Should never happen, pattern for exhaustiveness
+    go :: Int -> Type' Resolved -> Check (Maybe (Type' Resolved))
+    go fuel ty = do
+      ty' <- applySubst ty
+      case ty' of
+        TyApp _ n [e]
+          | getUnique n == listUnique -> pure (Just e)
+        TyApp _ n ts
+          | fuel > 0 -> tryExpandTypeSynonym n ts >>= maybe (pure Nothing) (go (fuel - 1))
+        _ -> pure Nothing
 
 -- | Rebuild the annotation for a mixfix App when args have been restructured.
 -- The generic ToConcreteNodes instance for App expects exactly two holes in the
@@ -8060,271 +9174,24 @@ rebuildMixfixAppAnno origAnn funcName args =
       newPayload = [funcHole, argsHole]
   in fixAnnoSrcRange $ set #payload newPayload origAnn
 
--- ----------------------------------------------------------------------------
--- Fixity-driven re-association of flat operator chains
--- ----------------------------------------------------------------------------
-
--- | The parser collects an unparenthesized chain of binary identifier
--- operators into a single flat application (see @mixfixChainExpr@ in
--- "L4.Parser"):
---
--- >  a UNION b INTERSECT c   ~>   App UNION [a, b, App INTERSECT [], c]
---
--- with every operator after the first appearing as a nullary marker in the
--- argument list. Without fixity declarations, the mixfix matcher rejects
--- this shape with an arity error. This pre-pass rewrites the flat chain into
--- nested binary applications according to the operators' declared fixities
--- (see 'applyFixityAnnotation') — the same tree shape that explicitly
--- parenthesized source produces — and lets the existing inference machinery
--- consume the result unchanged.
---
--- The rewrite fires only under conservative conditions; when any of them
--- fails, the expression is left untouched and flows through the pre-existing
--- code path (so programs that compile without fixity declarations keep
--- their meaning):
---
---  * the argument list has the alternating operand\/operator chain shape;
---  * no operand position holds a bare name that is itself a fixity-declared
---    binary operator (an unexpected shape we refuse to guess about);
---  * the whole chain does not coincide with a registered n-ary mixfix
---    pattern (such a pattern matched before fixity declarations existed, so
---    that interpretation keeps priority);
---  * every operator in the chain (including the head) resolves to binary
---    infix signatures that all carry the same declared fixity. Conflicting
---    declarations for one operator are a use-site error ('FixityConflict').
---
--- Equal-precedence neighbours whose associativity does not determine a
--- grouping (mixed left\/right, or a non-associative @infix operator chained
--- with itself) report a 'FixityReassociationClash'; grouping then recovers
--- left-associatively so that checking can continue past the error.
---
--- The extra 'Bool' reports whether this pass emitted an Error-severity
--- diagnostic AND declined the chain (the 'FixityConflict' route): the caller
--- falls through to 'inferFlatApp', which must then force the ambiguity
--- fallback in overload resolution (see 'forkWithLazyFallback'). All other
--- declining routes emit nothing and return 'False'; the accepting route
--- returns a reassociated expression, which is re-inferred wholesale, so its
--- flag is likewise 'False'.
-tryReassociateFixityChain :: Anno -> Name -> [Expr Name] -> Check (Bool, Maybe (Expr Name))
-tryReassociateFixityChain ann headOp es = do
-  registry <- asks (.mixfixRegistry)
-  case normalizeChain registry headOp es of
-    Nothing -> pure (False, Nothing)
-    Just (operands, allOps) -> do
-      -- If the pre-existing mixfix matcher already gives this exact flat shape a
-      -- meaning, that interpretation predates fixity declarations and keeps
-      -- priority — we must never steal it. Checking one canonical name (the
-      -- alternating '_ op1 _ op2 _') is not enough: the same flat App can also
-      -- match a registered pattern with consecutive param slots (e.g.
-      -- '_ op1 _ _ _', where the nullary operator marker is consumed as an
-      -- ordinary argument) or a keyword-first pattern. So we dry-run the actual
-      -- matcher over the original shape and decline if it engages at all.
-      -- 'tryMatchMixfixCall' only reads the environment and registry (it returns
-      -- match errors rather than raising them), so this has no checking side
-      -- effects.
-      existingMatch <- tryMatchMixfixCall headOp es
-      let opFixities = map (\ op -> (op, chainOperatorFixity registry op)) allOps
-          conflicts = [ (op, fs) | (op, ChainOpConflict fs) <- opFixities ]
-          declared = [ (op, f) | (op, ChainOpFixity f) <- opFixities ]
-      if | any (isDeclaredChainOperator registry) operands ->
-             pure (False, Nothing)
-         | Just _ <- existingMatch ->
-             pure (False, Nothing)
-         | ((op, fs) : _) <- conflicts -> do
-             addError (FixityConflict (rawName op) fs)
-             pure (True, Nothing)
-         | length declared /= length allOps ->
-             -- at least one operator has no (complete) fixity declaration
-             pure (False, Nothing)
-         | otherwise -> do
-             let (reassociated, mClash) = shuntChain declared operands
-             case mClash of
-               Just (fxL, fxR) -> addError (FixityReassociationClash ann.range fxL fxR)
-               Nothing -> pure ()
-             -- Rebuild the root annotation from the original one, mirroring
-             -- the needsAnnoRebuild path of the App case: the root keeps the
-             -- original source range and extension, with the two-hole payload
-             -- the generic ToConcreteNodes instance for App expects.
-             pure $ (False,) $ Just $ case reassociated of
-               App _ rootOp rootArgs -> App (rebuildMixfixAppAnno ann rootOp rootArgs) rootOp rootArgs
-               other -> other
-  where
-    -- The parser lays an unparenthesized binary-operator chain out in ONE of
-    -- two flat shapes, depending on how the first operand parsed:
-    --
-    --   operator-head (e.g. literal first operand):
-    --     App op1 [x0, x1, App op2 [], x2, ...]     -- headOp = op1
-    --
-    --   operand-head (e.g. bare identifier first operand, which juxtaposition-
-    --   parses so the operator lands in the argument list as a marker):
-    --     App e0 [Var op1, e1, Var op2, e2, ...]    -- headOp = e0
-    --
-    -- Both denote the same chain 'e0 op1 e1 op2 e2 ...'. Normalize either into
-    -- (operands, operators) with @length operands == length operators + 1@, or
-    -- 'Nothing' when the argument list is not a clean alternating chain. A chain
-    -- of only ONE operator is a single binary application, not a chain to
-    -- re-associate: we require at least TWO operators (else a plain @a op b@ —
-    -- including the nested binaries this pass itself produces — would loop back
-    -- through inference forever).
-    normalizeChain :: MixfixRegistry -> Name -> [Expr Name] -> Maybe ([Expr Name], [Name])
-    normalizeChain registry hd args = do
-      (operands, ops) <- case args of
-        (m0 : rest)
-          | Just op0 <- markerName m0
-          , isRegisteredBinaryOperator registry op0 -> do
-              -- operand-head: hd is the first operand; rest alternates
-              -- operand, marker, operand, marker, ...
-              (operands, ops) <- alternatingOperandFirst rest
-              pure (App (getAnno hd) hd [] : operands, op0 : ops)
-        (x0 : x1 : rest) -> do
-          -- operator-head: hd is the first operator; rest alternates
-          -- marker, operand, marker, operand, ...
-          (ops, operands) <- alternatingOperatorFirst rest
-          pure (x0 : x1 : operands, hd : ops)
-        _ -> Nothing
-      guard (length ops >= 2)
-      pure (operands, ops)
-
-    -- rest of an operand-head chain: [e1, marker2, e2, marker3, e3, ...]
-    alternatingOperandFirst :: [Expr Name] -> Maybe ([Expr Name], [Name])
-    alternatingOperandFirst [] = Just ([], [])
-    alternatingOperandFirst [e] = Just ([e], [])
-    alternatingOperandFirst (e : m : more) = do
-      op <- markerName m
-      (operands, ops) <- alternatingOperandFirst more
-      pure (e : operands, op : ops)
-
-    -- rest of an operator-head chain: [marker2, x2, marker3, x3, ...]
-    alternatingOperatorFirst :: [Expr Name] -> Maybe ([Name], [Expr Name])
-    alternatingOperatorFirst [] = Just ([], [])
-    alternatingOperatorFirst (m : x : more) = do
-      op <- markerName m
-      (ops, operands) <- alternatingOperatorFirst more
-      pure (op : ops, x : operands)
-    alternatingOperatorFirst _ = Nothing
-
-    markerName :: Expr Name -> Maybe Name
-    markerName (App a n []) = Just (setAnno a n)
-    markerName (Var a n) = Just (setAnno a n)
-    markerName _ = Nothing
-
-    -- An operand that is itself a bare fixity-declared operator name means
-    -- the expression does not have the shape we expect; refuse to touch it.
-    isDeclaredChainOperator :: MixfixRegistry -> Expr Name -> Bool
-    isDeclaredChainOperator registry e = case markerName e of
-      Nothing -> False
-      Just n -> case chainOperatorFixity registry n of
-        ChainOpUndeclared -> False
-        _ -> True
-
--- | Is @name@ registered as a binary infix operator @_ name _@ (regardless of
--- whether it declares a fixity)? Used to distinguish an operator marker from an
--- ordinary operand when normalizing a flat chain.
-isRegisteredBinaryOperator :: MixfixRegistry -> Name -> Bool
-isRegisteredBinaryOperator registry n =
-  not $ null
-    [ ()
-    | sig <- lookupByCanonicalName (buildCanonicalNameFromKeywords True [rawName n]) registry
-    , Just info <- [sig.mixfixInfo]
-    , isBinaryInfixPattern info
-    ]
-
--- | The fixity status of one operator occurring in a flat chain.
-data ChainOpFixity
-  = ChainOpUndeclared
-    -- ^ Not a binary infix operator, or at least one of its binary infix
-    -- signatures has no declared fixity: the chain is not re-associated.
-  | ChainOpConflict [(Int, FixityDirection)]
-    -- ^ All binary infix signatures declare a fixity, but they disagree.
-  | ChainOpFixity (Int, FixityDirection)
-    -- ^ The operator's unambiguous declared fixity.
-
--- | Look up the declared fixity of a binary infix operator @_ op _@.
--- All binary infix signatures registered under that canonical name
--- (including overloads and imported ones) must declare the same fixity for
--- the operator to participate in re-association; if any signature lacks a
--- declaration, the operator counts as undeclared, which keeps the
--- pre-fixity behaviour of the chain.
-chainOperatorFixity :: MixfixRegistry -> Name -> ChainOpFixity
-chainOperatorFixity registry op =
-  let binaryCanonical = buildCanonicalNameFromKeywords True [rawName op]
-      binaryInfos =
-        [ info
-        | sig <- lookupByCanonicalName binaryCanonical registry
-        , Just info <- [sig.mixfixInfo]
-        , isBinaryInfixPattern info
-        ]
-      fixities = map (.fixity) binaryInfos
-  in if null binaryInfos || any isNothing fixities
-       then ChainOpUndeclared
-       else case List.nub (catMaybes fixities) of
-         [f] -> ChainOpFixity f
-         fs  -> ChainOpConflict fs
-
--- | Shunting-yard re-association of an alternating operator chain.
--- @ops@ has one operator per pair of neighbouring operands; @operands@ has
--- exactly one more element than @ops@. Returns the re-associated expression
--- and the first associativity clash, if any (grouping recovers
--- left-associatively past a clash so a tree can still be produced).
-shuntChain
-  :: [(Name, (Int, FixityDirection))]
-  -> [Expr Name]
-  -> (Expr Name, Maybe ((RawName, Int, FixityDirection), (RawName, Int, FixityDirection)))
-shuntChain ops operands = case operands of
-  (x0 : xs) -> go [x0] [] (zip ops xs) Nothing
-  [] -> error "shuntChain: empty operand list"
-  where
-    go outStack opStack [] mClash = (finish outStack opStack, mClash)
-    go outStack opStack (((op, fx), rhs) : rest) mClash =
-      let (outStack', opStack', mClash') = settle outStack opStack op fx mClash
-      in go (rhs : outStack') ((op, fx) : opStack') rest mClash'
-
-    -- Reduce stacked operators that bind at least as tightly as the incoming
-    -- operator, honouring associativity at equal priority.
-    settle outStack [] _ _ mClash = (outStack, [], mClash)
-    settle outStack opStack@((topOp, (topPrio, topDir)) : opRest) op fx@(prio, dir) mClash
-      | topPrio > prio || (topPrio == prio && topDir == FixityLeft && dir == FixityLeft) =
-          settle (reduceTop outStack topOp) opRest op fx mClash
-      | topPrio < prio || (topPrio == prio && topDir == FixityRight && dir == FixityRight) =
-          (outStack, opStack, mClash)
-      | otherwise =
-          let clash = mClash <|> Just ((rawName topOp, topPrio, topDir), (rawName op, prio, dir))
-          in settle (reduceTop outStack topOp) opRest op fx clash
-
-    reduceTop (r : l : outRest) op = mkReassociatedBinaryApp op l r : outRest
-    reduceTop _ _ = error "shuntChain: operand stack underflow (chain shape was checked)"
-
-    finish outStack [] = case outStack of
-      [e] -> e
-      _ -> error "shuntChain: leftover operands (chain shape was checked)"
-    finish outStack ((op, _) : opRest) = finish (reduceTop outStack op) opRest
-
--- | Build one re-associated binary application node. The annotation follows
--- 'rebuildMixfixAppAnno': exactly two holes (function name, argument list),
--- with source ranges recomputed from the operands so ranges stay honest
--- through re-association.
-mkReassociatedBinaryApp :: Name -> Expr Name -> Expr Name -> Expr Name
-mkReassociatedBinaryApp op l r =
-  App (rebuildMixfixAppAnno emptyAnno op [l, r]) op [l, r]
-
 -- | Route-α support (SET-OPERATORS-SPEC §D7.1): is this resolved head a data
 -- constructor? Read from the 'TypeInfo' annotation stamped by @resolveTerm'@.
 -- 'Nothing'/ambiguous resolutions answer 'False', so the variadic rewrite
 -- never fires on uncertain heads.
 --
 -- Boundary note (pinned by not-ok\/tc\/variadic-construction-limits.l4): the
--- stamp is applied via 'withRange', which silently skips RANGELESS names.
--- Mixfix-chain-parsed heads (the infix spelling @1 Bag 2@) are synthesized
--- rangeless, so they never answer 'True' here and the rescue does not fire
--- on infix spellings — currently an accident of 'withRange', relied upon
--- deliberately as of the 2026-07-18 review.
+-- stamp is applied via 'withRange', which silently skips RANGELESS names, so
+-- a rangeless head never answers 'True' here. The infix spelling @1 Bag 2@,
+-- which a phrase reads as @Bag 1 2@ with the name's own range, is kept from
+-- the rescue by 'inferApp' instead, which asks for the rescue only when every
+-- input is written after the constructor.
 isConstructorKind :: Resolved -> Bool
 isConstructorKind r = case getActual r of
   MkName cAnn _ -> case cAnn.extra.resolvedInfo of
     Just (TypeInfo _ (Just Constructor)) -> True
     _ -> False
 
--- | Could the variadic-construction rescue of 'inferFlatApp' apply to a call
+-- | Could the variadic-construction rescue of 'inferApp' apply to a call
 -- headed by this name? It applies to a data constructor with exactly one
 -- parameter, of a LIST type, and to nothing else, so when no term in scope
 -- under the name has that shape the rescue can only check the arguments
@@ -8360,108 +9227,6 @@ collectIntoListLiteral args =
   let hole = mkHoleWithSrcRangeHint (rangeOf args)
       lAnn = fixAnnoSrcRange (set #payload [hole] emptyAnno)
   in List lAnn args
-
--- | Flatten a binary mixfix application into a list of (Either Expr Keyword).
--- Given: App had [App and [a, b], c]
--- Returns: [Left a, Right "and", Left b, Right "had", Left c]
-flattenBinaryMixfixApp :: Name -> Expr Name -> Expr Name -> [Either (Expr Name) RawName]
-flattenBinaryMixfixApp funcName l r =
-  flattenLeft l ++ [Right (rawName funcName)] ++ [Left r]
-  where
-    -- Recursively flatten left-nested binary mixfix apps
-    flattenLeft :: Expr Name -> [Either (Expr Name) RawName]
-    flattenLeft (App _ fn [ll, lr]) | isSimpleName fn =
-      flattenLeft ll ++ [Right (rawName fn), Left lr]
-    flattenLeft e = [Left e]
-
--- | Find the first keyword (Right value) in a flattened list
-findFirstKeyword :: [Either (Expr Name) RawName] -> Maybe RawName
-findFirstKeyword [] = Nothing
-findFirstKeyword (Right kw : _) = Just kw
-findFirstKeyword (Left _ : rest) = findFirstKeyword rest
-
--- | Try to match a flattened expression list against any registered pattern.
--- Returns (canonicalName, restructuredArgs) on success.
-tryMatchFlattenedPattern :: RawName -> [Either (Expr Name) RawName] -> [FunTypeSig] -> Check (Maybe (RawName, [Expr Name]))
-tryMatchFlattenedPattern _ _ [] = pure Nothing
-tryMatchFlattenedPattern firstKw flattened (sig:sigs) =
-  case sig.mixfixInfo of
-    Nothing -> tryMatchFlattenedPattern firstKw flattened sigs
-    Just info ->
-      case matchFlattenedPattern info.pattern flattened of
-        Just args -> pure (Just (canonicalMixfixName info, args))
-        Nothing -> tryMatchFlattenedPattern firstKw flattened sigs
-
--- | Check if a Name could be a mixfix keyword.
--- Since quoted names become NormalName in the AST, we check if the name
--- could be a keyword by looking at its structure. For simplicity, we
--- check against the registry in the caller.
--- Here we just check that it's not a qualified or predefined name.
-isSimpleName :: Name -> Bool
-isSimpleName n = case rawName n of
-  NormalName _ -> True
-  _ -> False
-
--- | Match a flattened argument list against a full pattern.
--- The flattened list alternates: Left Expr for params, Right RawName for keywords.
-matchFlattenedPattern :: [MixfixPatternToken] -> [Either (Expr Name) RawName] -> Maybe [Expr Name]
-matchFlattenedPattern [] [] = Just []
-matchFlattenedPattern [] (_:_) = Nothing  -- Extra elements
-matchFlattenedPattern (_:_) [] = Nothing  -- Missing elements
-matchFlattenedPattern (token:tokens) (arg:args) =
-  case (token, arg) of
-    (MixfixParam _, Left expr) ->
-      -- Pattern expects param, got expression - match!
-      (expr :) <$> matchFlattenedPattern tokens args
-    (MixfixKeyword expectedKw, Right actualKw) ->
-      -- Pattern expects keyword, got keyword - check if they match
-      if expectedKw == actualKw
-        then matchFlattenedPattern tokens args  -- Don't include keywords in result
-        else Nothing
-    _ -> Nothing  -- Mismatch: param vs keyword
-
--- | Match a list of pattern tokens against a list of expressions.
--- Returns the expressions at Param positions if all Keyword positions match.
-matchPatternTokens :: [MixfixPatternToken] -> [Expr Name] -> Maybe [Expr Name]
-matchPatternTokens [] [] = Just []
-matchPatternTokens [] (_:_) = Nothing  -- Extra args
-matchPatternTokens (_:_) [] = Nothing  -- Missing args
-matchPatternTokens (token:tokens) (arg:args) =
-  case token of
-    MixfixParam _ ->
-      -- This position should be an expression argument
-      -- Keep it in the result
-      (arg :) <$> matchPatternTokens tokens args
-    MixfixKeyword expectedKeyword ->
-      -- This position should be a Var with the expected keyword name
-      case arg of
-        Var _ n | rawName n == expectedKeyword ->
-          -- Keyword matches, don't include in result
-          matchPatternTokens tokens args
-        _ -> Nothing  -- Not a matching keyword
-
--- | Match args against param positions only, for when we've already identified the keyword.
--- Used for reinterpreted infix calls like `x `plus` y` where the keyword is already known.
--- Pattern = [Param a, Keyword plus, Param b], args = [x, y], already know it's `plus`
--- Returns Just [x, y] if the number of param positions matches the number of args.
-matchParamPositions :: [MixfixPatternToken] -> [Expr Name] -> Maybe [Expr Name]
-matchParamPositions pattern args =
-  let paramCount = length [() | MixfixParam _ <- pattern]
-  in if paramCount == length args
-     then Just args  -- Args line up with param positions
-     else Nothing
-
--- | Try to match args against any signature's param positions.
--- | Returns (canonicalName, restructuredArgs) on success.
-tryMatchParamPositions :: [Expr Name] -> [FunTypeSig] -> Maybe (RawName, [Expr Name])
-tryMatchParamPositions _ [] = Nothing
-tryMatchParamPositions args (sig:sigs) =
-  case sig.mixfixInfo of
-    Nothing -> tryMatchParamPositions args sigs
-    Just info ->
-      case matchParamPositions info.pattern args of
-        Just result -> Just (canonicalMixfixName info, result)
-        Nothing -> tryMatchParamPositions args sigs
 
 -- | Push a section's name (and any AKA aliases) onto the 'sectionStack' for the
 -- duration of the action. Anonymous sections (no name) leave the stack
@@ -8526,9 +9291,7 @@ scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
     -- share the same first keyword.
     name' <- case (mMixfix, name.names) of
       (Just info, origResolved:_) -> do
-        let canonName = canonicalMixfixName info
-            canonNameNode = MkName emptyAnno canonName
-        canonResolved <- defAka origResolved canonNameNode
+        canonResolved <- defAka origResolved (canonicalMixfixNameOf info origResolved)
         pure name { names = name.names ++ [canonResolved] }
       _ -> pure name
     pure $ MkFunTypeSig
@@ -8540,6 +9303,16 @@ scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
       , arguments = extendsTySig <> extendsAppForm <> unboundInputs
       , mixfixInfo = mMixfix
       }
+
+-- | The name a mixfix rule's calls refer to, such as @_ plus _@. It carries
+-- the location of the rule's own name, read off a hole as a clause's
+-- generated name's is, and none of its tokens, so that go to definition from
+-- a call, and an error that names the rule, point at the rule: in an
+-- importing module too, where the rule's own definition is not in the syntax
+-- tree.
+canonicalMixfixNameOf :: MixfixInfo -> Resolved -> Name
+canonicalMixfixNameOf info rule =
+  MkName (mkAnno [mkHoleWithSrcRangeHint (rangeOf rule)]) (canonicalMixfixName info)
 
 scanFunSigAssume :: Assume Name -> Check (Maybe FunTypeSig)
 scanFunSigAssume (MkAssume _ _     _       (Just (Type _tann)) _mTypically) = pure Nothing
@@ -8556,9 +9329,7 @@ scanFunSigAssume a@(MkAssume _ tysig appForm mt _mTypically) = do
     -- For mixfix functions, also register under the canonical name
     name' <- case (mMixfix, name.names) of
       (Just info, origResolved:_) -> do
-        let canonName = canonicalMixfixName info
-            canonNameNode = MkName emptyAnno canonName
-        canonResolved <- defAka origResolved canonNameNode
+        canonResolved <- defAka origResolved (canonicalMixfixNameOf info origResolved)
         pure name { names = name.names ++ [canonResolved] }
       _ -> pure name
     pure $ Just $ MkFunTypeSig
@@ -8727,6 +9498,8 @@ setInertContext = go True  -- True = we're at top level or direct boolean operan
       Lam ann sig e -> Lam ann sig (go False ctx e)
       App ann n es -> App ann n (map (go False ctx) es)
       AppNamed ann n nes order -> AppNamed ann n (map (goNamed ctx) nes) order
+      Update ann e nes target -> Update ann (go False ctx e) (map (goNamed ctx) nes) target
+      Phrase ann es -> Phrase ann (map (go False ctx) es)
       IfThenElse ann b t e -> IfThenElse ann (go True ctx b) (go False ctx t) (go False ctx e)
       MultiWayIf ann gs o -> MultiWayIf ann (map (goGuarded ctx) gs) (go False ctx o)
       Regulative ann obl -> Regulative ann (goObl ctx obl)
@@ -9145,22 +9918,6 @@ prettyCheckError (MisattachedSectionGiven n mSection)       =
   , "  \167 <heading>"
   , "      GIVEN " <> prettyLayout n <> " IS A <type>"
   ]
-prettyCheckError (NotReachesConnective site)               =
-  [ "On one line, NOT reaches to the end of the line, so this reads as"
-  , ""
-  , "  " <> prettyLayout (Not emptyAnno site.operand)
-  , ""
-  , "If that is the meaning, write those brackets in. If only"
-  , ""
-  , "  " <> prettyLayout site.unit
-  , ""
-  , "is negated, put the brackets around the NOT and that alone:"
-  , ""
-  , "  " <> prettyLayout site.narrowed
-  , ""
-  , "or move the " <> site.connective <> " to a line of its own, starting in the same"
-  , "column as the NOT or further left."
-  ]
 prettyCheckError (OpenedFieldCollisionAtRead c)              =
   [ headline <> " of this " <> siteWord c.site <> " have a field named"
   , ""
@@ -9249,6 +10006,23 @@ prettyCheckError (InconsistentNameInAppForm n (Just n'))   =
   , "and the corresponding name in the type signature is"
   , ""
   , "  " <> prettyNameWithRange n'
+  ]
+prettyCheckError (DefinitionInMixfixForm _ rule stray) =
+  [ "This definition is written the way the rule"
+  , ""
+  , "  " <> rule
+  , ""
+  , "is written, but " <> rawNameToText (rawName stray) <> " is not an input its GIVEN names, so it is read as a rule of its own."
+  , "A rule written that way is one definition, with no cases of its own."
+  , "To treat some input differently, write the rule once and tell the cases apart inside it with CONSIDER."
+  ]
+prettyCheckError (ClauseInMixfixForm _ rule) =
+  [ "This clause is written the way a rule with a word between its inputs is written, like this one:"
+  , ""
+  , "  " <> rule
+  , ""
+  , "A rule written that way is one definition, so it cannot be split into clauses."
+  , "Write it once and tell the cases apart inside it with CONSIDER, or write the clauses with a name of their own first, one pattern for each input, as in DECIDE price Red 0 IS ..."
   ]
 prettyCheckError (ExportedClausesWithoutGiven _ n) =
   [ quotedName n <> " is published with @export, but its inputs have no names: add a GIVEN that names and types each one." ]
@@ -9433,8 +10207,6 @@ prettyCheckError (DesugarAnnoRewritingError context errorInfo) =
   , "This is an error in this system and should be reported as a bug."
   ]
 prettyCheckError (CheckWarning warning) = prettyCheckWarning warning
-prettyCheckError (MixfixMatchErrorCheck funcName err) =
-  prettyMixfixMatchError funcName err
 prettyCheckError (NonassertableOnNonDefinition what mname _) =
   [ "@nonassertable marks a named step, a definition written with MEANS or DECIDE, as one a request may not assert."
   , "Here it is on " <> maybe what (\ n -> "`" <> n <> "`, " <> what) mname <> ", " <> why
@@ -9490,6 +10262,31 @@ prettyCheckError (FixityReassociationClash _ (opL, prioL, dirL) (opR, prioR, dir
   , "in the same direction (@infixl with @infixl, or @infixr with @infixr)."
   , "Use explicit parentheses."
   ]
+prettyCheckError (AmbiguousPhrase one other) =
+  [ "This can be read in more than one way, such as"
+  , ""
+  , "  " <> one
+  , "  " <> other
+  , ""
+  , "Add brackets to say which is meant."
+  ]
+prettyCheckError (UnreadablePhrase [] _) =
+  [ "I cannot read this. Items written in a row are read as a call,"
+  , "but neither of the first two items here is a function."
+  ]
+prettyCheckError (UnreadablePhrase rules hidden) =
+  [ "I cannot read this as a call of"
+  , ""
+  ] <> map (\ r -> "  " <> rawNameToText r) rules <>
+  [ ""
+  , "Check that the words are in that order, and that every input is there."
+  ] <> concatMap hiddenNote hidden
+  where
+    hiddenNote w =
+      [ "Here " <> quoted w <> " is a name defined nearer than the rule, which hides the rule, as "
+          <> quoted w <> " is its first word. Rename that name to call the rule here."
+      ]
+    quoted w = "`" <> rawNameToText w <> "`"
 prettyCheckError (CyclicTypeSynonyms cycleSyns) =
   [ "Circular dependency detected between type synonyms:"
   , ""
@@ -9517,12 +10314,65 @@ prettyCheckError (CyclicComputedFields _recName cycleFlds) =
   , "Break the cycle by making one of these a stored field"
   , "or restructuring the dependencies."
   ]
+prettyCheckError (UpdateHeadNotRecord t) =
+  [ "BUT WITH copies a record, so the value before it has to be of a record"
+  , "type. This one has type"
+  , ""
+  , "  " <> prettyLayout t
+  , ""
+  , "BUT WITH needs a type with one set of fields to copy. A type declared"
+  , "IS ONE OF with several alternatives, or with an alternative that has no"
+  , "fields, does not have one."
+  ]
+prettyCheckError (UpdateHeadTypeUnknown _) =
+  [ "I cannot tell which record BUT WITH should copy here, because the"
+  , "type of the value before it is not known yet."
+  , ""
+  , "Give the value a type: write IS A ... after its name in the GIVEN,"
+  , "or write a GIVETH on the definition it comes from."
+  ]
+prettyCheckError (DuplicateUpdateField fieldName) =
+  [ "The field " <> quotedName fieldName <> " is given twice in this BUT WITH."
+  , "Remove one of them: a field can only be updated once."
+  ]
+prettyCheckError (UpdateNeedsBrackets UpdateListInFieldValue _) =
+  [ "This BUT WITH is inside the value of a field, and it separates its own"
+  , "fields with commas. A comma here could be read as part of this BUT WITH"
+  , "or as part of the list around it."
+  , ""
+  , "Put the BUT WITH and its fields in brackets:"
+  , ""
+  , "  (… BUT WITH a IS 1, b IS 2)"
+  ]
+prettyCheckError (UpdateNeedsBrackets RecordListInUpdateValue _) =
+  [ "This WITH is inside the value of a field of a BUT WITH, and it separates"
+  , "its fields with commas. A comma here could be read as part of this WITH"
+  , "or as part of the BUT WITH around it."
+  , ""
+  , "Put brackets around the record, closing them after the last field that"
+  , "belongs to it:"
+  , ""
+  , "  (… WITH a IS 1, b IS 2)"
+  ]
+prettyCheckError (UpdateNeedsBrackets UpdateAfterOf _) =
+  [ "This BUT WITH is one of the inputs listed after OF, so it could be read"
+  , "as changing that input or as changing what the whole call gives back."
+  , ""
+  , "Put brackets around the one you mean. To change the input:"
+  , ""
+  , "  f OF a, (b BUT WITH …)"
+  , ""
+  , "To change what the call gives back:"
+  , ""
+  , "  (f OF a, b) BUT WITH …"
+  ]
 prettyCheckError (SuppliedComputedField fieldName) =
   [ "The field " <> quotedName fieldName <> " is a computed field"
-  , "and cannot be supplied in a record constructor."
+  , "and cannot be given a value here."
   , ""
-  , "Computed fields are automatically derived from their MEANS expression."
-  , "Remove this field from the constructor."
+  , "A computed field is derived from its MEANS expression every time the"
+  , "record is built or updated, so there is nothing to supply."
+  , "Remove this field."
   ]
 prettyCheckError (TypicallyValueNotALiteral n) =
   [ "The TYPICALLY value for " <> quotedName n <> " must be a literal:"
@@ -9568,6 +10418,46 @@ prettyCheckError (ExportAssumeArityInput fnName paramName arity) =
   inputCount
     | arity == 1 = "1 input"
     | otherwise  = Text.pack (show arity) <> " inputs"
+prettyCheckError (ExportAssumeUntyped fnName assumed site) =
+  case site of
+    AssumedInThisFile ->
+      [ opening <> "."
+      , "A request has to supply it, and nothing says what kind of value to send."
+      , "Write its type. ASSUME is being retired, so say it with a GIVEN indented under"
+      , "the heading of the section whose rules read it (add a § heading if the file has none):"
+      , ""
+      , "  § <heading>"
+      , "      GIVEN " <> prettyLayout assumed <> " IS A <type>"
+      , ""
+      , "Until you move it, the type can go on the ASSUME itself:"
+      , ""
+      , "  ASSUME " <> prettyLayout assumed <> " IS A <type>"
+      ]
+    AssumedInImportedFile ->
+      [ opening <> " in an imported file:"
+      , ""
+      , "  " <> prettyNameWithRange assumed
+      , ""
+      , "A request cannot supply a name that an imported file assumes, even one with a type."
+      , "Give it a definition there, or make it an input, with its type, of "
+          <> quotedName (getActual fnName) <> " and of each rule that reads it:"
+      , ""
+      , "  GIVEN " <> prettyLayout assumed <> " IS A <type>"
+      ]
+    AssumedRuleInImportedFile ->
+      [ opening <> " in an imported file:"
+      , ""
+      , "  " <> prettyNameWithRange assumed
+      , ""
+      , quotedName assumed <> " takes inputs of its own, so it is a rule, and a request carries values, not rules."
+      , "Give it a definition there (DECIDE or MEANS), or take what it is asked about as an"
+      , "ordinary input of " <> quotedName (getActual fnName) <> "."
+      ]
+ where
+  opening =
+    "The @export rule " <> quotedName (getActual fnName)
+      <> " reads " <> quotedName assumed
+      <> ", which is assumed with no type written"
 prettyCheckError (ExportAssumeNameClash fnName paramName) =
   [ "The @export function " <> quotedName (getActual fnName)
       <> " has a GIVEN input " <> quotedName (getActual paramName)
@@ -9602,12 +10492,67 @@ prettyCheckError (ActionPatternReference n referent) =
 prettyCheckError (ActionPatternNotComparable e t) =
   [ "This pins a value that cannot be compared."
   , ""
-  , "  " <> prettyLayout e
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
   , ""
   , "is of type"
   , ""
   , "  " <> prettyLayout t
   , ""
+  , "An action written with a value in it accepts only events carrying that"
+  , "same value, which means comparing the two. Two functions cannot be"
+  , "compared, so no event could ever match this one."
+  , ""
+  , "Pin something that can be compared, or -- if you meant a name that stands"
+  , "for anything here -- give it a spelling nothing else is using."
+  ]
+prettyCheckError (ActionPatternNotComparableHolds e t) =
+  [ "This pins a value that cannot be compared."
+  , ""
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
+  , ""
+  , "is of type"
+  , ""
+  , "  " <> prettyLayout t
+  , ""
+  , "which holds a function. An action written with a value in it accepts only"
+  , "events carrying that same value, which means comparing the two, and a"
+  , "function cannot be compared, so no event could ever match this one."
+  , ""
+  , "Pin something that can be compared, or -- if you meant a name that stands"
+  , "for anything here -- give it a spelling nothing else is using."
+  ]
+prettyCheckError (ActionPatternNotComparableSlot e t) =
+  [ "This pins a value that cannot be compared."
+  , ""
+  , "  " <> prettyLayout e <> case e of
+      App _ r [] -> definedAt (rangeOf (getOriginal r))
+      _          -> ""
+  , ""
+  , "is written where the action holds a value of type"
+  , ""
+  , "  " <> prettyLayout t
+  , ""
+  , "and a value of that type cannot be compared: it is, or holds, a function."
+  , "An action written with a value in it accepts only events carrying that"
+  , "same value, which means comparing the two, so no event could ever match"
+  , "this one."
+  , ""
+  , "Pin something that can be compared, or -- if you meant a name that stands"
+  , "for anything here -- give it a spelling nothing else is using."
+  ]
+prettyCheckError (ActionPatternNotComparableNames n fns) =
+  [ "This pins a value that cannot be compared."
+  , ""
+  , "  " <> prettyLayout n
+  , ""
+  , "names each of these functions, and no function can be compared:"
+  , ""
+  ] ++ map (\ (o, t) -> "  " <> prettyLayout n <> definedAt (rangeOf o) <> " of type " <> prettyLayout t) fns ++
+  [ ""
   , "An action written with a value in it accepts only events carrying that"
   , "same value, which means comparing the two. Two functions cannot be"
   , "compared, so no event could ever match this one."
@@ -9874,40 +10819,6 @@ prettyCheckError (RegulativeActorMismatch party performer actionName) =
       <> ", not by " <> quotedName (getActual party) <> "."
   ]
 
--- | Pretty print mixfix match errors with helpful suggestions.
-prettyMixfixMatchError :: Name -> MixfixMatchError -> [Text]
-prettyMixfixMatchError funcName = \case
-  UnknownMixfixKeyword unknown suggestions ->
-    [ "Unknown mixfix keyword `" <> prettyRawName unknown <> "`"
-    , "In expression involving: " <> prettyLayout funcName
-    ] <> case suggestions of
-      [] -> []
-      [s] -> ["Did you mean `" <> prettyRawName s <> "`?"]
-      ss -> ["Did you mean one of: " <> Text.intercalate ", " (map (\s -> "`" <> prettyRawName s <> "`") ss) <> "?"]
-  WrongKeyword expected actual ->
-    [ "Expected keyword `" <> prettyRawName expected <> "` but found `" <> prettyRawName actual <> "`"
-    , "In expression involving: " <> prettyLayout funcName
-    , "Check that keywords are in the correct order."
-    ]
-  MissingKeyword expected ->
-    [ "Missing keyword `" <> prettyRawName expected <> "`"
-    , "In expression involving: " <> prettyLayout funcName
-    ]
-  ExtraKeyword kw ->
-    [ "Unexpected keyword `" <> prettyRawName kw <> "`"
-    , "In expression involving: " <> prettyLayout funcName
-    ]
-  ArityMismatch expected actual ->
-    [ "Wrong number of inputs in mixfix expression"
-    , "Expected " <> Text.textShow expected <> " inputs but got " <> Text.textShow actual
-    , "In expression involving: " <> prettyLayout funcName
-    ]
-  where
-    prettyRawName :: RawName -> Text
-    prettyRawName (NormalName t) = t
-    prettyRawName (QualifiedName qs t) = Text.intercalate "." (toList qs) <> "." <> t
-    prettyRawName (PreDef predef) = predef
-
 prettyCheckWarning :: CheckWarning -> [Text]
 prettyCheckWarning = \ case
   PatternMatchRedundant b ->
@@ -9987,6 +10898,11 @@ prettyCheckWarning = \ case
       whichClause = case drop (k - 1) ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"] of
         w : _ | k >= 1 -> "the " <> w <> " clause"
         _ -> "clause " <> Text.textShow k
+  NlgOmitsNoInput name _ ->
+    [ "This wording has `%_" <> name <> "%`, which leaves an input out, but the rule has no input `"
+        <> name <> "`, so it prints as written."
+    , "Write an input's own name after the underscore. For a percent sign meant literally, write `\\%`."
+    ]
   NowInGuard word _ ->
     [ word <> " in a PROVIDED is the computer's own clock at the moment the program"
     , "runs, not the time of the event the condition is checked against."
@@ -10134,6 +11050,7 @@ prettyCheckWarning = \ case
         | otherwise = "The two sides of this " <> w.op <> " may read each other's records:"
       runs
         | isEvery   = "L4 runs the members of an EVERY one after another, each over the whole trace,"
+        | w.op == "ROR" = "A side of this ROR can refuse, uses an assumed name or holds an EVERY … ONCE, so L4 runs one side over the whole trace before it starts the other,"
         | otherwise = "L4 runs one side of " <> article <> " " <> w.op <> " over the whole trace before it starts the other,"
       article = if w.op == "ROR" then "an" else "a"
       safe
@@ -10149,6 +11066,20 @@ prettyCheckWarning = \ case
       at verb = \ case
         Just rng -> " (" <> verb <> ", line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> " (" <> verb <> ")"
+  PercentReachChanged c ->
+    [ "A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives."
+    , "Value may change, unless what the call gives is a fixed multiple of that input."
+    , "This now reads as"
+    , ""
+    , "  " <> c.nowReads
+    , ""
+    , "Until this release, a % after the last input of a call divided what the call gives, and this read as"
+    , ""
+    , "  " <> c.usedToRead
+    , ""
+    , "If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes."
+    , "This warning is a one-release transition aid."
+    ]
   OpenedFieldShadowsDefinition s ->
     [ "This name is read as a field of " <> prettyLayout s.binder.binderName
         <> ", not as the " <> what <> " of the same name:"
@@ -10168,9 +11099,15 @@ prettyCheckWarning = \ case
         ShadowedDefinition  -> "definition"
   DeprecatedAssume info ->
     [ "ASSUME is an older way of introducing a name, and it is being retired."
-    , "Nothing is broken: the file still checks, runs and exports as before."
+    , reassurance
     ] <> body
     where
+      -- An @export that reads a top-level ASSUME with no type is refused
+      -- (smucclaw/l4-ide#1155), so for that one "exports as before" is not so.
+      reassurance = case (info.role, info.place) of
+        (AssumeUntypedRole, AtTopLevel) ->
+          "Retiring it breaks nothing, but an @export cannot read this one while it has no type."
+        _ -> "Nothing is broken: the file still checks, runs and exports as before."
       n = info.name
       shown = "  " <> quotedName n
       line = fromMaybe ("GIVEN " <> prettyLayout n <> " IS A <type>") info.replacement
@@ -10584,6 +11521,8 @@ prettyTypeMismatch ExpectBeforeInstantContext expected given =
             , "deadline d after the clock starts, or WITHIN d OF <anchor> to count it"
             , "from somewhere else." ]
        else []
+prettyTypeMismatch ExpectUpdateBaseContext expected given =
+  standardTypeMismatch [ "The value before BUT WITH is expected to be of type" ] expected given
 
 -- | The sentence a @WITHIN@ mismatch gains when what it was given is a DATE
 -- (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5: each edge word's mismatch names
@@ -10704,6 +11643,13 @@ prettyResolvedWithRange r =
   case rangeOf (getOriginal r) of
     Nothing    -> prettyLayout r <> " (predefined)"
     Just range -> prettyLayout r <> " (defined at " <> prettySrcRange range <>  ")"
+
+-- | Where something is defined, as the errors that name a definition say it:
+-- @ (defined at file:line:col)@, or nothing when it has no place in the source.
+definedAt :: Maybe SrcRange -> Text
+definedAt = \ case
+  Nothing    -> ""
+  Just range -> " (defined at " <> prettySrcRange range <> ")"
 
 -- | Show the name with its source range.
 --

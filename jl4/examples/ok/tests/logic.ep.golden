@@ -49,15 +49,15 @@ formula8 a MEANS
   NOT NOT a
 
 formula9 a b MEANS
-  NOT     NOT a
-      OR  NOT b
+  NOT (   NOT a
+      OR  NOT b )
 
 formula10 a b c d MEANS
-  NOT
+  NOT (
              a
          AND b
       OR     c
-         AND d
+         AND d )
 
 formula11 a b MEANS (a IMPLIES b) && (b => a)
 

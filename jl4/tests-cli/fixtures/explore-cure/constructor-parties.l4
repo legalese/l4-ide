@@ -1,0 +1,26 @@
+IMPORT prelude
+
+-- Two parties built by one constructor. Ann must pay within 10; Bob may,
+-- within 10, declare Ann in default. Ann cannot stop Bob.
+DECLARE Name IS ONE OF Ann, Bob
+DECLARE Party IS ONE OF Person HAS who IS A Name
+DECLARE Act IS ONE OF pay, `declare default`
+
+GIVETH A DEONTIC Party Act
+deal MEANS `the payment` RAND `the default`
+
+GIVETH A DEONTIC Party Act
+`the payment` MEANS
+    PARTY Person Ann
+    MUST  pay
+    WITHIN 10
+    HENCE FULFILLED
+    LEST  BREACH BY Person Ann
+
+GIVETH A DEONTIC Party Act
+`the default` MEANS
+    PARTY Person Bob
+    MAY   `declare default`
+    WITHIN 10
+    HENCE BREACH BY Person Ann
+    LEST  FULFILLED

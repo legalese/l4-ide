@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -11,10 +11,10 @@ import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
 import qualified L4.EvaluateLazy as Eval
-import L4.EvaluateLazy.Machine (EvalException, emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, directDateText, directTimeText, jsonDatetimeText)
+import L4.EvaluateLazy.Machine (EvalException (InternalEvalException), InternalEvalException (RuntimeScopeError), emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, jsonDateText, directDateText, directTimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
-import L4.EvaluateLazy.Machine (directDatetimeRead)
+import L4.EvaluateLazy.Machine (readDatetimeText)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.TracePolicy (apiDefaultPolicy, TracePolicy(..))
 import qualified L4.TracePolicy as TracePolicy
@@ -24,9 +24,10 @@ import L4.Print
 import qualified L4.Print as Print
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
-import L4.TypeCheck.Types (EntityInfo, Environment)
+import L4.TypeCheck.Types (CheckError (OutOfScopeError), CheckErrorWithContext (..), EntityInfo, Environment)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.Utils.Ratio
+import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
 import Control.Exception (throwIO)
 import EvalLimits (currentAllocationLimit)
@@ -76,8 +77,27 @@ data CompiledModule = CompiledModule
                                                      -- Consulted by 'buildModuleInfo' so a record parameter
                                                      -- whose type is defined in an IMPORT'd file resolves —
                                                      -- the entry module's own 'flattenDeclares' wouldn't see it.
+  , compiledUndeclared :: !UndeclaredNames           -- ^ The entry file and the files it imports that read names they
+                                                     -- never declare, which the deploy tolerates ('isOutOfScope'),
+                                                     -- so that a call that reaches one is told so ('notInScopeAnswer').
   }
   deriving (Generic)
+
+-- | The files of a deployment that read names they never declare, which the
+-- deploy tolerates ('isOutOfScope'), by module.
+type UndeclaredNames = Map NormalizedUri Undeclared
+
+-- | What a file that reads names it never declares is told about them.
+data Undeclared = Undeclared
+  { undeclaredFile :: !Text
+    -- ^ the file's path in the bundle
+  , undeclaredNames :: ![Text]
+    -- ^ the names it reads and never declares, as they are written
+  , undeclaredMissing :: ![Text]
+    -- ^ the modules its IMPORTs name that are neither a file of the bundle nor
+    -- a module of the standard library, where such a name may have been meant
+    -- to come from
+  }
 
 -- | Empty evaluator environment (for files with no imports)
 emptyEvalEnvironment :: EvalEnv.Environment
@@ -97,6 +117,9 @@ data SharedModuleContext = SharedModuleContext
     -- ^ DECLAREs from the entry file + every transitively-imported
     --   file. Carried through into 'CompiledModule.compiledAllDeclares'
     --   so direct-AST evaluation can resolve cross-file record types.
+  , sharedUndeclared :: !UndeclaredNames
+    -- ^ The entry file and the files it imports that read names they never
+    --   declare ('undeclaredNamesOf').
   }
 
 -- | Build shared context from an already-typechecked module.
@@ -123,6 +146,9 @@ buildSharedContext filepath source moduleContext resolvedModule env entityInfo =
     -- path in Compiler.hs overrides this with the full cross-file set
     -- via 'buildSharedContextWithDeclares'.
     , sharedAllDeclares = moduleDeclaresOnly resolvedModule
+    -- This path has not the check's errors either; the bundle-compile path
+    -- in Compiler.hs gives them ('undeclaredNamesOf').
+    , sharedUndeclared = Map.empty
     }
 
 -- | Build a CompiledModule for a single function, reusing shared context.
@@ -137,6 +163,7 @@ buildCompiledFromShared shared funName = runExceptT $ do
     , compiledDecide = decide
     , compiledImportEnv = shared.sharedImportEnv
     , compiledAllDeclares = shared.sharedAllDeclares
+    , compiledUndeclared = shared.sharedUndeclared
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -267,11 +294,13 @@ typecheckAndEvalBundle moduleContext evalFiles = do
         -- rule ignores the call stack in its key and evaluates each file once
         -- (GetLazyEvaluationDependenciesFile, smucclaw/l4-ide#1008). Before
         -- that, the stack made each file's imports separate keys, and nothing
-        -- was shared between bundle files.
+        -- was shared between bundle files. A file whose only errors are names
+        -- it reads and never declares is evaluated on top of its imports all
+        -- the same ('evaluateDeployedFile').
         let evalUriMap = [(path, uri) | (path, _, uri) <- fileNfps
                                       , path `elem` evalFiles]
         evalPairs <- forM evalUriMap $ \(path, uri) -> do
-          mResult <- Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
+          mResult <- evaluateDeployedFile evalConfig uri
           pure (path, mResult)
 
         let evalMap = StrictMap.fromList
@@ -346,6 +375,9 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     , compiledDecide = decide
     , compiledImportEnv = importEnv
     , compiledAllDeclares = moduleDeclaresOnly tcRes.module'
+    -- Which of the file's IMPORTs resolve to nothing is not known here: only
+    -- the bundle's session tells ('typecheckAndEvalBundle').
+    , compiledUndeclared = undeclaredNamesOf moduleContext [] tcRes
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -741,16 +773,18 @@ wireFormError mi ty0 val = case val of
 -- | A value of a basic type in a form JSONDECODE refuses, which the wrapper
 -- path reads its inputs with: a BOOLEAN is true or false, a NUMBER a number,
 -- a STRING a string, and a DATE, a TIME or a DATETIME a string that the
--- direct path's readers read ('directDateText', 'directTimeText',
--- 'jsonDatetimeText'). The direct path passed anything else to the rule as
+-- direct path's readers read ('directDateText', 'directTimeText', and for a
+-- DATETIME the reader TODATETIME reads with, 'readDatetimeText', so far as the
+-- document's zone does not decide it). The direct path passed anything else to the rule as
 -- it stood, so "TRUE" for a BOOLEAN stopped on an internal type error, 5 for
 -- a STRING was answered 5, and a number for a DATE was answered as that
 -- number (assumed, not ruled; review of #779, 2026-11-21). Anything
 -- JSONDECODE reads is let through, so the two paths read the same values,
 -- and so are the forms only the direct path reads, which the wrapper then
--- refuses: a DATE with a time after it, a TIME followed by Z, an offset or a
--- zone's name, and, until card Z1b is built, a DATETIME with no zone or with
--- a zone's name after a space.
+-- refuses: a DATE with a time after it, and a TIME followed by Z, an offset
+-- or a zone's name. A DATETIME is read the same way on both paths since card
+-- Z1b: with no zone, or with a zone's name after a space, the wrapper path
+-- reads it too.
 scalarFormError :: Type' Resolved -> FnLiteral -> Maybe Text
 scalarFormError ty val
   | isTypeUnique TypeCheck.booleanUnique ty = case val of
@@ -779,15 +813,21 @@ scalarFormError ty val
         | otherwise -> Just ("could not read " <> Text.textShow s <> " as a " <> name <> ", a string such as " <> example)
       _ -> Just ("a " <> name <> " is a string such as " <> example)
 
--- | A DATETIME the check before routing refuses ('scalarFormError'). One the
--- reader refuses for a reason it names, an abbreviation such as CST, a zone's
--- name in brackets with no offset before it, an offset that is not the zone's,
--- a local time the zone skips, is refused with that reason, as JSONDECODE gave
--- it on unstable for a record's field (review of the sync of main,
--- 2026-12-05); one of which no part reads, such as "garbage", with an example.
+-- | A DATETIME the check before routing refuses ('scalarFormError'): a text
+-- that no document's zone would read, a form no row of the table reads. One
+-- the reader refuses for a reason it names, an abbreviation such as CST, an
+-- offset that is not the zone's, a local time a named zone skips (after a
+-- space, or in brackets with no offset), is refused with that reason, as
+-- JSONDECODE gave it on unstable for a record's field (review of the sync of
+-- main, 2026-12-05); one of which no part reads, such as "garbage", with an
+-- example. A refusal that depends on the document's zone (a time with no zone
+-- that its zone skips or has twice or has after 2037, a document zone the
+-- program does not list) is not made here, which cannot see the document's
+-- zone: the evaluator makes it, when the input is read, in the reader's own
+-- words (decided by Claude 2026-12-05, pending Meng's review).
 datetimeFormError :: FnLiteral -> Maybe Text
 datetimeFormError = \case
-  FnLitString s -> case directDatetimeRead s of
+  FnLitString s -> case readDatetimeText s of
     Right _ -> Nothing
     Left refusal -> Just $ "could not read " <> Text.textShow s <> " as a DATETIME" <>
       case Text.stripPrefix ("Could not parse datetime string '" <> s <> "': ") refusal of
@@ -880,10 +920,10 @@ nonEitherValue mi ctx path ty = \case
     -- STRING literal.
     --
     -- A DATE, a TIME and a DATETIME are read as the check before routing
-    -- reads them ('scalarFormError'), by readers that read what JSONDECODE
-    -- reads and more ('directDateText', 'directTimeText',
-    -- 'jsonDatetimeText'), so the direct path reads the same values as the
-    -- wrapper wherever both read a string:
+    -- reads them ('scalarFormError'), a DATE and a TIME by readers that read
+    -- what JSONDECODE reads and more ('directDateText', 'directTimeText') and
+    -- a DATETIME by the evaluator's reader (DATETIME_FROM_TEXT), so the direct
+    -- path reads the same values as the wrapper wherever both read a string:
     -- "31/01/2026" was a STRING here and a DATE there, and "10:30:15.5" lost
     -- its half second (assumed, not ruled; review of #779, 2026-11-21). This
     -- path's parsers of its own are gone.
@@ -895,24 +935,18 @@ nonEitherValue mi ctx path ty = \case
         pure (App emptyAnno TypeCheck.timeFromHMSRef
                  [ numLit (Time.todHour tod), numLit (Time.todMin tod)
                  , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ])
-    -- A DATETIME is the instant JSONDECODE reads: in the zone the string names
-    -- by name, as written there, and otherwise in UTC. An offset ("+08:00")
-    -- used to stop as an unknown timezone, and a fraction of a second was
-    -- dropped.
-    | isTypeUnique TypeCheck.datetimeUnique ty, Just (utc, named) <- jsonDatetimeText s ->
-        let (zone, written) = case named of
-              Just (z, lt) -> (z, lt)
-              Nothing -> ("UTC", Time.utcToLocalTime Time.utc utc)
-            (y, m, d) = Time.toGregorian (Time.localDay written)
-            tod = Time.localTimeOfDay written
-        in pure (App emptyAnno TypeCheck.datetimeFromDTZRef
-                    [ App emptyAnno TypeCheck.dateFromDMYRef
-                        [numLit d, numLit m, Lit emptyAnno (NumericLit emptyAnno (fromInteger y))]
-                    , App emptyAnno TypeCheck.timeFromHMSRef
-                        [ numLit (Time.todHour tod), numLit (Time.todMin tod)
-                        , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ]
-                    , Lit emptyAnno (StringLit emptyAnno zone)
-                    ])
+    -- A DATETIME is read by the evaluator, as TODATETIME and JSONDECODE read
+    -- it: DATETIME_FROM_TEXT is handed the text itself, so it is the instant
+    -- the text names, and the zone the text names or the document's, which
+    -- this path cannot know when it builds the expression. It used to rebuild
+    -- the local time through DATETIME_FROM_DTZ in UTC, which read a time with
+    -- no zone, and a "Z" or an offset, on the UTC clock, and read the later of
+    -- the two instants of a local time the zone has twice (decided by Claude
+    -- 2026-12-05, pending Meng's review; the smallest way to give the
+    -- evaluator the text, since TODATETIME gives NOTHING and no reason, and
+    -- JSONDECODE needs the type the type checker puts on its node).
+    | isTypeUnique TypeCheck.datetimeUnique ty, Right _ <- readDatetimeText s ->
+        pure (App emptyAnno TypeCheck.datetimeFromTextRef [Lit emptyAnno (StringLit emptyAnno s)])
     -- Otherwise treat as a plain STRING literal.
     | otherwise -> pure (Lit emptyAnno (StringLit emptyAnno s))
   FnArray xs ->
@@ -1458,7 +1492,7 @@ evaluateDirectAST compiled inputMap assumeRefs traceLevel includeGraphViz presum
   case mResult of
     Nothing -> throwError $ InterpreterError "L4: Expression evaluation failed."
     Just r@Eval.MkEvalDirectiveResult{result, trace} ->
-      handleEvalResultDirect compiled.compiledEntityInfo result trace traceLevel includeGraphViz compiled.compiledModule
+      handleEvalResultDirect compiled.compiledUndeclared compiled.compiledEntityInfo result trace traceLevel includeGraphViz compiled.compiledModule
         (Eval.requestPresumed id (functionInputs compiled) r.presumed)
 
 -- | Add each root fill to the module as a 0-ary definition of its default.
@@ -1477,7 +1511,8 @@ addRootFills fills (MkModule ann uri (MkSection sann n aka g decls)) =
 
 -- | Handle evaluation result (simplified version for direct evaluation)
 handleEvalResultDirect
-  :: EntityInfo
+  :: UndeclaredNames
+  -> EntityInfo
   -> Eval.EvalDirectiveValue
   -> Maybe EvalTrace
   -> TraceLevel
@@ -1485,10 +1520,10 @@ handleEvalResultDirect
   -> Module Resolved
   -> [Text]
   -> ExceptT EvaluatorError IO ResponseWithReason
-handleEvalResultDirect ei result trace traceLevel includeGraphViz mModule presumed = case result of
+handleEvalResultDirect undeclared ei result trace traceLevel includeGraphViz mModule presumed = case result of
   Eval.Assertion _ -> throwError $ InterpreterError "L4: Got an assertion instead of a normal result."
   Eval.Reduction (Eval.ReducedRefused ref) -> throwError $ EvaluatorRefused ref.message presumed
-  Eval.Reduction (Eval.ReducedErrored evalExc) -> throwError $ InterpreterError $ Text.unlines (Eval.prettyEvalException evalExc)
+  Eval.Reduction (Eval.ReducedErrored evalExc) -> throwError $ InterpreterError $ evalExceptionText undeclared evalExc
   -- as the Stuck it used to be (UNKNOWN-EVALUATION-SPEC §4.7.4)
   Eval.Reduction o@(Eval.ReducedUndetermined _) -> throwError $ InterpreterError $ Eval.prettyReductionOutcome o
   Eval.Reduction (Eval.Reduced val) -> do
@@ -1511,6 +1546,126 @@ handleEvalResultDirect ei result trace traceLevel includeGraphViz mModule presum
             else Nothing
       , presumed = presumed
       }
+
+-- | An out-of-scope error for a name that an expression reads is not an error
+-- that refuses a deploy: it's how the type checker reports references the
+-- compiler turns into implicit ASSUME parameters (see
+-- 'extractImplicitAssumeParams' in "Compiler"). One whose type is TYPE is a type
+-- name that nothing declares, which is genuine and refuses the deploy, as does
+-- every other error ('Compiler.processTypecheckedFile').
+isOutOfScope :: CheckError -> Bool
+isOutOfScope (OutOfScopeError _ Type{}) = False
+isOutOfScope OutOfScopeError{}          = True
+isOutOfScope _                          = False
+
+-- | The files that a file's check shows reading names they never declare: the
+-- file itself and every file it imports, directly or not. Each is named by its
+-- path in the bundle, each name as it is written, and with the modules its
+-- IMPORTs name that resolve to nothing, as 'typecheckAndEvalBundle' gives them
+-- (importing file, module). In a deployed bundle these are a file's only errors
+-- ('isOutOfScope'): any other refuses the deploy.
+undeclaredNamesOf :: ModuleContext -> [(FilePath, Text)] -> Rules.TypeCheckResult -> UndeclaredNames
+undeclaredNamesOf moduleContext unresolved tc =
+  Map.fromList
+    [ (uri, Undeclared file names (nubOrd [ "`" <> modName <> "`" | (importer, modName) <- unresolved, Text.pack importer == file ]))
+    | m <- tc : Rules.transitiveDependencies tc
+    , let uri = Rules.moduleUriOf m
+          file = Map.findWithDefault (lastSegment uri) uri bundleFiles
+          names = nubOrd [ backquoted n | MkCheckErrorWithContext{kind = kind@(OutOfScopeError n _)} <- m.errors, isOutOfScope kind ]
+    , not (null names)
+    ]
+  where
+    -- the bundle's files are registered as @./<path>@ ('typecheckAndEvalBundle')
+    bundleFiles = Map.fromList
+      [ (normalizedFilePathToUri (toNormalizedFilePath ("./" <> path)), Text.pack path)
+      | path <- Map.keys moduleContext ]
+
+-- | The last part of a module's URI, its file's name, for a module that is
+-- not one of the bundle's files.
+lastSegment :: NormalizedUri -> Text
+lastSegment = Text.takeWhileEnd (/= '/') . getUri . fromNormalizedUri
+
+-- | A name in backquotes, as the messages write names; one that needs them to
+-- be read as one name already has them.
+backquoted :: LayoutPrinter a => a -> Text
+backquoted n = let t = Print.prettyLayout n in if "`" `Text.isPrefixOf` t then t else "`" <> t <> "`"
+
+-- | What a call answers when its evaluation reaches a name that has no value
+-- because of a name a file reads and never declares, which the deploy tolerates
+-- ('isOutOfScope'). Either the name is one of those, or it is defined in a file
+-- that reads one, which is not evaluated ('Rules.evaluable'): the rule that
+-- builds a file's heap needs its 'Rules.SuccessfulTypeCheck', so such a file is
+-- left out of the environment of every file that imports it. When the file has
+-- an IMPORT that resolves to nothing, the answer names that module too, since
+-- the name may have been meant to come from it: the service's log names it as
+-- well, but not every log shows that field. 'Nothing' for any other name, which
+-- is not in scope because of a fault of the evaluator's.
+--
+-- The evaluator reports both as a name that is not in scope, which it calls an
+-- internal error and asks to be reported as a bug, and a call answered that
+-- until this was added (smucclaw/l4-ide#1025).
+notInScopeAnswer :: UndeclaredNames -> Resolved -> Maybe Text
+notInScopeAnswer undeclared r = case r of
+  OutOfScope u _ ->
+    let d = Map.findWithDefault (Undeclared (lastSegment u.moduleUri) [] []) u.moduleUri undeclared
+    in Just $ backquoted r <> " is read in " <> d.undeclaredFile <> " and never declared, so it has no value, even when the call gives it one. "
+         <> advice d "it" ", as a GIVEN or an ASSUME"
+  _ -> do
+    d <- Map.lookup (getUnique r).moduleUri undeclared
+    let them = case d.undeclaredNames of
+          [_] -> "it"
+          _ -> "them"
+    Just $ backquoted r <> " is defined in " <> d.undeclaredFile <> ", which is not evaluated, because it reads "
+      <> listed d.undeclaredNames <> " and never declares " <> them <> ". "
+      <> advice d them ""
+  where
+    advice d them how = case d.undeclaredMissing of
+      [] -> "Declare " <> them <> " in " <> d.undeclaredFile <> how <> (if Text.null how then "" else ",") <> " and deploy again."
+      missing ->
+        let (which, that) = case missing of
+              [_] -> ("which is", "that module")
+              _ -> ("which are", "those modules")
+        in d.undeclaredFile <> " imports " <> listed missing <> ", " <> which
+             <> " neither a file of the deployment nor a module of the standard library. "
+             <> "Add " <> that <> " to the deployment, or declare " <> them <> " in " <> d.undeclaredFile <> how <> ", and deploy again."
+    listed = \case
+      [] -> ""
+      [n] -> n
+      ns -> Text.intercalate ", " (init ns) <> " and " <> last ns
+
+-- | The words for an evaluation that stopped with an exception: the evaluator's
+-- own, except for a name that has no value because of a name a file reads and
+-- never declares ('notInScopeAnswer').
+evalExceptionText :: UndeclaredNames -> EvalException -> Text
+evalExceptionText undeclared = \case
+  InternalEvalException (RuntimeScopeError r)
+    | Just why <- notInScopeAnswer undeclared r -> why
+  exc -> Text.unlines (Eval.prettyEvalException exc)
+
+-- | A deployed file evaluated on top of its imports' heaps, as
+-- 'Rules.GetLazyEvaluationDependencies' evaluates it: the environment its
+-- functions are called in, and its directives' results.
+--
+-- That rule needs the file's 'Rules.SuccessfulTypeCheck', which a file whose
+-- only errors are names it reads and never declares does not have, though the
+-- deploy tolerates them ('isOutOfScope'). Such a file is evaluated here on top
+-- of its imports' heaps all the same, as the rule would have evaluated it, so
+-- that a call that reads nothing undeclared is answered, and a call that reads
+-- an undeclared name is told which ('notInScopeAnswer'). Before, such a file had
+-- no environment, and a call that reached a name from any of its imports, sound
+-- ones included, answered an internal error. An import of the file that itself
+-- has such errors is still left out, as the rule leaves it out.
+evaluateDeployedFile :: Eval.EvalConfig -> NormalizedUri -> Action (Maybe (EvalEnv.Environment, [Eval.EvalDirectiveResult]))
+evaluateDeployedFile evalConfig uri =
+  Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri >>= \case
+    Just evaluated -> pure (Just evaluated)
+    Nothing -> Shake.use Rules.TypeCheck uri >>= \case
+      Just tc | not (null tc.errors), all (isOutOfScope . (.kind)) tc.errors -> do
+        -- the rule's own work, on the same imports ('Rules.evaluateOn', which
+        -- also gives the imported modules' DECLAREs to the evaluator)
+        imports <- Rules.dependencyImports uri
+        Just <$> Rules.evaluateOn evalConfig imports tc
+      _ -> pure Nothing
 
 -- | Wrapper-based evaluation (fallback for FnObject parameters)
 -- Uses JSONDECODE to handle complex record types
@@ -1564,7 +1719,7 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
   case mEvalRes of
     Nothing -> throwError $ InterpreterError (mconcat errs)
     Just [r@Eval.MkEvalDirectiveResult{result}] ->
-      handleEvalResult compiled.compiledEntityInfo result (wrapperTrace compiled.compiledModule compiled.compiledDecide r) fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz compiled.compiledModule
+      handleEvalResult compiled.compiledUndeclared compiled.compiledEntityInfo result (wrapperTrace compiled.compiledModule compiled.compiledDecide r) fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz compiled.compiledModule
         (wrapperPresumed plan r.presumed)
     Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
     Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
@@ -1662,15 +1817,15 @@ filterIdeDirectivesText = Text.unlines . filterLines . Text.lines
     -- the parser count them. Whitespace is every character 'isSpace' accepts,
     -- as it is to the lexer: a non-breaking space and a form feed are
     -- whitespace, and so a line that holds nothing else, the "\r" of a blank
-    -- line in a CRLF file among them, is blank. A tab brings the width to the
-    -- next multiple of eight, and every other whitespace character adds one
-    -- column. So this filter and the parser agree on whether a line is
-    -- indented further than a directive.
+    -- line in a CRLF file among them, is blank. This counts characters: every
+    -- whitespace character adds one. The lexer counts the same for all of them
+    -- but a wide one such as U+3000, which it counts as two columns, and it
+    -- refuses a tab in indentation, so a tab is not a case this has to get
+    -- right. So this filter and the parser agree on whether a line is indented
+    -- further than a directive, but for an indentation that holds a wide
+    -- character.
     lineIndentation :: Text -> Int
-    lineIndentation = Text.foldl' advance 0 . Text.takeWhile isSpace
-      where
-        advance width '\t' = width + 8 - width `mod` 8
-        advance width _    = width + 1
+    lineIndentation = Text.length . Text.takeWhile isSpace
 
 -- | Convert FnLiteral parameters to Aeson.Value
 -- Missing parameters (Nothing) become FnUnknown -> Aeson.Null for partial evaluation
@@ -1719,7 +1874,8 @@ fnLiteralToJson = \case
 -- only nested, as the @null@s that end a list answer cut short at the README's
 -- limit on list answers.
 handleEvalResult
-  :: EntityInfo
+  :: UndeclaredNames
+  -> EntityInfo
   -> Eval.EvalDirectiveValue
   -> Maybe EvalTrace
   -> Text  -- ^ the function's name, for a NOTHING no input explains
@@ -1730,7 +1886,7 @@ handleEvalResult
   -> Module Resolved
   -> [Text]
   -> ExceptT EvaluatorError IO ResponseWithReason
-handleEvalResult ei result trace fnName genCode params traceLevel includeGraphViz mModule presumed = do
+handleEvalResult undeclared ei result trace fnName genCode params traceLevel includeGraphViz mModule presumed = do
   answer <- case (genCode.answerShape, result) of
     (WrappedInJust, Eval.Reduction (Eval.Reduced envelope)) ->
       openEnvelope envelope >>= \ case
@@ -1743,12 +1899,12 @@ handleEvalResult ei result trace fnName genCode params traceLevel includeGraphVi
         inner -> pure (Eval.Reduction (Eval.Reduced inner))
     -- the wrapper names an input's field @x (input)@: say @x@, as the direct path does
     (_, Eval.Reduction (Eval.ReducedErrored evalExc)) ->
-      throwError $ InterpreterError $ unInputFieldsIn $ Text.unlines (Eval.prettyEvalException evalExc)
+      throwError $ InterpreterError $ unInputFieldsIn $ evalExceptionText undeclared evalExc
     -- an input still waited on was a 'Stuck' error before step 3 and said so the same way
     (_, Eval.Reduction o@(Eval.ReducedUndetermined _)) ->
       throwError $ InterpreterError $ unInputFieldsIn $ Eval.prettyReductionOutcome o
     _ -> pure result
-  handleEvalResultDirect ei answer trace traceLevel includeGraphViz mModule presumed
+  handleEvalResultDirect undeclared ei answer trace traceLevel includeGraphViz mModule presumed
   where
     openEnvelope = \case
       Eval.MkNF (Eval.ValConstructor con [inner])
@@ -1759,8 +1915,10 @@ handleEvalResult ei result trace fnName genCode params traceLevel includeGraphVi
 
 -- | Why a wrapper answered NOTHING. It does so without calling the function
 -- for one of the two reasons given at 'requiredInputs': a required input is
--- absent, which here means left out, @null@ or @{}@; or a required DATE, TIME
--- or DATETIME string does not parse. A value of the wrong JSON type is not
+-- absent, which here means left out, @null@ or @{}@; or a required DATE or TIME
+-- string does not parse. A DATETIME string that does not read is not one of
+-- them: DATETIME_FROM_TEXT stops the evaluation with the reader's own message
+-- ('Backend.CodeGen.conversionOf'). A value of the wrong JSON type is not
 -- one of them: it stops JSONDECODE with an error of its own. An absent input
 -- is reported with the message the direct path gives for it. When both happen,
 -- the absent input is named, though the wrapper may have stopped earlier, at
@@ -1789,7 +1947,7 @@ wrapperDeclined fnName genCode params = InterpreterError $
     unparsed =
       [ (input, ty, s)
       | input <- required, Just ty <- [input.parsedAs], Just (FnLitString s) <- [valueOf input] ]
-    -- The wrapper's own parsers, those of TODATE, TOTIME and TODATETIME, pick
+    -- The wrapper's own parsers, those of TODATE and TOTIME, pick
     -- out the string that failed, so that with two such inputs this does not
     -- blame one the wrapper had read. The check before routing now refuses such
     -- a string first ('scalarFormError'), in words that start the same, so
@@ -1798,7 +1956,9 @@ wrapperDeclined fnName genCode params = InterpreterError $
     parses = \case
       "DATE"     -> isJust . parseDateText
       "TIME"     -> isJust . parseTimeText
-      "DATETIME" -> isJust . parseDatetimeText
+      -- a DATETIME is read by DATETIME_FROM_TEXT, which stops with the reader's
+      -- own words and never leaves the wrapper to decline for it
+      "DATETIME" -> const True
       _          -> const False
     -- the direct path's labels: only an ASSUME the author wrote is called one
     label input
@@ -1879,7 +2039,7 @@ createFunction filepath fnDecl fnImpl moduleContext = do
                 case mEvalRes of
                   Nothing -> throwError $ InterpreterError (mconcat errs)
                   Just [r@Eval.MkEvalDirectiveResult{result}] ->
-                    handleEvalResult tcRes.entityInfo result (wrapperTrace tcRes.module' funDecide r) fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz tcRes.module'
+                    handleEvalResult (undeclaredNamesOf moduleContext [] tcRes) tcRes.entityInfo result (wrapperTrace tcRes.module' funDecide r) fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz tcRes.module'
                       (wrapperPresumed plan r.presumed)
                   Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
                   Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
@@ -1960,8 +2120,8 @@ buildImportEnvironment filepath source moduleContext _entityInfo = do
       pure ()
     -- Add the main file
     _ <- Shake.addVirtualFile nfp source
-    -- Use GetLazyEvaluationDependencies which returns (Environment, [EvalDirectiveResult])
-    Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
+    -- The file on top of its imports' heaps, as (Environment, [EvalDirectiveResult])
+    evaluateDeployedFile evalConfig uri
 
   case result of
     (_errs, Just (importEnv, _dirResults)) ->
@@ -2182,14 +2342,19 @@ serializeRAction (MkAction _ deonticModal pat _) =
 -- spelled, so a client can compare them. A name the rule does not declare is a
 -- binder, a 'PatVar', which matches any event; it is a bare name all the same,
 -- and a space in it must not change how it is spelled. An action that carries a
--- value, a string say, is rule source, and stays 'Print.prettyLayout' (R2,
--- 2026-10-12: rule source printed anywhere is escaped); so does a pattern that
--- is not a name at all, and a reference to a @GIVEN@ (a 'PatExpr').
+-- value, a string say, is rule source (R2, 2026-10-12: rule source printed
+-- anywhere is escaped), and so is a pattern that is not a name at all. That
+-- source is spelled as the command line spells an action
+-- ('Print.printActionPattern'): a pinned name or literal bare, a pinned
+-- expression in brackets, and @EXACTLY@ where the source wrote it. A pinned name
+-- is a reference and not a binder, so it is spelled as the command line spells
+-- it, with backticks if it has a space, which 'constructorText' does not.
+-- Exported for its test.
 actionText :: Pattern Resolved -> Text
 actionText = \ case
   PatApp _ name [] -> constructorText name
   PatVar _ name    -> constructorText name
-  pat              -> Print.prettyLayout pat
+  pat              -> Print.docText (Print.printActionPattern pat)
 
 -- | An obligation's party, as a JSON payload should carry it. A bare name is
 -- spelled as 'constructorText' spells it, as 'actionText' spells an action, and
@@ -2251,7 +2416,8 @@ serializeOpening ei (Right (Just val)) = Just <$> valueToFnLiteral ei val
 --
 -- The blame set (R-T3, EVERY-EACH-QUANTIFIER-SPEC §6.1, built 2026-09-15;
 -- per-entry detail and no dedup RULED the same day): a breach names every
--- obligation that failed. On this wire the scalars (@obligatedParty@ \/
+-- obligation that failed, except that a lost @ROR@ names only the operands
+-- that decide it (card S4 of the Semantics Rulings bench, 2026-12-16). On this wire the scalars (@obligatedParty@ \/
 -- @obligationAction@ \/ @deadline@, or @party@ \/ @detail@) describe the
 -- ANCHOR — the failure the breach's time comes from, one coherent obligation
 -- — the array @obligatedParties@ \/ @parties@ is every party named in
@@ -2309,11 +2475,13 @@ serializeBreachReason ei = \case
     blameLits partiesKey blame = do
       partyLits <- traverse (nfToFnLiteral ei) (Eval.blameParties blame)
       failureLits <- traverse failureLit (toList (Eval.blameList blame))
-      pure
+      pure $
         [ (partiesKey, FnArray partyLits)
         , ("failures", FnArray failureLits)
         , ("anchor", FnLitInt (fromIntegral (Eval.anchorIndex blame)))
         ]
+        -- card S2 (condition 1): only a provisional breach carries the key
+        <> [ ("provisional", FnLitBool True) | blame.provisional ]
     failureLit = \case
       Eval.MissedDeadline party action deadline _ -> do
         partyLit <- nfToFnLiteral ei party
@@ -2376,11 +2544,14 @@ evaluateModule presumption file input moduleContext = do
     -- The directive results straight from the heap, as 'Rules.EvaluateLazy'
     -- gave them before it stopped evaluating a module whose import has errors
     -- (smucclaw/l4-ide#1025). A deployed file's environment is built from the
-    -- same heap ('typecheckAndEvalBundle'), and the deploy tolerates an
-    -- imported file whose only errors are implicit inputs, so going through
-    -- 'Rules.EvaluateLazy' here would refuse on the wrapper path a call the
-    -- direct path answers (decided by Claude 2026-11-25, pending Meng's review).
-    fmap snd <$> Shake.use (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) uri
+    -- same heap ('typecheckAndEvalBundle'), and the deploy tolerates a file
+    -- whose only errors are names it reads and never declares ('isOutOfScope'),
+    -- imported or not, so going through 'Rules.EvaluateLazy' here would refuse
+    -- on the wrapper path a call the direct path answers. The wrapper over
+    -- such a file has the same errors, and is evaluated as the file is
+    -- ('evaluateDeployedFile'), so that a call that reaches such a name is told
+    -- so on both paths ('notInScopeAnswer').
+    fmap snd <$> evaluateDeployedFile evalConfig uri
   -- The evaluator hit the allocation limit on a Shake thread, which reports
   -- an exception as a diagnostic. Raise it again here, on the calling thread,
   -- where 'withEvalLimits' answers it as the memory limit (smucclaw/l4-ide#1018).

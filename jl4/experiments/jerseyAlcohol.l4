@@ -16,8 +16,8 @@ alcohol MEANS customsAndExcise.liquor
 `commercial operator` MEANS
       `body corporate`
   AND `engages in business for profit`
-  AND NOT    `public house`
-          OR `hotel`
+  AND NOT (  `public house`
+          OR `hotel` )
 `enforcement officer` MEANS §19's person
 
 GIVEN fraudPrime

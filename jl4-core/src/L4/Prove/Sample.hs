@@ -62,6 +62,18 @@
 --     with @p@ of @N@ numbers taken, no two neighbours among them are more than
 --     @ceiling (2 * (N - 1) / (p - 1))@ places apart.
 --
+-- [G7: the values of a date.]
+--     'dateOrder' puts a leap day and a day in the year 0 first, then the dates
+--     the rule writes (in an order that spreads over their range, as G5 says of
+--     numbers), the day before and the day after each of them, and then the
+--     days on either side of the ends of months and years that a calendar gets
+--     wrong: 28 and 29 February of a leap year, 28 February and 1 March of a
+--     year that is not one, 31 December and 1 January, the century years 1900
+--     (not a leap year) and 2000 (one), and years at or before zero.
+--     So every prefix of two or more values holds a leap day and a year of zero
+--     or less, and a date the rule writes is among the first values as soon as
+--     the two before it are.
+--
 -- [G6: determinism.]
 --     No function here reads anything but its arguments, and the hash that
 --     fills the rest of the rows is a fixed function: the points are the same on
@@ -86,6 +98,10 @@
 -- candidates, the order of the values of a number).
 module L4.Prove.Sample
   ( numberOrder
+  , dateOrder
+  , validDate
+  , previousDay
+  , nextDay
   , spreadOrder
   , roundRobin
   , combineRows
@@ -128,6 +144,66 @@ numberOrder written = nubOrd (start <> spreadNs <> fractions <> neighbours <> ha
   neighbours = concat [ [r - 1, r + 1] | r <- spreadNs ]
   halves = concat [ [r + 1 / 2, r - 1 / 2] | r <- spreadNs ]
   midpoints = zipWith (\a b -> (a + b) / 2) ascending (drop 1 ascending)
+
+-- | The values of a DATE, given the dates a rule writes (a day, a month and a
+-- year, each a whole number; one that is not a date is left out): a leap day and
+-- a day of the year 0; then the dates written, in an order whose every beginning
+-- is spread across their range ('spreadOrder'), and the day before and the day
+-- after each of them, computed across the ends of months and years
+-- ('previousDay', 'nextDay'); then the days on either side of the ends of
+-- months and years that a calendar gets wrong ('calendarEdges').
+-- A date is sampled as it is written: @DATE_FROM_DMY 4 7 2027@ at 4 July 2027.
+dateOrder :: [(Integer, Integer, Integer)] -> [(Integer, Integer, Integer)]
+dateOrder written = filter isDate (nubOrd (start <> spreadWs <> neighbours <> calendarEdges))
+ where
+  isDate (d, m, y) = validDate d m y
+  ascending = sortOn (\(d, m, y) -> (y, m, d)) (filter isDate (nubOrd written))
+  spreadWs = spreadOrder ascending
+  start = [(29, 2, 2000), (1, 1, 0)]
+  neighbours = concat [ [previousDay t, nextDay t] | t <- spreadWs ]
+
+-- | The days on either side of the ends of months and years that a calendar
+-- gets wrong: 28 and 29 February of a leap year (2024) and 1 March after them;
+-- 28 February and 1 March of a year that is not one (2023); 31 December and 1
+-- January; 1900, which 100 divides and 400 does not, and 2000, which 400 divides;
+-- and years at or before zero (year 0 is a leap year; so is -4, and -1 is not).
+calendarEdges :: [(Integer, Integer, Integer)]
+calendarEdges =
+  [ (28, 2, 2024), (29, 2, 2024), (1, 3, 2024)
+  , (28, 2, 2023), (1, 3, 2023)
+  , (31, 12, 2023), (1, 1, 2024)
+  , (28, 2, 1900), (1, 3, 1900)
+  , (28, 2, 2000), (1, 3, 2000)
+  , (31, 12, -1), (28, 2, -1), (1, 3, -1), (29, 2, 0), (1, 3, 0), (29, 2, -4)
+  ]
+
+-- | Is this day, month and year a date of the Gregorian calendar, in any year
+-- (the evaluator accepts every whole number as one)?
+validDate :: Integer -> Integer -> Integer -> Bool
+validDate d m y = m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth m y
+
+daysInMonth :: Integer -> Integer -> Integer
+daysInMonth m y
+  | m == 2 = if leap then 29 else 28
+  | m `elem` [4, 6, 9, 11] = 30
+  | otherwise = 31
+ where
+  -- floor-modulo, as the evaluator's, so that a year before zero is read as it is
+  leap = (y `mod` 4 == 0 && y `mod` 100 /= 0) || y `mod` 400 == 0
+
+-- | The day before a date, across the end of a month and of a year.
+previousDay :: (Integer, Integer, Integer) -> (Integer, Integer, Integer)
+previousDay (d, m, y)
+  | d > 1 = (d - 1, m, y)
+  | m > 1 = (daysInMonth (m - 1) y, m - 1, y)
+  | otherwise = (31, 12, y - 1)
+
+-- | The day after a date, across the end of a month and of a year.
+nextDay :: (Integer, Integer, Integer) -> (Integer, Integer, Integer)
+nextDay (d, m, y)
+  | d < daysInMonth m y = (d + 1, m, y)
+  | m < 12 = (1, m + 1, y)
+  | otherwise = (1, 1, y + 1)
 
 -- | A list in an order whose every beginning is spread across the whole of it:
 -- the first and the last, then the middle, then the middles of each half, and

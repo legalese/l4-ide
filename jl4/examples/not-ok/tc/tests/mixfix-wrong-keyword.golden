@@ -6,52 +6,10 @@ File: mixfix-wrong-keyword.l4
   Range: 12:22-12:55
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/mixfix-mismatch
+  Code: check/unreadable-phrase
   Message:
-    Expected keyword `mythen` but found `myelse`
-    In expression involving: myif
-    Check that keywords are in the correct order.
+    I cannot read this as a call of
 
-File: mixfix-wrong-keyword.l4
-  Hidden: no
-  Range: 12:22-12:55
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/wrong-argument-count
-  Message:
-    The function
+      myif _ mythen _ myelse _
 
-      myif (predefined)
-
-    expects 3 inputs,
-    but here it is given 5 inputs.
-
-File: mixfix-wrong-keyword.l4
-  Hidden: no
-  Range: 12:34-12:42
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/unknown-identifier
-  Message:
-    I could not find a definition for the identifier
-
-      myelse
-
-    which I have inferred to be of type: 
-
-      myelse7
-
-File: mixfix-wrong-keyword.l4
-  Hidden: no
-  Range: 12:45-12:53
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/unknown-identifier
-  Message:
-    I could not find a definition for the identifier
-
-      mythen
-
-    which I have inferred to be of type: 
-
-      mythen9
+    Check that the words are in that order, and that every input is there.

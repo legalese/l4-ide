@@ -1,7 +1,7 @@
 -- An UNDECLARED chain of a user-defined operator under a built-in
 -- connective stays an error now that user-infix operands are admitted
--- under built-ins: there is no default fixity, so the flat chain does not
--- re-associate and the operator is applied to 4 arguments (compare
+-- under built-ins: there is no default fixity, so the chain reads two ways
+-- and is reported as ambiguous (compare
 -- not-ok/tc/fixity-undeclared-chain.l4, the same rule at top level).
 GIVEN x IS A NUMBER
       y IS A NUMBER

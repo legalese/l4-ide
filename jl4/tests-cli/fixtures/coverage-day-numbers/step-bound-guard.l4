@@ -1,0 +1,12 @@
+-- The first condition decides the AND, so the rung `m LESS THAN 6000 AND ...` is worked out at m = 6000 without reaching the
+-- second, which is the library's Date at a month of 6000: far more than the 3000 steps that the test allows, as a cover point
+-- on its own. At that candidate the rung has a value and the leaf is over the bound, which must not be read as a condition that
+-- raises where the rung has a value (that sends a decision to rung level): the candidate is not tried. One input, so there is
+-- no probe, and the three candidates over the bound (5999, 6000 and 6001) are found out by their own evaluation.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+GIVETH A BOOLEAN
+`short circuit` m MEANS
+      m LESS THAN 6000
+  AND Date 1 m 1 AT LEAST Date 1 13 1

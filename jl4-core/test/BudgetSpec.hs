@@ -314,6 +314,44 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
         (ticking "x MEANS (((PARTY Bob MUST never) ROR (PARTY Bob MUST NOT never WITHIN 0)) RAND (PARTY Alice MUST never WITHIN 0)) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
         `shouldReturn` [Answered]
 
+    -- NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15): the RAND's waiting
+    -- side is itself an ROR run in step, still open
+    it "closes the waiting side of an RAND breached on its left, when that side is an ROR still waiting" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS ((PARTY Alice MUST never WITHIN 1) RAND ((PARTY Bob MUST never) ROR (PARTY Bob MUST never))) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
+        `shouldReturn` [Answered]
+
+    -- card S4, condition (3): an ROR whose alternatives are all lost runs
+    -- them on, but beside an open alternative of an ROR around it it is
+    -- lost, and dropped, as an ROR of three would drop it (review of the S4
+    -- build, 2026-12-16: before the fix this one stopped at the limit)
+    it "closes the waiting sides of an ROR whose alternatives are all lost, beside an open one" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS (((PARTY Alice MUST never WITHIN 1) RAND (PARTY Bob MUST never)) ROR ((PARTY Alice MUST never WITHIN 1) RAND (PARTY Bob MUST never))) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
+        `shouldReturn` [Answered]
+
+    -- card S4, condition (3): both alternatives lost, the right one starting
+    -- itself again in a LEST, so the ROR runs on and each level's failures
+    -- join the list until the limit on joined failures stops it. Reading a
+    -- nested ROR both for an open alternative and for its breach doubled the
+    -- work at every level (review of the S4 build, 2026-12-17: depth 30 ran
+    -- past 120 s); this pins that it stops at once
+    it "stops a lost ROR that starts itself again at the limit on joined failures, without walking each level twice" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS ((PARTY Alice MUST never WITHIN 1) RAND (PARTY Bob MUST never)) ROR ((PARTY Alice MUST never WITHIN 1) RAND (PARTY Carol MUST tick WITHIN 1 LEST x))")
+        `shouldReturn` [Over "breaches" 10 (Just 4)]
+
+    -- N17's cost, measured 2026-12-15: an ROR run in step arms every
+    -- alternative, and when the alternative that re-arms the ROR is written
+    -- first, it re-arms it before the other alternative has taken the event
+    -- that loses it, so each level keeps that alternative's two obligations
+    -- open. One alternative after the other (before N17) the right side was
+    -- never armed. Pinned so that a change to it shows.
+    it "stops an ROR that re-arms itself in its first alternative, beside an RAND that the same event would lose (N17's cost)" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS (PARTY Carol MUST tick WITHIN 1 LEST x) ROR ((PARTY Bob MUST never) RAND (PARTY Alice MUST never WITHIN 1))")
+        `shouldReturn` [Over "obligations" 10 (Just 4)]
+
     it "closes the members still waiting when a barrier fails and goes to its LEST" $
       runWith (limits (Just 10) Nothing)
         (tenants "r MEANS EVERY Tenant t IN pair MUST Sign t WITHIN allowed t ONCE ALL HAVE HENCE FULFILLED LEST r"

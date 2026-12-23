@@ -1,0 +1,22 @@
+-- Read by CliTest.RecordUpdate beside ../written-out/applicant.l4, which is
+-- this module with each BUT WITH written out as the whole record.
+
+DECLARE Applicant HAS
+    `birth year` IS A NUMBER
+    `as at year` IS A NUMBER
+
+@export The applicant as at 2040
+GIVEN a IS AN Applicant
+GIVETH AN Applicant
+`seen in 2040` a MEANS a BUT WITH `as at year` IS 2040
+
+§ `Claims`
+    GIVEN b IS AN Applicant
+
+@export A year on, the year is later
+GIVETH A BOOLEAN
+`a year on, the year is later` MEANS
+    (b BUT WITH `as at year` IS b's `as at year` PLUS 1)'s `as at year`
+    GREATER THAN b's `as at year`
+
+#ASSERT `a year on, the year is later`

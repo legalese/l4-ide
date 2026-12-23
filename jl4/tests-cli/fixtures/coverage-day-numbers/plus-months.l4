@@ -1,0 +1,25 @@
+-- Months added to a date. The first decision calls a rule of the file that keeps the day of the month and
+-- reads the rest with the library's Date, which rolls a day the month does not have on into the next month
+-- (`Date 31 2 2023` is 3 March 2023 and `Date 31 2 2024` is 2 March 2024, under `l4 run`, checked 2026-12-20).
+-- The second calls the library's `add months`, which keeps the day only up to the last day of the month,
+-- and which `l4 coverage` reads with no day number.
+IMPORT daydate
+
+GIVEN d IS A DATE
+      k IS A NUMBER
+GIVETH A DATE
+`the date in months` d k MEANS Date (DATE_DAY d) (DATE_MONTH d PLUS k) (DATE_YEAR d)
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`on or after March, a month after the 31st` d MEANS
+      DATE_DAY d EQUALS 31
+  AND `the date in months` d 1 AT LEAST DATE_FROM_DMY 1 3 2023
+
+GIVEN d IS A DATE
+      k IS A NUMBER
+GIVETH A BOOLEAN
+`a clamped month` d k MEANS
+      DATE_DAY (`add months` d k) EQUALS 28
+  AND DATE_DAY d EQUALS 31
+  AND k EQUALS 1

@@ -1,6 +1,11 @@
 module L4.TypeCheck.Annotation where
 
 import Base
+import qualified Base.Text as Text
+import qualified Data.List as List
+import qualified Data.Map.Strict as Map
+import Data.Char (isAlpha, isAlphaNum, isSpace)
+import L4.Names (SectionBinderDecl (..))
 import L4.TypeCheck.Types
 import L4.Annotation
 import L4.Lexer
@@ -30,16 +35,115 @@ resolveNlgAnnotation a = do
     -- The tag travels with the annotation through resolution: a
     -- resolved Hebrew rendering is still a Hebrew rendering.
     MkParsedNlg ann mtag frags -> do
-      resolvedFrags <- traverse resolveNlgFragment frags
+      resolvedFrags <- resolveNlgFragments frags
       pure $ MkResolvedNlg ann mtag resolvedFrags
+
+-- | A sentence's fragments, resolved, except that a slot of the form @%_name%@
+-- says that the input @name@ is left out of the sentence on purpose
+-- (smucclaw\/l4-ide#1149), and is resolved as an 'omittedInput'.
+--
+-- Written without backticks, @%_name%@ is not a slot as far as the lexer is
+-- concerned: @_name@ does not begin like an identifier, so it arrives as the three
+-- fragments @%@, @_name@ and @%@, which are read together here. With backticks, an
+-- input whose name has spaces is @%`_the name`%@, which is one slot of the
+-- ordinary kind.
+--
+-- This function, 'omittedInput' and 'warnOmitsNoInput' are the whole of the
+-- marker's recognition, and are all that has to go for the marker to (with the
+-- warning's constructor in "L4.TypeCheck.Types"). What reads the sentence after
+-- the checker sees an omitted slot as a 'MkNlgRef' to the input
+-- ('L4.Nlg.isOmittedSlot'), so the sentence still mentions the input, and the
+-- input is not added after it as "with [name]".
+resolveNlgFragments :: [NlgFragment Name] -> Check [NlgFragment Resolved]
+resolveNlgFragments = \case
+  [] -> pure []
+  open@(MkNlgText _ "%") : mid@(MkNlgText _ t) : close@(MkNlgText _ "%") : rest
+    | "_" `Text.isPrefixOf` t, not (Text.any isSpace t) -> do
+        omitted <- omittedInput (MkName emptyAnno (NormalName t))
+        case omitted of
+          Just r  -> (MkNlgRef emptyAnno r :) <$> resolveNlgFragments rest
+          Nothing -> do
+            warnOmitsNoInput mid t
+            (:) <$> resolveNlgFragment open <*> resolveNlgFragments (mid : close : rest)
+  f : rest -> (:) <$> resolveNlgFragment f <*> resolveNlgFragments rest
+
+-- | Say that a marker, @%_name%@, leaves out nothing: the rule has no input
+-- @name@, so it prints as written, and the input it was meant for is still added
+-- after the sentence. Nothing else reports a mistake in the name: the fragments
+-- are ordinary text as far as the lexer is concerned (the same kind of thing as
+-- @lint\/spaced-nlg-slot@). Silent where something in scope is called @_name@:
+-- an input that is literally called @_name@ is named with backticks, and the
+-- marker is not about it.
+warnOmitsNoInput :: NlgFragment Name -> Text -> Check ()
+warnOmitsNoInput mid written
+  | Just bare <- Text.stripPrefix "_" written
+  , Just (c, _) <- Text.uncons bare
+  , isAlpha c
+  , Text.all (\ x -> isAlphaNum x || x == '_' || x == '\'') bare = do
+      sameName <- lookupRawNameInEnvironment (NormalName written)
+      when (null sameName) $
+        addWarning (NlgOmitsNoInput bare (rangeOf mid))
+  | otherwise = pure ()
+
+-- | How a name is bound, where it is an input of a section @GIVEN@ that the rule
+-- being checked sits under: a rule reads such an input as one of its own.
+sectionInput :: Name -> Check (Maybe TermKind)
+sectionInput input = do
+  stack   <- asks (.sectionStack)
+  binders <- asks (Map.findWithDefault [] (rawName input) . (.sectionBinderDecls))
+  options <- lookupRawNameInEnvironment (rawName input)
+  pure $ listToMaybe
+    [ kind
+    | binder <- binders
+    , binder.sectionPath `List.isPrefixOf` stack
+    , (_, original, KnownTerm _ kind) <- options
+    , rangeOf original == rangeOf binder.binderName
+    ]
+
+-- | The input that a name of the form @_name@ leaves out: the input @name@, when
+-- it is one of the rule's inputs, or of a section @GIVEN@ above the rule, and
+-- nothing in scope is called @_name@ itself.
+-- An input that is literally named @_name@ is an ordinary slot, so this
+-- sees nothing there, and a slot that is not about an input of the rule is not
+-- one that leaves anything out.
+--
+-- The reference keeps the name as it was written, @_name@, beside the input's own
+-- name: 'L4.Nlg.isOmittedSlot' reads an omitted slot from the two names differing
+-- by the underscore, and everything that prints a slot prints it as written.
+omittedInput :: Name -> Check (Maybe Resolved)
+omittedInput written = case Text.stripPrefix "_" (nameToText written) of
+  Just bare | not (Text.null bare) -> do
+    let MkName anno _ = written
+        input = MkName anno (NormalName bare)
+    sameName <- lookupRawNameInEnvironment (rawName written)
+    options  <- lookupRawNameInEnvironment (rawName input)
+    section  <- sectionInput input
+    let kind
+          | not (null [ () | (_, _, KnownTerm _ Local) <- options ]) = Just Local
+          | otherwise                                                = section
+    case kind of
+      Just wanted | null sameName -> do
+        (r, _) <- resolveTerm' (== wanted) input
+        pure $ Just $ case r of
+          -- A section's input is defined under the section's own name for it;
+          -- the name the marker is compared with is the one written.
+          Ref _ u (MkName originalAnno _) -> Ref written u (MkName originalAnno (NormalName bare))
+          other                           -> other
+      _ -> pure Nothing
+  _ -> pure Nothing
 
 resolveNlgFragment :: NlgFragment Name -> Check (NlgFragment Resolved)
 resolveNlgFragment = \ case
   MkNlgText ann t -> pure $ MkNlgText ann t
-  -- A slot names an input of the rule, and a record's field or a top-level rule
-  -- of the same name is not what it means. An expression tells such names apart
-  -- by type; a slot has none, so the nearest binding wins.
-  MkNlgRef ann n -> do
+  MkNlgRef ann n -> omittedInput n >>= \case
+    Just r  -> pure $ MkNlgRef ann r
+    Nothing -> resolveNlgSlot ann n
+
+-- | An ordinary slot. It names an input of the rule, and a record's field or a
+-- top-level rule of the same name is not what it means. An expression tells such
+-- names apart by type; a slot has none, so the nearest binding wins.
+resolveNlgSlot :: Anno -> Name -> Check (NlgFragment Resolved)
+resolveNlgSlot ann n = do
     options <- lookupRawNameInEnvironment (rawName n)
     let kinds = [ kind | (_, _, KnownTerm _ kind) <- options ]
         wanted
@@ -153,6 +257,11 @@ nlgExpr = \ case
       n' <- resolveNlgAnnotationInResolved n
       ns' <- traverse nlgNamedExpr ns
       pure $ AppNamed ann n' ns' order
+    Update ann e ns target -> do
+      e' <- nlgExpr e
+      ns' <- traverse nlgNamedExpr ns
+      pure $ Update ann e' ns' target
+    Phrase ann es -> Phrase ann <$> traverse nlgExpr es
     IfThenElse ann b e1 e2 -> do
       b' <- nlgExpr b
       e1' <- nlgExpr e1

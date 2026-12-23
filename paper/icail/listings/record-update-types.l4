@@ -1,0 +1,37 @@
+-- Probe, not printed in the paper: which types BUT WITH accepts, and what
+-- happens to a computed field.  The refusals are in record-update-refused.l4.
+
+-- A record, with two computed fields.
+DECLARE Claimant HAS
+    `birth year` IS A NUMBER
+    `as at year` IS A NUMBER
+    age          IS A NUMBER
+        MEANS `as at year` MINUS `birth year`
+    adult        IS A BOOLEAN
+        MEANS age AT LEAST 18
+
+`young claimant` MEANS Claimant WITH `birth year` IS 2015, `as at year` IS 2026
+`later claimant` MEANS `young claimant` BUT WITH `as at year` IS 2040
+
+#ASSERT `young claimant`'s age EQUALS 11
+#ASSERT NOT `young claimant`'s adult
+#ASSERT `later claimant`'s age EQUALS 25
+#ASSERT `later claimant`'s adult
+
+-- A type declared IS ONE OF with a single alternative that has fields.
+DECLARE Wrapper IS ONE OF
+    wrap HAS a IS A NUMBER, b IS A NUMBER
+
+`a wrapper` MEANS wrap WITH a IS 1, b IS 2
+
+#ASSERT (`a wrapper` BUT WITH a IS 9) EQUALS (wrap WITH a IS 9, b IS 2)
+
+-- A record type with a type parameter.
+GIVEN t IS A TYPE
+DECLARE Box HAS
+    item  IS A t
+    label IS A STRING
+
+`a box` MEANS Box WITH item IS 1, label IS "x"
+
+#ASSERT (`a box` BUT WITH label IS "y") EQUALS (Box WITH item IS 1, label IS "y")

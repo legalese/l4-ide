@@ -1,0 +1,158 @@
+-- `l4 prove` reads MAYBE of a sort it reads: a MAYBE NUMBER and a MAYBE DATE are two datatypes, each of NOTHING and JUST of a value, so
+-- an input, a field, a rule's answer or an argument can be one, CONSIDER can match NOTHING and JUST, and EQUALS compares two as the evaluator does
+-- (the same constructor, then the field). A counterexample prints as L4 that `l4 run` reproduces.
+DECLARE Colour IS ONE OF red, green, blue
+
+DECLARE Item
+  HAS price  IS A NUMBER
+      colour IS A Colour
+
+DECLARE Holder
+  HAS held IS A MAYBE NUMBER
+      tag  IS A NUMBER
+
+-- the shape of a limitation period: a date that may be absent, and a rule that reads it
+GIVEN act IS A DATE
+      discovery IS A MAYBE DATE
+GIVETH A NUMBER
+`the last year to sue` act discovery MEANS
+  CONSIDER discovery
+  WHEN NOTHING THEN DATE_YEAR act PLUS 2
+  WHEN JUST d THEN IF DATE_YEAR d GREATER THAN DATE_YEAR act THEN DATE_YEAR d PLUS 2 ELSE DATE_YEAR act PLUS 2
+
+GIVEN d IS A MAYBE DATE
+GIVETH A BOOLEAN
+`month is sane` d MEANS
+  CONSIDER d
+  WHEN NOTHING THEN TRUE
+  WHEN JUST x THEN DATE_MONTH x AT LEAST 1 AND DATE_MONTH x AT MOST 12
+
+GIVEN m IS A MAYBE NUMBER
+GIVETH A NUMBER
+`or zero` m MEANS
+  CONSIDER m
+  WHEN NOTHING THEN 0
+  WHEN JUST x THEN x
+
+GIVEN m IS A MAYBE NUMBER
+GIVETH A NUMBER
+`just only` m MEANS
+  CONSIDER m
+  WHEN JUST x THEN x
+
+GIVEN i IS A MAYBE Item
+GIVETH A NUMBER
+`price or zero` i MEANS
+  CONSIDER i
+  WHEN NOTHING THEN 0
+  WHEN JUST it THEN it's price
+
+GIVEN c IS A MAYBE Colour
+GIVETH A BOOLEAN
+`is red` c MEANS
+  CONSIDER c
+  WHEN JUST red THEN TRUE
+  OTHERWISE FALSE
+
+GIVEN mm IS A MAYBE (MAYBE NUMBER)
+GIVETH A NUMBER
+`inner or minus one` mm MEANS
+  CONSIDER mm
+  WHEN NOTHING THEN 0 MINUS 1
+  WHEN JUST inner THEN
+    CONSIDER inner
+    WHEN NOTHING THEN 0
+    WHEN JUST x THEN x
+
+GIVEN n IS A NUMBER
+GIVETH A MAYBE NUMBER
+`positive or nothing` n MEANS IF n GREATER THAN 0 THEN JUST n ELSE NOTHING
+
+GIVEN n IS A NUMBER
+GIVETH A MAYBE NUMBER
+`nothing when positive` n MEANS IF n GREATER THAN 0 THEN NOTHING ELSE JUST n
+
+GIVEN n IS A NUMBER
+GIVETH A MAYBE NUMBER
+`just a refusal` n MEANS JUST (IF n AT LEAST 0 THEN n ELSE REFUSE "negative inside a JUST")
+
+GIVEN n IS A NUMBER
+GIVETH A MAYBE NUMBER
+`a refusal for the whole` n MEANS IF n AT LEAST 0 THEN JUST n ELSE REFUSE "no maybe for a negative"
+
+GIVEN h IS A Holder
+GIVETH A BOOLEAN
+`holds something` h MEANS
+  CONSIDER h's held
+  WHEN NOTHING THEN FALSE
+  WHEN JUST x THEN TRUE
+
+GIVEN m IS A MAYBE NUMBER
+GIVETH A Holder
+`wrap it` m MEANS Holder m 1
+
+GIVEN m IS A MAYBE NUMBER
+      n IS A MAYBE NUMBER
+GIVETH A BOOLEAN
+`same maybe` m n MEANS m EQUALS n
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`no field is read` n MEANS (JUST (1 DIVIDED BY n)) EQUALS NOTHING
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`the first field decides` n MEANS (JUST n) EQUALS (JUST (n PLUS 1))
+
+§ `Claims`
+    GIVEN m IS A MAYBE NUMBER
+          m2 IS A MAYBE NUMBER
+          i IS A MAYBE Item
+          c IS A MAYBE Colour
+          mm IS A MAYBE (MAYBE NUMBER)
+          d IS A MAYBE DATE
+          a IS A DATE
+          n IS A NUMBER
+          h IS A Holder
+
+#ASSERT `the last year to sue` a d AT LEAST DATE_YEAR a PLUS 2
+#ASSERT `the last year to sue` a d AT LEAST DATE_YEAR a PLUS 3
+#ASSERT `the last year to sue` a NOTHING EQUALS DATE_YEAR a PLUS 2
+#ASSERT `month is sane` d
+
+#ASSERT m EQUALS NOTHING
+#ASSERT NOT (m EQUALS NOTHING)
+#ASSERT (m EQUALS NOTHING) IMPLIES `or zero` m EQUALS 0
+#ASSERT (NOT (m EQUALS NOTHING)) IMPLIES `or zero` m EQUALS `or zero` m
+#ASSERT `just only` m EQUALS `just only` m
+#ASSERT (NOT (m EQUALS NOTHING)) IMPLIES `just only` m EQUALS `or zero` m
+
+#ASSERT `price or zero` i AT LEAST 0
+#ASSERT `is red` c IMPLIES NOT (c EQUALS NOTHING)
+#ASSERT `is red` c IMPLIES c EQUALS JUST red
+#ASSERT `is red` c IMPLIES c EQUALS JUST green
+
+#ASSERT `inner or minus one` mm AT LEAST 0 MINUS 1
+#ASSERT (mm EQUALS NOTHING) IMPLIES `inner or minus one` mm EQUALS 0 MINUS 1
+#ASSERT (mm EQUALS JUST NOTHING) IMPLIES `inner or minus one` mm EQUALS 0
+
+#ASSERT `positive or nothing` n EQUALS NOTHING OR `positive or nothing` n EQUALS JUST n
+#ASSERT `positive or nothing` n EQUALS `nothing when positive` n
+#ASSERT (n GREATER THAN 0) IMPLIES (`nothing when positive` n EQUALS NOTHING)
+
+#ASSERT `just a refusal` n EQUALS `just a refusal` n
+#ASSERT (n AT LEAST 0) IMPLIES (`just a refusal` n EQUALS JUST n)
+#ASSERT `a refusal for the whole` n EQUALS `a refusal for the whole` n
+#ASSERT (n AT LEAST 0) IMPLIES (`a refusal for the whole` n EQUALS JUST n)
+
+#ASSERT `holds something` h EQUALS NOT (h's held EQUALS NOTHING)
+#ASSERT `holds something` (`wrap it` m) EQUALS NOT (m EQUALS NOTHING)
+#ASSERT `same maybe` m m2 IMPLIES (m EQUALS m2)
+#ASSERT m EQUALS m2
+#ASSERT (m EQUALS JUST 1 AND m2 EQUALS JUST 1) IMPLIES `same maybe` m m2
+
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND NOT `no field is read` n
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `the first field decides` n EQUALS FALSE
+
+-- a script that reads a MAYBE NUMBER and a MAYBE DATE has a datatype for each, with constructors and selectors of its own
+#ASSERT (d EQUALS NOTHING) IMPLIES `or zero` m EQUALS `or zero` m

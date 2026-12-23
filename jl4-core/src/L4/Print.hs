@@ -207,7 +207,29 @@ instance LayoutPrinter Name where
   printWithLayout n = printWithLayout (rawName n) <> inlineNlgOf n
 
 instance LayoutPrinter Resolved where
-  printWithLayout r = printWithLayout (getActual r)
+  printWithLayout r
+    -- A built-in's name is not text a user wrote, so it is not quoted for being
+    -- a keyword where it is shown and not read back: the built-in type variable
+    -- is called `A`, which is a keyword, and no user wrote it, so a built-in
+    -- polymorphic type shows as `FOR ALL A LIST OF A` and not as `FOR ALL `A`
+    -- LIST OF `A``. Where a name is SOURCE, in an expression, 'printSourceName'
+    -- prints it instead, backticks and all: `ENV` and `FETCH` are keywords with a
+    -- prefix grammar, and bare they read as the start of `ENV <expression>`.
+    -- A name that a user wrote and that spells a keyword refers to something of
+    -- the user's own, and keeps its backticks in both.
+    | isBuiltinName r = printRawName quoteUnlessIdentifier (rawName n) <> inlineNlgOf n
+    | otherwise = printWithLayout n
+    where
+      n = getActual r
+
+-- | A name in the position of an expression, where it is source that has to read
+-- back as the name it is: printed as a user would have to write it, a keyword
+-- quoted, whether or not it is a built-in's. (The 'Resolved' instance leaves a
+-- built-in's keyword bare, which is right for a type and wrong here: an unapplied
+-- @ENV@ or @FETCH@ is a name, and bare it starts a prefix keyword and swallows
+-- the line after it. An applied one is printed by 'prefixKeywordBuiltin'.)
+printSourceName :: HasName a => a -> Doc ann
+printSourceName = printWithLayout . getName
 
 -- | Every 'Unique' that names a mixfix function, mapped to its CANONICAL
 -- pattern (@the will _ is duly executed without _@).
@@ -259,6 +281,12 @@ restoreMixfixPatterns reg m0 =
   -- rightly refuses: measured on @ok\/closing-the-loop/fristberechnung.l4@,
   -- whose printed form checked fine in place and failed to re-parse standing
   -- alone.
+  --
+  -- That was measured when the parser read the words of mixfix rules from a
+  -- hint registry. Since main's phrase reader was merged (#1141), a phrase
+  -- parses wherever it is and the type checker reads it by the rules in scope
+  -- ('L4.TypeCheck.Phrase'), so whether this restriction is still needed has
+  -- not been measured again.
   --
   -- #967's collisions are all within one module, so nothing is lost. A
   -- cross-module head-keyword collision would still mis-resolve; that needs
@@ -434,20 +462,28 @@ mixfixSlots t = case Text.words t of
   _ -> Nothing
 
 instance LayoutPrinter RawName where
-  printWithLayout = \ case
-    NormalName t -> pretty $ quoteIfNeeded (fromMaybe t (mixfixHeadKeyword t))
-    -- Emit the section-qualified *syntax* (@`Section A`.sharedValue@), which is
-    -- what 'L4.Parser.qualifiedName' reads back. The former rendering
-    -- (@sharedValue (qualified at section Section A)@) was a debugging gloss
-    -- that no parser accepts, so any module using a cross-section reference
-    -- printed to unparseable source.
-    QualifiedName qs t ->
-      pretty (Text.intercalate "." (fmap quoteIfNeeded (NE.toList qs) <> [quoteIfNeeded t]))
-    -- Marked on the way to being printed back as source: see
-    -- 'markGeneratedNames'. @⟪@ starts no token, so this does not lex.
-    PreDef t
-      | Just t' <- Text.stripPrefix generatedNameMark t -> pretty ("⟪" <> t' <> "⟫")
-      | otherwise -> pretty $ quoteIfNeeded t
+  printWithLayout = printRawName quoteIfNeeded
+
+-- | A raw name, with each of its parts quoted as @quoting@ says. The name of a
+-- built-in and the seed of an inference variable are quoted by
+-- 'quoteUnlessIdentifier', which does not quote a keyword: neither is text a
+-- user wrote, so neither has backticks of its own to keep. Everything else is
+-- quoted by 'quoteIfNeeded'.
+printRawName :: (Text.Text -> Text.Text) -> RawName -> Doc ann
+printRawName quoting = \ case
+  NormalName t -> pretty $ quoting (fromMaybe t (mixfixHeadKeyword t))
+  -- Emit the section-qualified *syntax* (@`Section A`.sharedValue@), which is
+  -- what 'L4.Parser.qualifiedName' reads back. The former rendering
+  -- (@sharedValue (qualified at section Section A)@) was a debugging gloss
+  -- that no parser accepts, so any module using a cross-section reference
+  -- printed to unparseable source.
+  QualifiedName qs t ->
+    pretty (Text.intercalate "." (fmap quoting (NE.toList qs) <> [quoting t]))
+  -- Marked on the way to being printed back as source: see
+  -- 'markGeneratedNames'. @⟪@ starts no token, so this does not lex.
+  PreDef t
+    | Just t' <- Text.stripPrefix generatedNameMark t -> pretty ("⟪" <> t' <> "⟫")
+    | otherwise -> pretty $ quoting t
 
 instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
   printWithLayout = \ case
@@ -462,7 +498,7 @@ instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
     -- inconsistency — a type is printed in evaluation results and diagnostics
     -- as well as in source, and @#CHECK@ answering
     -- @BOOLEAN [5% with %amount%]@ is the shape that made the point.
-    TyApp _ n ps -> bareName n <> case ps of
+    TyApp _ n ps -> typeHead n <> case ps of
       [] -> mempty
       params@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded params))
     -- `FUNCTION FROM … AND … TO …` needs no brackets: its separators are
@@ -472,7 +508,11 @@ instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
         <+> "TO" <+> printWithLayout ty
     Forall _ vals ty -> "FOR ALL" <+> hsep (punctuate (space <> "AND") (fmap printWithLayout vals))
         <+> printWithLayout ty
-    InfVar _ raw uniq -> printWithLayout raw <> pretty uniq
+    -- A generated name is not source, so it is not quoted for being a keyword:
+    -- an inference variable seeded with `A` prints as `A74`, and not as
+    -- `` `A`74 ``. A seed that needs its backticks for another reason keeps
+    -- them: `` `the thing`2 ``, `` `1st`8 ``.
+    InfVar _ raw uniq -> printRawName quoteUnlessIdentifier raw <> pretty uniq
 
   parensIfNeeded :: LayoutPrinterWithName a => Type' a -> Doc ann
   parensIfNeeded t = case t of
@@ -480,6 +520,21 @@ instance LayoutPrinterWithName a => LayoutPrinter (Type' a) where
     TyApp _ _ []  -> printWithLayout t
     InfVar{}      -> printWithLayout t
     _             -> surround (printWithLayout t) "(" ")"
+
+-- | The head of a type application, without an annotation ('bareName'): a TYPE
+-- never carries one into print.
+--
+-- `LIST` is a keyword, and the parser reads it as a name here and nowhere else
+-- ('L4.Parser.tyApp' reads a type's head with @tokenAsName (TKeywords TKList) <|>
+-- name@), so it is printed bare here, as every corpus type spells it, and quoted
+-- like any other keyword everywhere else: a function, a section or a field
+-- written @`LIST`@ keeps its backticks. A built-in's name is not quoted for being
+-- a keyword, as in the 'Resolved' instance.
+typeHead :: LayoutPrinterWithName a => a -> Doc ann
+typeHead n
+  | rawNameToText (rawName (getName n)) == "LIST" = "LIST"
+  | isBuiltinName n = printRawName quoteUnlessIdentifier (rawName (getName n))
+  | otherwise = bareName n
 
 -- | Render a type for user-facing display. Residual inference variables carry a
 -- global, edit-order-dependent id (e.g. @res184@, @A3@) — the 'InfVar' instance
@@ -498,12 +553,13 @@ prettyTypeForDisplay ty = docText (goDisplayTy naming ty)
     taken = Set.fromList (collectTypeNameTexts ty)
     naming = Map.fromList (zip (collectInfVarUniques ty) (filter (`Set.notMember` taken) displayTypeVarNames))
 
--- | The text of every type name and @FOR ALL@ binder in a type, as
--- 'printWithLayout' prints it.
+-- | The text of every type name and @FOR ALL@ variable in a type, as the type
+-- display prints it: 'typeHead' for the head of an application, the instance of
+-- 'Resolved' for a variable.
 collectTypeNameTexts :: Type' Resolved -> [Text]
 collectTypeNameTexts = \ case
   Type _          -> []
-  TyApp _ n ps    -> docText (printWithLayout n) : concatMap collectTypeNameTexts ps
+  TyApp _ n ps    -> docText (typeHead n) : concatMap collectTypeNameTexts ps
   Fun _ args ty'  -> concatMap (collectTypeNameTexts . ontType) args <> collectTypeNameTexts ty'
   Forall _ vs ty' -> map (docText . printWithLayout) vs <> collectTypeNameTexts ty'
   InfVar {}       -> []
@@ -540,7 +596,7 @@ goDisplayTy m = \ case
   -- @BOOLEAN [5% with %amount%]@ until it did. Being "a mirror of the 'Type''
   -- layout instance" is what let it be missed — the instance was fixed first
   -- and the golden did not move.
-  TyApp _ n ps -> bareName n <> case ps of
+  TyApp _ n ps -> typeHead n <> case ps of
     [] -> mempty
     params@(_ : _) -> space <> "OF" <+> hsep (punctuate comma (fmap (goDisplayTy m) params))
   Fun _ args ty' ->
@@ -909,18 +965,31 @@ instance LayoutPrinterWithName a => LayoutPrinter (Import a) where
 
 instance (LayoutPrinterWithName a, n ~ Int) => LayoutPrinter (n, Section a) where
   printWithLayout = \ case
-    -- An anonymous section carries no heading, so it adds no LEVEL either: its
-    -- children stay at `i`. Incrementing here pushed every top-level `§` in the
-    -- module out to `§§` (the module's root section is the anonymous one), and
-    -- section-qualified resolution is level-sensitive — `\`Beta\`.yes` stopped
-    -- resolving in the re-emitted `cross-section-qualified-additive.l4` for
-    -- exactly this reason, and re-resolved as soon as the headings were shifted
-    -- back by one.
+    -- A section with no name prints its heading when it has a GIVEN, or when a
+    -- declaration comes first in it. A bare `§` is written in a module, and
+    -- without its heading the declarations under it join the section before it,
+    -- and its GIVEN is lost. It prints none, and its children stand at its own
+    -- level, when nothing follows it or a subsection does and it has no GIVEN:
+    -- the parser reads a run of `§` as one heading, even across lines, so a bare
+    -- `§` above another heading would be one heading with the counts added
+    -- together, and qualification ignores a section with no name, so its
+    -- subsections can stand where it stood. A GIVEN stands between the heading
+    -- and what follows, so the headings of a section with a GIVEN stay apart.
+    -- It adds no LEVEL then either: its children stay at `i`. Incrementing here
+    -- pushed every top-level `§` in the module out to `§§` (the module's root
+    -- section is the anonymous one), and section-qualified resolution is
+    -- level-sensitive — `\`Beta\`.yes` stopped resolving in the re-emitted
+    -- `cross-section-qualified-additive.l4` for exactly this reason, and
+    -- re-resolved as soon as the headings were shifted back by one.
     --
     -- The parser cannot put a section binder on the anonymous root section
-    -- (there is no § to indent past), so there is nothing to print here.
-    (i, MkSection _ Nothing _ _ ds)    ->
-      vcatHard (map (printWithLayout . (i ,)) ds)
+    -- (there is no § to indent past), so the 'Module' instance prints the root's
+    -- children without asking.
+    (i, MkSection _ Nothing _ mgiven ds)
+      | not (givenIsPrinted mgiven)
+      , let kept = filter (not . printsNothing) ds
+      , not (startsWithDeclaration kept) ->
+          vcatHard (map (printWithLayout . (i ,)) kept)
     (i, MkSection _ name maka mgiven ds) ->
       let
         -- In a desugared module each section-GIVEN parameter also has a 0-ary
@@ -930,26 +999,51 @@ instance (LayoutPrinterWithName a, n ~ Int) => LayoutPrinter (n, Section a) wher
         -- elaborations: printing both would emit the binder twice, and the
         -- re-parsed module would be a duplicate definition.
         binders = sectionGivenNames mgiven
-        visible = filter (not . isSectionBinderElaboration binders) ds
+        visible = filter (not . printsNothing) (filter (not . isSectionBinderElaboration binders) ds)
       in
       vcatHard $
-        [ pretty (replicate i '§') <+>
-          case maka of
-            Nothing  -> maybe mempty printWithLayout name
-            Just aka -> maybe mempty printWithLayout name <+> printWithLayout aka
+        [ hsep $
+            pretty (replicate i '§')
+              : foldMap (\ n -> [printWithLayout n]) name
+              <> foldMap (\ aka -> [printWithLayout aka]) maka
         ]
         -- The taught spelling: on the line below the heading, indented past the
         -- §. 'indent' wraps only the signature -- wrapping the rest would nest
         -- every following declaration, which prints flat at column 1.
         <> (case mgiven of
-              Just g@(MkGivenSig _ (_ : _)) -> [indent 4 (printWithLayout g)]
-              _                             -> [])
-        <> case visible of
-          [] -> mempty
-          _ -> map (printWithLayout . (i + 1 ,)) visible
+              Just g | givenIsPrinted mgiven -> [indent 4 (printWithLayout g)]
+              _                              -> [])
+        <> map (printWithLayout . (i + 1 ,)) visible
+
+-- | Does a section print a GIVEN of its own? An empty one does not.
+givenIsPrinted :: Maybe (GivenSig a) -> Bool
+givenIsPrinted = \ case
+  Just (MkGivenSig _ (_ : _)) -> True
+  _                           -> False
+
+-- | Does a declaration, and not a section, come first? The heading of a section
+-- with no name and no GIVEN is printed only then.
+startsWithDeclaration :: [TopDecl a] -> Bool
+startsWithDeclaration = \ case
+  Section{} : _ -> False
+  _ : _         -> True
+  []            -> False
+
+-- | A section with no name, no GIVEN and nothing in it prints as nothing, and its
+-- place in the lines of the section around it is left out, so that it does not
+-- leave an empty line there. The directive filter can leave one.
+printsNothing :: TopDecl a -> Bool
+printsNothing = \ case
+  Section _ (MkSection _ Nothing _ mgiven ds) -> not (givenIsPrinted mgiven) && all printsNothing ds
+  _                                           -> False
 
 instance LayoutPrinterWithName a => LayoutPrinter (Module  a) where
   printWithLayout = \ case
+    -- The module's own section carries no heading, so it adds no LEVEL either:
+    -- its children stand at level 1, and it is not asked whether it needs a
+    -- heading.
+    MkModule _ _ (MkSection _ Nothing _ _ ds) ->
+      vcatHard (map (printWithLayout . (1 ,)) (filter (not . printsNothing) ds))
     MkModule _ _ sect -> printWithLayout (1, sect)
 
 instance LayoutPrinterWithName a => LayoutPrinter (TopDecl a) where
@@ -992,12 +1086,12 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
       parensIfNeeded e1 <+> "IMPLIES" <+> parensIfNeeded e2
     Equals     _ e1 e2 ->
       parensIfNeeded e1 <+> "EQUALS" <+> parensIfNeeded e2
-    -- The operand is bracketed on the same rule as a conjunct: a bare
-    -- connective after NOT on one line -- `NOT a AND b` -- is the spelling
-    -- the checker refuses (SET-OPERATORS-SPEC §18.1), so `Not (And a b)`
-    -- must come back as `NOT (a AND b)` or the printed module no longer
-    -- checks. Comparisons stay bare: `NOT n EQUALS 0` is accepted and
-    -- means what it prints.
+    -- The operand is bracketed on the same rule as a conjunct. NOT takes
+    -- only its operand and the comparison, arithmetic or call that operand
+    -- is part of (SET-OPERATORS-SPEC §18.4, R-NOT-2), so `Not (And a b)`
+    -- must come back as `NOT (a AND b)`: bare, `NOT a AND b` is
+    -- `(NOT a) AND b`. Comparisons stay bare: `NOT n EQUALS 0` means
+    -- `NOT (n EQUALS 0)`, which is what it prints.
     Not        _ e1 ->
       "NOT" <+> parensIfOpenTailed e1
     Plus       _ e1 e2 ->
@@ -1023,12 +1117,16 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- The left of 's is an atom to the parser ('L4.Parser.projection' reads
     -- it with 'atomicExpr'): a literal, a name or a bracketed expression.
     -- A REFUSE is none of these, so it is bracketed here.
+    --
+    -- The field is source too: the checker resolves it as any term, applied to
+    -- the base, so it can be a built-in, and `key's `ENV`` has to keep its
+    -- backticks ('printSourceName').
     Proj       _ e1@Refuse{} n ->
-      surround (printWithLayout e1) "(" ")" <> "'s" <+> printWithLayout n
+      surround (printWithLayout e1) "(" ")" <> "'s" <+> printSourceName n
     Proj       _ e1 n ->
-      parensIfNeeded e1 <> "'s" <+> printWithLayout n
+      parensIfNeeded e1 <> "'s" <+> printSourceName n
     Var        _ n ->
-      printWithLayout n
+      printSourceName n
     Lam        _ given expr ->
       printWithLayout given <+> "YIELD" <+> printWithLayout expr
     -- FETCH/ENV survive type checking as ordinary applications of their builtin
@@ -1044,9 +1142,10 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     App      ann _n es@(_:_)
       | Just c <- Optics.view annMixfixCanonical ann
       , Just d <- mixfixSurface c (fmap parensIfNeeded es) -> d
-    App        _ n es -> printWithLayout n <> case es of
+    App        _ n es -> printSourceName n <> case es of
       [] -> mempty
       exprs@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded exprs))
+    Phrase     _ es -> hsep (fmap parensIfNeeded es)
     -- A named argument the checker ADDED from a TYPICALLY default
     -- ('DefaultFill') is not part of what the author wrote, and printing it
     -- would turn the default into an explicit value: the module re-checked from
@@ -1062,8 +1161,8 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- module and run it again.
     AppNamed   _ n namedExpr _ ->
       case filter (not . isDefaultFill) namedExpr of
-        []      -> printWithLayout n <+> "WITHAL"
-        [one]   -> printWithLayout n <+> "WITH" <+> printWithLayout one
+        []      -> printSourceName n <+> "WITHAL"
+        [one]   -> printSourceName n <+> "WITH" <+> printOnlyArgument False one
         -- Several arguments print on ONE line, comma-separated, except that a
         -- value which breaks lines itself (such as CONSIDER, LET, WHERE or
         -- BRANCH) still does.
@@ -1082,9 +1181,16 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         -- such as a comma list, is bracketed so that the comma after it is this
         -- list's.
         written ->
-              printWithLayout n
+              printSourceName n
           <+> "WITH"
           <+> hsep (punctuate comma (fmap printNamedArgument written))
+    Update     _ base namedExpr _ ->
+          printUpdateHead base
+      <+> "BUT WITH"
+      <+> case namedExpr of
+            [one] -> printOnlyArgument True one
+            -- As for 'AppNamed': on one line, with open-tailed values bracketed.
+            _     -> hsep (punctuate comma (fmap printNamedArgument namedExpr))
     IfThenElse _ cond then' else' ->
       -- Use single-line format to avoid layout/indentation issues when re-parsing
       "IF" <+> parensIfNeeded cond
@@ -1206,13 +1312,25 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     -- A BREACH with neither BY nor BECAUSE is a single keyword, i.e. an atom.
     Breach _ Nothing Nothing -> printWithLayout e
     -- REFUSE and its literal read back as one operand wherever the parser
-    -- takes an expression ('L4.Parser.baseExpr'), so they need no brackets.
+    -- takes an expression ('L4.Parser.block'), so they need no brackets.
     -- The left of 's takes an atom instead; the 'Proj' arm brackets it there.
     Refuse{} -> printWithLayout e
     -- THE JOIN \/ THE DEADLINE \/ THE ARMING: two words, one atom, admitted
     -- as a juxtaposed argument ('L4.Parser.atomicExpr'' — keep the two in step)
     Lifecycle{} -> printWithLayout e
     _ -> surround (printWithLayout e) "(" ")"
+
+-- | Print a record update's head so that it re-parses (RECORD-UPDATE-SPEC R5).
+--
+-- The grammar admits @name | '(' expr ')'@ and nothing else, so a bare name
+-- goes bare and EVERYTHING else is bracketed. This is deliberately stricter
+-- than 'parensIfNeeded', which also prints a literal bare: a literal head
+-- cannot type-check as an update, but if one is ever constructed the printed
+-- text must still be text this parser accepts.
+printUpdateHead :: LayoutPrinterWithName a => Expr a -> Doc ann
+printUpdateHead e = case e of
+  Var{} -> printWithLayout e
+  _     -> surround (printWithLayout e) "(" ")"
 
 -- | Bracket a conjunct of an @AND@/@OR@/@RAND@/@ROR@ chain, but only when its
 -- rendering has an OPEN TAIL — a comma list, a clause list, a binding group —
@@ -1274,6 +1392,8 @@ parensIfOpenTailed e
       Implies{}     -> True
       App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
       AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
+      Update{}      -> True  -- `alice BUT WITH a IS 1` — open field list
+      Phrase{}      -> True  -- items in a row, as parsed: unbracketed, a base would be only its last
       Concat{}      -> True  -- comma list
       List{}        -> True  -- comma list
       Consider{}    -> True  -- open branch list
@@ -1289,10 +1409,13 @@ parensIfOpenTailed e
       Breach{}      -> True  -- open BY/BECAUSE clauses
       Refuse{}      -> False -- REFUSE plus a literal: no open tail
       Lifecycle{}   -> False -- THE plus a noun: an atom
-      -- `NOT` binds LOOSER than the connectives, not tighter: measured,
-      -- `NOT TRUE AND FALSE` evaluates as `NOT (TRUE AND FALSE)`. So a negated
-      -- conjunct is always bracketed — inheriting the operand's tail was not
-      -- enough, and `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`.
+      -- A negated conjunct is bracketed. Until R-NOT-2 (SET-OPERATORS-SPEC
+      -- §18.4) that was needed: `NOT` bound LOOSER than the connectives, so
+      -- `NOT TRUE AND FALSE` evaluated as `NOT (TRUE AND FALSE)`, and
+      -- `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`. `NOT` binds
+      -- tighter now and the bracket changes no meaning; it stays so that a
+      -- printed module reads the same under both rules, and so that no
+      -- printed text moves.
       Not{}         -> True
       Post{}        -> True  -- three juxtaposed arguments
       Event{}       -> True
@@ -1374,6 +1497,14 @@ residualWindow o t =
      Left te  -> foldMap (\ x -> [closingClause x]) te
      Right tv -> [ "WITHIN" <+> parensIfNeeded tv ])
 
+-- | A breach's first line. Card S2 of the Semantics Rulings bench
+-- (2026-12-15, condition 1): a breach whose decisive entries may still grow
+-- at its instant says so (the wording is assumed, not ruled).
+breachedHeader :: Lazy.ReasonForBreach a -> Doc ann
+breachedHeader reason
+  | (Lazy.breachBlame reason).provisional = "DEONTIC BREACHED, PROVISIONALLY:"
+  | otherwise                             = "DEONTIC BREACHED:"
+
 -- | The result of a dated trace (Time Units card U4, accepted by Meng
 -- 2026-12-02), as the text printers show it: a residual's edges, and a
 -- breach's instants, as dates with their weekdays. Everything else prints
@@ -1388,24 +1519,77 @@ residualWindow o t =
 -- keywords that mean those instants in the source: an act AT the closing
 -- instant is in time, as one at a @BEFORE@ date is.
 prettyDatedNF :: Lazy.NF -> Text
-prettyDatedNF = docText . datedNF
+prettyDatedNF = prettyResidualNF ResidualStyle
+  { breach = BreachStyle { instant = renderDatedInstant, declaredAt = True }
+  , datedEdges = True
+  }
+
+-- | The result of any other trace, for the text surfaces that print a dated
+-- trace's result with 'prettyDatedNF': as 'prettyLayout' prints it, except
+-- that a declared breach says when it took effect (@BREACH BY Tenant BECAUSE
+-- "rent unpaid" AT 30@).
+--
+-- The text surfaces are the ones that share 'L4.EvaluateLazy.datedOr': @l4
+-- run@'s text, the editor message, the diagnostics @l4 run@ prints on standard
+-- error, and the REPL. @l4 run --json@'s @value@ and the state keys of @l4
+-- explore@ keep 'prettyLayout', which is 'printWithLayout' of the value and
+-- says nothing of the instant. Both are machine-readable output, and the
+-- state keys have never held a declared breach's instant, so adding it would
+-- split states that are one today. (@l4 explore@ does tell a missed deadline,
+-- or a violated prohibition, apart from another by its instant, but treats a
+-- declared breach the same whatever its instant.) That the instant goes in
+-- the text output is ruled by Meng 2026-12-15 (smucclaw/l4-ide#1167); which
+-- surfaces that covers is decided by Claude 2026-12-15, pending Meng's review.
+prettyNFText :: Lazy.NF -> Text
+prettyNFText = prettyResidualNF ResidualStyle
+  { breach = BreachStyle { instant = prettyRatio, declaredAt = True }
+  , datedEdges = False
+  }
+
+-- | Is this a value whose text can hold a declared breach: a breach, or a
+-- residual of two parts, one of which may be one? 'L4.EvaluateLazy.datedOr'
+-- sends these, and only these, through 'prettyNFText'; anything else prints as
+-- the caller's own printer prints it, a named-field printer included, which
+-- prints these two as 'printWithLayout' does. So a breach inside a list or a
+-- constructor says no instant: sending such a value here would print a record
+-- without its field names, which only the caller's printer has.
+carriesBreach :: Lazy.NF -> Bool
+carriesBreach = \ case
+  Lazy.MkNF Lazy.ValBreached{} -> True
+  Lazy.MkNF Lazy.ValROp{}      -> True
+  _                            -> False
+
+-- | How a residual prints, beyond what 'printWithLayout' does for any value.
+data ResidualStyle = ResidualStyle
+  { breach :: BreachStyle
+  , datedEdges :: Bool
+    -- ^ an obligation's edges as the absolute instants they stand for,
+    -- which only a dated trace's display copy has
+  }
+
+-- | A result's value as 'ResidualStyle' says. A value that is neither a
+-- breach nor a residual of two parts prints as 'printWithLayout' prints it,
+-- and, on a dated trace, an obligation's edges print as dates.
+prettyResidualNF :: ResidualStyle -> Lazy.NF -> Text
+prettyResidualNF st = docText . styledNF
  where
-  datedNF = \ case
-    Lazy.MkNF v -> datedValue v
+  styledNF = \ case
+    Lazy.MkNF v | st.datedEdges || breachOrRop v -> styledValue v
     nf          -> printWithLayout nf
-  datedValue :: Lazy.Value Lazy.NF -> Doc ann
-  datedValue = \ case
+  breachOrRop = \ case
+    Lazy.ValBreached{} -> True
+    Lazy.ValROp{}      -> True
+    _                  -> False
+  styledValue :: Lazy.Value Lazy.NF -> Doc ann
+  styledValue = \ case
     Lazy.ValBreached reason -> vcat
-      [ "DEONTIC BREACHED:"
-      , indent 2 $ printReasonForBreachWith renderDatedInstant reason
+      [ breachedHeader reason
+      , indent 2 $ printBreachWith st.breach reason
       ]
-    Lazy.ValObligation _env p a o t f l ->
+    Lazy.ValObligation _env p a o t f l | st.datedEdges ->
       prettyObligation ("PARTY" <+> printWithLayout p) a (datedWindow o t) noJoin (Just f) l
-    Lazy.ValROp _env op l r -> hsep
-      [ either printWithLayout datedValue l
-      , case op of ValROr -> "OR"; ValRAnd -> "AND"
-      , either printWithLayout datedValue r
-      ]
+    Lazy.ValROp _env op l r ->
+      printRJoin (either printWithLayout styledValue) op l r
     v -> printWithLayout v
   datedWindow
     :: Either (Maybe (Opening Resolved)) (Maybe (Lazy.Value Lazy.NF))
@@ -1427,6 +1611,56 @@ prettyDatedNF = docText . datedNF
     Lazy.ValDate day       -> Just (pretty (renderDatedInstant (fromInteger (dayNumberFromDay day))))
     Lazy.ValDateTime utc _ -> Just (pretty (renderDatedInstant (serialFromUTCTime utc)))
     _                      -> Nothing
+
+-- | The connective a residual prints between its two parts, as the contract
+-- was written: @RAND@ prints as @RAND@ and @ROR@ as @ROR@. Neither is @AND@ or
+-- @OR@: those join two true-or-false conditions, and a residual's parts are
+-- contracts (smucclaw/l4-ide#1167, ruled by Meng 2026-12-15). A residual of
+-- this kind is built from a @RAND@ or @ROR@ the source wrote, or, for @RAND@,
+-- from the members of an @EVERY@ that are still waiting, which run as one
+-- ('L4.EvaluateLazy.Machine.randFoldWHNF'); either way its parts are
+-- contracts, so no reading of it is a plain @AND@ or @OR@. One definition for
+-- the value printer and for 'prettyDatedNF', so the two cannot disagree.
+printRBinOp :: RBinOp -> Doc ann
+printRBinOp = \ case
+  ValROr  -> "ROR"
+  ValRAnd -> "RAND"
+
+-- | A residual of two parts, printed as its two parts with the connective
+-- between them. A part that is itself a residual of two parts is put in
+-- brackets, so that the line shows how the parts group: @(P ROR Q) RAND R@ is
+-- not @P ROR Q RAND R@, which the parser reads as @P ROR (Q RAND R)@, and a
+-- reader should not have to know the precedence of @RAND@ and @ROR@ to tell
+-- them apart. The one part left bare is the right part joined by the same
+-- connective, @P RAND Q RAND R@: @RAND@ and @ROR@ are right-associative, so
+-- that reads as the grouping it prints, and it is the chain that an @EVERY@'s
+-- waiting members make ('printRBinOp'). The same rule for the two printers
+-- that print a residual, the value printer and 'prettyResidualNF', which pass
+-- their own printer for a part. Bracketing is decided by Claude 2026-12-16,
+-- pending Meng's review (smucclaw/l4-ide#1167).
+printRJoin
+  :: (Either RExpr (Lazy.Value a) -> Doc ann)
+  -> RBinOp
+  -> Either RExpr (Lazy.Value a)
+  -> Either RExpr (Lazy.Value a)
+  -> Doc ann
+printRJoin printPart op l r = hsep
+  [ part False l
+  , printRBinOp op
+  , part True r
+  ]
+ where
+  part isRight p = case residualConnective p of
+    Just inner | not (isRight && inner == op) -> surround (printPart p) "(" ")"
+    _                                         -> printPart p
+  -- the connective a part joins its own parts with, if it is a residual of
+  -- two parts: one already built, or the @RAND@ or @ROR@ expression that has
+  -- not run yet
+  residualConnective = \ case
+    Left RAnd{}                 -> Just ValRAnd
+    Left ROr{}                  -> Just ValROr
+    Right (Lazy.ValROp _ o _ _) -> Just o
+    _                           -> Nothing
 
 -- | @PARTY p MUST … WITHIN … ONCE ALL HAVE HENCE … LEST …@ — the source form
 -- of a deonton, shared by the 'Regulative' expression printer and by the
@@ -1603,8 +1837,8 @@ printActionPattern = \ case
       | otherwise                        = pinnedNeedsParens e
 
     pinnedNeedsParens e = case e of
-      Var _ n    -> printWithLayout n
-      App _ n [] -> printWithLayout n
+      Var _ n    -> printSourceName n
+      App _ n [] -> printSourceName n
       Lit _ l    -> printWithLayout l
       _          -> surround (printWithLayout e) "(" ")"
 
@@ -1628,6 +1862,21 @@ printNamedArgument :: LayoutPrinterWithName a => NamedExpr a -> Doc ann
 printNamedArgument = \ case
   MkNamedExpr _ name e ->
     printWithLayout name <+> "IS" <+> parensIfOpenTailed e
+
+-- | The one argument of a list of one; the first argument says whether the
+-- list is a @BUT WITH@'s. It is printed bare, except where its text would end
+-- in a field list that has to be bracketed inside this one
+-- ('fieldListNeedingBrackets'): the checker would refuse the bare form when the
+-- printed module is read back.
+printOnlyArgument :: LayoutPrinterWithName a => Bool -> NamedExpr a -> Doc ann
+printOnlyArgument inUpdate = \ case
+  arg@(MkNamedExpr _ name e)
+    | isJust (trailingExpr (const False) (fieldListNeedingBrackets inUpdate severalWritten) e) ->
+        printWithLayout name <+> "IS" <+> surround (printWithLayout e) "(" ")"
+    | otherwise -> printWithLayout arg
+ where
+  -- Several arguments print with commas between them.
+  severalWritten nes = length (filter (not . isDefaultFill) nes) > 1
 
 -- | Print a LocalDecl in LET context (without DECIDE keyword and without type signature)
 -- Uses "BE" as the binding keyword in honour of The Beatles' "Let It Be"
@@ -1853,18 +2102,15 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       vals@(_:_) -> space <> "OF" <+> hsep (punctuate comma (fmap parensIfNeeded vals))
     Lazy.ValEnvironment _env       -> "<environment>"
     Lazy.ValBreached reason        -> vcat
-      [ "DEONTIC BREACHED:"
+      [ breachedHeader reason
       , indent 2 $ printWithLayout reason
       ]
     Lazy.ValObligation _env p a o t f l ->
       -- A run-time obligation always binds one party (phase 1: an EVERY
       -- never reaches the machine), so there is no join line to print.
       prettyObligation ("PARTY" <+> printWithLayout p) a (residualWindow o t) noJoin (Just f) l
-    Lazy.ValROp _env op l r -> hsep
-      [ printWithLayout l
-      , case op of ValROr -> "OR"; ValRAnd -> "AND"
-      , printWithLayout r
-      ]
+    Lazy.ValROp _env op l r ->
+      printRJoin printWithLayout op l r
     -- An armed-but-unrun EVERY prints back as the source form: it has not met
     -- an event stream yet, so its cast has not been drawn (see 'ValQuantified').
     Lazy.ValQuantified _env d -> printWithLayout d
@@ -2024,31 +2270,45 @@ instance LayoutPrinter BinOp where
     BinOpWhenLast -> "WHEN LAST"
     BinOpWhenNext -> "WHEN NEXT"
     BinOpValueAt -> "VALUE AT"
+    BinOpDatetimeInTz -> "DATETIME_IN_TZ"
 
 -- | A breach names every obligation that failed (R-T3, spec §6.1; per-entry
--- detail and no dedup RULED 2026-09-15). ONE failure prints exactly as it
--- always did. TWO OR MORE — both operands of a @RAND@\/@ROR@ lost, several
--- members of a barrier, or @BY LIST p, q@ — print one entry per failure, in
+-- detail and no dedup RULED 2026-09-15), except that a lost @ROR@ names only
+-- the operands that decide it (card S4, 2026-12-16). ONE failure prints
+-- exactly as it always did. TWO OR MORE — both operands of a @RAND@ lost, or
+-- of an @ROR@ lost at one instant, several members of a barrier, or
+-- @BY LIST p, q@ — print one entry per failure, in
 -- operand \/ roll order, each with its own action and deadline or its own
 -- @BECAUSE@, so a reader can see the two ways.
 --
 -- Under a missed-deadline anchor the revealing event's three lines vouch for
--- the ANCHOR only — the event at that stamp surpassed that one deadline —
--- so the anchor prints first in the singleton's own words, and the full
--- list follows under @and the breach names, in order@, a header that claims
--- nothing about when each entry was revealed (a barrier's later failures
--- are revealed by later events; the pass of 2026-09-15, round 2, found the
--- earlier @revealed the breach of@ header listing a deadline the event
--- could not have passed). Under a declared anchor there is no stamp to
--- vouch for anything: @BREACH@ followed by one @BY …@ line per entry.
+-- the ANCHOR only — the event at that stamp surpassed that one deadline, or
+-- broke that one prohibition — so the anchor prints first in the singleton's
+-- own words, and the full list follows under @and the breach names, in
+-- order@, a header that claims nothing about when each entry was revealed (a
+-- barrier's later failures are revealed by later events; the pass of
+-- 2026-09-15, round 2, found the earlier @revealed the breach of@ header
+-- listing a deadline the event could not have passed). Under a declared
+-- anchor there is no stamp to vouch for anything: @BREACH@ followed by one
+-- @BY …@ line per entry.
 instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
-  printWithLayout = printReasonForBreachWith prettyRatio
+  printWithLayout = printBreachWith BreachStyle { instant = prettyRatio, declaredAt = False }
 
--- | A breach's reason, its instants printed by the given renderer:
--- 'prettyRatio' everywhere ('printWithLayout'), and the date renderer for a
--- dated trace (Time Units U4, 'prettyDatedNF').
-printReasonForBreachWith :: LayoutPrinter a => (Rational -> Text) -> ReasonForBreach a -> Doc ann
-printReasonForBreachWith inst = \ case
+-- | How a breach's instants print.
+data BreachStyle = BreachStyle
+  { instant :: Rational -> Text
+    -- ^ how an instant is written: 'prettyRatio' everywhere
+    -- ('printWithLayout'), and the date renderer for a dated trace (Time
+    -- Units U4, 'prettyDatedNF')
+  , declaredAt :: Bool
+    -- ^ whether a declared breach (@BREACH BY p BECAUSE r@) says when it took
+    -- effect, @AT 30@. Only the text surfaces do ('prettyDatedNF',
+    -- 'prettyNFText'); a missed deadline and a violation always say theirs
+  }
+
+-- | A breach's reason, its instants printed as the style says.
+printBreachWith :: LayoutPrinter a => BreachStyle -> ReasonForBreach a -> Doc ann
+printBreachWith style = \ case
     DeadlineMissed ev'party ev'action ev'time blame -> vcat $
       [ "party"
       , i2 $ printWithLayout ev'party
@@ -2061,13 +2321,23 @@ printReasonForBreachWith inst = \ case
       <> together blame
       <> case blameList blame of
         _ :| [] -> []
-        fs -> "and the breach names, in order" : map (i2 . printFailure inst "") (NE.toList fs)
+        fs -> "and the breach names, in order" : map (i2 . printFailure style "") (NE.toList fs)
       where
         i2 = indent 2
         -- the singleton's six lines for a missed deadline; an anchor that is
         -- a declared breach under a missed-deadline stamp is not built by any
         -- constructor site (spec §6.1.1) but prints rather than crashes
         anchorLines = \ case
+          -- a broken prohibition is a violation at the instant of the act
+          -- that broke it, not a deadline that nobody met
+          MissedDeadline p action deadline _ | isProhibition action ->
+            [ "violated the prohibition binding party"
+            , i2 $ printWithLayout p
+            , "who must not do the action"
+            , i2 $ printProhibited action
+            , "the violation was at"
+            , i2 $ pretty (inst deadline)
+            ]
           MissedDeadline p action deadline t ->
             [ "surpassed the deadline of party"
             , i2 $ printWithLayout p
@@ -2083,14 +2353,23 @@ printReasonForBreachWith inst = \ case
                       , i2 $ pretty (inst t.effective) ]
                  else []
           f@DeclaredBreach {} ->
-            [ "revealed the breach of", i2 $ printFailure inst "" f ]
+            [ "revealed the breach of", i2 $ printFailure style "" f ]
     ExplicitBreach blame -> vcat $
       "BREACH" : case blameList blame of
-        DeclaredBreach mParty mReason _ :| [] ->
+        DeclaredBreach mParty mReason mTiming :| [] ->
           maybe [] (\p -> [ "BY" <+> printWithLayout p ]) mParty
           <> maybe [] (\r -> [ "BECAUSE" <+> printWithLayout r ]) mReason
-        fs -> map (printFailure inst "BY ") (NE.toList fs)
+          <> declaredInstant mTiming
+        fs -> map (printFailure style "BY ") (NE.toList fs)
     where
+      inst = style.instant
+      -- when a declared breach took effect, where the style asks for it and
+      -- the run gave the breach a clock to say it by. The effective instant,
+      -- not the observed one: when the breach took effect, not the tick that
+      -- showed it. That choice is decided by Claude 2026-12-15, pending
+      -- Meng's review (smucclaw/l4-ide#1167).
+      declaredInstant mTiming =
+        [ "AT" <+> pretty (inst t.effective) | style.declaredAt, Just t <- [mTiming] ]
       -- SEESAW (spec §6.1.2): the other entries that failed at the
       -- compound's instant — a tie, so the anchor is one of several, and
       -- no operand's position chose it. Nothing is printed for the
@@ -2098,14 +2377,37 @@ printReasonForBreachWith inst = \ case
       together blame = case blame.alsoDecisive of
         [] -> []
         is -> "and at the same instant" :
-          [ indent 2 (printFailure inst "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
+          [ indent 2 (printFailure style "" f) | (i, f) <- zip [0 :: Int ..] (NE.toList (blameList blame)), i `elem` is ]
+
+-- | Is this the action of a prohibition (@SHANT@, @MUST NOT@)? A failure on
+-- one is a violation, not a missed deadline: the prohibition is lost at the
+-- instant of the act that broke it ('L4.Evaluate.ValueLazy.Failure'). A
+-- broken prohibition is worded as a violation at its instant (smucclaw/
+-- l4-ide#1167, ruled by Meng 2026-12-15); the words themselves are decided
+-- by Claude 2026-12-15, pending Meng's review. A missed @MUST@ keeps its
+-- wording.
+isProhibition :: RAction Resolved -> Bool
+isProhibition a = a.modal == DMustNot
+
+-- | The action a prohibition forbids, without its @MUST NOT@, which the
+-- words around it already say: @gamble amt PROVIDED (amt GREATER THAN 100)@.
+printProhibited :: RAction Resolved -> Doc ann
+printProhibited MkAction {action, provided} =
+  hsep $ printActionPattern action : mprint "PROVIDED" provided
 
 -- | One failure of a compound breach, under a prefix (@BY @ under a declared
 -- anchor, nothing under a missed-deadline one). A party that owed an action
 -- gets its action and deadline on the lines below; a declared breach is one
 -- line, with its @BECAUSE@ if it has one; an entry that names nobody says so.
-printFailure :: LayoutPrinter a => (Rational -> Text) -> Doc ann -> Failure a -> Doc ann
-printFailure inst prefix = \ case
+printFailure :: LayoutPrinter a => BreachStyle -> Doc ann -> Failure a -> Doc ann
+printFailure style prefix = \ case
+  MissedDeadline p action deadline _ | isProhibition action -> vcat
+    [ prefix <> printWithLayout p
+    , indent 2 "who must not do the action"
+    , indent 4 $ printProhibited action
+    , indent 2 "the violation was at"
+    , indent 4 $ pretty (inst deadline)
+    ]
   MissedDeadline p action deadline _ -> vcat
     [ prefix <> printWithLayout p
     , indent 2 "who had to do obligatory action"
@@ -2113,9 +2415,14 @@ printFailure inst prefix = \ case
     , indent 2 "before their deadline, which was at"
     , indent 4 $ pretty (inst deadline)
     ]
-  DeclaredBreach mParty mReason _ ->
+  -- the effective instant, as in 'printBreachWith' (decided by Claude
+  -- 2026-12-15, pending Meng's review)
+  DeclaredBreach mParty mReason mTiming ->
     prefix <> maybe "(nobody named)" printWithLayout mParty
       <> maybe mempty (\r -> " BECAUSE" <+> printWithLayout r) mReason
+      <> (if style.declaredAt then foldMap (\t -> " AT" <+> pretty (inst t.effective)) mTiming else mempty)
+  where
+    inst = style.instant
 
 instance LayoutPrinter Lazy.NF where
   printWithLayout = \ case
@@ -2154,32 +2461,35 @@ instance LayoutPrinter Address where
     in "&" <> pretty a <> "@" <> pretty fileName
 
 quoteIfNeeded :: Text.Text -> Text.Text
-quoteIfNeeded n = case Text.uncons n of
+quoteIfNeeded n
+  -- A bare word that spells a reserved word lexes as that KEYWORD, not as a
+  -- name. The prelude's set-difference operator is literally named `LESS`
+  -- (the first word of `LESS THAN`) and its source spells it with backticks
+  -- for exactly this reason; dropping them printed `DECIDE LESS p q IS`,
+  -- which the parser rejects with "unexpected LESS, expecting identifier".
+  -- `LIST` is quoted like any other keyword; only a type's head prints it bare,
+  -- see 'typeHead'.
+  | Map.member n Lexer.keywords = quote n
+  | otherwise = quoteUnlessIdentifier n
+
+-- | 'quoteIfNeeded' for every reason but being a keyword: a name that does not
+-- start with a letter, or is not made of letters, digits and underscores. The
+-- name of a built-in, and the seed of an inference variable, are printed with
+-- this one: neither is text a user wrote, so neither has backticks of its own
+-- to keep.
+quoteUnlessIdentifier :: Text.Text -> Text.Text
+quoteUnlessIdentifier n = case Text.uncons n of
   Nothing -> n
   Just (firstChar, _)
     -- If the identifier doesn't start with alpha, it must be quoted
     -- (L4 lexer requires unquoted identifiers to start with alphabetic char)
     | not (isAlpha firstChar) -> quote n
-    -- A bare word that spells a reserved word lexes as that KEYWORD, not as a
-    -- name. The prelude's set-difference operator is literally named `LESS`
-    -- (the first word of `LESS THAN`) and its source spells it with backticks
-    -- for exactly this reason; dropping them printed `DECIDE LESS p q IS`,
-    -- which the parser rejects with "unexpected LESS, expecting identifier".
-    | Map.member n Lexer.keywords && n `notElem` keywordsUsableAsNames -> quote n
     -- Otherwise check if all chars are valid identifier chars
     | Text.all isIdentChar n -> n
     | otherwise -> quote n
   where
     -- Match lexer: identifiers can contain alphanumeric chars and underscores
     isIdentChar x = isAlphaNum x || x == '_'
-
--- | Keywords the grammar ALSO accepts in name position, so they need no
--- backticks. There is exactly one: 'L4.Parser.tyApp' reads a type head with
--- @tokenAsName (TKeywords TKList) <|> name@, which is why every corpus type is
--- spelled @LIST OF NUMBER@ and not @`LIST` OF NUMBER@. Grep 'tokenAsName' in
--- the parser before adding to this list.
-keywordsUsableAsNames :: [Text.Text]
-keywordsUsableAsNames = ["LIST"]
 
 quote :: Text.Text -> Text.Text
 quote n = "`" <> n <> "`"

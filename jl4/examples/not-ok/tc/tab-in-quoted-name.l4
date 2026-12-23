@@ -1,0 +1,6 @@
+-- A tab inside a backtick name is refused, with the same code and message as one
+-- anywhere else: the lexer stops there, since a name holds printable characters.
+--
+-- See doc/reference/errors/README.md, "A tab character".
+
+DECIDE `two	words` IS 2

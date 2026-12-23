@@ -205,8 +205,8 @@ spec = describe "A success that carries only a warning" $ do
     it "counts as two for the fork, which then keeps its fallback" $ do
       -- One success keeps no fallback; a plural one is two.
       let fallback = addError InternalAmbiguityError >> pure (0 :: Int)
-      length (outcomesOf (forkWithLazyFallback False [pure (1 :: Int)] fallback pure)) `shouldBe` 1
-      length (outcomesOf (forkWithLazyFallback False [softpruneAlike valueKey (choose [pure 1, warned >> pure 1, failed])] fallback pure)) `shouldBe` 3
+      length (outcomesOf (forkWithLazyFallback [pure (1 :: Int)] fallback pure)) `shouldBe` 1
+      length (outcomesOf (forkWithLazyFallback [softpruneAlike valueKey (choose [pure 1, warned >> pure 1, failed])] fallback pure)) `shouldBe` 3
 
     it "is made of outcomes that bound the same variable the same way" $ do
       let bound a b = do
@@ -240,7 +240,7 @@ spec = describe "A success that carries only a warning" $ do
       -- same size and cannot be told apart by that.
       let records n = do
             u <- newUnique
-            modify' (\ s -> s { constBodies = Map.insert u (Lit emptyAnno (NumericLit emptyAnno n)) s.constBodies })
+            modify' (\ s -> s { constBodies = Map.insert u ([], Lit emptyAnno (NumericLit emptyAnno n)) s.constBodies })
             pure (1 :: Int)
       weightsOf (softpruneAlike valueKey (choose [records 1, records 1, failed])) `shouldBe` [1, 1, 0]
       weightsOf (softpruneAlike valueKey (choose [records 1, records 2, failed])) `shouldBe` [1, 1, 0]

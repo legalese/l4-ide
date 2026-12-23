@@ -80,6 +80,8 @@ export interface QueryPlanRequestParams {
   fnName: string
   bindings: Record<string, boolean>
   verDocId: { uri: string; version: number }
+  /** In a rule's own tab, the rule (`l4/ruleLadder`); else the decision graph's. */
+  rule?: string
 }
 
 export type QueryAtom = {
@@ -160,7 +162,39 @@ export type QueryPlanResponse = {
    * else.
    */
   refusal?: { reasons: string[]; atoms: QueryAtom[] } | null
+  /** The CONSIDERs whose answer still matters, each asked as one question. */
+  choices?: QueryChoice[]
+  /** Where evaluation stops, when the answers reach a CONSIDER with no WHEN for the case. */
+  stopsAt?: QueryStop | null
   ladder?: unknown
+}
+
+/** A CONSIDER where evaluation stops: it has no WHEN for the case given. */
+export type QueryStop = {
+  choiceId: number
+  label: string
+  /** The cases it leaves out: the case given is one of them. */
+  missing: string[]
+}
+
+/**
+ * A CONSIDER asked as one question. Answering it binds the atom of every
+ * lane: the chosen one's true, the others false.
+ */
+export type QueryChoice = {
+  choiceId: number
+  label: string
+  lanes: QueryLane[]
+  /** The cases the CONSIDER leaves out, as labels; one of them binds every lane false. */
+  missing?: string[]
+}
+
+export type QueryLane = {
+  unique: number
+  atomId: string
+  /** The pattern as written, or OTHERWISE. */
+  label: string
+  index: number
 }
 
 /**
@@ -185,6 +219,114 @@ export const QueryPlanRequestType = makeL4RpcRequestType<
   QueryPlanRequestParams,
   QueryPlanResponse | QueryPlanDecline
 >('l4/queryPlan')
+
+/****************************************
+    Interview protocol extension
+*****************************************/
+
+/** What an input's value is, as Ask asks it and its value is written in JSON. */
+export type AskType =
+  | { kind: 'boolean' }
+  | { kind: 'number' }
+  | { kind: 'text' }
+  /** `"2026-12-16"` */
+  | { kind: 'date' }
+  /** `"10:30:00"` */
+  | { kind: 'time' }
+  /** `"2026-12-16T10:30:00Z"` */
+  | { kind: 'datetime' }
+  /** The case's name. */
+  | { kind: 'enum'; cases: string[] }
+  /** A case and its fields: the case's name for a case without fields, or
+   *  `{"Case": {its fields}}`. */
+  | {
+      kind: 'variant'
+      cases: { name: string; fields: { name: string; type: AskType }[] }[]
+    }
+  /** `null` for none, or the value. */
+  | { kind: 'maybe'; of: AskType }
+  | { kind: 'list'; of: AskType }
+  /** An object of the fields, by name. */
+  | { kind: 'record'; name: string; fields: { name: string; type: AskType }[] }
+  /** Any other type, as L4 prints it: its value as JSON. */
+  | { kind: 'other'; type: string }
+
+export type AskQuestion =
+  /** An input: its path (the input's name, then the fields read), how it reads, its type. */
+  | { kind: 'input'; path: string[]; label: string; type: AskType }
+  /** A box asked as it is drawn: yes or no. Its inputs are given, but it reads more. */
+  | { kind: 'box'; atomId: string; label: string }
+  /** A CONSIDER of something no input gives, asked by its cases. */
+  | { kind: 'choice'; choice: QueryChoice }
+
+export interface AskRequestParams {
+  fnName: string
+  verDocId: { uri: string; version: number }
+  /** The rule's position, as `l4.visualize` takes it; if the file has changed, the rule
+   *  named `fnName`. */
+  srcPos: { line: number; column: number }
+  /** The inputs given, by name; a record's fields one at a time, by name. */
+  values?: Record<string, unknown>
+  /** The answers to boxes and cases asked as they are drawn, by atomId. */
+  answers?: Record<string, boolean>
+}
+
+export type AskReply = {
+  /** The rule's answer, once what is given settles it. */
+  determined: boolean | null
+  /** The rule worked out from what is given, when that needs nothing that is not. */
+  value: boolean | null
+  /** The question to ask next: the query planner's. */
+  next: AskQuestion | null
+  /** Every question whose answer still matters, `next` first. */
+  open: AskQuestion[]
+  /** The boxes what is given settles, by atomId: for the decision graph. */
+  settled: Record<string, boolean>
+  /** Where evaluation stops, when what is given reaches a CONSIDER with no WHEN for the case:
+   *  the rule has no answer, and nothing is asked. */
+  stops?: QueryStop | null
+  /** Whether the rule answers yes or no and has a decision graph the answers can be shown on.
+   *  A rule that works out a value has none. */
+  graph?: boolean
+  /** Whether the questions are the inputs the rule reads, in the order it reads them, rather
+   *  than the ones its query plan says still matter: a rule too large to plan. Some of them
+   *  may not matter. */
+  estimate?: boolean
+  /** For a rule that works out a value, the value, once what is given is enough to work it
+   *  out: written as an input of its type is (a record as an object of its fields). */
+  result?: { value: unknown } | null
+  /** For a rule that works out a value, why it cannot be worked out with what is given. */
+  fails?: string | null
+}
+
+/**
+ * A rule's decision graph, for a tab of its own: the rule a call drawn open calls (`call`, the
+ * call's box, in the graph of `verDocId`, or of `rule` when that graph is in a tab of its own),
+ * or, after an edit, the rule by its name as drawn (`name`, in its own document). The tab's
+ * requests then name the rule (`rule`), and are answered from this drawing. The answer is a
+ * `RenderAsLadderInfo`.
+ */
+export interface RuleLadderRequestParams {
+  verDocId: { uri: string; version: number }
+  call?: number
+  rule?: string
+  name?: string
+  simplify: boolean
+}
+
+export const RuleLadderRequestType = makeL4RpcRequestType<
+  RuleLadderRequestParams,
+  unknown
+>('l4/ruleLadder')
+
+/**
+ * The Interview: the next question for a rule, from the inputs given so far. A rule that may refuse
+ * to answer is declined.
+ */
+export const AskRequestType = makeL4RpcRequestType<
+  AskRequestParams,
+  AskReply | QueryPlanDecline
+>('l4/ask')
 
 /****************************************
     Inspector protocol extensions
@@ -220,6 +362,28 @@ export const EvalDirectiveResultRequestType = makeL4RpcRequestType<
   EvalDirectiveResultParams,
   DirectiveResult
 >('l4/evalDirectiveResult')
+
+/** `l4/proveAssertion`: the `#ASSERT` that starts at `srcPos`, for a result
+ *  the Inspector tracks. */
+export interface ProveAssertionParams {
+  textDocument: { uri: string }
+  srcPos: SrcPos
+}
+
+/** `l4 prove`'s verdict on that `#ASSERT`. The server answers null when no
+ *  `#ASSERT` that reads an ASSUME starts there, or the file has errors. */
+export interface ProveAssertionResult {
+  /** `proved`, `refuted`, `unknown` or `DEFECT`. */
+  verdict: string
+  /** The verdict and what it rests on, as plain text. */
+  text: string
+  range: { start: SrcPos; end: SrcPos }
+}
+
+export const ProveAssertionRequestType = makeL4RpcRequestType<
+  ProveAssertionParams,
+  ProveAssertionResult | null
+>('l4/proveAssertion')
 
 /****************************************
     Deploy sidebar protocol extensions
@@ -404,3 +568,184 @@ export const ExportPlanRequestType = makeL4RpcRequestType<
   ExportPlanParams,
   ExportPlanResult
 >('l4/exportPlan')
+
+// ---------------------------------------------------------------------------
+// l4/ontology — the types of a file and its imports, and the actors of its
+// PARTY clauses with their events: what the Ontology view draws
+// ---------------------------------------------------------------------------
+
+export interface OntologyParams {
+  verDocId: { uri: string; version: number }
+}
+
+/** The file the view is of, a file of the user's it imports, or a library. */
+export type OntologyRole = 'root' | 'import' | 'library'
+
+export interface OntologyModule {
+  uri: string
+  /** The file name; a library's name alone (prelude). */
+  label: string
+  role: OntologyRole
+}
+
+/** A piece of a type as written, coloured as the code colours it. */
+export interface OntologyPiece {
+  text: string
+  kind: 'keyword' | 'type' | 'punct'
+  /** The id of the type's card, for a type the file or its imports declare. */
+  ref?: string
+}
+
+export interface OntologyTypeExpr {
+  pieces: OntologyPiece[]
+  /** LIST OF … */
+  many: boolean
+  /** MAYBE … */
+  optional: boolean
+}
+
+export interface OntologyField {
+  name: string
+  type: OntologyTypeExpr
+  /** A MEANS field: worked out, not given. */
+  computed: boolean
+  /** 1-based, as RequestRevealLocation takes it. */
+  line: number | null
+}
+
+export interface OntologyCase {
+  id: string
+  name: string
+  fields: OntologyField[]
+  line: number | null
+}
+
+export interface OntologyType {
+  id: string
+  name: string
+  params: string[]
+  /** The URI of the module that declares it. */
+  module: string
+  line: number | null
+  kind: 'record' | 'enum' | 'synonym'
+  fields: OntologyField[]
+  cases: OntologyCase[]
+  synonym: OntologyTypeExpr | null
+  /** Its cases are the events of PARTY clauses. */
+  events: boolean
+  /** The parties of PARTY clauses are of it. */
+  actors: boolean
+}
+
+export type OntologyModal = 'MUST' | 'MAY' | 'SHANT' | 'DO'
+
+export interface OntologyClause {
+  modal: OntologyModal
+  /** The case of the event type the clause names. */
+  event: string | null
+  eventName: string
+  eventType: string | null
+  /** The deadline, as written after WITHIN. */
+  due: string | null
+  module: string
+  line: number | null
+  /** The rule the clause is in. */
+  rule: string | null
+}
+
+/** A case of an actor type (every case, one with no clause too), or a party
+ *  written otherwise, as written. */
+export interface OntologyActor {
+  case: string | null
+  name: string
+  fields: OntologyField[]
+  clauses: OntologyClause[]
+}
+
+export interface OntologyActorType {
+  type: string
+  actors: OntologyActor[]
+}
+
+export interface Ontology {
+  /** The file first, then everything it imports, once each. */
+  modules: OntologyModule[]
+  types: OntologyType[]
+  actors: OntologyActorType[]
+}
+
+export interface OntologyResult {
+  /** The file checks. When it does not, `ontology` is what did check. */
+  ok: boolean
+  ontology?: Ontology
+  /** Its imports could not be read (the web editor). */
+  error?: string
+}
+
+export const OntologyRequestType = makeL4RpcRequestType<
+  OntologyParams,
+  OntologyResult
+>('l4/ontology')
+
+// ---------------------------------------------------------------------------
+// l4/verify, l4/coverage, l4/prove — the analyses of `l4 verify`, `l4 coverage`
+// and `l4 prove`, on a file as the server has it
+// ---------------------------------------------------------------------------
+
+/** `l4/verify`: contradictions, dead branches and redundant conditions in the
+ *  AND/OR structure of each BOOLEAN decision. */
+export interface VerifyParams {
+  textDocument: { uri: string }
+  /** Only these decisions, with or without backticks. Default: all. */
+  decisions?: string[]
+  /** Skip a decision whose normal form has more nodes. Default 4096. */
+  maxNodes?: number
+  /** `false` makes every occurrence of a condition its own atom. Default `true`. */
+  coalesceAtoms?: boolean
+}
+
+/** `l4/coverage`: every combination of the conditions each decision branches
+ *  on, with an input that reaches it or a proof that none does. */
+export interface CoverageParams {
+  textDocument: { uri: string }
+  decisions?: string[]
+  /** List every witness, and every impossible combination. */
+  all?: boolean
+  /** Seconds for each solver call and each evaluation, 1 to 86400. Default 10. */
+  timeout?: number
+}
+
+/** `l4/prove`: prove or refute each `#ASSERT` that reads an ASSUME. */
+export interface ProveParams {
+  textDocument: { uri: string }
+  /** Seconds for each solver call and each evaluator check, 1 to 86400. Default 10. */
+  timeout?: number
+  /** `z3` and/or `cvc5`, in the order to ask them. Default: z3, then cvc5 if installed. */
+  solvers?: string[]
+}
+
+/** What every analysis answers. A parameter the matching `l4` command would
+ *  refuse is refused with InvalidParams; a file with errors (or importing
+ *  one) with RequestFailed. A cancelled request answers RequestCancelled. */
+export interface AnalysisResult {
+  /** The report, as main's `l4 <analysis> --json` prints it; on unstable the
+   *  command's JSON has a shape of its own (D1 of legalese/l4-ide#1121). */
+  report: unknown
+  /** The same report as plain text. */
+  text: string
+}
+
+export const VerifyRequestType = makeL4RpcRequestType<
+  VerifyParams,
+  AnalysisResult
+>('l4/verify')
+
+export const CoverageRequestType = makeL4RpcRequestType<
+  CoverageParams,
+  AnalysisResult
+>('l4/coverage')
+
+export const ProveRequestType = makeL4RpcRequestType<
+  ProveParams,
+  AnalysisResult
+>('l4/prove')

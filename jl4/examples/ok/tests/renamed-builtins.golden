@@ -3,7 +3,18 @@ Typechecking successful
 Evaluation successful
 renamed-builtins.l4:14:1-15:21:
   DEONTIC BREACHED:
-    BREACH
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      8
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      7
 renamed-builtins.l4:15:6-18:
   `WAIT UNTIL` has been renamed to WAITUNTIL.
   Nothing is broken: the old spelling still means the same thing, so this
@@ -13,7 +24,18 @@ renamed-builtins.l4:15:6-18:
   built-in is written. Some versions of L4 no longer accept the old spelling.
 renamed-builtins.l4:18:1-19:18:
   DEONTIC BREACHED:
-    BREACH
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      8
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      7
 renamed-builtins.l4:24:22-34:
   `IS INTEGER` has been renamed to ISINTEGER.
   Nothing is broken: the old spelling still means the same thing, so this

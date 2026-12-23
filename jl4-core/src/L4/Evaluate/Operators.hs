@@ -25,5 +25,6 @@ data BinOp =
   | BinOpWhenLast        -- DATE → (DATE → BOOLEAN) → MAYBE DATE
   | BinOpWhenNext        -- DATE → (DATE → BOOLEAN) → MAYBE DATE
   | BinOpValueAt         -- DATE → (DATE → a) → a
+  | BinOpDatetimeInTz    -- DATETIME → STRING → DATETIME (the same instant on another zone's clock)
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)

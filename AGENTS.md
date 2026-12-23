@@ -17,25 +17,46 @@ cabal run jl4-repl -- file.l4         # Interactive REPL
 npm run lint && npm run check && npm test
 ```
 
-Before every commit, run `cabal test all && npm ci && npm run format` with the local library path set as in §3.1. Before pushing, run the [branch check](#30-branch-verification). CI checks formatting across the repository. [PR checks](.github/workflows/pr-checks.yml)
+Before every commit, run `npx prettier@3.4.2 --write --ignore-unknown <changed files>`, after `npm ci` if any of them is under `ts-apps/` or `ts-shared/`. Before pushing, run the [branch check](#30-branch-verification). CI checks formatting across the repository. [PR checks](.github/workflows/pr-checks.yml)
 
 Older source comments and specs cite these numbered sections under the name `CLAUDE.md`. Use `git log -p -- AGENTS.md CLAUDE.md` to find the wording at an earlier revision.
 
 ## 1. Repositories, branches and releases
 
-File issues in `smucclaw/l4-ide`. Push feature branches and open PRs against `legalese/l4-ide:unstable`. Use descriptive commit subjects such as `docs: explain CLI exports`. Describe what changed, report checks and link any upstream issue. Check CI after about ten minutes and address failures and feedback.
+File issues in `legalese/l4-ide`. Issues filed before 2026-12-17 were in `smucclaw/l4-ide` and are cited with that prefix, because their numbers overlap those of `legalese/l4-ide`. Push feature branches and open PRs against `legalese/l4-ide:unstable`. Use descriptive commit subjects such as `docs: explain CLI exports`. Describe what changed, report checks and link any issue. Check CI after about ten minutes and address failures and feedback.
 
 Keep `main` releasable. Promote reviewed topics from `unstable` to `main` in separate PRs. For a stable extension, service and LSP release, dispatch `main-tag.yml` on `main`. The workflow creates its own tag. A tag pushed by hand runs nothing. Standalone `l4` and `jl4-lsp` prereleases ship from `unstable` through `legalese/prereleases`. Anything merged to `unstable` can reach users at the next prerelease, so “not released yet” is no defence for a known defect. State which release track you mean. [Release model](specs/todo/RELEASE-MODEL-SPEC.md)
 
 ### 1.0 Publishing authoring skills
 
-Edit `skills/<name>/` here. The entries under `.claude/skills/` are symlinks. After the edit lands, regenerate the `legalese/l4-plugin` bundle from the intended source commit in the same session. Run `node etc/build-plugin-bundle.mjs <l4-plugin-clone> --l4-release latest`, review the generated diff and open a plugin PR. Use a dedicated output clone. The generator empties it except for `.git`. Omitting the release flag removes the installer. Check for `NO INSTALLER EMITTED` if the release shelf is unreachable.
+Edit `skills/<name>/` here.
+The entries under `.claude/skills/` are symlinks.
+The plugin is published from `plugins/l4-computational-law/` on `main`, and `legalese/legal-formalization-resources` lists it from there (its PR #24).
+In this tree, since the sync of `main` into `unstable` (#1121), that folder is kept by hand and not generated from `skills/`: the generator refuses it, because its `README.md` lacks the notice described below.
+A release zips `writing-l4-rules.skill` and `l4-plugin.zip` from that folder, and `encoding-a-subject.skill` from `skills/` (`.github/workflows/main-tag.yml`).
+The two copies of `writing-l4-rules` differ (`skills/` has the longer `SKILL.md` and a `references/` folder), so an edit under `skills/writing-l4-rules/` reaches no release until it is carried into `plugins/l4-computational-law/skills/writing-l4-rules/`.
+Thomas ruled on 2026-12-18 that no bundle is generated into that repository any more: `etc/build-plugin-bundle.mjs` refuses an output directory or a `--marketplace-root` in a git clone of it, before it writes anything.
+The generator empties its output directory except for `.git` and does not keep anything else you put there, so regenerating in place deletes your own files too: name only a directory it generated, never the clone's root.
+Before it deletes anything it refuses an output path that contains `..` or is a symbolic link, and, when `--marketplace-root` is given, one that does not lie inside the marketplace root once both paths are resolved.
+It also refuses a directory that holds files unless it is a bundle it generated, which it recognises by a `plugin.json` named `l4-computational-law` and a `README.md` that begins with the title and the "This directory is generated" notice the generator writes, all three together.
+It refuses any directory that holds `etc/build-plugin-bundle.mjs`, which only an l4-ide checkout has.
+A missing directory, an empty one and one holding only `.git` are accepted.
+It writes the marketplace files under the marketplace root and replaces only this plugin's entry in them, and it reads them first, so a file that is not valid JSON stops the run with nothing changed.
+Omitting the release flag removes the installer.
+Check for `NO INSTALLER EMITTED` if the release shelf is unreachable.
 
-The copies are identical only just after a regeneration. Compare with the source commit recorded in the bundle README to distinguish a stale bundle from a hand edit. Resolve citation failures and check canon references with `node etc/check-canon-citations.mjs --dir <bundle>/skills <bundle>/specs`. State which checks require the source checkout. The bundled skills omit compiler sources. The private pipeline skill, `running-the-l4-pipeline`, lives with `legalese/l4-pipeline` under the optional, ignored `etc/go/` checkout and has its own CI. Meng ruled on 2026-09-26 that it is not shipped in `legalese/l4-plugin`. The ruling is recorded in `specs/todo/PLUGIN-DISTRIBUTION-PROPOSAL.md` on the `ci/skills-layout` branch, and that spec was not on `unstable` on 2026-12-04.
+The copies are identical only just after a regeneration.
+Compare with the source commit recorded in the bundle README to distinguish a stale bundle from a hand edit.
+Resolve citation failures and check canon references with `node etc/check-canon-citations.mjs --dir <bundle>/skills <bundle>/specs`, where `<bundle>` is the plugin's directory.
+State which checks require the source checkout.
+The bundled skills omit compiler sources.
+The private pipeline skill, `running-the-l4-pipeline`, lives with `legalese/l4-pipeline` under the optional, ignored `etc/go/` checkout and has its own CI.
+Meng ruled on 2026-09-26 that it is not shipped in the plugin, which was then published as `legalese/l4-plugin`.
+The ruling is recorded in `specs/todo/PLUGIN-DISTRIBUTION-PROPOSAL.md` on the `ci/skills-layout` branch, and that spec was not on `unstable` on 2026-12-04.
 
-### 1.1 Closing upstream issues
+### 1.1 Closing resolved issues
 
-After merge, close resolved issues manually in `smucclaw/l4-ide` with a comment naming the merged PR. GitHub’s default-branch auto-close does not cover this workflow.
+After merge, close resolved issues manually in `legalese/l4-ide` with a comment naming the merged PR, because pull requests merge into `unstable` and GitHub’s closing keywords fire only on the default branch, `main`.
 
 ### 1.2 Optional external tools
 

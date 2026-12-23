@@ -1,0 +1,67 @@
+-- `l4 batch` re-prints the module and evaluates the printed text, so a LET has
+-- to print as source that parses and means the same wherever it stands. It lays
+-- out its bindings and its body one to a line, and a group, such as the
+-- operand of an AND, flattens a plain line break to nothing: the bindings run
+-- into the IN, `LET  y BE xIN  y`. An inline LET also has to indent from its own
+-- keyword, since the parser reads its bindings and body from there. Each export
+-- puts a LET in one place; the expected answers are those of the #EVAL lines at
+-- the end, which `l4 run` gives for x = 7 and b true.
+
+@export A LET as an operand of a conjunction
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`let under and` x b MEANS
+  b AND (LET y IS x
+         IN y GREATER THAN 3)
+
+@export A LET with two bindings as an operand of a conjunction
+GIVEN x IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`let two bindings under and` x b MEANS
+  b AND (LET
+           y IS x PLUS 1
+           z IS y TIMES 2
+         IN z GREATER THAN 5)
+
+@export A LET as an arithmetic operand
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`let in sum` x MEANS
+  1 PLUS (LET y IS x
+          IN y TIMES 2)
+
+@export A LET in the OTHERWISE of a BRANCH
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`let in otherwise` x MEANS
+  BRANCH
+    IF x GREATER THAN 10 THEN 30
+    OTHERWISE LET y IS x PLUS 1
+              IN y TIMES 2
+
+@export A LET as the argument of a call
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`let in call` x MEANS
+  `plus one` OF (LET y IS x
+                 IN y TIMES 2)
+
+@export A LET as the condition of an IF
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`let in if` x MEANS
+  IF (LET y IS x
+      IN y GREATER THAN 3) THEN 1 ELSE 2
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`plus one` n MEANS n PLUS 1
+
+#EVAL `let under and` 7 TRUE
+#EVAL `let two bindings under and` 7 TRUE
+#EVAL `let in sum` 7
+#EVAL `let in otherwise` 7
+#EVAL `let in call` 7
+#EVAL `let in if` 7

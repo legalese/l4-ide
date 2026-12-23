@@ -1,5 +1,6 @@
 import type {
   L4RpcRequestType,
+  Ontology,
   L4RpcNotificationType,
   FunctionParameter,
   FunctionParameters,
@@ -51,13 +52,83 @@ export function makeRenderAsLadderFailureResponse(): RenderAsLadderResponse {
   return { $type: 'error' }
 }
 
+/** Answers for the ladder to take over, by atomId (from the Interview's "Show decision graph"). */
+export interface LadderAnswersMessage {
+  answers: Record<string, boolean>
+}
+
+export const ApplyLadderAnswers: RequestType<
+  LadderAnswersMessage,
+  RenderAsLadderResponse
+> = {
+  method: 'applyLadderAnswers',
+}
+
+/** A rule's decision graph, in a tab of its own (`l4/ruleLadder`): the tab's requests name
+ *  the rule, so that they are answered from its drawing. */
+export const RenderRuleTab: RequestType<
+  RenderAsLadderInfo,
+  RenderAsLadderResponse
+> = {
+  method: 'renderRuleTab',
+}
+
+/** The mark after a call's name in a decision graph: open the rule it calls in a tab of its
+ *  own. `call` is the call's box; `rule` the graph's rule when it is itself in a tab of its
+ *  own. */
+export interface OpenCallInTabMessage {
+  verDocId: { uri: string; version: number }
+  call: number
+  rule?: string
+}
+
+export const OpenCallInTab: NotificationType<OpenCallInTabMessage> = {
+  method: 'openCallInTab',
+}
+
+/*************************************************************
+                     Interview
+**************************************************************/
+
+/** The rule the Interview asks about, sent to the Interview tab when it opens and after each edit. */
+export interface AskMeInfo {
+  verDocId: { uri: string; version: number }
+  /** The rule's position, as `l4.visualize` takes it. */
+  srcPos: { line: number; column: number }
+  /** The rule's name as its ladder has it: what `l4/queryPlan` takes. */
+  fnName: string
+  /** The `@export` text, or the rule's name. */
+  title: string
+  /** The parameters' `@desc`. */
+  params: { name: string; desc: string }[]
+}
+
+export const ShowAskMe: RequestType<AskMeInfo, RenderAsLadderResponse> = {
+  method: 'showAskMe',
+}
+
+/** From the Ask tab: open the rule's ladder with these answers. */
+export interface AskShowOnLadderMessage {
+  verDocId: { uri: string; version: number }
+  srcPos: { line: number; column: number }
+  answers: Record<string, boolean>
+}
+
+export const AskShowOnLadder: NotificationType<AskShowOnLadderMessage> = {
+  method: 'askShowOnLadder',
+}
+
 /*************************************************************
             Render Directive Result in Inspector Panel
                 Request and Response
                   for VSCode Webview
 **************************************************************/
 
-import type { DirectiveResult, SrcPos } from './custom-protocol.js'
+import type {
+  DirectiveResult,
+  ProveAssertionResult,
+  SrcPos,
+} from './custom-protocol.js'
 
 export interface AddInspectorResultMessage {
   directiveId: string
@@ -110,6 +181,21 @@ export const SyncInspectorResults: NotificationType<SyncInspectorResultsMessage>
   {
     method: 'syncInspectorResults',
   }
+
+/** The Inspector asks for `l4 prove`'s verdict on an `#ASSERT` it tracks.
+ *  A request with the `key` of one still running cancels that one. */
+export interface ProveInspectorAssertionMessage {
+  key: string
+  uri: string
+  srcPos: SrcPos
+}
+
+export const ProveInspectorAssertion: RequestType<
+  ProveInspectorAssertionMessage,
+  { proof: ProveAssertionResult | null }
+> = {
+  method: 'proveInspectorAssertion',
+}
 
 /*************************************************************
             Toggle Simplify for Ladder Visualization
@@ -617,6 +703,24 @@ export const RequestDisconnect: NotificationType<void> = {
   method: 'requestDisconnect',
 }
 
+/** What the Ontology tab draws for the active L4 file. */
+export interface SidebarOntologyResponse {
+  success: boolean
+  /** The file it is of. */
+  uri?: string
+  fileName?: string
+  /** The file checks; when not, `ontology` is what did. */
+  ok?: boolean
+  ontology?: Ontology
+  error?: string
+}
+
+/** Ontology tab asks the extension for the active file's types and actors
+ *  (`l4/ontology`). */
+export const RequestOntology: RequestType<void, SidebarOntologyResponse> = {
+  method: 'requestOntology',
+}
+
 /** Sidebar asks extension to open a file at a specific line */
 export const RequestRevealLocation: NotificationType<{
   uri: string
@@ -723,6 +827,9 @@ export interface AiConversation {
    *  with `deploymentId`; the chat-service appends `/v1/chat/completions`
    *  (and the reattach path) against this instead of `getAiEndpoint()`. */
   apiBaseUrl?: string
+  /** ISO time the user archived it; absent while it isn't archived. A
+   *  new prompt clears it. */
+  archivedAt?: string
 }
 
 /** Lightweight row for the history overlay — avoids shipping full
@@ -735,8 +842,10 @@ export interface AiConversationSummary {
   lastActiveAt: string
   messageCount: number
   /** Present when the conversation is bound to a deployment. The
-   *  history overlay renders it as a small subtitle under the title. */
+   *  history renders it as a small subtitle under the title. */
   deploymentId?: string
+  /** Set while it is archived. */
+  archivedAt?: string
 }
 
 /** Start (or continue) a streaming chat turn. Extension responds via
@@ -992,6 +1101,10 @@ export const AiChatToolCall: NotificationType<{
    *  tool-call card resolve render-meta directly from the deployment
    *  without going through the IDE's sanitized MCP target map. */
   deploymentId?: string
+  /** With `pending-approval`: false when "Always accept" would save
+   *  nothing, because the call asks for a reason no setting turns off
+   *  (a path the workspace wants confirmed). */
+  alwaysAllow?: boolean
 }> = {
   method: 'aiChatToolCall',
 }
@@ -1008,8 +1121,8 @@ export const AiChatApproveTool: NotificationType<{
 
 export type AiPermissionCategory =
   | 'fs.read'
-  | 'fs.create'
   | 'fs.edit'
+  | 'fs.move'
   | 'fs.delete'
   | 'l4.evaluate'
   | 'l4.refactor'
@@ -1409,6 +1522,87 @@ export const AiConversationRename: RequestType<
   { ok: boolean }
 > = {
   method: 'aiConversationRename',
+}
+
+/** Webview archives or unarchives a local conversation. Refused
+ *  (`ok: false` with an `error`) while a turn runs in it. */
+export const AiConversationArchive: RequestType<
+  { id: string; archived: boolean },
+  { ok: boolean; error?: string }
+> = {
+  method: 'aiConversationArchive',
+}
+
+// ── Session history view ──────────────────────────────────────────────
+//
+// The history is a webview of its own in the primary sidebar; the chat
+// stays in the L4 sidebar. The extension passes messages between them.
+
+/** What the chat knows about running conversations: which one is open,
+ *  which have a turn running, which wait for the user. */
+export interface AiHistoryActivity {
+  currentId: string | null
+  streamingIds: string[]
+  waitingIds: string[]
+}
+
+/** Chat → extension, and extension → history: the activity changed. */
+export const AiHistoryActivityChanged: NotificationType<AiHistoryActivity> = {
+  method: 'aiHistoryActivityChanged',
+}
+
+/** History → extension: the last activity the chat reported. */
+export const AiHistoryActivityGet: RequestType<void, AiHistoryActivity> = {
+  method: 'aiHistoryActivityGet',
+}
+
+/** Extension → history and chat: a part of the list changed (`local`:
+ *  the local conversations; `cloud`: the cached cloud list). `fresh`:
+ *  fetch the cloud list from the server, not the cache. */
+export const AiHistoryChanged: NotificationType<{
+  local: boolean
+  cloud: boolean
+  fresh?: boolean
+}> = {
+  method: 'aiHistoryChanged',
+}
+
+/** Extension → history: whether the view is on screen (it polls the
+ *  cloud list only while it is). */
+export const AiHistoryVisibility: NotificationType<{ visible: boolean }> = {
+  method: 'aiHistoryVisibility',
+}
+
+/** History → extension: open this conversation (a local id or
+ *  `cloud:<sessionId>`) in the chat. */
+export const AiHistoryOpen: NotificationType<{ id: string }> = {
+  method: 'aiHistoryOpen',
+}
+
+/** History → extension: start a new session in the chat. */
+export const AiHistoryNew: NotificationType<void> = {
+  method: 'aiHistoryNew',
+}
+
+/** Chat → extension: show the history view (the prompt's history
+ *  button). */
+export const AiHistoryShow: NotificationType<void> = {
+  method: 'aiHistoryShow',
+}
+
+/** Extension → chat: open this conversation (from the history). */
+export const AiConversationOpen: NotificationType<{ id: string }> = {
+  method: 'aiConversationOpen',
+}
+
+/** Extension → chat: start a blank conversation (from the history). */
+export const AiConversationStartNew: NotificationType<void> = {
+  method: 'aiConversationStartNew',
+}
+
+/** Extension → chat: a conversation was deleted, from whichever view. */
+export const AiConversationRemoved: NotificationType<{ id: string }> = {
+  method: 'aiConversationRemoved',
 }
 
 /** Webview asks for a fresh conversation id (drops local state; starts

@@ -1,0 +1,17 @@
+-- Rule-use pattern that `l4 explore` does NOT yet get right (legalese/l4-ide#1191): `X used` and `X written` state
+-- the same obligations, and their graphs differ today. jl4-core/test/RuleUseSpec.hs lists this case as pending
+-- and fails the day the graphs are bisimilar, so that the file is moved up one directory.
+-- PENDING: loud
+
+DECLARE Actor IS ONE OF alice, bob
+DECLARE Act IS ONE OF pay, refund
+
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`payment by` who MEANS PARTY who MUST pay WITHIN 4
+
+GIVETH A DEONTIC Actor Act
+`mixed used` MEANS (PARTY bob MUST refund WITHIN 3) RAND `payment by` alice RAND `payment by` bob
+
+GIVETH A DEONTIC Actor Act
+`mixed written` MEANS (PARTY bob MUST refund WITHIN 3) RAND (PARTY alice MUST pay WITHIN 4) RAND (PARTY bob MUST pay WITHIN 4)

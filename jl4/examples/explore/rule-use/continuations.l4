@@ -1,0 +1,57 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar (jl4-core/test/RuleUseSpec.hs).
+
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Size IS ONE OF small, big
+DECLARE Act IS ONE OF
+  deliver
+  pay
+  refund
+  ship HAS sz IS A Size
+
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`delivery by` who MEANS PARTY who MUST deliver WITHIN 10
+
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`wrapped` who MEANS `delivery by` who
+GIVETH A DEONTIC Actor Act
+`nested used` MEANS `wrapped` alice RAND `wrapped` bob
+GIVETH A DEONTIC Actor Act
+`nested written` MEANS (PARTY alice MUST deliver WITHIN 10) RAND (PARTY bob MUST deliver WITHIN 10)
+
+-- HENCE differs
+GIVEN who IS AN Actor
+      k IS A DEONTIC Actor Act
+GIVETH A DEONTIC Actor Act
+`delivery then` who k MEANS PARTY who MUST deliver WITHIN 10 HENCE k
+GIVETH A DEONTIC Actor Act
+`hence used` MEANS `delivery then` alice (PARTY carol MUST pay WITHIN 5) RAND `delivery then` bob (PARTY carol MUST refund WITHIN 5)
+GIVETH A DEONTIC Actor Act
+`hence written` MEANS (PARTY alice MUST deliver WITHIN 10 HENCE (PARTY carol MUST pay WITHIN 5)) RAND (PARTY bob MUST deliver WITHIN 10 HENCE (PARTY carol MUST refund WITHIN 5))
+
+-- LEST differs
+GIVEN who IS AN Actor
+      k IS A DEONTIC Actor Act
+GIVETH A DEONTIC Actor Act
+`delivery else` who k MEANS PARTY who MUST deliver WITHIN 10 LEST k
+GIVETH A DEONTIC Actor Act
+`lest used` MEANS `delivery else` alice (PARTY carol MUST pay WITHIN 5) RAND `delivery else` bob (PARTY carol MUST refund WITHIN 5)
+GIVETH A DEONTIC Actor Act
+`lest written` MEANS (PARTY alice MUST deliver WITHIN 10 LEST (PARTY carol MUST pay WITHIN 5)) RAND (PARTY bob MUST deliver WITHIN 10 LEST (PARTY carol MUST refund WITHIN 5))
+
+-- PROVIDED guard differs
+GIVEN who IS AN Actor
+      want IS A Size
+GIVETH A DEONTIC Actor Act
+`shipping` who want MEANS PARTY who MUST ship s PROVIDED s EQUALS want WITHIN 10
+GIVETH A DEONTIC Actor Act
+`guard used` MEANS `shipping` alice small RAND `shipping` bob big
+GIVETH A DEONTIC Actor Act
+`guard written` MEANS (PARTY alice MUST ship s PROVIDED s EQUALS small WITHIN 10) RAND (PARTY bob MUST ship s PROVIDED s EQUALS big WITHIN 10)
+GIVETH A DEONTIC Actor Act
+`guard same used` MEANS `shipping` alice small RAND `shipping` alice big
+GIVETH A DEONTIC Actor Act
+`guard same written` MEANS (PARTY alice MUST ship s PROVIDED s EQUALS small WITHIN 10) RAND (PARTY alice MUST ship s PROVIDED s EQUALS big WITHIN 10)

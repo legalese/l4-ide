@@ -79,11 +79,11 @@ calendar-rollover.l4:181:1-182:57:
       deliver OF 740284
     at
       740284
-    surpassed the deadline of party
+    violated the prohibition binding party
       Seller
-    who had to do obligatory action
-      MUST NOT deliver d PROVIDED (NOT (`is a business day` OF `weekdays only`, d))
-    before their deadline, which was at
+    who must not do the action
+      deliver d PROVIDED (NOT (`is a business day` OF `weekdays only`, d))
+    the violation was at
       740284
 calendar-rollover.l4:202:1-204:53:
   FULFILLED

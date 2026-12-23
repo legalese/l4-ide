@@ -1,0 +1,11 @@
+-- The library half of `untyped-assume-refused.l4`. It typechecks on its own,
+-- since nothing here is exported, and it is in no golden glob.
+
+ASSUME rate
+
+GIVEN x IS A NUMBER
+ASSUME bump x
+
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`scaled by rate` amount MEANS amount TIMES rate

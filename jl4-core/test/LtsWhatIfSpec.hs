@@ -732,14 +732,15 @@ spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
     outset <- enabledAt 0 givenSrc
     map row outset.esOutcomes `shouldBe`
       [ Row (CouldNot "Tenant" "pay (price PLUS 50)") Untriable
-      , Row (TickAt 11 ["Tenant"]) (Breaches Nothing) ]
+      -- a plain LEST BREACH names the party, as no LEST does (smucclaw/l4-ide#1141)
+      , Row (TickAt 11 ["Tenant"]) (Breaches (Just "Tenant")) ]
     case outset.esOutcomes of
       (o : _) -> o.ocCandidate.cdHypothetical `shouldBe` Left "the action binds `price`, which the what-if cannot choose"
       []      -> expectationFailure "no outcomes"
     forced <- enabledAt 1 givenSrc
     map row forced.esOutcomes `shouldBe`
       [ Row (ActOf "Tenant" "Deliver Tenant (p's landlord) what" 1) Discharges
-      , Row (TickAt 11 ["Tenant"]) (Breaches Nothing) ]
+      , Row (TickAt 11 ["Tenant"]) (Breaches (Just "Tenant")) ]
     case forced.esOutcomes of
       (o : _) -> fmap prettyLayout o.ocCandidate.cdShape `shouldBe` Just "Deliver OF Tenant, ((Person OF Tenant, Landlord)'s landlord), Widget"
       []      -> expectationFailure "no outcomes"

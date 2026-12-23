@@ -49,7 +49,7 @@ import System.Timeout (timeout)
 import Control.Exception (evaluate)
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
-import L4.Evaluate.Ledger (LedgerEvent, LedgerEvent' (..), LedgerStore, LedgerStore' (..), Path)
+import L4.Evaluate.Ledger (LedgerEvent, LedgerEvent' (..), LedgerStore, LedgerStore' (..), Path, droppedMark, skipped)
 import L4.Evaluate.NormLog (prettyNormEntry)
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), execEvalModuleWithEnv)
@@ -371,23 +371,23 @@ passOverText = \ case
 -- official record.
 ledgerLines :: LedgerStore -> [Text]
 ledgerLines store =
-  [ "RECORD " <> party <> "'s " <> entry e
+  [ "RECORD " <> party <> "'s " <> entryIn store e
   | (party, led) <- Map.toList store.ownLedgers, e <- DList.toList led ]
   <> officialLines store
 
 officialLines :: LedgerStore -> [Text]
-officialLines store = [ "COMMIT " <> entry e | e <- DList.toList store.officialLedger ]
+officialLines store = [ "COMMIT " <> entryIn store e | e <- DList.toList store.officialLedger ]
 
 -- | What a step appended: each ledger's entries past the ones it held
 -- before. Every ledger is append-only (STATE-AS-LEDGER D2), so the new
 -- entries are a suffix of each.
 writtenLines :: LedgerStore -> LedgerStore -> [Text]
 writtenLines before after =
-  [ "RECORD " <> party <> "'s " <> entry e
+  [ "RECORD " <> party <> "'s " <> entryIn after e
   | (party, led) <- Map.toList after.ownLedgers
   , let held = length (DList.toList (Map.findWithDefault mempty party before.ownLedgers))
   , e <- drop held (DList.toList led) ]
-  <> [ "COMMIT " <> entry e
+  <> [ "COMMIT " <> entryIn after e
      | e <- drop (length (DList.toList before.officialLedger)) (DList.toList after.officialLedger) ]
 
 -- | The entries the official record gained between two runs of a ledger,
@@ -406,6 +406,13 @@ officialEntries store = [ commitOf e | e <- DList.toList store.officialLedger ]
 commitOf :: LedgerEvent -> Commit
 commitOf (Assign path val _) = MkCommit {cell = Text.intercalate "'s " path, value = prettyLayout val}
 commitOf (Fate e) = MkCommit {cell = "FATE", value = Text.strip (prettyNormEntry e)}
+
+-- | 'entry', saying so when a plain @RECALL@ of this store skips it
+-- (NORM-LOG-SPEC N18).
+entryIn :: LedgerStore -> LedgerEvent -> Text
+entryIn store e = case e of
+  Assign _ _ prov | skipped store prov -> entry e <> droppedMark
+  _                                    -> entry e
 
 entry :: LedgerEvent -> Text
 entry (Assign path val _) = pathText path <> " IS " <> prettyLayout val

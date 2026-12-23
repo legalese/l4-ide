@@ -56,6 +56,20 @@
 --       instant, in ascending order, the anchor's included. Several are
 --       decisive when they took effect at one instant; which operand was
 --       written first decides none of this.
+--
+-- * A party or an action that carries data is written in a breach as it is
+--   elsewhere in a result, with its field names, @"pay":{"amount":1100}@
+--   ('nfToJsonWithFieldNames' writes a 'ValBreached' with 'reasonToJson' and
+--   its own writer of values), where the 'ToJSON' instance of the breach
+--   writes it by position, @"pay":[1100]@, like the instance of any other
+--   value. That covers the event's @eventParty@ \/ @eventAction@, the
+--   anchor's @obligatedParty@ (or @party@ for an explicit breach), every
+--   entry of @obligatedParties@ \/ @parties@, and each failure's @party@. So
+--   @l4 batch@ writes such a value in one form, inside a breach or outside
+--   one. @obligationAction@ and a failure's @action@ stay text, the action
+--   printed with 'prettyLayout', whichever writer is used. A @reason@ goes
+--   through the same writer, but it is a STRING, so the writer changes
+--   nothing there.
 module L4.Evaluate.ValueLazyJSON (nfToJsonWithFieldNames) where
 
 import Base
@@ -136,7 +150,9 @@ instance ToJSON a => ToJSON (Value a) where
 -- jl4-service answers it, rather than positionally, @{"Injury": [3]}@. So an
 -- answer of a type with a constructor that carries data has the form an input
 -- of that type is read in. A constructor the map does not name, @LEFT@ and
--- @RIGHT@ among them, is written positionally, as the instance writes it.
+-- @RIGHT@ among them, is written positionally, as the instance writes it. The
+-- parties and the event's action of a breach are written the same way as the
+-- rest ('reasonToJson').
 --
 -- (From legalese/l4-ide#779 on `main`, where it sits in
 -- "L4.Evaluate.ValueLazy" beside the instance; here the instance is in this
@@ -157,6 +173,7 @@ nfToJsonWithFieldNames fields = go
            Just names | length names == length vs ->
              object [ cname .= object [ Key.fromText n .= go v | (n, v) <- zip names vs ] ]
            _ -> object [ cname .= map go vs ]
+    ValBreached reason -> object [ "breached" .= reasonToJson go reason ]
     other -> toJSON other
   -- the rest of a list, flattened; an improper tail is written as an element
   rest = \case
@@ -165,16 +182,24 @@ nfToJsonWithFieldNames fields = go
     other -> [go other]
 
 instance ToJSON a => ToJSON (Failure a) where
-  toJSON (MissedDeadline party action deadline t) = object $
+  toJSON = failureToJson toJSON
+
+-- | A failure as JSON, with its party and its reason written by the function
+-- given (see 'reasonToJson'; a reason is a STRING, so the function changes
+-- nothing there). Its action is text, printed with 'prettyLayout', whatever
+-- the function does.
+failureToJson :: (a -> Aeson.Value) -> Failure a -> Aeson.Value
+failureToJson write = \case
+  MissedDeadline party action deadline t -> object $
     [ "type" .= ("deadline_missed" :: Text)
-    , "party" .= party
+    , "party" .= write party
     , "action" .= prettyLayout action
     , "deadline" .= (fromRational deadline :: Double)
     ] <> timingFields t
-  toJSON (DeclaredBreach mParty mReason mt) = object $
+  DeclaredBreach mParty mReason mt -> object $
     [ "type" .= ("explicit_breach" :: Text)
-    , "party" .= mParty
-    , "reason" .= mReason
+    , "party" .= fmap write mParty
+    , "reason" .= fmap write mReason
     ] <> foldMap timingFields mt
 
 -- | A failure's two instants (SEESAW): see the module header.
@@ -185,53 +210,70 @@ timingFields t =
   ]
 
 instance ToJSON a => ToJSON (ReasonForBreach a) where
-  -- Field labels follow the constructor:
-  --   DeadlineMissed <event party> <event action> <event timestamp> <blame>
-  -- (the first three describe the event that *revealed* the anchoring
-  -- deadline expiry; the scalars below describe the anchoring obligation;
-  -- the arrays describe every failure — see the module header).
-  toJSON (DeadlineMissed evParty evAction stamp blame) = object $
+  toJSON = reasonToJson toJSON
+
+-- | A breach as JSON, with each party, the event's action and each reason
+-- written by the function given: 'toJSON' for the instance, which writes a value that carries
+-- data by position, and the field-named writer of 'nfToJsonWithFieldNames' for
+-- @l4 batch@.
+--
+-- Ruled by Meng 2026-12-19: a breach writes a party and an action that carry data with their field names, as a result does.
+--
+-- Field labels follow the constructor:
+--
+-- > DeadlineMissed <event party> <event action> <event timestamp> <blame>
+--
+-- (the first three describe the event that /revealed/ the anchoring deadline
+-- expiry; the scalars below describe the anchoring obligation; the arrays
+-- describe every failure — see the module header). The obligation's action is
+-- text, printed with 'prettyLayout', whatever the function does.
+reasonToJson :: (a -> Aeson.Value) -> ReasonForBreach a -> Aeson.Value
+reasonToJson write = \case
+  DeadlineMissed evParty evAction stamp blame -> object $
     [ "type" .= ("deadline_missed" :: Text)
-    , "eventParty" .= evParty
-    , "eventAction" .= evAction
+    , "eventParty" .= write evParty
+    , "eventAction" .= write evAction
     , "timestamp" .= (fromRational stamp :: Double)
     ]
     <> case blame.anchor of
       MissedDeadline party action deadline _ ->
-        [ "obligatedParty" .= party
+        [ "obligatedParty" .= write party
         , "obligationAction" .= prettyLayout action
         , "deadline" .= (fromRational deadline :: Double)
         ]
       -- unreachable by construction (a DeadlineMissed is anchored at a
       -- missed deadline); still a well-formed object rather than a crash
       DeclaredBreach mParty mReason _ ->
-        [ "obligatedParty" .= mParty
-        , "reason" .= mReason
+        [ "obligatedParty" .= fmap write mParty
+        , "reason" .= fmap write mReason
         ]
-    <> blameFields "obligatedParties" blame
-  toJSON (ExplicitBreach blame) = object $
+    <> blameFields write "obligatedParties" blame
+  ExplicitBreach blame -> object $
     [ "type" .= ("explicit_breach" :: Text) ]
     <> case blame.anchor of
       DeclaredBreach mParty mReason _ ->
-        [ "party" .= mParty
-        , "reason" .= mReason
+        [ "party" .= fmap write mParty
+        , "reason" .= fmap write mReason
         ]
       -- unreachable by construction, as above
       MissedDeadline party action deadline _ ->
-        [ "party" .= party
+        [ "party" .= write party
         , "obligationAction" .= prettyLayout action
         , "deadline" .= (fromRational deadline :: Double)
         ]
-    <> blameFields "parties" blame
+    <> blameFields write "parties" blame
 
 -- | The array fields every breach carries: the parties (under the given
--- key), the failures, and the anchor's index.
-blameFields :: ToJSON a => Key.Key -> Blame a -> [Aeson.Types.Pair]
-blameFields partiesKey blame =
-  [ partiesKey .= blameParties blame
-  , "failures" .= NE.toList (blameList blame)
+-- key), the failures, and the anchor's index. Each party is written by the
+-- function given, and each failure by 'failureToJson' with it.
+blameFields :: (a -> Aeson.Value) -> Key.Key -> Blame a -> [Aeson.Types.Pair]
+blameFields write partiesKey blame =
+  [ partiesKey .= map write (blameParties blame)
+  , "failures" .= map (failureToJson write) (NE.toList (blameList blame))
   , "anchor" .= anchorIndex blame
   , "decisive" .= decisiveIndices blame
   ]
   <> maybe [] (\ e -> [ "effective" .= (fromRational e :: Double) ]) (breachEffective blame)
   <> maybe [] (\ o -> [ "observed" .= (fromRational o :: Double) ]) (breachObserved blame)
+  -- card S2 (condition 1): only a provisional breach carries the key
+  <> [ "provisional" .= True | blame.provisional ]

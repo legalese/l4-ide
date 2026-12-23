@@ -1,0 +1,21 @@
+-- What `l4 prove` still refuses by name where a type takes parameters, each as unknown: a constructor with fields whose arguments do not
+-- say a parameter (`Left2 n` says `l` and not `r`), and a prelude rule over a list, which stays refused for the list.
+IMPORT prelude
+
+DECLARE Either2 l r IS ONE OF
+  Left2 HAS x IS A l
+  Right2 HAS y IS A r
+
+GIVEN n IS A NUMBER
+GIVETH A Either2 OF NUMBER, BOOLEAN
+`told by the result only` n MEANS Left2 n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`first of a list` n MEANS fromMaybe 0 (listToMaybe (LIST n))
+
+§ `Claims`
+    GIVEN n IS A NUMBER
+
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `told by the result only` n EQUALS `told by the result only` n
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND `first of a list` n EQUALS n

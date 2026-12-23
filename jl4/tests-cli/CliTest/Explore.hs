@@ -43,6 +43,10 @@ breached = "tests-cli" </> "fixtures" </> "explore-breached"
 startFixtures :: FilePath
 startFixtures = "tests-cli" </> "fixtures" </> "explore-start"
 
+-- | @--from-trace@: exploring from the position a @#TRACE@'s events leave.
+fromTrace :: FilePath
+fromTrace = "tests-cli" </> "fixtures" </> "explore-from-trace"
+
 -- | The fixtures of smucclaw/l4-ide#1106, a rule under a § heading.
 sections :: FilePath
 sections = "tests-cli" </> "fixtures" </> "lts-sections"
@@ -51,6 +55,10 @@ sections = "tests-cli" </> "fixtures" </> "lts-sections"
 -- expression.
 deadlines :: FilePath
 deadlines = "tests-cli" </> "fixtures" </> "explore-deadlines"
+
+-- | The fixtures of legalese/l4-ide#1103, duties whose party is a STRING.
+partyTypes :: FilePath
+partyTypes = "tests-cli" </> "fixtures" </> "lts-party-types"
 
 -- | Review of smucclaw/l4-ide#1107: the kept answer of a constant that reads
 -- a ledger, called four ways.
@@ -89,7 +97,9 @@ fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4"] ]
+  <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
+  <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4"] ]
@@ -144,7 +154,13 @@ traceAfter property out =
     [] -> []
 
 -- | The residual `l4 run` reaches by these events from the outset of this
--- fixture's contract, as one line.
+-- fixture's contract, as one line, without the instants it says a declared
+-- breach took effect at. `l4 run`'s text ends such a breach with @AT 2@
+-- (smucclaw/l4-ide#1167, ruled by Meng 2026-12-15: the instant goes in the
+-- text output), and the graph's state keys, which are machine-readable output,
+-- have never held it, so the comparison holds modulo declared-breach instants
+-- (decided by Claude 2026-12-15, pending Meng's review). A declared breach is
+-- the one breach whose instant the graph does not key a state on.
 reachedBy :: FilePath -> FilePath -> String -> [String] -> IO String
 reachedBy bin fixture name events = withSystemTempDirectory "l4-explore-reach" \ dir -> do
   original <- readFile fixture
@@ -152,7 +168,29 @@ reachedBy bin fixture name events = withSystemTempDirectory "l4-explore-reach" \
   writeFile (dir </> "t.l4") (unlines (own <> ["#TRACE " <> name <> " AT 0 WITH"] <> map ("  " <>) events))
   Output rcode rout _ <- runL4 bin ["run", dir </> "t.l4"]
   rcode `shouldBe` ExitSuccess
-  pure (unwords (words (filter (/= '\r') (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))))
+  pure (unwords (withoutDeclaredInstants (words (filter (/= '\r') (unlines (withoutClockLines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))))))
+
+-- | Words with every @AT <instant>@ taken out: a number, or a date and its
+-- weekday (@AT 2026-07-01, Wednesday@), with the time of day an instant that
+-- is not a whole day adds (@AT 2026-07-01, Wednesday, 10:30 UTC@). The
+-- contracts these tests read print no other @AT@.
+withoutDeclaredInstants :: [String] -> [String]
+withoutDeclaredInstants = \ case
+  "AT" : date : weekday : rest | isDateWord date -> withoutDeclaredInstants (afterTimeOfDay weekday rest)
+  "AT" : n : rest | isNumberWord n -> withoutDeclaredInstants rest
+  w : rest -> w : withoutDeclaredInstants rest
+  [] -> []
+  where
+    -- a comma after the weekday means a time of day follows, and then @UTC@
+    afterTimeOfDay :: String -> [String] -> [String]
+    afterTimeOfDay weekday rest = case (reverse weekday, rest) of
+      (',' : _, _time : "UTC" : rest') -> rest'
+      _ -> rest
+    isNumberWord, isDateWord :: String -> Bool
+    isNumberWord n = not (null n) && all (\ c -> isDigit c || c `elem` ("./-" :: String)) n
+    isDateWord d = case reverse d of
+      ',' : d' -> isNumberWord d'
+      _ -> False
 
 -- | The states of @explore@'s text, each as its id, its residual's id, whether
 -- it is marked terminal, and the events by which it is first reached. A state
@@ -530,6 +568,16 @@ spec bin = describe "l4 explore" $ do
 
   -- smucclaw/l4-ide#1087: a breached position that still has a part waiting.
   describe "a breached position that still has a part waiting (#1087)" $ do
+    it "withoutDeclaredInstants takes out a number, a date, and a date with a time of day, with whatever follows them left alone" $ do
+      withoutDeclaredInstants (words "BY Tenant BECAUSE \"x\" AT 30 ROR PARTY Alice") `shouldBe`
+        words "BY Tenant BECAUSE \"x\" ROR PARTY Alice"
+      withoutDeclaredInstants (words "BY Tenant AT 2026-07-01, Wednesday ROR PARTY Alice") `shouldBe`
+        words "BY Tenant ROR PARTY Alice"
+      withoutDeclaredInstants (words "BY Tenant AT 2026-07-01, Wednesday, 10:30 UTC ROR PARTY Alice") `shouldBe`
+        words "BY Tenant ROR PARTY Alice"
+      withoutDeclaredInstants (words "BY Tenant AT 2026-07-01, Wednesday, 10:30:15.5 UTC") `shouldBe`
+        words "BY Tenant"
+
     it "sale.l4: after the buyer's breach the state waits on the seller, is not terminal, offers the seller's act and the seller's deadline, and the position `l4 run` reaches by the tick is in the graph" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "sale.l4"]
       code `shouldBe` ExitSuccess
@@ -648,7 +696,7 @@ spec bin = describe "l4 explore" $ do
             writeFile (dir </> "clocks.l4") (unlines (own <> ["#TRACE clocks AT 0 WITH"] <> map ("  " <>) events))
             Output rcode rout _ <- runL4 bin ["run", dir </> "clocks.l4"]
             rcode `shouldBe` ExitSuccess
-            let got = unwords (words (unlines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout))))))
+            let got = unwords (words (unlines (withoutClockLines (takeWhile (not . null) (drop 1 (dropWhile (/= "Result:") (lines rout)))))))
             got `shouldBe` residual
 
     it "clocks.l4 has no fractional instant, on a grid of 1 either, and says how many instants it tried" $ do
@@ -1093,6 +1141,34 @@ spec bin = describe "l4 explore" $ do
       ecode `shouldBe` ExitFailure 1
       eserr `shouldSatisfy` ("--contract: no rule named `no such duty` that takes no inputs" `isInfixOf`)
 
+  -- legalese/l4-ide#1103: a WAITUNTIL is compared with the party of a duty
+  -- that is still open, and a party that is a STRING, as these two rules'
+  -- parties are, was refused. The tick between the two deadlines, the clock
+  -- reaching 6 with the duty due at 20 still open, was the one that stopped.
+  describe "duties by string parties (#1103)" $ do
+    forM_ ["either duty", "both duties"] \ contract -> do
+      it ("two-string-duties.l4: l4 lts tries the tick between the deadlines of " <> contract) $ do
+        Output code out _ <- runL4 bin ["lts", partyTypes </> "two-string-duties.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("nothing happens by 5 (the clock reaches 6) \8594" `isInfixOf`)
+        out `shouldNotSatisfy` ("What could not be tried" `isInfixOf`)
+        out `shouldNotSatisfy` ("Trying to check equality" `isInfixOf`)
+        out `shouldSatisfy` ("Next deadline: 5 (\"alice\": sign)" `isInfixOf`)
+
+      it ("two-string-duties.l4: l4 explore leaves nothing untried in " <> contract <> ", and has the tick between the deadlines") $ do
+        Output code out _ <- runL4 bin ["explore", partyTypes </> "two-string-duties.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("time passes the deadline 5 (WAITUNTIL 6)" `isInfixOf`)
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        out `shouldNotSatisfy` ("Trying to check equality" `isInfixOf`)
+
+    it "two-string-duties.l4: the tick leaves the second duty open, due 14 from the clock at 6" $ do
+      Output code out _ <- runL4 bin ["lts", partyTypes </> "two-string-duties.l4", "--contract", "either duty"]
+      code `shouldBe` ExitSuccess
+      let ls = map (filter (/= '\r')) (lines out)
+      ls `shouldSatisfy` any ("nothing happens by 5 (the clock reaches 6) \8594 then:" `isInfixOf`)
+      ls `shouldSatisfy` any ("\"bob\" MUST pay \8212 due by 20 (14 from now)" `isInfixOf`)
+
   -- smucclaw/l4-ide#1107: a WITHIN written as a name or an expression was
   -- never worked out, so its breach was never explored and the list could not
   -- name its deadline. Each spelling is held to its literal twin: the same
@@ -1318,6 +1394,116 @@ spec bin = describe "l4 explore" $ do
       lout `shouldSatisfy` ("Alice MUST pay \8212 due by 740176 (WITHIN 14 OF `the kickoff`)" `isInfixOf`)
       lout `shouldSatisfy` ("Alice MUST pay \8212 due by 740176 (WITHIN 14 OF (YMD OF 2026, 7, 1))" `isInfixOf`)
       length (filter ("Next deadline: 740176 (Alice: pay)" `isInfixOf`) (lines lout)) `shouldBe` 2
+
+  describe "--from-trace: from the position a #TRACE's events leave" $ do
+    it "explores once per #TRACE, two of one contract included, each as at its history's last instant, and names a history event no obligation took" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      [ l | l <- lines sout, ", explored from the position" `isInfixOf` l ] `shouldBe`
+        [ "saleContract, explored from the position at 0, after the 1 event of the #TRACE on line 27: 4 states, 6 transitions"
+        , "saleContract, explored from the position at 0, after the 2 events of the #TRACE on line 30: 4 states, 6 transitions" ]
+      let coverage = [ l | l <- lines sout, "Coverage: " `isPrefixOf` l ]
+      length coverage `shouldBe` 2
+      coverage `shouldSatisfy` all ("; as at " `isInfixOf`)
+      take 1 coverage `shouldSatisfy` all ("as at 2, after the history; no history event passed over" `isInfixOf`)
+      drop 1 coverage `shouldSatisfy` all ("as at 4, after the history; HISTORY EVENTS PASSED OVER 1: event 2, `PARTY Buyer DOES payment OF 50 AT 4` (no obligation took it)" `isInfixOf`)
+
+    it "refuses, with exit 1, --contract beside it, --events or --now without it, --events past a trace's events, and --now before the history's last instant" $ do
+      Output c1 _ e1 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--contract", "saleContract"]
+      (c1, e1) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "a --contract has no events" `isInfixOf` e)
+      Output c2 _ e2 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--events", "1"]
+      (c2, e2) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "need --from-trace" `isInfixOf` e)
+      Output c3 _ e3 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--now", "5"]
+      (c3, e3) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "need --from-trace" `isInfixOf` e)
+      Output c4 _ e4 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "2"]
+      (c4, e4) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "--events 2: the #TRACE on line 27 has 1 event" `isInfixOf` e)
+      Output c5 _ e5 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--now", "1"]
+      (c5, e5) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "--now 1 is before the history's last instant, 2" `isInfixOf` e)
+
+    it "--now at a deadline names it as due and not lapsed, and one instant later explores the lapse" $ do
+      Output c9 s9 _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--now", "9"]
+      c9 `shouldBe` ExitSuccess
+      take 1 [ l | l <- lines s9, "Coverage: " `isPrefixOf` l ] `shouldSatisfy`
+        all ("as at 9, after the history; deadlines at or before 9 not yet passed, because a deadline passes only at a later instant (--now past it): Buyer MUST payment (EXACTLY 100) (deadline 9)" `isInfixOf`)
+      Output c10 s10 _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--now", "10"]
+      c10 `shouldBe` ExitSuccess
+      take 1 [ l | l <- lines s10, "Coverage: " `isPrefixOf` l ] `shouldSatisfy`
+        all (\ l -> "Coverage: 3 states, 4 transitions" `isPrefixOf` l && not ("not yet passed" `isInfixOf` l))
+
+    it "a history behind a breach keeps the part still waiting: the seller's lapse is explored after it" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "carry.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("time passes the deadline 5" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("Coverage: 3 states, 4 transitions; frontier exhausted; as at 3, after the history" `isPrefixOf`)
+
+    it "a dated trace's history is read on the day numbers its start is" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "dated.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("as at 740141, after the history" `isInfixOf`)
+
+    it "with --json, the graph says what the history was and where it left the clock" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--json"]
+      code `shouldBe` ExitSuccess
+      let compact = filter (`notElem` (" \n" :: String)) sout
+      compact `shouldSatisfy` ("\"events\":[\"PARTYSellerDOESdeliveryAT2\",\"PARTYBuyerDOESpaymentOF50AT4\"]" `isInfixOf`)
+      compact `shouldSatisfy` ("\"asAt\":4," `isInfixOf`)
+      compact `shouldSatisfy` ("\"passedOver\":[{\"event\":2,\"text\":\"PARTYBuyerDOESpaymentOF50AT4\",\"why\":\"noobligationtookit\"}]" `isInfixOf`)
+      compact `shouldSatisfy` ("\"traceLine\":30" `isInfixOf`)
+
+    it "a counterexample after a history prints the history first, and pasted into D1 it is reproduced by l4 run" $ do
+      Output code sout _ <- runL4 bin (["explore", brief </> "d1-naive.l4", "--from-trace", "--events", "1"] <> safety)
+      code `shouldBe` ExitFailure 4
+      sout `shouldSatisfy` ("always `every dinner was accepted while open`: violated after the history and 2 events" `isInfixOf`)
+      let printed = traceAfter "every dinner was accepted while open" sout
+      drop 1 printed `shouldBe`
+        [ "#TRACE `the arrangement` AT 64800 WITH"
+        , "    PARTY World DOES `Alice checks whether dinner is bought` AT 65100"
+        , "    -- l4 explore's own moves from here"
+        , "    PARTY World DOES `ledger records Bob's purchase` AT 65100"
+        , "    PARTY World DOES `Alice buys dinner` AT 65100"
+        ]
+      withSystemTempDirectory "l4-explore-history" \ dir -> do
+        original <- readFile (brief </> "d1-naive.l4")
+        copyFile (brief </> "properties.l4") (dir </> "properties.l4")
+        let own = takeWhile (not . ("§ `D1: the traces`" `isPrefixOf`)) (lines original)
+        writeFile (dir </> "d1-naive.l4") (unlines (own <> [""] <> printed))
+        Output rcode out _ <- runL4 bin ["run", dir </> "d1-naive.l4"]
+        rcode `shouldBe` ExitSuccess
+        let official = takeWhile (not . null) (drop 1 (dropWhile (/= "Official record:") (lines out)))
+        map (takeWhile (/= '[')) official `shouldBe`
+          [ "  COMMIT `dinner status record` IS opened   "
+          , "  COMMIT `dinner status record` IS taken   "
+          , "  COMMIT `dinners bought` IS `dinner for two`   "
+          , "  COMMIT `open at acceptance` IS FALSE   "
+          ]
+
+    it "refuses a history event written as an expression, naming it, though l4 run replays it" $ do
+      Output code _ serr <- runL4 bin ["explore", fromTrace </> "expression.l4", "--from-trace"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("the history's event `the delivery` is written as an expression" `isInfixOf`)
+      serr `shouldSatisfy` ("the history's event `IF TRUE THEN (PARTY Seller DOES delivery AT 2)" `isInfixOf`)
+      Output rcode _ _ <- runL4 bin ["run", fromTrace </> "expression.l4"]
+      rcode `shouldBe` ExitSuccess
+
+    it "names an act after the contract has ended, though the alternative an ROR decided against still logs a match" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "ended.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 2, `PARTY Buyer DOES pay AT 3` (the contract was already fulfilled)" `isInfixOf`)
+
+    it "an --until before the end of the history says so, and --now and --until take an instant below 0" $ do
+      Output c1 _ e1 <- runL4 bin ["explore", fromTrace </> "sale.l4", "--from-trace", "--events", "1", "--until", "1"]
+      (c1, e1) `shouldSatisfy` (\ (c, e) -> c == ExitFailure 1 && "--until 1 is before the end of the history at 2" `isInfixOf` e)
+      Output c2 sout2 _ <- runL4 bin ["explore", startFixtures </> "negstart.l4", "--from-trace", "--now", "-3"]
+      c2 `shouldBe` ExitSuccess
+      lastLine sout2 `shouldSatisfy` ("as at -3, after the history" `isInfixOf`)
+      Output c3 sout3 _ <- runL4 bin ["explore", startFixtures </> "negstart.l4", "--until", "-1"]
+      c3 `shouldBe` ExitSuccess
+      lastLine sout3 `shouldSatisfy` ("clock bounded at -1" `isInfixOf`)
+
+    it "without the flag, a file of two traces of one contract is still explored once, from its outset" $ do
+      Output code sout _ <- runL4 bin ["explore", fromTrace </> "sale.l4"]
+      code `shouldBe` ExitSuccess
+      [ l | l <- lines sout, ", explored from " `isInfixOf` l ] `shouldBe` ["saleContract, explored from its outset at 0: 6 states, 9 transitions"]
 
   describe "a silent wrong graph that unstable has too (review of #1107)" $ do
     forM_ ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] \ f ->

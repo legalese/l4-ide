@@ -45,6 +45,8 @@ DECLARE Person HAS
 
 **Reading a field.** Use the genitive `'s`: `` `the buyer`'s age ``. See [Syntax and directives: Genitive](../syntax/README.md#genitive).
 
+**Copying a record.** Give an existing record and only the fields that differ: `` `the buyer` BUT WITH age IS 31 ``. See [BUT WITH](record-update.md).
+
 ## Computed fields
 
 A field followed by `MEANS` is computed from the record's other fields. It is read with `'s` like any other field, and it is not given when the record is made.

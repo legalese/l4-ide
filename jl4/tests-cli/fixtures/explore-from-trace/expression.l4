@@ -1,0 +1,21 @@
+-- l4 explore --from-trace refuses a history event written as an expression
+-- (a rule that names an event, an IF): its instant is not written where the
+-- explorer can read it. `l4 run` replays both traces.
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+saleContract MEANS
+  PARTY Seller MUST delivery WITHIN 3
+  HENCE (PARTY Buyer MUST payment EXACTLY 100 WITHIN 7)
+  LEST BREACH BY Seller
+
+`the delivery` MEANS PARTY Seller DOES delivery AT 2
+
+#TRACE saleContract AT 0 WITH
+  `the delivery`
+
+#TRACE saleContract AT 0 WITH
+  (IF TRUE THEN PARTY Seller DOES delivery AT 2 ELSE PARTY Buyer DOES payment 1 AT 2)

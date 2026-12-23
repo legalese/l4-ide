@@ -118,6 +118,10 @@ Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 \* Weak fairness per labelled action; the list, and why each other action has none, is in the header.
 FairSpec == Spec /\ WF_vars(World_Alice_checks_whether_dinner_is_bought) /\ WF_vars(World_Alice_buys_dinner_OF_TRUE)
 
+\* The states in breach, and those whose breach names each party, as --json's `breached` and `breach` give them.
+\* `breached`
+breached == s \in {}
+
 \* Each boolean decision: the states the evaluator labelled it TRUE in.
 \* `every dinner was accepted while open`
 every_dinner_was_accepted_while_open == s \in {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}
@@ -263,6 +267,9 @@ TRANS
    | (s = 8 & next(s) = 8 & next(act) = World_Alice_is_done)
    | (s = 9 & next(s) = 9 & next(act) = World_Alice_is_done)
 DEFINE
+  -- The states in breach, and those whose breach names each party, as --json's `breached` and `breach` give them.
+  -- `breached`
+  breached := FALSE;
   -- `every dinner was accepted while open`: the states the evaluator labelled it TRUE in
   every_dinner_was_accepted_while_open := s in {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
   -- `at most one dinner is bought`: the states the evaluator labelled it TRUE in
@@ -383,6 +390,10 @@ digraph explore {
       </place>
       <place id="s9">
         <name><text>s9</text></name>
+      </place>
+      <!-- breached -->
+      <place id="breached">
+        <name><text>breached</text></name>
       </place>
       <transition id="t0">
         <name><text>PARTY World DOES `ledger records Bob&apos;s purchase`</text></name>

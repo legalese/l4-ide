@@ -1,0 +1,23 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-read-zone-unknown.l4:79:1-45:
+  assertion satisfied
+datetime-read-zone-unknown.l4:80:1-37:
+  Could not parse datetime string '2026-01-31T10:30:00': it has no zone and no offset, so it is read in the time zone of the document, 'Nowhere/Land', which is not an IANA time zone name this program knows. Write Z or an offset after the time, or give the document a zone the time zone database lists, such as TIMEZONE IS "Asia/Singapore".
+datetime-read-zone-unknown.l4:81:1-42:
+  assertion satisfied
+datetime-read-zone-unknown.l4:82:1-34:
+  Could not parse datetime string '2026-01-31 10:30': it has no zone and no offset, so it is read in the time zone of the document, 'Nowhere/Land', which is not an IANA time zone name this program knows. Write Z or an offset after the time, or give the document a zone the time zone database lists, such as TIMEZONE IS "Asia/Singapore".
+datetime-read-zone-unknown.l4:85:1-88:
+  assertion satisfied
+datetime-read-zone-unknown.l4:86:1-90:
+  assertion satisfied
+datetime-read-zone-unknown.l4:89:1-100:
+  assertion satisfied
+datetime-read-zone-unknown.l4:90:1-102:
+  assertion satisfied
+datetime-read-zone-unknown.l4:91:1-108:
+  assertion satisfied
+datetime-read-zone-unknown.l4:92:1-110:
+  assertion satisfied

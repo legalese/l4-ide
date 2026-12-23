@@ -1,0 +1,7 @@
+-- A module that checks with a warning: the CONSIDER has no branch for Blue.
+DECLARE Colour IS ONE OF Red, Green, Blue
+
+GIVEN c IS A Colour
+GIVETH A NUMBER
+DECIDE price Red   IS 1
+DECIDE price Green IS 2

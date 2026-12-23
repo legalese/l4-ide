@@ -1,0 +1,51 @@
+IMPORT prelude
+
+-- The lessee must repair within 30, provided the deposit is paid and the lessor has not locked the premises.
+-- Paying the deposit is the lessee's own act; once it is paid the lessor MAY lock the premises (within 10).
+-- At the outset the lessor can do nothing; after the deposit it can spoil the cure.
+DECLARE Party IS ONE OF Lessee, Lessor
+DECLARE Act IS ONE OF repair, `pay deposit`, lock
+DECLARE Deposit IS ONE OF paid, locked
+DECLARE Repair IS ONE OF repaired
+
+GIVEN `deposit record` IS A LIST OF Deposit
+GIVETH A BOOLEAN
+`the repair may proceed` MEANS elem paid `deposit record` AND NOT (elem locked `deposit record`)
+
+GIVEN `repair record` IS A LIST OF Repair
+GIVETH A BOOLEAN
+`the repair was made` MEANS elem repaired `repair record`
+
+GIVETH A DEONTIC Party Act
+lease MEANS `the repair` RAND `the deposit`
+
+GIVETH A DEONTIC Party Act
+`the repair` MEANS
+    PARTY Lessee
+    MUST  repair PROVIDED `the repair may proceed` (RECALL ALL OFFICIAL's `deposit record`)
+    WITHIN 30
+    HENCE COMMIT `repair record` IS repaired
+          HENCE FULFILLED
+    LEST  BREACH BY Lessee
+
+GIVETH A DEONTIC Party Act
+`the deposit` MEANS
+    PARTY Lessee
+    MAY   `pay deposit`
+    WITHIN 30
+    HENCE COMMIT `deposit record` IS paid
+          HENCE `the lock`
+    LEST  FULFILLED
+
+GIVETH A DEONTIC Party Act
+`the lock` MEANS
+    PARTY Lessor
+    MAY   lock
+    WITHIN 10
+    HENCE COMMIT `deposit record` IS locked
+          HENCE FULFILLED
+    LEST  FULFILLED
+
+#TRACE lease AT 0 WITH
+  PARTY Lessee DOES `pay deposit` AT 2
+  PARTY Lessee DOES repair AT 10

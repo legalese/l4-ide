@@ -1,0 +1,51 @@
+-- The check of a later arm that raises compares, at an input where a condition raises, every
+-- condition of the rungs L4 reaches there, and evaluates each on its own; that can cost much
+-- more than the candidate's own evaluation, which stops at the first condition that raises.
+-- Where x is even, the first arm's second condition and the second arm divide by `x MODULO 2`,
+-- so they raise, and another input (the same `a`) agrees with each such input.
+IMPORT daydate
+
+-- The third condition of the first arm counts 20,000 months in the library's Date (about
+-- 40,000 steps, under the bound) wherever x is even, at each of the 14 inputs with x even:
+-- the check counts each evaluation that takes more than 1,000 steps, and stops after 8.
+GIVEN a IS A BOOLEAN
+      x IS A NUMBER
+GIVETH A NUMBER
+`slow compared conditions` a x MEANS
+  BRANCH
+    IF     a
+        OR (10 DIVIDED BY (x MODULO 2)) GREATER THAN 2
+        OR (IF (x MODULO 2) EQUALS 0 THEN DATE_DAY (Date 1 20000 2020) ELSE 1) GREATER THAN 0
+      THEN 1
+    IF (5 DIVIDED BY (x MODULO 2)) GREATER THAN 1 THEN 2
+    OTHERWISE 3
+
+-- The control: the date is of 4 months, a few dozen steps, so nothing is counted.
+GIVEN a IS A BOOLEAN
+      x IS A NUMBER
+GIVETH A NUMBER
+`quick compared conditions` a x MEANS
+  BRANCH
+    IF     a
+        OR (10 DIVIDED BY (x MODULO 2)) GREATER THAN 2
+        OR (IF (x MODULO 2) EQUALS 0 THEN DATE_DAY (Date 1 4 2020) ELSE 1) GREATER THAN 0
+      THEN 1
+    IF (5 DIVIDED BY (x MODULO 2)) GREATER THAN 1 THEN 2
+    OTHERWISE 3
+
+-- At a = TRUE, x = 0, L4 answers 1: the first arm's OR holds at `a`, so L4 evaluates neither the
+-- division nor the date there. The second arm divides by x, so the check is made, and it compares
+-- every condition of the first arm, the third one on its own too: 3,000 months, about 6,000 steps,
+-- which goes over a bound of 5,000 (run it under `--max-steps 5000`), though L4 never evaluates
+-- it there. a = TRUE, x = 1 takes the same arm, and every condition has a value there.
+GIVEN a IS A BOOLEAN
+      x IS A NUMBER
+GIVETH A NUMBER
+`a condition that L4 skips` a x MEANS
+  BRANCH
+    IF     a
+        OR (10 DIVIDED BY x) GREATER THAN 2
+        OR (IF x EQUALS 0 THEN DATE_DAY (Date 1 3000 2020) ELSE 1) GREATER THAN 0
+      THEN 1
+    IF (5 DIVIDED BY x) GREATER THAN 1 THEN 2
+    OTHERWISE 3

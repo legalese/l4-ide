@@ -129,11 +129,11 @@ regcf.l4:1142:1-1143:66:
       `advertise the terms of the offering`
     at
       10
-    surpassed the deadline of party
+    violated the prohibition binding party
       Issuer
-    who had to do obligatory action
-      MUST NOT `advertise the terms of the offering`
-    before their deadline, which was at
+    who must not do the action
+      `advertise the terms of the offering`
+    the violation was at
       10
 regcf.l4:1148:1-100:
   assertion satisfied
@@ -149,6 +149,7 @@ regcf.l4:1158:1-136:
   assertion satisfied
 regcf.l4:1162:1-1163:62:
   PARTY Issuer MUST `file a Form C-AR annual report` WITHIN `days to file the annual report after fiscal year end` HENCE (`ongoing reporting obligation` OF status, (`annual cycles` MINUS 1))
+  NOTE: the clock stands at 100
 regcf.l4:1167:1-1168:71:
   FULFILLED
 regcf.l4:1171:1-1172:72:
@@ -197,11 +198,11 @@ regcf.l4:1224:1-1225:58:
       `transfer the securities`
     at
       200
-    surpassed the deadline of party
+    violated the prohibition binding party
       Purchaser
-    who had to do obligatory action
-      MUST NOT `transfer the securities`
-    before their deadline, which was at
+    who must not do the action
+      `transfer the securities`
+    the violation was at
       200
 regcf.l4:1256:1-161:
   assertion satisfied

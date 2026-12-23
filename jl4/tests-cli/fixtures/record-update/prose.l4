@@ -1,0 +1,40 @@
+-- Read by CliTest.RecordUpdate: where `l4 render` puts brackets round a
+-- BUT WITH, and where it leaves them off.
+
+DECLARE Person HAS
+    age IS A NUMBER
+    `is a resident` IS A BOOLEAN
+
+GIVEN `the applicant` IS A Person
+GIVETH A NUMBER
+`age as supposed` MEANS (`the applicant` BUT WITH age IS 41)'s age
+
+GIVEN `the applicant` IS A Person
+GIVETH A BOOLEAN
+`residence as supposed` MEANS (`the applicant` BUT WITH age IS 42)'s `is a resident`
+
+GIVEN `the applicant` IS A Person
+GIVETH A BOOLEAN
+`nothing changes` MEANS (`the applicant` BUT WITH age IS 43) EQUALS `the applicant`
+
+GIVEN a IS A Person
+      b IS A Person
+GIVETH A NUMBER
+`combined age` a b MEANS a's age PLUS b's age
+
+GIVEN `the applicant` IS A Person
+GIVETH A NUMBER
+`passed on` MEANS `combined age` (`the applicant` BUT WITH age IS 44) `the applicant`
+
+GIVEN `the applicant` IS A Person
+GIVETH A Person
+`the copy` MEANS `the applicant` BUT WITH age IS 45
+
+GIVEN a IS A Person
+      b IS A Person
+GIVETH A Person
+`senior` a b MEANS IF a's age GREATER THAN b's age THEN a ELSE b
+
+GIVEN `the applicant` IS A Person
+GIVETH A Person
+`copy of the senior` MEANS (`senior` `the applicant` `the applicant`) BUT WITH age IS 46

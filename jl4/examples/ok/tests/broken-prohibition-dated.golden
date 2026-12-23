@@ -1,0 +1,17 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+broken-prohibition-dated.l4:15:1-16:47:
+  DEONTIC BREACHED:
+    party
+      Tenant
+    who did action
+      sublet
+    at
+      2026-06-04, Thursday
+    violated the prohibition binding party
+      Tenant
+    who must not do the action
+      sublet
+    the violation was at
+      2026-06-04, Thursday

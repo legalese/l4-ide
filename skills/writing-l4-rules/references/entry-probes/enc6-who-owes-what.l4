@@ -1,0 +1,25 @@
+-- Probe for encoding-a-subject, step 6, invented wording: read who owes what from a trace, not only a value.
+-- A duty: the Hirer returns the machine within 5 days. A permission with no LEST: the Owner may inspect the depot within 5 days.
+DECLARE Role IS ONE OF Hirer, Owner
+DECLARE Act IS ONE OF `return the machine`, `inspect the depot`
+
+GIVETH A DEONTIC Role Act
+`the Hirer returns` MEANS
+  PARTY Hirer MUST `return the machine` WITHIN 5
+
+GIVETH A DEONTIC Role Act
+`the Owner may inspect` MEANS
+  PARTY Owner MAY `inspect the depot` WITHIN 5
+
+-- 1: nobody returns the machine and time passes: DEONTIC BREACHED, and it must name the Hirer
+#TRACE `the Hirer returns` AT 0 WITH
+  (WAITUNTIL 9)
+
+-- 2: the Owner acts instead of the Hirer: still a breach by the Hirer, not a fulfilment
+#TRACE `the Hirer returns` AT 0 WITH
+  PARTY Owner DOES `return the machine` AT 2
+  (WAITUNTIL 9)
+
+-- 3: the Owner does not inspect and time passes: FULFILLED, not a breach
+#TRACE `the Owner may inspect` AT 0 WITH
+  (WAITUNTIL 9)

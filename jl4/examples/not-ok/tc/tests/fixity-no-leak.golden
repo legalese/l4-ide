@@ -3,21 +3,21 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: fixity-no-leak.l4
   Hidden: no
-  Range: 17:7-17:34
+  Range: 18:7-18:34
   Source: check
   Severity: DiagnosticSeverity_Error
-  Code: check/wrong-argument-count
+  Code: check/ambiguous-phrase
   Message:
-    The function
+    This can be read in more than one way, such as
 
-      leakTarget (predefined)
+      1 leakTarget (2 leakTarget 3)
+      (1 leakTarget 2) leakTarget 3
 
-    expects 2 inputs,
-    but here it is given 4 inputs.
+    Add brackets to say which is meant.
 
 File: fixity-no-leak.l4
   Hidden: no
-  Range: 7:1-7:10
+  Range: 8:1-8:10
   Source: parser
   Severity: DiagnosticSeverity_Warning
   Code: lint/fixity-not-attached

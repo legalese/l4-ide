@@ -150,6 +150,70 @@ spec = describe "L4.Prove.Sample" $ do
   -- order it calls them: numbers, then the options of a choice in turn, then the
   -- fields of a record (at most 256 rows), then the inputs of an assertion (at
   -- most 64).
+  describe "dateOrder" $ do
+    let written = [(4, 7, 2027), (31, 12, 2025), (1, 3, 2026), (29, 2, 2028)]
+    it "starts with a leap day and a day of the year 0, however many dates a rule writes" $
+      sequence_
+        [ take 2 (dateOrder (take n written)) `shouldBe` [(29, 2, 2000), (1, 1, 0)] | n <- [0 .. length written] ]
+
+    it "holds every date the rule writes, and the day before and the day after each, across the ends of months and years" $ do
+      let ds = dateOrder written
+      forM_ written (`shouldSatisfy` (`elem` ds))
+      -- 31 December and 1 January; 1 March and the last day of February
+      forM_ [(30, 12, 2025), (1, 1, 2026), (28, 2, 2026), (2, 3, 2026), (3, 7, 2027), (5, 7, 2027), (28, 2, 2028), (1, 3, 2028)] (`shouldSatisfy` (`elem` ds))
+
+    it "holds the days on either side of the ends of a leap year's February, another's, and 1900 and 2000, and years at or before zero" $ do
+      let ds = dateOrder []
+      forM_ [ (28, 2, 2024), (29, 2, 2024), (1, 3, 2024), (28, 2, 2023), (1, 3, 2023), (31, 12, 2023), (1, 1, 2024)
+            , (28, 2, 1900), (1, 3, 1900), (29, 2, 2000), (1, 1, 0), (29, 2, 0), (31, 12, -1) ] (`shouldSatisfy` (`elem` ds))
+      -- not a date: 29 February 1900 and 2023
+      forM_ [(29, 2, 1900), (29, 2, 2023)] (`shouldSatisfy` (`notElem` ds))
+      any (\(_, _, y) -> y <= 0) ds `shouldBe` True
+
+    it "leaves out what is not a date, and every value it gives is one, once" $ do
+      let ds = dateOrder [(30, 2, 2024), (0, 1, 2024), (1, 13, 2024), (31, 4, 2024), (15, 6, 2024)]
+      length ds `shouldBe` length (nub ds)
+      forM_ ds \(d, m, y) -> validDate d m y `shouldBe` True
+      (15, 6, 2024) `elem` ds `shouldBe` True
+      (30, 2, 2024) `elem` ds `shouldBe` False
+
+    it "has the first and the last of the dates a rule writes before the rest, as numbers have" $ do
+      let ds = dateOrder [ (1, 1, y) | y <- [1990 .. 2020] ]
+          at d = length (takeWhile (/= d) ds)
+      at (1, 1, 1990) < at (1, 1, 2005) `shouldBe` True
+      at (1, 1, 2020) < at (1, 1, 2005) `shouldBe` True
+
+  describe "validDate, previousDay and nextDay" $ do
+    it "know the Gregorian calendar in any year, as the evaluator's dates do" $ do
+      validDate 29 2 2024 `shouldBe` True
+      validDate 29 2 1900 `shouldBe` False
+      validDate 29 2 2000 `shouldBe` True
+      validDate 29 2 0 `shouldBe` True
+      validDate 29 2 (-4) `shouldBe` True
+      validDate 29 2 (-1) `shouldBe` False
+      validDate 31 4 2024 `shouldBe` False
+      validDate 0 1 2024 `shouldBe` False
+      validDate 1 13 2024 `shouldBe` False
+      validDate 31 12 100000 `shouldBe` True
+
+    it "step across the ends of months and years, and undo each other" $ do
+      nextDay (31, 12, 1999) `shouldBe` (1, 1, 2000)
+      nextDay (28, 2, 1900) `shouldBe` (1, 3, 1900)
+      nextDay (28, 2, 2000) `shouldBe` (29, 2, 2000)
+      nextDay (30, 4, 2024) `shouldBe` (1, 5, 2024)
+      previousDay (1, 1, 2000) `shouldBe` (31, 12, 1999)
+      previousDay (1, 3, 1900) `shouldBe` (28, 2, 1900)
+      previousDay (1, 3, 2000) `shouldBe` (29, 2, 2000)
+      previousDay (1, 1, 0) `shouldBe` (31, 12, -1)
+      sequence_
+        [ do
+            validDate d' m' y' `shouldBe` True
+            previousDay (nextDay (d, m, y)) `shouldBe` (d, m, y)
+            nextDay (previousDay (d, m, y)) `shouldBe` (d, m, y)
+        | y <- [-401, -4, -1, 0, 1, 4, 100, 400, 1899, 1900, 2000, 2023, 2024]
+        , m <- [1 .. 12], d <- [1, 2, 27, 28, 29, 30, 31], validDate d m y
+        , let (d', m', y') = nextDay (d, m, y) ]
+
   describe "the levels together" $ do
     let numbersV n = map Num (numberOrder (writtenNumbers n))
         optionVals name lists = [ Opt name row | row <- combineValues 256 lists ]

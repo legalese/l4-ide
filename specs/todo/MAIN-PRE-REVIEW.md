@@ -82,7 +82,7 @@ Collect every reference in the diff, the PR body and each commit message (`git l
 - **Commit hash:** `git merge-base --is-ancestor <sha> {HEAD}`. Otherwise the text must say where it lives, and `--is-ancestor <sha> {UNSTABLE}` must succeed.
 - **Function, type, constructor, flag, message:** `git grep -n` at `{HEAD}`.
 - **Spec file or §section:** the file exists at `{HEAD}` and has the heading. Main has under half of unstable's specs; most of `specs/todo/`, and `CLAUDE.md`, are unstable-only.
-- **`#N`** is a legalese PR. Read its `baseRefName`: "fixed by #N" where #N merged into `unstable` is no fix on main. Issues live in `smucclaw/l4-ide` and must be written so; a bare `#N` meant as an issue is a finding.
+- **`#N`** means `legalese/l4-ide`, a pull request or an issue. For a pull request, read its `baseRefName`: "fixed by #N" where #N merged into `unstable` is no fix on main. An issue filed before 2026-12-17 is cited as `smucclaw/l4-ide#N`, and a bare `#N` meant as one of those is a finding.
 - **"Tested" and "Independence" claims:** re-run them and compare counts.
 
 ### 2. Silent behaviour change

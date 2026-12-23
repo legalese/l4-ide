@@ -1,0 +1,32 @@
+-- One rule that starts the process and one the first hands over to, whose body
+-- is a CONSIDER. `l4 export bpmn` on this file used to export `the process`
+-- without being told, because it was the file's only regulative rule; when a
+-- CONSIDER became a rule the file had two, and the export refused to guess.
+-- It now defaults to the one rule no other rule hands over to. The assertions
+-- are in jl4/tests-cli/Main.hs, beside the other state-graph fixtures.
+
+DECLARE Choice IS ONE OF
+    `left`
+    `right`
+
+DECLARE Step IS ONE OF
+    `decide` HAS `the choice` IS A Choice
+    `settle up`
+
+DECLARE Party IS ONE OF
+    `the Chair`
+
+GIVETH A DEONTIC Party Step
+`the process` MEANS
+    PARTY `the Chair`
+    MUST  `decide` `the choice` WITHIN 2
+    HENCE `settle` `the choice`
+
+GIVEN c IS A Choice
+GIVETH A DEONTIC Party Step
+`settle` MEANS
+    CONSIDER c
+    WHEN `left` THEN FULFILLED
+    OTHERWISE
+        PARTY `the Chair`
+        MUST  `settle up` WITHIN 3

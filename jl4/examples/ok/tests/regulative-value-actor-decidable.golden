@@ -1,0 +1,20 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regulative-value-actor-decidable.l4:57:1-58:39:
+  FULFILLED
+regulative-value-actor-decidable.l4:80:22-29:
+  I found a problem while checking the definition of `exactly an input`:
+    EXACTLY is no longer needed here, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    A name written in an action already refers to the thing it names, and a
+    parenthesised expression is already read as an expression. Write
+    
+      (send e Bob)
+    
+    in place of the EXACTLY and this rule means exactly what it means now.
+regulative-value-actor-decidable.l4:106:1-107:46:
+  FULFILLED
+regulative-value-actor-decidable.l4:157:1-158:48:
+  FULFILLED

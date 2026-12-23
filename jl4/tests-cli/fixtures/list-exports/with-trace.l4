@@ -1,0 +1,31 @@
+-- A file with a #TRACE between its exports. The trace is kept in the copy of
+-- the file that is evaluated and runs before the exports, and its result must
+-- not be taken for an export's: each export keeps its own value, in the order
+-- the file writes them, however many directives come first.
+
+DECLARE Person IS ONE OF Supplier, Buyer
+
+DECLARE Action IS ONE OF
+  deliver
+  pay HAS amount IS A NUMBER
+
+@export The first fact
+`first fact` MEANS "one"
+
+GIVETH A DEONTIC Person Action
+`delivery duty` MEANS
+  PARTY Supplier
+  MUST deliver
+  WITHIN 14
+
+#TRACE `delivery duty` AT 0 WITH
+  PARTY Supplier DOES deliver AT 5
+
+@export The second fact
+`second fact` MEANS "two"
+
+#TRACE `delivery duty` AT 0 WITH
+  PARTY Supplier DOES deliver AT 20
+
+@export The third fact
+`third fact` MEANS 3

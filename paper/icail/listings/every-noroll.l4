@@ -1,0 +1,25 @@
+-- Probe: a quantified obligation with no list type-checks and refuses to run.
+-- EXPECT-EXIT: 1
+-- EXPECT-ERRORS: 1
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+    Landlord
+    Tenant HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+    Sign HAS signer IS AN Actor
+
+alice MEANS Tenant OF "Alice"
+
+GIVETH A DEONTIC Actor Action
+`the tenancy` MEANS
+    EVERY Tenant t
+        MUST   Sign t
+        WITHIN 14
+        ONCE   ALL HAVE
+        HENCE  FULFILLED
+        LEST   BREACH
+
+#TRACE `the tenancy` AT 0 WITH
+    PARTY alice DOES Sign alice AT 1

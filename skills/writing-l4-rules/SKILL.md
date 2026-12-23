@@ -17,7 +17,7 @@ This file is a compact operational guide. For anything syntactic you do not reme
 - [references/regulative.md](references/regulative.md) — deep dive on obligations, `#TRACE`, and the `MUST`/`MAY`/`SHANT`/`DO` `HENCE` `LEST` `BREACH` machinery
 - [references/builtins.md](references/builtins.md) — coercions, HTTP (Hypertext Transfer Protocol) / JSON (JavaScript Object Notation), temporal globals, and the library index
 - [references/gotchas.md](references/gotchas.md) — traps a general-purpose LLM (large language model) will not get right (ditto `^`, asyndetic `...`/`..`, `§` sections, computed fields, `IS` vs `MEANS` vs `IF`, mixfix, and four errors whose message points away from the fix)
-- [references/state-ledger.md](references/state-ledger.md) — the append-only state ledger: `RECORD`/`COMMIT`/`ATTEST`, `RECALL` (last-write-wins) vs `RECALL ALL` (collect-all), recipient-qualified `RECORD … 's` (NOTIFY)
+- [references/state-ledger.md](references/state-ledger.md) — the append-only state ledger: `RECORD`/`COMMIT`/`ATTEST`, `RECALL` (last-write-wins) vs `RECALL ALL` (collect-all), recipient-qualified `RECORD … 's` (ADVISE)
 - [references/sets.md](references/sets.md) — `SET OF a`: `UNION`/`INTERSECT`/`` `LESS` ``/`WITHOUT`, the set-aware `AND`/`OR`/`PLUS`/`MINUS` overloads, `set equals` (bare `EQUALS` on sets is a deliberate error), and the one-level-quotient caveat
 - [references/drafting-patterns.md](references/drafting-patterns.md) — hard-won idioms for formalizing statute (proviso/negative/gate limbs, enumerated cases, statutory tables, leap-safe dates, mandatory vs discretionary outcomes)
 - [references/source-patterns.md](references/source-patterns.md) — the same ground keyed the other way round, on what the **source text says**: reach for it when you are looking at a sentence of statute or contract and do not yet know which L4 shape it wants
@@ -122,7 +122,7 @@ DECIDE `assess risk` IS
                 ELSE LowRisk
     WHEN 1 THEN MediumRisk
     WHEN 2 THEN HighRisk
-    OTHERWISE  Uninsurable
+    OTHERWISE  Uninsurable    -- the source: "three accidents or more"
 
 -- Boolean-returning shortcut: DECIDE … IF
 GIVEN driver IS A Driver
@@ -134,6 +134,41 @@ DECIDE `meets minimum age` IF
 GIVEN n IS A NUMBER
 `square of` MEANS n TIMES n
 ```
+
+**Where the encoding stops: the last branch must not swallow a case nobody thought of.**
+Where the text gives no answer, or gives one that you have not encoded, the answer is not `FALSE`, not zero, not the ordinary one, and not a fact still to be supplied: it is `REFUSE "…"`.
+The usual way to get this wrong is the last branch.
+A cloakroom's tariff says "umbrellas: at most 50; coats: full value".
+A rule that tests for the umbrella and ends in `OTHERWISE value` pays the full value of a parasol, of which the tariff says nothing.
+
+```l4
+IMPORT prelude
+
+DECLARE `kind of thing` IS ONE OF
+    `an umbrella`
+    `a coat`
+    `something else`    -- any kind that the tariff does not name
+
+GIVEN thing IS A `kind of thing`, value IS A NUMBER
+GIVETH A NUMBER
+DECIDE `the cloakroom pays` IS
+    CONSIDER thing
+    WHEN `an umbrella`    THEN min value 50
+    WHEN `a coat`         THEN value
+    WHEN `something else` THEN REFUSE "the tariff does not name this kind of thing"
+```
+
+- **Give the kinds a type of their own**, with a last kind, `something else`, for what nobody thought of; test it with one `WHEN` for each kind, and leave out `OTHERWISE`.
+  `l4 check` then names a kind of the type that has no `WHEN` ("The following branches still need to be considered").
+  That is a warning: the check still prints `Check succeeded.` and exits 0, so read the diagnostics.
+- **Where the input is free text**, let the last branch refuse: `OTHERWISE REFUSE "not encoded: this kind of thing"`.
+- **Refuse only what the text leaves unanswered, or what you have not encoded.**
+  Where the text closes its own list ("means", "only", "any of the following"), what is outside it is a plain no, and `OTHERWISE FALSE` is right.
+  Where the text has a general rule, a kind that it does not single out gets that rule.
+  An input that cannot be (a negative count) is not a refusal either: entry 11.4 of [references/source-patterns.md](references/source-patterns.md).
+
+Before you write a `REFUSE`, work down [the questions to ask, in order](references/source-patterns/11-when-the-encoding-cannot-answer.md#e11-questions); the user documentation has `doc/tutorials/refuse/when-a-rule-cannot-answer.md`.
+`main` reads `REFUSE` from build 109 on, and the default `main` target starts at build 98: for a target that must run on an older build than 109, return a `MAYBE`, with `NOTHING` for the case that is not covered ([references/dialects.md](references/dialects.md)).
 
 **Name the inputs once, in the `GIVEN`; do not repeat them in the head.**
 Write ``DECIDE `assess risk` IS``, not ``DECIDE `assess risk` driver IS``, and the same for `IF` and `MEANS`.
@@ -152,12 +187,6 @@ A local helper under `WHERE` with no `GIVEN` of its own (``WHERE `inc` x MEANS x
 - Mixfix lets a function's name intersperse with its arguments: `` `employee` `works for` `employer` ``.
 - Field access uses the genitive `'s`: `person's age`, `application's employee's nationality`. Note that function arguments bind stronger than genitive. `f r's foo` parses as `(f r)'s foo`, not `f (r's foo)`.
 - Multiple parameters go on one `GIVEN` separated by commas (or wrapped with matching indentation), not successive `GIVEN` lines: `GIVEN a IS A T, b IS A U`.
-
-**Where the encoding stops.** A case the encoding does not cover is not
-`FALSE`, not zero, and not a fact still to be supplied: it is `REFUSE "…"`,
-an uncommon construct with its own chapter — see the last area of
-[references/source-patterns.md](references/source-patterns.md) and, in the
-user documentation, `doc/tutorials/refuse/when-a-rule-cannot-answer.md`.
 
 ### 4. Structure like the source
 
@@ -222,8 +251,10 @@ GIVETH A `salary row`
   BRANCH IF `the seniority` AT MOST 1 THEN `salary row` OF  6_300,    6_300,    6_615
          IF `the seniority` EQUALS  2 THEN ^            ^   6_426,    6_426,    6_747
          IF `the seniority` EQUALS  3 THEN ^            ^   6_554.52, 7_046.11, 7_397
-         OTHERWISE                        `salary row` OF  0,        0,        0
+         OTHERWISE REFUSE "the printed scale has no row for this seniority"
 ```
+
+The last row refuses, because a seniority that the scale does not print has no salary in it, and 0 would be an answer (on `main` builds older than 109, see "Where the encoding stops" in step 3).
 
 **The ruler is load-bearing, not decoration.** With positional `OF` the rank is
 written down nowhere else.
@@ -234,7 +265,7 @@ pointing into the middle of the row — a diagnostic that never says "your colum
 are misaligned". Compute the column widths and the ruler in the same code that
 lays out the rows, so the ruler cannot drift when a column widens. The Ofek
 Hadash encoding does this in a 93-line helper, `source/_tablefmt.py`; see
-`legalese/canon`, `subjects/il/ofek-hadash-2008/encodings/legalese/`, whose
+`legalese/commons`, `subjects/il/ofek-hadash-2008/encodings/legalese/`, whose
 `NOTES.md` §9 is the fullest write-up of this discipline, and §9.2 — "Ditto fails
 loudly when it hits nothing, and silently when it hits the wrong thing" — carries
 the failure modes with a separator-by-separator table.
@@ -288,6 +319,10 @@ LEST    penaltyState           -- optional; consequence on failure
 
 `SHANT` flips polarity — for prohibitions, doing the action is the failure.
 
+**A rule's party is someone who acts, and its action is something they do.**
+A sentence whose subject is a thing and whose verb is a state ("a machine is due back by the seventh day after pickup", "the charges are payable", "no machine shall be released before the deposit has cleared") is not a rule of its own: it is a term of someone's duty, a state other rules read, or a duty whose agent the passive hides.
+Do not make the thing a `PARTY`, and do not cut a duty at its full stop; entry 5.12 of [references/source-patterns.md](references/source-patterns.md) has the three cases and the probes.
+
 **Actors and actions are sum types.** Declare them first; a regulative rule's type is `DEONTIC Party Action`, not `CONTRACT`:
 
 ```l4
@@ -317,7 +352,7 @@ Both type names may be backticked multi-word names, as in `` GIVETH A DEONTIC `A
 
 Actions with fields are **enum constructors** — apply them to arguments like any function (`` `pay invoice` amt recipient ``). Don't use `WITH` inside a `MUST`/`MAY` action; `WITH` is for record construction, not enum constructors.
 
-**Write `BECAUSE "reason"` on every `LEST BREACH`.** The language accepts the bare `LEST BREACH`, `LEST BREACH BY <party>` and `LEST BREACH BY LIST <party>, <party>` too — that is why you will see the other spellings — but the reason string is what a trace prints back, and it is what a legal reviewer or a downstream system reads. A breach with no reason reports the failure without saying which clause failed. (A list literal with nobody in it, `BY EMPTY`, is a check-time error.)
+**On one party's `MUST`, `SHANT` or `DO`, leave the `LEST` off when the default breach says enough.** It names the party, the action it owed and the deadline it missed (for a `SHANT`, the act that broke it). A plain `LEST BREACH` means the same on `unstable` since 2026-12-09, but builds from before that, `main` among them, give a `BREACH` that names nobody ([references/dialects.md](references/dialects.md)), so leaving the `LEST` off is the spelling that reads the same on every build. When a reviewer needs to know why, write `LEST BREACH BY <party> BECAUSE "reason"`: the trace prints the party and the reason in place of the action and the deadline, and the reason is what a legal reviewer or a downstream system reads. A `BECAUSE` with no `BY` names nobody, which is how to blame nobody. Anywhere else (after a `MAY`, after `HENCE`, as a branch of an `IF`) a breach names only whom its `BY` names, so give it `BY` and `BECAUSE` there. `LEST BREACH BY LIST <party>, <party>` names several. (A list literal with nobody in it, `BY EMPTY`, is a check-time error.)
 
 **When the duty falls on a group, not one named party, use `EVERY`.** `PARTY` names one actor; `EVERY` binds the same obligation to every member of a list and gives you one place to hang the follow-on:
 
@@ -541,9 +576,11 @@ Two house-style spellings, in this order of preference:
    [references/source-patterns/11-when-the-encoding-cannot-answer.md](references/source-patterns/11-when-the-encoding-cannot-answer.md#e11-9).
 
 **`ASSUME` is deprecated for declaring inputs (ruled 2026-09-04), and it is
-still accepted.** It parses, type-checks and exports as it always has, and no
-warning is emitted. A module-level `ASSUME` and a section `GIVEN` behave
-identically: assumed until supplied, and promoted the same way at the boundary.
+still accepted.** It parses, type-checks and exports as it always has, and the
+`lint/deprecated-assume` warning it draws stops nothing. A module-level `ASSUME`
+and a section `GIVEN` behave identically: assumed until supplied, and promoted
+the same way at the boundary. (The exception is an `ASSUME` with no type written:
+an `@export` may not read one, as the paragraphs below say.)
 Write new inputs in one of the two forms above; leave existing `ASSUME`s alone
 unless asked to migrate them.
 
@@ -584,11 +621,26 @@ Claude 2026-12-04, pending Meng's review):
   and the service refuses the whole bundle. This one used to pass `l4 check`
   and then fail on every request.
 
-An `ASSUME` of **no** inputs is a value and stays publishable. The check follows
-every rule the export reaches, so hiding one behind a helper does not help. The
+An `ASSUME` of **no** inputs is a value and stays publishable, so long as its
+type is written, and an `ASSUME` of the file is an input of an `@export` that
+reads it itself or through another rule of the file. The check follows
+every rule the export reaches, so hiding an assumed rule behind a helper does
+not help. The
 typechecker and the `jl4-service` deploy both reject the head-form spelling;
 `l4 export blawx` is the exception and compiles it, because a Blawx interview asks a person for the
 answer rather than receiving it in a request.
+
+**An `ASSUME` that an export reads must have its type written.** `ASSUME rate`,
+with no `IS A`, is a type error
+(`check/export-assume-untyped-input`) when an `@export` reaches it, directly,
+through a helper or through an `IMPORT`; the type the checker infers is not
+published for you. Write it as a section `GIVEN` under the heading of the section
+whose rules read it (`GIVEN rate IS A NUMBER`), or, until you move it, as
+`ASSUME rate IS A NUMBER`. An `ASSUME` in an imported
+file cannot be supplied by a request even with a type, and an `@export` that
+reads one, itself or through a rule, is left out of the deployment with the warning
+`check/export-assume-reached`: make it an input of the
+rules that read it, or define it.
 
 **Only within one module, and reaching outside it is refused (2026-09-08).** An
 `@export` that reaches a rule in an `IMPORT`ed module which reads a section
@@ -789,6 +841,23 @@ file.
     `age`  IS 25
 ```
 
+### A copy with changes: `BUT WITH`
+
+The same record with some fields changed; every field you do not name is copied.
+
+```l4
+`Bob next year` MEANS `Bob` BUT WITH `age` IS 26
+```
+
+Use it for variations on a case: the same claimant but born later, the same claim
+but with one limb not made out. Computed fields are worked out again from the new
+values. The record before `BUT WITH` is a name or a bracketed expression
+(`(alice's spouse) BUT WITH …`), and one expression takes one field list.
+Brackets are compulsory round a `BUT WITH` that uses commas inside another field
+list, round a `WITH` record that uses commas inside a `BUT WITH`, and round a
+`BUT WITH` that is an input after `OF` (`f OF a, (b BUT WITH …)`). Reference:
+[`doc/reference/types/record-update.md`](../../doc/reference/types/record-update.md).
+
 Entry 6.2 of the phrasebook, [references/source-patterns/06-parties-and-things.md](references/source-patterns/06-parties-and-things.md#e6-2), shows when a record is the right shape for a list of limbs in the source.
 
 ### Directives
@@ -889,8 +958,10 @@ Twenty-four libraries ship: `prelude`, `daydate`, `time`, `datetime`, `timezone`
 
 **Write a module name with its file's exact capitals:** `IMPORT daydate` for `daydate.l4`; `IMPORT dayDate` finds nothing.
 When the capitals are all that is wrong, the error names the spelling to use: ``Did you mean `daydate`?``.
-This holds for `l4` and the language server from the fix for smucclaw/l4-ide#1080 on.
-An older binary on a Mac or Windows computer can still find a file under other capitals in some folders, so a line that checks there may fail on Linux, in the web playground and on Legalese Cloud: match the capitals anyway.
+This holds on every computer and everywhere L4 runs, with three limits.
+In a name with accented letters, such as `café`, a disk that stores those letters taken apart (the older Mac HFS+ format) may still accept `` IMPORT `CAFÉ` ``.
+And when L4 cannot list a folder to check the capitals, it uses the file the operating system reports, under any capitals.
+And on a disk formatted ExFAT or FAT32, a rename that changes only capitals, if the folder's modification time is then put back as an unpacking or copying program that keeps times does, can go unseen by a long-running editor or REPL, or between the files of one `l4 check` or `l4 run` that is given several, until the folder changes again.
 
 ---
 
@@ -922,7 +993,7 @@ isEligible p MEANS p's citizen && p's years >= 5 && !p's disqualified
 ## Troubleshooting
 
 - **Parse error: unexpected token** — L4 is layout-sensitive. Check indentation.
-- **Pattern match not exhaustive** — add `OTHERWISE` or handle every enum constructor.
+- **Pattern match not exhaustive** — give the kind that is named its own `WHEN`. The message at run time also offers a catch-all `OTHERWISE`: take it only where the source closes the list or has a rule for any other case, or to refuse, because elsewhere it hides the kind you forgot (see "Where the encoding stops" in step 3).
 - **Not in scope** — define the function before use, or add the needed `IMPORT`.
 - **Type mismatch** — use the explicit coercions (`TOSTRING`, `TONUMBER`, `TODATE`, …); L4 does no implicit coercion. See [references/builtins.md](references/builtins.md).
 - **`#TRACE` returns a residual obligation instead of `FULFILLED`** — the trace ended in a state with open obligations. Read the residual: it tells you exactly what's still owed and by whom.

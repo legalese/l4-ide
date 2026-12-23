@@ -2,7 +2,8 @@
 -- to a later definition. Here `@infixl 6` sits above an #EVAL directive, not
 -- above a binary operator definition. It is reported as misplaced and
 -- ignored; in particular `leakTarget` does NOT silently acquire fixity, so a
--- bare chain over it keeps the usual arity error (no default fixity).
+-- bare chain over it reads two ways and is reported as ambiguous (no default
+-- fixity).
 
 @infixl 6
 #EVAL 1

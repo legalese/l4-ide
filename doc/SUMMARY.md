@@ -7,6 +7,7 @@
 ## Quick links
 
 - [Types](reference/types/README.md)
+  - [BUT WITH](reference/types/record-update.md)
   - [WITHAL](reference/types/WITHAL.md)
 - [Functions](reference/functions/README.md)
 - [Control Flow](reference/control-flow/README.md)
@@ -14,6 +15,7 @@
 - [Operators](reference/operators/README.md)
 - [Syntax](reference/syntax/README.md)
   - [Field opening](reference/syntax/field-opening.md)
+  - [Reading a contract's named facts: `l4 list-exports`](reference/syntax/list-exports.md)
 - [Regulative](reference/regulative/README.md)
   - [AFTER](reference/regulative/AFTER.md)
   - [Traces on the calendar: starting a `#TRACE` at a date](reference/regulative/dated-traces.md)

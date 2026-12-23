@@ -316,6 +316,11 @@ Which branch is taken, and what is used when it is left out, depends on the moda
 For a prohibition the polarity flips: the deadline passing quietly is the good outcome. `HENCE` always names the outcome the rule wants, and `LEST` the one it does not.
 Not using a permission is not a breach unless you make it one: a `LEST BREACH` after a `MAY` breaches when the permission goes unused.
 
+Writing a default out does not change it.
+On one party's `MUST`, `SHANT` or `DO`, a plain `LEST BREACH`, with no `BY` and no `BECAUSE`, means exactly what leaving the `LEST` off means: the breach names the party, the action it owed and the deadline it missed, or, for a `SHANT`, the act that broke it.
+A `LEST BREACH` after a `MAY` is not a default (a `MAY`'s default is `FULFILLED`), and its breach names nobody, as does any other `BREACH` with no `BY`: after `HENCE`, as a branch of an `IF` or an operand of `RAND` or `ROR`, with a `BECAUSE` and no `BY`, or as the `LEST` of an [EVERY](EVERY.md#the-join-line-once-or-once-per-member) group that waits for everyone (`ONCE ALL HAVE`).
+A `LEST BREACH` on an obligation that is itself an operand of `RAND` or `ROR` is still one party's, and names it, and so is each member's under an `EVERY` that goes `UPON EACH`.
+
 ### Which rule a HENCE or LEST belongs to
 
 A rule has no closing word, so a rule written under another rule's `HENCE` or `LEST` is still open when the next `HENCE` or `LEST` comes.
@@ -466,12 +471,81 @@ LEST BREACH BY LIST party, party BECAUSE reason
 ```
 
 `BY` names the party in breach, or a `LIST` of several, one line of the answer each, and [BECAUSE](BECAUSE.md) gives the reason, a STRING.
+With no `BY`, a breach names nobody, except a plain `LEST BREACH` on one party's `MUST`, `SHANT` or `DO`, which names that party as a missing `LEST` does ([HENCE and LEST](#hence-and-lest)).
 
 ```l4
 LEST BREACH BY LIST Seller, Carrier BECAUSE "goods lost in transit"
 ```
 
 `FULFILLED` is also the natural result for a case where no duty arises: ``IF NOT `conditions are met` THEN FULFILLED ELSE PARTY …``.
+
+### How `l4 render` reads FULFILLED
+
+`FULFILLED` is a word of the language and not of the contract, so `l4 render` does not print it as the result of a rule.
+`FULFILLED` means nothing more is owed, so a sentence that ends in it ends there.
+`l4 nlg` leaves it out in some places and prints it in others, listed [below](#where-the-keyword-is-still-printed).
+
+| You write                                                             | `l4 render --format text` reads                                                     |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| ``PARTY Alpha MUST `keep the file` WITHIN 30 HENCE FULFILLED``        | Alpha must keep the file within 30.                                                 |
+| ``PARTY Alpha MAY `keep the file` WITHIN 30 LEST FULFILLED``          | Alpha may keep the file within 30.                                                  |
+| ``PARTY Alpha MUST `keep the file` WITHIN 30 LEST FULFILLED``         | Alpha must keep the file within 30. Failing that, nothing further is owed.          |
+| ``PARTY Alpha SHANT `send the notice` WITHIN 30 LEST FULFILLED``      | Alpha must not send the notice within 30. If that is done, nothing further is owed. |
+| ``IF `the file is sensitive` THEN PARTY Alpha MUST … ELSE FULFILLED`` | A conditional duty is: if the file is sensitive, Alpha must keep the file.          |
+| A `BRANCH` whose last arm is `OTHERWISE FULFILLED`                    | the arms down to the last that owes something, with no "Otherwise" arm              |
+| A `CONSIDER` whose last case is `OTHERWISE FULFILLED`                 | the cases down to the last that owes something, with no "Otherwise" case            |
+| ``IF `the file is sensitive` THEN FULFILLED ELSE FULFILLED``          | … means nothing further is owed.                                                    |
+
+A `HENCE FULFILLED` is the default after every modal, and a `LEST FULFILLED` is the default after `MAY` only (the table under [HENCE and LEST](#hence-and-lest)), so the text says nothing of them.
+**After `MUST`, `SHANT` and `DO` the default of a `LEST` is `BREACH`, so a `LEST FULFILLED` there says that missing the deadline is harmless, and the text keeps it**: "Failing that, nothing further is owed." after `MUST` and `DO`, and "If that is done, nothing further is owed." after `SHANT`.
+Otherwise two rules, one with `LEST FULFILLED` and one with none, would read alike although a breach follows one and not the other.
+`l4 nlg` does the same: it leaves out such a `lest` after `MAY`, and after `MUST`, `SHANT` and `DO` it prints "lest nothing further is owed".
+Reading a `LEST FULFILLED` after `MUST`, `SHANT` and `DO` as "nothing further is owed", and not as nothing, is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+
+**A rule that owes nothing whichever way it goes is not read out.**
+When every result of an `IF`, a `BRANCH` or a `CONSIDER` is `FULFILLED`, at any depth, the rule reads "means nothing further is owed".
+Naming a condition or some of the cases would suggest that something is owed otherwise.
+A `RAND` or a `ROR` of `FULFILLED` results is a result that owes nothing for this test, though written on its own it still lists its members.
+A `CONSIDER` reads this way only when it has an `OTHERWISE`.
+One with no `OTHERWISE` has its cases listed, because a value that matches none of them has no answer: the run stops with an error.
+This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+The same test applies to a last `ELSE` or `OTHERWISE`, so one that owes nothing at any depth is left out like a bare `FULFILLED`.
+The arms just before it that owe nothing are left out with it, because a ladder is decided in order and whatever reaches them owes nothing either way.
+So a `BRANCH` that gives a duty, then `FULFILLED`, then `OTHERWISE FULFILLED` reads like the `IF` with that one duty, and a `CONSIDER` of the same shape lists the duty's case alone.
+An arm that owes nothing stays where a later arm owes something.
+The last arm is said after all, and nothing is left out with it, where the arm that would then be last still gives only `FULFILLED`, which happens around a `CONSIDER` with no `OTHERWISE`: without it the rule would end on a condition over results that owe nothing.
+This is assumed, not ruled (decided by Claude 2026-12-17, pending Meng's review).
+
+When an `ELSE`, or the `OTHERWISE` of a `BRANCH`, that owes nothing leaves one branch, the branch reads as a sentence and not as a list of one.
+A `CONSIDER` that is left with one case stays a list of one.
+A result of `FULFILLED` that stays reads "nothing further is owed", because the sentence needs a result: a `THEN FULFILLED` or a `WHEN` case that a later arm which owes something follows, or where the last arm is said, and a member of a `RAND` or a `ROR`.
+
+```text
+1. A duty that is waived first is:
+    (a) If the file is sensitive: nothing further is owed;
+    (b) Otherwise: Alpha must keep the file.
+```
+
+The words "nothing further is owed" are assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review), and `--lang he` has a draft Hebrew for them that no Hebrew-speaking lawyer has reviewed.
+
+In `l4 render --format json` the structure is unchanged: the arms the text leaves out are all there, and a `FULFILLED` arm is still a leaf that says `FULFILLED`.
+The connector of a `CONSIDER` that owes nothing is "means", as in the text, where it would otherwise be "is determined by".
+One kind of leaf does change: a contract written inside another expression, as an argument to a rule or after `GIVEN … YIELD`, is written out as one sentence, and that sentence is the leaf.
+Since the text is that leaf, the leaf leaves out what `l4 nlg` leaves out, and says "nothing further is owed" where `FULFILLED` would otherwise remain as a result in the sentence.
+This is assumed, not ruled (decided by Claude 2026-12-16, pending Meng's review).
+
+#### Where the keyword is still printed
+
+`l4 render` still prints `FULFILLED` where it is a value set out on its own: a positional argument of a rule, as in "plain of FULFILLED", or a field of a record that is laid out as a list.
+Where the value is part of a longer sentence, such as a named argument, a `LIST`, or a record inside a contract written after `GIVEN … YIELD`, it reads "nothing further is owed", like a result.
+
+`l4 nlg` leaves out an `else`, an `otherwise`, a `hence` and a `lest` after `MAY` that owe nothing, and with such an `else` or `otherwise` the arms and cases just before it that owe nothing.
+It still prints `FULFILLED`:
+
+- after `then` in an arm that stays, including a `CONSIDER` case and a `BRANCH` arm;
+- as a member of a `RAND` or a `ROR`;
+- as the whole of an `#EVAL`, including an `IF`, a `BRANCH` or a `CONSIDER` with an `OTHERWISE` that owes nothing, which reads as `FULFILLED` alone;
+- as a value: an argument to a rule, an item of a list or a field of a record.
 
 ## PROVIDED
 
@@ -541,7 +615,8 @@ decides which by looking the name up:
    `HENCE` and `LEST`. (A name that refers only to the action's own field
    selector -- `amount` naming the `amount` field being matched -- is treated
    the same way, because a selector is a function and can never be the value
-   the slot wants.)
+   the slot wants. If a function in scope has the same spelling, the name is
+   refused: see below.)
 
 There is no keyword to choose between them: whichever is true of the name is
 what it means.
@@ -568,32 +643,102 @@ PARTY Alice  MUST transfer (price PLUS 50) recip WITHIN 30
 `recip` above still follows the rule at the top of this section: a reference
 if something in scope is called `recip`, a placeholder otherwise.
 
+A function cannot be compared, so naming one as an input of the action is an
+error: an event matches only a value equal to the one in the action, and two
+functions are never equal. `l4 check` says so
+(`check/action-pattern-not-comparable`; see
+[A function named in an action](../errors/README.md#a-function-named-in-an-action)).
+To compare with what a function gives, apply it in brackets, as in
+`MUST pay (double 5)`.
+
+A field of the action that is also the spelling of a function in scope is
+refused in the same way. The function can be one the file defines or an
+imported one, such as the prelude's `sum`, `count` or `max`. The field is a
+placeholder where it is written, so the function is the name's only other
+meaning, and `l4 check` reports `check/action-pattern-not-comparable` and
+nothing else. When several functions have the name, as the prelude's two `max`
+do, the error lists each one with its type. Give the placeholder a name that
+nothing else in scope uses: ``MUST `pay invoice` `invoice sum` ``. A use of the
+name in the rule's `PROVIDED` is the placeholder where it is compared, as in
+`sum > 0`, and the function where it is applied, as in `sum (LIST 1, 2) > 0`,
+and neither draws an error of its own. A use that fits both, such as an
+argument of a function that takes a value of any type, draws
+`check/ambiguous-identifier`. The exception is a field whose type is a type
+parameter of the action's type that no earlier argument of the action has
+settled, and the rule's `GIVETH` does not settle it: there the name still means
+the function as well as the placeholder, and a comparison draws an error of its
+own. Write the new spelling wherever the rule means the placeholder, and those
+errors go with the refusal.
+A field whose name is also a value in scope, a constant of the file or an input
+of the rule, refers to that value like any other name.
+
+The same holds for a value that holds a function, such as a list of functions,
+and for a name that is defined further down the file than the rule, when the
+input it fills holds a function: no event could match either. The error says
+which. A non-empty list of functions cannot be pinned, since comparing two lists
+compares their elements and a function cannot be compared. A few values that
+would compare are refused as well, `EXACTLY NOTHING` where the input holds a
+`MAYBE` of a function, for one. Write the constructor out without the keyword,
+`NOTHING`, and it matches the event that carries it.
+
+When a name written as an input of the action refers to a value defined at the
+top of the file, or imported, `l4 check` adds a note that says which one, and
+where it is defined. An input of a section `GIVEN` draws it as well, as a value at
+the top of the file does. There is no note for a name that is the action itself,
+for a rule input or other local value, or for an expression in brackets, such as
+`(price PLUS 50)`. The note asks for nothing. It is there so that a rule keeps
+meaning what it says if a file later defines a name that a placeholder was
+already using. If a placeholder was meant, choose a name that is not already
+taken. The note is not written beside an error about the name itself, an
+ambiguous name or a function that cannot be compared, since it would say the
+opposite.
+
 ### EXACTLY (deprecated)
 
-`EXACTLY` used to be the keyword that spelled the first branch above -- "this
-argument is a value to require," not a name to bind. It still parses and
-still works exactly as it always did, but it is no longer needed: the checker
-now takes the reference on its own. Where dropping it is safe, the checker's
-warning says exactly what to write instead -- for a name, just the name; for
-any other expression, the expression with its parentheses kept:
+`EXACTLY` before a name or an expression says to compare an event's value with
+it. `l4 check` warns that the keyword is deprecated (`lint/deprecated-exactly`)
+and says what to write instead: the name without the keyword, or the expression
+with its parentheses kept. The rule means the same with the keyword as without
+it, except in the two cases at the end of this section.
 
 ```l4
 MUST EXACTLY (send capital to borrower)   -- deprecated
 MUST (send capital to borrower)           -- means the same thing
 ```
 
-One case keeps its warning without a suggested drop: an `EXACTLY` operand
-that refers to nothing in scope (a typo, or a name not yet defined) would
-become a silent placeholder if the keyword were simply removed, so the
-checker flags it without offering that rewrite. Fix the name instead of
-dropping the keyword there.
+The advice to drop the keyword says that nothing is broken, so it is given only
+when the whole action checks: beside an error in the action, wherever in it, only
+the error is given. An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or
+`LEST` does not withhold it.
+
+The warning does not suggest dropping the keyword where that would change the
+rule. That is the case when the name refers to nothing in scope, so that without
+the keyword it would be a placeholder, and the case when the name is both a value
+and a constructor, so that without the keyword it would be the constructor. Fix
+the name there. These warnings are given whatever the check of the name says.
 
 ## RAND and ROR
 
 `RAND` and `ROR` combine two rules that run at the same time, on the same events.
 
 - `A RAND B` is fulfilled when both are fulfilled, and breached as soon as either is breached. When both sides fail, the compound is breached at the **earlier** of the two failures, because the first failure already loses it, and the breach names both sides' failures, left first.
-- `A ROR B` is fulfilled as soon as either is fulfilled, and breached only when both are breached. When all alternatives fail, the compound is breached at the **later** of the failures, when the last alternative missed its chance, and the breach names every alternative's failure, left first.
+- `A ROR B` is fulfilled as soon as either is fulfilled, and breached only when both are breached. When all alternatives fail, the compound is breached at the **later** of the failures, when the last alternative missed its chance, and the breach names only the sides whose failure took effect then, each with all of its own failures. A side that failed earlier was a choice nobody took, not a duty, and is not named, whatever event showed it; two sides whose failures took effect at the same instant are both named, left first.
+
+Both sides of an `ROR` take each event before L4 decides anything about it.
+A side that is fulfilled then settles the choice: the other side is dropped, whatever it would have done at later events, and an error it would have met later is never reached.
+A side that is lost while the other is still open is dropped too, and is no longer printed in what remains to be done.
+A side can be lost before L4 can tell, when its failure waits inside a `RAND` beside a part that is still open.
+Once an event later than its failure has passed, such a `RAND` counts as lost, and is dropped with its open part, if the other side is still open after that event; if the other side's failure then turns out to have taken effect no earlier, the breach is dated at the later of the two and names the side or sides whose failure took effect then.
+If the other side is lost too, the `RAND` keeps running its open part, and a later failure there joins its list, as it would in a `RAND` on its own.
+So an `ROR` whose sides are both lost runs on to the end of the trace while either still has an open part, and a part that starts itself again in a `LEST` adds its failures to the list at every level, up to the limit on how many failures one breach may gather ([More failures were joined into one breach than the limit](../errors/README.md#eval-too-many-joined-failures)).
+So which failures the breach names depends on when the failures took effect, not on which events showed them: a tick that nobody acts on does not change it.
+Two sides that are the same obligation are not merged, so a rule that starts itself again on both sides of an `ROR` doubles what it waits on each time, until the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)).
+Every side of an `ROR` is started, so a rule that starts itself again in a `LEST` on its first side, beside a second side the same event will lose, keeps that second side's duties open at every level until the event reaches them; one event that passes many of the first side's deadlines can then reach the same limit.
+Write the side that starts itself again second, and the other side is lost and let go at each level first.
+
+An `ROR` with a side that can refuse, read an input that is not known, or hold an `EVERY … ONCE ALL HAVE`, still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains; its breach names the same sides as one run in step.
+This rule for an `ROR` is NORM-LOG-SPEC's N17 (ruled 2026-10-26); merging two sides that are the same obligation is not built.
+Which failures a lost `ROR` names is card S4 of the Semantics Rulings bench (option C, CSL's answer, 2026-12-16), recorded in NORM-LOG-SPEC §6.1; before it, the breach named every side's failures, left first, as a `RAND`'s does.
 
 In both, the order the operands are written in makes no difference to when, or to which failure decided it; see [When a breach happened](#when-a-breach-happened).
 
@@ -611,6 +756,69 @@ GIVETH A DEONTIC Party Action
 `RAND` binds more tightly than `ROR`: `A ROR B RAND C` means `A ROR (B RAND C)`.
 A combination can follow `HENCE` or `LEST`, so one event can start several duties.
 
+What remains to be done prints with the word the rule used between its parts, `RAND` or `ROR`.
+A part that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.
+The line shows how the parts are grouped, but it is not L4 to paste back, because an obligation's `HENCE` or `LEST` would take what follows it.
+
+### What a side of an ROR recorded
+
+A side of an `ROR` can record as it goes, with `RECORD`, `COMMIT` or an `ADVISE`.
+While the choice is open, a `RECALL` sees what every side has recorded so far.
+Once a side is fulfilled the choice is made, and from then on a `RECALL` does not see what a dropped side recorded.
+The entries stay in the ledger.
+`RECALL ALL` still returns them, and `l4 run`'s listing prints each with `(its ROR side was dropped, so RECALL skips it)`.
+`l4 explore` asks its properties of the same view a `RECALL` has.
+
+```l4
+DECLARE Party IS ONE OF Buyer, Courier, Clerk
+DECLARE Action IS ONE OF `pay online`, `pay at the counter`, `check the books`
+
+GIVETH A DEONTIC Party Action
+`online` MEANS
+    COMMIT `channel` IS "online" HENCE
+    PARTY Buyer MUST `pay online` WITHIN 14
+
+GIVETH A DEONTIC Party Action
+`counter` MEANS
+    PARTY Buyer MUST `pay at the counter` WITHIN 14
+
+GIVETH A DEONTIC Party Action
+`the books` MEANS
+    PARTY Clerk MUST `check the books` WITHIN 30
+    HENCE COMMIT `channel seen` IS (RECALL OFFICIAL's `channel`) HENCE FULFILLED
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+    (`online` ROR `counter`) RAND `the books`
+
+#TRACE `the sale` AT 0 WITH
+    PARTY Buyer DOES `pay at the counter` AT 3
+    PARTY Clerk DOES `check the books` AT 5
+```
+
+The buyer paid at the counter, so the online side was dropped, and the clerk's `RECALL` answers `NOTHING`.
+Had the clerk checked at day 2, before anything settled, it would have answered `JUST OF "online"`.
+That holds for a `RECALL` whose answer is recorded as it stands.
+A `RECALL` inside a value that L4 stores before working it out, such as an element of a `LIST`, is made when the value is first needed, which can be after the settle, and then it sees what is visible by then.
+
+Five cases are easy to miss.
+
+- **A side that has failed while another is still waiting** keeps its records visible, because nothing has won yet.
+  They are skipped from the moment another side is fulfilled.
+  When every side fails, the records stay.
+- **A name used both inside and outside the `ROR`** records once, the first time it is reached.
+  The record is skipped only while every side that used the name has been dropped, so a later use from outside brings it back: a `RECALL` can find nothing and later find the record with no new write.
+- **On the event that settles the choice**, L4 cannot tell whether a `RECALL` on the other side of a `RAND` came before or after the settling.
+  If a dropped side recorded that cell, or reached its record through a shared name, L4 stops with an error that names the cell and both sides, also where a later record would have given the same answer either way.
+- **A choice settled by time running out**, when a `MAY` lapses or a `SHANT`'s window passes, is seen only on a later event, and L4 does not know the instant it was settled.
+  L4 treats a choice settled by an act the same way.
+  So a `RECALL` made on that same event stops the run, whether it is dated after the deadline or before the act (a `LEST` that reads at its own deadline), and an event between the two, on which nobody acts, turns that error into an answer.
+- **An `ROR` run one side after the other** (above) drops nothing, so a `RECALL` sees what both of its sides recorded.
+
+One limit: a contract can be evaluated in two calls, with `EVALTRACE` applied to what an earlier `EVALTRACE` left over.
+What the sides of an `ROR` still undecided at the end of the first call recorded in it is never skipped in the second, whether or not one of them had already failed.
+What a side dropped in the first call recorded stays skipped.
+
 ## When a breach happened
 
 Every failure a breach names carries two instants.
@@ -618,7 +826,7 @@ Every failure a breach names carries two instants.
 - **When it took effect.** For a missed deadline, the deadline — or, for an obligation entered after its own deadline, the moment it was entered (see [WITHIN](#within)). For a broken prohibition, the act that broke it. For a `BREACH` written in a `HENCE` or `LEST`, the instant that continuation counts from: the missed deadline under a `LEST`, the act (or a kept prohibition's deadline) under a `HENCE`.
 - **When it came to light.** The time of the event that showed it. L4 only learns that a deadline has passed when a later event arrives, so a deadline of 5 that nothing shows until an event at 10 took effect at 5 and came to light at 10.
 
-A compound is breached at the instant its parts' failures took effect, worked out the way the operators read: a `RAND` at the earliest, an `ROR` at the latest, and inside out when they are nested. With `(P MUST x WITHIN 1 ROR Q MUST y WITHIN 10) RAND R MUST z WITHIN 5` and nobody acting, the `ROR` holds until Q's deadline at 10, so the `RAND` is lost at 5, by R — not at 1, because P's miss lost nothing while Q could still act. The failures that fix that instant are the **decisive** ones. The breach report prints the first of them in the usual words, then any others that failed at the same instant, then every failure in the order the rule is written:
+A compound is breached at the instant its parts' failures took effect, worked out the way the operators read: a `RAND` at the earliest, an `ROR` at the latest, and inside out when they are nested. With `(P MUST x WITHIN 1 ROR Q MUST y WITHIN 10) RAND R MUST z WITHIN 5` and nobody acting, the `ROR` holds until Q's deadline at 10, so the `RAND` is lost at 5, by R — not at 1, because P's miss lost nothing while Q could still act. The failures that fix that instant are the **decisive** ones. The breach report prints the first of them in the usual words, then any others that failed at the same instant, then every failure it names in the order the rule is written (for an `ROR`, only the failures of the sides that decided it; see [RAND and ROR](#rand-and-ror)):
 
 ```text
 DEONTIC BREACHED:
@@ -649,7 +857,76 @@ DEONTIC BREACHED:
 
 That is `(PARTY P MUST x WITHIN 5) RAND (PARTY Q MUST y WITHIN 5)` with one event at 10. Written the other way round, it reports the same instant and the same two decisive failures; only the order of the lists follows the rule, and the first line names Q. The `at` is when the breach came to light; `NEVERMATCHESPARTY` and `NEVERMATCHESACT` are how a `WAITUNTIL` event prints.
 
+A broken prohibition (`SHANT`, `MUST NOT`) is reported as a violation at the instant of the act that broke it, and not as a deadline that was missed:
+
+```text
+DEONTIC BREACHED:
+  party
+    Tenant
+  who did action
+    sublet
+  at
+    3
+  violated the prohibition binding party
+    Tenant
+  who must not do the action
+    sublet
+  the violation was at
+    3
+```
+
+That is `PARTY Tenant SHANT sublet WITHIN 10` with the act `sublet` at 3.
+A prohibition that takes a `PROVIDED` condition prints it after the action.
+In a compound breach, the entries under `and at the same instant` and `and the breach names, in order` word a broken prohibition the same way.
+
+A declared breach, `BREACH BY Tenant BECAUSE "rent unpaid"` after a `WITHIN 30`, has no deadline in its words, so the text ends it with the instant it took effect, which is the deadline, even if a tick at 31 is what showed it (that the text gives that instant and not the tick's is decided by Claude 2026-12-15, pending Meng's review):
+
+```text
+DEONTIC BREACHED:
+  BREACH
+  BY Tenant
+  BECAUSE "rent unpaid"
+  AT 30
+```
+
+A breach that names several parties gives each entry its own `AT`, on the line of its `BY`.
+On a dated trace the instant is a date, `AT 2026-07-01, Wednesday`.
+The text a person reads says it: the `Result:` of `l4 run`, the editor's message and the REPL.
+Only a result that is itself a breach, or a `RAND` or an `ROR` with one in it, says its instant.
+Some text does not say it:
+
+- a breach inside a `LIST`, a `JUST` or a record, in the `Result:` of `l4 run`;
+- the breach at the end of the evaluation tree that `l4 run` prints under `Trace:`, which prints values as `l4 run --json` does;
+- the text of `l4 lts`, which says at what instant the clock stands, the tick that showed the breach, and not when the breach took effect;
+- the text of `l4 explore`, whose residuals print as its state keys do.
+
+`l4 run --json`'s `value` and `l4 explore`'s state keys are machine-readable output, so they print the breach without it.
+`l4 explore` tells a missed deadline, or a violated prohibition, apart from another by its instant, but it treats a declared breach the same whatever its instant, and did before the `AT` existed.
+Putting the `AT` in its state keys would split states that are one today.
+
 `l4 batch` gives the same answer as data: each object in `failures` has `effective` and `observed`, and the breach has the compound's `effective` and `observed` instants and `decisive`, the positions in `failures` of the decisive ones. `anchor` is the position of the one the scalars describe.
+
+### A provisional breach
+
+A `RAND`, or an `EVERY` whose members are still waiting, can be breached while another of its parts is still open, at an instant the trace has not yet gone past.
+Then another failure at that same instant may still come to light, and join the decisive ones.
+With `(PARTY P SHANT x WITHIN 10) RAND (PARTY Q MUST y WITHIN 5)` and P acting at 5, the trace shows P's breach at 5, but nothing yet shows whether Q missed the same instant; a tick at 6 shows it, and the breach then names P and, at the same instant, Q.
+So such a breach, reported before any event later than its instant, is **provisional**, and `l4 run` says so on its first line:
+
+```text
+DEONTIC BREACHED, PROVISIONALLY:
+```
+
+`l4 batch` and the decision service add `"provisional": true` to such a breach; a breach without the key is settled.
+The mark is cautious: a part that is still open marks the breach even when it could not fail at that instant.
+A provisional breach keeps its instant: only its decisive failures may grow, and only at that instant; with them, which failure the breach is reported under may change, as a missed deadline is preferred over a `BREACH` written in a `LEST` or `HENCE`.
+Once an event later than its instant has passed, a breach is settled, and its instant and decisive failures stay as they are on any longer trace that gives an answer.
+An error later in the trace still replaces the breach: the same ruling says the error should be reported beside it, which is not built yet.
+Inside an `ROR` run in step, a `RAND` side that is lost and settled while the other side is still open is dropped, with its waiting part, so an error that part would meet later is not reached; when the other side is lost too, or it is the `ROR`'s last side left, it runs on as any `RAND` does.
+An `ROR` whose alternatives are both breached reports a provisional breach if one of them was, and is otherwise unchanged.
+`l4 lts list` and the norm log do not carry the mark.
+This is CSL's distinction between a potential and a settled verdict, ruled for L4 by card S2 of the Semantics Rulings bench on 2026-12-15.
+The wording `PROVISIONALLY` and the key's name are not ruled.
 
 What this does **not** promise:
 
@@ -658,17 +935,20 @@ What this does **not** promise:
   When one side of a `RAND` reads a record the other side makes (a `RECALL` of a `RECORD` or `COMMIT` made in the other side's `HENCE`), L4 runs the two sides in step, against one shared ledger: each event of the trace is offered to the left side and then to the right before the next event is offered to either.
   So a read sees every record the other side made at an earlier event, and none it made at a later one, whichever side is written first.
   The members of an `EVERY` with `UPON EACH`, or with no join line, are run the same way, as the sides of a `RAND`.
-  Two cases are still refused: evaluation stops with an error instead of answering, and the error names the record, both sides and the two instants.
+  Three cases are still refused: evaluation stops with an error instead of answering, and the error names the record, both sides and the instant of each.
   The first is a read and a record made while the two sides take one event, when the left side's turn, which comes first, is not the earlier instant: one event can reveal a deadline missed some time before it, and a `LEST` that records the miss records it at that deadline.
   The second is a read and a record made at one instant while the two sides take one event, because nothing says which of the two happened first.
+  The third is a `RECALL` on one side while the other side's `ROR` settles, or a shared name brings a record back, so that what the `RECALL` sees of that cell may change (see [RAND and ROR](#rand-and-ror)).
   Two records of one cell are stopped the same way, even when nothing inside the `RAND` reads the cell, because `l4 run`'s listing and an `l4 explore` property read the cell's last entry afterwards.
   One is two sides recording different values while they take one event; the same value on both sides is fine.
   The other is a side recording a cell for an earlier instant after the other side recorded it for a later one, which is what a `LEST` on the right side does when the event that the left side acts on also shows that the right side's deadline had passed.
-  An `ROR`, or an `EVERY … ONCE ALL HAVE`, on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side, and the group's members after the first), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
+  An `ROR` run one side after the other (see [RAND and ROR](#rand-and-ror)), or an `EVERY … ONCE ALL HAVE`, on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side, and the group's members after the first), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
+  A read made there before the settle, of a cell that the settle changes, passes only if it is dated before the `ROR` that settles started.
   A `RAND` is run in step under `#EVALTRACE`, in the REPL and in a decision-service request for a full trace too, so they give the answers `l4 run` gives; the trace then shows the `RAND`'s stream and its value but not its sides' own steps, and a part of an event that only the sides looked at prints as `(...)`.
-  An `ROR` still runs its left side over the whole trace before it starts the right one, so a read on one side could see a record from its future or miss one from its past; evaluation stops with the same error when what a read saw depended on that order.
+  An `ROR` run one side after the other runs its left side over the whole trace before it starts the right one, so a read on one side could see a record from its future or miss one from its past; evaluation stops with the same error when what a read saw depended on that order.
   It stops even where the `ROR`'s answer would have come out the same, as when the right side is fulfilled before the left side's read, because L4 would have to keep running the other alternative to know, and it does not do that yet.
-  Once an `ROR`'s left side is fulfilled, L4 does not run the right side at all, so a record the right side would have made is never made; written the other way round, that side would run first and could make it.
+  Once such an `ROR`'s left side is fulfilled, L4 does not run the right side at all, so a record the right side would have made is never made; written the other way round, that side would run first and could make it.
+  The same holds for any `ROR` whose first side is already fulfilled before the first event.
   So when a read on another side, in the left side itself or on the other side of a `RAND` around the `ROR`, could have seen such a record, evaluation stops with the same error, naming the side L4 did not run.
   That is a guess: L4 counts every record the unrun side could reach through the rules it uses, even one behind a branch it would never have taken, so it can stop a rule whose answer would have been the same; a read made before the `ROR` started is never stopped this way.
   `l4 explore` does not say a property holds over a step that was refused (see [`l4 explore`](explore.md)).
@@ -678,7 +958,7 @@ What this does **not** promise:
   Write the `RECALL` where the record is needed, and pass what it reads to the rule as an input, as `` `the ledger is open` (RECALL ALL OFFICIAL's `dinner status record`) `` does in the [explorer's example](explore.md).
 - **That an `ROR`'s operands both run.** Once one alternative is fulfilled, the other is not run further, so a `RECORD` it would have made is not made.
   A read inside the rule that could have seen such a record stops evaluation (above), but what reads the ledger after the rule has run does not: `l4 run`'s listing and an `l4 explore` property see no such record, although with the alternatives written the other way round they might.
-- **The decision service's answer.** `jl4-service` reports the same breach without the new `effective`, `observed` and `decisive` fields: `l4 batch` carries them, and `l4 run` prints the decisive failures.
+- **The decision service's answer.** `jl4-service` reports the same breach without the new `effective`, `observed` and `decisive` fields: `l4 batch` carries them, and `l4 run` prints the decisive failures. It does carry `provisional`.
 
 ## Related pages
 

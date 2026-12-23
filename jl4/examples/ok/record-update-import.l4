@@ -1,0 +1,48 @@
+-- Record update over a record declared in ANOTHER module.
+--
+-- The companion to ok/record-update.l4, which stays inside one file. Here the
+-- record type, its constructor and its field names all come across an IMPORT,
+-- so this is the test that the elaboration finds them by the identity the
+-- importing module resolved them to and not by spelling.
+--
+-- `Contract State` is the archetype the spec measured (§2.1): the ACTUS state
+-- transition functions each rebuild it from the previous state, changing two or
+-- three fields out of six, and spelling the other three by hand.
+
+IMPORT prelude
+IMPORT daydate
+IMPORT `actus-state`
+
+§ `Updating an imported record`
+
+`opening state` MEANS `Contract State` WITH
+    statusDate          IS YMD 2020 1 1
+    contractPerformance IS PF
+    notionalPrincipal   IS 1000
+    accruedInterest     IS 0
+    nominalInterestRate IS 0.05
+    feeAccrued          IS 0
+
+-- What an ACTUS state transition does: the same state, at a later date, with
+-- the interest accrued so far added on.
+`after one accrual` MEANS `opening state` BUT WITH
+    statusDate      IS YMD 2020 7 1
+    accruedInterest IS 25
+
+#EVAL `after one accrual`'s statusDate            -- 2020-07-01
+#EVAL `after one accrual`'s accruedInterest       -- 25
+#EVAL `after one accrual`'s notionalPrincipal     -- 1000 (carried over)
+#EVAL `after one accrual`'s nominalInterestRate   -- 0.05 (carried over)
+
+-- The imported predicates read the updated value exactly as they read a value
+-- built field by field.
+#EVAL `is fully paid` `opening state`             -- FALSE
+#EVAL `is fully paid` (`opening state` BUT WITH notionalPrincipal IS 0)  -- TRUE
+
+-- Paid off in two steps, each a named intermediate.
+`principal repaid` MEANS `after one accrual` BUT WITH notionalPrincipal IS 0
+`settled` MEANS `principal repaid` BUT WITH accruedInterest IS 0
+
+#EVAL `is fully paid` `principal repaid`          -- FALSE (interest outstanding)
+#EVAL `is fully paid` `settled`                   -- TRUE
+#EVAL `settled`'s statusDate                      -- 2020-07-01, still carried

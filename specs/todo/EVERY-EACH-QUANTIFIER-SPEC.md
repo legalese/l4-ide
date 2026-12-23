@@ -53,6 +53,8 @@
 >   **the roll call, how a run gets its cast (§11.0, ANSWERED and BUILT)**, and
 >   **the roll said outright, `EVERY Cast v IN xs` (§11.0.2, RULED by Meng and BUILT)**.
 >   The Time Units in Deontics bench was ruled on 2026-12-02: U1–U4 at the end of §5.1.2.1, none built, and U5 under `DATE-LIBRARY-SPEC.md` R-D3.
+>   Card S2 of the Semantics Rulings bench was ruled on 2026-12-15 (a `RAND`'s or a barrier's breach is final once reported): at the end of §6.1.2; condition (1), the provisional mark, is built, the rest is not.
+>   Card S4 of the Semantics Rulings bench was ruled on 2026-12-16: it amends R-T3 for `ROR`, so that a lost `ROR` names only the sides that decide it; recorded in `NORM-LOG-SPEC.md` §6.1 after card S1, built by the S2 build's S4 change (status in §2.2.7.8).
 >   Under R-Q1 there is
 >   one quantifier word, `EVERY`, and a
 >   mandatory join line under it whenever a continuation follows: `ONCE ALL HAVE` (barrier) or
@@ -822,6 +824,7 @@ document until 2026-09-07, when both were ruled out of it: `ALL` is not a quanti
    breach carries a non-empty list of failures, each with its own detail and none deduplicated
    (ruled the same day), `RAND`/`ROR` carry both operands', a barrier names every non-completer,
    and `BY` takes a list. The quantified `BY EVERY t` spelling itself is deferred (2026-09-21, §2.6 S) and not built.
+   For `ROR`, card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1, built) amends R-T3's naming of both operands: a lost `ROR` names only the sides that decide it (status in §2.2.7.8).
 5. **The domain is the cast, filtered.** `EVERY Tenant t` over a constructor with a payload
    (`Tenant HAS name IS A STRING`) ranges over an open type and needs §2.1's `WHO member_of …`
    filter, exactly as the existing `EVERY` does. **This point is the one the run time turned into
@@ -919,6 +922,9 @@ reader need not open the artifact, and so that the measurements can be re-run.
 | R-T5 — the prefix `SOME m OF Cast …` is sugar only without a per-act continuation; the pattern spelling it needs was ruled 2026-09-07 (§2.4) | **RULED 2026-09-06**, accept, with note |
 | R-T6 — the cast is fixed at arming; a change of cast is an explicit event; extended to `EVERY` and given its event shape by R-Q6 (§13.4)     | **RULED 2026-09-06**, accept, with note |
 | `SOME m OF` ≡ `AT LEAST m OF`                                                                                                                | ruled 2026-09-06 (Meng, in passing)     |
+
+R-T3 is amended for `ROR` by card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1): a lost `ROR` names only the sides that decide it, while a `RAND`, a barrier and a `BY` list keep R-T3.
+_Status 2026-12-16:_ built by the S2 build's S4 change, for an `ROR` run in step and for one run one side after the other alike, through `combineBlame` (`ValueLazy.hs`); a lost `RAND` side of an `ROR` is read as lost only while another side is still open, and otherwise runs on (`readLostAlternatives`, `Machine.hs`). Between legalese/l4-ide#1054 and that change, an `ROR` run in step named neither way, and one run one side after the other named both.
 
 **What decided each.** Measurements dated 2026-09-06 on `unstable` `cdc11501`.
 
@@ -2769,7 +2775,7 @@ Nothing these five rulings ask to be built is built in this repository on the da
   - 2. On a dated trace, every instant in the output (a residual’s last day, `l4 lts`, run-time notes) prints as an ISO date with its weekday, for example `2026-06-30, Tuesday`. The exact layout is shown in the PR’s goldens, and you can change it there.
   - 3. A `BEFORE` date that needs no event is evaluated and printed as a date; one that depends on an event keeps “not known here”.
   - 4. A non-integer instant on a dated trace prints as the date with its time of day, in UTC (the scale `DATETIME_SERIAL` counts in, `doc/reference/builtins/README.md:84`), and says UTC. No new unit keyword.
-  - 5. A trace started at a number is untouched: no existing golden moves, and the 365 test stays for those traces. The 74 hand-written `DATE_SERIAL`/`Day` stamp lines keep working as they are.
+  - 5. A trace started at a number is untouched: ~~no existing golden moves~~ (that held until legalese/l4-ide#1149, 2026-12-21: a number trace's residual now prints one added line beside it in the text, `NOTE: the clock stands at N`, and 35 goldens moved by that line and nothing else; its events, deadlines, `--json` value and `l4 explore` keys are as they were), and the 365 test stays for those traces. The 74 hand-written `DATE_SERIAL`/`Day` stamp lines keep working as they are.
   - 6. Not in this slice: the service’s wire format and the MLIR runtime, the ledger’s Unix-second clock, `COMMENCING`, and what a decision with no trace does. They go to T1’s own bench, with a syntax dossier and #914’s question. So a dated trace exists under `l4 run`, `l4 lts` and the editor only; over `jl4-service` nothing changes, and a client still sends and receives numbers.
   - 7. `THE JOIN`, `THE DEADLINE` and `THE ARMING` stay day numbers in this slice (the date’s serial), so the anchor-slot form and the calendar library’s day-number entry forms (card U2) work unchanged; T1 re-types them.
   - 8. The same PR adds the doc page and updates `consequences.md:195`, `AFTER.md:68-80` and the skill’s date-stamp guidance, and the `l4-plugin` bundle is regenerated after it lands.
@@ -3475,6 +3481,7 @@ falls to the left for `RAND` and the right for `ROR` regardless of when each was
 affects only which side dates the breach, and since 2026-09-15 no user document claims the
 surviving reason is "the side lost first/last" (the first build's docs did; the pass corrected
 them). Two bare `BREACH`es are two entries naming nobody.
+For `ROR`, card S4 of the Semantics Rulings bench (2026-12-16, `NORM-LOG-SPEC.md` §6.1, built) amends R-T3's naming of both operands: a lost `ROR` names only the sides that decide it (status in §2.2.7.8).
 
 **The barrier runs every member before deciding.** `Barrier1` no longer ends the scan at the first
 failure; each failure is recorded (`BarrierStepFrame.failures`, `ContractFrame.hs:284`) and
@@ -3532,6 +3539,16 @@ only insofar as both operands were always run; it is new for the barrier.
   failing members from inside a barrier's `LEST` (`BY EVERY t`, §2.2.7.5 point 4) is not ruled, and
   the brief put it out of scope. Injecting the set into a bare `BREACH` was considered and not done:
   it is a language decision, not an implementation detail.
+  Since 2026-12-09 a plain `LEST BREACH` on one `PARTY`'s `MUST` is read as no `LEST`, and so
+  names that party (ruled by Meng, smucclaw/l4-ide#1141; recorded in BOUNDED-DEONTICS-SPEC.md,
+  "Deontic Sugar"). Decided by Claude 2026-12-09, pending Meng's review: a `SHANT` or `DO` reads
+  it the same way, and so does each member's obligation under a distributive `EVERY` or an
+  `UPON EACH` fork, which is one party's (the fork carries the drafter's `LEST` on each member,
+  §5.2.1), so a fork member that lapses is named as it is with no `LEST`. A barrier's `LEST BREACH`
+  is left as this bullet says, naming nobody, also decided by Claude, pending review: a barrier's
+  `LEST` belongs to the join and decides whether the group has a failure sentinel at all, and
+  reading it as no `LEST` would overturn R-T3, which the ruling, speaking of "a MUST deontic",
+  does not mention.
 - The two REFUSALS of §11.0.1 and the same-instant tie imprecision are unchanged.
 
 **`BREACH BY <list>`.** The checker (`checkBreachParty`, `TypeCheck.hs:1975`) infers the `BY`
@@ -3617,7 +3634,7 @@ did — so the list header now claims nothing about when each entry was revealed
 which the stamp does vouch for, is printed in the singleton's words. Both goldens re-blessed and
 read twice.
 
-**The wire** (`ValueLazyJSON.hs:108-168`; jl4-service `Backend/Jl4.hs:1260`; the jl4-mlir runtime
+**The wire** (`ValueLazyJSON.hs`, `reasonToJson` and `blameFields`; jl4-service `Backend/Jl4.hs:1260`; the jl4-mlir runtime
 mirror `jl4-runtime.mjs:981`, its pure unit tests updated, the parity harness NOT run on this
 branch). Additive over the one-party form:
 
@@ -3638,6 +3655,10 @@ branch). Additive over the one-party form:
   `{"type":"explicit_breach","party","reason"}` (`"reason"`-keyed on the service wire, with
   `detail` for the text, matching its scalar vocabulary).
 - `anchor`: the anchor's index into `failures`.
+- In `l4 batch`'s output (every `--format`), a party or an action that carries data is written in a breach with its field names, as in a `result` (`{"pay":{"amount":1100}}`, not `{"pay":[1100]}`): `eventParty`, `eventAction`, `obligatedParty` (or `party` for an explicit breach), every entry of `obligatedParties` / `parties`, and each failure's `party`.
+  `obligationAction` and a failure's `action` stay text, the action as the rule writes it, and `reason` is a STRING.
+  The `ToJSON` instance of a breach still writes such a value by position (`nfToJsonWithFieldNames`, `reasonToJson`; `ValueLazyJSON.hs`'s header).
+  Ruled by Meng 2026-12-19: a breach writes a party and an action that carry data with their field names, as a result does.
 
 **Two invariants a downstream projection depends on, stated here because it re-pins against this
 sentence** (cross-track notes of 2026-09-15 from the lts-diagrams sessions; the BPMN shape — one
@@ -3774,6 +3795,12 @@ The deontic step log reports a breached join's `winner` as the deciding side, `b
 The first (2026-09-28) rejected the proposal as then worded — take the compound's clock from the whole flat list, earliest missed deadline for `RAND`, latest for `ROR` — on three measured counts: wrong under nesting, wrong for an obligation entered after its deadline (`WITHIN 3 OF THE ARMING` under a `HENCE` that fires at 4, where `THE ARMING` is the enclosing obligation's), and the constructor tie survives a time on `BREACH`. It proposed the two instants, the tree, the decisive set.
 The second, a concurrency review (2026-09-29), accepted that algebra on four conditions, all built: card A3 lands with it (an idle `WAIT UNTIL 6` before `WAIT UNTIL 10` flipped a kept `SHANT`'s follow-up from pending to breached), the decisive set is built up the tree, the observed instant comes from the decisive entries, and the clock at `App1` is forced (its own partial build peeked it and got `run-blame.l4` §8 wrong). It measured that the obligation's own arming is reachable where the miss is found (`Machine.hs`, the `armed` field), which settled the first review's open worry.
 
+**RULED 2026-12-15, not built: a `RAND`'s or a barrier's breach is final once reported (card S2 of the Semantics Rulings bench, marked accept, option A, with conditions).** The breach's instant and verdict never change; a later error or refusal is reported beside the breach, not in place of it; failures revealed later still join its list; and while an operand is still open at the breach instant the blame is marked provisional, as CSL's potential verdict is; conditions: (1) blame is provisional only while no event in the trace is later than the breach's effective instant, which is CSL's test (Hvitved's thesis, Thm 2.3.8(3)), so, with `px` P's obligation due at 5, `qy10` Q's due at 10, `qyErrLate` Q's whose guard divides by zero when Q acts, `pNoX` P's prohibition of x within 10 and `qy5` Q's obligation due at 5 (the probe names of the card's evidence), `px RAND qy10` on a tick at 6, the same on ticks at 6 and 11, and `px RAND qyErrLate` on a tick at 6 are final, and only `pNoX RAND qy5` with P doing x at 5 is provisional; (2) it is decided per event, not per operand step: an error or refusal met at the revealing event or later goes beside the breach, in both operand orders; (3) the same rule holds for an `EVERY … ONCE ALL HAVE` barrier; the build restates law L4 of `jl4-core/test/BreachClocksSpec.hs`, where SEESAW's laws are stated, so that a decisive set marked provisional may grow, adds `pNoX RAND qy5` with P doing x at 5 as a provisional case and `px RAND qyErrLate` with a tick at 6 and Q's act at 7 as a case of L4, rewords `doc/reference/regulative/consequences.md:634`, `doc/reference/regulative/EVERY.md:557` and this spec's notes at `:3479-3486` and `:4253-4255` (line numbers at `a960ced3f5`), and carries the surviving operand's error or refusal beside the breach as a new field that the service's wire form must mirror, which for a refusal crosses the invariant that card S1 crosses (NORM-LOG-SPEC §6.1); the recommendation as printed adds that the Strategy session's Lean comparison also recommends A, read as the verdict fixed at the breach instant with the other obligations running on and their later failures listed without changing it, resting that on a legal ground whose authorities it has not checked (in `(supply RAND lease)` one pair's breach should not end an unrelated pair's obligations) and naming option C as reworded (CSL's rule, under which the settled breach ends the other conjunct) the defensible alternative, cheaper formally and closer to `l4`; its conditions on A: a trace ending at the breach instant prints a breach marked provisional; later failures are listed as accrued, not decisive; a later error is reported beside the breach (not modelled in Lean); an `ROR` reads a settled verdict as a breach (tested, not proved) (source: l4-in-lean `docs/RECOMMENDATION-S2.md`, a repository with no remote); GM routes the build to whoever owns `RAND` evaluation; Meng's note: "How pure is this solution? If repeated runs can return different answers that would feel like a code smell. Or a logic design smell."; https://claude.ai/artifact/LKkUEAzritbDb5RddKJs2k (collection `l4-semantics-1213`).
+
+**RULED 2026-12-15, built in legalese/l4-ide#1149 (2026-12-21): a number trace's residual says where its clock stands (item 3 of smucclaw/l4-ide#1167, option A, narrowed after an adversarial read; tracked as legalese/l4-ide#1135).** `l4 run`'s text prints the clock beside the residual, as `l4 lts` does ("the clock stands at 1"), and adds no new L4 form (`BEFORE 10` on a number trace is a type error); the bench card, its conditions, what the adversarial read narrowed, Meng's note and the bench link are not in #1135 and so are not recorded here. Built as one `NOTE: the clock stands at N` line inside the result in the text surfaces, not in `l4 run --json` or `l4 explore` (the form is decided by Claude 2026-12-21, pending Meng's review: the other home is the `Notes:` block of `l4 run`'s text); where a trace with no event says its start and where obligations that disagree say none are Claude's too.
+
+**S2, what is built (2026-12-15):** condition (1) only, by the S2 build's second PR: a `RAND`'s, an `EVERY` fork's or a barrier's breach reported while a part is still open and before any event later than its effective instant carries a provisional mark (`Blame`'s `provisional`), printed `DEONTIC BREACHED, PROVISIONALLY:` and serialised `"provisional": true` (wording and key decided by Claude 2026-12-15, pending Meng's review); see `doc/reference/regulative/consequences.md`, "A provisional breach". Not built: an error or refusal beside the breach (condition 2), the other operand's obligations kept live, accrued failures, and an `ROR` that reads a settled verdict as breached.
+
 ### 6.2 Causal Blame Analysis
 
 When a party's failure is caused by another:
@@ -3903,7 +3930,9 @@ shapes, in the value-actor style of §2.2.7.6, with the breach naming under R-T3
     (PARTY chair MUST decide WITHIN 14
         HENCE `resolution passes`)
 -- Either branch fulfils the compound (the ROR arms of RBinOp2 in Machine.hs); it is breached only
--- when BOTH are lost, and then names both operands' non-performers under R-T3 (built 2026-09-15).
+-- when BOTH are lost, and then names the non-performers of the operand that decides it, both
+-- operands' on a tie (card S4, 2026-12-16, amending R-T3 for ROR; under R-T3, built 2026-09-15,
+-- it named both operands' always).
 
 -- (3) a barrier whose HENCE is itself a RAND: after the last signature, two things follow in parallel
 `sign then close` MEANS

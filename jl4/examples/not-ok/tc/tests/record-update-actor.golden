@@ -1,0 +1,46 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: record-update-actor.l4
+  Hidden: no
+  Range: 26:16-26:19
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `alice says bye` is performed by `Alice`, not by `Bob`.
+
+File: record-update-actor.l4
+  Hidden: no
+  Range: 30:16-30:21
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `alice to carol` is performed by `Alice`, not by `Carol`.
+
+File: record-update-actor.l4
+  Hidden: no
+  Range: 34:16-34:21
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `carol to bob` is performed by `Carol`, not by `Alice`.
+
+File: record-update-actor.l4
+  Hidden: no
+  Range: 38:16-38:21
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/regulative-actor-mismatch
+  Message:
+    An actor may only perform its own actions.
+
+      `carol's note` is performed by `Carol`, not by `Alice`.

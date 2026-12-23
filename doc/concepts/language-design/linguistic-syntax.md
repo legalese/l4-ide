@@ -44,7 +44,7 @@ One thing this deliberately does not do: it does not push you toward writing pre
 position (`` `is bankrupt` person ``) so that the verb has somewhere to live. That form is available
 — a field is also a projection function — but it is not the style L4 is designed around.
 
-**Technical detail:** The `'s` operator chains naturally, just as it does in English. `company's ceo's name` accesses the `name` field of the `ceo` field of the `company` record. When used as an argument to a function, wrap in parentheses: `f (record's field)`.
+**Technical detail:** The `'s` operator chains naturally, just as it does in English. `company's ceo's name` accesses the `name` field of the `ceo` field of the `company` record. It can be passed to a function as it is: `count charity's governors`.
 
 For the full syntax specification, see [Genitive](../../reference/syntax/README.md#genitive) in the syntax reference.
 

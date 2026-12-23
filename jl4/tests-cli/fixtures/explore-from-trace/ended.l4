@@ -1,0 +1,15 @@
+-- l4 explore --from-trace: an act after the contract has ended is named,
+-- though the evaluator still logs a match by the alternative of the ROR that
+-- was decided against. The delivery at 2 fulfils the right side; the payment
+-- at 3 changes nothing.
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH A DEONTIC Person Action
+c MEANS (PARTY Buyer MUST pay WITHIN 5 HENCE (PARTY Seller MUST deliver WITHIN 3) LEST BREACH BY Buyer)
+   ROR  (PARTY Seller MUST deliver WITHIN 4 HENCE FULFILLED LEST BREACH BY Seller)
+
+#TRACE c AT 0 WITH
+  PARTY Seller DOES deliver AT 2
+  PARTY Buyer DOES pay AT 3

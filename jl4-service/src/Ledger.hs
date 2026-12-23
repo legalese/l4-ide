@@ -291,9 +291,13 @@ ledgerDeployment deployIdText version sources = do
     _ | null l4Files -> Left "the deployment holds no .l4 file"
       | not (null dupes) -> Left ("two .l4 files of the deployment share the import name " <> Text.intercalate ", " dupes)
       | otherwise -> pure ()
-  imports <- traverse (\ (n, p, src) -> case execProgramParser (moduleNameToProjectUri n) src of
+  -- a module's first parse, as the import resolver makes it ('execProgramParser'):
+  -- the parser keeps a run of items as written, and the type checker reads
+  -- the mixfix calls (specs/done/MIXFIX-CALLS-RESOLVED-BY-SCOPE-SPEC.md)
+  let firstParse uri src = fst <$> execProgramParser uri src
+  imports <- traverse (\ (n, p, src) -> case firstParse (moduleNameToProjectUri n) src of
                   Left _ -> Left (Text.pack p <> " does not parse, so what it imports is not known")
-                  Right (m, _) -> Right (n, Set.fromList (extractImportNames m))) l4Files
+                  Right m -> Right (n, Set.fromList (extractImportNames m))) l4Files
   let importedBy n = Set.unions [ is | (m, is) <- imports, m /= n ]
       roots = [ f | f@(n, _, _) <- l4Files, not (n `Set.member` importedBy n) ]
   case roots of

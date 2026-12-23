@@ -135,8 +135,67 @@ data TAnnotations
     -- after the herald, spacing and any trailing comment included, because
     -- 'displayTokenType' re-emits it for exactprint; the 'LangTag' is the
     -- parsed subtag, so no reader has to re-split the line.
+  | TModals       !ModalWords !Text
+    -- ^ @\@modals must=shall must-not="shall not"@ — the words the module
+    -- chooses for the modals it prints. The 'Text' is the RAW remainder after
+    -- the herald, as for 'TLang', because 'displayTokenType' re-emits it for
+    -- exactprint; the 'ModalWords' is what the line says, so no reader has to
+    -- re-split the line. A line that does not have the form (an unknown name,
+    -- a name written twice, a word with a character a word does not have) is
+    -- not this token: 'ignoredAnnotation' lexes it as trivia and warns.
   deriving stock (Eq, Generic, Ord, Show)
   deriving anyclass (ToExpr, NFData)
+
+-- | The four modals whose printed word a module can choose with @\@modals@.
+-- These are the slots of the setting, named for the word each one prints by
+-- default ("must", "must not", "may", "shall"), not the evaluator's modals: a
+-- later dialect keys its synonym sets on the same four slots.
+data ModalSlot
+  = SlotMust
+  | SlotMustNot
+  | SlotMay
+  | SlotShall
+  deriving stock (Eq, Ord, Show, Enum, Bounded, Generic)
+  deriving anyclass (ToExpr, NFData)
+
+-- | The word each slot of a @\@modals@ line chooses. A slot the line does not
+-- name is absent, and prints its default word.
+newtype ModalWords = MkModalWords (Map.Map ModalSlot Text)
+  deriving stock (Eq, Ord, Show, Generic)
+  deriving anyclass (ToExpr, NFData)
+
+-- | No word chosen: every modal prints its default word.
+noModalWords :: ModalWords
+noModalWords = MkModalWords Map.empty
+
+-- | The word chosen for a slot, if any.
+chosenModalWord :: ModalSlot -> ModalWords -> Maybe Text
+chosenModalWord slot (MkModalWords m) = Map.lookup slot m
+
+-- | Layer one setting over another: a slot the second names replaces the
+-- first's. Two @\@modals@ lines in a module are read this way, in source order.
+overlayModalWords :: ModalWords -> ModalWords -> ModalWords
+overlayModalWords (MkModalWords base) (MkModalWords top) = MkModalWords (Map.union top base)
+
+-- | Whether no slot is chosen.
+nullModalWords :: ModalWords -> Bool
+nullModalWords (MkModalWords m) = Map.null m
+
+-- | How a slot is spelled on the left of an @=@ in a @\@modals@ line.
+modalSlotName :: ModalSlot -> Text
+modalSlotName = \ case
+  SlotMust    -> "must"
+  SlotMustNot -> "must-not"
+  SlotMay     -> "may"
+  SlotShall   -> "shall"
+
+-- | The word a slot prints when the module chooses none.
+defaultModalWord :: ModalSlot -> Text
+defaultModalWord = \ case
+  SlotMust    -> "must"
+  SlotMustNot -> "must not"
+  SlotMay     -> "may"
+  SlotShall   -> "shall"
 
 -- | Associativity direction of a fixity annotation ('@infixl' / '@infixr' /
 -- '@infix'). Declared here (rather than in the parser or syntax tree) because
@@ -231,6 +290,10 @@ data TKeywords
   | TKOf
   | TKWith
   | TKWithal
+  | TKBut       -- ^ @BUT@: the record-update marker, @<base> BUT WITH f IS v@
+                 --   (RECORD-UPDATE-SPEC R2/R2.2). Only ever meaningful immediately
+                 --   before @WITH@; reserved as a whole word so that @BUT WITH@ is
+                 --   decided by the parser with one token of lookahead.
   | TKA
   | TKAn
   | TKThe
@@ -340,6 +403,7 @@ keywords = Map.fromList
   , ("OF"         , TKOf         )
   , ("WITH"       , TKWith       )
   , ("WITHAL"     , TKWithal     )
+  , ("BUT"        , TKBut        )
   , ("A"          , TKA          )
   , ("AN"         , TKAn         )
   , ("HAS"        , TKHas        )
@@ -511,8 +575,8 @@ annotations = ["nlg", "ref", "ref-map", "ref-src"]
 -- here and not to the lexer, fails that test.
 knownAnnotationHeralds :: [Text]
 knownAnnotationHeralds =
-  [ "desc", "ends-because", "export", "infix", "infixl", "infixr", "lang", "nlg"
-  , "nonassertable", "nonexhaustive", "ref", "ref-map", "ref-src"
+  [ "desc", "ends-because", "export", "infix", "infixl", "infixr", "lang", "modals"
+  , "nlg", "nonassertable", "nonexhaustive", "ref", "ref-map", "ref-src"
   ]
 
 -- | The name after the @\@@ of an annotation: a letter, then letters, digits
@@ -539,9 +603,11 @@ isAnnotationNameChar c = isAlphaNum c || c == '_'
 -- looks the name up in 'knownAnnotationHeralds'):
 --
 --   * a name L4 has no annotation for (@\@exprot@, or one from a newer L4);
---   * a name it does know whose own lexer refused the line. Only @\@lang@ can
---     be refused: the rest accept a bare herald, a trailing space, a tab and a
---     non-ASCII letter after them. A bare @\@lang@,
+--   * a name it does know whose own lexer refused the line. Only @\@lang@ and
+--     @\@modals@ can be refused: the rest accept a bare herald, a trailing space, a tab and a
+--     non-ASCII letter after them (a tab after @\@nonassertable is the one
+--     exception: that herald takes nothing, so the tab is whitespace, which
+--     'tabErrors' refuses). A bare @\@lang@,
 --     @\@lang<TAB>en@ and a non-ASCII code are plausible typos, and a lexer
 --     error on any of them leaves the file with no semantic tokens at all.
 --
@@ -630,6 +696,78 @@ langAnnotation = try $ do
   tag  <- takeWhile1P (Just "language subtag") isLangTagChar
   rest <- takeWhileP (Just "character") (/= '\n')
   pure (MkLangTag tag, sp <> tag <> rest)
+
+-- | @\@modals must=shall must-not="shall not" may=may shall=will@ — the words
+-- a module chooses for the modals it prints.
+--
+-- The line is a list of @slot=word@ pairs, separated by ordinary spaces, and then
+-- what 'restOfLineIsBlankOrComment' allows: blank, or a comment. A slot is one of 'modalSlotName', written once; a
+-- word is written bare or in double quotes, and is letters, marks, apostrophes
+-- and hyphens, with single spaces inside it when it is quoted ('validModalWord').
+-- Anything else, including a slot this version does not know, is not this
+-- annotation: the line is ignored with a warning, as a bare @\@lang@ is, and
+-- not half read. That is what lets a later version add a key, a dialect's name
+-- for one, without an older one printing the wrong words in silence.
+--
+-- The remainder of the line is kept verbatim for exactprint, as 'langAnnotation'
+-- does. 'try', so that a herald that merely starts with these characters is not
+-- half-consumed on the way to failing.
+modalsAnnotation :: Lexer (ModalWords, Text)
+modalsAnnotation = try $ do
+  _ <- string "@modals"
+  (raw, pairs) <- match (takeWhile1P (Just "space") (== ' ') *> modalPairs [])
+  -- The rest of the line, verbatim, for exactprint: blank, or a comment, because
+  -- 'modalPairs' stops only where 'restOfLineIsBlankOrComment' says the line is
+  -- done.
+  rest <- restOfLineText
+  pure (MkModalWords (Map.fromList pairs), raw <> rest)
+ where
+  -- At least one pair; after each, the end of the line, a comment, or a space.
+  modalPairs seen = do
+    slot <- modalSlot
+    when (slot `elem` map fst seen) empty
+    _ <- char '='
+    word <- modalWordValue
+    let seen' = (slot, word) : seen
+    spaces' <- takeWhileP (Just "space") (== ' ')
+    lineDone <- restOfLineIsBlankOrComment
+    if lineDone then pure (reverse seen')
+    else if Text.null spaces' then empty
+    else modalPairs seen'
+  modalSlot = do
+    name <- takeWhile1P (Just "modal name") (\ c -> isAsciiLower c || c == '-')
+    maybe empty pure (lookup name [ (modalSlotName s, s) | s <- [minBound .. maxBound] ])
+  modalWordValue =
+    (  (char '"' *> takeWhileP (Just "word") (\ c -> c /= '"' && not (isLineEnd c)) <* char '"')
+   <|> takeWhile1P (Just "word") isModalWordChar
+    ) >>= \ w -> if validModalWord w then pure w else empty
+
+-- | A character a printed modal word can be made of.
+isModalWordChar :: Char -> Bool
+isModalWordChar c = isLetter c || isMark c || c == '\'' || c == '\x2019' || c == '-'
+
+-- | The most characters a chosen word may have. A modal is a word or two
+-- ("shall not", "is obliged to"); a word that is a paragraph is a mistake, and
+-- is refused with the line, as every other word that cannot be printed is.
+maxModalWordLength :: Int
+maxModalWordLength = 40
+
+-- | Whether a text is a word a module may choose for a modal: one or more
+-- words, each of 'isModalWordChar', separated by single spaces, none starting
+-- or ending with a hyphen or containing two in a row, and at most
+-- 'maxModalWordLength' characters in all. So it cannot carry markup, a number,
+-- a comment marker or a newline into the text that prints it.
+validModalWord :: Text -> Bool
+validModalWord w =
+  not (Text.null w)
+    && Text.length w <= maxModalWordLength
+    && all okWord (Text.splitOn " " w)
+ where
+  okWord x = not (Text.null x)
+    && Text.all isModalWordChar x
+    && not ("-" `Text.isPrefixOf` x)
+    && not ("-" `Text.isSuffixOf` x)
+    && not ("--" `Text.isInfixOf` x)
 
 descAnnotation :: Lexer Text
 descAnnotation = fst <$> lineAnno "@desc"
@@ -846,7 +984,48 @@ lineAnno herald = do
 
 whitespace :: Lexer Text
 whitespace =
-  takeWhile1P (Just "whitespace") isSpace
+  takeWhile1P (Just "whitespace") isWhitespaceChar
+
+-- | A character the lexer reads as whitespace. The one definition of the class:
+-- 'whitespace' reads runs of it, and 'isHorizontalSpace' is it less the line end.
+isWhitespaceChar :: Char -> Bool
+isWhitespaceChar = isSpace
+
+-- | The character that ends a line. The carriage return of a CRLF line ending is
+-- not it: that is whitespace ('isHorizontalSpace') at the end of the line it
+-- belongs to.
+isLineEnd :: Char -> Bool
+isLineEnd = (== '\n')
+
+-- | A character of whitespace that stays on its line: 'isWhitespaceChar' less
+-- 'isLineEnd'. A tab, a no-break space and the carriage return of a CRLF line
+-- ending are all of it, so no annotation has to know that a file may end its
+-- lines with "\r\n".
+--
+-- That a tab is in the class does not make a tab welcome everywhere: as a
+-- whitespace token of its own it is refused ('tabErrors'). It is asked of the
+-- text that follows an annotation's last pair, which is inside the annotation's
+-- token, where a tab is legal.
+isHorizontalSpace :: Char -> Bool
+isHorizontalSpace c = isWhitespaceChar c && not (isLineEnd c)
+
+-- | The rest of the line from here, verbatim, up to but not including its end.
+restOfLineText :: Lexer Text
+restOfLineText = takeWhileP (Just "character") (not . isLineEnd)
+
+-- | Whether the rest of the line from here is blank or a comment: nothing but
+-- 'isHorizontalSpace', then the end of the line, the end of the file or a line
+-- comment as 'lineComment' reads it (@--@ or @//@). Reads ahead and consumes
+-- nothing, so a line annotation that takes the rest of its line verbatim for
+-- exactprint (as 'langAnnotation' does) still takes it, whatever it ends with.
+--
+-- Today only @\@modals@ asks it. @\@lang@ and the line annotations such as
+-- @\@desc@ take the rest of their line without looking at it. It is written so
+-- that they could ask the same question.
+restOfLineIsBlankOrComment :: Lexer Bool
+restOfLineIsBlankOrComment =
+  try (lookAhead (True <$ (skipMany (satisfy isHorizontalSpace) *> (eof <|> void (satisfy isLineEnd) <|> void lineComment))))
+    <|> pure False
 
 lineComment :: Lexer Text
 lineComment =
@@ -963,6 +1142,7 @@ annotationsPayload = asum
   [ TRefSrc       <$> refSrcAnnotation
   , TRefMap       <$> refMapAnnotation
   , uncurry TLang <$> langAnnotation
+  , uncurry TModals <$> modalsAnnotation
   , TDesc         <$> descAnnotation
   , TExport       <$> exportAnnotation
   , uncurry TFixity <$> fixityAnnotation
@@ -1053,12 +1233,50 @@ rawTokens = many (MkRawToken <$> getOffset <*> tokenPayload <*> getOffset)
 rawNlgTokens :: Lexer [RawToken]
 rawNlgTokens = many (MkRawToken <$> getOffset <*> nlgTokenPayload <*> getOffset)
 
+-- | Run a lexer over a text with a TAB WIDTH OF ONE, so that a tab is one
+-- column, as an ordinary character is. (Megaparsec counts a column for each
+-- character, but two for an East Asian wide character and for an emoji, so a
+-- column is not always a character: see 'charInc' in megaparsec's
+-- "Text.Megaparsec.Unicode".) Its default for a tab is a tab stop of eight,
+-- which would move each token after a tab, on the same line, by up to seven
+-- columns: and a tab can stand before a token on its line, inside a string, a
+-- block comment or an inline annotation, which stay legal ('tabErrors'). The
+-- position state of 'mkPosTokens' has the same width ('lexerPosState').
+runLexer :: Lexer a -> FilePath -> Text -> Either (ParseErrorBundle Text Void) a
+runLexer p name input =
+  snd $ runParser' p State
+    { stateInput       = input
+    , stateOffset      = 0
+    , statePosState    = lexerPosState name input
+    , stateParseErrors = []
+    }
+
+-- | The initial position state of every lexer: megaparsec's own, but a tab is
+-- one column ('runLexer').
+lexerPosState :: FilePath -> Text -> PosState Text
+lexerPosState name input = (initialPosState name input) { pstateTabWidth = pos1 }
+
 execLexer :: NormalizedUri -> Text -> Either (NonEmpty PError) [PosToken]
-execLexer uri input =
-  case parse (rawTokens <* eof) (showNormalizedUri uri) input of
-    Right rtoks -> Right (mkPosTokens Nothing uri input rtoks)
+execLexer = lexWith True
+
+-- | 'execLexer' without the refusal of a tab outside a string, a comment and an
+-- annotation ('tabErrors'): the tokens of a text that is otherwise lexable,
+-- tabs and all. For a repair that has to see the text as it would lex once its
+-- tabs were replaced ('straightenDocument').
+execLexerTabsAllowed :: NormalizedUri -> Text -> Either (NonEmpty PError) [PosToken]
+execLexerTabsAllowed = lexWith False
+
+lexWith :: Bool -> NormalizedUri -> Text -> Either (NonEmpty PError) [PosToken]
+lexWith refuseTabs uri input =
+  case runLexer (rawTokens <* eof) (showNormalizedUri uri) input of
+    -- The input lexed, so every tab left in it sits in whitespace: a tab inside
+    -- a string, a comment or an annotation is part of that token, and is not
+    -- looked at. See 'tabErrors'.
+    Right rtoks
+      | refuseTabs, e : more <- tabErrors input rtoks -> Left (e :| more)
+      | otherwise -> Right (mkPosTokens Nothing uri input rtoks)
     Left errs   ->
-      Left $ case confusableLexError input errs of
+      Left $ case confusableLexError input errs <|> tabLexError input errs of
         -- A confusable character gets the word-processor-aware message and
         -- structured fixes instead of megaparsec's default "unexpected …,
         -- expecting …" list — see 'confusableLexError'. Megaparsec stops at
@@ -1068,6 +1286,210 @@ execLexer uri input =
         -- A lexer error is about a raw character, which is user text: it has
         -- no token kind to name.
         Nothing   -> bundleToPErrors "lexer" (const Nothing) errs
+
+-- | The stable diagnostic code of a tab character outside every string, comment
+-- and annotation ('tabErrors').
+tabCharacterCode :: Text
+tabCharacterCode = "parse/tab-character"
+
+-- | One error for each run of adjacent tab characters that stands outside every
+-- string literal, comment and annotation. A tab is not part of L4's
+-- whitespace, because a tab and spaces can look aligned and not be: an editor
+-- draws a tab as many cells as it is set to, and L4 counts it as one column
+-- ('runLexer'), as it counts every character.
+--
+-- __Where a tab is still legal.__ Inside a string literal, a line or block
+-- comment, an annotation line (@\@desc@, @\@nlg@, @\@ref@ and the rest, and
+-- @\@name@ lines this version does not know, which are trivia, see
+-- 'ignoredAnnotation') and an inline @[…]@ or @\<\<…\>\>@ annotation. Each of
+-- those is one token, whose text is free; only a 'TSpace' token is looked at
+-- here, and it is whitespace and nothing else. So @\@lang\<TAB\>en@, which
+-- 'ignoredAnnotation' takes as one token, stays a warning and not an error.
+--
+-- A tab inside a backtick name never gets here: that name stops at it, and the
+-- lexer fails there ('tabLexError').
+--
+-- __A legal tab can still make a line look misaligned.__ One that stays legal
+-- and is followed by code on its line (inside a block comment, a string or an
+-- inline annotation) is one column to L4 and several cells in an editor, so
+-- the code after it can look out of line with the line above. Refusing that
+-- case too is the stricter rule, and not this one.
+--
+-- One error for each RUN of tabs, not for each tab and not for each line: a
+-- line indented by three tabs is one error, a line with a tab after a keyword
+-- and another after an identifier is two. Every run is reported, so a file is
+-- fixed in one pass. Unlike the failure of the lexer proper, which stops at the
+-- first.
+--
+-- The range is in L4's columns, the ones that every other diagnostic of the
+-- file has: a tab is one, and a wide character or an emoji before it on the
+-- line is two. So it is on the tab itself whatever width an editor gives it
+-- and however many tabs, in strings and comments, came before on the line.
+-- Each error carries a fix, 'tabFix', unless a character above U+FFFF stands
+-- before the tab on its line.
+tabErrors :: Text -> [RawToken] -> [PError]
+tabErrors input rtoks
+  | not (Text.any (== '\t') input) = []
+  | otherwise = map (uncurry tabError) (tabRuns (tabSites input offsets))
+  where
+    offsets =
+      [ rtok.start + i
+      | rtok <- rtoks
+      , TSpaces (TSpace ws) <- [rtok.payload]
+      , (i, '\t') <- zip [0 ..] (Text.unpack ws)
+      ]
+
+-- | Where a run of tabs starts. The same place in three ways: in L4's columns
+-- (what the diagnostic says, as every other diagnostic of the file does), in
+-- characters (what an edit of the text takes), and whether a character above
+-- U+FFFF stands before it on its line.
+data TabSite = MkTabSite
+  { l4Pos        :: SrcPos
+  , charPos      :: SrcPos
+  , astralBefore :: Bool
+  }
+
+-- | The error for one run of @n@ tabs that starts at a site.
+tabError :: TabSite -> Int -> PError
+tabError site n =
+  let l4 = site.l4Pos
+  in PError
+    { message = tabMessage site.l4Pos n
+    , range = MkSrcSpan l4 (l4 { column = l4.column + n })
+    , origin = "lexer"
+    , fixes = [ tabFix site n | not site.astralBefore ]
+    , code = tabCharacterCode
+    }
+
+-- | The fix for a run of @n@ tabs that starts at a site: spaces in their place,
+-- each tab replaced by the spaces that reach the next multiple of eight
+-- columns, counted in L4's columns from the start of the line, where a wide
+-- character or an emoji is two. That is the layout a tab had under the rule L4
+-- used to have, so the file means what it meant. The title says so. The edit
+-- is in characters, which is what a position of the editor counts.
+--
+-- __No fix after a character above U+FFFF on the line.__ An editor counts the
+-- units of UTF-16, so such a character, which is two, moves the tab by one
+-- from the position this edit gives it, and applying the fix would replace the
+-- character before the tab. Below U+FFFF a character is one unit and one
+-- character, so this edit is right there, whatever the width of the character.
+-- Every other span of this module, and the ranges of the errors, are in
+-- columns, which are not characters after a wide character, and are not UTF-16
+-- units after one above U+FFFF; they are a fault of their own, to be mended
+-- where a span becomes a position of the editor ('LSP.L4.Actions'). That repair
+-- must not convert this edit's span, which is already in characters. Until then
+-- the error stays and this fix is not offered after such a character.
+--
+-- A fix is applied alone, against the diagnostics of the text it was made for:
+-- after one is applied the diagnostics are made again, and a second fix from the
+-- old ones would be out of place.
+tabFix :: TabSite -> Int -> LexFix
+tabFix site n =
+  MkLexFix
+    { title =
+        if n == 1
+          then "Replace the tab with spaces, up to the next multiple of 8 columns"
+          else "Replace the tabs with spaces, each up to the next multiple of 8 columns"
+    , edits =
+        [ ( MkSrcSpan chars (chars { column = chars.column + n })
+          , tabSpaces (site.l4Pos.column - 1) n
+          )
+        ]
+    }
+  where
+    chars = site.charPos
+
+-- | The spaces that stand for a run of @n@ tabs that starts after @col@
+-- columns of its line: the first reaches the next multiple of eight, and every
+-- one after it adds eight.
+tabSpaces :: Int -> Int -> Text
+tabSpaces col n = Text.replicate (8 * n - col `mod` 8) " "
+
+-- | Names the line and the column, and says what to do. A run of several tabs
+-- names the columns it covers.
+tabMessage :: SrcPos -> Int -> Text
+tabMessage start n =
+  Text.unlines
+    [ what
+    , ""
+    , "L4 does not accept " <> (if n == 1 then "a tab" else "tabs")
+        <> " outside a string, a comment or an annotation, because a tab and"
+        <> " spaces can look aligned and not be."
+    , ""
+    , "Replace " <> (if n == 1 then "it" else "them") <> " with spaces."
+    ]
+  where
+    shown :: Int -> Text
+    shown = Text.pack . show
+    line = shown start.line
+    what
+      | n == 1    = "A tab character at line " <> line <> ", column " <> shown start.column <> "."
+      | otherwise = shown n <> " tab characters at line " <> line <> ", columns "
+          <> shown start.column <> " to " <> shown (start.column + n - 1) <> "."
+
+-- | The lexer fails at a tab that stands inside a backtick name, whose
+-- characters must be printable, and a tab is not. Say what the tab is, in the
+-- words of 'tabError', where megaparsec's own message would list the
+-- characters the name could have continued with. 'Nothing' when the failure is
+-- not at a tab.
+tabLexError :: Text -> ParseErrorBundle Text Void -> Maybe PError
+tabLexError input ParseErrorBundle{ bundleErrors } = do
+  err <- case bundleErrors of
+    e :| _ -> Just e
+  off <- case err of
+    TrivialError o _ _ -> Just o
+    FancyError _ _     -> Nothing
+  ('\t', rest) <- Text.uncons (Text.drop off input)
+  site <- fmap snd (listToMaybe (tabSites input [off]))
+  pure (tabError site (1 + Text.length (Text.takeWhile (== '\t') rest)))
+
+-- | The site of each of some offsets (given in ascending order) of a text.
+tabSites :: Text -> [Offset] -> [(Offset, TabSite)]
+tabSites input offsets =
+  [ (o, MkTabSite { l4Pos = lp, charPos = cp, astralBefore = astral })
+  | ((o, cp, astral), lp) <- zip (locateChars input offsets) (l4Positions input offsets)
+  ]
+
+-- | The position in L4's columns of each of some offsets (given in ascending
+-- order) of a text, from megaparsec's own count, one step after another.
+l4Positions :: Text -> [Offset] -> [SrcPos]
+l4Positions input = go (lexerPosState "" input)
+  where
+    go _ [] = []
+    go pst (o : os) =
+      let pst' = reachOffsetNoLine o pst
+      in convertPos (pstateSourcePos pst') : go pst' os
+
+-- | The position, in lines and in characters, of each of some offsets (given in
+-- ascending order) of a text, found in one pass over the text, and whether a
+-- character above U+FFFF came before it on its line.
+locateChars :: Text -> [Offset] -> [(Offset, SrcPos, Bool)]
+locateChars = go 0 1 1 False
+  where
+    go :: Offset -> Int -> Int -> Bool -> Text -> [Offset] -> [(Offset, SrcPos, Bool)]
+    go _ _ _ _ _ [] = []
+    go off ln col astral txt targets@(t : ts) = case Text.uncons txt of
+      Nothing -> []
+      Just (c, rest)
+        | off == t  -> (off, MkSrcPos ln col, astral) : go (off + 1) ln (col + 1) astral rest ts
+        | c == '\n' -> go (off + 1) (ln + 1) 1 False rest targets
+        | otherwise -> go (off + 1) ln (col + 1) (astral || ord c > 0xFFFF) rest targets
+
+-- | The runs of adjacent offsets, each as the site of its first and its
+-- length.
+tabRuns :: [(Offset, TabSite)] -> [(TabSite, Int)]
+tabRuns = \ case
+  []            -> []
+  (o, p) : rest ->
+    let (run, others) = takeAdjacent (o + 1) rest
+    in (p, 1 + run) : tabRuns others
+  where
+    takeAdjacent :: Offset -> [(Offset, TabSite)] -> (Int, [(Offset, TabSite)])
+    takeAdjacent next = \ case
+      (o, _) : rest | o == next ->
+        let (run, others) = takeAdjacent (next + 1) rest
+        in (1 + run, others)
+      others -> (0, others)
 
 -- | When the lexer's first failure sits on a character
 -- 'L4.SmartPunctuation.lookupConfusable' recognises, build the
@@ -1166,11 +1588,15 @@ straightenDocument uri input = (n + m, final)
     (n, straightened) = SP.straightenWith SP.defaultStraightenIterationCap firstErrorPos input
     (m, final)         = replaceNbsp straightened
 
-    firstErrorPos t = case execLexer uri t of
+    -- A tab outside a string and a comment is an error too ('tabErrors'), but
+    -- not one this repair makes any worse, or can make better: it repairs the
+    -- text that would lex once its tabs were replaced, so a file with curly
+    -- quotes and a tab still has its curly quotes straightened.
+    firstErrorPos t = case execLexerTabsAllowed uri t of
       Right _         -> Nothing
       Left (e :| _)   -> Just e.range.start
 
-    replaceNbsp t = case execLexer uri t of
+    replaceNbsp t = case execLexerTabsAllowed uri t of
       -- Still fails after the fixed point (a non-confusable error, or the
       -- iteration cap was hit): leave whitespace alone rather than guess.
       Left _     -> (0, t)
@@ -1189,7 +1615,7 @@ straightenDocument uri input = (n + m, final)
 
 execNlgLexer :: SourcePos -> NormalizedUri -> Text -> Either (ParseErrorBundle Text Void) [PosToken]
 execNlgLexer offset uri input = do
-  rtoks <- parse (rawNlgTokens <* eof) (showNormalizedUri uri) input
+  rtoks <- runLexer (rawNlgTokens <* eof) (showNormalizedUri uri) input
   pure (mkPosTokens (Just offset) uri input rtoks)
 
 data TokenState =
@@ -1204,7 +1630,7 @@ data TokenState =
 initialTokenState :: NormalizedUri -> Text -> TokenState
 initialTokenState uri txt =
   MkTokenState
-    (initialPosState (showNormalizedUri uri) txt)
+    (lexerPosState (showNormalizedUri uri) txt)
     0
     []
     []
@@ -1465,6 +1891,51 @@ mkPError orig errCode (m, s, e) =
     , code = errCode
     }
 
+-- | An error the parser raises with a code of its own, where a plain 'fail'
+-- would get @parse/syntax-error@ ('parseErrorCode'). It is the parser's custom
+-- error component, and its message is what 'showErrorComponent' shows.
+data ParseFailure = ParseFailure
+  { kind :: ParseFailureKind
+  , message :: String
+  }
+  deriving stock (Show, Eq, Ord)
+
+-- | What a 'ParseFailure' is about. Each has its code in 'parseFailureCode'.
+data ParseFailureKind
+  = SecondHence
+    -- ^ A @HENCE@ for a rule that already has one ('L4.Parser.obligation').
+  | SecondLest
+    -- ^ A @LEST@ for a rule that already has one.
+  | HenceAfterLest
+    -- ^ A @HENCE@ for a rule, written after that rule's @LEST@.
+  | HenceOrLestBelongsToNoRule
+    -- ^ A @HENCE@ or @LEST@ at or left of the column where its definition
+    -- starts, so that it belongs to no rule.
+  deriving stock (Show, Eq, Ord, Enum, Bounded)
+
+instance ShowErrorComponent ParseFailure where
+  showErrorComponent pf = pf.message
+
+-- | The code of a 'ParseFailure'. No wildcard, so that a new kind has to have
+-- a code. See 'L4.TypeCheck.Types.checkErrorCode' for what a code promises.
+parseFailureCode :: ParseFailureKind -> Text
+parseFailureCode = \ case
+  SecondHence                -> "parse/second-hence"
+  SecondLest                 -> "parse/second-lest"
+  HenceAfterLest             -> "parse/hence-after-lest"
+  HenceOrLestBelongsToNoRule -> "parse/hence-or-lest-belongs-to-no-rule"
+
+-- | The code of an error component of a parser: the lexer has none ('Void'),
+-- and the parser's is a 'ParseFailure'.
+class ShowErrorComponent e => HasParseErrorCode e where
+  customErrorCode :: e -> Text
+
+instance HasParseErrorCode Void where
+  customErrorCode = absurd
+
+instance HasParseErrorCode ParseFailure where
+  customErrorCode pf = parseFailureCode pf.kind
+
 -- | The errors of a bundle, in order, each with its code. The first argument
 -- says where they came from; the second names the kind of a token of the
 -- stream, or 'Nothing' if a token of this stream has no kind that is safe to
@@ -1472,7 +1943,7 @@ mkPError orig errCode (m, s, e) =
 bundleToPErrors ::
   ( VisualStream s
   , TraversableStream s
-  , ShowErrorComponent e
+  , HasParseErrorCode e
   ) =>
   Text -> (Token s -> Maybe Text) -> ParseErrorBundle s e -> NonEmpty PError
 bundleToPErrors orig tokenKind bundle =
@@ -1488,14 +1959,17 @@ bundleToPErrors orig tokenKind bundle =
 -- A code must not contain anything the user wrote, so that tools can group by
 -- it. An unexpected token contributes its KIND ('tokenKindSlug'). A 'Label' is
 -- free text from a parser, which may quote the source, so it is not used.
--- Anything else, such as the messages of 'fail', is @parse/syntax-error@.
-parseErrorCode :: (Token s -> Maybe Text) -> ParseError s e -> Text
+-- An error the parser raises with a code of its own ('ParseFailure') has that
+-- code. Anything else, such as the messages of 'fail', is
+-- @parse/syntax-error@.
+parseErrorCode :: HasParseErrorCode e => (Token s -> Maybe Text) -> ParseError s e -> Text
 parseErrorCode tokenKind = \ case
   TrivialError _ (Just (Tokens (t :| _))) _ -> maybe syntaxError unexpectedCode (tokenKind t)
   TrivialError _ (Just EndOfInput) _        -> unexpectedCode endOfInputSlug
   TrivialError _ (Just (Label _)) _         -> syntaxError
   TrivialError _ Nothing _                  -> syntaxError
   FancyError _ fancy
+    | custom : _ <- [customErrorCode e | ErrorCustom e <- toList fancy] -> custom
     | any isIndentationError fancy -> "parse/indentation"
     | otherwise                    -> syntaxError
  where
@@ -1757,6 +2231,7 @@ displayTokenType = \case
     TNonassertable          -> "@nonassertable"
     TEndsBecause t          -> "@ends-because" <> t
     TLang _ raw       -> "@lang" <> raw
+    TModals _ raw     -> "@modals" <> raw
   TIdentifiers i -> case i of
     TGenitive         -> "'s"
     TIdentifier t     -> t

@@ -6,7 +6,7 @@ module Compiler (
 
 import qualified Backend.Jl4 as Jl4
 import qualified L4.IgnoredAnnotation as IA
-import Backend.Jl4 (ModuleContext, buildCompiledFromShared, typecheckAndEvalBundle)
+import Backend.Jl4 (ModuleContext, buildCompiledFromShared, isOutOfScope, typecheckAndEvalBundle)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import Backend.Api (EvalBackend (..), FunctionDeclaration (..))
 import Shared (sanitizePropertyName, validateNoSanitizationCollisions)
@@ -21,6 +21,7 @@ import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder as Builder
 import qualified Data.ByteString.Lazy as LBS
 import Data.Aeson (toJSON)
+import Data.Foldable (toList)
 import Data.List (sortBy)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -40,9 +41,9 @@ import Logging (Logger, logInfo, logWarn)
 import Ledger (ledgerDeployment)
 import qualified LSP.L4.Rules as Rules
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
-import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension)
+import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension, takeFileName)
 import Control.Applicative ((<|>))
-import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint)
+import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 
 -- | Say, at WARN, which files of a bundle have the name of a standard library
 -- module and a different text.
@@ -80,14 +81,14 @@ logStdlibStandIns logger deployId l4Files =
 --
 -- When a module the import could have found differs from it only in capital
 -- letters, the line also carries a @hint@ field, the sentence the command line
--- prints (smucclaw/l4-ide#1080, ruling 2: every surface gives the hint,
--- assumed (GM, 2026-11-21), for Meng's review). The modules it could have
--- found are the built-in stdlib's and the bundle's @.l4@ files in the two
--- folders the resolver probes for this importer: its own, and the session
--- root, which 'Jl4.typecheckAndEvalBundle' takes from the bundle's first
--- path. The importing file itself is never offered: @Foo.l4@ that writes
--- @IMPORT foo@ would otherwise be told to import itself. Lookups were always
--- exact here; only the hint is new.
+-- prints (smucclaw/l4-ide#1080). It is on the operator's log line only: the
+-- deploying client does not see it. The modules it could have found are the
+-- built-in stdlib's and the bundle's @.l4@ files in the two folders the
+-- resolver probes for this importer: its own, and the session root, which
+-- 'Jl4.typecheckAndEvalBundle' takes from the bundle's first path. The
+-- importing file itself is never offered: @Foo.l4@ that writes @IMPORT foo@
+-- would otherwise be told to import itself. Lookups were always exact here;
+-- only the hint is new.
 logUnresolvedImports :: Logger -> Text -> [FilePath] -> [(FilePath, Text)] -> IO ()
 logUnresolvedImports logger deployId bundlePaths unresolved =
   forM_ unresolved $ \(path, modName) ->
@@ -96,17 +97,31 @@ logUnresolvedImports logger deployId bundlePaths unresolved =
       , ("file", toJSON path)
       , ("module", toJSON modName)
       ]
-      <> [ ("hint", toJSON h)
-         | Just h <- [ caseVariantHint modName (EmbeddedLibraries.embeddedLibraryNames <> reachableFrom path)
-                         <|> selfImportHint modName (Text.pack (takeBaseName path)) ] ]
+      <> [ ("hint", toJSON (Text.intercalate "\n" hints))
+         | let hints =
+                 toList (caseVariantHint modName (EmbeddedLibraries.embeddedLibraryNames <> reachableFrom path)
+                           <|> selfImportHint modName (Text.pack (takeBaseName path)))
+                 <> toList (wrongEndingHint modName (otherFilesReachableFrom path))
+         , not (null hints) ]
   where
     rootDir = case bundlePaths of
       (firstPath : _) -> [normalise (takeDirectory firstPath)]
       [] -> []
     reachableFrom importer =
       [ Text.pack (takeBaseName f)
-      | f <- bundlePaths
+      | f <- filesReachableFrom importer
       , takeExtension f == ".l4"
+      ]
+    -- The file names, ending included, of the bundle's other files in the same
+    -- folders: where a @rates.L4@ that no IMPORT can reach is found.
+    otherFilesReachableFrom importer =
+      [ Text.pack (takeFileName f)
+      | f <- filesReachableFrom importer
+      , takeExtension f /= ".l4"
+      ]
+    filesReachableFrom importer =
+      [ f
+      | f <- bundlePaths
       , normalise f /= normalise importer
       , normalise (takeDirectory f) `elem` (normalise (takeDirectory importer) : rootDir)
       ]
@@ -147,7 +162,7 @@ compileBundle logger deployId sources = do
       results <- forM l4Files $ \(filepath, content) ->
         case Map.lookup filepath tcMap of
           Just (Just tcResult) ->
-            processTypecheckedFile logger deployId filepath content moduleContext tcResult evalMap
+            processTypecheckedFile logger deployId filepath content moduleContext unresolved tcResult evalMap
           _ -> do
             -- No result at all: the file did not parse, or did not get as far
             -- as being checked. The reason is in what the session reported.
@@ -228,7 +243,7 @@ compileBundle logger deployId sources = do
         then pure $ Left $ Text.intercalate "\n" errors
         else if null allFunctions && not (null refused)
         then do
-          logWarn logger "Deploy rejected: every @export has an input or result that cannot be sent"
+          logWarn logger "Deploy rejected: no @export can be deployed"
             [ ("deploymentId", toJSON deployId)
             , ("refused", toJSON [r.reName | r <- refused])
             ]
@@ -283,18 +298,21 @@ processTypecheckedFile
   -> FilePath
   -> Text  -- ^ source content
   -> ModuleContext
+  -> [(FilePath, Text)]  -- ^ The bundle's IMPORTs that resolve to nothing: (importing file, module)
   -> Rules.TypeCheckResult
   -> Map FilePath EvalEnv.Environment  -- ^ Import environments from shared session
   -> IO (FilePath, Either Text ([ValidatedFunction], [RefusedExport], Bool))
-processTypecheckedFile logger deployId filepath content moduleContext
+processTypecheckedFile logger deployId filepath content moduleContext unresolved
   tcResult@Rules.TypeCheckResult{module' = resolvedModule, environment = env, entityInfo = ei, errors = tcErrors, infos = tcInfos}
   evalMap = do
     let allExports = enrichReturnTypes ei $ getExportedFunctions resolvedModule
-        -- What cannot cross the boundary of an @export, and the exports that
-        -- the editor warns about with the same words ('Export.checkExports').
-        -- A missing type does not refuse anything.
+        -- The exports that the export check refuses, for any reason it has (an
+        -- input or result that cannot cross the boundary of an @export, an
+        -- ASSUME that the rule reaches and cannot be given), which the editor
+        -- warns about with the same words ('Export.checkExports'). A missing
+        -- type does not refuse anything.
         shapeEnv = Shape.shapeEnvFromDeclares declaredTypes ei
-        exportErrs = filter Export.isRefusal (Export.checkExports shapeEnv resolvedModule)
+        exportErrs = filter Export.isRefusal (Export.checkExports shapeEnv (map (.module') (Rules.transitiveDependencies tcResult)) resolvedModule)
         declaredTypes = foldMap (Shape.moduleDeclares . (.module')) (tcResult : Rules.transitiveDependencies tcResult)
         -- The deploy publishes the exports the check does not refuse, and
         -- names each one it refuses, with the words of each refusal.
@@ -325,7 +343,7 @@ processTypecheckedFile logger deployId filepath content moduleContext
           _ -> False
         logRefused =
           unless (null refusedExports) $
-            logWarn logger "Deploy leaves out an @export that has an input or result that cannot be sent"
+            logWarn logger "Deploy leaves out an @export that cannot be deployed"
               [ ("deploymentId", toJSON deployId)
               , ("file", toJSON filepath)
               , ("refused", toJSON [r.reName | r <- refusedExports])
@@ -354,7 +372,9 @@ processTypecheckedFile logger deployId filepath content moduleContext
         -- tolerate OutOfScopeError for a name an expression reads: it's
         -- repurposed by extractImplicitAssumeParams to derive implicit ASSUME
         -- parameters, so a clean model with implicit ASSUMEs legitimately
-        -- carries those. An undeclared TYPE name (the same error, with the type
+        -- carries those. A call that reaches such a name is answered with a
+        -- plain error that names it and its file ('Jl4.notInScopeAnswer'). An
+        -- undeclared TYPE name (the same error, with the type
         -- TYPE) is never that, and blocks. Anything else at SError severity
         -- (e.g. AmbiguousTermError, IncorrectArgsNumberApp) means the module
         -- didn't typecheck — compiling it anyway yields a garbage schema with
@@ -436,6 +456,7 @@ processTypecheckedFile logger deployId filepath content moduleContext
               , Jl4.sharedImportEnv = importEnv
               , Jl4.sharedSource = content
               , Jl4.sharedAllDeclares = Map.elems allDeclares
+              , Jl4.sharedUndeclared = Jl4.undeclaredNamesOf moduleContext unresolved tcResult
               }
 
         fns <- forM exports $ \export -> do
@@ -571,17 +592,6 @@ toDecl fn =
 -- | Extract display text from a Resolved name.
 resolvedText :: Resolved -> Text
 resolvedText = rawNameToText . rawName . getActual
-
--- | An OutOfScopeError for a name that an expression reads is not a
--- deploy-blocking error: it's how the type checker reports references the
--- compiler turns into implicit ASSUME parameters (see
--- 'extractImplicitAssumeParams'). One whose type is TYPE is a type name that
--- nothing declares, which is genuine and blocks, as does every other
--- SError-severity kind.
-isOutOfScope :: CheckError -> Bool
-isOutOfScope (OutOfScopeError _ Type{}) = False
-isOutOfScope OutOfScopeError{}          = True
-isOutOfScope _                          = False
 
 -- | Collect all DECLARE entries from a TypeCheckResult and its transitive imports.
 --

@@ -53,6 +53,53 @@ preamble =
   , ""
   ]
 
+-- | A @CONSIDER@ over an input, one regulative arm each. The extractor draws it
+-- as an exclusive junction whose arms carry the value they select on, so the
+-- exporter has to treat it as it treats an @IF@: an exclusive gateway, a
+-- condition on each flow, and no decision to wire it to.
+considerSrc :: [Text]
+considerSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the direction` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN PARTY Alice MUST pay WITHIN 3"
+  , "  WHEN `refer back` THEN PARTY Bob MUST deliver WITHIN 5"
+  ]
+
+-- | 'considerSrc' with an @OTHERWISE@ for its last arm: the arms then cover
+-- every case, which is what an @IF@'s trailing @ELSE@ always does.
+considerOtherwiseSrc :: [Text]
+considerOtherwiseSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the direction` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN PARTY Alice MUST pay WITHIN 3"
+  , "  OTHERWISE PARTY Bob MUST deliver WITHIN 5"
+  ]
+
+-- | A @CONSIDER@ over numbers with no @OTHERWISE@: it covers 1 and 2 and says
+-- nothing of anything else, which @l4 check@ warns about
+-- (@lint\/non-exhaustive-match@). Review of 2c64a4b8fe, finding N1.
+considerNonExhaustiveSrc :: [Text]
+considerNonExhaustiveSrc =
+  [ "GIVEN k IS A NUMBER"
+  , "GIVETH DEONTIC Person Action"
+  , "`by code` MEANS"
+  , "  CONSIDER k"
+  , "  WHEN 1 THEN FULFILLED"
+  , "  WHEN 2 THEN PARTY Alice MUST pay WITHIN 3"
+  ]
+
 -- | A plain HENCE chain across two parties. No RAND, no ROR, so no gateway may
 -- appear anywhere in the output.
 linearSrc :: [Text]
@@ -532,6 +579,7 @@ byHand nm ss ts =
     -- there is no DECIDE to name — and nothing here is about the DMN wiring,
     -- which 'defaultBpmnOptions' leaves off.
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates = ss
     , sgTransitions = ts
     , sgInitialState = 0
@@ -623,6 +671,7 @@ enclosedJoinGraph =
   StateGraph
     { sgName = "inner join first"
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates =
         [ node 1 "inner split" IntermediateState AllOf
         , node 0 "start" InitialState Linear
@@ -657,6 +706,7 @@ wideFanGraph n =
   StateGraph
     { sgName = "wide fan"
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates =
         node 0 "start" InitialState OneOf
           : [node i ("branch " <> Text.textShow i) IntermediateState Linear | i <- [1 .. n]]
@@ -680,6 +730,7 @@ wideGraph lanes len =
   StateGraph
     { sgName = "wide"
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates =
         node 0 "start" InitialState Linear
           : [node i ("step " <> Text.textShow i) IntermediateState Linear | i <- [1 .. len - 1]]
@@ -1006,6 +1057,7 @@ graphWithDeadline due =
   StateGraph
     { sgName = "unit"
     , sgDecide = Nothing
+    , sgReaches = []
     , sgStates =
         [ ContractState 0 "initial" InitialState Linear Nothing Nothing
         , ContractState 1 "Fulfilled" TerminalFulfilled Linear Nothing Nothing
@@ -1093,6 +1145,82 @@ spec = do
       renderBpmn strict `shouldSatisfy` not . Text.isInfixOf "timeDuration"
       map (.element) (findingsFor "P-DEADLINE" strict)
         `shouldBe` ["Boundary_0", "Boundary_2"]
+
+  describe "a CONSIDER is an exclusive gateway whose flows carry the value they select on" $ do
+    let bx = exportOf defaultBpmnOptions "after the direction" considerSrc
+        flowConds = [c | f <- bx.bxProcess.procFlows, Just c <- [f.flowCondition]]
+
+    it "is one exclusive gateway, and no parallel one" $ do
+      map (.nodeKind) (gateways bx) `shouldBe` [Gateway ExclusiveGateway Diverging]
+      renderBpmn bx `shouldSatisfy` not . Text.isInfixOf "parallelGateway"
+
+    it "writes each arm's guard on its flow, as the IF does" $
+      flowConds `shouldBe` ["d IS dismiss", "d IS `refer back`"]
+
+    it "reports the loss, and names the construct the reader wrote" $
+      case findingsFor "P-BRANCHGUARD" (exportOf defaultBpmnOptions "after the direction" considerOtherwiseSrc) of
+        [n] -> do
+          n.message `shouldSatisfy` Text.isInfixOf "the L4 CONSIDER they came from"
+          n.message `shouldSatisfy` not . Text.isInfixOf "IF/ELSE"
+        ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+
+    -- An IF always ends in an ELSE, so its arms exhaust the cases; a CONSIDER
+    -- does so with an OTHERWISE (or a catch-all variable). Without one the
+    -- exporter cannot tell whether the arms cover the type, because the graph
+    -- does not carry it: `considerSrc` lists both constructors of its type and
+    -- `considerNonExhaustiveSrc` covers 1 and 2 of all the numbers. So it says
+    -- what is true of both, and nothing is claimed either way (the second
+    -- review, R1; the first wording said "may not cover every case" of both).
+    it "claims exhaustiveness only when the arms end in an OTHERWISE" $ do
+      let claims e = [Text.isInfixOf "exhaust the cases" n.message | n <- findingsFor "P-BRANCHGUARD" e]
+      claims (exportOf defaultBpmnOptions "after the direction" considerOtherwiseSrc) `shouldBe` [True]
+      claims (exportOf defaultBpmnOptions "two args" sameDecideTwoArgsSrc) `shouldBe` [True]
+      claims bx `shouldBe` [False]
+      claims (exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc) `shouldBe` [False]
+
+    it "says only what is true of a CONSIDER without an OTHERWISE, covering its type or not" $
+      sequence_
+        [ case findingsFor "P-BRANCHGUARD" e of
+            [n] -> do
+              n.message `shouldSatisfy` Text.isInfixOf "whether its arms cover every case depends on the type it matches on"
+              -- neither direction is asserted
+              n.message `shouldSatisfy` not . Text.isInfixOf "may not cover every case"
+              n.message `shouldSatisfy` not . Text.isInfixOf "exhaust the cases"
+              n.lost `shouldSatisfy` Text.isInfixOf "exhaustiveness, where the arms have it"
+            ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+        | e <-
+            [ bx
+            , exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc
+            ]
+        ]
+
+    -- N4, and R1 of the second review: the gateway's own <documentation> must
+    -- agree with the note. "Exactly one arm applies" is true with an OTHERWISE
+    -- and not otherwise (`by code` has no arm for 3).
+    it "documents the gateway as a CONSIDER, and as exclusive only where the arms end in an OTHERWISE" $ do
+      let docs e = [n.nodeDoc | n <- gateways e]
+      docs (exportOf defaultBpmnOptions "after the direction" considerOtherwiseSrc)
+        `shouldBe` [Just "CONSIDER: exactly one arm applies, the one the value matches"]
+      docs bx
+        `shouldBe` [Just "CONSIDER: the arm the value matches applies; the arms may or may not cover every value"]
+      docs (exportOf defaultBpmnOptions "by code" considerNonExhaustiveSrc)
+        `shouldBe` [Just "CONSIDER: the arm the value matches applies; the arms may or may not cover every value"]
+
+    it "keeps the IF's wording for an IF" $
+      case findingsFor "P-BRANCHGUARD" (exportOf defaultBpmnOptions "two args" sameDecideTwoArgsSrc) of
+        [n] -> n.message `shouldSatisfy` Text.isInfixOf "the L4 IF/ELSE chain they came from"
+        ns -> expectationFailure ("expected one P-BRANCHGUARD, got " <> show (length ns))
+
+    -- A pattern match is not an application of a DECIDE, so the guard shape
+    -- must refuse and the gateway must stay opaque, even handed a wiring.
+    it "is never wired to a decision, because a pattern match is not one" $ do
+      let none = MkDmnWiring {dwNamespace = "ns", dwModel = "m", dwDecisions = mempty}
+          wired = exportOf defaultBpmnOptions {optWiring = Just none} "after the direction" considerSrc
+      [c | fn <- wired.bxProcess.procNodes, BusinessRule c <- [fn.nodeKind]] `shouldBe` []
+      case findingsFor "P-NODMN" wired of
+        [n] -> n.message `shouldSatisfy` Text.isInfixOf "is not a bare application of a DECIDE"
+        ns -> expectationFailure ("expected one P-NODMN, got " <> show (length ns))
+      length (findingsFor "P-BRANCHGUARD" wired) `shouldBe` 1
 
   describe "RAND and ROR are different gateways (the P0 bug, at the surface)" $ do
     let randBx = exportOf defaultBpmnOptions "split" randSrc

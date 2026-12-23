@@ -30,7 +30,7 @@ import qualified Data.Set as Set
 import L4.Citations (normalizeRef, withRefMap)
 import L4.Export.Document
 import L4.Lexer (LangTag (..), PosToken)
-import L4.Nlg (localiseMarked, markFrame, stripFrameMarks)
+import L4.Nlg (localiseMarked, markFrame, stripFrameMarks, trimLadder)
 import L4.Syntax (defaultModuleLang)
 
 -- | Rendering knobs. Section headings and top-level clauses are numbered by
@@ -191,6 +191,10 @@ data Span
   | Key Text        -- ^ a structural word: "If", "Otherwise"
   | Condition Text  -- ^ the condition of a branch
   | Modal Text      -- ^ must, may, shall, must not
+  | ChosenModal Text
+    -- ^ A word the module chose for its modal ('L4.Export.Document.ChosenModal'):
+    -- printed as written, and not looked up in a phrasebook, as a word of the
+    -- author's own is not.
   | Glue Text       -- ^ punctuation, set against what comes before it
 
 -- | A sentence or a list entry: what it says, what hangs off it, and the local
@@ -239,6 +243,7 @@ blockTitle cfg b = capitalize (maybe (displayName b.blockHeading) (displayVars .
 -- | The space between a block's title and what follows it.
 titleGap :: Flow -> Text
 titleGap f = case f.flowLead of
+  []         -> ""
   Glue _ : _ -> ""
   _          -> " "
 
@@ -247,17 +252,35 @@ titleGap f = case f.flowLead of
 -- frame is fitted to what follows, so that a rule never reads "holds if as
 -- follows" or "is determined by, depending on".
 ruleFlow :: Text -> Clause -> Flow
+-- A rule with no connector is led by its own sentence, which ends in a comma or a
+-- colon ('L4.Nlg.isLeadIn'): its clauses follow it as they are, with no word of
+-- ours between (smucclaw/l4-ide#1144).
+ruleFlow "" clause = case clause of
+  CWhere body defs -> (ruleFlow "" body) { flowWhere = map whereDef defs }
+  CAll _           -> (clauseFlow clause) { flowLead = [] }
+  CAny _           -> (clauseFlow clause) { flowLead = [] }
+  _                -> clauseFlow clause
 ruleFlow conn clause = case clause of
   CLeaf "" -> said [Word conn]
-  CLeaf t  -> said [Word conn, Phrase t]
+  CLeaf t
+    | isFulfilledClause clause -> said [Word conn, Word nothingOwed]
+    | otherwise                -> said [Word conn, Phrase t]
   CDeontic{} -> prefixed [Word conn] inner
   CChain lead _ -> inner { flowLead = [Word conn, Word lead] }
+  -- Every result owes nothing, so there is nothing to say of the condition or
+  -- the cases, and an IF, a BRANCH and a CONSIDER read alike.
+  CIf{} | owesNothing clause -> said [Word "means", Word nothingOwed]
+  CCases{} | owesNothing clause -> said [Word "means", Word nothingOwed]
   CIf chain (Just els)
-    | Just rows <- ladderRows chain els ->
+    | Just rows <- uncurry ladderRows (keptArms chain (Just els)) ->
         opened [Word ifFrame] (Grid ["Condition", "Result"] rows)
+  -- A ladder with one branch left reads as the sentence that branch is.
+  CIf chain els
+    | Just (cond, then_) <- soleBranch chain els ->
+        prefixed [Word ifFrame, Glue ":"] (ifSentence cond then_)
   CIf{} -> inner { flowLead = [Word ifFrame] }
   CCases s brs
-    | Just rows <- caseRows brs ->
+    | Just rows <- caseRows (trimOtherwise brs) ->
         opened (casesLead s) (Grid [s, "Result"] rows)
   CCases s _ -> inner { flowLead = casesLead s }
   CLed lead _ -> inner { flowLead = [Word conn, Phrase lead] }
@@ -281,14 +304,14 @@ ruleFlow conn clause = case clause of
 -- is a layout and nothing else, so it reads exactly as the branches do, in their
 -- order: a ladder is decided from the top, so each row after the first keeps its
 -- "otherwise".
-ladderRows :: [(Text, Clause)] -> Clause -> Maybe [[Flow]]
+ladderRows :: [(Text, Clause)] -> Maybe Clause -> Maybe [[Flow]]
 ladderRows chain els = do
   guard (length chain >= 2)
   results <- traverse (shortResult . snd) chain
-  other   <- shortResult els
+  other   <- traverse shortResult els
   let conditions = zipWith condition [0 :: Int ..] (map fst chain)
       condition i c = if i == 0 then c else markFrame "otherwise, if" <> " " <> c
-  pure (zipWith decisionRow (conditions <> [markFrame "otherwise"]) (results <> [other]))
+  pure (zipWith decisionRow (conditions <> [markFrame "otherwise" | isJust other]) (results <> maybeToList other))
 
 -- | The same for cases that name a value of their subject.
 caseRows :: [(Text, Clause)] -> Maybe [[Flow]]
@@ -315,6 +338,7 @@ decisionRow c r = [said [Phrase c], said [Phrase r]]
 
 shortResult :: Clause -> Maybe Text
 shortResult = \case
+  c | owesNothing c -> Just (markFrame nothingOwed)
   CLeaf t | Text.length (stripBackticks t) <= 40 -> Just t
   _ -> Nothing
 
@@ -324,16 +348,29 @@ whereDef (h, c, cl) = (h, finish "." (ruleFlow c cl))
 -- | A clause inside a rule, where no connector leads into it.
 clauseFlow :: Clause -> Flow
 clauseFlow = \case
-  CLeaf t    -> said [Phrase t]
+  c@(CLeaf t)
+    | isFulfilledClause c -> said [Word nothingOwed]
+    | otherwise           -> said [Phrase t]
   CFields fs -> opened [] (Fields fs)
   CAll cs    -> opened [Word "all of the following"] (Items (Joined "and") (map clauseFlow cs))
   CAny cs    -> opened [Word "any of the following"] (Items (Joined "or") (map clauseFlow cs))
-  CIf chain els -> opened []
-    (Items (Joined "") (zipWith branch [0 ..] chain <> maybe [] (pure . otherwiseFlow) els))
-  CCases s brs -> opened [Word "depending on", Phrase s] (Items (Joined "") (map (caseFlow s) brs))
+  c@(CIf chain els)
+    | owesNothing c -> said [Word nothingOwed]
+    | Just (cond, then_) <- soleBranch chain els -> ifSentence cond then_
+    | (arms, lastArm) <- keptArms chain els -> opened []
+        (Items (Joined "") (zipWith branch [0 ..] arms <> maybe [] (pure . otherwiseFlow) lastArm))
+  c@(CCases s brs)
+    | owesNothing c -> said [Word nothingOwed]
+    | otherwise -> opened [Word "depending on", Phrase s] (Items (Joined "") (map (caseFlow s) (trimOtherwise brs)))
   CChain lead items ->
     opened [Word lead] (Items (Joined (chainWord lead)) (map (said . pure . Phrase) items))
-  CDeontic p m a due prov h l -> deonticFlow p m a due prov h l
+  CDeontic p m chosen a due prov h l ->
+    -- @LEST FULFILLED@ is the default after @MAY@ only; after @MUST@, @SHANT@ and
+    -- @DO@ the default is @BREACH@, so the text keeps it ('consequenceWords').
+    -- Both read the modal, which stays the default word whatever word is
+    -- printed for it: a module that prints "shall not" for a prohibition still
+    -- has one.
+    deonticFlow p m ((.word) <$> chosen) a due prov (notFulfilled =<< h) (if m == "may" then notFulfilled =<< l else l)
   CTable cols rows -> opened [] (Grid cols (map (map clauseFlow) rows))
   CWhere inner defs -> (clauseFlow inner) { flowWhere = map whereDef defs }
   CLed lead inner -> (clauseFlow inner) { flowLead = [Phrase lead] }
@@ -355,17 +392,105 @@ clauseFlow = \case
     | any (`Text.isPrefixOf` lead) ["the sum", "the product", "a list"] = "and"
     | otherwise = ""
 
+-- | Whether a clause is the keyword @FULFILLED@: the result that says nothing
+-- further is owed. The document keeps it, as a leaf of this text, so that the JSON
+-- form still says an arm is fulfilled; the writers of text do not print it.
+isFulfilledClause :: Clause -> Bool
+isFulfilledClause = \case
+  CLeaf t -> t == "`FULFILLED`"
+  _       -> False
+
+-- | Whether every result of a clause is the keyword @FULFILLED@, at any depth:
+-- whichever way it goes, nothing further is owed. A ladder like that is not read
+-- out, because a sentence that names a condition or some cases suggests that
+-- something is owed otherwise. A clause led by an author's own words keeps them.
+--
+-- A @CONSIDER@ counts only with an @OTHERWISE@. Without one, a value that matches
+-- no case has no answer (the run stops with an error), so its cases are listed
+-- (assumed, not ruled, decided by Claude 2026-12-16, pending Meng's review).
+owesNothing :: Clause -> Bool
+owesNothing = onlyFulfilled True
+
+-- | Whether every result that is written is the keyword, whether or not the cases
+-- of a @CONSIDER@ cover every value. A ladder must not be cut so that a clause like
+-- that is its last arm ('trimLadder').
+writesOnlyFulfilled :: Clause -> Bool
+writesOnlyFulfilled = onlyFulfilled False
+
+-- | The walk behind both; the flag asks a @CONSIDER@ for an @OTHERWISE@.
+onlyFulfilled :: Bool -> Clause -> Bool
+onlyFulfilled needsOtherwise = go
+ where
+  go = \case
+    c@CLeaf{}     -> isFulfilledClause c
+    CIf chain els -> all (go . snd) chain && maybe True go els
+    CCases _ brs  ->
+      not (null brs)
+        && (not needsOtherwise || any ((== "otherwise") . fst) brs)
+        && all (go . snd) brs
+    CAll cs       -> not (null cs) && all go cs
+    CAny cs       -> not (null cs) && all go cs
+    CWhere c _    -> go c
+    _             -> False
+
+-- | The arms of a ladder and its last @ELSE@, as they are to be said: an @ELSE@
+-- that goes unsaid takes the arms that go with it ('trimLadder').
+keptArms :: [(Text, Clause)] -> Maybe Clause -> ([(Text, Clause)], Maybe Clause)
+keptArms chain = \case
+  Just cl | Just arms <- trimArms chain cl -> (arms, Nothing)
+  els -> (chain, els)
+
+-- | 'trimLadder' over the arms of a clause.
+trimArms :: [(Text, Clause)] -> Clause -> Maybe [(Text, Clause)]
+trimArms = trimLadder owesNothing writesOnlyFulfilled snd
+
+-- | What the keyword @FULFILLED@ reads as where a sentence needs a result and
+-- cannot do without one: a branch of a ladder that stays, a member of a
+-- @RAND@ or @ROR@, a rule or a ladder that owes nothing at all ('owesNothing'),
+-- and a @LEST@ after @MUST@, @SHANT@
+-- or @DO@, whose default is @BREACH@ (assumed, not ruled, decided by Claude
+-- 2026-12-16, pending Meng's review). The last results of a ladder, a @HENCE@,
+-- and a @LEST@ after @MAY@ say nothing instead, since that is what happens anyway
+-- ('notFulfilled', 'keptArms', 'trimOtherwise').
+nothingOwed :: Text
+nothingOwed = "nothing further is owed"
+
+-- | A result that owes something: one that owes nothing ('owesNothing') ends a
+-- sentence with no word of its own, and is 'Nothing'.
+notFulfilled :: Clause -> Maybe Clause
+notFulfilled c
+  | owesNothing c = Nothing
+  | otherwise           = Just c
+
+-- | The one branch a ladder is left with when its last result says nothing: it
+-- reads as a sentence and not as a list of one.
+soleBranch :: [(Text, Clause)] -> Maybe Clause -> Maybe (Text, Clause)
+soleBranch chain els = case keptArms chain els of
+  ([b], Nothing) -> Just b
+  _              -> Nothing
+
+-- | A branch as a sentence: "if the file is sensitive, Alpha must keep the file".
+ifSentence :: Text -> Clause -> Flow
+ifSentence cond then_ = prefixed [Key "if", Condition cond, Glue ","] (clauseFlow then_)
+
+-- | The cases of a @CONSIDER@ without what a last @OTHERWISE@ takes with it when
+-- it goes unsaid ('trimLadder').
+trimOtherwise :: [(Text, Clause)] -> [(Text, Clause)]
+trimOtherwise brs = case reverse brs of
+  (pat, cl) : rest | pat == "otherwise", Just cases <- trimArms (reverse rest) cl -> cases
+  _ -> brs
+
 -- | An obligation, with what follows it. What @HENCE@ and @LEST@ mean depends on
 -- the modal ('consequenceWords').
-deonticFlow :: Text -> Text -> Text -> Maybe Text -> Maybe Clause -> Maybe Clause -> Maybe Clause -> Flow
-deonticFlow party modal act due prov hence lest =
+deonticFlow :: Text -> Text -> Maybe Text -> Text -> Maybe Text -> Maybe Clause -> Maybe Clause -> Maybe Clause -> Flow
+deonticFlow party modal chosen act due prov hence lest =
   case catMaybes [fmap (onHence,) hence, fmap (onLest,) lest] of
     [] | null longProviso -> said base
     [(lab, c)] | isSentence (clauseFlow c), null longProviso ->
       said (base <> [Glue ".", Word lab] <> (clauseFlow c).flowLead)
     conseq -> opened base (Items Sentences (longProviso <> [ prefixed [Word lab] (clauseFlow c) | (lab, c) <- conseq ]))
  where
-  base = [Phrase party, Modal modal, Phrase act]
+  base = [Phrase party, maybe (Modal modal) ChosenModal chosen, Phrase act]
            <> maybe [] (pure . Phrase) due
            <> shortProviso
   -- A proviso that is a single condition stays in the sentence. One with its own
@@ -382,11 +507,16 @@ deonticFlow party modal act due prov hence lest =
 
 -- | What leads into @HENCE@ and @LEST@. An obligation continues with @HENCE@ once
 -- it is met and with @LEST@ if it is not. A permission continues with @HENCE@
--- whether or not it is used. A prohibition is the other way round: @LEST@ is what
--- follows doing the thing.
+-- only if it is used in time, and with @LEST@ if its deadline passes unused
+-- (@doc/reference/regulative/consequences.md@, the table of what follows what;
+-- smucclaw/l4-ide#1157). This wording assumes that a permission's expiry routes
+-- to @LEST@, which @unstable@'s evaluator does (04223450a7, 2026-07-06) and
+-- @main@'s does not: @main@ continues a lapsed permission with @HENCE@. Do not
+-- promote this wording to @main@ without that evaluator change. A prohibition is
+-- the other way round: @LEST@ is what follows doing the thing.
 consequenceWords :: Text -> (Text, Text)
 consequenceWords = \case
-  "may"      -> ("Whether or not that is done,", "Failing that,")
+  "may"      -> ("If that is done,", "Failing that,")
   "must not" -> ("If that is not done,", "If that is done,")
   _          -> ("Once that is done,", "Failing that,")
 
@@ -499,6 +629,7 @@ renderText cfg doc =
     Key t       -> own t
     Condition t -> phrased t
     Modal t     -> own t
+    ChosenModal t -> t
     Glue t      -> inLanguage cfg t
 
   bodyLines :: Int -> Flow -> [Text]
@@ -659,6 +790,7 @@ renderHtml cfg doc =
     Key t       -> "<span class=\"kw\">" <> esc (own t) <> "</span>"
     Condition t -> "<span class=\"cond\">" <> lk t <> "</span>"
     Modal t     -> "<strong>" <> esc (own t) <> "</strong>"
+    ChosenModal t -> "<strong>" <> esc t <> "</strong>"
     Glue t      -> esc (inLanguage cfg t)
 
   contentHtml = \case
@@ -820,6 +952,7 @@ renderAkn cfg doc =
     Key t       -> xesc (own t)
     Condition t -> phrased t
     Modal t     -> xesc (own t)
+    ChosenModal t -> xesc t
     Glue t      -> xesc (inLanguage cfg t)
 
   contentAkn = \case
@@ -960,7 +1093,7 @@ clauseSummary = \case
   CIf _ _        -> "determined by conditions"
   CCases s _     -> "depending on " <> s
   CChain lead items -> lead <> " " <> Text.pack (show (length items)) <> " terms"
-  CDeontic p m a _ _ _ _ -> p <> " " <> m <> " " <> a
+  CDeontic p m chosen a _ _ _ _ -> p <> " " <> maybe m (.word) chosen <> " " <> a
   CTable cols _  -> "a table of " <> Text.intercalate ", " cols
   CWhere body _  -> clauseSummary body
   CLed lead _    -> lead

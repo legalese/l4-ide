@@ -102,6 +102,12 @@ GIVETH A BOOLEAN
    others could sit anywhere, and reordering the arms is a change to the law the file states, not a
    tidy-up.
 
+   **A precedence clause between papers is often a partial order, and a rank number makes it total.**
+   "A committee notice prevails over the club handbook; a posted sign prevails over the handbook only on the day it is posted" orders two pairs and says nothing of a notice against a sign.
+   A function that gives every paper a number answers every pair, the open ones included, and a test of the pairs the clause does order cannot show which answers were invented.
+   Order only the pairs the clause orders, write the conditional override as its own branch, and `REFUSE` the rest, naming the clause in the message (`REFUSE` is not in every `main` build: this probe passes `l4 check` on `main` builds 109, 112, 113, 115 and 116 and fails on 98, 99, 102 and 108, which have no `REFUSE`; [dialects.md](../dialects.md) records the builds up to 112).
+   (Probe `entry-probes/e2-2-partial-order.l4`: three assertions on the pairs the clause orders and an `#ASSERT REFUSED` on the open one, all four satisfied, `l4 run` exit 0 on the `unstable` build at `c9fac6b8ca` and on `main` 109 and 116, 2026-12-17.)
+
 2. **`UNLESS` naming the overriding rule**, where the override subtracts from a conclusion rather
    than replacing it — the snippet below.
 3. **The override in the name of the decision** —
@@ -522,7 +528,7 @@ and "residents of New York or New Jersey" is also `UNION` — the word in the so
 decide it.
 
 **See** [sets.md](../sets.md) for the whole vocabulary and its traps (`` `set equals` `` never bare
-`EQUALS`; `` `LESS` `` needs backticks; word operators have no precedence) and
+`EQUALS`; `` `LESS` `` needs backticks; `INTERSECT` binds tighter than `UNION`) and
 <https://legalese.com/l4/tutorials/set-operators/sets-and-the-two-ands.md>, which walks the two
 readings through decided cases in which the same court read the same word both ways.
 

@@ -45,7 +45,7 @@ Install z3 (`brew install z3`, `apt install z3`, or a release from the z3 reposi
 l4 prove FILE.l4
 ```
 
-`l4 prove` looks for the solver in `Z3_EXE` if you set it, and otherwise for `z3` on your `PATH`.
+`l4 prove` looks for the solver in `Z3_EXE` if you set it, then for a `z3` in the folder that holds `l4` (following a link to `l4`, so the z3 the VS Code extension ships beside its `l4` is found), and otherwise for `z3` on your `PATH`; never in the current folder.
 If it finds none, it stops and says so (`l4 prove: no SMT solver found: set Z3_EXE or put z3 on PATH`), and exits 1: it never reports success without having asked.
 
 cvc5 is optional.
@@ -81,6 +81,7 @@ solver: Z3 version 4.16.0 - 64 bit
 Each `#ASSERT` gets one line.
 
 - **`proved`**: no value of what the assertion reads makes it false, or makes it raise an error. The line also says at how many sample points the ordinary evaluator was asked and agreed (see below).
+  For an assertion that is an implication, it says how many of those points met the premises, and a proof whose premises no input can meet is marked `vacuous` (see [When the assertion has premises](#when-the-assertion-has-premises)).
 - **`refuted`**: here are values at which it is false, or at which evaluating it raises an error (a division by zero, say). A point where the assertion _raises_ counts against it: an assertion that crashes for some input does not hold for that input.
 - **`unknown`**: no verdict, with the reason. Usually `out of fragment: …`, naming what `l4 prove` cannot reason about (see the limits below); sometimes a timeout, or the solver itself saying it does not know.
 - **`decided`**: not sent to the solver at all, but still counted in the exit status: if the evaluator found the assertion FALSE, or it raised, the file fails as a refutation does. Either `l4 run` could already decide it (it reads no section `GIVEN`, or its answer does not depend on one, like `TRUE OR x EQUALS 1`), or evaluating it raised an error for a reason other than a missing input. These are counted, and not proved again.
@@ -89,10 +90,10 @@ Each `#ASSERT` gets one line.
   It is a bug in `l4 prove`, with one exception that is known and not fixed (a record read whole, under Limits), and not a fact about your rules; it exits with status 4 so that nobody reads it as a verdict.
   What to do: do not rely on that assertion's line, either way.
   The line says where the two disagree, and running `l4 run` at those values in a copy of your rule shows which side is right.
-  Then report it, with the file, at [smucclaw/l4-ide](https://github.com/smucclaw/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
+  Then report it, with the file, at [legalese/l4-ide](https://github.com/legalese/l4-ide/issues), unless it is the known case under Limits; `--emit-smt` (below) gives the exact question the solver was asked.
   The other assertions in the file keep the verdicts they were given.
 
-The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (an assertion that the evaluator did not decide is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
+The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (with how many of the proofs were vacuous, when any were) (an assertion that the evaluator did not decide is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
 
 ### Every answer is checked twice
 
@@ -117,6 +118,14 @@ For a number the list is, in this order:
 5. the midpoint between each two neighbouring numbers written.
 
 A number is tried as it is written: `5%` is tried at 5, and `0 MINUS 5` at 0 and 5, not at -5.
+For a date the list is, in this order:
+
+1. a leap day (29 February 2000) and a day of the year 0;
+2. the dates your rule writes as `DATE_FROM_DMY` of three whole numbers, in an order that spreads across their whole range, and then the day before and the day after each of them, counted across the ends of months and years;
+3. the days either side of the ends that a calendar gets wrong: 28 and 29 February of a leap year and 1 March after them, 28 February and 1 March of a year that is not one, 31 December and 1 January, the years 1900 (not a leap year) and 2000 (one), and years at or before zero.
+
+These are the values of an input that is a date, or a field that is one.
+A date that a rule computes from a number input takes whatever value that number's list gives it.
 For a true-or-false value the list is both values.
 For a choice, its options take turns, so every option has had a value before any has a second.
 A record's fields are combined into the record's own values the way inputs are combined into points, with up to 256 combinations of fields.
@@ -160,6 +169,53 @@ What is not promised, because 64 points cannot:
 (These limits of the design are decided by Claude 2026-12-04, pending Meng's review.)
 
 Both checks apply to every answer, whichever solver gave it.
+
+### When the assertion has premises
+
+An assertion of the form `IF premises THEN claim ELSE TRUE`, or `premises IMPLIES claim`, is TRUE at every point where its premises are not met, whatever the claim says.
+A sample point there checks nothing about the claim.
+So for an assertion whose outermost form is one of those two, `l4 prove` also counts the sample points at which the premises hold, and the `proved` line says how many did:
+
+```
+  proved   vacuous.l4:20:1-56  #ASSERT (age GREATER THAN 18) IMPLIES (age GREATER THAN 10)  (the evaluator agreed at 18 sample points, 2 of them where the premises hold)
+```
+
+When the premises held at none of them, the solver is asked one more question, whether any input meets the premises at all, and the line says what it answered:
+
+- **No input meets them.** The proof is _vacuous_: the assertion holds only because its premises never do, so it says nothing about the claim, and two readings of a rule that plainly differ can both pass this way.
+  The verdict is still `proved`, and the exit status is 0, as for any proof, because that is what the assertion means; the line is marked so that you can see it:
+
+  ```
+    proved   vacuous.l4:14:1-89  #ASSERT IF (premises OF age) THEN ((age GREATER THAN 100) EQUALS (age LESS THAN 5)) ELSE TRUE  (vacuous: no input satisfies the premises, z3 found; none of the 30 sample points met them)
+  ```
+
+  Here `premises` asks for an age that is at least 18 and less than 10, and the two readings after `THEN` differ at every age but those from 5 to 100.
+  The coverage line counts such proofs, as in `5 proved (2 vacuous)`.
+
+- **Some input meets them, but no sample point did.** The line says `the spot check reached no point where the premises hold` instead of saying that the evaluator agreed.
+  The solver's answer comes with an input at which the premises hold, and that input is checked as a counterexample is: the evaluator must agree that the premises hold there, and is then asked about the whole assertion there (any input the premises do not read takes its first sample value).
+  When it says TRUE, the line says that the claim was checked at one point where the premises hold:
+
+  ```
+    proved   vacuous.l4:23:1-66  #ASSERT ((age TIMES 3) EQUALS (1 DIVIDED BY 5)) IMPLIES (age LESS THAN 1)  (the spot check reached no point where the premises hold: none of the 18 sample points met them; z3 found one that does, at age = 1 DIVIDED BY 15, and the evaluator agreed there, so the claim was checked at one point where the premises hold)
+  ```
+
+  When the evaluator says the premises do not hold at the solver's input, or that the assertion is FALSE or raises there, the line is an `ENCODING DEFECT`, exit status 4, as for a disagreement over the assertion's own answer.
+  When the evaluator stops at a limit there, or the input cannot be given to it (an irrational number, say), the line says the claim was not checked there, and why.
+
+- **No solver can say.** The line says `the spot check reached no point where the premises hold`, and that whether any input meets them is not known, with each solver's reason.
+
+The question goes to the solvers in the same order as the assertion did, with the same `--timeout`.
+Output from a solver that cannot be read counts as no answer to it, since no verdict rests on it.
+`--emit-smt` writes it beside the assertion's own script (below), and `--json` gives its SHA-256.
+
+An assertion the evaluator decides by itself, with no solver, is marked the same way when it has premises and the evaluator finds them FALSE: `#ASSERT IF 1 GREATER THAN 2 THEN age EQUALS 1 ELSE TRUE` is `decided`, `by evaluation: assertion satisfied, vacuously: its premises are FALSE`, and the coverage line counts it, as in `1 decided by evaluation (1 vacuous)`.
+
+Only the outermost form of the assertion is read for premises, and only those two forms.
+An implication under an `AND`, or in the body of a rule the assertion calls (`` #ASSERT `the policy is consistent` ``, say), has premises `l4 prove` does not look for, and its line reads as any other proof's.
+The same goes for the forms that mean the same as an implication but are written otherwise, such as `IF p THEN TRUE ELSE q` (whose premise is `NOT p`) and `NOT p OR q`: their premises are not looked for either.
+To have its premises checked, write the implication in the `#ASSERT` itself, as `p IMPLIES q` or `IF p THEN q ELSE TRUE`.
+(This scope is decided by Claude 2026-12-14, pending Meng's review.)
 
 ### Two solvers
 
@@ -224,14 +280,245 @@ Only the solver asked second gets the leniency above, so with `--solver cvc5` al
 | 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
+### Machine-readable output: `--json`
+
+`l4 prove FILE --json` prints, in place of the report, one JSON object a line, one for each `#ASSERT` of the file, in the order of the file.
+The exit status is the one the report would have had.
+An `#ASSERT REFUSED` is not attempted and has no record, so a file whose only assertions are of that kind prints nothing.
+The last lines of the report (coverage, what was not attempted, the solvers' versions) are not printed.
+Errors that stop the run (a file that does not check, a solver that cannot be found) are printed on standard error as before, with no JSON.
+`--emit-smt` takes precedence: with both, the scripts are written and no solver is run.
+
+Each object has these keys, every one of them present, with `null` where it does not apply:
+
+| key          | value                                                                                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `file`       | the file as given on the command line                                                                                                                                                                    |
+| `line`       | the line of the `#ASSERT`, counted from 1                                                                                                                                                                |
+| `column`     | its first column, counted from 1                                                                                                                                                                         |
+| `end_line`   | the line it ends on                                                                                                                                                                                      |
+| `end_column` | the column it ends on                                                                                                                                                                                    |
+| `assert`     | the assertion, on one line                                                                                                                                                                               |
+| `verdict`    | `"proved"`, `"vacuous"` (proved, and no input satisfies the premises), `"refuted"`, `"unknown"`, `"encoding defect"`, or `"decided"` (not an obligation: the evaluator's own)                            |
+| `solver`     | the solver that answered, `"z3"` or `"cvc5"`; `null` when none did, or none was asked                                                                                                                    |
+| `no_answer`  | the solvers that gave no answer, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none                                                                                     |
+| `witness`    | for `refuted`, the counterexample: an array of inputs, in the order the report prints them (below)                                                                                                       |
+| `reason`     | the row's explanation: why for `unknown` and `encoding defect`, what the evaluator said for `refuted` and `decided`, `"no input satisfies the premises"` for `vacuous`                                   |
+| `fails`      | for `decided`, whether the evaluator's answer fails the file (FALSE, or an error); `null` otherwise                                                                                                      |
+| `vacuous`    | `true` when the assertion holds only because its premises never do: a `vacuous` proof, or a `decided` assertion whose premises the evaluator found FALSE; `false` otherwise                              |
+| `spot_check` | for `proved` and `vacuous`, `{"sampled": n, "guard_satisfied": k, "agreed": n}`: the points, those where the premises held (`null` for an assertion without premises), and those the evaluator agreed at |
+| `premises`   | for `proved` and `vacuous` with premises, `{"satisfiable": …, "solver": …, "smt_sha256": …, "reason": …, "witness": …, "checked": …}`, below; `null` otherwise                                           |
+| `smt_sha256` | the SHA-256, in lower-case hexadecimal, of the UTF-8 text of the script sent to the solver, the same text `--emit-smt` writes; `null` for an `#ASSERT` with no script                                    |
+
+Each input in `witness` is an object with these keys:
+
+- `name`, the input's name as the rule writes it;
+- `symbol`, the name the solver knew it by, as the script writes it, with SMT-LIB's bars (`"|l4_age|"`), which is different for every input of one script;
+- `line` and `column`, where the input is declared (its section `GIVEN`), or `null` where that is not known;
+- `value`, its value.
+
+Two inputs can share a name, when an assertion reads a section `GIVEN` of each of two sections that both call it `age`, say; they are two entries, told apart by `symbol` and by where they are declared.
+
+A `value` is typed:
+
+- a true-or-false value is `true` or `false`;
+- a number is an exact fraction in lowest terms, `{"num": 1, "den": 3}`, with the sign on `num`; a whole number has `"den": 1`; it is never a decimal;
+  `num` and `den` are integers of any size, which some readers of JSON round: JavaScript's `JSON.parse` turns an integer larger than 2<sup>53</sup> into the nearest number it can hold, so read them with a parser that keeps big integers if your values can be that large;
+- a date is `{"date": {"day": 4, "month": 7, "year": 2027}}`: its three parts are whole numbers, plain JSON integers and not fractions, and the year can be zero or negative;
+- a record or an option of a choice is `{"constructor": "Pair", "fields": {"share": …, "paid": …}}`, its fields by name, each typed the same way; an option with no fields has no `fields` key; a `JUST` has no field name to give, so its `fields` is a list of its one value, `{"constructor": "JUST", "fields": [{"num": 2, "den": 1}]}`, and `NOTHING` has no `fields` key.
+
+In `premises`, `satisfiable` is `true` when the premises held at a sample point (then the other keys are `null`) or a solver found that some input satisfies them, `false` when a solver found that none does, and `null` when no solver could say.
+`smt_sha256` is the hash of the question asked about them, the same text `--emit-smt` writes to the `-premises` file.
+`witness` is the solver's input at which they hold, as in the record's own `witness`, with any input the premises do not read at its first sample value.
+`checked` is `true` when the evaluator agreed that the assertion is TRUE there, `false` when it was not checked there, and `null` when no such input was found; `reason` says why it was not checked, or why no solver could say.
+In `spot_check`, `sampled` and `agreed` are equal, because a proof the evaluator disagrees with at a point is an encoding defect and has no `spot_check`.
+
+This is the record for the vacuous assertion above, which is one line in the output, broken here at its keys:
+
+```
+{"assert":"IF (premises OF age) THEN ((age GREATER THAN 100) EQUALS (age LESS THAN 5)) ELSE TRUE",
+ "column":1,"end_column":89,"end_line":14,"fails":null,"file":"vacuous.l4","line":14,"no_answer":[],
+ "premises":{"checked":null,"reason":null,"satisfiable":false,
+             "smt_sha256":"e6119760107634dcd6ad2efbd66c78359a54156dd9ad4678278117117874945c","solver":"z3",
+             "witness":null},
+ "reason":"no input satisfies the premises",
+ "smt_sha256":"0558c2a6f76688956364373bd54c1ffdb5acb95de0ac6fa0d881fb5d4ed05278","solver":"z3",
+ "spot_check":{"agreed":30,"guard_satisfied":0,"sampled":30},"vacuous":true,"verdict":"vacuous","witness":null}
+```
+
+And this is a counterexample with exact values, for `#ASSERT NOT (p's share TIMES 7 EQUALS 2 AND p's paid)` over a section `GIVEN` `p`, declared on line 11, of a record type `Pair` with a NUMBER `share` and a BOOLEAN `paid`; only the `witness` key is shown:
+
+```
+"witness":[{"column":11,"line":11,"name":"p","symbol":"|l4_p|",
+            "value":{"constructor":"Pair","fields":{"paid":true,"share":{"den":7,"num":2}}}}]
+```
+
+Keys are printed in alphabetical order; read them by name, not by position.
+
 ### Seeing what was sent to the solver
 
 `l4 prove FILE --emit-smt DIR` writes the formula for each assertion to `DIR`, one `.smt2` file each, and stops without running a solver.
 Each file is named after the source file and the assertion's line and column (`refunds-8-1.smt2`), starts with a comment naming the assertion's position, and is the same text, byte for byte, that `l4 prove` gives each solver when it does run one, so any other solver can be given exactly the same question.
+For an assertion with premises ([above](#when-the-assertion-has-premises)), a second file, `refunds-8-1-premises.smt2`, holds the question whether they can hold, which a run asks only when no sample point meets them, and is likewise the text it sends; the last line counts the two kinds apart (`5 obligation script(s) and 4 premises script(s) written`).
 The name carries only the file's base name, so give each source file its own `DIR`: a second run over another `refunds.l4` would overwrite the first run's files.
 Within one run, two scripts that would land on one name stop the run with an error and write neither.
 The files are standard SMT-LIB2, the solvers' common text format, so any SMT-LIB2 solver can read them; every name from your file is prefixed (`|l4_price|`), so none can collide with a name the solver reserves for itself, such as `pi`.
 Choice names are spelled in letters, digits and a few marks only, and so are record type names where they build a record, because cvc5 1.1.2 cannot read a quoted name in the question of which choice a value holds: `` `pale blue` `` appears as `l4C_pale_u20_blue`, with the space as its character code in hexadecimal, and when two types each have a choice called `red`, one of them appears as `l4C_red_2`.
+
+## Dates
+
+`l4 prove` reasons about dates as L4 has them: days of the Gregorian calendar, in every year.
+L4 takes any whole number as a year, so 1 January of the year 0, of the year -5000 and of the year 100000 are all dates, and `l4 prove` assumes no first year and no last one.
+So an assertion that is false only before the year 1 is refuted, with a date in the year 0 or earlier as the counterexample:
+
+```l4
+§ `Years`
+    GIVEN d IS A DATE
+
+#ASSERT DATE_YEAR d AT LEAST 1
+```
+
+Every date that `l4 prove` picks as an input is a real one: a month from 1 to 12, a day that month has in that year, and 29 February only in a leap year (the Gregorian rule: 4 divides the year and 100 does not, or 400 does; years before 0 follow the same rule).
+That holds for a date that is a section `GIVEN`, for a date held in a record however deep, and for a date held in an option of a choice.
+It never offers 30 February as a counterexample; if its solver ever did, the line would say `ENCODING DEFECT` and not `refuted`.
+
+**What it proves and refutes.**
+
+- `EQUALS` of two dates, and their order (`AT LEAST`, `AT MOST`, `LESS THAN`, `GREATER THAN`).
+  Two dates compare by year, then month, then day.
+  The order needs `IMPORT daydate`, as it does for `l4 run`: the comparisons of dates are `daydate`'s.
+- `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR` and `DATE_FROM_DMY`.
+- Rules built from those, including the rules of `daydate`: `` `add months` ``, `` `add years` ``, `` `the later of` ``, `` `the earlier of` ``, `` `is leap year` `` and `` `Days in month` ``, so an assertion about a deadline "18 months after" a date can be proved for every date.
+- Day numbers, and the rules built on them: `Date`, `YMD`, a date plus some days, the days between two dates (see below).
+
+`DATE_FROM_DMY` makes a date only from three whole numbers that make one.
+30 February, a day 0, a month 13, and a day, month or year that is a fraction all stop L4 with an error, and a point where it stops counts against an assertion, as every error does.
+So `DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y` is refuted at `y = 0.5`, and the line says that the assertion raises there; `ISINTEGER y IMPLIES …` is proved.
+
+Two statutes make complete examples, both in L4's own tests: the next Fourth of July after a State's admission, in 4 U.S.C. § 2 ([dates-s2.l4](../../../jl4/tests-cli/fixtures/prove/dates-s2.l4)), and the later of two periods' ends, in 4 U.S.C. § 120(b) ([dates-s120.l4](../../../jl4/tests-cli/fixtures/prove/dates-s120.l4)).
+In the second, "a day is within the period whether or not `until` includes the last day" is refuted, on the last day, and "adding 18 months never moves a date earlier" is proved.
+
+**Day numbers.**
+A day number counts days from a fixed day: `DATE_SERIAL` of 1 January 1970 is 719527, of 1 January of the year 0 is -1.
+`l4 prove` computes them as `l4 run` does, in any year, and where the two differ it says so: `l4 run` stops at a recursion depth in `Date`, which `l4 prove` does not (below the list).
+So these are proved or refuted over every date:
+
+- `DATE_SERIAL` and `DATE_FROM_SERIAL`, which floors its number (`DATE_FROM_SERIAL 719527.5` is 1 January 1970);
+- the days between two dates (`a MINUS b`), the date some days after or before another (`a PLUS 3`, `a MINUS n`), `Day` and `the day after`;
+- `Date day month year`, which rolls forward as `l4 run` does (`Date 31 4 2023` is 1 May 2023, month 13 is January of the next year), and `YMD year month day`;
+- a rule of your own around `DATE_FROM_SERIAL`, called at any number of different arguments in one assertion.
+
+```l4
+IMPORT daydate
+
+§ `A deadline`
+    GIVEN start IS A DATE
+          days IS A NUMBER
+
+-- proved for every date and every whole number of days
+#ASSERT ISINTEGER days IMPLIES (start PLUS days) MINUS start EQUALS days
+```
+
+The exception is `Date`.
+`l4 run` evaluates the library's `Date` by a rule that calls itself once for each month, and stops at a recursion depth of about a million: `Date 1 100000 2020` evaluates, and `Date 1 1000000 2020` stops with `Stack overflow: Recursion depth of 1000000 exceeded`.
+`l4 prove` reads `Date` for every month, and does not count that stop as a counterexample.
+A claim that holds at every month is proved, the months the evaluator cannot count to among them, and the evaluator's own check of the proof is made at months it can ([dates-big-month.l4](../../../jl4/tests-cli/fixtures/prove/dates-big-month.l4)).
+A claim that is false only at such a month is `unknown`, saying that the evaluator stopped at a limit there, and is never a refutation, because the evaluator could not confirm it.
+
+Each of these has at least one case checked against `l4 run` ([dates-day-numbers.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-numbers.l4)): the inputs are pinned to one point, the value the evaluator gives there is proved, and that value plus one is refuted with the evaluator agreeing at the counterexample.
+The cases include 1 January 1970, the year 0 and a year before it, 29 February, a fractional day number, `the day after`, and a rule of your own around `DATE_FROM_SERIAL` called at two day numbers in one claim.
+Where the evaluator raises (30 February; a year that is a fraction; a division by zero) a claim is refuted with the evaluator agreeing that it raises, and where `YMD` refuses it is `unknown`; the four cases that raise and the two that `YMD` refuses have no value plus one, since there is no value.
+Day arithmetic is where a solver is slowest.
+What follows are measurements of particular claims, made on 2026-12-18 on the scripts that `l4 prove --emit-smt` writes, with z3 4.8.12 (the one Ubuntu 24.04 packages) and z3 4.16.0, in seconds of CPU time on a busy machine: they are not a rule about which claims settle.
+Every claim in the date files of `l4 prove`'s own tests (180 of them) settled on both, each in under 3 seconds (under 0.6 on z3 4.8.12), and the two day-number files among them ([dates-day-numbers.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-numbers.l4) and [dates-day-arithmetic.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-arithmetic.l4)) gave the same verdicts on z3 4.13.0 and 4.8.9 too.
+A claim a solver does not settle within `--timeout` is `unknown (timeout after 10s)`, never a wrong answer.
+These did not settle at the default 10 seconds:
+
+- refutations over a day count or a date that is itself an input, such as `(a PLUS n) MINUS a` being at most 29 for every `n` from 0 to 30: z3 4.8.12 gave no answer in 20 seconds to each of five such claims, and z3 4.16.0 refuted each in under a second;
+- proofs over a date that is an input, four of eight of them with a day count that is an input too: z3 4.8.12 settled three of the eight in 20 seconds, and z3 4.16.0 settled seven in 60, one of them (`(ISINTEGER n) IMPLIES (a PLUS n) MINUS n EQUALS a`) in about 11 seconds and so not at the default, and gave no answer in 60 to `DATE_MONTH (a PLUS 31) EQUALS DATE_MONTH a IMPLIES FALSE`, where the count is the number 31;
+- a proof about a day count that is twice an input, `(ISINTEGER n) IMPLIES (a PLUS (n TIMES 2)) MINUS a EQUALS n TIMES 2`, and the same with `n PLUS n`: no answer in 60 seconds on either solver, where the same claim with `n` or with `n PLUS 1` settled at once, and the reason for it was not investigated;
+- the proof that 28 February plus a day is in February only in a leap year, for any year: no answer on z3 4.8.12 in 20 seconds, nor on z3 4.16.0 in 60.
+
+What settled, in the same measurements, where the claim above did not:
+
+- the refutation with the date pinned (and the count a whole number from 0 to 30, or pinned too): 0.2 seconds on z3 4.8.12; with only the count pinned and the date free it gave no answer there in 20 seconds (at 60 it settled in one run, after 48 seconds of CPU, and in an independent review it gave none), though z3 4.16.0 settled it in 0.05;
+- the refutation of the opposite of the 28 February claim, the same premises with `IMPLIES NOT is leap year`: under 0.6 seconds on both, which shows there is a leap year with those premises and does not stand for the proof;
+- cvc5 1.4.2, asked alone with `--solver cvc5` (it is asked next, where z3 gave no answer, if it is installed: see below): the 28 February proof, with the refutation beside it, in 2.5 seconds of wall-clock time (1.6 of CPU), and five of the eight proofs above in 60 seconds, but no answer to `(a PLUS n) MINUS n EQUALS a`, to `(a PLUS n) PLUS m EQUALS a PLUS (n PLUS m)` or to the month claim.
+
+A longer `--timeout` is not a dependable remedy: at 60 seconds it did not settle the 28 February proof or the month claim on z3 4.16.0, and the one claim it settled on z3 4.8.12 (the count pinned alone) took 48 seconds of CPU in one run and gave no answer in another.
+
+**A rule that refuses.**
+A `REFUSE` is a rule's own answer, neither true nor false (see [REFUSE](../../reference/control-flow/REFUSE.md)), and `l4 prove` reads one that a claim reaches as a point at which the claim is not decided.
+`YMD` refuses a day, month and year that make no date, as `YMD 2023 2 29` does, and so can a rule of your own, in each of these positions: as its whole answer, in a branch of `IF`, `BRANCH` or `CONSIDER`, in a `WHERE` or `LET` name that the rule uses, in an operand, in an argument or in a field of a record; over a number, a true-or-false value, a date, a choice or a record; in the file you are proving or in one you import ([refuse-positions](../../../jl4/tests-cli/fixtures/prove/refuse-positions.l4), [refuse-sorts](../../../jl4/tests-cli/fixtures/prove/refuse-sorts.l4), [refuse-imported](../../../jl4/tests-cli/fixtures/prove/refuse-imported/numbers.l4)).
+A point at which the evaluator refuses is not reported as a counterexample, and a claim that reaches one is not proved.
+A claim that holds wherever nothing refuses, and says nothing of where something does, is `unknown`, and the line says at which values and quotes the rule's own sentence.
+Add the premises that keep the claim away from the refusal and it is proved or refuted as any other.
+A claim that is also false at a point that refuses nothing can still be refuted there, because the solver's counterexample is one point, and it may be a point that does not refuse.
+A refusal in a branch that is not taken, in the second operand of `AND`, `OR` or `IMPLIES` where the first settles the answer, or in a `WHERE` or `LET` name that nothing uses, does not count; a refusal in a field of a record that a rule returns or is given is the limit below.
+A `REFUSE` has no type of its own: `l4 prove` takes it from the position it is in (the other arm of an `IF`, an operand, a parameter it is passed to, a field it fills, a declared type are examples).
+Where nothing there says it, as for an occurrence of a name that is a `REFUSE` and is compared there only with itself or with `NOTHING`, it is refused by name, as `unknown`, whatever other occurrences of the same name say.
+A `CONSIDER` whose subject has no type yet and that has a `NOTHING` or a `JUST` pattern is refused by name too, the reason naming the pattern and not the subject.
+Where an `IF`, a `BRANCH` or a `CONSIDER` has a `REFUSE` anywhere in one of its arms (the whole arm, or a field of the record it builds) or in a local an arm names, and its arms are otherwise built in place by one constructor, the record is read field by field, as an `IF` of two such records is: a field that does not divide or refuse is proved where the claim keeps away from the refusal.
+Where the `REFUSE` is reached through a rule the arm calls, or through a second local, a `BRANCH` or a `CONSIDER` does not see it there and reads the record whole (see Limits); an `IF` whose two arms are built in place by one constructor was read field by field in the case measured (a field that calls a rule that refuses).
+What reaches the limit of a record read whole (see Limits) includes a record, or a `JUST`, whose field or payload can raise or refuse (a division, a `REFUSE`) and that is returned from a rule, passed to one or held in a field of another record, when the claim reads another field of it or only its head.
+The solver counts the whole value as undefined, where `l4 run` reads only what the claim reads.
+Where the claim does not keep away from the point at which that part raises or refuses, the line is an `ENCODING DEFECT` (exit status 4) where the evaluator says the claim holds there, `refuted`, with a note, where it finds the claim false there, and `unknown` where it refuses there; where the claim's premises keep away from that point, it is `proved`.
+Counting more points as undefined than L4 does can cost you a verdict, and does not by itself make a claim `proved`.
+Two examples that reach it are `isJust (JUST (1 DIVIDED BY n))` and a rule that returns `JUST (x DIVIDED BY y)` compared with `NOTHING`, since `l4 run` never reads the payload ([record-read-whole](../../../jl4/tests-cli/fixtures/prove/record-read-whole.l4)).
+The same already happened, before `REFUSE` was read, for `1 DIVIDED BY n` in a field of a record that a rule returns.
+
+**What it refuses, by name.**
+
+- the clock, `TODAY`, and `RULES EFFECTIVE DATE`;
+- text read as a date (`DATEVALUE`) and the ledger's questions about a period of time (`EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`);
+- the types `TIME` and `DATETIME`;
+- a date held in a type that contains itself;
+- `` `Months since year start to days` `` called on its own, and a `Date` that reaches it without being the library's (below).
+
+**A `Date` that is not the library's.**
+`Date` counts the days before a month with a rule, `` `Months since year start to days` ``, that calls itself once for each month, which `l4 prove` does not follow.
+So it reads `Date` in closed form only when `Date` and every definition it reaches are the five definitions of the library (the number versions of `Date`, `` `Months since year start to days` ``, `` `Days in month` ``, `` `is leap year` `` and `` `Months in a year` ``), and not by the name of the module.
+Two things are compared.
+The first is the printed text of each definition, with a natural-language annotation in square brackets (one with no `[`, backtick, double quote or backslash in it) and the white space between words left out; a name between backticks and a string between quotes are compared exactly, a bracket or a space in a name included.
+The second is what every name in it stands for, because two names can print alike (`` `y _` `` prints as `y`) and a section `GIVEN` or an `ASSUME` is in no printed text: each name in a definition, the whole of it, must be one that the definition defines itself (its inputs and the names in its `WHERE`), or one of the five checked in turn, or one of a short fixed list of built-in names that the five use (`NUMBER`, `BOOLEAN`, `DATE`, `FLOOR`, `DATE_SERIAL`, `DATE_FROM_SERIAL`, `DATE_FROM_DMY` and the operators `PLUS`, `MINUS`, `TIMES`, `DIVIDED BY`, `MODULO`, `LESS THAN`, `OR`, `AND`, `NOT` and `EQUALS`), and it must be written as it is declared.
+A name that stands for a section `GIVEN`, an `ASSUME`, a field of a record, a definition that is not one of the five, or any other built-in name is not accepted, whatever the text reads ([capture.l4](../../../jl4/tests-cli/fixtures/prove/dates-own-daydate/capture.l4) is a copy whose text is the library's and whose reading of a local is a section `GIVEN`).
+If all five pass both, `Date` is read in closed form, for every month.
+If one does not, `Date` is not read as the library's but as it is written, like any rule of yours: where it still reaches `` `Months since year start to days` `` that is refused as a rule that calls itself, and where it does not (a `Date` that is `DATE_FROM_DMY day month year`, or a three-number `Date` of your own in a file with no `daydate`) it is read as written, and proved and refuted as the evaluator would say ([dates-own-daydate](../../../jl4/tests-cli/fixtures/prove/dates-own-daydate/dmy.l4)).
+
+**When the solver takes too long.**
+A solver can run out of time on a question about months or day counts, though every date claim in the date files of `l4 prove`'s own tests settled on z3 4.8.12 (the one Ubuntu 24.04 packages) and on z3 4.16.0, none taking 3 seconds of CPU time (measured 2026-12-18), including `add months` with the number of months itself an input.
+The day-number claims that did not settle, and what did, are listed under Day numbers above.
+Where a solver has not answered in `--timeout` seconds (10 unless you say), the line is `unknown (timeout after 10s)`, and never `proved`.
+Give it longer with `--timeout 60`; if cvc5 is installed it is asked next, with the same time.
+
+## Types that take a parameter
+
+**`MAYBE`.**
+`l4 prove` reads `MAYBE` of any sort it reads: a number, a true-or-false value, a date, a choice, a record, and a `MAYBE` of one of those.
+An input, a field of a record, a rule's answer or an argument can be one.
+`NOTHING` and `JUST x` are read as the evaluator builds them, `CONSIDER` matches them (`WHEN NOTHING`, `WHEN JUST x`), and `EQUALS` compares two as `l4 run` does: the same constructor first, and then what it holds ([maybe.l4](../../../jl4/tests-cli/fixtures/prove/maybe.l4)).
+A `MAYBE DATE` that is an input holds a real date wherever it holds one, as any date the solver chooses does.
+A counterexample prints as L4, as `m = JUST OF 2` or `m = NOTHING`, and `l4 run` reproduces it.
+A `CONSIDER` that has no branch for `NOTHING` is refuted at `NOTHING`, with the evaluator agreeing that it raises.
+The spot check tries `NOTHING` and `JUST` of the values it tries for what the `MAYBE` holds, within the same limit of 64 points.
+
+**A type of your own.**
+A type you declare with parameters (`DECLARE Pair a b HAS first IS A a, second IS A b`, `DECLARE Option a IS ONE OF Absent, Present HAS held IS A a`) is read at each instance the file uses ([parametric.l4](../../../jl4/tests-cli/fixtures/prove/parametric.l4)).
+A `Pair OF NUMBER, BOOLEAN` and a `Pair OF BOOLEAN, NUMBER` are two datatypes, each with fields of its own, and an instance can hold another (`Pair OF (Option OF NUMBER), (Pair OF NUMBER, NUMBER)`), a date, or itself (a `Tree OF NUMBER` whose branches are `Tree OF NUMBER`).
+A constructor is read at the instance its arguments give.
+A constructor with no fields (`Absent`) is read at the instance its position says: the other arm of an `IF`, the other side of an `EQUALS`, or the declared type of a rule, a parameter or a field.
+Where nothing says (`Absent EQUALS Absent`, `JUST NOTHING` on its own) it is refused by name, as `unknown`, and so is a constructor whose arguments do not say a parameter and that has fields.
+A type that holds an instance of itself with a bigger parameter at each step would have instances for ever, so a script that needs more than 128 instances of types with parameters is refused by name.
+
+**A rule that is defined for any type.**
+A rule that begins `GIVEN a IS A TYPE`, the prelude's `isJust` and `fromMaybe` among them, is read at each type a call gives it, as if it were written for that type ([polymorphic.l4](../../../jl4/tests-cli/fixtures/prove/polymorphic.l4)).
+A call at two types is two rules in what is sent to the solver.
+The types come from the arguments.
+Where they do not say (`isNothing NOTHING`, or a parameter that only the answer holds) the call is refused by name, as `unknown`.
+The prelude's functions over a list or text stay refused for the list or the text.
+
+What `l4 prove` refuses here, by name, as `unknown`: a `JUST` whose contents do not show their own type (`JUST NOTHING`, a `JUST` of a `REFUSE`), wherever it stands and even beside a value that tells it, a `NOTHING` whose type it cannot tell from the position it is in, a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
+A record or a `JUST` held in a `JUST`, or in a field of an instance, has the limit of any record held in a field of another record (see Limits).
 
 ## A worked example: a rebate that pays too much to the poor
 
@@ -309,8 +596,8 @@ The assertion that found the bug is the one that restates the rule's own words: 
 
 These are stated here because you would otherwise find them out from a wrong conclusion.
 
-- **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
-- **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), dates, lists, `MAYBE` and other types that take a parameter, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
+- **What is in range.** True-or-false values, numbers (exactly, as fractions, never rounded), dates (in any year; see [Dates](#dates)), records and choices (`DECLARE … HAS` and `IS ONE OF`), `IF`, `BRANCH`, `CONSIDER`, the arithmetic and comparison operators, `MODULO`, `ROUND`, `FLOOR` and `CEILING` (all exact, with L4's own rounding: `ROUND` rounds a half to the even neighbour), local `WHERE` / `LET` names, and calls to other rules, in this file or one it imports, which are followed all the way down.
+- **What is refused,** as `unknown (out of fragment: …)`: text (`STRING`), the clock and the types `TIME` and `DATETIME` (see [Dates](#dates)), lists, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
 - **A type that contains itself with no other form** (a record whose only way to be built is from another of itself, even as a field of another type) gives `unknown`, and the solver is not asked: the solver cannot represent such a type, so `l4 prove` does not try.
   L4 can build a value of such a type, lazily, so it is not a type without values, and a choice that has one in an arm is refused as a whole, though its other options could have been proved over.
 - **A proof about a recursive type covers its finite values.**
@@ -318,13 +605,13 @@ These are stated here because you would otherwise find them out from a wrong con
 - **A question that is too large** is `unknown`, with "too large to send to a solver" as the reason.
   This is a backstop for a question whose full text would be enormous.
   What reaches it is a `CONSIDER` whose subject is itself a `CONSIDER`, written inline eight deep (six do not): each arm reads its subject again, and a subject written inline is written out each time.
-  A chain of `WHERE` or `LET` names, each built from the one before and used more than once, `ROUND`s inside `ROUND`s, calls of a rule inside calls of it, and the comparison with `EQUALS` of two records that nest many levels deep and that rules return, are each written down once or in one step, and do not reach it.
+  A chain of `WHERE` or `LET` names, each built from the one before and used more than once, `ROUND`s inside `ROUND`s, calls of a rule inside calls of it, and the comparison with `EQUALS` of two records that nest many levels deep and that rules return, are written down once or in one step, and did not reach it in the cases measured (a chain of 30 names, each the one before used twice, among them).
 - **A record nested very deep** gives `unknown`.
   If the smallest value of its type has more than half a million parts (two fields at each of twenty levels, say), the evaluator cannot be asked to check a proof over it, so the proof is not given.
 - **Only assertions.** It proves what you asserted. It does not, on its own, look for divisions that can divide by zero or `CONSIDER`s that miss a case anywhere else in the file.
 - **Only this file's section `GIVEN`s.** An assertion that reads a section `GIVEN` declared in an imported file is `unknown`, because its counterexample could not be checked against the evaluator.
 - **Only this file's assertions.** The `#ASSERT`s of imported files are not attempted, and neither are `#ASSERT REFUSED` lines.
-- **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects, refusals and the like) sees only the file you named; when a proof relies on rules from an imported file, the report names them.
+- **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects and the like) sees only the file you named; when a proof relies on rules from an imported file, the report names them.
 - **A counterexample that needs an irrational number** (for `x TIMES x EQUALS 2`, say) cannot be given as an L4 value, so the verdict is `unknown (model value not a rational: …)`, even though the assertion is refutable.
 - **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the verdict is `unknown` with that reason.
 - **Rounding down (`FLOOR`) across two unknown inputs can defeat z3, even for a true statement.**
@@ -341,11 +628,16 @@ These are stated here because you would otherwise find them out from a wrong con
   [`l4 coverage`](coverage.md) and `l4 export catala` use z3 alone.
 - **The solver takes a record's definedness as a whole, where L4 reads only the fields it needs.**
   L4 looks only at the parts of a record that an assertion uses.
-  Where a record is built by one constructor right where a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` does the same.
-  Where it is not, the record is treated as raising if any part of it would, even where L4 would never look at that part.
-  That is so for a record passed to another rule, returned by one, or held in a field of another record, and also for a record built inside the assertion by an `IF`, `BRANCH` or `CONSIDER` and read only in part.
+  Where a record is built by one constructor right where a field is read, compared with `EQUALS` or matched by a `CONSIDER`, `l4 prove` knows which parts are defined and does the same.
+  Where it does not know, the record is treated as raising if any part of it would, even where L4 would never look at that part.
+  That includes a record passed to another rule, returned by one, or held in a field of another record, and a `JUST` is one, whatever it holds: `isJust (JUST (1 DIVIDED BY n))` reaches it.
+  It can include a record built inside the assertion by an `IF`, a `BRANCH` or a `CONSIDER` and read only in part, where its arms are not all built in place by one constructor (an arm that calls a rule is not).
+  A `BRANCH` or a `CONSIDER` with no `REFUSE` anywhere in an arm, or in a local an arm names, is read whole in that way even where its arms are built in place by one constructor.
+  An `IF`, a `BRANCH` or a `CONSIDER` with a `REFUSE` anywhere in an arm (the whole arm, or a field of the record it builds), or in a local an arm names, whose arms are otherwise built in place by one constructor, is read field by field.
+  The list of shapes read whole is not complete: what decides it is whether `l4 prove` knows, at the place a field is read, which constructor built the record.
   Every counterexample is run through the evaluator, and the difference shows there.
   If the evaluator still says the assertion fails, the line is `refuted`, with a note that the solver counted it as raising an error.
   If the evaluator says the assertion holds, the line is an `ENCODING DEFECT`.
+  If it refuses there, the line is `unknown`.
   Where the solver counted the assertion as undefined, the line says so, and this is the known case that the `ENCODING DEFECT` entry above means, if a record is read whole there.
-  Either way it can cost you a verdict but cannot give you a wrong one.
+  In each case it can cost you a verdict but cannot give you a wrong one.

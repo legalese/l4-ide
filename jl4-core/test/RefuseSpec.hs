@@ -745,9 +745,8 @@ spec = describe "REFUSE" $ do
         Right _ -> expectationFailure "an #ASSERT REFUSED with its BECAUSE at the left margin parsed"
 
     -- In a section the #ASSERT is indented, and a BECAUSE on a line of its own
-    -- is measured against the #ASSERT's column, not the margin's. Columns are
-    -- counted as everywhere in L4's layout: a tab goes on to the next multiple
-    -- of eight, so one tab is further right than four spaces.
+    -- is measured against the #ASSERT's column, not the margin's: a BECAUSE eight
+    -- spaces in is further right than an #ASSERT four spaces in.
     it "measures a BECAUSE on a line of its own against the #ASSERT's column, in a section" $ do
       let section directives = Text.unlines $
             [ "§ `Fees`"
@@ -766,19 +765,19 @@ spec = describe "REFUSE" $ do
         [ "    #ASSERT REFUSED `not modelled`"
         , "      BECAUSE \"not modelled\""
         , "    #ASSERT REFUSED `not modelled`"
-        , "\tBECAUSE \"some other reason\""
+        , "        BECAUSE \"some other reason\""
         ])
       outs `shouldBe`
         [ "assertion satisfied"
         , "assertion failed: expected the refusal \"some other reason\", got \"not modelled\""
         ]
-      -- and an #ASSERT indented by a tab is at column nine, right of two spaces
-      case checkWithImports emptyVFS "\t#ASSERT REFUSED REFUSE \"x\"\n  BECAUSE \"x\"\n" of
+      -- and an #ASSERT indented by eight spaces is at column nine, right of two
+      case checkWithImports emptyVFS "        #ASSERT REFUSED REFUSE \"x\"\n  BECAUSE \"x\"\n" of
         Left errs -> do
           let msg = Text.unlines errs
           msg `shouldSatisfy` Text.isInfixOf "only when it is indented further than the #ASSERT"
           msg `shouldSatisfy` Text.isInfixOf "2 |   BECAUSE"
-        Right _ -> expectationFailure "a BECAUSE two spaces in, below an #ASSERT a tab in, parsed"
+        Right _ -> expectationFailure "a BECAUSE two spaces in, below an #ASSERT eight spaces in, parsed"
 
     -- A BREACH takes a BECAUSE of its own, so outside parentheses it can take
     -- one written for the directive, which would then name no reason and hold
