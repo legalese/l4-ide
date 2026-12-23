@@ -1,0 +1,253 @@
+-- EXACTLY before a bracket in which a name that R1 does not read as a reference
+-- stands where the bracket, without the keyword, is read as a pattern for that
+-- name: the warning does not say to drop the keyword, because the rule would be
+-- refused (specs/todo/PATTERN-REFERENCE-RULE-SPEC.md, "Limits of this change").
+-- The name is the first name of the bracket, or stands in the arguments of the
+-- constructors that lead from it, at any depth, or in an element of a
+-- FOLLOWED BY. The last three rules are a call that starts with a name that
+-- refers to something and has an argument written with FOLLOWED BY, which a
+-- pattern does not read: the function applied to it, the same with OF, and a
+-- rule with words of its own that takes it.
+--
+-- Each rule is the same call that is accepted in an expression. Each is
+-- traced with an amount that does not fit, then the one that does, to show
+-- that the keyword still compares with the value of the call.
+--
+-- The text the warning does advise in the other cases is in
+-- regulative-exactly-advice-reads-back.l4.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Colour IS ONE OF
+    Red
+    Blue
+    Purple
+
+DECLARE Order HAS
+    total IS A NUMBER
+
+DECLARE Shade IS ONE OF
+    Wrap HAS hue IS A Colour
+
+DECLARE Holder IS ONE OF
+    Hold HAS n IS A NUMBER
+
+DECLARE Action IS ONE OF
+    paint HAS colour IS A Colour
+    pay HAS amount IS A NUMBER
+    shade HAS s IS A Shade
+    keep HAS h IS A Holder
+    payList HAS amounts IS A LIST OF NUMBER
+    paintList HAS colours IS A LIST OF Colour
+
+GIVEN c IS A Colour
+GIVETH A Colour
+c `mixed with blue` MEANS Purple
+
+GIVEN c IS A Colour, d IS A Colour
+GIVETH A Colour
+c `mixed with` d MEANS Purple
+
+-- a rule whose first word is spelled like the constructor `Blue`
+GIVEN n IS A NUMBER
+GIVETH A Colour
+`Blue` n `tinted` MEANS Purple
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A NUMBER
+sumList xs MEANS
+    CONSIDER xs
+    WHEN EMPTY THEN 0
+    WHEN y FOLLOWED BY ys THEN y PLUS sumList ys
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A LIST OF NUMBER
+tailOf xs MEANS
+    CONSIDER xs
+    WHEN EMPTY THEN EMPTY
+    WHEN y FOLLOWED BY ys THEN ys
+
+GIVEN p IS A NUMBER, xs IS A LIST OF NUMBER
+GIVETH A LIST OF NUMBER
+p `prepended to` xs MEANS p FOLLOWED BY xs
+
+-- (1) a constructor, then a rule's word after it
+GIVETH A DEONTIC Actor Action
+`constructor, postfix rule` MEANS
+    PARTY Buyer MUST paint (EXACTLY (Red `mixed with blue`)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constructor, postfix rule` AT 0 WITH
+    PARTY Buyer DOES paint Red AT 10
+#TRACE `constructor, postfix rule` AT 0 WITH
+    PARTY Buyer DOES paint Purple AT 10
+
+-- (2) a constructor, then an infix rule's word
+GIVETH A DEONTIC Actor Action
+`constructor, infix rule` MEANS
+    PARTY Buyer MUST paint (EXACTLY (Red `mixed with` Blue)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constructor, infix rule` AT 0 WITH
+    PARTY Buyer DOES paint Red AT 10
+#TRACE `constructor, infix rule` AT 0 WITH
+    PARTY Buyer DOES paint Purple AT 10
+
+-- (3) a name that is a constructor and the first word of a rule
+GIVETH A DEONTIC Actor Action
+`name of a constructor and a rule` MEANS
+    PARTY Buyer MUST paint (EXACTLY (Blue 3 `tinted`)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `name of a constructor and a rule` AT 0 WITH
+    PARTY Buyer DOES paint Blue AT 10
+#TRACE `name of a constructor and a rule` AT 0 WITH
+    PARTY Buyer DOES paint Purple AT 10
+
+-- (4) a field selector applied, then a rule's word
+GIVEN o IS AN Order
+GIVETH A DEONTIC Actor Action
+`field selector, then a rule` o MEANS
+    PARTY Buyer MUST pay (EXACTLY (total o `plus` 1)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `field selector, then a rule` (Order 10) AT 0 WITH
+    PARTY Buyer DOES pay 10 AT 10
+#TRACE `field selector, then a rule` (Order 10) AT 0 WITH
+    PARTY Buyer DOES pay 11 AT 10
+
+-- (5) a field selector applied, no rule's word
+GIVEN o IS AN Order
+GIVETH A DEONTIC Actor Action
+`field selector alone` o MEANS
+    PARTY Buyer MUST pay (EXACTLY (total o)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `field selector alone` (Order 10) AT 0 WITH
+    PARTY Buyer DOES pay 9 AT 10
+#TRACE `field selector alone` (Order 10) AT 0 WITH
+    PARTY Buyer DOES pay 10 AT 10
+
+-- (6) a constructor whose argument is a bracket that starts with a constructor
+-- and has a rule's word after it
+GIVETH A DEONTIC Actor Action
+`constructor around a call` MEANS
+    PARTY Buyer MUST shade (EXACTLY (Wrap (Red `mixed with blue`))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constructor around a call` AT 0 WITH
+    PARTY Buyer DOES shade (Wrap Red) AT 10
+#TRACE `constructor around a call` AT 0 WITH
+    PARTY Buyer DOES shade (Wrap Purple) AT 10
+
+-- (7) the same, with the constructor applied with OF
+GIVETH A DEONTIC Actor Action
+`constructor with OF around a call` MEANS
+    PARTY Buyer MUST shade (EXACTLY (Wrap OF Red `mixed with blue`)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constructor with OF around a call` AT 0 WITH
+    PARTY Buyer DOES shade (Wrap Red) AT 10
+#TRACE `constructor with OF around a call` AT 0 WITH
+    PARTY Buyer DOES shade (Wrap Purple) AT 10
+
+-- (8) a constructor whose argument is a field selector applied
+GIVEN o IS AN Order
+GIVETH A DEONTIC Actor Action
+`constructor around a field selector` o MEANS
+    PARTY Buyer MUST keep (EXACTLY (Hold (total o))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constructor around a field selector` (Order 10) AT 0 WITH
+    PARTY Buyer DOES keep (Hold 9) AT 10
+#TRACE `constructor around a field selector` (Order 10) AT 0 WITH
+    PARTY Buyer DOES keep (Hold 10) AT 10
+
+-- (9) a constructor whose argument is a name that is a constructor and an input
+GIVEN Red IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`constructor around a name of two things` Red MEANS
+    PARTY Buyer MUST keep (EXACTLY (Hold Red)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constructor around a name of two things` 4 AT 0 WITH
+    PARTY Buyer DOES keep (Hold 3) AT 10
+#TRACE `constructor around a name of two things` 4 AT 0 WITH
+    PARTY Buyer DOES keep (Hold 4) AT 10
+
+-- (10) a constructor in brackets of its own, which the warning would print
+-- without them
+GIVETH A DEONTIC Actor Action
+`constructor in brackets` MEANS
+    PARTY Buyer MUST paint (EXACTLY ((Red) `mixed with blue`)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `constructor in brackets` AT 0 WITH
+    PARTY Buyer DOES paint Red AT 10
+#TRACE `constructor in brackets` AT 0 WITH
+    PARTY Buyer DOES paint Purple AT 10
+
+-- (11) a FOLLOWED BY whose first element is a bracket that starts with a
+-- constructor and has a rule's word after it
+GIVEN cs IS A LIST OF Colour
+GIVETH A DEONTIC Actor Action
+`list, constructor and a call first` cs MEANS
+    PARTY Buyer MUST paintList (EXACTLY ((Red `mixed with blue`) FOLLOWED BY cs)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `list, constructor and a call first` (LIST Blue) AT 0 WITH
+    PARTY Buyer DOES paintList (LIST Red, Blue) AT 10
+#TRACE `list, constructor and a call first` (LIST Blue) AT 0 WITH
+    PARTY Buyer DOES paintList (LIST Purple, Blue) AT 10
+
+-- (12) a FOLLOWED BY whose first element is a field selector applied
+GIVEN o IS AN Order, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`list, field selector first` o ns MEANS
+    PARTY Buyer MUST payList (EXACTLY ((total o) FOLLOWED BY ns)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `list, field selector first` (Order 10) (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 9, 1) AT 10
+#TRACE `list, field selector first` (Order 10) (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 10, 1) AT 10
+
+-- (13) a FOLLOWED BY whose first element is a name that is a constructor and an
+-- input
+GIVEN Red IS A NUMBER, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`list, name of two things first` Red ns MEANS
+    PARTY Buyer MUST payList (EXACTLY (Red FOLLOWED BY ns)) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `list, name of two things first` 7 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 6, 1) AT 10
+#TRACE `list, name of two things first` 7 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 7, 1) AT 10
+
+-- (14) a name that refers to something, applied to a FOLLOWED BY in brackets
+GIVEN price IS A NUMBER, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`applied to a list` price ns MEANS
+    PARTY Buyer MUST pay (EXACTLY (sumList (price FOLLOWED BY ns))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `applied to a list` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES pay 4 AT 10
+#TRACE `applied to a list` 4 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES pay 5 AT 10
+
+-- (15) the same, applied with OF
+GIVEN price IS A NUMBER, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`applied to a list with OF` price ns MEANS
+    PARTY Buyer MUST payList (EXACTLY (tailOf OF (price FOLLOWED BY ns))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `applied to a list with OF` 4 (LIST 1, 2) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 2) AT 10
+#TRACE `applied to a list with OF` 4 (LIST 1, 2) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 1, 2) AT 10
+
+-- (16) a rule with words of its own, whose first input is a name that refers to
+-- something and whose second is a FOLLOWED BY: the first name is not applied to
+-- anything
+GIVEN price IS A NUMBER, fee IS A NUMBER, ns IS A LIST OF NUMBER
+GIVETH A DEONTIC Actor Action
+`call with a list` price fee ns MEANS
+    PARTY Buyer MUST payList (EXACTLY (price `prepended to` (fee FOLLOWED BY ns))) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `call with a list` 4 5 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 5, 1) AT 10
+#TRACE `call with a list` 4 5 (LIST 1) AT 0 WITH
+    PARTY Buyer DOES payList (LIST 4, 5, 1) AT 10

@@ -126,7 +126,7 @@ DECLARE `Contract Action` IS ONE OF
   PARTY `The Tenant`
   MAY `terminate early`
   WITHIN 180  -- Can terminate within first 6 months
-  HENCE FULFILLED  -- exercised or not, nothing further follows
+  HENCE FULFILLED  -- exercised or not (LEST defaults to FULFILLED), nothing further follows
 
 -- Chained Permissions
 

@@ -75,6 +75,7 @@ module L4.Cli.Explore
   , requestsOf
   , statusOf
   , importedModules
+  , loadRig
   ) where
 
 import Base (catMaybes, for, for_, isJust, isNothing, unless, when)
@@ -370,22 +371,7 @@ exploreWith selected opts evalConfig = do
     mTc <- Rules.useEvaluableTypeCheck uri
     case mTc of
       Nothing -> pure Nothing
-      Just tcRes -> do
-        -- the base environment is the imports' heaps, exactly as `l4 lts`
-        -- assembles it; the module's own heap is built by every replay
-        imports <- Shake.use_ Rules.GetImports uri
-        deps <- Shake.uses (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) (map (.moduleUri) imports)
-        let env = mconcat (fst <$> catMaybes deps)
-        -- every module imported, transitively, for the RECALL sites (§4.1)
-        imported <- importedModules (Set.singleton uri) (map (.moduleUri) imports)
-        pure $ Just
-          ( MkRig
-              { rigConfig = skipLedgerDisplay evalConfig
-              , rigEntityInfo = tcRes.entityInfo
-              , rigEnv = env
-              , rigModule = tcRes.module'
-              }
-          , imported )
+      Just tcRes -> Just <$> loadRig evalConfig uri tcRes
   case mLoaded of
     Nothing -> do
       putDiagnostics errs
@@ -716,6 +702,27 @@ statusOf startFailed runs
   where
     cvs = map fst runs
     verdicts = map snd runs
+
+-- | What a replay of a module's directives needs: the rig (the module, its
+-- entity information and the imports' heaps), and every module imported,
+-- transitively, for the RECALL sites (§4.1). The base environment is the
+-- imports' heaps, exactly as @l4 lts@ assembles it; the module's own heap is
+-- built by every replay. Shared by @l4 explore@ and @l4 run@'s note on history
+-- events nobody took (legalese/l4-ide#1232).
+loadRig :: EvalConfig -> NormalizedUri -> Rules.TypeCheckResult -> Action (Rig, [Module Resolved])
+loadRig evalConfig uri tcRes = do
+  imports <- Shake.use_ Rules.GetImports uri
+  deps <- Shake.uses (Shake.AttachCallStack [uri] Rules.GetLazyEvaluationDependencies) (map (.moduleUri) imports)
+  let env = mconcat (fst <$> catMaybes deps)
+  imported <- importedModules (Set.singleton uri) (map (.moduleUri) imports)
+  pure
+    ( MkRig
+        { rigConfig = skipLedgerDisplay evalConfig
+        , rigEntityInfo = tcRes.entityInfo
+        , rigEnv = env
+        , rigModule = tcRes.module'
+        }
+    , imported )
 
 -- | The resolved modules of every import, transitively, each once.
 importedModules :: Set.Set NormalizedUri -> [NormalizedUri] -> Action [Module Resolved]

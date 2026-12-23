@@ -5,8 +5,8 @@
 # executable needs it to start, and z3's licence as z3-LICENSE.txt.
 #
 # Each download is checked against its pinned SHA-256 before it is used, and
-# the z3 it leaves must say the pinned version. Run it on the target itself,
-# so that the check can run z3.
+# the z3 it leaves, stripped on macOS, must say the pinned version. Run it on
+# the target itself, so that the check can run z3.
 #
 # Usage: etc/fetch-z3.sh darwin-arm64|win32-x64|linux-x64|linux-arm64 DIR
 set -euo pipefail
@@ -67,5 +67,14 @@ if ! says_pinned; then
   [ -e "$beside" ] && cp "$beside" "$dest/$lib" && says_pinned ||
     { echo "fetch-z3: $dest/$exe does not start as z3 $version" >&2; exit 1; }
 fi
+
+# z3's macOS release comes with its symbol table, a fifth of the file.
+case "$target" in
+  darwin-*)
+    strip "$dest/$exe"
+    codesign -f -s - "$dest/$exe"
+    says_pinned || { echo "fetch-z3: $dest/$exe does not start once stripped" >&2; exit 1; }
+    ;;
+esac
 echo "fetch-z3: z3 $version for $target in $dest:"
 ls -l "$dest"

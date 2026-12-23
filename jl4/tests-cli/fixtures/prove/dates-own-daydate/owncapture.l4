@@ -1,9 +1,10 @@
--- The library's five definitions, except in `is leap year`: its local is written `y _` (which the
--- printer writes as y, so the text of the definition is the library's), and one of its three
--- readings of the local, the one in `y MODULO 100`, is written y, which is not the local but the
--- section GIVEN y below (default 1). That copy calls 100, 200, 300 and 500 leap years; under
--- `l4 run` `Date 1 3 100` is 2 March 100 and not 1 March. A check that compared only the printed
--- text read this as the library's. (capture.l4 imports it; the faithful twin is owncapturefaithful.l4.)
+-- The library's five definitions, except in `is leap year`: its local is written `y _`, which is a name
+-- of its own and not the library's y, and one of its three readings of the local, the one in
+-- `y MODULO 100`, is written y, which is not the local but the section GIVEN y below (default 1).
+-- That copy calls 100, 200, 300 and 500 leap years; under `l4 run` `Date 1 3 100` is 2 March 100 and
+-- not 1 March. The text of `is leap year` is not the library's, since it says `y _` where the
+-- library's says y: the printer writes a name as it is written. (capture.l4 imports it; the copy that
+-- is the library's, with a section GIVEN y read by nothing, is owncapturefaithful.l4.)
 
 @nlg the number of months in a year
 `Months in a year`      MEANS 12

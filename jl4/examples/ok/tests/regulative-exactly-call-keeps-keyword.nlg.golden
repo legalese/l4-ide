@@ -1,0 +1,32 @@
+executing contract `constructor, postfix rule` at 0 with the following events: party `Buyer` did `paint` with `Red` at 10
+executing contract `constructor, postfix rule` at 0 with the following events: party `Buyer` did `paint` with `Purple` at 10
+executing contract `constructor, infix rule` at 0 with the following events: party `Buyer` did `paint` with `Red` at 10
+executing contract `constructor, infix rule` at 0 with the following events: party `Buyer` did `paint` with `Purple` at 10
+executing contract `name of a constructor and a rule` at 0 with the following events: party `Buyer` did `paint` with `Blue` at 10
+executing contract `name of a constructor and a rule` at 0 with the following events: party `Buyer` did `paint` with `Purple` at 10
+executing contract `field selector, then a rule` with `Order` with 10 at 0 with the following events: party `Buyer` did `pay` with 10 at 10
+executing contract `field selector, then a rule` with `Order` with 10 at 0 with the following events: party `Buyer` did `pay` with 11 at 10
+executing contract `field selector alone` with `Order` with 10 at 0 with the following events: party `Buyer` did `pay` with 9 at 10
+executing contract `field selector alone` with `Order` with 10 at 0 with the following events: party `Buyer` did `pay` with 10 at 10
+executing contract `constructor around a call` at 0 with the following events: party `Buyer` did `shade` with `Wrap` with `Red` at 10
+executing contract `constructor around a call` at 0 with the following events: party `Buyer` did `shade` with `Wrap` with `Purple` at 10
+executing contract `constructor with OF around a call` at 0 with the following events: party `Buyer` did `shade` with `Wrap` with `Red` at 10
+executing contract `constructor with OF around a call` at 0 with the following events: party `Buyer` did `shade` with `Wrap` with `Purple` at 10
+executing contract `constructor around a field selector` with `Order` with 10 at 0 with the following events: party `Buyer` did `keep` with `Hold` with 9 at 10
+executing contract `constructor around a field selector` with `Order` with 10 at 0 with the following events: party `Buyer` did `keep` with `Hold` with 10 at 10
+executing contract `constructor around a name of two things` with 4 at 0 with the following events: party `Buyer` did `keep` with `Hold` with 3 at 10
+executing contract `constructor around a name of two things` with 4 at 0 with the following events: party `Buyer` did `keep` with `Hold` with 4 at 10
+executing contract `constructor in brackets` at 0 with the following events: party `Buyer` did `paint` with `Red` at 10
+executing contract `constructor in brackets` at 0 with the following events: party `Buyer` did `paint` with `Purple` at 10
+executing contract `list, constructor and a call first` with list of `Blue` at 0 with the following events: party `Buyer` did `paintList` with list of `Red` and `Blue` at 10
+executing contract `list, constructor and a call first` with list of `Blue` at 0 with the following events: party `Buyer` did `paintList` with list of `Purple` and `Blue` at 10
+executing contract `list, field selector first` with `Order` with 10 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 9 and 1 at 10
+executing contract `list, field selector first` with `Order` with 10 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 10 and 1 at 10
+executing contract `list, name of two things first` with 7 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 6 and 1 at 10
+executing contract `list, name of two things first` with 7 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 7 and 1 at 10
+executing contract `applied to a list` with 4 and list of 1 at 0 with the following events: party `Buyer` did `pay` with 4 at 10
+executing contract `applied to a list` with 4 and list of 1 at 0 with the following events: party `Buyer` did `pay` with 5 at 10
+executing contract `applied to a list with OF` with 4 and list of 1 and 2 at 0 with the following events: party `Buyer` did `payList` with list of 2 at 10
+executing contract `applied to a list with OF` with 4 and list of 1 and 2 at 0 with the following events: party `Buyer` did `payList` with list of 1 and 2 at 10
+executing contract `call with a list` with 4, 5 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 5 and 1 at 10
+executing contract `call with a list` with 4, 5 and list of 1 at 0 with the following events: party `Buyer` did `payList` with list of 4, 5 and 1 at 10

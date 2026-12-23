@@ -96,6 +96,7 @@ import qualified CliTest.Budgets as Budgets
 import qualified CliTest.Deploy as Deploy
 import qualified CliTest.JsonDecode as JsonDecode
 import qualified CliTest.ArithLayout as ArithLayout
+import qualified CliTest.HistoryNote as HistoryNote
 import qualified CliTest.SiblingReads as SiblingReads
 import qualified CliTest.WithOverride as WithOverride
 import qualified CliTest.Extensions as Extensions
@@ -511,6 +512,19 @@ breachTraceFixture, breachInputsFixture :: FilePath
 breachTraceFixture  = fixtureDir </> "breach-trace.l4"
 breachInputsFixture = fixtureDir </> "breach-inputs.json"
 
+batchRuleOperandsFixture :: FilePath
+batchRuleOperandsFixture = fixtureDir </> "batch-rule-operands.l4"
+
+batchActionArgsFixture, batchActionArgsInputs :: FilePath
+batchActionArgsFixture = fixtureDir </> "batch-action-args.l4"
+batchActionArgsInputs  = fixtureDir </> "batch-action-args.json"
+
+-- | A file that calls mixfix rules, one of them in a file it imports.
+batchMixfixFixture, batchMixfixRulesFixture, batchMixfixInputs :: FilePath
+batchMixfixFixture      = fixtureDir </> "batch-mixfix.l4"
+batchMixfixRulesFixture = fixtureDir </> "batch-mixfix-rules.l4"
+batchMixfixInputs       = fixtureDir </> "batch-mixfix.json"
+
 batchEligFixture, batchDataJson, batchDataCsv, batchMixedJson :: FilePath
 batchEligFixture = fixtureDir </> "batch-elig.l4"
 batchDataJson    = fixtureDir </> "batch-data.json"
@@ -520,6 +534,13 @@ batchMixedJson   = fixtureDir </> "batch-mixed.json"
 batchMixfixSharedHead, batchMixfixSharedHeadJson :: FilePath
 batchMixfixSharedHead     = fixtureDir </> "batch-mixfix-shared-head.l4"
 batchMixfixSharedHeadJson = fixtureDir </> "batch-mixfix-shared-head.json"
+
+-- | The same two operators in a file that is imported: the printer cannot tell
+-- them apart by a stamp from the module being printed.
+batchMixfixSharedHeadImported, batchMixfixSharedHeadImportedRules, batchMixfixSharedHeadImportedJson :: FilePath
+batchMixfixSharedHeadImported      = fixtureDir </> "batch-mixfix-shared-head-imported.l4"
+batchMixfixSharedHeadImportedRules = fixtureDir </> "batch-mixfix-shared-head-imported-rules.l4"
+batchMixfixSharedHeadImportedJson  = fixtureDir </> "batch-mixfix-shared-head-imported.json"
 
 -- | Multi-clause groups whose compiled form, printed, met a drafter's name
 -- (review of legalese/l4-ide#545); see the fixtures.
@@ -1266,6 +1287,10 @@ nlgPositionalLib  = fixtureDir </> "nlg-positional-lib.l4"
 -- The example the syntax reference links for this: one mixfix function with a
 -- herald, and a rule that calls it. The test that reads it pins the page's
 -- claim, not just the output.
+-- Mixfix calls with no @nlg, which read as they were written.
+nlgMixfixCallFixture :: FilePath
+nlgMixfixCallFixture = fixtureDir </> "nlg-mixfix-call.l4"
+
 nlgMixfixDocExample :: FilePath
 nlgMixfixDocExample = "../doc/reference/syntax/nlg-mixfix-example.l4"
 
@@ -1376,6 +1401,7 @@ runSuite = do
          , Explore.fixtures
          , RunImported.fixtures
          , ArithLayout.fixtures
+         , HistoryNote.fixtures
          , SiblingReads.fixtures
          , BreachText.fixtures
          , DatedTrace.fixtures
@@ -1408,6 +1434,9 @@ coreFixtures =
   [ cleanFixture, evalFixture, errorFixture, garbageFixture
   , evalCrashFixture, runEvalTraceFixture, runEvalTraceImporterFixture
   , breachTraceFixture, breachInputsFixture
+  , batchRuleOperandsFixture, batchActionArgsFixture, batchActionArgsInputs
+  , batchMixfixFixture, batchMixfixRulesFixture, batchMixfixInputs
+  , batchMixfixSharedHeadImported, batchMixfixSharedHeadImportedRules, batchMixfixSharedHeadImportedJson
   , batchEligFixture, batchDataJson, batchDataCsv, batchMixedJson
   , batchCodeFixture, batchExponentCsv, batchMaybeFixture, batchMaybeBadJson, batchMaybeTextJson
   , batchIgnoredAnnotation, batchIgnoredAnnotationOnly, batchIgnoredAnnotationJson
@@ -1472,7 +1501,7 @@ coreFixtures =
   , regulativeActionParamSource
   , everyRandSource
   , nlgMixfixLocalFixture, nlgMixfixImportFixture, nlgMixfixImportLib, nlgMixfixDocExample
-  , nlgTransTop, nlgTransMid, nlgTransDeep
+  , nlgMixfixCallFixture, nlgTransTop, nlgTransMid, nlgTransDeep
   , renderConditionGlossFixture
   , nlgOwnerMain, nlgOwnerLib, nlgOwnerOverload, nlgBareReference
   , nlgArithGrouping, nlgArithOperands, renderArithOperands, renderNotScope
@@ -3390,7 +3419,7 @@ spec bin = do
                 [ (line, args)
                 | Just (Array ls) <- [lenses >>= (`objField` "result")]
                 , lens <- toList ls
-                , Just (String "Show decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
+                , Just (String "Decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
                 , Just (Number line) <- [lens `objField` "range" >>= (`objField` "start") >>= (`objField` "line")]
                 , Just (Array args) <- [lens `objField` "command" >>= (`objField` "arguments")]
                 ]
@@ -4752,6 +4781,60 @@ spec bin = do
       sout `shouldSatisfy` ("<bpmn:exclusiveGateway" `isInfixOf`)
 
   describe "l4 batch" $ do
+    -- A rule in an expression prints on one line, so each break its operands
+    -- need has to be a hard one: a soft one collapses and jams their tokens.
+    it "reads back a rule whose clauses hold WITH, WHERE, BRANCH and LET" $ do
+      Output code sout serr <- runL4 bin ["batch", batchRuleOperandsFixture, "--inputs", breachInputsFixture]
+      code `shouldBe` ExitSuccess
+      unless ("\"status\":\"success\"" `isInfixOf` sout) $
+        expectationFailure (sout ++ "\n--- stderr ---\n" ++ serr)
+
+    -- A rule prints on one line, where an argument of its action that has parts
+    -- of its own reads as one with the arguments after it: `transfer (EXACTLY
+    -- 100) recipient` as `transfer EXACTLY 100 recipient`, in which `EXACTLY`
+    -- takes `100 recipient`. Every row then failed, whatever the exported
+    -- function was, though the file runs under `l4 run`. That each of the
+    -- file's #TRACEs gives the answer it has in the file once printed is held
+    -- in jl4-core-test (PrintRoundtripSpec).
+    it "reads back a rule whose action has an EXACTLY or a constructor on an argument before the last" $ do
+      Output code sout serr <- runL4 bin ["batch", batchActionArgsFixture, "--inputs", batchActionArgsInputs]
+      let said = sout ++ "\n--- stderr ---\n" ++ serr
+      code `shouldBe` ExitSuccess
+      row <- case eitherDecode (BSL8.pack (concat (take 1 (reverse (lines sout))))) of
+        Right v -> pure v
+        Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ said)
+      objField row "status" `shouldBe` Just (String "success")
+      -- the exported function's answer is the row's last result: the file's
+      -- #TRACEs, which a row runs too, come before it
+      let results = case objField row "output" of
+            Just (Array v) -> [ r | item <- toList v, Just r <- [objField item "result"] ]
+            _ -> []
+      (take 1 (reverse results) :: [Value]) `shouldBe` [Number 4]
+
+    -- The checker names a call of a mixfix rule `_ added to _`, which nothing in the
+    -- printed module defined, so one such call failed every row.
+    it "runs a file that calls mixfix rules, its own and an imported one" $ do
+      (code, said, rows) <- do
+        Output c sout serr <- runL4 bin ["batch", batchMixfixFixture, "--inputs", batchMixfixInputs]
+        pure (c, sout ++ "\n--- stderr ---\n" ++ serr, [ v | l <- lines sout, Right v <- [eitherDecode (BSL8.pack l)] ])
+      unless (code == ExitSuccess) $ expectationFailure said
+      let results = [ r | row <- rows, Just (Array v) <- [objField row "output"], item <- toList v, Just r <- [objField item "result"] ]
+      map (`objField` "status") rows `shouldBe` [Just (String "success"), Just (String "success")]
+      (results :: [Value]) `shouldBe` [Number 310, Number 31]
+
+    -- Batch prints a module and parses it again per row, so this is a round trip
+    -- of every rule in that file: rules under HENCE and LEST, in brackets, and
+    -- several events. That each #TRACE gives the verdict `l4 run` gives once
+    -- printed is held in jl4-core-test (PrintRoundtripSpec).
+    it "reads back every rule of the deontic breach fixture" $ do
+      let fixture = "examples/ok/deontic-breach-semantics.l4"
+      Output code sout serr <- runL4 bin ["batch", fixture, "--inputs", breachInputsFixture]
+      code `shouldBe` ExitSuccess
+      row <- case eitherDecode (BSL8.pack (concat (take 1 (reverse (lines sout))))) of
+        Right v -> pure v
+        Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ sout ++ "\n" ++ serr)
+      objField row "status" `shouldBe` Just (String "success")
+
     -- `batch` re-prints the module through 'prettyLayout' and re-runs it per
     -- row, so the printer is on the correctness path here, not a cosmetic one.
     --
@@ -4772,6 +4855,20 @@ spec bin = do
       sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
       sout `shouldSatisfy` ("\"result\":true" `isInfixOf`)
       sout `shouldNotSatisfy` ("multiple definitions" `isInfixOf`)
+
+    -- The same two operators, defined in a file the module imports. The printer
+    -- stamps only the operators a module defines, so a call of an imported one
+    -- printed by its head keyword and the two calls were one function: "multiple
+    -- definitions for the identifier `foo`". A call prints with the words it was
+    -- written with, whichever module defines the rule (smucclaw/l4-ide#968).
+    it "keeps two imported mixfix operators that share a head keyword apart when it re-prints" $ do
+      Output code sout _ <- runL4 bin
+        ["batch", batchMixfixSharedHeadImported, "--inputs", batchMixfixSharedHeadImportedJson]
+      code `shouldBe` ExitSuccess
+      sout `shouldNotSatisfy` ("multiple definitions" `isInfixOf`)
+      [ r | l <- lines sout, Right row <- [eitherDecode (BSL8.pack l) :: Either String Value]
+          , Just (Array os) <- [objField row "output"], o <- toList os, Just r <- [objField o "result"] ]
+        `shouldBe` [Number 12, Number 75]
 
     -- A multi-clause group prints as the clauses the drafter wrote. Printed
     -- from what they compile to, a name the compiler made up was written out
@@ -7129,7 +7226,7 @@ spec bin = do
                 [ toList args
                 | Just (Array ls) <- [lenses >>= (`objField` "result")]
                 , lens <- toList ls
-                , Just (String "Show decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
+                , Just (String "Decision graph") <- [lens `objField` "command" >>= (`objField` "title")]
                 , Just (Array args) <- [lens `objField` "command" >>= (`objField` "arguments")]
                 ]
           case lensArgs of
@@ -8844,7 +8941,7 @@ spec bin = do
           , "840 less 160"
           , "840 and 160 together"
           , "the first of 840 with 160"
-          , "`the bare _ and _` with 840 and 160"
+          , "the bare 840 and 160"
           , "the greater of 3 and 4"
           , "the smaller of the smaller of 5 and 6 and 7"
           ]
@@ -8914,6 +9011,39 @@ spec bin = do
       code `shouldBe` ExitSuccess
       filter (/= '\r') sout `shouldSatisfy` ("The price we charge means the smaller of [price] and 100." `isInfixOf`)
 
+  -- The checker names such a call by its pattern (`_ less _`), a name that no one
+  -- wrote. The call reads as written instead, as `l4 render` reads it, and an
+  -- input of more than one part is bracketed.
+  describe "a mixfix call with no @nlg" $
+    it "reads as it was written in l4 nlg, with its inputs kept apart" $ do
+      Output code sout _ <- runL4 bin ["nlg", nlgMixfixCallFixture]
+      code `shouldBe` ExitSuccess
+      map (filter (/= '\r')) (lines sout) `shouldBe`
+        [ "Ann is eligible for Medicare"
+        , "the bare 3 and 4"
+        , "3 percent"
+        , "`less` with 3 and 4"
+        , "`less` with 3 and 4"
+        , "(3 less 4) percent"
+        , "3 less (4 percent)"
+        , "10 less (5 less 2)"
+        , "10 minus (5 less 2)"
+        , "(10 less 5) minus 2"
+        , "(the sum of 3 and 4) percent"
+        , "(3 less 4) is at least 5"
+        , "not (`TRUE` unless `FALSE`)"
+        , "(not `TRUE`) unless `FALSE`"
+        , "(`TRUE` and `FALSE`) unless `TRUE`"
+        , "`f2` with (3 less 4) and 5"
+        , "(`f2` with 3 and 4) less 5"
+        , "(3 doubled) less 4"
+        , "(3 less 4) doubled"
+        , "(`TRUE` unless (`TRUE` or `FALSE`)) is shown"
+        , "list of 3 and (the bare 4 and 5)"
+        , "(3 boxed) 's `width` less 2"
+        , "(if `TRUE` then 1 else 2) less 3"
+        ]
+
   -- A rule shown under "Imported definitions" is rendered from its own module's
   -- copy of the tree, so it must read as it does when that module is rendered on
   -- its own. A WITH call made in the middle of a chain used to print the herald
@@ -8974,8 +9104,8 @@ spec bin = do
     it "gives a #EVAL of a definition with no herald no sentence from a prelude definition of the same name" $ do
       rows <- nlgRows nlgOwnerMain
       take 3 rows `shouldBe`
-        [ "`_ LESS _` with 100 and 20"
-        , "`_ is in _` with 5 and 10"
+        [ "100 LESS 20"
+        , "5 is in 10"
         , "`sum` with 5"
         ]
 
@@ -11285,6 +11415,7 @@ spec bin = do
   Explore.spec bin
   RunImported.spec bin
   ArithLayout.spec bin
+  HistoryNote.spec bin
   SiblingReads.spec bin
   BreachText.spec bin
   DatedTrace.spec bin

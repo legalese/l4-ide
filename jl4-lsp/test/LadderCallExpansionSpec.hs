@@ -55,7 +55,7 @@ scratch stem = do
   pure (tmp </> "jl4-ladder-call-expansion-spec" </> (stem <> ".l4"))
 
 -- | What a client that asks for expansions gets (@l4.visualize@ with
--- @{"expandCalls": true}@; the "Show decision graph" lens does not ask):
+-- @{"expandCalls": true}@; the "Decision graph" lens does not ask):
 -- expansions on, no simplification, atomIds annotated.
 data Rendered = MkRendered
   { funDecl :: V.FunDecl

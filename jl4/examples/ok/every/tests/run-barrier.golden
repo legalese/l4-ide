@@ -32,7 +32,7 @@ run-barrier.l4:67:1-70:51:
     BREACH
     AT 14
 run-barrier.l4:79:1-80:35:
-  PARTY Tenant OF "Bob" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails` RAND PARTY Tenant OF "Carol" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails`
+  (PARTY Tenant OF "Bob" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails`) RAND PARTY Tenant OF "Carol" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails`
   NOTE: the clock stands at 1
 run-barrier.l4:84:1-20:
   EVERY Tenant t IN tenants MUST Sign t WITHIN 14 ONCE ALL HAVE HENCE (PARTY theLandlord MUST Deliver theLandlord WITHIN 5) LEST BREACH

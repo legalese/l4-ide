@@ -8,7 +8,7 @@
 -- not be refused beside it (a division by a literal beside a division by an
 -- input), so that a clause that stops firing, and a clause that fires too
 -- often, both fail here.
--- The clause tags are the interface, because "L4.Cli.Prove" decides by tag
+-- The clause tags are the interface, because "L4.Prove.Engine" decides by tag
 -- what the lowering's own definedness terms may stand in for.
 module SafetySpec (spec) where
 
@@ -209,7 +209,7 @@ source = Text.unlines
   ]
 
 -- | What 'analyzeSafety' says about each definition of a module, by name, as
--- "L4.Cli.Prove" asks it: with the checker's own missing-pattern warnings.
+-- "L4.Prove.Engine" asks it: with the checker's own missing-pattern warnings.
 safetyOf :: Text -> IO (Map.Map Text [SafetyIssue])
 safetyOf src = case checkWithImports emptyVFS src of
   Left errs -> expectationFailure (Text.unpack (Text.unlines errs)) >> pure Map.empty

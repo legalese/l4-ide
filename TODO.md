@@ -74,7 +74,7 @@ LSP into ladder-core's `IRExpr`.
 - [x] **A2.** LSP transport — **DONE (2026-07-11), via the playground bridge** rather than
       the originally-planned in-IDE path. `standalone/serve.mjs` connects to (or spawns) a real
       `jl4-lsp` over websocket and runs the visualize capture — initialize → didOpen → codeLens →
-      `executeCommand "Show decision graph"` — exposing `POST /render {l4}` that returns every
+      `executeCommand "Decision graph"` — exposing `POST /render {l4}` that returns every
       decision's `RenderAsLadderInfo.funDecl`. So we render **real L4** headlessly, no SvelteKit /
       Monaco / webview. _Still unconsumed: `l4/evalApp`, `l4/inlineExprs`, `l4/queryPlan` (DESIGN
       §11 "Keep") — the interactive eval round-trip; see E2._

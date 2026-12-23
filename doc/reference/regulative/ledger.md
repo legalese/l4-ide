@@ -379,8 +379,8 @@ The silent ones are the ones to build around.
 ## Limits and what is not here
 
 - Each append replays the instance's whole history and type-checks the contract again, so the cost of an append grows with the number of rows.
-  Creating a dinner instance already allocates more than the 256 MB a decision is allowed (measured: under that limit it is stopped, and the reply names the limit).
-  The ledger therefore has its own limit, `--ledger-max-eval-memory-mb`, 8192 by default.
+  On the dinner contract, creating an instance allocates between 96 and 128 MB and an append between 192 and 256 MB, once the libraries it imports have been checked (measured on 2026-12-23: under a smaller limit the request is stopped, and the reply names the limit).
+  A decision is allowed 256 MB; the ledger has its own limit, `--ledger-max-eval-memory-mb`, 8192 by default, so that a longer history or a larger contract has room.
 - No cap on the number of instances or rows is set.
 - The ledger has its own small pool of evaluation slots, at most half of `--max-concurrent-requests`.
   A request that finds none free is answered at once with `503`, not queued.

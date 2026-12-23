@@ -150,3 +150,14 @@ Before this reader was merged into `unstable`, a `%` after the last input of an 
 A line written that way gives another number, with no error.
 Keeping the item reading, with a warning wherever a line read the other way (`lint/percent-reach-changed`, `jl4/examples/ok/percent-after-call.l4`), was decided by Claude 2026-12-22, pending Meng's review.
 The warning, like `lint/not-reach-changed`, is for one release; nothing in the build enforces that, and removing `PercentReachChanged` and the code is the end of it.
+
+### A bullet block under a bare name, in a vertical LIST or OF
+
+In a vertical `LIST`, or after `OF`, a bullet block in the column of the items is an item of its own (after `OF`, an input of its own), so `foo` and the block are now two.
+Before this reader was merged into `unstable`, `foo` was applied to the block: `LIST`, then `foo` and a block of `• 1` and `• 2` in one column, was one item, `foo` applied to `[1, 2]`, and is now the two items `foo` and `[1, 2]`.
+It is silent where `foo` is defined both with no input and with a list input, and then the list has one more item, with no error.
+After `OF` it is also silent where the function before `OF` has a definition that takes one input more than the call gave it, because the block is then that input: with `bar n` and `bar f xs` both defined, `bar OF`, then `foo` and a block of `• 1` and `• 2` in one column, answered 3 (`bar` of `foo` applied to `[1, 2]`) and now answers 100 (`bar foo [1, 2]`), with no message.
+Where the function has only the longer definition, `bar f xs`, the call that was a wrong argument count now has an answer.
+Otherwise it is a type error (the items of a `LIST` do not have one type) or a wrong argument count (after `OF`, one input more than any definition of the function takes).
+A block indented deeper than `foo` is still its input.
+Keeping this reading, because the old one needed a bullet at the margin, was decided by Claude 2026-12-22, pending Meng's review.

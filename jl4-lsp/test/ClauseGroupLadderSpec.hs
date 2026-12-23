@@ -212,7 +212,7 @@ spec = describe "a BOOLEAN rule written as DECIDE clauses" $ do
       either id (const "drawn") (coreLadder ver tc) `shouldBe` "drawn"
     it "keeps its lens, titled as an ordinary rule's is" $ do
       (ver, tc) <- check "lens-catchall-huge" (catchAllHuge <> smallRule)
-      lensTitles ver tc `shouldBe` ["Show decision graph", "Show decision graph"]
+      lensTitles ver tc `shouldBe` ["Decision graph", "Decision graph"]
 
   -- A first clause that matches every input through a NEW name is a test the
   -- desugarer generates, with the clauses after it as the other answer, so it is
@@ -226,7 +226,7 @@ spec = describe "a BOOLEAN rule written as DECIDE clauses" $ do
       either id (const "drawn") (coreLadder ver tc) `shouldSatisfy` ("too long to draw" `T.isInfixOf`)
     it "keeps its lens, titled with why, when its result is more than 20000 parts long" $ do
       (ver, tc) <- check "lens-newname-huge" (newNameHuge <> smallRule)
-      lensTitles ver tc `shouldBe` ["No decision graph: these clauses are too long to draw", "Show decision graph"]
+      lensTitles ver tc `shouldBe` ["No decision graph: these clauses are too long to draw", "Decision graph"]
     it "is drawn as written, but refused once simplified, when its simplified ladder is more than 300 boxes" $ do
       (ver, tc) <- check "newname-dnf-6" (newNameDnf 6 <> smallRule)
       either id (const "drawn") (ideLadderWith False ver tc) `shouldBe` "drawn"
@@ -234,7 +234,7 @@ spec = describe "a BOOLEAN rule written as DECIDE clauses" $ do
       either id (const "drawn") (ideLadderWith True ver tc) `shouldSatisfy` ("more than 300 boxes" `T.isInfixOf`)
       either id (const "drawn") (coreLadderWith True ver tc) `shouldSatisfy` ("more than 300 boxes" `T.isInfixOf`)
       -- the editor does not simplify, so it draws the group and keeps the ordinary lens
-      lensTitles ver tc `shouldBe` ["Show decision graph", "Show decision graph"]
+      lensTitles ver tc `shouldBe` ["Decision graph", "Decision graph"]
     it "is drawn, simplified too, when its simplified ladder is less than 300 boxes" $ do
       (ver, tc) <- check "newname-dnf-5" (newNameDnf 5)
       either id (const "drawn") (ideLadderWith True ver tc) `shouldBe` "drawn"
@@ -243,12 +243,12 @@ spec = describe "a BOOLEAN rule written as DECIDE clauses" $ do
       (ver, tc) <- check "newname-wide" (newNameWide 301 <> smallRule)
       either id (const "drawn") (ideLadder ver tc) `shouldSatisfy` ("more than 300 boxes" `T.isInfixOf`)
       either id (const "drawn") (coreLadder ver tc) `shouldSatisfy` ("more than 300 boxes" `T.isInfixOf`)
-      lensTitles ver tc `shouldBe` ["No decision graph: these clauses would draw more than 300 boxes", "Show decision graph"]
+      lensTitles ver tc `shouldBe` ["No decision graph: these clauses would draw more than 300 boxes", "Decision graph"]
     it "is not refused when it names each input as the GIVEN does, however many boxes it draws" $ do
       (ver, tc) <- check "ownname-wide" (newNameWide' "n" 301 <> smallRule)
       either id (const "drawn") (ideLadder ver tc) `shouldBe` "drawn"
       either id (const "drawn") (coreLadder ver tc) `shouldBe` "drawn"
-      lensTitles ver tc `shouldBe` ["Show decision graph", "Show decision graph"]
+      lensTitles ver tc `shouldBe` ["Decision graph", "Decision graph"]
 
   -- A table of optional inputs taken apart with `JUST`, with new names for the
   -- others, was refused only after a minute (24 clauses) or two (48): reading the
@@ -269,12 +269,12 @@ spec = describe "a BOOLEAN rule written as DECIDE clauses" $ do
           Nothing -> expectationFailure (show k <> " clauses: no answer within 8 seconds")
           Just xs -> do
             take 4 xs `shouldSatisfy` all ("too long to draw" `T.isInfixOf`)
-            drop 4 xs `shouldBe` ["No decision graph: these clauses are too long to draw | Show decision graph"]
+            drop 4 xs `shouldBe` ["No decision graph: these clauses are too long to draw | Decision graph"]
     it "is still drawn at 8 clauses, with new names or with the GIVEN's, within seconds" $
       for_ [False, True] \ own -> do
         (ver, tc) <- check ("maybe-8-" <> show own) (maybeTable own 8 <> smallRule)
         answers <- within 8 [refusalOrDrawn (ideLadder ver tc), refusalOrDrawn (coreLadderWith True ver tc), T.intercalate " | " (lensTitles ver tc)]
-        answers `shouldBe` Just ["drawn", "drawn", "Show decision graph | Show decision graph"]
+        answers `shouldBe` Just ["drawn", "drawn", "Decision graph | Decision graph"]
 
   -- A rule written as clauses that is refused keeps its lens, titled with
   -- why: a lens that silently went missing would not tell its drafter anything.
@@ -282,10 +282,10 @@ spec = describe "a BOOLEAN rule written as DECIDE clauses" $ do
   describe "the decision-graph lens" $ do
     it "keeps the lens of clauses too long to draw, titled with the refusal, beside an ordinary one" $ do
       (ver, tc) <- check "lens-too-long" (tooLong <> smallRule)
-      lensTitles ver tc `shouldBe` ["No decision graph: these clauses are too long to draw", "Show decision graph"]
+      lensTitles ver tc `shouldBe` ["No decision graph: these clauses are too long to draw", "Decision graph"]
     it "gives a rule that does not return a boolean no lens, however it is written" $ do
       (ver, tc) <- check "lens-number" (T.unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "DECIDE f 0 IS 1", "DECIDE f n IS n"] <> smallRule)
-      lensTitles ver tc `shouldBe` ["Show decision graph"]
+      lensTitles ver tc `shouldBe` ["Decision graph"]
 
 -- | The answers, if each comes within @secs@ seconds (a minute's wait is far
 -- longer, and is what this guards against). Each is waited for on its own: a

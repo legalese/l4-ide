@@ -1,3 +1,5 @@
+{-# LANGUAGE PatternSynonyms #-}
+
 -- | @l4 run FILE...@ — typecheck and evaluate L4 files, printing
 -- diagnostics and the results of every @#EVAL@ / @#EVALTRACE@ directive.
 --
@@ -14,10 +16,13 @@ module L4.Cli.Run
   , limitField
   ) where
 
-import Base (for_, toList)
+import Base (for, for_, toList)
+import Control.Exception (SomeAsyncException (..), SomeException, fromException, throwIO, try)
+import Control.Monad.IO.Class (liftIO)
 import Data.IORef (readIORef)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isNothing)
+import System.Timeout (timeout)
 import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
@@ -30,14 +35,20 @@ import System.IO (stderr, stdout)
 import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
-import Language.LSP.Protocol.Types (NormalizedFilePath, normalizedFilePathToUri)
+import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri, normalizedFilePathToUri)
 
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson)
 import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), UserEvalException (..), stopsTheRun)
 import L4.Print (termNeedText)
-import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange, prettySrcRangeM)
+import L4.Evaluate.ValueLazy (NF (..))
+import L4.EvaluateLazy.Machine (pattern ValFulfilled)
+import L4.Lts.Explore (PassedEvent (..), PassedKind (..), Start (..), TraceOrigin (..), defaultExploreOptions, historyPassedOver, keepCells, passedOverText, readSitesOf, startsFromTraces)
+import L4.Lts.WhatIf (Rig (..))
+import L4.Syntax (Expr (Event))
 
 import L4.Cli.Common
+import L4.Cli.Explore (loadRig)
 
 ----------------------------------------------------------------------------
 -- Options
@@ -104,6 +115,11 @@ runEvalConfig opts = do
 runCmd :: RunOptions -> IO ()
 runCmd opts = do
   evalConfig <- withEvalLimits opts.runLimits =<< runEvalConfig opts
+  -- what a note on history events replays them under: the run's limits and
+  -- clock, but no trace, and a stop of its own, so that the note can never
+  -- stop the run
+  noteConfig <- withEvalLimits opts.runLimits =<< makeEvalConfig opts.runFixedNow
+  let runFile = runFileWith noteConfig
   case opts.runFiles of
     file :| [] -> do
       run <- runOneshotWithDiagnostics evalConfig file runFile
@@ -121,8 +137,8 @@ runCmd opts = do
           else Text.hPutStrLn stderr why
 
 -- | What @l4 run@ asks of the pipeline about one file.
-runFile :: NormalizedFilePath -> Action (Maybe Rules.TypeCheckResult, Maybe [EvalDirectiveResult])
-runFile nfp = do
+runFileWith :: EvalConfig -> NormalizedFilePath -> Action (Maybe Rules.TypeCheckResult, Maybe [EvalDirectiveResult])
+runFileWith noteConfig nfp = do
   let uri = normalizedFilePathToUri nfp
   _ <- Shake.addVirtualFileFromFS nfp
   -- The export check's warnings, as @l4 check@ prints them, so an author who
@@ -130,7 +146,101 @@ runFile nfp = do
   _     <- Shake.use Rules.ExportCheck uri
   mtc   <- Shake.use Rules.SuccessfulTypeCheck uri
   meval <- Shake.use Rules.EvaluateLazy uri
-  pure (mtc, meval)
+  noted <- traverse (withHistoryNotes noteConfig uri) meval
+  pure (mtc, noted)
+
+-- | legalese/l4-ide#1232: a @#TRACE@ whose result is @FULFILLED@ although an
+-- event of its history was taken by no obligation says so, in a note under the
+-- result. That is the silent failure: the author expected a breach, an event
+-- was passed over, and nothing in the result tells them.
+--
+-- Of the events @l4 explore --from-trace@ lists as HISTORY EVENTS PASSED OVER,
+-- it names those that no obligation took and that did nothing else
+-- ('PassedPlain'), in the words of that line ('passedOverText'; a dated trace's
+-- events are printed there as day numbers and here as dates) and from the same
+-- replay ('historyPassedOver'). The others are left out. A late event, whose
+-- only effect was to move the clock past a deadline, is how a breach is
+-- tested (and 220 of the 280 late events of this repository's examples are in
+-- traces that end in breach), unless some other obligation turned it away: it
+-- was for another party, or wanted another act, or its guard was false. Then
+-- it is named, with "it also moved the clock past a deadline" (found by a
+-- review: a ban's wrong-party act was lost whenever an unrelated permission's
+-- window closed at it). An early act has a note of its own (R-X6). An event
+-- after the contract had ended is, in the 11,500 traces that
+-- @l4 explore --from-trace@ read in the corpus repository on 2026-12-23 (333
+-- of them have one, in a trace that ends @FULFILLED@), what an author who
+-- expects @FULFILLED@ writes. Measured on the same traces, the note shows in
+-- 15 of them (0.13%), and in 20 of the 1,457 of this repository's examples
+-- (1.4%).
+--
+-- It is a note: the result, the other notes and the exit status are as they
+-- were. A replay that fails or takes over a minute gives no note. Decided by
+-- Claude 2026-12-23 (assumed, not ruled), pending Meng's review.
+withHistoryNotes :: EvalConfig -> NormalizedUri -> [EvalDirectiveResult] -> Action [EvalDirectiveResult]
+withHistoryNotes cfg uri results
+  | not (any fulfilled results) = pure results
+  | otherwise = Shake.use Rules.SuccessfulTypeCheck uri >>= \ case
+      Nothing -> pure results
+      Just tc -> do
+        (rig, imported) <- loadRig cfg uri tc
+        case startsFromTraces Nothing Nothing rig.rigModule of
+          Left _ -> pure results
+          Right starts -> do
+            let sites = keepCells [] (readSitesOf rig.rigModule imported)
+            for results \ r -> case lineOf r of
+              -- a history of nothing but WAITUNTILs has no event to pass over
+              Just line | fulfilled r
+                        , s : _ <- [ s | s <- starts, (s.stFrom >>= (.toLine)) == Just line, any isEvent s.stHistory ] -> do
+                replayed <- liftIO (bestEffort (timeout 60000000 (historyPassedOver defaultExploreOptions sites rig s)))
+                pure case replayed of
+                  Just (Just (Just passed)) | Just note <- historyNote passed -> r {notes = r.notes <> [note]}
+                  _ -> r
+              _ -> pure r
+  where
+    lineOf r = (.start.line) <$> r.range
+    isEvent = \ case
+      Event {} -> True
+      _ -> False
+    fulfilled r = case r.result of
+      Reduction (Reduced (MkNF ValFulfilled)) -> True
+      _ -> False
+
+-- | Do the work, or give up on it with nothing: what a note is worth is less
+-- than what stopping the run for it would cost. An interrupt, or running out
+-- of memory, still stops the command.
+bestEffort :: IO a -> IO (Maybe a)
+bestEffort work = try work >>= \ case
+  Right a -> pure (Just a)
+  Left (e :: SomeException)
+    | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
+    | otherwise -> pure Nothing
+
+-- | The note for the 'PassedPlain' events among these, if there are any: the
+-- coverage line's words, which obligations looked at each and what they made
+-- of it, and what the note does not do.
+historyNote :: [PassedEvent] -> Maybe Text
+historyNote passed = case concatMap noted passed of
+  [] -> Nothing
+  plain -> Just (Text.unwords (
+    [ passedOverText plain <> "." ]
+    <> looked plain
+    <> [ "This note changes neither the result nor the exit status; `l4 explore FILE --from-trace` lists these and any others." ]))
+  where
+    -- An event that only moved the clock past a deadline is how a breach is
+    -- tested, unless some other obligation looked at it and turned it away (it
+    -- was for another party, or wanted another action, or its guard was
+    -- false): then it was passed over as well, and it is said so.
+    noted p = case p.peKind of
+      PassedPlain -> [p]
+      PassedLate | not (null p.peLooks) ->
+        [p {peWhy = "no obligation took it; it also moved the clock past a deadline"}]
+      _ -> []
+    -- what looked at each event: said once when it was the same for all
+    looked ps = case [ p.peLooks | p <- ps ] of
+      l : ls | not (null l), all (== l) ls ->
+        [ (if null ls then "It" else "Each") <> " was looked at by " <> Text.intercalate " and " l <> "." ]
+      _ -> [ "Event " <> Text.pack (show p.peIndex) <> " was looked at by " <> Text.intercalate " and " p.peLooks <> "."
+           | p <- ps, not (null p.peLooks) ]
 
 -- | Print what running one file gave, and say whether it passed. Call it before
 -- the next file is started, so that the run stop it reads is the one as this

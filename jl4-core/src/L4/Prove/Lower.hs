@@ -72,7 +72,7 @@
 -- as written if it does not.
 -- A REFUSE of a sort this module reads (the library's @YMD@ has one, for a DATE, and so
 -- can a rule of the user's) is a point where the question is not defined, and a solver's
--- model there is reported @unknown@, and not @refuted@ ('L4.Cli.Prove'): see "Refusals"
+-- model there is reported @unknown@, and not @refuted@ ("L4.Prove.Engine"): see "Refusals"
 -- below.
 -- @l4 prove@ reads a DATE and a day number. The lowering that @l4 coverage@ and the Catala
 -- witness gate share ('lowerAtoms') is asked what it may read ('AtomDates'): @l4 coverage@ reads a
@@ -1218,8 +1218,8 @@ dayFacts st = case reverse st.lsAxioms of
 -- bound to a binder the definition defines itself, to a definition in @decides@ (the
 -- outermost @Decide@s of the modules) that passes the same checks, or to a builtin
 -- on 'libraryDateBuiltins', by unique ('resolvesToKnown'): the text cannot say what a name is bound to, since
--- two names can print alike (@`y _`@ prints as @y@) and a section @GIVEN@ or an
--- @ASSUME@ is in no printed text. A name or a module does not say what a
+-- a section @GIVEN@ or an @ASSUME@ is in no printed text, and a reading written as the library writes it
+-- is the nearer of two names when a section @GIVEN@ has it. A name or a module does not say what a
 -- definition does, and @JL4_LIBRARY_PATH@ can give a different @daydate@. Where any
 -- check fails, @Date@ is not read as the library's but as it is written, like any
 -- rule: if it still reaches `Months since year start to days` that is a refusal as
@@ -1308,12 +1308,17 @@ libraryDateBuiltins = Set.fromList
 -- is the safe direction, and it costs a copy of the library that reads a section
 -- @GIVEN@ or an @ASSUME@ where the library has a definition.)
 --
--- Why this closes what the printed text leaves open. Two names can print as the
--- same text (@`y _`@ prints as @y@, 'L4.Print.mixfixHeadKeyword'), and a
--- section @GIVEN@ is in neither the printed text of a definition nor in
--- @decides@, so a reference written @y@ could resolve to one while the text read
--- as the library's. The text says what shape a definition has and what it writes
--- at each place; this says what each name written is bound to. Together: the
+-- Why this closes what the printed text leaves open. A section @GIVEN@ is in
+-- neither the printed text of a definition nor in @decides@, so a reference
+-- written as the library writes it, @`Months in a year`@ under a section that
+-- has a @GIVEN@ of that name, can resolve to one (the nearer) while the text
+-- reads as the library's. (Two names could once print as the same text: a local
+-- written @`y _`@ printed as @y@, so a reference written @y@ could resolve to a
+-- section @GIVEN@ beside it while the text read as the library's. A name that
+-- is written as one quoted word is printed as it is written now ('L4.Print'),
+-- so the text of such a copy is not the library's.) The text says what shape a
+-- definition has and what it writes at each place; this says what each name
+-- written is bound to. Together: the
 -- binders a definition defines are written in its text, once each, and the library's
 -- are written under distinct names within a definition (checked of each of the
 -- five, 2026-12-18), so a candidate whose text is the library's has binders that
@@ -1665,7 +1670,7 @@ refusedAtom = "|l4.refused|"
 -- | A REFUSE. It is a point where the question is not decided, so it is not
 -- defined: whatever reads it, where L4 would evaluate it, raises a refusal, which
 -- is said as a division by zero is said (@def@ is false), reported differently
--- ('L4.Cli.Prove': a raise is refuted, a refusal is unknown) and given its
+-- ("L4.Prove.Engine": a raise is refuted, a refusal is unknown) and given its
 -- value only by the position that learns its sort ('asSort'). Its value is never
 -- observable, because the script asks for @defined AND goal@. Like every term of the
 -- sort 'PRefused', its value is exactly 'refusedAtom', and what is built from two of
@@ -2502,7 +2507,7 @@ lowerApp env cx r args
   -- is floored. The evaluator itself stops, for a month of about 500,000 (measured
   -- 2026-12-22: a value at 498,750, a stack overflow at 499,999), at its recursion
   -- depth, where this has a value; the replay counts that as a limit and not as a
-  -- raise ('L4.Cli.Prove', isDepthStop).
+  -- raise ("L4.Prove.Engine", isDepthStop).
   libraryDate a b c = do
     useDates
     modify \st -> st { lsDays = True }
@@ -2925,7 +2930,7 @@ samplesOver deep ob numbers = toList . goS (2 :: Int)
   -- each has a smallest value of 1,572,863 parts, which the evaluator took four
   -- seconds and a gigabyte and a half to compare with itself (measured before
   -- the limit existed). A type left with no value at all makes the proof
-  -- unknown (see "L4.Cli.Prove"), never proved.
+  -- unknown (see "L4.Prove.Engine"), never proved.
   --
   -- The values of a sort come as a sequence, made once for each sort and depth
   -- however many records hold it: the inner choice of a choice of choices is the

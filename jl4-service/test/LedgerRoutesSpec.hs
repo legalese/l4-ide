@@ -426,10 +426,20 @@ guardSpec dinner = describe "a deployment the ledger holds instances of" do
 
 limitSpec :: Map FilePath Text -> Spec
 limitSpec dinner = describe "the ledger's own allocation limit" do
-  it "is not a decision's: under the 256 MB a decision gets, creating a dinner instance is stopped, applies nothing, and says which limit" do
+  -- Under a limit that creating the instance exceeds, the request is stopped,
+  -- applies nothing, and the reply names the flag. The limit is 64 MB. It was
+  -- 256, the MB a decision gets, because creating a dinner instance allocated
+  -- between 1,024 and 1,536 MB on unstable before main's #1189 (stopped at
+  -- 1,024, not at 1,536). Since the check of an embedded library is shared by
+  -- the requests that import it, creating the instance allocates between 96
+  -- and 128 MB (stopped at 96, not at 128), and an append between 192 and
+  -- 256 (stopped at 192, not at 256). Measured 2026-12-23 on a 4-core Linux machine, in a fresh
+  -- service for each limit, after one request that had checked the libraries.
+  -- 64 is a third under what creating needs.
+  it "stops a request that allocates more than its limit: under 64 MB, creating a dinner instance is stopped, applies nothing, and says which limit" do
     withStoreDir "ledger-routes-limit" \ dir -> do
       clk <- newIORef 64800
-      withServiceArgs ["--ledger-max-eval-memory-mb", "256"] dir clk [("dinner", dinner)] \ s -> do
+      withServiceArgs ["--ledger-max-eval-memory-mb", "64"] dir clk [("dinner", dinner)] \ s -> do
         (code, r) <- create s "dinner" "evening"
         (code, field "applied" r) `shouldBe` (503, Just (Aeson.Bool False))
         str "because" r `shouldSatisfy` maybe False ("--ledger-max-eval-memory-mb" `Text.isInfixOf`)

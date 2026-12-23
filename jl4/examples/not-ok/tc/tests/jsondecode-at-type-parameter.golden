@@ -95,7 +95,7 @@ File: jsondecode-at-type-parameter.l4
     JSONDECODE turns JSON text into a value of the type its result is used as.
     Here that type is
 
-      PAIR OF a, LIST OF b
+      PAIR OF a, (LIST OF b)
 
     which mentions types given with
 

@@ -4,7 +4,6 @@ module Base (module X) where
 
 import Control.DeepSeq as X
 import Debug.Trace as X
-import Control.Placeholder as X
 import Control.Monad as X
 import Control.Monad.Except as X
 import Control.Monad.Identity as X
@@ -27,7 +26,6 @@ import Data.Set as X (Set)
 import Data.String as X
 import Data.Traversable as X (for)
 import Data.Text as X (Text)
-import Data.TreeDiff.Class as X (ToExpr)
 import Data.Void as X
 import GHC.Generics as X (Generic)
 import Optics.Core as X ((&), (.~))

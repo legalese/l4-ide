@@ -320,6 +320,24 @@ An act whose only effect was to move the clock past a deadline is named too, and
 A `WAITUNTIL` is never named: moving the clock is all it is for.
 This does not change the exit status.
 
+`l4 run` says some of this under the result of a `#TRACE`, in the words of that line (a dated trace's events are printed there as day numbers and here as dates) and from the same replay, in its `Notes:` and in the `notes` of `l4 run --json` ([history-note-example.l4](history-note-example.l4), where the Host's act is passed over by the Guest's ban):
+
+```
+Result:
+  FULFILLED
+
+Notes:
+  HISTORY EVENTS PASSED OVER 1: event 1, `PARTY Host DOES smoke AT 10` (no obligation took it). It was looked at by 1 obligation for another party. This note changes neither the result nor the exit status; `l4 explore FILE --from-trace` lists these and any others.
+```
+
+It is there for the author who expected a breach, so it appears only where the result is `FULFILLED`, and only for an act that no obligation took and that did nothing else.
+It does not name an act whose only effect was to move the clock past a deadline (how a breach is tested).
+If another obligation turned the act away (it was for another party, wanted another act, or had a guard that was false), the act is named, and the note says that it also moved the clock past a deadline.
+It does not name an act before its window opens (which has a note of its own, [AFTER](AFTER.md)), nor an act after the contract was already fulfilled or in breach.
+Where the result is a breach, there is no note: the result already says that something went wrong.
+Nothing silences the note for one `#TRACE`: to remove it, drop the event from the trace, or change the trace so that an obligation takes it.
+It is in `l4 run` and `l4 run --json` only, not in `l4 batch`, the editor or the decision service.
+
 **What is printed.**
 Each state's `first reached by` is the explorer's own moves after the history, and `--max-depth` counts only those.
 A counterexample or witness of a property is printed as the whole trace, the history first, then a comment, then the explorer's moves, so that pasted into the file it runs under `l4 run` as it stands:

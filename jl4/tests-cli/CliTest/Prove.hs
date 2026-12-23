@@ -39,18 +39,20 @@ import System.Exit (ExitCode (..))
 import System.FilePath (takeFileName, (</>))
 import qualified System.Info as Info
 import System.IO.Temp (withSystemTempDirectory)
+import System.Process (readProcessWithExitCode)
 import Test.Hspec
 
 import CliTest.Common
 
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
-  secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
+  secondHoldsFixture, roundingFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
+  rebateBuggyFixture, rebateFixedFixture, rebateNoFloorFixture,
   vacuousFixture, jsonFixture, jsonSameNameFixture, premisesReplayFixture, premisesIrrationalFixture,
   datesCalendarFixture, datesRecordsFixture, datesRefusedFixture, datesAddMonthsInputFixture,
   datesS2Fixture, datesS120Fixture, datesCfrFixture, datesOrderFixture, datesWrapFixture, datesIntArithmeticFixture,
@@ -141,6 +143,7 @@ lazyFieldFixture     = fixtureDir </> "prove" </> "lf2.l4"
 sameLineFixture      = fixtureDir </> "prove" </> "same-line.l4"
 assumedFixture       = fixtureDir </> "assert-assumed.l4"
 secondHoldsFixture   = fixtureDir </> "prove" </> "second-holds.l4"
+roundingFixture      = fixtureDir </> "prove" </> "rounding.l4"
 secondFailsFixture   = fixtureDir </> "prove" </> "second-fails.l4"
 floorMonotoneFixture = fixtureDir </> "prove" </> "floor-monotone.l4"
 secondMixedFixture   = fixtureDir </> "prove" </> "second-mixed.l4"
@@ -189,6 +192,9 @@ backstopSixFixture = fixtureDir </> "prove" </> "backstop-consider-six.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
 deepDagCostFixture = fixtureDir </> "prove" </> "deep-dag-cost.l4"
 choiceOfChoicesCostFixture = fixtureDir </> "prove" </> "choice-of-choices-cost.l4"
+rebateBuggyFixture   = fixtureDir </> "prove" </> "rates-rebate-buggy.l4"
+rebateFixedFixture   = fixtureDir </> "prove" </> "rates-rebate-fixed.l4"
+rebateNoFloorFixture = fixtureDir </> "prove" </> "rates-rebate-no-floor.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
@@ -222,7 +228,8 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownbrackets.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "ownworded.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownspaced.l4"
            , fixtureDir </> "date-from-dmy-wrap.l4"
-           , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"]
+           , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
+           , rebateBuggyFixture, rebateFixedFixture, rebateNoFloorFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its verdict line, and the indented lines under it.
@@ -287,6 +294,28 @@ isSha256 = \case
 fraction :: Integer -> Integer -> Aeson.Value
 fraction n d = Aeson.object [(Key.fromString "num", Aeson.toJSON n), (Key.fromString "den", Aeson.toJSON d)]
 
+-- | The value a counterexample gives to a name, read from the row's
+-- @counterexample:@ line up to the comma that ends it or the end of the line:
+-- @x = 0.5@ gives @0.5@, and @x = 4 DIVIDED BY 3@ gives @4 DIVIDED BY 3@.
+valueOf :: String -> [String] -> Maybe String
+valueOf name row = case filter ("counterexample:" `isInfixOf`) row of
+  (l : _) -> go (words l)
+  [] -> Nothing
+ where
+  go (n : "=" : rest) | n == name = Just (unwords (upToComma rest))
+  go (_ : rest) = go rest
+  go [] = Nothing
+  upToComma (t : ts) = case reverse t of
+    ',' : r -> [reverse r]
+    _ -> t : upToComma ts
+  upToComma [] = []
+
+-- | A value that is not a whole number: one printed with a decimal point, or
+-- as a division, which is how @l4 prove@ prints a number with no short
+-- decimal form (@4 DIVIDED BY 3@).
+isFraction :: String -> Bool
+isFraction v = '.' `elem` v || "DIVIDED BY" `isInfixOf` v
+
 ----------------------------------------------------------------------------
 -- Stub solvers, and the real cvc5
 ----------------------------------------------------------------------------
@@ -319,7 +348,7 @@ stubUnsat = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN
 -- it was started at all.
 --
 -- The body gets DIR and the child's environment, in which @PATH@ is the stubs'
--- directory ALONE and @Z3_EXE@ and @CVC5_EXE@ are unset: no solver installed
+-- directory ALONE and @Z3_EXE@, @CVC5_EXE@ and @AXEYUM_EXE@ are unset: no solver installed
 -- on this machine can answer in a stub's place. So a stub runs @cat@ and
 -- @sleep@, the only tools it needs, by absolute path: the one each has on this
 -- test process's own @PATH@ when the stub is written (NixOS has no @/bin/cat@),
@@ -332,7 +361,7 @@ withStubSolvers stubs body
       createDirectory stubBin
       forM_ stubs \(name, reply) -> writeStub dir (stubBin </> name) name reply
       parent <- getEnvironment
-      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE"] ])
+      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE", "AXEYUM_EXE"] ])
 
 writeStub :: FilePath -> FilePath -> String -> StubReply -> IO ()
 writeStub dir path name reply = do
@@ -475,6 +504,74 @@ spec bin = describe "l4 prove" $ do
     verdictOf 7 sout `shouldBe` "refuted"
     unwords (rowFor 7 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
     verdictOf 10 sout `shouldBe` "proved"
+
+  -- The guards a drafter has for "whole" or "bounded" are hypotheses of the
+  -- one obligation they sit in. A refutation at a fraction must survive
+  -- outside the guard (lines 7 and 19) and inside a bound that does not imply
+  -- wholeness (line 25); the guarded twins are proved (lines 10, 16, 22).
+  it "admits an ISINTEGER, FLOOR or bound guard only as a hypothesis, so a fraction still refutes" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", integersFixture]
+    code `shouldBe` ExitFailure 2
+    forM_ [10, 16, 22] \n -> verdictOf n sout `shouldBe` "proved"
+    forM_ [7, 19, 25] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+      fmap isFraction (valueOf "x" (rowFor n sout)) `shouldBe` Just True
+    sout `shouldSatisfy` ("coverage: 6 #ASSERT: 0 decided by evaluation, not re-proved; 6 obligations: 3 proved, 3 refuted, 0 unknown" `isInfixOf`)
+
+  -- The same property, stated where no solver is needed: no declaration is an
+  -- Int, and the ISINTEGER guard is the antecedent of the goal.
+  it "declares every NUMBER Real in the emitted SMT-LIB2, with a guard as the antecedent of the goal" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", integersFixture, "--emit-smt", dir]
+      code `shouldBe` ExitSuccess
+      files <- sort <$> listDirectory dir
+      -- one script for each obligation, and beside it, where the assertion
+      -- has premises, a script that asks whether the premises can hold
+      length (filter (not . ("-premises.smt2" `isSuffixOf`)) files) `shouldBe` 6
+      forM_ files \f -> do
+        script <- readFile (dir </> f)
+        script `shouldSatisfy` ("(declare-const |l4_x| Real)" `isInfixOf`)
+        filter ("(declare" `isPrefixOf`) (lines script) `shouldSatisfy` all (not . ("Int" `isInfixOf`))
+      guarded <- readFile (dir </> "integers-10-1.smt2")
+      guarded `shouldSatisfy` ("(=> (is_int |l4_x|)" `isInfixOf`)
+
+  -- The New Zealand rates rebate (the deck "20190514 Multilateral Isomorphism
+  -- in L4"): the buggy form takes a bare MINUS for the income excess.
+  it "finds the rates-rebate bug: the rebate over its ceiling is refuted, with a counterexample the evaluator replays" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", rebateBuggyFixture]
+    -- 2, not 4: the replay agrees, so no ENCODING DEFECT
+    code `shouldBe` ExitFailure 2
+    -- the deck's worked number, decided by the evaluator and not the solver
+    verdictOf 63 sout `shouldBe` "decided"
+    unwords (rowFor 63 sout) `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+    verdictOf 67 sout `shouldBe` "decided"
+    forM_ [77, 81] \n -> do
+      verdictOf n sout `shouldBe` "refuted"
+      unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+    sout `shouldSatisfy` ("coverage: 4 #ASSERT: 2 decided by evaluation, not re-proved; 2 obligations: 0 proved, 2 refuted, 0 unknown" `isInfixOf`)
+
+  it "proves the same assertions on the clamped rates-rebate rule, monotonicity in income among them" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", rebateFixedFixture]
+    code `shouldBe` ExitSuccess
+    -- the deck's worked number again: 560 where the buggy form pays 630
+    verdictOf 74 sout `shouldBe` "decided"
+    unwords (rowFor 74 sout) `shouldSatisfy` ("assertion satisfied" `isInfixOf`)
+    forM_ [89, 93, 99] \n -> verdictOf n sout `shouldBe` "proved"
+    sout `shouldSatisfy` ("coverage: 5 #ASSERT: 2 decided by evaluation, not re-proved; 3 obligations: 3 proved, 0 refuted, 0 unknown" `isInfixOf`)
+
+  -- Monotonicity cannot tell the two forms apart, because the bug is in the
+  -- size of the rebate and not in its direction: with the FLOOR out of the
+  -- income excess it is proved of both, and only the ceiling is refuted.
+  it "proves monotonicity of both rates-rebate forms, so only the ceiling finds the bug" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", rebateNoFloorFixture]
+    code `shouldBe` ExitFailure 2
+    verdictOf 75 sout `shouldBe` "proved"
+    verdictOf 78 sout `shouldBe` "proved"
+    verdictOf 81 sout `shouldBe` "refuted"
+    unwords (rowFor 81 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+    verdictOf 84 sout `shouldBe` "proved"
+    sout `shouldSatisfy` ("coverage: 4 #ASSERT: 0 decided by evaluation, not re-proved; 4 obligations: 3 proved, 1 refuted, 0 unknown" `isInfixOf`)
 
   it "fails with a named reason when Z3_EXE names a file that does not exist" $ do
     Output code _ serr <- runL4WithEnvExtra [("Z3_EXE", "/nonexistent/z3")] bin ["prove", assumedFixture]
@@ -1205,8 +1302,174 @@ spec bin = describe "l4 prove" $ do
       unwords (rowFor 28 sout) `shouldSatisfy` ("out of fragment" `isInfixOf`)
 
   secondSolverSpec bin
+  axeyumSpec bin
   premisesSpec bin
   datesSpec bin
+
+-- | @--solver axeyum@ ("L4.Prove.Restate"), with stubs in Axeyum's place: what
+-- it is sent, and which of its answers count. None of these runs Axeyum itself.
+axeyumSpec :: FilePath -> Spec
+axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
+  let run env args = runL4WithEnv (Just env) bin ("prove" : "--solver" : "axeyum" : args)
+      noted = "unsat\n; note: certificate (stub) accepted\n"
+      unknownAt n (Output code sout _) = do
+        code `shouldBe` ExitFailure 3
+        verdictOf n sout `shouldBe` "unknown"
+        sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  it "sends the question restated, everyday values first, and shows what the answer rests on" $
+    withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
+      Output code sout _ <- run env [secondHoldsFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 6 sout `shouldBe` "proved"
+      drop 1 (rowFor 6 sout) `shouldBe` ["      certificate (stub) accepted", "      asked in an equivalent form"]
+      asked <- readUtf8 (dir </> "l4-axeyum.all")
+      length (filter ("; restated" `isPrefixOf`) (lines asked)) `shouldBe` 2
+      timesAsked dir "l4-axeyum" `shouldReturn` 2
+      -- the limit is kept here, and it is told a little less
+      readUtf8 (dir </> "l4-axeyum.args") `shouldReturn` "- --timeout-ms 9000\n"
+      Output _ json _ <- run env [secondHoldsFixture, "--json"]
+      jsonAt ["solver"] (recordAt 6 (jsonRecords json)) `shouldBe` Aeson.String "axeyum"
+      jsonAt ["solver_notes"] (recordAt 6 (jsonRecords json))
+        `shouldBe` Aeson.toJSON ["certificate (stub) accepted", "asked in an equivalent form" :: T.Text]
+
+  -- bands.l4's two assertions are too large to restate, so they are sent as
+  -- written. Such a script may hold a term whose value SMT-LIB leaves open, and
+  -- a solver that has settled on one would say unsat where another value would
+  -- do: no proof may come of it.
+  it "never counts unsat to a question it could not restate as a proof" $
+    withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
+      out@(Output _ sout _) <- run env [bandsFixture]
+      forM_ [38, 40] \n -> do
+        unknownAt n out
+        unwords (rowFor n sout) `shouldSatisfy` ("it said unsat, which is not counted as a proof here" `isInfixOf`)
+      sout `shouldSatisfy` ("2 obligations: 0 proved, 0 refuted, 2 unknown" `isInfixOf`)
+      asked <- readUtf8 (dir </> "l4-axeyum.all")
+      asked `shouldNotSatisfy` ("; restated" `isInfixOf`)
+
+  it "asks the next solver where the first said unsat to a question it could not restate" $
+    withStubSolvers [("l4-axeyum", Says noted 0), ("z3", stubUnsat)] \dir env -> do
+      Output _ sout _ <- run env [bandsFixture, "--solver", "z3"]
+      timesAsked dir "z3" `shouldReturn` 2
+      unwords (rowFor 38 sout) `shouldSatisfy` ("proved by z3 after axeyum gave no answer" `isInfixOf`)
+
+  -- a sat without its values was an ENCODING DEFECT, which told a rule's author
+  -- that a right encoding was wrong
+  it "reports a sat without its values as unknown, whether or not the question was restated" $
+    withStubSolvers [("l4-axeyum", Says "sat\nunsupported ; get-value: no spelling" 0)] \_ env ->
+      forM_ [(bandsFixture, 38), (secondFailsFixture, 6)] \(fixture, n) -> do
+        out@(Output _ sout _) <- run env [fixture]
+        unknownAt n out
+        unwords (rowFor n sout) `shouldSatisfy` ("it said sat, but would not give the values" `isInfixOf`)
+
+  it "does not believe an unsat from a solver that then crashed" $
+    withStubSolvers [("l4-axeyum", Says noted 139)] \_ env -> do
+      out@(Output _ sout _) <- run env [secondHoldsFixture]
+      unknownAt 6 out
+      unwords (rowFor 6 sout) `shouldSatisfy` ("exited with status 139 after printing part of an answer" `isInfixOf`)
+
+  -- Axeyum's own command, as it was at b7cecdf420: no --version, status 3 beside
+  -- an unsat (its error for the closing get-value), and no reason for an unknown
+  it "reads an unsat with status 3, as Axeyum's own command gives it, found under its own name" $
+    withStubSolvers [("axeyum", Says "unsat\n(error \"get-value: no model is available\")" 3)] \_ env -> do
+      Output code sout _ <- run env [secondHoldsFixture]
+      code `shouldBe` ExitSuccess
+      verdictOf 6 sout `shouldBe` "proved"
+
+  it "gives the reason for an unknown that comes on standard error" $
+    withStubSolvers [("l4-axeyum", SaysBoth "unknown" "too hard: a reason" 0)] \_ env -> do
+      out@(Output _ sout _) <- run env [secondHoldsFixture]
+      unknownAt 6 out
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver said unknown: too hard: a reason" `isInfixOf`)
+
+  it "keeps what an answer about the premises rests on apart from the proof's own" $
+    withStubSolvers [("l4-axeyum", ByPosition [("whether the premises", Says "unsat\n; note: no certificate" 0)] (Says noted 0))] \_ env -> do
+      Output _ sout _ <- run env [vacuousFixture]
+      rowFor 14 sout `shouldSatisfy` ("      certificate (stub) accepted" `elem`)
+      rowFor 14 sout `shouldSatisfy` ("      on the premises: no certificate" `elem`)
+      Output _ json _ <- run env [vacuousFixture, "--json"]
+      let r14 = recordAt 14 (jsonRecords json)
+      jsonAt ["solver_notes"] r14 `shouldBe` Aeson.toJSON ["certificate (stub) accepted", "asked in an equivalent form" :: T.Text]
+      jsonAt ["premises", "solver_notes"] r14 `shouldBe` Aeson.toJSON ["no certificate", "asked in an equivalent form" :: T.Text]
+
+  it "says how to provide it where there is none, and refuses an AXEYUM_EXE that is not there" $
+    withStubSolvers [("z3", stubUnsat)] \_ env -> do
+      Output code _ serr <- run env [secondHoldsFixture]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("no axeyum was found: set AXEYUM_EXE or put l4-axeyum on PATH" `isInfixOf`)
+      Output code' _ serr' <- run (("AXEYUM_EXE", "/nonexistent/axeyum") : env) [secondHoldsFixture]
+      code' `shouldBe` ExitFailure 1
+      serr' `shouldSatisfy` ("AXEYUM_EXE is set to /nonexistent/axeyum, which does not exist" `isInfixOf`)
+      -- and it is nothing to a run that does not name Axeyum
+      Output code'' _ _ <- runL4WithEnv (Just (("AXEYUM_EXE", "/nonexistent/axeyum") : env)) bin ["prove", secondHoldsFixture]
+      code'' `shouldBe` ExitSuccess
+
+  it "--emit-smt writes the question as the record's hash has it, and beside it what axeyum is sent" $
+    withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
+      let out = dir </> "scripts"
+          sha file = Aeson.String . T.pack . show . (hash :: BS.ByteString -> Digest SHA256) <$> BS.readFile (out </> file)
+      Output code sout _ <- run env [secondHoldsFixture, "--emit-smt", out]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("1 obligation script(s) written, and 2 restated for axeyum; no solver was run" `isInfixOf`)
+      listDirectory out >>= (`shouldBe` ["second-holds-6-1-axeyum-everyday.smt2", "second-holds-6-1-axeyum-whole.smt2", "second-holds-6-1.smt2"]) . sort
+      Output _ json _ <- run env [secondHoldsFixture, "--json"]
+      sha "second-holds-6-1.smt2" >>= (jsonAt ["smt_sha256"] (recordAt 6 (jsonRecords json)) `shouldBe`)
+      -- the last script sent is the one written
+      sent <- readUtf8 (dir </> "l4-axeyum.in")
+      readUtf8 (out </> "second-holds-6-1-axeyum-whole.smt2") `shouldReturn` sent
+
+  -- the four claims that hold, each true by a different fact about whole numbers, and the four that do not
+  it "is asked about rounding on both sides of zero, as z3 is" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", roundingFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [28, 34, 40, 46] `shouldBe` replicate 4 "proved"
+    map (`verdictOf` sout) [31, 37, 43, 49] `shouldBe` replicate 4 "refuted"
+
+  -- a counterexample to the wider question may be none of the rule's
+  it "takes a proof from the wider question, and never a counterexample" $ do
+    let answers wider = withStubSolvers [("l4-axeyum", ByPosition [("; widened", wider)] (SaysBoth "unknown" "too hard" 0))]
+    answers (Says "unsat" 0) \_ env -> do
+      Output _ sout _ <- run env [roundingFixture]
+      verdictOf 28 sout `shouldBe` "proved"
+      unwords (rowFor 28 sout) `shouldSatisfy` ("asked in a wider form, which lets a whole number be a fraction" `isInfixOf`)
+    answers (Says "sat\n((l4x0 1.0))" 0) \_ env -> do
+      out@(Output _ sout _) <- run env [roundingFixture]
+      unknownAt 28 out
+      sout `shouldSatisfy` ("8 obligations: 0 proved, 0 refuted, 8 unknown" `isInfixOf`)
+
+  -- The restatement is an equivalence, and the everyday question a part of it:
+  -- z3 must not say sat to one form of a question and unsat to the other. The
+  -- wider question holds this one: its unsat must be this one's too.
+  describe "the restated questions, by z3" $
+    forM_ [("numbers", numbersFixture), ("records", recordsFixture), ("whole numbers", integersFixture), ("choices", sampleOptionsFixture), ("divisions", raisesFixture), ("rounding", roundingFixture), ("a rebate that rounds", rebateFixedFixture), ("dates", datesOrderFixture), ("the calendar", datesCalendarFixture), ("large months", datesBigMonthFixture), ("MAYBE", maybeSamplesFixture), ("premises", vacuousFixture)] \(what, fixture) ->
+      it ("have the answers of the questions as written: " <> what) $ withZ3 $
+        withSystemTempDirectory "l4-prove-restated" \dir -> do
+          Output code _ _ <- runL4 bin ["prove", "--solver", "axeyum", fixture, "--emit-smt", dir]
+          code `shouldBe` ExitSuccess
+          files <- listDirectory dir
+          let ending = "-axeyum-whole.smt2"
+              restated = [ take (length f - length ending) f | f <- sort files, ending `isSuffixOf` f ]
+          restated `shouldNotBe` []
+          forM_ restated \f -> do
+            original <- answerOf (dir </> f <> ".smt2")
+            whole <- answerOf (dir </> f <> ending)
+            everyday <- answerOf (dir </> f <> "-axeyum-everyday.smt2")
+            (f, sort [original, whole]) `shouldNotBe` (f, ["sat", "unsat"])
+            (f, original, everyday) `shouldNotBe` (f, "unsat", "sat")
+            -- there is a wider question only where there is a whole number
+            let wider = dir </> f <> "-axeyum-wider.smt2"
+            there <- doesFileExist wider
+            when there $ do
+              answer <- answerOf wider
+              (f, original, answer) `shouldNotBe` (f, "sat", "unsat")
+ where
+  answerOf file = do
+    configured <- lookupEnv "Z3_EXE"
+    z3 <- case configured of
+      Just p | not (null p) -> pure p
+      _ -> fromMaybe "z3" <$> findExecutable "z3"
+    (_, out, _) <- readProcessWithExitCode z3 ["-smt2", "-T:5", file] ""
+    pure (takeWhile (/= '\n') out)
 
 -- | smucclaw/l4-ide#1098: where z3 gives no answer, cvc5 is asked the same
 -- question. second-holds.l4 and second-fails.l4 have their one #ASSERT on
@@ -1612,11 +1875,11 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` ("--solver cvc5 was asked for, but no cvc5 was found: set CVC5_EXE or put cvc5 on PATH" `isInfixOf`)
 
-  it "--solver refuses a solver it does not know, naming the two it does" $
+  it "--solver refuses a solver it does not know, naming the three it does" $
     withStubSolvers [("z3", unsatReply)] \_ env -> do
       Output code _ serr <- run env [secondHoldsFixture, "--solver", "yices"]
       code `shouldBe` ExitFailure 1
-      serr `shouldSatisfy` ("the solvers are z3 and cvc5" `isInfixOf`)
+      serr `shouldSatisfy` ("the solvers are z3, cvc5 and axeyum" `isInfixOf`)
 
   it "--solver refuses a solver named twice" $
     withStubSolvers [("z3", unsatReply)] \_ env -> do
@@ -2145,14 +2408,18 @@ datesSpec bin = describe "dates" $ do
     verdictOf 7 sout `shouldBe` "unknown"
     unwords (rowFor 7 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
 
-  -- A name that prints as the library's is not the library's name: `y _` prints as `y`, and a section
-  -- GIVEN, which is in no printed text, is what a plain `y` resolves to when the local is `y _`. So the
-  -- text of these copies is the library's and what some name in them is bound to is not. Each is
-  -- refused as recursion, by name, and the twin that spells every reading as the local is read as the
-  -- library's. (With only the text compared, the copies were `proved`, where `l4 run` shows the claim
-  -- false at year 100, and at month 39 of 2021.)
-  it "does not read a copy as the library's when a reading of a local in it is a section GIVEN, though its text is the library's" $ withZ3 $ do
-    forM_ [(datesCaptureFixture, 10), (datesCaptureMonthsFixture, 11)] \(fixture, line) -> do
+  -- A name is the library's only if it is written as the library's is, and what it is bound to is the
+  -- library's too. The printer writes a name as it is written, so `y _` is printed `y _` and is not the
+  -- library's `y` (the second test below). What a printed text cannot say is what a name is bound to, since
+  -- a section GIVEN is in none: under a section whose GIVEN `Months in a year` is 13, the nearer name, a
+  -- reading written `Months in a year` is that GIVEN and not the library's definition (12). So the copy of
+  -- owncapturemonths.l4 is the library's word for word and its `Days in month` divides by 13 (under
+  -- `l4 run`, `Date 1 39 2021` is 3 March 2024 and not 1 March 2024, so the claim is false at month 39 of
+  -- 2021). It is refused as recursion, by name. Its twin, which puts the section after the five
+  -- definitions so that nothing reads it, is read as the library's and proved, and so is the twin of the
+  -- copy below, which writes y as the library does beside a section GIVEN y: the local hides it.
+  it "does not read a copy as the library's when a reading of a name in it is a section GIVEN, though its text is the library's" $ withZ3 $ do
+    forM_ [(datesCaptureMonthsFixture, 11)] \(fixture, line) -> do
       Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
       code `shouldBe` ExitFailure 3
       verdictOf line sout `shouldBe` "unknown"
@@ -2161,6 +2428,16 @@ datesSpec bin = describe "dates" $ do
       Output code sout _ <- runL4 bin ["prove", "--solver", "z3", fixture]
       code `shouldBe` ExitSuccess
       verdictOf line sout `shouldBe` "proved"
+
+  -- `y _` and `y` are two names. A copy whose local is written `y _`, and one of whose readings is the
+  -- section GIVEN y, is not the library's: its text says `y _` where the library's says `y`. (Before the
+  -- printer wrote `y _` as it is written it wrote `y`, and a check of the text alone read this copy as
+  -- the library's; under `l4 run` `Date 1 3 100` is 2 March 100 in it, and the claim is false at year 100.)
+  it "does not read a copy whose local is written `y _` as the library's, since a name is read as it is written" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesCaptureFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 10 sout `shouldBe` "unknown"
+    unwords (rowFor 10 sout) `shouldSatisfy` ("out of fragment: recursion in `Months since year start to days`" `isInfixOf`)
 
   -- The same edit made in daydate.l4 itself, which a JL4_LIBRARY_PATH can put in place of the library
   -- compiled in. The test copies this checkout's libraries to a directory of its own, edits the copy of

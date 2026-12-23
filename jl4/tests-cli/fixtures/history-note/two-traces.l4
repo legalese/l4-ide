@@ -1,0 +1,15 @@
+-- Two #TRACEs in one file: the note is under the one whose history has an event
+-- nobody took, and the other has none.
+DECLARE Person IS ONE OF Guest, Host
+DECLARE Act IS ONE OF smoke
+
+GIVETH A DEONTIC Person Act
+`no smoking` MEANS
+    PARTY Guest SHANT smoke WITHIN 100
+
+#TRACE `no smoking` AT 0 WITH
+    WAITUNTIL 101
+
+#TRACE `no smoking` AT 0 WITH
+    PARTY Host DOES smoke AT 10
+    WAITUNTIL 101

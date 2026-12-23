@@ -17,14 +17,14 @@ not `decided` with `NOTHING`
 not `in breach` with `JUST` with `TRUE`
 `may park` with `NOTHING`
 not `may park` with `JUST` with `TRUE`
-`_ kand _` with `NOTHING` and `JUST` with `FALSE`
-`_ kand _` with `NOTHING` and `JUST` with `TRUE`
-`_ kor _` with `NOTHING` and `JUST` with `TRUE`
-`_ kor _` with `NOTHING` and `JUST` with `FALSE`
+`NOTHING` kand (`JUST` with `FALSE`)
+`NOTHING` kand (`JUST` with `TRUE`)
+`NOTHING` kor (`JUST` with `TRUE`)
+`NOTHING` kor (`JUST` with `FALSE`)
 `knot` with `NOTHING`
-`_ kand _` with `NOTHING` and `JUST` with `FALSE` is equal to `JUST` with `FALSE`
-`_ kand _` with `NOTHING` and `JUST` with `TRUE` is equal to `NOTHING`
-`_ kor _` with `NOTHING` and `JUST` with `TRUE` is equal to `JUST` with `TRUE`
+(`NOTHING` kand (`JUST` with `FALSE`)) is equal to `JUST` with `FALSE`
+(`NOTHING` kand (`JUST` with `TRUE`)) is equal to `NOTHING`
+(`NOTHING` kor (`JUST` with `TRUE`)) is equal to `JUST` with `TRUE`
 `knot` with `JUST` with `TRUE` is equal to `JUST` with `FALSE`
-`_ kor _` with `NOTHING` and `knot` with `NOTHING` is equal to `NOTHING`
-`_ kand _` with `NOTHING` and `JUST` with `TRUE` has been proven true is equal to `FALSE`
+(`NOTHING` kor (`knot` with `NOTHING`)) is equal to `NOTHING`
+(`NOTHING` kand (`JUST` with `TRUE`)) has been proven true is equal to `FALSE`

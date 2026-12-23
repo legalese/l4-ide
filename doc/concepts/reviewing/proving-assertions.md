@@ -265,20 +265,55 @@ Its row gives that reason, and then what cvc5 said, as in `cvc5 said sat after z
 | `--solver z3`               | z3 alone, as before there was a second solver               |
 | `--solver cvc5`             | cvc5 alone; z3 need not be installed                        |
 | `--solver cvc5 --solver z3` | cvc5 first, then z3 where cvc5 gave no answer               |
+| `--solver axeyum`           | Axeyum alone, an experiment (below)                         |
 
 A solver you name with `--solver` must be found, or the run stops with exit status 1; only the cvc5 of the first row is optional.
 Whichever solver is asked first is held to the strict reading: output from it that `l4 prove` cannot read is an `ENCODING DEFECT`.
 Only the solver asked second gets the leniency above, so with `--solver cvc5` alone, cvc5 is read as strictly as z3 is by default.
 
+### An experimental solver: Axeyum
+
+[Axeyum](https://github.com/mjbommar/axeyum) is a newer solver that can also run inside a web page, which z3 as `l4 prove` uses it cannot.
+Support for it is an experiment, and `l4 prove` asks it only when you name it.
+At the commit it was tested with (b7cecdf420, in December 2026) it left more of L4's assertions `unknown` than z3 did, and never gave the opposite answer to z3's.
+
+It does not come with `l4`.
+[The experiment's README](https://github.com/legalese/l4-ide/blob/unstable/experiments/axeyum/README.md) has the figures, and says how to build Axeyum together with a small program around it that says more about each answer.
+Set `AXEYUM_EXE` to that program, or put it on your `PATH`, and then:
+
+```
+l4 prove --solver axeyum FILE.l4
+```
+
+Two things differ from the other solvers:
+
+- **The question is put in another form.**
+  `l4 prove` writes its questions with every number a decimal, which suits z3.
+  Axeyum settles more of them when they are about whole numbers, so for Axeyum `l4 prove` rewrites each question into an equivalent one over whole numbers before asking, and turns the answer back.
+  It asks two others first: a narrower one, about everyday values only, from which it takes a counterexample but never a proof, and a wider one, in which a whole number may be a fraction, from which it takes a proof but never a counterexample.
+  `--timeout` covers all three together; with 2 seconds the wider one is left out, and with 1 only the full question is asked.
+  As a precaution, if Axeyum ever contradicted itself between them, or its own checker rejected its proof of the wider one, a later proof would not count: the verdict would be `unknown`, and the row would say why.
+  Neither has happened on any question tried so far.
+  A question too large to rewrite is sent as it is, and then too only a counterexample counts: if Axeyum finds that there is none, the verdict is `unknown`, and the row says why.
+  With `--solver axeyum`, `--emit-smt` writes the rewritten questions as well, in files ending `-axeyum-whole.smt2`, `-axeyum-everyday.smt2` and `-axeyum-wider.smt2`.
+  In `--json`, `smt_sha256` is the hash of the question before it was rewritten.
+- **The report has more to say about a proof.**
+  Lines under a verdict say whether the question was rewritten, and whether Axeyum's own checker accepted a certificate for the proof.
+  `l4 prove` asks z3 for no certificate, so this is more than it can say of a proof by z3.
+  Where there is none, the proof rests on Axeyum's search, as a proof by z3 rests on z3's.
+
+Everything else is the same.
+In particular, L4's own evaluator still runs every counterexample, and still tries every proof at sample points.
+
 ### Exit status
 
-| status | meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                                                                                                                                                                                                                                                                                                                                                       |
-| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE` or `CVC5_EXE` names a file that does not exist, or an evaluation went past `--eval-timeout` or `--max-eval-memory-mb` (the run stops there, after printing the report, in which every assertion the solver answered is unknown, those before the stop included, because the evaluator's check of the solver's answer runs after every evaluation; one whose question the solver rejected is still an encoding defect, and the status is 1 even then) |
-| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| status | meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                                                                                                                                                                                                                                                                                                                                                                     |
+| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE`, `CVC5_EXE` or `AXEYUM_EXE` names a file that does not exist, or an evaluation went past `--eval-timeout` or `--max-eval-memory-mb` (the run stops there, after printing the report, in which every assertion the solver answered is unknown, those before the stop included, because the evaluator's check of the solver's answer runs after every evaluation; one whose question the solver rejected is still an encoding defect, and the status is 1 even then) |
+| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### Machine-readable output: `--json`
 
@@ -291,24 +326,27 @@ Errors that stop the run (a file that does not check, a solver that cannot be fo
 
 Each object has these keys, every one of them present, with `null` where it does not apply:
 
-| key          | value                                                                                                                                                                                                    |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `file`       | the file as given on the command line                                                                                                                                                                    |
-| `line`       | the line of the `#ASSERT`, counted from 1                                                                                                                                                                |
-| `column`     | its first column, counted from 1                                                                                                                                                                         |
-| `end_line`   | the line it ends on                                                                                                                                                                                      |
-| `end_column` | the column it ends on                                                                                                                                                                                    |
-| `assert`     | the assertion, on one line                                                                                                                                                                               |
-| `verdict`    | `"proved"`, `"vacuous"` (proved, and no input satisfies the premises), `"refuted"`, `"unknown"`, `"encoding defect"`, or `"decided"` (not an obligation: the evaluator's own)                            |
-| `solver`     | the solver that answered, `"z3"` or `"cvc5"`; `null` when none did, or none was asked                                                                                                                    |
-| `no_answer`  | the solvers that gave no answer, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none                                                                                     |
-| `witness`    | for `refuted`, the counterexample: an array of inputs, in the order the report prints them (below)                                                                                                       |
-| `reason`     | the row's explanation: why for `unknown` and `encoding defect`, what the evaluator said for `refuted` and `decided`, `"no input satisfies the premises"` for `vacuous`                                   |
-| `fails`      | for `decided`, whether the evaluator's answer fails the file (FALSE, or an error); `null` otherwise                                                                                                      |
-| `vacuous`    | `true` when the assertion holds only because its premises never do: a `vacuous` proof, or a `decided` assertion whose premises the evaluator found FALSE; `false` otherwise                              |
-| `spot_check` | for `proved` and `vacuous`, `{"sampled": n, "guard_satisfied": k, "agreed": n}`: the points, those where the premises held (`null` for an assertion without premises), and those the evaluator agreed at |
-| `premises`   | for `proved` and `vacuous` with premises, `{"satisfiable": …, "solver": …, "smt_sha256": …, "reason": …, "witness": …, "checked": …}`, below; `null` otherwise                                           |
-| `smt_sha256` | the SHA-256, in lower-case hexadecimal, of the UTF-8 text of the script sent to the solver, the same text `--emit-smt` writes; `null` for an `#ASSERT` with no script                                    |
+| key          | value                                                                                                                                                                                                      |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `file`       | the file as given on the command line                                                                                                                                                                      |
+| `line`       | the line of the `#ASSERT`, counted from 1                                                                                                                                                                  |
+| `column`     | its first column, counted from 1                                                                                                                                                                           |
+| `end_line`   | the line it ends on                                                                                                                                                                                        |
+| `end_column` | the column it ends on                                                                                                                                                                                      |
+| `assert`     | the assertion, on one line                                                                                                                                                                                 |
+| `verdict`    | `"proved"`, `"vacuous"` (proved, and no input satisfies the premises), `"refuted"`, `"unknown"`, `"encoding defect"`, or `"decided"` (not an obligation: the evaluator's own)                              |
+| `solver`     | the solver that answered, `"z3"`, `"cvc5"` or `"axeyum"`; `null` when none did, or none was asked                                                                                                          |
+| `no_answer`  | the solvers that gave no answer, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none                                                                                       |
+| `witness`    | for `refuted`, the counterexample: an array of inputs, in the order the report prints them (below)                                                                                                         |
+| `reason`     | the row's explanation: why for `unknown` and `encoding defect`, what the evaluator said for `refuted` and `decided`, `"no input satisfies the premises"` for `vacuous`                                     |
+| `fails`      | for `decided`, whether the evaluator's answer fails the file (FALSE, or an error); `null` otherwise                                                                                                        |
+| `vacuous`    | `true` when the assertion holds only because its premises never do: a `vacuous` proof, or a `decided` assertion whose premises the evaluator found FALSE; `false` otherwise                                |
+| `spot_check` | for `proved` and `vacuous`, `{"sampled": n, "guard_satisfied": k, "agreed": n}`: the points, those where the premises held (`null` for an assertion without premises), and those the evaluator agreed at   |
+| `premises`   | for `proved` and `vacuous` with premises, `{"satisfiable": …, "solver": …, "smt_sha256": …, "reason": …, "witness": …, "checked": …}`, below; `null` otherwise                                             |
+| `smt_sha256` | the SHA-256, in lower-case hexadecimal, of the UTF-8 text of the script sent to the solver, the same text `--emit-smt` writes (for Axeyum, before it is rewritten); `null` for an `#ASSERT` with no script |
+
+One more key, `solver_notes`, appears only when a solver sent notes with its answer, as Axeyum does: an array of the lines the report prints under the verdict.
+Where the notes are about the premises of a vacuous proof, they are in a `solver_notes` of `premises`.
 
 Each input in `witness` is an object with these keys:
 
@@ -480,8 +518,8 @@ The same already happened, before `REFUSE` was read, for `1 DIVIDED BY n` in a f
 So it reads `Date` in closed form only when `Date` and every definition it reaches are the five definitions of the library (the number versions of `Date`, `` `Months since year start to days` ``, `` `Days in month` ``, `` `is leap year` `` and `` `Months in a year` ``), and not by the name of the module.
 Two things are compared.
 The first is the printed text of each definition, with a natural-language annotation in square brackets (one with no `[`, backtick, double quote or backslash in it) and the white space between words left out; a name between backticks and a string between quotes are compared exactly, a bracket or a space in a name included.
-The second is what every name in it stands for, because two names can print alike (`` `y _` `` prints as `y`) and a section `GIVEN` or an `ASSUME` is in no printed text: each name in a definition, the whole of it, must be one that the definition defines itself (its inputs and the names in its `WHERE`), or one of the five checked in turn, or one of a short fixed list of built-in names that the five use (`NUMBER`, `BOOLEAN`, `DATE`, `FLOOR`, `DATE_SERIAL`, `DATE_FROM_SERIAL`, `DATE_FROM_DMY` and the operators `PLUS`, `MINUS`, `TIMES`, `DIVIDED BY`, `MODULO`, `LESS THAN`, `OR`, `AND`, `NOT` and `EQUALS`), and it must be written as it is declared.
-A name that stands for a section `GIVEN`, an `ASSUME`, a field of a record, a definition that is not one of the five, or any other built-in name is not accepted, whatever the text reads ([capture.l4](../../../jl4/tests-cli/fixtures/prove/dates-own-daydate/capture.l4) is a copy whose text is the library's and whose reading of a local is a section `GIVEN`).
+The second is what every name in it stands for, because a section `GIVEN` or an `ASSUME` is in no printed text, and a reading written as the library writes it is the nearer name when a section `GIVEN` of that name is in scope: each name in a definition, the whole of it, must be one that the definition defines itself (its inputs and the names in its `WHERE`), or one of the five checked in turn, or one of a short fixed list of built-in names that the five use (`NUMBER`, `BOOLEAN`, `DATE`, `FLOOR`, `DATE_SERIAL`, `DATE_FROM_SERIAL`, `DATE_FROM_DMY` and the operators `PLUS`, `MINUS`, `TIMES`, `DIVIDED BY`, `MODULO`, `LESS THAN`, `OR`, `AND`, `NOT` and `EQUALS`), and it must be written as it is declared.
+A name that stands for a section `GIVEN`, an `ASSUME`, a field of a record, a definition that is not one of the five, or any other built-in name is not accepted, whatever the text reads ([capturemonths.l4](../../../jl4/tests-cli/fixtures/prove/dates-own-daydate/capturemonths.l4) is a copy whose text is the library's and whose readings of `` `Months in a year` `` are a section `GIVEN`).
 If all five pass both, `Date` is read in closed form, for every month.
 If one does not, `Date` is not read as the library's but as it is written, like any rule of yours: where it still reaches `` `Months since year start to days` `` that is refused as a rule that calls itself, and where it does not (a `Date` that is `DATE_FROM_DMY day month year`, or a three-number `Date` of your own in a file with no `daydate`) it is read as written, and proved and refuted as the evaluator would say ([dates-own-daydate](../../../jl4/tests-cli/fixtures/prove/dates-own-daydate/dmy.l4)).
 
@@ -520,6 +558,82 @@ The prelude's functions over a list or text stay refused for the list or the tex
 What `l4 prove` refuses here, by name, as `unknown`: a `JUST` whose contents do not show their own type (`JUST NOTHING`, a `JUST` of a `REFUSE`), wherever it stands and even beside a value that tells it, a `NOTHING` whose type it cannot tell from the position it is in, a `MAYBE` of a list or of text (for the list or the text), and a call whose types the arguments do not say.
 A record or a `JUST` held in a `JUST`, or in a field of an instance, has the limit of any record held in a field of another record (see Limits).
 
+## A worked example: a rebate that pays some people too much
+
+New Zealand's rates rebate gives a ratepayer on a low income some of their council rates back.
+A 2019 conference deck, "Multilateral Isomorphism in L4", encodes it in L4 and prints the rule in words.
+The deck's rendering, with its spacing tidied, is:
+
+> so much of the rates payable for that rating year in respect of the property as represents two-thirds of the amount by which those rates exceed 160.00 reduced by $1 for each $8 by which the ratepayer's income for the preceding tax year exceeded 25180.00, that last-mentioned amount being increased by 500.00 in respect of each person who was a dependant of the ratepayer; or 630.00, whichever amount is smaller
+
+The rule is section 3(1) of the Rates Rebate Act 1973.
+It was checked on 2026-12-23 against the text of the Act as at 1 July 2026 (`subjects/nz/rates-rebate-act-1973` in `legalese/commons`): two-thirds of the amount by which the rates exceed $160, reduced by $1 for each $8 by which the income exceeds a threshold that grows by $500 for each dependant, "whichever amount is smaller" than a maximum, and never more than the rates.
+The Act does not say that a rebate cannot be below 0, so the outer `max 0` of the example is the deck's charts' reading and not the Act's.
+The numbers are the deck's, of 2019, and are not today's: the Act as at 1 July 2026 has a threshold of $33,210 ($46,400 for a SuperGold Card cardholder) and a maximum of $830, and an Order in Council can change them.
+With the Act's numbers in their place (checked on 2026-12-23 on copies of the two files) the solver's verdicts are the same, the buggy rule refuted twice and the fixed rule proved three times, and the figures that the two assertions decided by evaluation check change.
+The example leaves out the rest of the Act (who is a dependant, what counts as income), so a rebate it computes is not what a council would pay.
+
+The deck starts from code that had a bug, which it found by charting the rule's output.
+You can see the bug in one clause of that wording: "reduced by $1 for each $8 by which the ratepayer's income ... _exceeded_ 25180.00".
+A ratepayer with an income of 20000 has not exceeded 25180, so nothing should be taken off.
+The buggy code took off a _negative_ amount, which adds to the rebate:
+
+```l4
+-- the buggy rule: the income excess is a bare MINUS
+`income excess` income dependants MEANS
+  FLOOR ((income MINUS `allowable income` dependants) DIVIDED BY 8)
+```
+
+At rates of 1000, an income of 20000 and no dependants, the income excess comes out as -648.
+Two-thirds of the 840 by which the rates exceed 160 is 560, and taking off -648 makes 1208, which the maximum of 630 then cuts down.
+So the buggy rule pays 630, where the right answer is 560.
+A test at that one input finds the bug, if you happen to test it; the hard part is knowing which input to try.
+
+Write that wording down as an assertion about _any_ ratepayer, by making the rates, the income and the number of dependants section `GIVEN`s:
+
+```l4
+§ `Any ratepayer`
+    GIVEN rates      IS A NUMBER
+          income     IS A NUMBER
+          dependants IS A NUMBER
+
+-- "two-thirds of the amount by which those rates exceed 160, reduced by ..."
+-- so the reduction cannot lift the rebate above two-thirds of the rates excess
+#ASSERT `rebate` rates income dependants AT MOST (2 TIMES `rates excess` rates) DIVIDED BY 3
+```
+
+Then one command, `l4 prove rates-rebate-buggy.l4`, a file in L4's own tests (`jl4/tests-cli/fixtures/prove/`):
+
+```
+  refuted  rates-rebate-buggy.l4:77:1-93  #ASSERT (rebate OF rates, income, dependants) AT MOST ((2 TIMES (`rates excess` OF rates)) DIVIDED BY 3)
+      counterexample: rates = 160.25, income = 23898, dependants = 0
+      the evaluator agrees: the assertion is FALSE there
+```
+
+Read the counterexample as a case to try.
+The rates are 160.25, which is 25 cents over the 160, so two-thirds of the excess is about 17 cents.
+The income of 23898 is below 25180, so the excess is -161 and the rule adds 161 to the 17 cents.
+The rule never pays more than the rates themselves, so the rebate is 160.25: the whole of the rates, where the rule's words allow 17 cents.
+The line "the evaluator agrees" means the same evaluator that `l4 run` uses was given these three values and also found the assertion false, so the case is a real one for the rule as written, not an artefact of the translation.
+The solver chooses the values it reports: another version of z3 may report different ones, and a free choice can be an odd one (a negative number of dependants, say), which is a reason to read a counterexample and not only count it.
+
+The fixed rule clamps the income excess at zero before it divides, so a low income earns no bonus (`max 0 x` is the larger of 0 and x):
+
+```l4
+`income excess` income dependants MEANS
+  FLOOR ((max 0 (income MINUS `allowable income` dependants)) DIVIDED BY 8)
+```
+
+Run `l4 prove` on `rates-rebate-fixed.l4`, which has the same assertion, and the verdict is `proved`: no rates, income or number of dependants makes the rebate exceed its ceiling.
+At rates of 1000 and an income of 20000 the fixed rule pays 560, the figure above.
+
+A proof answers the question you asked, and only that.
+The assertion most people write first is "the rebate never rises when income rises".
+It is true of the buggy rule as well, so it could not have found this bug.
+The reason is that income reaches the rebate only through the income excess, and a larger income never makes that excess smaller; the buggy rule's mistake is that the excess can be negative, which makes the rebate too _large_ for a low income, and not that the rebate moves the wrong way.
+With the rounding down taken out of the income excess, `l4 prove` proves it of both rules (`rates-rebate-no-floor.l4`); with the rounding down left in, z3 gives no verdict on the buggy rule (see the limits below).
+The assertion that found the bug is the one that restates the rule's own words: the property to assert is the sentence of the rule, not an intuition about how the outcome should behave.
+
 ## Limits
 
 These are stated here because you would otherwise find them out from a wrong conclusion.
@@ -542,6 +656,14 @@ These are stated here because you would otherwise find them out from a wrong con
 - **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects and the like) sees only the file you named; when a proof relies on rules from an imported file, the report names them.
 - **A counterexample that needs an irrational number** (for `x TIMES x EQUALS 2`, say) cannot be given as an L4 value, so the verdict is `unknown (model value not a rational: …)`, even though the assertion is refutable.
 - **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the verdict is `unknown` with that reason.
+- **Rounding down (`FLOOR`) across two unknown inputs can defeat z3, even for a true statement.**
+  In the worked example above, "the buggy rebate never rises when income rises" is true.
+  With z3 4.16.0 and no cvc5 installed, `l4 prove` reports it `unknown`, with the reason `timeout after 10s` at the default timeout and `timeout after 120s` with `--timeout 120`.
+  cvc5 1.4.2 gives no answer in 120 seconds either, though [Two solvers](#two-solvers) above shows cvc5 proving a claim that z3 did not settle in 10 seconds, about a grant rounded to a whole number with `FLOOR`.
+  With `--solver axeyum`, [an experiment](#an-experimental-solver-axeyum), it is proved in about 3 seconds (2026-12-23), because `l4 prove` puts it to Axeyum in a wider form that says less about whole numbers.
+  The same question is proved of the fixed rule, and of both rules once the `FLOOR` is taken out, each in a run of about a second or less.
+  `unknown` is the honest answer, and it is not a counterexample.
+  Treat it as "not decided": say so, run it again with cvc5 installed, or restate the question without the rounding.
 - **cvc5 is a second chance, not a second opinion.**
   It is not asked to confirm what z3 proved or refuted; the evaluator's checks above are what stand behind every answer.
   And when z3 finds a counterexample that cannot be written as an L4 number (above), cvc5 is not asked for another.
