@@ -3,8 +3,9 @@
 One area of the phrasebook. The index, the preamble and the other ten areas are in
 [source-patterns.md](../source-patterns.md).
 
-This area comes last on purpose, and is kept apart from the other ten. `REFUSE` is
-obscure: you could encode a dozen laws or contracts and never use it. Work down
+This area comes last on purpose, and is kept apart from the other ten. Most
+rules never need `REFUSE`; one place to look for it is the last branch over kinds of
+thing, in "Where the encoding stops" of [SKILL.md](../../SKILL.md). Work down
 [the questions to ask, in order](#e11-questions) before you write one, and stop at the
 first `yes` — six of its seven rows send you somewhere else.
 
