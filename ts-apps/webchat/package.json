@@ -30,7 +30,6 @@
     "svelte-check": "^4.0.0",
     "tailwindcss": "^4.0.6",
     "typescript": "^5.0.0",
-    "typescript-eslint": "^8.16.0",
     "vite": "^6.0.0"
   },
   "dependencies": {
@@ -38,8 +37,8 @@
     "@repo/legalese-agent": "*",
     "jl4-client-rpc": "*",
     "katex": "^0.16.45",
+    "marked": "^14.0.0",
     "marked-katex-extension": "^5.1.8",
-    "runed": "^0.23.3",
     "vscode-messenger-common": "^0.5.1",
     "vscode-messenger-webview": "^0.5.1"
   }
