@@ -50,7 +50,8 @@ This change keeps main's request handling and carries #562's handling of the wra
 - Constructor names come from `getActual`, matching `L4.FunctionSchema`, so values and the declared enum agree by construction.
 - `TRUE` and `FALSE` (any casing) are still JSON booleans; other nullary constructors are strings.
 - A record constructor still becomes an object keyed by field names when the entity info has them.
-- On unstable the code comment also says the `JUST` unwrapping matches `L4.Evaluate.ValueLazyJSON`; that module (which serves `l4 batch --json`) is not on main, so this change drops the sentence (on unstable the module came with #57).
+- The code comment on the `JUST` unwrapping names `L4.Evaluate.ValueLazyJSON`, the module that serves `l4 batch --json` and that reaches main with #817, which puts the sentence back (`jl4-service/src/Backend/Jl4.hs:2255` on this tree).
+  The change this page describes dropped the sentence while the module was not on main.
 - The wrapper answers `JUST answer`, or `NOTHING` without calling the function when a required input (one that is neither a `BOOLEAN` nor a `MAYBE`) is absent or is a temporal string its `TODATE`, `TOTIME` or `TODATETIME` rejects.
   A function with no inputs gets a bare `#EVAL` with no envelope (`Bare`).
 - Absent means left out, `null` or `{}`. When an input is absent, the first absent required input in the wrapper's unwrapping order (rule `GIVEN`s, then `ASSUME`s) is named, even if the wrapper stopped earlier at a string it could not parse.
@@ -95,6 +96,9 @@ Measured 2026-10-07 against jl4-service built from main 838c92ed4, run with `XDG
 - On the wrapper path, a name the module gets by `IMPORT` is not found (measured with `prelude`'s `range`), so every function in a module that uses one fails with "I could not find a definition"; a function with a `BOOLEAN` input fails the same way, on the `fromMaybe` the generated wrapper uses to read it.
 - On the wrapper path, a required `LIST OF NUMBER` input fails with a type error (the wrapper reads it as `LIST OF MAYBE OF NUMBER`), and so does a required `TIME` or `DATETIME` input (`TOTIME` and `TODATETIME` are applied to an already-typed value).
   So the `TIME` and `DATETIME` rejections above are not reached on main; the `DATE` one is.
+  Since 2026-12-21, `jl4-service/src/Backend/MaybeLift.hs` reads an input's type itself, and lifts a `TIME` or `DATETIME` input, and a `MAYBE` of either or of `DATE`, to `MAYBE STRING`, as it lifts a `DATE`, so those requests are answered on the wrapper path.
+  Since 2026-12-22 it wraps a `LIST` input as a whole and leaves its elements as the rule takes them, and `stringConversionFn`, now in the same module, converts only a `DATE`, `TIME` or `DATETIME` input and a `MAYBE` of one, so a required `LIST OF NUMBER`, `LIST OF DATE` or `LIST OF (MAYBE DATE)` input is answered there too.
+  The dates in a list are read by `JSONDECODE`, and a `null` in a list whose elements are not `MAYBE` stops with its error (`Expected JSON number but got: null`).
 - On the wrapper path, a function with a `MAYBE` input followed by another input fails with a parser error in the generated input record (measured with `MAYBE NUMBER` and `MAYBE DATE`).
 - On the direct path, a `DATE` string that does not parse is not rejected: the rule receives the text (`date first` with `"garbage"` answers `"garbage"`).
 - The published `returnSchema` gives a record's fields at the top level, without the constructor key the answer has, and a `MAYBE` as its inner type, without `null` (smucclaw/l4-ide#1010).

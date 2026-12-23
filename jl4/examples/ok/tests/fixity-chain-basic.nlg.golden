@@ -1,9 +1,9 @@
-`_ UNIONN _` with 1 and `_ INTERSECTN _` with 2 and 3
-`_ UNIONN _` with `_ UNIONN _` with 1 and 2 and 3
-`_ UNIONN _` with `_ INTERSECTN _` with 2 and 3 and 1
-`_ UNIONN _` with 1 and `_ INTERSECTN _` with 2 and 3
-`_ UNIONN _` with `_ UNIONN _` with 1 and 2 and 3
-`_ INTERSECTN _` with `_ UNIONN _` with 1 and 2 and 3
-`_ UNIONN _` with `_ UNIONN _` with 1 and `_ INTERSECTN _` with 2 and 3 and 4
-`_ UNIONN _` with 1 and 2
-`_ INTERSECTN _` with 2 and 3
+1 UNIONN (2 INTERSECTN 3)
+(1 UNIONN 2) UNIONN 3
+(2 INTERSECTN 3) UNIONN 1
+1 UNIONN (2 INTERSECTN 3)
+(1 UNIONN 2) UNIONN 3
+(1 UNIONN 2) INTERSECTN 3
+(1 UNIONN (2 INTERSECTN 3)) UNIONN 4
+1 UNIONN 2
+2 INTERSECTN 3

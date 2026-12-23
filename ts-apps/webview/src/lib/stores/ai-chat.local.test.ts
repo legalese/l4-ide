@@ -108,3 +108,38 @@ describe('a local conversation in the chat store', () => {
     expect(activityStatuses(store)).toEqual(['error', 'running'])
   })
 })
+
+describe('a saved conversation in the chat store', () => {
+  test('offers a diff only for edits that still have one', async () => {
+    const edit = (callId: string) => ({
+      kind: 'tool-call',
+      callId,
+      name: 'fs__edit_file',
+      argsJson: '{"path":"rules.l4"}',
+      status: 'done',
+    })
+    const messenger = {
+      sendNotification: () => {},
+      sendRequest: async () => ({
+        conversation: {
+          id: CONV,
+          title: 'Saved',
+          messages: [
+            {
+              role: 'assistant',
+              content: '',
+              _meta: { blocks: [edit('before-reload'), edit('since')] },
+            },
+          ],
+        },
+        diffs: ['since'],
+      }),
+    } as unknown as Messenger
+    const store = createAiChatStore(() => messenger)
+    await store.loadConversation(CONV)
+
+    expect(
+      blocks(store).map((b) => b.kind === 'tool-call' && b.call.hasDiff)
+    ).toEqual([false, true])
+  })
+})

@@ -258,6 +258,7 @@ DECIDE `repayment obligation` IS
 ```
 
 The borrower must repay the loan amount within 30 time units. Doing so fulfils the obligation; not doing so is a breach.
+`` `loan amount` `` is an input of the rule, so the action only matches a repayment of exactly that amount: a repayment of a different amount does not fulfil the obligation.
 
 ---
 

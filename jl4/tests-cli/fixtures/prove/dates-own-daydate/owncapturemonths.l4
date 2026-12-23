@@ -1,12 +1,13 @@
--- The library's five definitions, except that the constant is written `Months in a year _` (printed
--- as `Months in a year`, so its text is the library's and it is reached), and `Days in month` sits
--- under a section whose GIVEN `Months in a year` (default 13) is what its reading in the local y
--- refers to: that reading is written `Months in a year`. So `Days in month` divides by 13 in y and
--- by 12 in m; under `l4 run` `Date 1 39 2021` is 29 February 2024 and not 1 March 2024. All five
--- texts are reached and all are the library's. (capturemonths.l4 imports it.)
+-- The library's five definitions, written as the library writes them, except that `Days in month`
+-- sits under a section whose GIVEN `Months in a year` (default 13) is nearer to its readings than the
+-- definition of that name is: each of its three readings of `Months in a year` is the section GIVEN,
+-- which is 13 where the library's is 12. All five texts are reached and all are the library's, and
+-- what those three names are bound to is not. Under `l4 run` `Date 1 39 2021` is 3 March 2024 and
+-- not 1 March 2024. (capturemonths.l4 imports it; owncapturemonthsfaithful.l4 puts the section after
+-- the five definitions.)
 
 @nlg the number of months in a year
-`Months in a year _`      MEANS 12
+`Months in a year`      MEANS 12
 
 GIVEN day   IS A NUMBER
       month IS A NUMBER
@@ -54,8 +55,8 @@ GIVETH A NUMBER
     WHERE
         m MEANS 1 PLUS (FLOOR month MINUS 1)
                     MINUS (FLOOR ((month MINUS 1)
-                        DIVIDED BY `Months in a year _`))
-                            TIMES `Months in a year _`
+                        DIVIDED BY `Months in a year`))
+                            TIMES `Months in a year`
         y MEANS FLOOR year
                     PLUS FLOOR (month DIVIDED BY `Months in a year`)
 

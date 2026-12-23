@@ -406,20 +406,40 @@ shouldNotContain' what haystack needle =
 -- An SMT solver (l4 prove, and the Catala witness gate)
 ----------------------------------------------------------------------------
 
+-- | Whether a solver can be found, as @l4 prove@ itself finds one
+-- (@Z3_EXE@, then @z3@ on @PATH@).
+z3Found :: IO Bool
+z3Found = do
+  configured <- lookupEnv "Z3_EXE"
+  case configured of
+    Just p | not (null p) -> pure True
+    _ -> maybe False (const True) <$> findExecutable "z3"
+
 -- | Run the body only when a solver can be found, as @l4 prove@ itself finds
 -- one (@Z3_EXE@, then @z3@ on @PATH@).
 withZ3 :: IO () -> IO ()
 withZ3 act = do
-  configured <- lookupEnv "Z3_EXE"
-  found <- case configured of
-    Just p | not (null p) -> pure True
-    _ -> maybe False (const True) <$> findExecutable "z3"
+  found <- z3Found
   required <- lookupEnv "Z3_CHECK_REQUIRED"
   if found
     then act
     else if required == Just "1"
       then expectationFailure "Z3_CHECK_REQUIRED=1, but no z3 was found (set Z3_EXE or put z3 on PATH)"
       else pendingWith "skipped: z3 not found (set Z3_EXE or put z3 on PATH); no verdict was measured"
+
+-- | Run the body where a solver can be found, and leave it out where none
+-- can, for the part of an example that needs a solver when the rest of the
+-- example does not: the text the run prints is checked on every host, and
+-- this part only where there is a solver. Like 'withZ3' it fails, and does not
+-- skip, where @Z3_CHECK_REQUIRED=1@ and no solver is found.
+whereZ3 :: IO () -> IO ()
+whereZ3 act = do
+  found <- z3Found
+  required <- lookupEnv "Z3_CHECK_REQUIRED"
+  if found
+    then act
+    else when (required == Just "1") $
+      expectationFailure "Z3_CHECK_REQUIRED=1, but no z3 was found (set Z3_EXE or put z3 on PATH)"
 
 -- | Run l4 with these variables set over the inherited environment.
 runL4WithEnvExtra :: [(String, String)] -> FilePath -> [String] -> IO Output

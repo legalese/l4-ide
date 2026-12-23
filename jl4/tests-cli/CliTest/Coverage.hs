@@ -348,12 +348,16 @@ spec bin = describe "l4 coverage" $ do
   -- whatever it gives, and after 8 the check stops (decided by Claude
   -- 2026-12-23, pending Meng's review). The leaf level then gives way to the
   -- rungs, which are covered here: the first arm's conditions are one rung.
-  it "stops the check after 8 evaluations of its own that take more than 1000 steps, and does not leave the leaf level for nothing" $ withZ3 $ do
+  -- The rung-level line and the reason are printed with or without a solver.
+  -- With one the exit code is 3; without one, the combinations that only a
+  -- solver proves impossible are left undecided and the run exits 2, so the
+  -- exit code is asserted where there is a solver.
+  it "stops the check after 8 evaluations of its own that take more than 1000 steps, and does not leave the leaf level for nothing" $ do
     let file = "examples/coverage-report/later-arm-compared.l4"
     Output code sout _ <- runL4 bin ["coverage", "--decision", "slow compared conditions", file]
-    code `shouldBe` ExitFailure 3
     sout `shouldSatisfy` ("AT RUNG LEVEL: the cover points below are the conditions as written" `isInfixOf`)
     sout `shouldSatisfy` ("was stopped after 8 of its evaluations that took more than 1000 steps each (up to 100000 steps, --max-steps); it was not made at a = " `isInfixOf`)
+    whereZ3 $ code `shouldBe` ExitFailure 3
     Output code' sout' _ <- runL4 bin ["coverage", "--decision", "quick compared conditions", file]
     code' `shouldNotBe` ExitFailure 3
     sout' `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
@@ -366,11 +370,11 @@ spec bin = describe "l4 coverage" $ do
   -- says that the condition was evaluated on its own, and not as if L4
   -- evaluated it (C3 of the adversarial pass; a limit of the check, decided
   -- by Claude 2026-12-23, pending Meng's review).
-  it "says that a compared condition that L4 skips went over the bound on its own" $ withZ3 $ do
+  it "says that a compared condition that L4 skips went over the bound on its own" $ do
     Output code sout _ <- runL4 bin ["coverage", "--max-steps", "5000", "--decision", "a condition that L4 skips", "examples/coverage-report/later-arm-compared.l4"]
-    code `shouldBe` ExitFailure 3
     sout `shouldSatisfy` ("AT RUNG LEVEL: the cover points below are the conditions as written" `isInfixOf`)
     sout `shouldSatisfy` ("could not be made at a = TRUE, x = 0, because the condition `(IF (x EQUALS 0) THEN (DATE_DAY OF (Date OF 1, 3000, 2020)) ELSE 1) GREATER THAN 0` takes more than 5000 steps to evaluate on its own (--max-steps)" `isInfixOf`)
+    whereZ3 $ code `shouldBe` ExitFailure 3
 
   -- The control: another input agrees with the left-out one on the
   -- conditions L4 reaches, so the answer at the left-out input is not needed,

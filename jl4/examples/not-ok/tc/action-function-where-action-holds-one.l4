@@ -1,0 +1,78 @@
+-- An action argument that names a function, where the action's field holds a
+-- function, is refused once, and the name is not changed into a placeholder:
+-- the author most likely meant the function, so a later use of the name is
+-- still that function, and nothing else is reported.
+--
+-- `install` has a field that holds a function, so the first rule names a
+-- function where one is expected, and is refused because no function can be
+-- compared. Its `PROVIDED` applies the function, which is fine. The second rule
+-- applies it after `HENCE`, and the third passes a rule input that is a
+-- function to two actions in turn; each of those is refused for each action
+-- that names it. The fourth rule names a list of functions where the field
+-- holds one. In the fifth, the action's type has a type parameter that the
+-- rule's `GIVETH` leaves open.
+--
+-- Where the field holds a number or a text, the refused name stands for that
+-- number or text in the rest of the rule instead: see
+-- `action-name-refused-as-function-used-again.l4`.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    install HAS handler IS A FUNCTION FROM NUMBER TO NUMBER
+    pay     HAS amount  IS A NUMBER
+    plan    HAS steps   IS A LIST OF FUNCTION FROM NUMBER TO NUMBER
+
+DECLARE Act OF a, b IS ONE OF
+    hand HAS item IS AN a, who IS A b
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+double x MEANS x TIMES 2
+
+GIVETH A LIST OF FUNCTION FROM NUMBER TO NUMBER
+`the steps` MEANS LIST double
+
+GIVEN l IS A LIST OF FUNCTION FROM NUMBER TO NUMBER
+GIVETH A BOOLEAN
+`has steps` l MEANS
+  CONSIDER l
+  WHEN EMPTY THEN FALSE
+  OTHERWISE TRUE
+
+GIVETH A DEONTIC Actor Action
+`a function used again in the PROVIDED` MEANS
+    PARTY Buyer MUST install double PROVIDED double 3 > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a function applied after the HENCE` MEANS
+    PARTY Buyer
+    MUST install double
+    WITHIN 30
+    HENCE
+      PARTY Buyer
+      MUST pay (double 5)
+      WITHIN 10
+    LEST BREACH
+
+GIVEN f IS A FUNCTION FROM NUMBER TO NUMBER
+GIVETH A DEONTIC Actor Action
+`an input that is a function, named twice` f MEANS
+    PARTY Buyer
+    MUST install f
+    WITHIN 30
+    HENCE
+      PARTY Buyer
+      MUST install f
+      WITHIN 10
+    LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a list of functions used again` MEANS
+    PARTY Buyer MUST plan `the steps` PROVIDED `has steps` `the steps` WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVEN a IS A TYPE
+GIVETH A DEONTIC Actor (Act OF a, Actor)
+`a type parameter that is left open` MEANS
+    PARTY Buyer MUST hand double Buyer PROVIDED double 3 > 0 WITHIN 30 HENCE FULFILLED LEST BREACH

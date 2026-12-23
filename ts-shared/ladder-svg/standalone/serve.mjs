@@ -4,7 +4,7 @@
  *   1. bundles playground.ts (esbuild) and serves standalone/dist/ over HTTP;
  *   2. connects to a running `jl4-lsp` websocket server (or spawns one), and
  *      exposes `POST /render {l4}` that runs the visualize capture
- *      (initialize → didOpen → codeLens → executeCommand "Show decision graph")
+ *      (initialize → didOpen → codeLens → executeCommand "Decision graph")
  *      and returns every decision's RenderAsLadderInfo.funDecl.
  *
  * No SvelteKit, no Monaco, no webview. Run from ts-shared/ladder-svg:
@@ -19,7 +19,7 @@
  * earlier could race: that rebuilt jl4-core in the worktree's dist-newstyle beside another
  * build (2026-10-06), against the one-cabal-per-worktree rule (CLAUDE.md §2.1).
  *
- * Call panels need a jl4-lsp whose "Show decision graph" reply carries `expansion` on its
+ * Call panels need a jl4-lsp whose "Decision graph" reply carries `expansion` on its
  * call leaves, which it does only when asked: `/render` appends `{"expandCalls": true}`
  * to the lens's arguments. Against an older one the page still works and draws each
  * call as one box.
@@ -187,7 +187,7 @@ async function initLsp() {
 }
 
 /** didOpen a fresh doc (unique uri per render → no version bookkeeping), then
- *  list "Show decision graph" lenses and execute each; return the funDecls. */
+ *  list "Decision graph" lenses and execute each; return the funDecls. */
 async function renderL4(l4) {
   const uri = "file://" + resolve(LIBS, `_playground_${++docSeq}.l4`);
   diagnostics.delete(uri);
@@ -214,7 +214,7 @@ async function renderL4(l4) {
 
   const lenses =
     (await rpc("textDocument/codeLens", { textDocument: { uri } })) || [];
-  const viz = lenses.filter((l) => l.command?.title === "Show decision graph");
+  const viz = lenses.filter((l) => l.command?.title === "Decision graph");
   const funcs = [];
   for (const l of viz) {
     try {

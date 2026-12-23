@@ -68,7 +68,7 @@ fixture leading = T.unlines $
       [] -> []
       (n : ns) -> ("GIVEN " <> n <> " IS A BOOLEAN") : map (\m -> "      " <> m <> " IS A BOOLEAN") ns
 
--- | Every leaf's label and atomId, as the "Show decision graph" command emits
+-- | Every leaf's label and atomId, as the "Decision graph" command emits
 -- them, for the rule named @target@.
 ladderLeaves :: FilePath -> T.Text -> T.Text -> IO [(T.Text, T.Text)]
 ladderLeaves path source target = do

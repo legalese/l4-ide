@@ -22,7 +22,7 @@
 --
 -- New functions are safe; removed functions are breaking. The client-side
 -- check in the editor's Deploy panel
--- (ts-apps/webview/src/lib/breaking-changes.ts, with its tests beside it)
+-- (ts-apps/webview/src/lib/deploy-compat.ts, with its tests beside it)
 -- applies the same rules, the ones below for a oneOf, the tagged object and a
 -- change of form included, in the same directions, so that the panel's
 -- warning before a redeploy says what this gate decides. A rule changed here
@@ -73,6 +73,7 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
 
 import L4.FunctionSchema (Parameter (..), Parameters (..))
+import L4.Print (typeTextWithoutBrackets)
 import Types (DefaultChange (..), Function (..), FunctionSummary (..))
 
 -- | The compatibility-relevant slice of a deployed/incoming function.
@@ -128,10 +129,18 @@ detectBreakingChanges old new =
 diffFn :: FnIface -> FnIface -> [Text]
 diffFn old new =
   let fn = old.ifName
+      -- A return type is compared as 'typeTextWithoutBrackets' reads it. The
+      -- text is what 'L4.Print.prettyTypeForDisplay' wrote, and a summary
+      -- recorded by an earlier version holds it without the brackets round a
+      -- type argument that has arguments of its own (@LIST OF LIST OF NUMBER@),
+      -- which the text of this version has (@LIST OF (LIST OF NUMBER)@): one
+      -- type in two texts. A message shows both texts as they are. The deploy
+      -- panel compares the same way (@returnTypeWithoutBrackets@ in
+      -- @ts-apps/webview/src/lib/deploy-compat.ts@).
       returnTypeChanged =
         not (Text.null old.ifReturnType)
           && not (Text.null new.ifReturnType)
-          && old.ifReturnType /= new.ifReturnType
+          && typeTextWithoutBrackets old.ifReturnType /= typeTextWithoutBrackets new.ifReturnType
       retMsg
         | returnTypeChanged =
             [ fn <> " return type changed from "

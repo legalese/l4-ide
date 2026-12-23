@@ -1,9 +1,12 @@
--- The same as owncapturemonths.l4, with every reading of the constant written `Months in a year _`,
--- so each is the 12 and the section GIVEN `Months in a year` (13) is read by nothing: the library's
--- meaning, and its text. (capturemonthsfaithful.l4 imports it.)
+-- The library's five definitions, written as the library writes them, with the section GIVEN
+-- `Months in a year` (default 13) after the last of them. No definition is under it, so every reading
+-- of `Months in a year` is the definition's 12 and the section GIVEN is read by nothing. The text of
+-- every definition is the library's, and so is what every name in it is bound to, so `Date` of this
+-- copy is read in closed form. (capturemonthsfaithful.l4 imports it; owncapturemonths.l4 puts the
+-- section before `Days in month`.)
 
 @nlg the number of months in a year
-`Months in a year _`      MEANS 12
+`Months in a year`      MEANS 12
 
 GIVEN day   IS A NUMBER
       month IS A NUMBER
@@ -30,9 +33,6 @@ GIVETH A NUMBER
         m MEANS FLOOR month MINUS 1
 
 
-§ `Thirteen`
-    GIVEN `Months in a year` IS A NUMBER TYPICALLY 13
-
 GIVEN month IS A NUMBER
       year  IS A NUMBER
 GIVETH A NUMBER
@@ -51,10 +51,10 @@ GIVETH A NUMBER
     WHERE
         m MEANS 1 PLUS (FLOOR month MINUS 1)
                     MINUS (FLOOR ((month MINUS 1)
-                        DIVIDED BY `Months in a year _`))
-                            TIMES `Months in a year _`
+                        DIVIDED BY `Months in a year`))
+                            TIMES `Months in a year`
         y MEANS FLOOR year
-                    PLUS FLOOR (month DIVIDED BY `Months in a year _`)
+                    PLUS FLOOR (month DIVIDED BY `Months in a year`)
 
 
 GIVEN year  IS A NUMBER
@@ -67,3 +67,5 @@ GIVETH A BOOLEAN
     WHERE
       y MEANS FLOOR year
 
+§ `Thirteen`
+    GIVEN `Months in a year` IS A NUMBER TYPICALLY 13

@@ -1,7 +1,7 @@
--- `Date` from a copy in which one reading of `Months in a year` is a section GIVEN (13), though every
--- definition is reached and has the library's text (owncapturemonths.l4): not read as the library's,
--- so refused as recursion, by name, and never proved. Under `l4 run`, `Date 1 39 2021` is 29 February
--- 2024, so the claim is false at month 39 of 2021.
+-- `Date` from a copy in which every reading of `Months in a year` in `Days in month` is a section
+-- GIVEN (13), though every definition is reached and has the library's text (owncapturemonths.l4):
+-- not read as the library's, so refused as recursion, by name, and never proved. Under `l4 run`,
+-- `Date 1 39 2021` is 3 March 2024, so the claim is false at month 39 of 2021.
 IMPORT owncapturemonths
 
 § `Claim`

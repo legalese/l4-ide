@@ -1,0 +1,7 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+mixfix-word-first-and-last-in-where.l4:17:1-18:
+  13
+mixfix-word-first-and-last-in-where.l4:18:1-30:
+  assertion satisfied

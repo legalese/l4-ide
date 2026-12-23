@@ -16,15 +16,15 @@ not `the will has been revoked` with `a will expressed to be made in contemplati
 not `the will has been revoked` with `a properly executed will`
 not `revocation by presumption of an intention on the ground of an alteration in circumstances`
 not `the will has been revoked in` with `a modern death leaving no will at all`
-`the revoked will _ is revived by _` with `a will followed by the testator's marriage` and `TRUE`
-not `the revoked will _ is revived by _` with `a will followed by the testator's marriage` and `FALSE`
-not `the revoked will _ is revived by _` with `a properly executed will` and `TRUE`
-`the will _ is revoked, revival being _` with `a will followed by the testator's marriage` and `FALSE`
-not `the will _ is revoked, revival being _` with `a will followed by the testator's marriage` and `TRUE`
-`the will _ is revoked, revival being _` with `a will the testator tore up` and `FALSE`
-not `the will _ is revoked, revival being _` with `a will the testator tore up` and `TRUE`
-not `the will _ is revoked, revival being _` with `a properly executed will` and `FALSE`
-not `the will _ is revoked, revival being _` with `a properly executed will` and `TRUE`
+the revoked will `a will followed by the testator's marriage` is revived by `TRUE`
+not (the revoked will `a will followed by the testator's marriage` is revived by `FALSE`)
+not (the revoked will `a properly executed will` is revived by `TRUE`)
+the will `a will followed by the testator's marriage` is revoked, revival being `FALSE`
+not (the will `a will followed by the testator's marriage` is revoked, revival being `TRUE`)
+the will `a will the testator tore up` is revoked, revival being `FALSE`
+not (the will `a will the testator tore up` is revoked, revival being `TRUE`)
+not (the will `a properly executed will` is revoked, revival being `FALSE`)
+not (the will `a properly executed will` is revoked, revival being `TRUE`)
 not `the gift where no attesting witness takes` 's `the gift is utterly null and void`
 not `the gift where one of three witnesses takes` 's `the gift is utterly null and void`
 `the gift where two of three witnesses take` 's `the gift is utterly null and void`

@@ -491,8 +491,12 @@ eitherSchema left right =
     Nothing
 
 -- | The name a declared type has under @$defs@: its own, and for a type with
--- parameters the types it is given, as L4 writes them (@Box OF NUMBER@), since
--- each of those has fields of its own.
+-- parameters the types it is given, written as they have always been in a key
+-- (@Box OF NUMBER@), since each of those has fields of its own. A type it is
+-- given that has arguments of its own is written without the brackets that
+-- 'L4.Print.prettyLayout' puts round them now (@Box OF LIST OF LIST OF NUMBER@
+-- for a @Box@ of @LIST OF (LIST OF NUMBER)@), so that a schema file kept
+-- from an earlier version has the keys this writes.
 defName :: ShapeName -> Text
 defName named = case named.shapeTypeArgs of
   [] -> named.shapeTypeName

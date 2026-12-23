@@ -6,7 +6,7 @@
 --
 -- This module bridges jl4-core's visualization pipeline with jl4-query-plan
 -- to provide query planning in the browser.
-module QueryPlanWasm (l4QueryPlan) where
+module QueryPlanWasm (l4QueryPlan, l4QueryPlanOf) where
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
@@ -20,7 +20,8 @@ import qualified Data.Text.Lazy as LazyText
 import qualified Data.Text.Lazy.Encoding as LazyText
 import Data.Text.Encoding (encodeUtf8)
 
-import L4.API.VirtualFS (checkWithImports, emptyVFS, TypeCheckWithDepsResult(..))
+import L4.API.CheckedSource (CheckedSource(..), checkedSource)
+import L4.API.VirtualFS (TypeCheckWithDepsResult(..))
 import L4.TypeCheck (severity)
 import L4.TypeCheck.Types (Severity (..))
 import qualified L4.Viz.Ladder as Ladder
@@ -31,15 +32,21 @@ import L4.Decision.QueryPlan (CachedDecisionQuery(..))
 
 #if defined(wasm32_HOST_ARCH)
 import GHC.Wasm.Prim (JSString(..), fromJSString, toJSString)
+import L4.API.CheckedSource (editorSource)
 #endif
 
 -- | Compute a query plan given L4 source, function name, and boolean bindings (as JSON).
 --
 -- Returns JSON-encoded QueryPlanResponse, or a JSON error object.
 l4QueryPlan :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text
-l4QueryPlan source uriText functionName bindingsJson =
-  case checkWithImports emptyVFS source of
-    Left errors ->
+l4QueryPlan = l4QueryPlanOf . checkedSource
+
+-- | 'l4QueryPlan' of a source that has been checked already, for the export,
+-- which keeps the check of the last source ("L4.API.CheckedSource").
+l4QueryPlanOf :: CheckedSource -> Text.Text -> Text.Text -> Text.Text -> Text.Text
+l4QueryPlanOf source uriText functionName bindingsJson =
+  case source.check of
+    Left (_, errors) ->
       encodeJson $ Aeson.object ["error" Aeson..= Text.intercalate "; " errors]
     Right result ->
       -- Only an SError-severity diagnostic is a type check error; a #CHECK
@@ -145,10 +152,10 @@ foreign export javascript "l4_query_plan"
   js_l4_query_plan :: JSString -> JSString -> JSString -> JSString -> IO JSString
 
 js_l4_query_plan :: JSString -> JSString -> JSString -> JSString -> IO JSString
-js_l4_query_plan source uri functionName bindingsJson =
+js_l4_query_plan source uri functionName bindingsJson = do
+  checked <- editorSource $ Text.pack $ fromJSString source
   pure $ toJSString $ Text.unpack $
-    l4QueryPlan
-      (Text.pack $ fromJSString source)
+    l4QueryPlanOf checked
       (Text.pack $ fromJSString uri)
       (Text.pack $ fromJSString functionName)
       (Text.pack $ fromJSString bindingsJson)

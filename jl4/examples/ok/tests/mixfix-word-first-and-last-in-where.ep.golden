@@ -1,0 +1,18 @@
+-- A mixfix rule whose pattern starts and ends with a word, `shade` n `tinted`,
+-- defined in a WHERE and called there. The type checker names a call of it by
+-- its canonical pattern, `shade _ tinted`, which no source can write, so the
+-- printer has to write the definition and its call in the surface form here as
+-- it does for a rule at the top of a module
+-- (`mixfix-word-first-and-last.l4`). The prettyLayout round trip over this
+-- corpus is what catches a printed call that names nothing.
+
+GIVEN w IS A NUMBER
+GIVETH A NUMBER
+`compute` w MEANS `shade` w `tinted`
+  WHERE
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    `shade` n `tinted` MEANS n PLUS 10
+
+#EVAL `compute` 3
+#ASSERT `compute` 3 EQUALS 13

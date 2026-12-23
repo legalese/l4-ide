@@ -87,10 +87,6 @@ import L4.Evaluate.ValueLazy
 import L4.Print (prettyLayout)
 import L4.Syntax
 
--- | Get the constructor name as Text from a Resolved name.
-resolvedNameText :: Resolved -> Text
-resolvedNameText = rawNameToText . rawName . getOriginal
-
 -- | Flatten a ValCons/ValNil chain into a JSON array.
 -- If the structure is not a proper list, fall back to a two-element array.
 flattenList :: ToJSON a => a -> a -> Aeson.Value

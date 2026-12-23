@@ -18,7 +18,7 @@ run-fork.l4:32:36-47:
 run-fork.l4:38:1-42:58:
   FULFILLED
 run-fork.l4:46:1-49:58:
-  PARTY Landlord OF "Ms Ng" MUST Receipt theLandlord t amount WITHIN 2 HENCE FULFILLED RAND FULFILLED
+  (PARTY Landlord OF "Ms Ng" MUST Receipt theLandlord t amount WITHIN 2 HENCE FULFILLED) RAND FULFILLED
   NOTE: the clock stands at 4
 run-fork.l4:52:1-55:59:
   DEONTIC BREACHED:
