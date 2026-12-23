@@ -33,6 +33,7 @@ import System.Process (callProcess, getPid, getProcessExitCode, proc, readCreate
 import System.Timeout (timeout)
 
 import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing)
+import HangupHeard (withHangupHeard)
 
 import Test.Hspec
 
@@ -338,7 +339,7 @@ spec = describe "the analysis requests" do
       send server $ object ["jsonrpc" .= ("2.0" :: Text), "method" .= ("exit" :: Text)]
     endedBy "the end of its input, as when the editor is gone" \server -> hClose server.input
     bySignal "SIGTERM" "TERM"
-    bySignal "SIGHUP" "HUP"
+    around_ withHangupHeard $ bySignal "SIGHUP" "HUP"
     bySignal "SIGINT" "INT"
 
   -- For SIGKILL, which the server cannot catch: the solver's own limit, two
