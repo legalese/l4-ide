@@ -52,6 +52,14 @@ spec = describe "L4.Lts.Explore.Cure" do
     it "lets the clock be the party's move, one deadline at a time" do
       let cs = classify (game 2 [] [] [(0, 1)]) (reach [1])
       classOf cs 0 `shouldBe` Unilateral
+    it "is the party's alone where the others' circle runs through the goal, which ends the play" do
+      -- others 0<->1, 0->2, 2->0, 2->3; party 0->2, 1->2; goal {2}: nothing reaches 3 without passing through 2
+      let cs = classify (game 4 [(0, 2), (1, 2)] [(0, 1), (1, 0), (0, 2), (2, 0), (2, 3)] []) (reach [2])
+      map (classOf cs) [0, 1, 2, 3] `shouldBe` [Unilateral, Unilateral, Unilateral, OutOfReach]
+    it "is the party's alone where the others reach a state only through the goal" do
+      -- others 0<->1, 0->2, 2->3, 3->0; party 0->2, 1->2; goal {2}
+      let cs = classify (game 4 [(0, 2), (1, 2)] [(0, 1), (1, 0), (0, 2), (2, 3), (3, 0)] []) (reach [2])
+      map (classOf cs) [0, 1, 2] `shouldBe` [Unilateral, Unilateral, Unilateral]
     it "is not the party's alone where the others can take the goal away" do
       -- from 0 the party can reach the goal (2), but the others can move to a dead end (1) first
       let cs = classify (game 3 [(0, 2)] [(0, 1)] []) (reach [2])
@@ -85,6 +93,10 @@ spec = describe "L4.Lts.Explore.Cure" do
       let g = (game 3 [(0, 1), (1, 2)] [] []) {gmOpen = Set.fromList [1]}
       classOf (classify g (reach [2])) 0 `shouldBe` Unknown
       classOf (classify g (reach [2])) 1 `shouldBe` Unknown
+    it "on the others' circle, with drawn moves, leave the answer not settled where the circle decides it" do
+      -- others 0<->1, 0->2, 2->0, 2->3; party 0->2, 1->2 and 2->4; goal {4}; 2 is open
+      let g = (game 5 [(0, 2), (1, 2), (2, 4)] [(0, 1), (1, 0), (0, 2), (2, 0), (2, 3)] []) {gmOpen = Set.fromList [2]}
+      classOf (classify g (reach [4])) 0 `shouldBe` Unknown
     it "do not unsettle what does not turn on them" do
       let g = (game 3 [(0, 2)] [] []) {gmOpen = Set.fromList [1]}
       classOf (classify g (reach [2])) 0 `shouldBe` Unilateral
@@ -95,8 +107,8 @@ spec = describe "L4.Lts.Explore.Cure" do
       -- the party is in a bad state already, whatever the open one is
       classOf (classify g (safeFrom [0])) 0 `shouldBe` OutOfReach
   describe "against a solver that tries every subset of the states" do
-    it "agrees on 400 small games, for a goal to reach and for a goal to stay safe" do
-      let games = [ randomGame seed | seed <- [1 .. 400] ]
+    it "agrees on 1500 small games, for a goal to reach and for a goal to stay safe" do
+      let games = [ randomGame seed | seed <- [1 .. 1500] ]
       [ (seed, g, goal) | (seed, g, goal) <- games, solveReach g goal /= naiveReach g goal ] `shouldBe` []
       [ (seed, credit, g, bad) | (seed, g, bad) <- games, credit <- [False, True]
                                 , solveSafe g credit bad Set.empty /= naiveSafe g credit bad ] `shouldBe` []
@@ -123,28 +135,29 @@ randomGame seed = (seed, g, goal)
 subsetsOf :: [Int] -> [Set.Set Int]
 subsetsOf = map Set.fromList . subsequences
 
--- | What 'solveReach' finds, as the intersection of every set that is closed
--- under the rule and holds the goal.
+-- | What 'solveReach' finds, from the rules and not from its method: the party
+-- wins when the goal is reached, or when it moves only finitely often (the others
+-- going round for ever counts for nothing). That is the nested fixpoint
+-- mu X. nu Y. (goal or (every move of the others is in Y, and some move of the
+-- party is in X)), with no components and no circle rule in it, so a misreading
+-- of the circle rule in the solver does not show up here as agreement.
 naiveReach :: Game -> Set.Set Int -> Map.Map Int Class
 naiveReach gm goal = Map.fromList [ (i, cls i) | i <- gm.gmStates ]
   where
+    all' = Set.fromList gm.gmStates
     mine i = Map.findWithDefault Set.empty i gm.gmMine
     oth i = Map.findWithDefault Set.empty i gm.gmOthers
     tick i = Map.findWithDefault Set.empty i gm.gmTick
     alone i = mine i `Set.union` tick i
-    comps = components gm.gmStates oth
-    closed s =
-      goal `Set.isSubsetOf` s
-      && and [ Set.member i s || not (oth i `Set.isSubsetOf` s && not (Set.null (alone i `Set.intersection` s))) | i <- gm.gmStates ]
-      && and [ c `Set.isSubsetOf` s || not (circle c s) | c <- comps ]
-    circle c s = and [ (oth i `Set.difference` c) `Set.isSubsetOf` s
-                       && (Set.member i goal || not (Set.null (alone i `Set.intersection` s)))
-                     | i <- Set.toList c ]
-    win = foldr Set.intersection (Set.fromList gm.gmStates) (filter closed (subsetsOf gm.gmStates))
+    f x y = goal `Set.union` Set.fromList
+      [ i | i <- gm.gmStates, oth i `Set.isSubsetOf` y, not (Set.null (alone i `Set.intersection` x)) ]
+    nu x = let go y = let y' = f x y in if y' == y then y else go y' in go all'
+    mu = let go x = let x' = nu x in if x' == x then x else go x' in go Set.empty
+    win = mu
     moves i = alone i `Set.union` oth i
     can = grow goal
-    grow s = let s' = Set.union s (Set.fromList [ i | i <- gm.gmStates, not (Set.null (moves i `Set.intersection` s)) ])
-             in if s' == s then s else grow s'
+    grow t = let t' = Set.union t (Set.fromList [ i | i <- gm.gmStates, not (Set.null (moves i `Set.intersection` t)) ])
+             in if t' == t then t else grow t'
     cls i
       | Set.member i win = Unilateral
       | Set.member i can = NeedsCooperation
@@ -165,10 +178,9 @@ naiveSafe gm credit bad = Map.fromList [ (i, cls i) | i <- gm.gmStates ]
       , if Set.member i gm.gmTickSelf then Set.singleton i else Set.empty
       , if credit && Set.member i gm.gmMineSelf then Set.singleton i else Set.empty ]
     hasMoves i = not (Set.null (mine i)) || not (Set.null (tick i)) || Set.member i gm.gmMineSelf || Set.member i gm.gmTickSelf
-    hasEvery i = hasMoves i || not (Set.null (oth i))
     good = [ i | i <- gm.gmStates, not (Set.member i bad) ]
     keepsSafe t = and [ oth i `Set.isSubsetOf` t && (not (hasMoves i) || not (Set.null (own i `Set.intersection` t))) | i <- Set.toList t ]
-    keepsSome t = and [ not (hasEvery i) || not (Set.null ((own i `Set.union` oth i) `Set.intersection` t)) | i <- Set.toList t ]
+    keepsSome t = and [ not (hasMoves i) || not (Set.null ((own i `Set.union` oth i) `Set.intersection` t)) | i <- Set.toList t ]
     safe = Set.unions (filter keepsSafe (subsetsOf good))
     some = Set.unions (filter keepsSome (subsetsOf good))
     cls i

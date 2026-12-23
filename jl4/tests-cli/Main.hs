@@ -10227,6 +10227,14 @@ spec bin = do
       (["--from-trace", "--events", "0", "--by", "Pat", "--goal", "the job was done"]) "UNILATERAL" True
     row "relay, after Ann's step on day 7: Bob's breach ties with Pat's on day 28, and a tie is a loss" "relay-seq-day7.l4"
       (["--from-trace", "--events", "1", "--by", "Pat", "--goal", "the job was done"]) "NEEDS COOPERATION" False
+    -- a party written in backticks is the party a breach names, however `--by` spells it
+    row "a party written in backticks is blamed as itself: the landlord can declare it in default" "backticked-party.l4"
+      ["--contract", "lease", "--by", "the tenant"] "NEEDS COOPERATION" False
+    row "the same with the backticks in the name given to --by" "backticked-party.l4"
+      ["--contract", "lease", "--by", "`the tenant`"] "NEEDS COOPERATION" False
+    -- a party with no act of its own is still a party
+    row "a guarantor with no act of its own cannot stop the call, so needs the lender" "guarantor.l4"
+      ["--contract", "guarantee", "--by", "Guarantor"] "NEEDS COOPERATION" False
     -- from a position in the history
     row "lease, after the lessor grants access: the lessee can now make the repair alone" "lease.l4"
       (["--from-trace", "--events", "1", "--by", "Lessee"] <> repairMade) "UNILATERAL" False
@@ -10245,6 +10253,26 @@ spec bin = do
       classOf sout `shouldBe` "unknown"
       sout `shouldSatisfy` ("Not settled: the graph has" `isInfixOf`)
       sout `shouldSatisfy` ("ties through chains of acts" `isInfixOf`)
+
+    it "says a win rests on another's breach only for the plays of the others that end in one" $ do
+      -- two independent duties: the buyer is unblamed by paying; if the seller delivers nobody is in breach at all
+      sout <- answerOf "independent-duties.l4" ["--contract", "sale", "--by", "Buyer"]
+      classOf sout `shouldBe` "UNILATERAL"
+      sout `shouldSatisfy` ("The win rests on another's breach in some of the others' plays" `isInfixOf`)
+
+    it "does not guess where the goal cannot be worked out in a state" $ do
+      sout <- answerOf "goal-error.l4" ["--contract", "house", "--by", "Tenant", "--goal", "the goal"]
+      classOf sout `shouldBe` "unknown"
+      sout `shouldSatisfy` ("where the goal could not be worked out" `isInfixOf`)
+
+    it "does not take a graph that was cut short for a typo in the name" $ do
+      Output code sout _ <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--max-depth", "1", "--by", "Lessee", "--goal", "the repair was made"]
+      code `shouldNotBe` ExitFailure 1
+      classOf sout `shouldBe` "unknown"
+
+    it "prints the answer to stderr with --dot, which has nowhere to carry it" $ do
+      Output _ _ serr <- runL4 bin ["explore", cureDir </> "rent.l4", "--contract", "tenancy", "--by", "Tenant", "--dot"]
+      serr `shouldSatisfy` ("By Tenant, goal: unblamed" `isInfixOf`)
 
     it "refuses a party that no act of the graph is spelled like, and says so" $ do
       Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--by", "Lessees"]
