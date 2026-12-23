@@ -1,0 +1,35 @@
+-- The layouts of legalese/l4-ide#1234: one sum, written in ways that give different amounts.
+
+`one line` MEANS 200 TIMES 1 PLUS 7
+
+`operator at the end` MEANS
+    200 TIMES 1 PLUS
+    7
+
+`second line indented` MEANS
+    200 TIMES 1
+          PLUS 7
+
+`operators in line` MEANS
+    200 TIMES 1
+    PLUS 7
+
+`two deductions` MEANS
+    100 MINUS 10 MINUS
+    5
+
+`second line holds two operators` MEANS
+    100
+    MINUS 10 MINUS 5
+
+`with brackets` MEANS
+    (200 TIMES 1) PLUS
+    7
+
+#EVAL `one line`
+#EVAL `operator at the end`
+#EVAL `second line indented`
+#EVAL `operators in line`
+#EVAL `two deductions`
+#EVAL `second line holds two operators`
+#EVAL `with brackets`

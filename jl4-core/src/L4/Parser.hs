@@ -48,6 +48,7 @@ import qualified Text.Megaparsec.Internal as Megaparsec
 
 import L4.Annotation
 import L4.Lexer as L
+import L4.Parser.ArithGrouping
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import qualified L4.ParserCombinators as P
 import L4.Syntax hiding (app, forall', fun, Env)
@@ -224,6 +225,9 @@ data PState = PState
     -- A lookahead keeps what its parser adds, so one @NOT@ may be recorded
     -- more than once if the parser reads its text twice; 'notReachWarnings'
     -- reads each span once.
+  , arithLayoutChanges :: [Resolve.WithSpan Resolve.ArithLayoutChange]
+    -- ^ The warnings of 'noteArithLayoutChange', most recent first; read once
+    -- for each span by 'arithLayoutWarnings', as the NOT warnings are.
   }
   deriving stock (Show, Eq, Generic)
   deriving (Semigroup, Monoid) via Generically PState
@@ -236,6 +240,18 @@ addLang l s = over #langs (l:) s
 
 addNotReachChange :: Resolve.WithSpan Resolve.NotReachChange -> PState -> PState
 addNotReachChange c s = over #notReachChanges (c:) s
+
+addArithLayoutChange :: Resolve.WithSpan Resolve.ArithLayoutChange -> PState -> PState
+addArithLayoutChange c s = over #arithLayoutChanges (c:) s
+
+-- | The warnings for arithmetic over several lines ('noteArithLayoutChange'),
+-- in source order, one for each span.
+arithLayoutWarnings :: PState -> [Resolve.Warning]
+arithLayoutWarnings pstate =
+  fmap Resolve.ArithLayoutChanged
+    . List.nubOrdOn (.range)
+    . List.sortOn (.range)
+    $ pstate.arithLayoutChanges
 
 -- | The transition warnings for a tight @NOT@ ('notOperand'), in source
 -- order, one per @NOT@.
@@ -2275,7 +2291,8 @@ exprFrom ends p = do
   (e, leading) <- exprHead True ends
   efs <- many (expressionCont ends p)
   mw <- optional (whereExpr p)
-  pure ((maybe id id mw) (combine End l e (leading ++ efs)))
+  e' <- combineNoted l e (leading ++ efs)
+  pure ((maybe id id mw) e')
 
 -- | The head of an expression: its first phrase, or a bare @UNLESS b@ with
 -- no left operand (SUBJECT-TO-NOTWITHSTANDING-SPEC §12.4 R3, ruled
@@ -2482,6 +2499,63 @@ combine s1@(Frame s e1 op1 prio1 assoc1 l1 p1) l e2 (MkCont op2 prio2 assoc2 l2 
             (AssocRight, AssocRight) -> True
             (AssocLeft , AssocLeft ) -> False
             _                        -> True -- this should be a parse error, but we tolerate it and treat it as right-associative
+
+-- | 'combine' an expression from its head and continuations, and say where the
+-- layout has grouped arithmetic otherwise than precedence would, as on one line,
+-- so that its value may differ (legalese/l4-ide#1234, the warning
+-- @lint/arithmetic-layout-changed@).
+--
+-- The grouping by precedence, as on one line, is the same 'combine' with every
+-- operator on the line of the head and at the margin, which is what makes the
+-- lines and columns stop counting ('combine'). Both are built over the operands, not over the
+-- expressions ('Grouping'), so that a bracketed operand is one operand and not
+-- the arithmetic inside it, which is its own expression and is checked by its
+-- own 'exprFrom'. Only arithmetic is compared ('arithChanges'): @AND@ and @OR@
+-- over several lines are grouped by their columns on purpose.
+--
+-- Decided by Claude 2026-12-23, pending Meng's review: a call of a declared
+-- infix rule is in a 'phrase' and is not an operator here, so its layout is
+-- not checked.
+combineNoted :: Pos -> Expr Name -> [Cont Expr] -> Parser (Expr Name)
+combineNoted l e efs = do
+  noteArithLayoutChange l e efs
+  pure (combine End l e efs)
+
+noteArithLayoutChange :: Pos -> Expr Name -> [Cont Expr] -> Parser ()
+noteArithLayoutChange l e efs
+  -- on one line, or with one operator, the layout has nothing to group
+  | length efs < 2 = pure ()
+  | all (\ c -> c._line == l) efs = pure ()
+  | not (any (\ c -> isArithmetic (opKindOf c._op)) efs) = pure ()
+  | otherwise =
+      for_ (arithChanges layoutShape oneLineShape) \ change ->
+        for_ (operandSpan change) \ sp ->
+          modify' $ addArithLayoutChange $
+            Resolve.WithSpan sp
+              (Resolve.MkArithLayoutChange (arithTree change.byLayout) (arithTree change.onOneLine))
+  where
+    isArithmetic = \ case
+      Arithmetic _ -> True
+      Connective _ -> False
+
+    operands = e : fmap (._arg) efs
+
+    shaped :: [Cont Grouping]
+    shaped = zipWith asShape [1 ..] efs
+    asShape i c =
+      MkCont
+        (\ x y -> Apply (opKindOf c._op) x y)
+        c._prio c._assoc c._line c._pos (Operand i c._arg)
+    flattened = fmap (\ c -> c { _line = l, _pos = mkPos 1 }) shaped
+    headShape = Operand 0 e
+    layoutShape = combine End l headShape shaped
+    oneLineShape = combine End l headShape flattened
+
+    operandSpan change =
+      let (lo, hi) = operandRange change.byLayout
+      in case (rangeOf =<< listToMaybe (drop lo operands), rangeOf =<< listToMaybe (drop hi operands)) of
+           (Just a, Just b) -> Just (MkSrcSpan a.start b.end)
+           _ -> Nothing
 
 -- Older thoughts on the operator layout parsing problem:
 --
@@ -3342,7 +3416,7 @@ operandChain minPrio headP p = do
   l <- currentLine
   e <- headP
   efs <- many (cont (operatorAtLeast minPrio) (phrase (EndsByLayout p)) p)
-  pure (combine End l e efs)
+  combineNoted l e efs
 
 -- | A string label directly after @NOT@, the connective that joins it to what
 -- it labels, and everything that connective joins: @NOT "(3)" ... x@ is
@@ -4666,6 +4740,7 @@ execNlgParserForTokens p uri input ts =
       , endsBecauses = []
       , langs = []
       , notReachChanges = []
+      , arithLayoutChanges = []
       }
     stream = MkTokenStream (Text.unpack input) ts
 
@@ -4725,7 +4800,7 @@ execParserForTokensIn env p file input ts =
         naWarnings = fmap Resolve.renderNonassertableWarning naS.nonassertableWarnings
         ebWarnings = fmap Resolve.renderEndsBecauseWarning ebS.endsBecauseWarnings
       in
-        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings ++ notReachWarnings pstate, pstate)
+        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings ++ notReachWarnings pstate ++ arithLayoutWarnings pstate, pstate)
   where
     st = PState
       { nlgs = []
@@ -4737,6 +4812,7 @@ execParserForTokensIn env p file input ts =
       , endsBecauses = []
       , langs = []
       , notReachChanges = []
+      , arithLayoutChanges = []
       }
     stream = MkTokenStream (Text.unpack input) ts
 

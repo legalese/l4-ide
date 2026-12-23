@@ -25,6 +25,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [GIVEN at column 1 meant for the section](#given-at-column-1-meant-for-the-section)
 - [A NOT with a connective on a deeper line](#a-not-with-a-connective-on-a-deeper-line)
 - [A percent sign after the last input of a call](#a-percent-sign-after-the-last-input-of-a-call)
+- [Arithmetic over several lines that the layout groups otherwise](#arithmetic-over-several-lines-that-the-layout-groups-otherwise)
 
 **Types**
 
@@ -603,6 +604,70 @@ The two readings agree when what the call gives is a fixed multiple of that inpu
 
 Nothing that read the same before draws the warning: a `%` on a lone number (`50%`), on an input after `OF` (`inc OF 50%`), inside the call's own brackets (`inc (50%)`), after the call's brackets (`(inc 50)%`), or after an input of an infix call (``50 `plus` 10%``).
 Nor does a `%` after an input that is not the last, which was an error until this change.
+
+### Arithmetic over several lines that the layout groups otherwise
+
+**Warning:**
+
+```
+This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+Grouped by precedence, they read
+
+  (200 TIMES 1) PLUS 7
+
+and the layout groups them as
+
+  200 TIMES (1 PLUS 7)
+
+If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+```
+
+**What you wrote:**
+
+```l4
+`amount` MEANS
+    200 TIMES 1 PLUS
+    7
+
+#EVAL `amount`
+```
+
+**What went wrong:** nothing went wrong in the file, which is still checked and run, and the exit status does not change.
+An expression over several lines is grouped by the columns of its operators ([Several lines](../operators/logical.md#several-lines)): an operator at the end of a line, or on a line indented further right than the one above, takes its neighbours first.
+For `AND` and `OR` that is on purpose.
+For arithmetic it changes the amount: the lines above are `200 TIMES (1 PLUS 7)`, which is 1600, and the same operators on one line are `(200 TIMES 1) PLUS 7`, which is 207.
+No error told you, so L4 says so here, once for each run of arithmetic whose grouping the layout changed, with the span from its first operand to its last.
+
+It compares the grouping the layout gave with the grouping that precedence gives the same operands and operators, as on one line, for each run of `PLUS`, `MINUS`, `TIMES`, `DIVIDED BY` and `MODULO`.
+It warns where the value can differ.
+A long run is shown with each operand cut to 24 characters, and each grouping is cut at 400 characters, so that the part where the two differ can lie past the cut.
+A regrouping that gives the same value draws none: `100 PLUS 10 MINUS` with `5` on the next line is `105` either way, and so is a product of three numbers.
+A run with a `MODULO` that is grouped otherwise always draws it.
+A bracketed group is one operand, and the arithmetic inside it is checked by itself.
+`AND`, `OR`, the comparisons and `FOLLOWED BY` grouped by their columns draw none, unless the grouping changes a run of arithmetic.
+A function declared with `@infixl`, `@infixr` or `@infix` is not an operator here, and its layout is not checked.
+An operand is one unit: the last input of a call written with `OF`, the `ELSE` branch of an `IF` and the last arm of a `BRANCH` take what follows them on one line, and the check does not say so.
+Where `PLUS` and `MINUS` are overloaded (the union and difference of sets, a date with a fraction of a day), a regrouping that is the same number is taken to be the same value.
+
+**How to fix it:** say which grouping you meant.
+
+```l4
+-- what the lines mean now, with the warning gone
+`amount` MEANS 200 TIMES (1 PLUS 7)
+
+-- what the same words mean on one line, with the warning gone
+`amount` MEANS
+    (200 TIMES 1) PLUS
+    7
+
+-- or each operator at the start of its line, all in one column: the usual precedence
+`amount` MEANS
+    200
+    TIMES 1
+    PLUS 7
+```
+
+See [A sum over several lines](../operators/arithmetic/README.md#a-sum-over-several-lines).
 
 ---
 

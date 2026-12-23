@@ -158,7 +158,7 @@ import L4.EvaluateLazy
   , prettyReductionOutcome
   , prettyRefusal
   )
-import L4.EvaluateLazy.DeonticStep (DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleOf)
 import L4.Lts.Marking
@@ -471,7 +471,12 @@ data Position = MkPosition
     -- for that start, and every instant counts from it
   , posPending :: ![Pending]
     -- ^ what a BREACHED position is still waiting on, which its own residual
-    -- no longer says ('carryBreach'); empty for every other position
+    -- no longer says ('carryBreach'); likewise what a position that is not
+    -- breached still has running that its residual does not hold: on a side of
+    -- an @ROR@ the machine dropped (legalese/l4-ide#1217), or on the other
+    -- side of one it has fulfilled, which it runs one after the other when a
+    -- side holds a refusal (@sibling-reads/ror-in-rand-swapped.l4@); empty for
+    -- every other position
   , posUnread :: ![NormKey]
     -- ^ norms the log shows waiting behind a breach that no obligation the
     -- explorer holds accounts for: usually armed after the breach, so the
@@ -503,16 +508,17 @@ data Pending = MkPending
     -- position's log is held to still show the same obligation waiting
   }
 
--- | The obligations a position is waiting on: those of its residual, and, for a
--- breached one, those carried ('carryBreach').
+-- | The obligations a position is waiting on: those of its residual, and those
+-- carried ('carryBreach').
 obligationsOf :: Position -> [RawObligation NF]
 obligationsOf pos = maybe [] liveObligations pos.posResidual <> map (.pdRaw) pos.posPending
 
 -- | The position a replay reached from this one, with what a breach left
 -- standing carried over.
 --
--- Only a position whose residual is @ValBreached@ is touched. What is still
--- waiting is what the log says: the 'Waiting' steps of the child. Each is held
+-- A position whose residual is @ValBreached@ is touched, and one that is not
+-- breached and not fulfilled when the machine is still running something that
+-- its residual does not hold (below). What is still waiting is what the log says: the 'Waiting' steps of the child. Each is held
 -- to be an obligation of this position (its own residual's, or one it had
 -- carried) by site, ACTIVATION and bearer, the activation so that a norm that
 -- re-entered its site after the old one was taken is not mistaken for it, and
@@ -523,6 +529,26 @@ obligationsOf pos = maybe [] liveObligations pos.posResidual <> map (.pdRaw) pos
 -- position did not hold as an obligation of its own (measured 2026-11-23 on
 -- @every/run-lest.l4@). Either way no act or tick can be built for it, and it
 -- is listed in 'posUnread' to be named, never dropped.
+--
+-- A residual that is not breached can be missing duties as well
+-- (legalese/l4-ide#1217). When one side of an @ROR@ is lost the machine drops
+-- it from the value but goes on running what is waiting in it, because its
+-- later failures join the @ROR@'s breach if it is decided at that instant
+-- (@(carol RAND duty dave) ROR erin@: after carol's act, dave's duty is due on
+-- day 5 whatever erin does). The log says so: a norm is waiting that no live
+-- obligation of the residual accounts for. Those are carried from the position
+-- before, as for a breach, and the rest listed unread. Nothing is done unless
+-- every live obligation of the residual has a waiting step of its own, so that
+-- a norm left over is not one of those. The same happens to the other side of
+-- an @ROR@ that has been fulfilled, when the machine runs the sides one after
+-- the other (a refusal held by one side), and what it still waits on is carried.
+--
+-- What this does not carry (legalese/l4-ide#1225): the members of an @EVERY@ on
+-- a lost side, and every duty when the residual's own obligations cannot all
+-- be matched to a step (two uses of one rule for one party). They are named
+-- unread where a site has more steps waiting than the residual has live
+-- obligations. A duty the losing act itself armed was never held by the
+-- position before, and is listed unread.
 --
 -- The carried obligation's countdown is moved to the child's clock from its
 -- absolute deadline and opening, read at the clock they were counted from. A
@@ -542,11 +568,45 @@ carryBreach closed parent child = case child.posResidual of
         still = [ p | p <- carried, any (sameKey p.pdKey) waiting ]
         unread = [ k | k <- waiting, not (any (\ p -> sameKey p.pdKey k) still) ]
     pure child {posPending = still, posUnread = unread}
-  _ -> pure child
+  Just ValFulfilled -> pure child
+  Just residual -> do
+    let live = liveObligations residual
+    mine <- matchKeys [ (raw, keysFor child raw) | raw <- live ]
+    let waiting = nubBy sameActivation [ k | s <- child.posSteps, Waiting <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+        -- a member of an @EVERY@ is the join's to carry (it has its own
+        -- handling and, for a breach, its own note above), so only a norm that
+        -- is not a member is taken here
+        stranded = [ k | k <- waiting, isNothing k.nkMember, not (any (sameKey k . snd) mine) ]
+        -- what is left over that is not carried is still named (legalese/l4-ide#1225): wherever a site has more steps
+        -- waiting than the residual has live obligations, something is running there that the residual does not hold,
+        -- and which of the steps it is cannot always be told, so all of the site's are named
+        -- only where the log holds a failure or a decided ROR, which is how a side comes to be lost or dropped: a barrier
+        -- that is beside neither has more members waiting than the residual lists them as live, and it is not named.
+        -- The gate is a heuristic: a barrier beside a lost side whose own LEST has fired has members that no longer run,
+        -- and they are named all the same (loud, exit 2, not a wrong answer)
+        failed = or [ True | s <- child.posSteps, isFailure s.dsOutcome ]
+        liveSites = [ (renderLive child.posContext raw).lnSite | raw <- live ]
+        beyond = [ k | failed, k <- waiting
+                     , length [ () | w <- waiting, w.nkSite == k.nkSite ] > length [ () | site <- liveSites, site == k.nkSite ] ]
+        members = [ k | k <- beyond, isJust k.nkMember ]
+    if length mine /= length live
+      then pure child {posUnread = beyond}
+      else if null stranded
+        then pure child {posUnread = members}
+        else do
+          knownHere <- known parent
+          carried <- for [ (raw, key) | (raw, key) <- knownHere, any (sameKey key) stranded ] \ (raw, key) -> do
+            moved <- retime closed parent child.posClock raw
+            pure (MkPending {pdRaw = moved, pdKey = key})
+          let unread = [ k | k <- stranded, not (any (\ p -> sameKey p.pdKey k) carried) ]
+          pure child {posPending = carried, posUnread = unread <> [ k | k <- members, not (any (sameActivation k) unread) ]}
+  Nothing -> pure child
   where
     known pos = case pos.posResidual of
       Just (ValBreached _) -> pure [ (p.pdRaw, p.pdKey) | p <- pos.posPending ]
-      Just residual -> matchKeys [ (raw, keysFor pos raw) | raw <- liveObligations residual ]
+      Just residual -> do
+        own <- matchKeys [ (raw, keysFor pos raw) | raw <- liveObligations residual ]
+        pure (own <> [ (p.pdRaw, p.pdKey) | p <- pos.posPending ])
       Nothing -> pure []
     -- the 'Waiting' steps a raw obligation is the subject of: its site, and its
     -- bearer when the position has forced it
@@ -556,7 +616,18 @@ carryBreach closed parent child = case child.posResidual of
       in case live.lnBearer of
            KnownParty name -> [ k | k <- waits, maybe True (== name) k.nkBearerName ]
            UnforcedParty _ -> waits
-    sameKey a b = a.nkSite == b.nkSite && a.nkActivation == b.nkActivation && bearerAgrees a b
+    sameKey a b = sameActivation a b && bearerAgrees a b
+    sameActivation a b = a.nkSite == b.nkSite && a.nkActivation == b.nkActivation
+    isFailure = \ case
+      Breached _     -> True
+      Matched ToBreach -> True
+      Expired ToBreach _ -> True
+      -- a barrier whose join deadline passed, or whose member failed, and that breaches
+      JoinExpired ToBreach _ -> True
+      JoinFailed ToBreach -> True
+      -- an ROR decided on one side: the other is dropped from the value and may still run
+      Joined ValROr _ -> True
+      _ -> False
     bearerAgrees a b = case (a.nkBearerName, b.nkBearerName) of
       (Just x, Just y) -> x == y
       _                -> True
@@ -579,6 +650,19 @@ carryBreach closed parent child = case child.posResidual of
     -- are plain words on both sides (an enumeration's constructor), where the
     -- machine and the explorer print a party alike; a party printed otherwise is
     -- not told apart this way, and keeps its candidates.
+    --
+    -- What this relies on is that every live obligation has a waiting step of its
+    -- own. The machine logs one for each norm still running when the events end
+    -- (@P2b@ in @L4.EvaluateLazy.Machine@, with the deontic log on, as it is for
+    -- the explorer), so it holds by construction. A waiting step that is nobody's
+    -- here can exist: the obligations of a lost @ROR@ side still run
+    -- (legalese/l4-ide#1217). Such a step is excluded by its bearer when that is
+    -- known, and otherwise leaves its site with more than one candidate, which is
+    -- not carried. Comparing the number of live obligations at a site with the
+    -- number of steps still waiting there is not the test: it refused carries
+    -- that were right (the @stale@ contract of
+    -- @jl4/examples/explore/breach-order/breach-order.l4@, pinned in block 14 of
+    -- @LtsExploreSpec@).
     --
     -- An obligation whose only remaining candidate is a step takes it, and the
     -- step is no longer a candidate of the others, which may leave one of them with

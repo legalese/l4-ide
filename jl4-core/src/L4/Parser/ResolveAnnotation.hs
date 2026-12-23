@@ -42,6 +42,7 @@ module L4.Parser.ResolveAnnotation (
   NlgS(..),
   Warning (..),
   NotReachChange (..),
+  ArithLayoutChange (..),
   DescS(..),
   DescWarning(..),
   RefS(..),
@@ -76,6 +77,7 @@ import qualified Data.Text as Text
 import qualified Generics.SOP as SOP
 import L4.Annotation
 import L4.Lexer (AnnoType (..), LangTag (..), PosToken (..), langPrimary, TAnnotations (..), TokenType (..), displayTokenType)
+import L4.Parser.ArithGrouping (ArithTree)
 import L4.Syntax
 import L4.Parser.SrcSpan
 
@@ -166,8 +168,23 @@ data Warning
     -- that the layout rule used to put inside it (SET-OPERATORS-SPEC §18.4,
     -- R-NOT-2, Q3). The span runs from the @NOT@ keyword to the connective's
     -- keyword. A transition warning, for one release.
+  | ArithLayoutChanged (WithSpan ArithLayoutChange)
+    -- ^ Arithmetic over more than one line that the layout groups otherwise
+    -- than precedence would, as on one line, so that its value can differ
+    -- (legalese/l4-ide#1234). The span runs from the first operand of the run
+    -- to its last.
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
+
+-- | What the warning for arithmetic over several lines says (see
+-- 'ArithLayoutChanged'): the two groupings of one run of arithmetic.
+data ArithLayoutChange = MkArithLayoutChange
+  { byLayout :: ArithTree
+    -- ^ How the layout groups it, and so how it is read.
+  , onOneLine :: ArithTree
+    -- ^ How precedence groups the same operators, as on one line.
+  }
+  deriving stock (Show, Eq, Generic)
 
 -- | What a transition warning for a tight @NOT@ says (see 'NotReachChanged').
 data NotReachChange = MkNotReachChange

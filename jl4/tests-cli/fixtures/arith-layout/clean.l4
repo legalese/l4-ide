@@ -1,0 +1,23 @@
+-- Sums over several lines that the layout does not change: nothing to warn of.
+
+`each operator at the start of its line, in one column` MEANS
+    200
+    TIMES 1
+    PLUS 7
+
+`a weaker operator on a later line` MEANS
+    200 TIMES 1
+    PLUS 7
+
+`brackets` MEANS
+    200 TIMES (1 PLUS
+    7)
+
+`the same value either way` MEANS
+    100 PLUS 10 MINUS
+    5
+
+#EVAL `each operator at the start of its line, in one column`
+#EVAL `a weaker operator on a later line`
+#EVAL `brackets`
+#EVAL `the same value either way`

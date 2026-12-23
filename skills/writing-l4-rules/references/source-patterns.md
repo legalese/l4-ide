@@ -20,9 +20,10 @@ Each entry has five parts:
 [source-patterns/](source-patterns/), one file per area, and this page is the index: each area
 below links to its file and lists **every** entry in it. Entries are numbered _area_._entry_, so 4.3
 is the third entry of area 4, and each one has a stable anchor of the form `#e4-3`. **Area 11, when
-the encoding cannot answer, is sequestered last on purpose** — `REFUSE` is obscure enough that you
-could encode a dozen laws or contracts and never use it, so it is kept out of the way of the ten
-areas you will use every day. An entry's title quotes the drafting phrase itself, so a contract's
+the encoding cannot answer, is sequestered last on purpose** — most
+rules never need `REFUSE`, so it is kept out of the way of the ten areas you will use every day.
+One place to look for it is the last branch over kinds of thing: see "Where the encoding stops" in
+[SKILL.md](../SKILL.md). An entry's title quotes the drafting phrase itself, so a contract's
 **"WHEREAS"** and a statute's "unless the context otherwise requires" appear below in the source's
 own words rather than under an L4 name.
 

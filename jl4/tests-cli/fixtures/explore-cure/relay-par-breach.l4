@@ -1,0 +1,51 @@
+IMPORT prelude
+
+-- Pat must hand the job over within 28 days. The hand-over needs Ann's step and Bob's step.
+-- Ann has 21 days for her step; Bob has 21 days for his (from the start, side by side with Ann).
+DECLARE Party IS ONE OF Pat, Ann, Bob
+DECLARE Act IS ONE OF `hand over`, `step one`, `step two`, `pay fine`
+DECLARE Step IS ONE OF one, two
+DECLARE Job IS ONE OF done
+
+GIVEN `step record` IS A LIST OF Step
+GIVETH A BOOLEAN
+`the steps are ready` MEANS elem one `step record` AND elem two `step record`
+
+GIVEN `job record` IS A LIST OF Job
+GIVETH A BOOLEAN
+`the job was done` MEANS elem done `job record`
+
+GIVETH A DEONTIC Party Act
+deal MEANS `pat's duty` RAND `ann's step` RAND `bob's step`
+
+GIVETH A DEONTIC Party Act
+`pat's duty` MEANS
+    PARTY Pat
+    MUST  `hand over` PROVIDED `the steps are ready` (RECALL ALL OFFICIAL's `step record`)
+    WITHIN 28
+    HENCE COMMIT `job record` IS done
+          HENCE FULFILLED
+    LEST  BREACH BY Pat
+
+GIVETH A DEONTIC Party Act
+`ann's step` MEANS
+    PARTY Ann
+    MUST  `step one`
+    WITHIN 21
+    HENCE COMMIT `step record` IS one
+          HENCE FULFILLED
+    LEST  BREACH BY Ann
+
+GIVETH A DEONTIC Party Act
+`bob's step` MEANS
+    PARTY Bob
+    MUST  `step two`
+    WITHIN 21
+    HENCE COMMIT `step record` IS two
+          HENCE FULFILLED
+    LEST  BREACH BY Bob
+
+#TRACE deal AT 0 WITH
+  PARTY Ann DOES `step one` AT 2
+  PARTY Bob DOES `step two` AT 5
+  PARTY Pat DOES `hand over` AT 6
