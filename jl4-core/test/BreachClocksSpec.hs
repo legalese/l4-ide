@@ -852,6 +852,27 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
           (isBreach one, refused three) `shouldBe` (True, True)
           (isBreach one', three') `shouldBe` (True, one')
         other -> expectationFailure ("expected four answers, got " <> show (length other))
+    it "what a group leaves beside a breach does not stop a later call, and a failed group is weighed in a choice as one run weighs it" do
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "solo MEANS LIST P"
+            , "pair MEANS LIST P, Q"
+            -- the group is waiting at the first cut, and its member acts in the
+            -- second call: R's breach stands in the third
+            , "GIVETH A DEONTIC Actor Action"
+            , "`beside` MEANS (PARTY R MUST z WITHIN 0) RAND (EVERY p IN solo MUST x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED)"
+            -- the group has failed at the first cut with Q still bound: its
+            -- join is over, not lost, so its failure at 5 still ties with R's
+            , "GIVETH A DEONTIC Actor Action"
+            , "`tied` MEANS (EVERY p IN pair SHANT x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED) ROR (PARTY R MUST z WITHIN 5)" ]
+          evs = [["(WAITUNTIL 1)"], ["(EVENT P x 2)"], ["(WAITUNTIL 3)"]]
+          evs' = [["(EVENT P x 5)"], ["(EVENT P y 5)"], ["(WAITUNTIL 6)"]]
+      rs <- map verdictOf <$> runRaw (rule <> Text.unlines
+        [ "#EVAL " <> inCalls "`beside`" [concat evs] [[1, 2, 3]], "#EVAL " <> inCalls "`beside`" evs [[1], [2], [3]]
+        , "#EVAL " <> inCalls "`tied`" [concat evs'] [[5, 5, 6]], "#EVAL " <> inCalls "`tied`" evs' [[5], [5], [6]] ])
+      [ (v.vEffective, v.vDecisive) | v@Breached {} <- rs ] `shouldBe`
+        concat [ replicate 2 (Just 0, [("R", 0)]), replicate 2 (Just 5, [("P", 5), ("R", 5)]) ]
     it "an answer started before the failures it holds is what it prints, and not what an earlier call left running" do
       -- `left of either` prints as Q's duty alone. As the HENCE of a duty done
       -- at 1 it is that duty, missed at 1, and P's failure at 5, which no event
