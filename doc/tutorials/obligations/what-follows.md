@@ -431,7 +431,7 @@ Alice paying on day 5 settles it just the same. With nothing paid yet, both obli
 
 ```
 Result:
-  PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day") ROR PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent")
+  (PARTY Alice MUST Pay Alice `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid by the seventh day")) ROR PARTY `Mr Lim` MUST Pay `Mr Lim` `Ms Ng` 1500 WITHIN 4 HENCE FULFILLED LEST (BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay the rent")
   NOTE: the clock stands at 3
 ```
 
