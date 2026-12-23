@@ -89,6 +89,7 @@ module L4.Lts.WhatIf
   , closedInWith
   , literalOnly
   , evalInModule
+  , candidateParty
   , outcomeValue
   , RunRead (..)
   , ModuleReads (..)
@@ -939,11 +940,11 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         paired = [ (raw, renderLive pos.posContext raw) | raw <- raws ]
         known  = actionReads closed rig
     acts <- for (zip [0 :: Int ..] paired) \ (ix, (raw, live)) -> do
-      party <- either (fmap Just . reifyExpr raw.roEnv) (reifyValue reifyNF) raw.roParty
+      party <- candidateParty closed known pos.posReplayScope raw
       shape <- patternExpr raw.roEnv raw.roAction.action
       bound <- boundActOf rig tr raw.roEnv raw.roAction
       let hyp = do
-            p <- maybe (Left "the party was never forced and could not be read back") Right party
+            p <- party
             s <- shape
             filled <- case bound of
               Nothing -> Right s
@@ -2460,6 +2461,65 @@ reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
     Just rf -> fromMaybe (Var a r) <$> reifyRef rf
     Nothing -> pure (Var a r)
   other -> pure other
+
+-- | The party of a candidate act, as an expression the replay can evaluate in
+-- the module's environment, where a name local to the rule is not in scope.
+--
+-- What the residual forced is read back, as 'reifyExpr' does. A party that
+-- names a local of the rule that the residual holds /unforced/ (@PARTY who@, or
+-- @PARTY (other who)@, with @who@ bound to the call @other Bob@ that the
+-- rule was handed) used to stay a bare name, and the replay then failed on it
+-- with the evaluator's own "Internal error: who is not in scope"
+-- (legalese/l4-ide#1193). The name is now replaced by the expression it is
+-- bound to, read back in that binding's own environment, to a depth of 8 (a
+-- chain of rules each handing the next a call on its own input). Where that
+-- expression is a closed call that reads nothing a run supplies, it is worked
+-- out, so that the act is spelled by who does it (@PARTY Ann@, not
+-- @PARTY other OF Bob@), as an act of a party that was forced is. A name that
+-- cannot be read back that way is refused with a reason, as an action's is
+-- ('closedAction').
+candidateParty :: Closed -> ModuleReads -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
+candidateParty closed known scope raw = case raw.roParty of
+  Right nf -> maybe (Left "the party was never forced and could not be read back") Right <$> reifyValue reifyNF nf
+  Left e0 -> do
+    open <- newIORef []
+    replaced <- newIORef False
+    let go :: Int -> Environment -> Expr Resolved -> IO (Expr Resolved)
+        go depth env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
+          Var a r -> case Map.lookup (getUnique r) env of
+            Nothing -> pure (Var a r)
+            Just rf -> reifyRef rf >>= \ case
+              Just x -> pure x
+              Nothing
+                | isLocal (getUnique r) ->
+                    readIORef rf.pointer >>= \ case
+                      Unevaluated _ e' env' | depth > 0 -> do
+                        writeIORef replaced True
+                        go (depth - 1) env' e'
+                      _ -> modifyIORef' open (r :) *> pure (Var a r)
+                | otherwise -> pure (Var a r)
+          other -> pure other
+        isLocal u = u.sort /= 'b' && not (Set.member u scope)
+    e <- go 8 raw.roEnv e0
+    stuck <- readIORef open
+    didReplace <- readIORef replaced
+    case stuck of
+      (r : _) -> pure (Left ("the party reads `" <> unqualifiedNameToText (getOriginal r) <> "`, "
+                             <> Map.findWithDefault "a name local to the rule" (getUnique r) known.mrLocals
+                             <> ", which the contract has not worked out yet, so the act cannot be tried here"))
+      []
+        | didReplace, Just ev <- closed.clEval, closedCall e -> do
+            worked <- ev e >>= \ case
+              Right v -> reifyValue reifyNF v
+              Left _  -> pure Nothing
+            pure (Right (fromMaybe e worked))
+        | otherwise -> pure (Right e)
+  where
+    -- worked out only where a run supplies nothing it reads: no ledger, no rule that reads one, no clock
+    closedCall e =
+      null [ () | r <- namesIn e, Just _ <- [Map.lookup (getUnique r) known.mrRules] ]
+      && null (directReads (openGivens known) e)
+      && null [ () | Lifecycle {} <- subExprs e ]
 
 -- | A forced reference, spelled as an expression; 'Nothing' if it is not
 -- forced, or not spellable.
