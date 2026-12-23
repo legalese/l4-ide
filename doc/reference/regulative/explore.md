@@ -694,12 +694,12 @@ Waiting is NAME's own choice, so a party can always let a deadline pass.
 - **`unblamed`**: NAME can make sure it is never named in a breach.
 - **`fulfilled`**: NAME can make sure nobody ever is in breach.
 
-With no `--goal`, `--by` means `unblamed`, and the output says "(assumed, not ruled)".
+With no `--goal`, `--by` means `unblamed`, and the first line of the output says it is the default and how to ask about another goal.
 
 When the others can end the contract in a breach that is not NAME's, and NAME is still unblamed, the output says so:
 
 ```text
-By Lessor, goal: unblamed (assumed, not ruled):
+By Lessor, goal: unblamed, the default; use --goal to ask about another:
   UNILATERAL: Lessor can make sure of it, whatever the others do, in the model
   The win rests on another's breach in some of the others' plays: they can end this in a breach that is not Lessor's, and Lessor is unblamed all the same.
   The acts taken as Lessor's: PARTY Lessor DOES `pay fine`; PARTY Lessor DOES lock
@@ -738,7 +738,7 @@ A goal that is a decision of the module is `unknown` where the decision could no
 A contract after its last deadline, where a breach names nobody, is `unknown` too:
 
 ```text
-By Buyer, goal: unblamed (assumed, not ruled):
+By Buyer, goal: unblamed, the default; use --goal to ask about another:
   unknown: Buyer is not settled on the graph drawn
   The graph has no act left in it, so none of Buyer's is.
   Not settled: the graph has a breach that names nobody, so no party is blamed for it, and the answer turns on it.
@@ -922,6 +922,12 @@ These are sorted by which signal carries them.
   A `WITH` for the `GIVEN` in a file this one imports keeps it untried, in a rule of that file this one never reaches too (`explore-imported/section-supplied.l4` and `hop-a.l4`): it is the scan of every module the file imports, transitively, that finds it, and it is read only when the explorer has been given every module that the file imports.
   An act that reads one through a rule stays untried even in a state where the contract has worked the `GIVEN` out (``pay OF (`the total` OF 20)``), with the same reason, which is then less exact: the rule, called as the contract holds it, cannot be evaluated outside the run, and on `unstable` that act's reason is the evaluator's internal error.
   A party that a section's `GIVEN` names is not affected, because the explorer reads the party back from the contract: `explore-actions/section-party.l4` explores to Bob's act, as its run has it.
+- **A party that is a rule's input, handed a call (exit 2 only where it cannot be read back).** `PARTY who`, or `PARTY (other who)`, with `who` bound to a call such as `other Bob` that the rule was handed, is read back from what it was bound to, so the explorer tries the act of the party that call comes to.
+  Where the call reads nothing a run supplies it is worked out, and the act is spelled by who does it (`PARTY Ann DOES complain`); where it reads a ledger, a rule that does, or the clock, the act is drawn under the call, which the replay works out in the run, and `--fair` and `--by` name an actor by the head of that label.
+  On `unstable` it was untried with the evaluator's `Internal error: who is not in scope. Please report this as a bug.` as its reason, for every such act but the first of the file ([legalese/l4-ide#1193](https://github.com/legalese/l4-ide/issues/1193)).
+  It is refused with a reason, in the rule's words, where it cannot be read back: a chain of more than eight rules each handing the next a call on its own input (`unforced-party.l4`, `ten rules deep`), a call handed on over several inputs that grows past 1000 read-backs (`unforced-party-reads.l4`), a function the rule holds that the party applies (``the party reads `f` ``), and a call that reads a section `GIVEN` a `WITH` supplies, which the replay would work out at the `GIVEN`'s default and not the run's (``the party reads `the payer`, a section GIVEN, which a WITH can supply, so it is worked out only in a run``).
+  A call that stops at the evaluator's step limit leaves the act untried and the graph is drawn.
+  A party written in place as a call on such a `GIVEN` is not refused, and its act is silently left out ([legalese/l4-ide#1255](https://github.com/legalese/l4-ide/issues/1255)).
 - **An act that applies a function local to the rule (exit 2).** `pay (f 3)`, with `f` an input of the rule or a function a `WHERE` defines, however it is applied (``pay (`twice` WITH y IS 3)``), is untried with ``the action applies `f`, a function local to the rule, which the what-if cannot supply``.
   It was untried on `unstable` too, but with the evaluator's `Internal error: f is not in scope. Please report this as a bug.` as its reason, over four lines (`jl4/tests-cli/fixtures/explore-actions/local-function.l4`, measured 2026-11-25).
 - **Positions that differ only in the clock are one state (exit 2).** The line has `UNTRIED` and `positions that differ only in the clock`.
@@ -1019,6 +1025,10 @@ These are all in the output, on the coverage line or the property's own line, an
 
 ### Silent: not on the coverage line either
 
+- **A party written as a call on a section `GIVEN` that a `WITH` supplies has its act left out ([legalese/l4-ide#1255](https://github.com/legalese/l4-ide/issues/1255)).**
+  `PARTY (other `the payer`)`, written in place, is worked out outside the run, where the `GIVEN` is its `TYPICALLY` default and not what the `WITH` gave it.
+  The act the explorer tries is the default's party's, which the contract does not await, so it is passed over and the line says `nothing untried`, exit 0, where `l4 run` takes the run's party's act.
+  The same call handed to a rule as an input is refused, with a reason (exit 2).
 - **A `MUST` or `SHANT` pending in a one-party chain hides the other actors.** Every file on this page is a `MAY` at every point, which is the shape that works.
   While a `MUST` or `SHANT` is pending, the obligation waits for its one act, and an event of any other party is dropped by the evaluator.
   The explorer reproduces that faithfully, which is the trouble: in those states there is no arrow for the other actors, and nothing on the line says so.

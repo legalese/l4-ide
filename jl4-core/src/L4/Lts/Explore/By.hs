@@ -67,7 +67,7 @@ data ByResult = MkByResult
     -- ^ the act labels taken to be the party's
   , brGoal      :: !Text
   , brAssumed   :: !Bool
-    -- ^ the goal was not asked for (@unblamed@ by default, assumed, not ruled)
+    -- ^ the goal was not asked for (@unblamed@ by default; the spec calls the choice assumed, not ruled)
   , brClass     :: !Class
     -- ^ at the outset
   , brRests     :: !Bool
@@ -221,7 +221,7 @@ className = \ case
 -- | The text printed under a graph.
 byLines :: ByResult -> [Text]
 byLines r =
-  [ "By " <> r.brName <> ", goal: " <> r.brGoal <> (if r.brAssumed then " (assumed, not ruled)" else "") <> ":"
+  [ "By " <> r.brName <> ", goal: " <> r.brGoal <> (if r.brAssumed then ", the default; use --goal to ask about another" else "") <> ":"
   , "  " <> word <> ": " <> r.brName <> " " <> meaning
   ]
   <> [ "  The win rests on another's breach in some of the others' plays: they can end this in a breach that is not " <> r.brName <> "'s" <> (if r.brGoalKind == KindProp then ", and the goal then does not hold." else ", and " <> r.brName <> " is unblamed all the same.") | r.brRests ]

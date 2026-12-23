@@ -2668,12 +2668,12 @@ expand ex node = do
     ActBy live -> case rawFor cand live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
       Just (ownIx, (raw, _)) -> do
-        mparty <- partyOf raw
+        eparty <- candidateParty ex.exClosed ex.exClosed.clReads pos.posReplayScope raw
         acts <- actsOf ex pos raw cand
-        case (mparty, acts) of
-          (Nothing, _) -> pure [TriedUntried live.lnAction "the party was never forced and could not be read back"]
-          (Just party, Left why) -> pure [TriedUntried (obligationText party raw) why]
-          (Just party, Right (actions, refusals)) -> do
+        case (eparty, acts) of
+          (Left why, _) -> pure [TriedUntried live.lnAction why]
+          (Right party, Left why) -> pure [TriedUntried (obligationText party raw) why]
+          (Right party, Right (actions, refusals)) -> do
             win0 <- windowOf ex node pos "" ownIx lives raw
             -- the instants a lapse arms are tied with by every act of the state,
             -- the act whose own deadline lapses included. An instant tried on
@@ -2785,10 +2785,6 @@ obligationText party raw = "PARTY " <> prettyLayout party <> " " <> prettyLayout
 -- its edge. The instant is not in the label: it is not in the state.
 actLabel :: Expr Resolved -> Expr Resolved -> Text
 actLabel party action = "PARTY " <> prettyLayout party <> " DOES " <> prettyLayout action
-
--- | The obligation's bearer, read back as the what-if reads it.
-partyOf :: RawObligation NF -> IO (Maybe (Expr Resolved))
-partyOf raw = either (fmap Just . reifyExpr raw.roEnv) (reifyNF . MkNF) raw.roParty
 
 -- | The acts of one obligation: its own act, or every act of the set its
 -- pattern names, with the constructors that were refused. 'Left' when the

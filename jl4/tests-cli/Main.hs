@@ -10409,6 +10409,21 @@ spec bin = do
       Output _ _ serr <- runL4 bin ["explore", cureDir </> "rent.l4", "--contract", "tenancy", "--by", "Tenant", "--dot"]
       serr `shouldSatisfy` ("By Tenant, goal: unblamed" `isInfixOf`)
 
+    -- legalese/l4-ide#1193 meets `--by`: a party that is a rule's input, handed a call. The act
+    -- of that party is tried only because the explorer reads the party back from the call, and
+    -- `--by Bob` then takes it as Bob's, by the name `candidateParty` spells it with.
+    it "takes the act of a party that is a rule's input, handed a call, as that party's" $ do
+      sout <- answerOf "handed-call-party.l4" ["--contract", "the deal", "--by", "Bob"]
+      classOf sout `shouldBe` "UNILATERAL"
+      sout `shouldSatisfy` ("The acts taken as Bob's: PARTY Bob DOES complain" `isInfixOf`)
+      sout `shouldNotSatisfy` ("Not settled" `isInfixOf`)
+      sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    it "says in its first line that unblamed is the default, and how to ask about another goal" $ do
+      sout <- answerOf "lease.l4" ["--contract", "lease", "--by", "Lessee"]
+      sout `shouldSatisfy` ("By Lessee, goal: unblamed, the default; use --goal to ask about another:" `isInfixOf`)
+      sout `shouldNotSatisfy` ("assumed, not ruled" `isInfixOf`)
+
     it "refuses a party that no act of the graph is spelled like, and says so" $ do
       Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--by", "Lessees"]
       code `shouldBe` ExitFailure 1
@@ -10433,6 +10448,16 @@ spec bin = do
       sout <- answerOf "lease.l4" ["--contract", "lease", "--by", "Lessee", "--goal", "the repair was made", "--json"]
       sout `shouldSatisfy` ("\"class\": \"NEEDS COOPERATION\"" `isInfixOf`)
       sout `shouldSatisfy` ("\"graphComplete\": true" `isInfixOf`)
+
+  -- legalese/l4-ide#1193: the party of an act is a call that the rule was handed, and
+  -- working it out hits the evaluator's step limit. The act is untried, like any act
+  -- whose limit was hit, and the graph is drawn; reading the party back used to end the
+  -- exploration with exit 1 and a message about a deadline.
+  describe "a party handed a call that hits the step limit" $ do
+    it "leaves the act untried and draws the graph, exit 2" $ do
+      Output code sout _ <- runL4 bin ["explore", fixtureDir </> "explore-party" </> "limit.l4", "--contract", "expensive", "--max-steps", "100000"]
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("Coverage:" `isInfixOf`)
 
   -- smucclaw/l4-ide#1068: clause columns decide which rule a HENCE or LEST
   -- belongs to. A nested rule keeps one written at its own clauses, and ends
