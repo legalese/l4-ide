@@ -321,7 +321,7 @@ An act whose only effect was to move the clock past a deadline is named too, and
 A `WAITUNTIL` is never named: moving the clock is all it is for.
 This does not change the exit status.
 
-`l4 run` says some of this under the result of a `#TRACE`, in the same words and from the same replay, in its `Notes:` and in the `notes` of `l4 run --json` ([history-note-example.l4](history-note-example.l4), where the Host's act is passed over by the Guest's ban):
+`l4 run` says some of this under the result of a `#TRACE`, in the words of that line (a dated trace's events are printed there as day numbers and here as dates) and from the same replay, in its `Notes:` and in the `notes` of `l4 run --json` ([history-note-example.l4](history-note-example.l4), where the Host's act is passed over by the Guest's ban):
 
 ```
 Result:
@@ -332,7 +332,9 @@ Notes:
 ```
 
 It is there for the author who expected a breach, so it appears only where the result is `FULFILLED`, and only for an act that no obligation took and that did nothing else.
-It does not name an act whose only effect was to move the clock past a deadline (how a breach is tested), an act before its window opens (which has a note of its own, [AFTER](AFTER.md)), or an act after the contract was already fulfilled or in breach.
+It does not name an act whose only effect was to move the clock past a deadline (how a breach is tested).
+If another obligation turned the act away (it was for another party, wanted another act, or had a guard that was false), the act is named, and the note says that it also moved the clock past a deadline.
+It does not name an act before its window opens (which has a note of its own, [AFTER](AFTER.md)), nor an act after the contract was already fulfilled or in breach.
 Where the result is a breach, there is no note: the result already says that something went wrong.
 Nothing silences the note for one `#TRACE`: to remove it, drop the event from the trace, or change the trace so that an obligation takes it.
 It is in `l4 run` and `l4 run --json` only, not in `l4 batch`, the editor or the decision service.

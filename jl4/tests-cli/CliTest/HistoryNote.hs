@@ -19,9 +19,10 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "history-note"
 
-wrongParty, wrongAction, breach, late, afterFulfilled, taken, twoTraces :: FilePath
+wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces :: FilePath
 wrongParty = dir </> "wrong-party.l4"
 wrongAction = dir </> "wrong-action.l4"
+wrongPartyAndLapse = dir </> "wrong-party-and-lapse.l4"
 breach = dir </> "breach.l4"
 late = dir </> "late.l4"
 afterFulfilled = dir </> "after-fulfilled.l4"
@@ -29,7 +30,7 @@ taken = dir </> "taken.l4"
 twoTraces = dir </> "two-traces.l4"
 
 fixtures :: [FilePath]
-fixtures = [wrongParty, wrongAction, breach, late, afterFulfilled, taken, twoTraces]
+fixtures = [wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces]
 
 passedOver :: String
 passedOver = "HISTORY EVENTS PASSED OVER"
@@ -58,6 +59,12 @@ spec bin = describe "a history event no obligation took, under l4 run (legalese/
     ec `shouldBe` ExitSuccess
     sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 2: event 1, `PARTY Guest DOES `air the room` AT 10` (no obligation took it); event 2," `isInfixOf`)
     sout `shouldSatisfy` ("1 obligation wanting another action" `isInfixOf`)
+
+  it "names an act another obligation turned away although it also moved the clock past a deadline" $ do
+    Output ec sout _ <- runL4 bin ["run", wrongPartyAndLapse]
+    ec `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("(no obligation took it; it also moved the clock past a deadline)" `isInfixOf`)
+    sout `shouldSatisfy` ("1 obligation for another party" `isInfixOf`)
 
   it "puts the note under the trace that has the event, and under no other" $ do
     Output ec sout _ <- runL4 bin ["run", twoTraces]

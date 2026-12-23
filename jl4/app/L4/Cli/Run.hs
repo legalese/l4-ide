@@ -156,17 +156,22 @@ runFileWith noteConfig nfp = do
 --
 -- Of the events @l4 explore --from-trace@ lists as HISTORY EVENTS PASSED OVER,
 -- it names those that no obligation took and that did nothing else
--- ('PassedPlain'), in the same words ('passedOverText') and from the same
+-- ('PassedPlain'), in the words of that line ('passedOverText'; a dated trace's
+-- events are printed there as day numbers and here as dates) and from the same
 -- replay ('historyPassedOver'). The others are left out. A late event, whose
 -- only effect was to move the clock past a deadline, is how a breach is
--- tested (and in the corpus below 220 of the 280 late events of this
--- repository's examples are in traces that end in breach). An early act has a
--- note of its own (R-X6). An event after the contract had ended is, in the
--- 11,500 traces that @l4 explore --from-trace@ read in the corpus repository
--- on 2026-12-23 (333 of them have one, in a trace that ends @FULFILLED@), what
--- an author who expects @FULFILLED@ writes. Measured on the same traces, the
--- note shows in 9 of them (0.08%), and in 12 of the 1,457 of this repository's
--- examples (0.8%).
+-- tested (and 220 of the 280 late events of this repository's examples are in
+-- traces that end in breach), unless some other obligation turned it away: it
+-- was for another party, or wanted another act, or its guard was false. Then
+-- it is named, with "it also moved the clock past a deadline" (found by a
+-- review: a ban's wrong-party act was lost whenever an unrelated permission's
+-- window closed at it). An early act has a note of its own (R-X6). An event
+-- after the contract had ended is, in the 11,500 traces that
+-- @l4 explore --from-trace@ read in the corpus repository on 2026-12-23 (333
+-- of them have one, in a trace that ends @FULFILLED@), what an author who
+-- expects @FULFILLED@ writes. Measured on the same traces, the note shows in
+-- 15 of them (0.13%), and in 20 of the 1,457 of this repository's examples
+-- (1.4%).
 --
 -- It is a note: the result, the other notes and the exit status are as they
 -- were. A replay that fails or takes over a minute gives no note. Decided by
@@ -214,13 +219,22 @@ bestEffort work = try work >>= \ case
 -- coverage line's words, which obligations looked at each and what they made
 -- of it, and what the note does not do.
 historyNote :: [PassedEvent] -> Maybe Text
-historyNote passed = case [ p | p <- passed, p.peKind == PassedPlain ] of
+historyNote passed = case concatMap noted passed of
   [] -> Nothing
   plain -> Just (Text.unwords (
     [ passedOverText plain <> "." ]
     <> looked plain
     <> [ "This note changes neither the result nor the exit status; `l4 explore FILE --from-trace` lists these and any others." ]))
   where
+    -- An event that only moved the clock past a deadline is how a breach is
+    -- tested, unless some other obligation looked at it and turned it away (it
+    -- was for another party, or wanted another action, or its guard was
+    -- false): then it was passed over as well, and it is said so.
+    noted p = case p.peKind of
+      PassedPlain -> [p]
+      PassedLate | not (null p.peLooks) ->
+        [p {peWhy = "no obligation took it; it also moved the clock past a deadline"}]
+      _ -> []
     -- what looked at each event: said once when it was the same for all
     looked ps = case [ p.peLooks | p <- ps ] of
       l : ls | not (null l), all (== l) ls ->
