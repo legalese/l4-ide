@@ -2,7 +2,7 @@ module OpenApiDoc (
   buildOpenApiDoc,
 ) where
 
-import Shared (sanitizePropertyName)
+import Shared (hasLetterOutsideAscii, sanitizeFunctionName)
 import Types (DeploymentMetadata (..), FunctionSummary (..), Visibility (..))
 
 import Data.Aeson ((.=))
@@ -141,7 +141,7 @@ buildFunctionPaths :: Visibility -> Text -> Text -> FunctionSummary -> [(Aeson.K
 buildFunctionPaths vis prefix deployId fn =
   schemaPath ++ evaluatePaths
  where
-  sanitizedName = sanitizePropertyName fn.fsName
+  sanitizedName = sanitizeFunctionName fn.fsName
   fnPath = prefix <> "/functions/" <> sanitizedName
   opIdBase = sanitizeOperationId deployId <> "_" <> sanitizeOperationId fn.fsName
 
@@ -441,6 +441,7 @@ stripNonOpenApiFields v = v
 
 -- | Sanitize a text for use as an OpenAPI operationId.
 sanitizeOperationId :: Text -> Text
-sanitizeOperationId = Text.map (\c -> if isIdChar c then c else '_')
+sanitizeOperationId name = Text.map (\c -> if isIdChar c then c else '_')
+  (if hasLetterOutsideAscii name then sanitizeFunctionName name else name)
  where
   isIdChar c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
