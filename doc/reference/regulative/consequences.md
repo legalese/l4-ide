@@ -959,8 +959,11 @@ These things are known to be lost between two calls ([legalese/l4-ide#1260](http
 - who acted last: a `RECALL` that names no owner reads the record of the party whose act led there, and a second call has no such party until an act has been taken (the `PROVIDED` of that act is checked before it is);
 - what the check on two sides reading each other's records (below) has seen, so two calls can answer where one run stops;
 - the join of an `EVERY … ONCE ALL HAVE` that is still waiting for its members ([EVERY](EVERY.md)).
-  Once a member has acted, a later call whose answer turns on the join stops with an error that says so.
-  Where the group stands beside a part that is already lost, the breach stands, and its list can leave out what the group's `HENCE` or `LEST` would have added, and the failure of a side that the group is an alternative to ([legalese/l4-ide#1266](https://github.com/legalese/l4-ide/issues/1266));
+  Once a member has acted, a later call whose answer would show the join stops with an error that says so.
+  Three things do not stop, and can be wrong ([legalese/l4-ide#1266](https://github.com/legalese/l4-ide/issues/1266)).
+  A rule that tests such an answer, with `EQUALS FULFILLED` or a `CONSIDER`, finds that the contract is not fulfilled.
+  When another part of a `RAND` has failed, that failure is the answer, and what the group's `HENCE` or `LEST` would have added is left out, and so is the failure of a side that the group is an alternative to: the list can be short, and a failure after the join that came first is not named.
+  A group of permissions (`MAY`) that can no longer all act is shown as still waiting, where one run is fulfilled;
 - how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE`, an unknown input or an `EVERY … ONCE ALL HAVE`.
   If that part is over when the first call ends, the second call runs the two sides in step, so it can meet an error that one run does not reach, or miss one that it does, and a `RECALL` can skip a record that one run sees.
   The second call also leaves a lost side out of an answer that is still open, where one run prints it.

@@ -70,7 +70,7 @@ module L4.EvaluateLazy.Machine
 -- the barrier sentinels' names and the FULFILLED view.
 , joinCheckpointName
 , answersWithCheckpoint
-, lostJoinRefusal
+, lostJoinError
 , joinFailpointName
 , pattern ValFulfilled
 -- * What the what-if (LTS-VISUALISER §2.4: no second semantics) needs to
@@ -1396,6 +1396,7 @@ stillRuns :: WHNF -> Bool
 stillRuns = \ case
   ValFulfilled      -> False
   ValBreached _     -> False
+  ValConstructor n [] | isSentinel n -> False -- idle ('pastJoin')
   ValROp _ _ l r    -> either (const True) stillRuns l || either (const True) stillRuns r
   _                 -> True
 
@@ -1447,7 +1448,10 @@ answersWithCheckpoint v = case shownValue v of
 
 -- | What a run says that needs a join lost between two calls.
 lostJoinRefusal :: Machine a
-lostJoinRefusal = userException $ UserError $ Text.unwords
+lostJoinRefusal = userException lostJoinError
+
+lostJoinError :: UserEvalException
+lostJoinError = UserError $ Text.unwords
   [ "This contract goes on from an earlier call that ended while an EVERY … ONCE ALL HAVE was still waiting for its members."
   , "What follows once they have all acted, or one has failed, is lost between two calls, and a member has now acted or failed."
   , "Run all the events in one call. (legalese/l4-ide#1266.)" ]
@@ -1469,18 +1473,30 @@ isCheckpoint = \ case
   _          -> False
 
 -- | A compound that is lost for good, with every checkpoint of a lost join in
--- it read as fulfilled: a checkpoint cannot be applied to more events. That can
--- leave out of the compound's list what the join would have armed, and what
--- stands beside the group in an @ROR@ inside the compound, which the
--- checkpoint wins. All of that was left out before anything was held, and none
--- of it decides the compound, which is lost already. An
--- @ROR@ that is still open must not be read this way: the checkpoint would win
--- it, where one run goes on with the group's @HENCE@ and may be in breach.
+-- it made idle: the same marker with nothing in it, which takes a stream and
+-- stays as it is ('App1'), where the checkpoint as it was left cannot be applied
+-- to more events. Nobody can say what the join would have armed, so an idle
+-- part neither fails nor is fulfilled. It leaves out of the compound's list what
+-- the join would have armed, and the failure of a side that the group is an
+-- alternative to; all of that was left out before anything was held, and none
+-- of it decides the compound, which is lost already. And it keeps the breach
+-- marked as provisional until its instant has passed, because the part is not
+-- known to be over.
+--
+-- An @ROR@ that is still open must not be read this way: there the group may
+-- have won, or have failed, and what follows turns on it ('lostJoinRefusal').
 pastJoin :: WHNF -> WHNF
 pastJoin = \ case
   ValROp env op l r                 -> ValROp env op (pastJoin <$> l) (pastJoin <$> r)
-  ValConstructor n _ | isSentinel n -> ValFulfilled
+  ValConstructor n _ | isSentinel n -> ValConstructor n []
   v                                 -> v
+
+-- | What a held compound goes on as: itself, or, where it is lost already, with
+-- what is left of a lost join made idle.
+goingOn :: ResumeHeldFrame -> WHNF
+goingOn frame = case shownValue frame.answer of
+  ValBreached _ -> pastJoin frame.compound
+  _             -> frame.compound
 
 -- | A member still waiting when its barrier failed, for the calls to come. The
 -- join can never fire, so a member that acts later has done all that is left:
@@ -4373,7 +4389,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       -- ('provisionalAt')
       ValHeld answer compound -> case rs of
         [t, _] -> do
-          pushFrame (ContractFrame (ResumeHeld ResumeHeldFrame {answer, compound, args = rs}))
+          pushFrame (ContractFrame (ResumeHeld ResumeHeldFrame {answer, compound, args = rs, startAt = Nothing}))
           continueRef t
         _ -> do
           pushFrame (App1 rs mTy)
@@ -4455,6 +4471,9 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
             continueBackward (ValTerm t)
           Nothing -> stuckOnAssumed g gty
       ValTerm t -> stuckOn (termNamesNE t)
+      -- what is left of a group whose join was lost between two calls: idle in
+      -- a compound that is lost anyway ('pastJoin'), and otherwise no answer
+      idle@(ValConstructor n []) | isSentinel n -> continueBackward idle
       ValConstructor n _ | isSentinel n -> lostJoinRefusal
       res -> internalException (RuntimeTypeError $ "expected a function but found: " <> prettyLayout res)
   -- Evaluate thunk under overridden system time (serial number)
@@ -5471,9 +5490,15 @@ backwardContractFrame val = \ case
       datedClockGuard "the clock a declared breach is stamped with" val
       tellBreached reason Nothing Nothing
       continueBackward (ValBreached reason)
-  -- the time a held compound is applied at has been forced: apply it
-  ResumeHeld ResumeHeldFrame {..} -> do
+  -- the time a held compound is applied at has been forced; so is, next, the
+  -- clock the earlier call ended at, which nothing need have looked at when
+  -- that call had no events
+  ResumeHeld frame@ResumeHeldFrame {startAt = Nothing} -> do
     datedClockGuard "the time a contract goes on from" val
+    case clockLeft frame.compound of
+      Just clock -> pushCFrame (ResumeHeld frame {startAt = Just val}) >> continueRef clock
+      Nothing    -> pushFrame (App1 frame.args Nothing) >> continueBackward (goingOn frame)
+  ResumeHeld frame@ResumeHeldFrame {startAt = Just start, ..} -> do
     -- A run that goes on from an earlier one starts no earlier than that one
     -- ended. An answer started before then is not going on with its
     -- contract: it is used as a value of its own, as the @HENCE@ of another
@@ -5481,15 +5506,11 @@ backwardContractFrame val = \ case
     -- was held beside it. Going on would count what is left of the duties
     -- still running from too early, and could move the breach's instant and
     -- its blame (assumed, not ruled).
-    ended <- maybe (pure Nothing) peekWHNF (clockLeft compound)
-    let before = case (val, ended) of
-          (ValNumber t, Just (ValNumber e)) -> t < e
-          _                                 -> False
-        goingOn = case shownValue answer of
-          ValBreached _ -> pastJoin compound
-          _             -> compound
+    let before = case (start, val) of
+          (ValNumber t, ValNumber ended) -> t < ended
+          _                              -> False
     pushFrame (App1 args Nothing)
-    continueBackward (if before then answer else goingOn)
+    continueBackward (if before then answer else goingOn frame)
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
   -- rest of one, that is not known is Stuck on it: nobody can say who the
   -- group is.

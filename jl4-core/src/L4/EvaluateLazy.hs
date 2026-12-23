@@ -515,19 +515,15 @@ runConfigStep = \ case
 nfDirective :: LedgerDisplay -> EvalDirective -> Eval EvalDirectiveResult
 nfDirective disp d = fst <$> nfDirectiveWith disp False d
 
--- | The normal form of a directive's value. A value that holds the marker of
--- a group's join that was lost between two calls is no answer: it stops the
--- directive, and says why (legalese/l4-ide#1266).
-nfDirectiveAnswer :: WHNF -> Eval NF
+-- | The normal form of a directive's value, or 'Nothing' for a value that
+-- holds the marker of a group's join that was lost between two calls, which is
+-- no answer (legalese/l4-ide#1266). Said in the value and not by an exception,
+-- so that a trace of the run is kept ('nfDirectiveWith').
+nfDirectiveAnswer :: WHNF -> Eval (Maybe NF)
 nfDirectiveAnswer whnf
-  | answersWithCheckpoint whnf = lostJoinRefusal
-  | otherwise                  = nfAnswer whnf
+  | answersWithCheckpoint whnf = pure Nothing
+  | otherwise                  = Just <$> nfAnswer whnf
 
--- | 'nfDirective', optionally with the deontic step log captured for the
--- directive (P2b). The log is switched on around the evaluation only — the
--- normal-form pass runs inside it too, because forcing the residual can run
--- nothing regulative — and it is off again before the ledger is snapshotted.
--- With the flag off this IS 'nfDirective': the same code path, an empty list.
 nfDirectiveWith :: LedgerDisplay -> Bool -> EvalDirective -> Eval (EvalDirectiveResult, [DeonticStep])
 nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk) = withFreshLedger $ local (\ st -> st {traceClock = clk}) $ do
   -- T6: open a fresh, directive-local context-read span. (Exceptional
@@ -551,7 +547,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
   -- evaluated, so nothing is traced either: a trace with no step in it is
   -- one the trace builder cannot read (review of 2026-11-21)
   stopped <- runStoppedAt
-  ((v, mt), steps) <- case stopped of
+  ((v0, mt), steps) <- case stopped of
     Just (b, at) -> pure ((Left (UserEvalException (NotEvaluated b at)), Nothing), [])
     Nothing -> captureSteps $
       if traced
@@ -562,6 +558,7 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
         else fmap (, Nothing) $ tryEval $ do
           whnf <- runConfig $ ForwardMachine env expr
           nfDirectiveAnswer whnf
+  let v = v0 >>= maybe (Left (UserEvalException lostJoinError)) Right
   -- smucclaw/l4-ide#1075, ruling L2: going over the opt-in time or memory
   -- limit stops the run, so every directive after this one is refused
   case v of

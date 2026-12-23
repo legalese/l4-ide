@@ -716,6 +716,7 @@ data ResumeHeldFrame = ResumeHeldFrame
   { answer   :: WHNF        -- ^ what the value stands for, and prints as
   , compound :: WHNF        -- ^ the compound still running
   , args     :: [Reference] -- ^ the time and the events
+  , startAt  :: Maybe WHNF  -- ^ the time, once it is forced: the clock the earlier call ended at is forced next
   }
   deriving stock Show
 
