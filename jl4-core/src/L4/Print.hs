@@ -1525,45 +1525,50 @@ parensIfOpenTailed e
   -- and gets brackets it does not need (`(tranche AT LEAST 1) AND …`).
   | openTailed (carameliseNode e) = surround (printWithLayout e) "(" ")"
   | otherwise                     = printWithLayout e
-  where
-    openTailed = \ case
-      -- Grouping, not tails: a connective nested in a chain of a DIFFERENT
-      -- connective. See the note above — bare, these re-associate silently.
-      And{}         -> True
-      Or{}          -> True
-      RAnd{}        -> True
-      ROr{}         -> True
-      Implies{}     -> True
-      App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
-      AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
-      Update{}      -> True  -- `alice BUT WITH a IS 1` — open field list
-      Phrase{}      -> True  -- items in a row, as parsed: unbracketed, a base would be only its last
-      Concat{}      -> True  -- comma list
-      List{}        -> True  -- comma list
-      Consider{}    -> True  -- open branch list
-      MultiWayIf{}  -> True  -- open arm list
-      IfThenElse{}  -> True  -- the ELSE branch keeps consuming
-      Regulative{}  -> True  -- open WITHIN/HENCE/LEST clause list
-      Record{}      -> True  -- open HENCE continuation
-      ReadCell{}    -> True
-      LetIn{}       -> True  -- the IN body keeps consuming
-      Where{}       -> True  -- open local-declaration block
-      Lam{}         -> True  -- the YIELD body keeps consuming
-      Breach _ Nothing Nothing -> False -- a bare BREACH is an atom
-      Breach{}      -> True  -- open BY/BECAUSE clauses
-      Refuse{}      -> False -- REFUSE plus a literal: no open tail
-      Lifecycle{}   -> False -- THE plus a noun: an atom
-      -- A negated conjunct is bracketed. Until R-NOT-2 (SET-OPERATORS-SPEC
-      -- §18.4) that was needed: `NOT` bound LOOSER than the connectives, so
-      -- `NOT TRUE AND FALSE` evaluated as `NOT (TRUE AND FALSE)`, and
-      -- `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`. `NOT` binds
-      -- tighter now and the bracket changes no meaning; it stays so that a
-      -- printed module reads the same under both rules, and so that no
-      -- printed text moves.
-      Not{}         -> True
-      Post{}        -> True  -- three juxtaposed arguments
-      Event{}       -> True
-      _             -> False
+
+-- | Does the expression print with an OPEN TAIL: a comma list, a clause list, a
+-- binding group, or a grouping that a connective after it would join? See
+-- 'parensIfOpenTailed'; the caller applies `carameliseNode` first, so that the
+-- classification is of what is printed.
+openTailed :: Expr a -> Bool
+openTailed = \ case
+  -- Grouping, not tails: a connective nested in a chain of a DIFFERENT
+  -- connective. See the note above — bare, these re-associate silently.
+  And{}         -> True
+  Or{}          -> True
+  RAnd{}        -> True
+  ROr{}         -> True
+  Implies{}     -> True
+  App _ _ (_:_) -> True  -- `f OF x, y` — comma-separated, open-ended
+  AppNamed{}    -> True  -- `R WITH a IS 1` — open field list
+  Update{}      -> True  -- `alice BUT WITH a IS 1` — open field list
+  Phrase{}      -> True  -- items in a row, as parsed: unbracketed, a base would be only its last
+  Concat{}      -> True  -- comma list
+  List{}        -> True  -- comma list
+  Consider{}    -> True  -- open branch list
+  MultiWayIf{}  -> True  -- open arm list
+  IfThenElse{}  -> True  -- the ELSE branch keeps consuming
+  Regulative{}  -> True  -- open WITHIN/HENCE/LEST clause list
+  Record{}      -> True  -- open HENCE continuation
+  ReadCell{}    -> True
+  LetIn{}       -> True  -- the IN body keeps consuming
+  Where{}       -> True  -- open local-declaration block
+  Lam{}         -> True  -- the YIELD body keeps consuming
+  Breach _ Nothing Nothing -> False -- a bare BREACH is an atom
+  Breach{}      -> True  -- open BY/BECAUSE clauses
+  Refuse{}      -> False -- REFUSE plus a literal: no open tail
+  Lifecycle{}   -> False -- THE plus a noun: an atom
+  -- A negated conjunct is bracketed. Until R-NOT-2 (SET-OPERATORS-SPEC
+  -- §18.4) that was needed: `NOT` bound LOOSER than the connectives, so
+  -- `NOT TRUE AND FALSE` evaluated as `NOT (TRUE AND FALSE)`, and
+  -- `(NOT TRUE) OR TRUE` silently became `NOT (TRUE OR TRUE)`. `NOT` binds
+  -- tighter now and the bracket changes no meaning; it stays so that a
+  -- printed module reads the same under both rules, and so that no
+  -- printed text moves.
+  Not{}         -> True
+  Post{}        -> True  -- three juxtaposed arguments
+  Event{}       -> True
+  _             -> False
 
 prettyObligation
   :: (LayoutPrinter a, LayoutPrinter j, LayoutPrinter f, LayoutPrinter l)
@@ -1786,6 +1791,17 @@ printRJoin
   :: (Either RExpr (Lazy.Value a) -> Doc ann)
   -> RBinOp
   -> Either RExpr (Lazy.Value a)
+--
+-- The left part is also in brackets when it is an obligation, and when it is an
+-- expression that ends in a tail (the classification of 'openTailed'). An
+-- obligation always ends in a clause, its LEST or its HENCE, and the
+-- connective after it is read as part of that clause's expression, a name like
+-- @HENCE FULFILLED@ included: @… HENCE FULFILLED RAND PARTY Bob …@ reads as
+-- @HENCE (FULFILLED RAND (PARTY Bob …))@, which is another contract, and no
+-- error says so. A part that is a value is bracketed by what it is; one that
+-- still has to run, which a result that was not traced holds, by what it
+-- prints. The right part has nothing after it, and the part that a bracket
+-- closes after is not bracketed twice.
   -> Either RExpr (Lazy.Value a)
   -> Doc ann
 printRJoin printPart op l r = hsep
@@ -1796,7 +1812,15 @@ printRJoin printPart op l r = hsep
  where
   part isRight p = case residualConnective p of
     Just inner | not (isRight && inner == op) -> surround (printPart p) "(" ")"
-    _                                         -> printPart p
+    _ | not isRight, endsInClause p            -> surround (align (printPart p)) "(" ")"
+      | otherwise                              -> printPart p
+  -- an obligation, which ends in a clause that a connective after it would
+  -- join, or an expression that has a tail of its own
+  endsInClause = \ case
+    Right Lazy.ValObligation{} -> True
+    Right Lazy.ValQuantified{} -> True
+    Left e                     -> openTailed (carameliseNode e)
+    _                          -> False
   -- the connective a part joins its own parts with, if it is a residual of
   -- two parts: one already built, or the @RAND@ or @ROR@ expression that has
   -- not run yet

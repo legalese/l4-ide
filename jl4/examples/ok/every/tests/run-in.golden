@@ -4,7 +4,7 @@ Evaluation successful
 run-in.l4:44:1-47:35:
   FULFILLED
 run-in.l4:61:1-62:35:
-  PARTY Tenant OF "Bob" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails` RAND PARTY Tenant OF "Carol" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails`
+  (PARTY Tenant OF "Bob" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails`) RAND PARTY Tenant OF "Carol" MUST Sign t WITHIN 13 HENCE `the join` LEST `the join fails`
   NOTE: the clock stands at 1
 run-in.l4:76:1-78:35:
   FULFILLED
@@ -24,7 +24,7 @@ run-in.l4:164:36-47:
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-in.l4:168:1-172:56:
-  FULFILLED RAND PARTY Landlord OF "Ms Ng" MUST Receipt theLandlord t WITHIN 3 HENCE FULFILLED RAND PARTY Landlord OF "Ms Ng" MUST Receipt theLandlord t WITHIN 4 HENCE FULFILLED
+  FULFILLED RAND (PARTY Landlord OF "Ms Ng" MUST Receipt theLandlord t WITHIN 3 HENCE FULFILLED) RAND PARTY Landlord OF "Ms Ng" MUST Receipt theLandlord t WITHIN 4 HENCE FULFILLED
   NOTE: the clock stands at 4
 run-in.l4:191:1-193:35:
   FULFILLED

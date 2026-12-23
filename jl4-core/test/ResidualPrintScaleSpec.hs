@@ -23,6 +23,9 @@ module ResidualPrintScaleSpec (spec) where
 -- examples that pin #1023's layout are pending ('itOnMain'); those that hold
 -- on unstable's printer, the size checks among them, run. One size check is
 -- pending for a defect of unstable's printer (see 'quadraticHere').
+-- The examples about where an obligation of a result is in brackets are not
+-- about layout: they hold on this tree's printer, in its spelling (@RAND@ and
+-- @ROR@ for the connectives), and run.
 
 import Control.Exception (evaluate)
 import Control.Monad (unless, when)
@@ -194,60 +197,73 @@ spec = describe "the result of many obligations" $ do
         ]
         `shouldReturn` outerWords "(BRANCH IF TRUE THEN FULFILLED OTHERWISE PARTY Bob MUST pay WITHIN 3)"
 
-  -- An AND or OR after an obligation is read as part of the obligation's last
-  -- clause, a name like FULFILLED included: `HENCE FULFILLED AND PARTY Bob ...`
-  -- reads as `HENCE (FULFILLED RAND (PARTY Bob ...))`. Every obligation that an
-  -- AND or OR follows is in brackets, and so is an AND or an OR of the other
+  -- A RAND or ROR after an obligation is read as part of the obligation's last
+  -- clause, a name like FULFILLED included: `HENCE FULFILLED RAND PARTY Bob ...`
+  -- reads as `HENCE (FULFILLED RAND (PARTY Bob ...))`. Every obligation that a
+  -- RAND or ROR follows is in brackets, and so is a RAND or a ROR of the other
   -- kind, on either side.
   describe "an AND or an OR of obligations" $ do
-    let rules =
-          [ ("pen", "PARTY Carol MUST fix WITHIN 20")
-          , ("a", "PARTY Alice MUST act WITHIN 5")
-          , ("aL", "PARTY Alice MUST act WITHIN 5 LEST `pen`")
-          , ("aB", "PARTY Alice MUST act WITHIN 5 LEST BREACH")
-          , ("aR", "PARTY Alice MUST act WITHIN 5 LEST (PARTY Carol MUST fix WITHIN 7)")
-          , ("b", "PARTY Bob MUST pay WITHIN 9")
-          , ("c", "PARTY Carol MUST fix WITHIN 4")
-          ]
+    let rules = residualRules
         residual expr = Text.words <$> residualOf (rules <> [("x", expr)]) "x"
         alice = "PARTY Alice MUST act WITHIN 5 HENCE FULFILLED"
         bob = "PARTY Bob MUST pay WITHIN 9 HENCE FULFILLED"
         carol = "PARTY Carol MUST fix WITHIN 4 HENCE FULFILLED"
         aliceLest = "PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST (PARTY Carol MUST fix WITHIN 7)"
-    itOnMain "brackets the first when it ends in a name" $
-      residual "`a` RAND `b`" `shouldReturn` Text.words ("(" <> alice <> ") AND " <> bob)
-    itOnMain "brackets the first of an OR" $
-      residual "`a` ROR `b`" `shouldReturn` Text.words ("(" <> alice <> ") OR " <> bob)
-    itOnMain "brackets the first when it ends in a LEST that is a name" $
+    it "brackets the first when it ends in a name" $
+      residual "`a` RAND `b`" `shouldReturn` Text.words ("(" <> alice <> ") RAND " <> bob)
+    it "brackets the first of a ROR" $
+      residual "`a` ROR `b`" `shouldReturn` Text.words ("(" <> alice <> ") ROR " <> bob)
+    it "brackets the first when it ends in a LEST that is a name" $
       residual "`aL` RAND `b`" `shouldReturn`
-        Text.words ("(PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST pen) AND " <> bob)
-    itOnMain "brackets the first when it ends in a LEST that is a BREACH" $
-      residual "`aB` RAND `b`" `shouldReturn`
-        Text.words ("(PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST BREACH) AND " <> bob)
-    itOnMain "brackets the first when it ends in a rule" $
-      residual "`aR` RAND `b`" `shouldReturn` Text.words ("(" <> aliceLest <> ") AND " <> bob)
-    itOnMain "brackets each of three in a chain, and not the last" $
+        Text.words ("(PARTY Alice MUST act WITHIN 5 HENCE FULFILLED LEST pen) RAND " <> bob)
+    -- The LEST of a MUST that is a BREACH is its default, and this tree's printer
+    -- does not print it, where `main`'s prints `LEST BREACH`.
+    it "brackets the first when its LEST is a BREACH" $
+      residual "`aB` RAND `b`" `shouldReturn` Text.words ("(" <> alice <> ") RAND " <> bob)
+    it "brackets the first when it ends in a rule" $
+      residual "`aR` RAND `b`" `shouldReturn` Text.words ("(" <> aliceLest <> ") RAND " <> bob)
+    -- A part that is itself a RAND or ROR of the same kind is in brackets when it
+    -- is the first (the line shows how the parts group, 'L4.Print.printRJoin'),
+    -- and bare when it is the last, as a chain.
+    it "brackets the first of three, grouped on the left, and the first of its two" $
       residual "(`a` RAND `b`) RAND `c`" `shouldReturn`
-        Text.words ("(" <> alice <> ") AND (" <> bob <> ") AND " <> carol)
-    itOnMain "brackets the same three when the chain nests on the right" $
+        Text.words ("((" <> alice <> ") RAND " <> bob <> ") RAND " <> carol)
+    it "brackets each of three in a chain that nests on the right, and not the last" $
       residual "`a` RAND (`b` RAND `c`)" `shouldReturn`
-        Text.words ("(" <> alice <> ") AND (" <> bob <> ") AND " <> carol)
-    -- An AND inside an OR, and an OR inside an AND, in brackets, whichever side.
-    itOnMain "brackets an OR inside an AND on the left" $
+        Text.words ("(" <> alice <> ") RAND (" <> bob <> ") RAND " <> carol)
+    -- A RAND inside a ROR, and a ROR inside a RAND, in brackets, whichever side.
+    it "brackets a ROR inside a RAND on the left" $
       residual "(`b` ROR `c`) RAND `aR`" `shouldReturn`
-        Text.words ("((" <> bob <> ") OR " <> carol <> ") AND " <> aliceLest)
-    itOnMain "brackets an OR inside an AND on the right" $
+        Text.words ("((" <> bob <> ") ROR " <> carol <> ") RAND " <> aliceLest)
+    it "brackets a ROR inside a RAND on the right" $
       residual "`b` RAND (`c` ROR `aR`)" `shouldReturn`
-        Text.words ("(" <> bob <> ") AND ((" <> carol <> ") OR " <> aliceLest <> ")")
-    itOnMain "brackets an OR that begins with a rule's LEST, inside an AND" $
+        Text.words ("(" <> bob <> ") RAND ((" <> carol <> ") ROR " <> aliceLest <> ")")
+    it "brackets a ROR that begins with a rule's LEST, inside a RAND" $
       residual "(`aR` ROR `b`) RAND `c`" `shouldReturn`
-        Text.words ("((" <> aliceLest <> ") OR " <> bob <> ") AND " <> carol)
-    itOnMain "brackets an AND inside an OR on the left" $
+        Text.words ("((" <> aliceLest <> ") ROR " <> bob <> ") RAND " <> carol)
+    it "brackets a RAND inside a ROR on the left" $
       residual "(`b` RAND `c`) ROR `aR`" `shouldReturn`
-        Text.words ("((" <> bob <> ") AND " <> carol <> ") OR " <> aliceLest)
-    itOnMain "brackets an AND inside an OR on the right" $
+        Text.words ("((" <> bob <> ") RAND " <> carol <> ") ROR " <> aliceLest)
+    it "brackets a RAND inside a ROR on the right" $
       residual "`b` ROR (`c` RAND `aR`)" `shouldReturn`
-        Text.words ("(" <> bob <> ") OR ((" <> carol <> ") AND " <> aliceLest <> ")")
+        Text.words ("(" <> bob <> ") ROR ((" <> carol <> ") RAND " <> aliceLest <> ")")
+
+  -- The brackets are there so that the text reads back as the contract that was
+  -- meant. Each shape is traced as the rule that was written, and as the text
+  -- of its residual at 0 read as a rule, under the same six sets of events: the
+  -- answers are the same text. Without the brackets round the first obligation,
+  -- every one of these shapes answered differently under at least one set.
+  describe "the residual of an AND or an OR of obligations, read back as a rule" $
+    for_ residualShapes $ \ expr ->
+      it ("is the contract that was meant: " <> Text.unpack expr) $ do
+        printed <- residualOf (residualRules <> [("x", expr)]) "x"
+        answers <- resultsOf
+          (residualRules <> [("meant", expr), ("readBack", Text.unwords (Text.words printed))])
+          (concat [ trace n events | events <- residualEvents, n <- ["meant", "readBack"] ])
+        let pairs = pairUp answers
+        length pairs `shouldBe` length residualEvents
+        for_ (zip residualEvents pairs) $ \ (events, (meant, back)) ->
+          (events, Text.words back) `shouldBe` (events, Text.words meant)
 
   -- In a list a comma follows the obligation, and the branches of a CONSIDER under
   -- its HENCE take it for their separator: the CONSIDER is in brackets.
@@ -270,14 +286,14 @@ spec = describe "the result of many obligations" $ do
           , ("c", "PARTY Carol MUST fix WITHIN 4")
           ]
         untraced expr = Text.words <$> untracedOf (rules <> [("x", expr)]) "x"
-    itOnMain "brackets an OR inside an AND, in the last place" $
-      untraced "`c` RAND (`a` ROR `b`)" `shouldReturn` Text.words "c AND (a ROR b)"
-    itOnMain "brackets an AND inside an OR, in the last place" $
-      untraced "`c` ROR (`a` RAND `b`)" `shouldReturn` Text.words "c OR (a RAND b)"
-    itOnMain "brackets an OR inside an AND, in the first place" $
-      untraced "(`a` ROR `b`) RAND `c`" `shouldReturn` Text.words "(a ROR b) AND c"
-    itOnMain "does not bracket an AND in an AND, which is one chain" $
-      untraced "`c` RAND (`a` RAND `b`)" `shouldReturn` Text.words "c AND a RAND b"
+    it "brackets a ROR inside a RAND, in the last place" $
+      untraced "`c` RAND (`a` ROR `b`)" `shouldReturn` Text.words "c RAND (a ROR b)"
+    it "brackets a RAND inside a ROR, in the last place" $
+      untraced "`c` ROR (`a` RAND `b`)" `shouldReturn` Text.words "c ROR (a RAND b)"
+    it "brackets a ROR inside a RAND, in the first place" $
+      untraced "(`a` ROR `b`) RAND `c`" `shouldReturn` Text.words "(a ROR b) RAND c"
+    it "does not bracket a RAND in a RAND, which is one chain" $
+      untraced "`c` RAND (`a` RAND `b`)" `shouldReturn` Text.words "c RAND a RAND b"
     it "reads back as the contract that was meant" $ do
       let meantExpr = "`c` RAND (`a` ROR `b`)"
           swap w = case w of "AND" -> "RAND"; "OR" -> "ROR"; _ -> w
@@ -437,12 +453,12 @@ linesSpec = describe "a value with line breaks of its own" $ do
   -- one line, holds no line break: the whole result is on one line, with its AND
   -- inline. The rule under the HENCE is in brackets, and so is the rent, which
   -- ends in it.
-  itOnMain "puts a lease on one line, with its AND inline, when no part of it holds a line break" $ do
+  it "puts a lease on one line, with its RAND inline, when no part of it holds a line break" $ do
     printed <- printedResultOf (leaseWith "PARTY Landlord MUST `issue a receipt` WITHIN 3" "#EVAL EVALTRACE `both` 0 (LIST)")
     length (Text.lines printed) `shouldBe` 1
     Text.words printed `shouldBe` Text.words
       "(PARTY Tenant MUST `pay rent` WITHIN 7 HENCE (PARTY Landlord MUST `issue a receipt` WITHIN 3)) \
-      \AND PARTY Landlord MUST `repair the boiler` WITHIN 14 HENCE FULFILLED"
+      \RAND PARTY Landlord MUST `repair the boiler` WITHIN 14 HENCE FULFILLED"
   where
     -- A rent whose payment is followed by a receipt, and some repairs, joined
     -- by RAND; the directive is the given line. The receipt is the arm of a
@@ -514,14 +530,17 @@ andColumns first src = do
 strippedLinesOf :: Text -> IO [Text]
 strippedLinesOf src = fmap Text.strip . Text.lines <$> printedResultOf src
 
--- | An example of the layout #1023 gives a result on main, which this tree's
--- printer does not give (D9 of legalese/l4-ide#1121); kept, pending, for when
--- the printers are reconciled. A breach operand of an OR is not in this tree's
--- result at all: the evaluator drops a breached ROR alternative while another
--- is live (NORM-LOG-SPEC N17).
+-- | An example of the line layout #1023 gives a result on main, which this
+-- tree's printer does not give (D9 of legalese/l4-ide#1121); kept, pending, for
+-- when the printers are reconciled. It is for where lines break and for
+-- nothing else. Whether a part of a result is in brackets decides what its text
+-- reads back as, and those examples run, in this tree's spelling ('L4.Print.printRJoin').
+-- A breach operand of an OR is not in this tree's result at all: the
+-- evaluator drops a breached ROR alternative while another is live
+-- (NORM-LOG-SPEC N17).
 itOnMain :: String -> Expectation -> Spec
 itOnMain name _ =
-  it name (pendingWith "main's #1023 layout of a result, which this tree's printer does not have (D9 of legalese/l4-ide#1121)")
+  it name (pendingWith "main's #1023 line layout of a result, which this tree's printer does not have (D9 of legalese/l4-ide#1121)")
 
 -- | The shapes whose size check is pending: quadratic on unstable's printer.
 quadraticHere :: [String]
@@ -566,6 +585,49 @@ wordsOfResult rule = Text.words <$> printedResultOf (Text.unlines $
   , "  WAITUNTIL 1"
   ])
 
+-- | Rules over three parties for the shapes below: obligations of Alice, Bob and
+-- Carol, some with a LEST.
+residualRules :: [(Text, Text)]
+residualRules =
+  [ ("pen", "PARTY Carol MUST fix WITHIN 20")
+  , ("a", "PARTY Alice MUST act WITHIN 5")
+  , ("aL", "PARTY Alice MUST act WITHIN 5 LEST `pen`")
+  , ("aB", "PARTY Alice MUST act WITHIN 5 LEST BREACH")
+  , ("aR", "PARTY Alice MUST act WITHIN 5 LEST (PARTY Carol MUST fix WITHIN 7)")
+  , ("b", "PARTY Bob MUST pay WITHIN 9")
+  , ("c", "PARTY Carol MUST fix WITHIN 4")
+  ]
+
+-- | Twelve RAND or ROR of those rules, one for each way that a part can be
+-- followed by the connective.
+residualShapes :: [Text]
+residualShapes =
+  [ "`a` RAND `b`", "`a` ROR `b`", "`aL` RAND `b`", "`aB` RAND `b`", "`aR` RAND `b`"
+  , "(`a` RAND `b`) RAND `c`", "`a` RAND (`b` RAND `c`)"
+  , "(`b` ROR `c`) RAND `aR`", "`b` RAND (`c` ROR `aR`)", "(`aR` ROR `b`) RAND `c`"
+  , "(`b` RAND `c`) ROR `aR`", "`b` ROR (`c` RAND `aR`)"
+  ]
+
+-- | Sets of events, each a list of lines of a #TRACE.
+residualEvents :: [[Text]]
+residualEvents =
+  [ ["PARTY Bob DOES pay AT 1", "WAITUNTIL 30"]
+  , ["PARTY Alice DOES act AT 1", "WAITUNTIL 30"]
+  , ["PARTY Carol DOES fix AT 6", "WAITUNTIL 30"]
+  , ["PARTY Bob DOES pay AT 1", "PARTY Carol DOES fix AT 2", "WAITUNTIL 30"]
+  , ["PARTY Alice DOES act AT 1", "PARTY Bob DOES pay AT 2", "PARTY Carol DOES fix AT 3"]
+  , ["WAITUNTIL 2"]
+  ]
+
+-- | The directive that traces the named rule from 0 under the events.
+trace :: Text -> [Text] -> [Text]
+trace name events = ("#TRACE `" <> name <> "` AT 0 WITH") : fmap ("  " <>) events
+
+pairUp :: [a] -> [(a, a)]
+pairUp = \ case
+  x : y : rest -> (x, y) : pairUp rest
+  _ -> []
+
 -- | The printed result of `EVALTRACE` of the rule `x` at 0, in a module of the
 -- given rules (a name and a body) over three parties.
 residualOf :: [(Text, Text)] -> Text -> IO Text
@@ -584,13 +646,21 @@ tracedOf rules x = resultOf rules ["#TRACE `" <> x <> "` AT 0 WITH", "  PARTY Bo
 -- | The printed result of the one directive of a module of the given rules over
 -- three parties.
 resultOf :: [(Text, Text)] -> [Text] -> IO Text
-resultOf rules directive = printedResultOf $ Text.unlines $
+resultOf rules directive = printedResultOf (threePartyModule rules directive)
+
+-- | The printed results, one for each directive, of a module of the given rules
+-- over three parties.
+resultsOf :: [(Text, Text)] -> [Text] -> IO [Text]
+resultsOf rules directives = printedResultsOf (threePartyModule rules directives)
+
+threePartyModule :: [(Text, Text)] -> [Text] -> Text
+threePartyModule rules directives = Text.unlines $
   [ "DECLARE Person IS ONE OF Alice, Bob, Carol"
   , "DECLARE Action IS ONE OF act, pay, fix"
   , ""
   ]
   <> concat [ ["GIVETH A DEONTIC Person Action", "`" <> n <> "` MEANS " <> body, ""] | (n, body) <- rules ]
-  <> directive
+  <> directives
 
 -- | The characters in the printed result of a module.
 size :: Text -> IO Int
@@ -672,15 +742,19 @@ list rule n = Text.unlines $
 
 -- | What @l4 run@ prints for the one directive of a module.
 printedResultOf :: Text -> IO Text
-printedResultOf src = do
+printedResultOf src = printedResultsOf src >>= \ case
+  [res] -> pure res
+  results -> fail ("expected one directive result, got " <> show (length results))
+
+-- | What @l4 run@ prints for each directive of a module.
+printedResultsOf :: Text -> IO [Text]
+printedResultsOf src = do
   cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2025 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
   case checkWithImports (vfsFromList []) src of
     Left errs -> fail ("the module did not check: " <> show errs <> "\n" <> Text.unpack src)
     Right r -> do
       (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
-      case results of
-        [res] -> pure (dropClockLine (prettyEvalDirectiveResult res))
-        _ -> fail ("expected one directive result, got " <> show (length results))
+      pure (fmap (dropClockLine . prettyEvalDirectiveResult) results)
   where
     -- These tests read how a residual is laid out. The line that says where a
     -- number trace's clock stands (legalese/l4-ide#1135) is not part of that

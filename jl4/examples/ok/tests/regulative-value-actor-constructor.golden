@@ -7,7 +7,7 @@ regulative-value-actor-constructor.l4:45:1-47:84:
   PARTY `the Council` MUST `refer the complaint` `the Council` WITHIN 5 HENCE FULFILLED
   NOTE: the clock stands at 3
 regulative-value-actor-constructor.l4:56:1-57:70:
-  PARTY `the complainant` MAY `apply for leave` a WITHIN 26 HENCE FULFILLED RAND FULFILLED
+  (PARTY `the complainant` MAY `apply for leave` a WITHIN 26 HENCE FULFILLED) RAND FULFILLED
   NOTE: the clock stands at 4
 regulative-value-actor-constructor.l4:192:1-195:64:
   FULFILLED
