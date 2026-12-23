@@ -30,6 +30,8 @@ module L4.EvaluateLazy.Machine
 , registerWritten
 , lookupWritten
 , forgetWritten
+, registerRead
+, lookupRead
 , runStoppedAt
 , noteRunStopped
 , tickLimits
@@ -189,7 +191,7 @@ import L4.Evaluate.Ledger
   )
 import L4.Evaluate.Operators
 import L4.Evaluate.ValueLazy
-import L4.TemporalContext (CtxReads (..), EvalClause (..), LedgerNow (..), ReadObs (..), TemporalContext (..), applyEvalClauses, hasReads, noReads, validFor)
+import L4.TemporalContext (CtxReads (..), EvalClause (..), LedgerNow (..), LedgerReadKey, ReadObs (..), TemporalContext (..), applyEvalClauses, hasReads, noReads, validFor)
 import Control.Applicative ((<|>))
 import Data.Ord (comparing)
 import qualified Optics
@@ -704,6 +706,14 @@ data EvalState =
                                      -- module too, because each module's
                                      -- addresses count from 0 ('noteReach');
                                      -- per directive
+    , readThunks :: !(IORef (Map.Map Address (IORef Thunk, Map.Map LedgerReadKey (Maybe SrcRange))))
+                                     -- ^ legalese/l4-ide#1264: the thunks whose
+                                     -- force made, or was served, a ledger
+                                     -- read, with each read and where its
+                                     -- @RECALL@ is, by address as
+                                     -- 'writtenThunks' is ('noteReach' shows
+                                     -- a later serve of the value to the check
+                                     -- on two sides); per directive
     , presumable :: !(IORef (IntMap (IORef Thunk, Presumed)))
       -- ^ References whose first force means a default took effect. Filled
       -- by 'evalDecide' (from 'presumableDefs') and by the JSON decoder (a
@@ -888,10 +898,55 @@ lookupWritten rf = do
     Just (ptr, writes) | ptr == rf.pointer -> Just writes
     _                                      -> Nothing
 
+-- | legalese/l4-ide#1264: remember a thunk that holds a ledger read and is
+-- cached as a plain 'WHNF', which has no fingerprint to keep the reads on:
+-- a force that also wrote (never re-forced, so that the write fires once), or
+-- one that only used such a thunk. A thunk cached as a 'WHNFWhen' keeps its
+-- reads in its fingerprint ('crLedgerReads'), and its serve sites show them.
+-- Either way a value served from its cache makes no read of its own, and the
+-- check on two sides sees reads only when they are made, so without this a
+-- name's second use on the other side of a @RAND@ or @ROR@ was never checked.
+registerRead :: Reference -> Map.Map LedgerReadKey (Maybe SrcRange) -> Eval ()
+registerRead rf rds = do
+  rRef <- asks (.readThunks)
+  liftIO $ modifyIORef' rRef (Map.insert rf.address (rf.pointer, rds))
+
+-- | The 'UpdateThunk' arm's use of 'registerRead': a force that ends as a plain
+-- 'WHNF' and made, or was served, ledger reads.
+registerReads :: Reference -> CtxReads -> Eval ()
+registerReads rf mine = unless (Map.null mine.crLedgerReads) (registerRead rf mine.crLedgerReads)
+
+-- | The reads a plain-'WHNF' thunk was registered with. The pointer
+-- comparison is the one 'lookupWritten' makes: an address is unique only
+-- within the run that made it.
+lookupRead :: Reference -> Eval (Maybe (Map.Map LedgerReadKey (Maybe SrcRange)))
+lookupRead rf = do
+  m <- readEvalRef (.readThunks)
+  pure $ case Map.lookup rf.address m of
+    Just (ptr, rds) | ptr == rf.pointer -> Just rds
+    _                                   -> Nothing
+
+-- | A ledger read as the check on two sides keys it.
+readKeyOf :: LedgerKey -> Text -> Bool -> LedgerReadKey
+readKeyOf key cell readAll = (case key of { OfficialKey -> Nothing; OwnKey p -> Just p }, cell, readAll)
+
+-- | Show the check on two sides the reads a served value stands for, as the
+-- operand now evaluating, so that a use served from the cache is checked as
+-- the @RECALL@ written in its place would be (legalese/l4-ide#1264). Reads
+-- are logged as they are made, in 'finishRead'; this is the same check, with
+-- the same place, for a read that is not made again because nothing it saw
+-- has changed. A key is the first one that was made: of two reads of one
+-- cell in a value, the place named in a refusal is the earlier one's.
+replayReads :: Map.Map LedgerReadKey (Maybe SrcRange) -> Eval ()
+replayReads rds = unless (Map.null rds) do
+  store <- readEvalRef (.envLedger)
+  for_ (Map.toList rds) \ ((owner, cell, readAll), site) ->
+    siblingCheck (checkRead (maybe OfficialKey OwnKey owner) cell readAll (skippedAt store) site)
+
 -- | Called where 'evalRef' serves a value it already has: if that value came
 -- with ledger writes, the operand evaluating now has reached them (N18), and
--- so has any thunk it is forcing. The map is empty for almost every run, and
--- the 'Map.null' test is all such a run pays.
+-- so has any thunk it is forcing. The maps ('writtenThunks', 'readThunks') are
+-- empty for almost every run, and the 'Map.null' tests are all such a run pays.
 noteReach :: Reference -> Eval ()
 noteReach rf = do
   m <- readEvalRef (.writtenThunks)
@@ -911,6 +966,14 @@ noteReach rf = do
         unless (null back) $
           siblingCheck (registerChange Returned st.ssClock st.ssClock back)
       noteCtxRead noReads {crWrites = writes}
+  -- legalese/l4-ide#1264: and if it came with ledger reads (a plain 'WHNF'
+  -- that holds some: the others are shown at their serve sites), the operand
+  -- evaluating now has made them again
+  rm <- readEvalRef (.readThunks)
+  unless (Map.null rm) $
+    lookupRead rf >>= traverse_ \ rds -> do
+      replayReads rds
+      noteCtxRead noReads {crLedgerReads = rds}
 
 -- | A note the run reports beside a directive's value ('EvalState.notes').
 -- Plain text: rendered where it is raised, from what the machine has in
@@ -4643,7 +4706,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       -- — it would fire the RECORD again (double-write). Cache as a plain
       -- 'WHNF' (snapshot at first force): the write fires exactly once and
       -- every later use shares the first-force value.
-      then updateThunkToWHNF rf val
+      then registerReads rf mine >> updateThunkToWHNF rf val
       else if hasReads mine
         -- Covers both plain temporal reads AND read-only ledger forces
         -- ('crLedgerRead' — finishRead always records the tx/vt axes, so a
@@ -4652,7 +4715,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
         -- temporal scope, giving each scope its own ledger snapshot
         -- (smucclaw/l4-ide#914 §2B; snapshot-per-scope, see 'crLedgerRead').
         then updateThunkToWHNFWhen rf mine val
-        else updateThunkToWHNF rf val -- read-free force: plain WHNF, full sharing forever
+        else registerReads rf mine >> updateThunkToWHNF rf val -- read-free force: plain WHNF, full sharing forever
     dropTopFrame
     continueBackward val
   Just (ContractFrame cFrame) -> backwardContractFrame val cFrame
@@ -6915,6 +6978,7 @@ finishRead mode cellVal key site ledger = do
   -- @key@ is the ledger the caller chose, keyed as a write to it is.
   store <- readEvalRef (.envLedger)
   siblingCheck (checkRead key cell (mode == RecallAll) (skippedAt store) site)
+  noteCtxRead noReads {crLedgerReads = Map.singleton (readKeyOf key cell (mode == RecallAll)) site}
   -- Bitemporal read bounds (smucclaw/l4-ide#914 §2B): RECALL reads THROUGH
   -- the ambient temporal context. @EVAL AS OF SYSTEM TIME t@ hides entries
   -- appended after t (tx > t); @EVAL UNDER VALID TIME t@ selects, among
@@ -6926,7 +6990,8 @@ finishRead mode cellVal key site ledger = do
   -- through the instrumented readers (READER CONTRACT): together with the
   -- 'crLedgerRead' marker they make the enclosing force WHNFWhen-cached on
   -- exactly these observations, so a SHARED thunk containing this RECALL is
-  -- re-served only under an unchanged context and re-forced under a new one
+  -- re-served only under an unchanged context, ledger version and acting
+  -- party, and re-forced under a new one
   -- (snapshot per temporal scope — see 'noteLedgerRead').
   txBound <- readTcSystemTime
   vtBound <- readTcValidTime
@@ -9407,14 +9472,16 @@ snapshotRef d memo r
       thunk <- readThunk r
       case thunk of
         Unevaluated {}   -> pure (memo, r)
-        WHNF v           -> freeze v
-        WHNFWhen _ v _ _ -> freeze v
+        WHNF v           -> freeze Nothing v
+        WHNFWhen fp v _ _ -> freeze (Just fp.crLedgerReads) v
   where
-    freeze v = do
+    freeze held v = do
       r' <- allocateValue v
       -- a pinned copy of a default is still that default (W8's event)
       lookupPresumable r >>= traverse_ (registerPresumable r')
       lookupWritten r >>= traverse_ (registerWritten r')
+      -- (a pinned copy of a ledger read is still that read: legalese/l4-ide#1264)
+      maybe (lookupRead r) (pure . Just) held >>= traverse_ (registerRead r')
       let memo' = Map.insert r.address r' memo
       (memo'', v') <- snapshotVal (d - 1) memo' v
       liftIO (writeIORef r'.pointer (WHNF v'))
@@ -9556,7 +9623,7 @@ evalRef rf = do
       tc <- getTemporalContext
       now <- ledgerNow
       if validFor tc now fp
-        then noteCtxRead fp >> noteReach rf >> whnfConfig val
+        then replayReads fp.crLedgerReads >> noteCtxRead fp >> noteReach rf >> whnfConfig val
         else forceIt
     Unevaluated{} -> forceIt
   where
@@ -9582,7 +9649,7 @@ evalRef rf = do
           -- Another thread finished it between our read and the atomic poke.
           (thunk, notForced >> noteReach rf >> whnfConfig val)
         thunk@(WHNFWhen fp val e env)
-          | validFor tc now fp -> (thunk, notForced >> noteCtxRead fp >> noteReach rf >> whnfConfig val)
+          | validFor tc now fp -> (thunk, notForced >> replayReads fp.crLedgerReads >> noteCtxRead fp >> noteReach rf >> whnfConfig val)
           | otherwise ->
               -- Stale for the current temporal context: re-force under it.
               -- The cache this poke displaced travels on the UpdateThunk

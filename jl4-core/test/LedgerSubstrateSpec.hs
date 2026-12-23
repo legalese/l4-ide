@@ -27,7 +27,7 @@ import L4.Evaluate.Ledger
   , storeVersion
   )
 import L4.Evaluate.ValueLazy (Reference (..), Value (..), WHNF)
-import L4.EvaluateLazy.Machine (allocateValue, forgetWritten, lookupWritten, registerWritten)
+import L4.EvaluateLazy.Machine (allocateValue, forgetWritten, lookupRead, lookupWritten, registerRead, registerWritten)
 import L4.TemporalContext (initialTemporalContext)
 import L4.EvaluateLazy
   ( Eval
@@ -155,6 +155,22 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
         settled = storeDrop (Just 2) [(1, 0)] otherPath
     map storeVersion [emptyStore, afterWrite, afterReach, sameAgain, otherPath, settled]
       `shouldBe` [0, 1, 2, 2, 3, 4]
+
+  -- legalese/l4-ide#1264: the thunks that hold ledger reads, found by the whole
+  -- address and the pointer, as the thunks a write came through are
+  it "a thunk's registered reads are found by its pointer, not by the address alone" $ do
+    result <- runEvalAction cfg $ do
+      a <- allocateValue celsiusZero
+      b <- allocateValue absoluteZero
+      let twin = MkReference a.address b.pointer
+          reads' = Map.singleton (Nothing, "a", False) Nothing
+      registerRead a reads'
+      kept <- lookupRead a
+      missed <- lookupRead twin
+      pure (kept, missed)
+    case result of
+      Left e -> expectationFailure ("unexpected Eval exception: " <> show e)
+      Right found -> found `shouldBe` (Just (Map.singleton (Nothing, "a", False) Nothing), Nothing)
 
   -- NORM-LOG-SPEC N18: the thunks a write came through, found by the whole
   -- address and the pointer

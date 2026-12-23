@@ -27,7 +27,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "sibling-reads"
 
-dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, readFirstWriteIfEmpty :: FilePath
+dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, readFirstWriteIfEmpty, namedReadOtherSide :: FilePath
 dinnerAB = dir </> "dinner-ab.l4"
 writerFirst = dir </> "writer-first.l4"
 readerFirst = dir </> "reader-first.l4"
@@ -42,11 +42,12 @@ lateRecord = dir </> "late-record.l4"
 lateRecordSwapped = dir </> "late-record-swapped.l4"
 equalValuesRead = dir </> "equal-values-read.l4"
 readFirstWriteIfEmpty = dir </> "read-first-write-if-empty.l4"
+namedReadOtherSide = dir </> "named-read-other-side.l4"
 -- the single-party original, which has no RAND and must not change
 dinnerOne = ".." </> "doc" </> "reference" </> "regulative" </> "explore-example.l4"
 
 fixtures :: [FilePath]
-fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, readFirstWriteIfEmpty]
+fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, readFirstWriteIfEmpty, namedReadOtherSide]
 
 property :: [String]
 property = ["--until", "100", "--always", "every dinner was accepted while open"]
@@ -162,6 +163,13 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     Output code sout serr <- runL4 bin ["run", readFirstWriteIfEmpty]
     code `shouldBe` ExitFailure 1
     (sout <> serr) `shouldSatisfy` ("read each other's records" `isInfixOf`)
+
+  it "l4 run refuses, exit 1, every one of seven traces in which a name for a read is used on both sides, in either order, as the read written in place is refused (legalese/l4-ide#1264)" $ do
+    Output code sout serr <- runL4 bin ["run", namedReadOtherSide]
+    code `shouldBe` ExitFailure 1
+    let results = resultLines (sout <> serr)
+    length results `shouldBe` 7
+    results `shouldSatisfy` all ("read each other's records" `isInfixOf`)
 
   it "l4 run runs an ROR whose sides record in step, exit 0, and l4 check does not warn" $ do
     Output code sout serr <- runL4 bin ["run", rorInStep]

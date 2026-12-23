@@ -16,4 +16,4 @@
 check	stdlib/stdlib.l4	1505483448
 check	rules/rules.l4	631979904
 check	imports/root.l4	337599224
-run	evaluate/evaluate.l4	841043712
+run	evaluate/evaluate.l4	805876232
