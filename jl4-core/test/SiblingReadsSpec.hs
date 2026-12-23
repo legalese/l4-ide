@@ -592,6 +592,51 @@ lateRecord compound = Text.unlines
   , "    PARTY P DOES go AT 10"
   ]
 
+-- | legalese/l4-ide#1252: two sides record one cell, and another clause reads
+-- it. @w1@ and @w3@ record @x@ as 1 and @w2@ records it as 2, each taking the
+-- event @go@ at 10. The @reader@ takes @act@, at 10 when @act@ is @go@ (the
+-- read is then at the event of the records) and at 20 when it is @look@ (the
+-- read is later), and records in @saw@ what @recalled@ read of @x@.
+readAfterWriters :: Text.Text -> Text.Text -> Text.Text -> Text.Text
+readAfterWriters act recalled compound = Text.unlines $
+  [ "DECLARE Party IS ONE OF P"
+  , "DECLARE Act IS ONE OF go, look"
+  , "GIVETH A DEONTIC Party Act"
+  , "`w1` MEANS PARTY P MAY go WITHIN 100 HENCE COMMIT `x` IS 1 HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`w2` MEANS PARTY P MAY go WITHIN 100 HENCE COMMIT `x` IS 2 HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`w3` MEANS PARTY P MAY go WITHIN 100 HENCE COMMIT `x` IS 1 HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`reader` MEANS PARTY P MAY " <> act <> " WITHIN 100 HENCE COMMIT `saw` IS " <> recalled <> " HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`whole` MEANS " <> compound
+  , "#TRACE `whole` AT 0 WITH"
+  , "    PARTY P DOES go AT 10"
+  ]
+  <> [ "    PARTY P DOES look AT 20" | act /= "go" ]
+
+-- | 'lateRecord' with the same value from both sides, and a @reader@ that
+-- takes @look@ at 20 and records what it read of @x@ in @saw@. The records
+-- are in the ledger in the order @matcher@'s (at 10), @settler@'s (at 2) when
+-- the compound is @matcher RAND settler@.
+lateEqualRecords :: Text.Text -> Text.Text -> Text.Text
+lateEqualRecords recalled compound = Text.unlines
+  [ "DECLARE Party IS ONE OF P"
+  , "DECLARE Act IS ONE OF go, stay, look"
+  , "GIVETH A DEONTIC Party Act"
+  , "`matcher` MEANS PARTY P MAY go WITHIN 100 HENCE COMMIT `x` IS 1 HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`settler` MEANS PARTY P MUST stay WITHIN 2 HENCE FULFILLED LEST (COMMIT `x` IS 1 HENCE FULFILLED)"
+  , "GIVETH A DEONTIC Party Act"
+  , "`reader` MEANS PARTY P MAY look WITHIN 100 HENCE COMMIT `saw` IS " <> recalled <> " HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`whole` MEANS " <> compound
+  , "#TRACE `whole` AT 0 WITH"
+  , "    PARTY P DOES go AT 10"
+  , "    PARTY P DOES look AT 20"
+  ]
+
 spec :: Spec
 spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)" do
   describe "a RAND's operands in step" do
@@ -713,6 +758,28 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       outs <- run (twoWriters "`w1` RAND `w3`")
       map isRefused outs `shouldBe` [False]
       map (Text.takeWhile (/= '[')) (concatMap (entriesOf "x") outs) `shouldBe` ["COMMIT `x` IS 1   ", "COMMIT `x` IS 1   "]
+
+    it "answers a plain RECALL made after two sides recorded the same value at one event, however the sides are written (#1252)" do
+      for_ [ "(`w1` RAND `w3`) RAND `reader`", "`reader` RAND (`w1` RAND `w3`)", "`w1` RAND (`w3` RAND `reader`)" ] \ compound -> do
+        outs <- run (readAfterWriters "look" "(RECALL OFFICIAL's `x`)" compound)
+        (compound, map isRefused outs) `shouldBe` (compound, [False])
+        (compound, map (Text.strip . Text.takeWhile (/= '[')) (concatMap (entriesOf "saw") outs)) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
+
+    it "still stops, at the write, when the two sides record different values, with a later reader in the compound (#1252)" do
+      for_ [ "(`w1` RAND `w2`) RAND `reader`", "`reader` RAND (`w2` RAND `w1`)" ] \ compound -> do
+        outs <- run (readAfterWriters "look" "(RECALL OFFICIAL's `x`)" compound)
+        (compound, map stoppedWith outs) `shouldBe` (compound, [Just "record one cell with different values at one event"])
+
+    it "still refuses a read made at the event where two sides record the same value (N19: a match does not see what a sibling records while matching the same event)" do
+      for_ [ "(`w1` RAND `w3`) RAND `reader`", "`reader` RAND (`w1` RAND `w3`)" ] \ compound -> do
+        outs <- run (readAfterWriters "go" "(RECALL OFFICIAL's `x`)" compound)
+        for_ outs (`shouldMention` ["read each other's records"])
+
+    it "answers a plain RECALL made after two equal records that landed out of time order, however the sides are written (#1252)" do
+      for_ [ "(`matcher` RAND `settler`) RAND `reader`", "`reader` RAND (`settler` RAND `matcher`)" ] \ compound -> do
+        outs <- run (lateEqualRecords "(RECALL OFFICIAL's `x`)" compound)
+        (compound, map isRefused outs) `shouldBe` (compound, [False])
+        (compound, map (Text.strip . Text.takeWhile (/= '[')) (concatMap (entriesOf "saw") outs)) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
 
     it "refuses a record that lands after a sibling's record from a later instant, and answers the order that makes them in time (N10's option B, until N20's settle-first is built)" do
       ms <- run (lateRecord "`matcher` RAND `settler`")
