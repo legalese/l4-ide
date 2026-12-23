@@ -7,7 +7,7 @@
 -- The property worth pinning is R13 of
 -- @specs/todo/lexipedia-superset/LTS-VISUALISER.md@ §8: the ladder's lens and
 -- the state graph's lens never stack on one line. A boolean rule earns
--- "Show decision graph" and not "Show state graph"; a regulative rule earns
+-- "Decision graph" and not "Show state graph"; a regulative rule earns
 -- the reverse; and no anchor position carries both. That was measured over
 -- the corpus on 2026-09-15 (0 of 12 regulative rules also pass the ladder's
 -- gate); here it is asserted on a fixture that has one of each, and on two
@@ -128,7 +128,7 @@ spec = do
         Just (verId, tc) -> do
           let ladder = decisionGraphCodeLenses verId tc
               graph  = stateGraphCodeLenses verId tc
-          titlesByLine ladder `shouldBe` [(3, "Show decision graph")]
+          titlesByLine ladder `shouldBe` [(3, "Decision graph")]
           titlesByLine graph  `shouldBe` [(7, "Show state graph")]
           -- R13: no anchor carries both.
           filter (`elem` map lensLine graph) (map lensLine ladder) `shouldBe` []
@@ -192,7 +192,7 @@ spec = do
         Nothing -> expectationFailure "fixture did not type-check"
         Just (verId, tc) ->
           map snd (titlesByLine (decisionGraphCodeLenses verId tc))
-            `shouldBe` ["No decision graph: these clauses would draw more than 300 boxes", "Show decision graph"]
+            `shouldBe` ["No decision graph: these clauses would draw more than 300 boxes", "Decision graph"]
 
   describe "R13 on the corpus" $ do
     -- cabal runs the suite from the package directory; the corpus is one up.

@@ -49,6 +49,15 @@ GIVETH A DEONTIC Party Action
   A `MUST NOT` (or `SHANT`) is not warned about, because its `LEST` follows the forbidden act, deadline or not.
   Under [`EVERY`](EVERY.md), a `WITHIN` on the `ONCE` or `UPON EACH` line is a deadline too.
 - L4 finds that a deadline has passed when it reads an event, or a `WAITUNTIL` (see [EVENT](EVENT.md)), with a later time. That event only shows that time has moved on: it is offered in turn to the rule that follows, so a late payment that is the first thing recorded can still discharge the `LEST` reparation it was written for.
+- An event exactly at the deadline is in time.
+- When one event is past several windows in a chain, a first chance, a second, a third, it is offered to each in turn until it reaches the first whose window is still open, and that is the rule it performs or fails.
+- An event very many windows past a deadline costs work for each window it passes.
+  A rule that names itself after `LEST` with `WITHIN 1` answers an event 500,000 windows late in seconds, using about 200 MB, and stops with a [stack overflow error](../errors/README.md#infinite-loop-detected) for one 1,000,000 windows late.
+  If the rule names itself on both sides of a `RAND` or an `ROR` after `LEST`, the work doubles with each window: an event 18 windows late takes seconds and one 22 windows late takes tens of seconds, and both stop at the limit on steps ([It took more than so many steps](../errors/README.md#it-took-more-than-so-many-steps)) at about 26 windows, after about a minute and 1.5 to 2 GB of memory on a busy machine.
+  Choose a unit of time that keeps the count of windows small: far below a million for the first rule, and under about twenty for the second.
+- A rule that names itself after `LEST`, or a prohibition that names itself after `HENCE`, with a window that is never open, `WITHIN 0` or a negative `WITHIN`, never reaches an open window.
+  L4 stops it with an error that begins "A chain of HENCE or LEST continuations has stalled" and gives the time of the event, not the name of the rule.
+- A rule whose `WITHIN` computes below zero was past its deadline when it became active. It fails at that moment, not before it existed, and the rule that follows counts from there.
 
 ### Anchoring a deadline with OF
 
@@ -640,6 +649,14 @@ PARTY lender MUST (send capital to borrower)
 PARTY Alice  MUST transfer (price PLUS 50) recip WITHIN 30
 ```
 
+Brackets that hold a call of a rule are read as the call, as they are anywhere in
+an expression: ``MUST pay (price `plus` 50)`` calls the rule `_ plus _`, and
+``MUST pay (n `doubled`)`` calls `_ doubled`. A name applied with `OF`, as in
+`(double OF price)`, is the application it says. If the brackets start with a
+constructor and call a rule, as in ``(Red `mixed with blue`)``, they are read as
+a pattern, and `l4 check` refuses them: give the value a name in a `WHERE` and
+write that name in the action.
+
 `recip` above still follows the rule at the top of this section: a reference
 if something in scope is called `recip`, a placeholder otherwise.
 
@@ -712,10 +729,23 @@ the error is given. An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or
 `LEST` does not withhold it.
 
 The warning does not suggest dropping the keyword where that would change the
-rule. That is the case when the name refers to nothing in scope, so that without
-the keyword it would be a placeholder, and the case when the name is both a value
-and a constructor, so that without the keyword it would be the constructor. Fix
-the name there. These warnings are given whatever the check of the name says.
+rule or break it. That is the case when the name refers to nothing in scope, so
+that without the keyword it would be a placeholder, and the case when the name
+is both a value and a constructor, so that without the keyword it would be the
+constructor. Fix the name there. These warnings are given whatever the check of
+the name says.
+
+It is also the case for some brackets. Without the keyword, brackets that start
+with a constructor or with a name that refers to nothing, or that hold such a
+name as an input of a constructor, are read as a pattern, and the rule is
+refused or means something else. A field is the same, as in
+`EXACTLY (total order)`: the warning says to write it with `'s`,
+`(order's total)`, which is read as an expression without the keyword. For any
+other such bracket, keep the keyword, or give the value a name in a `WHERE` and
+write that name in the action. The same holds for brackets that start with a name
+that refers to something and have an input written with `FOLLOWED BY`: without
+the keyword they are read as a pattern, which has no reading as a call. These
+warnings, too, are given whatever the check of the operand says.
 
 ## RAND and ROR
 
@@ -732,7 +762,8 @@ Once an event later than its failure has passed, such a `RAND` counts as lost, a
 If the other side is lost too, the `RAND` keeps running its open part, and a later failure there joins its list, as it would in a `RAND` on its own.
 So an `ROR` whose sides are both lost runs on to the end of the trace while either still has an open part, and a part that starts itself again in a `LEST` adds its failures to the list at every level, up to the limit on how many failures one breach may gather ([More failures were joined into one breach than the limit](../errors/README.md#eval-too-many-joined-failures)).
 So which failures the breach names depends on when the failures took effect, not on which events showed them: a tick that nobody acts on does not change it.
-Two sides that are the same obligation are not merged, so a rule that starts itself again on both sides of an `ROR` doubles what it waits on each time, until the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)).
+Two sides that are the same obligation are not merged, so a rule that starts itself again on both sides of an `ROR` doubles what it waits on each time.
+Where the rule starts itself again under a `HENCE` as well as a `LEST`, the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)); with an `ROR` under the `LEST` alone and one event very many windows past, the limit on steps stops it, as it does a `RAND` (see [WITHIN](#within)).
 Every side of an `ROR` is started, so a rule that starts itself again in a `LEST` on its first side, beside a second side the same event will lose, keeps that second side's duties open at every level until the event reaches them; one event that passes many of the first side's deadlines can then reach the same limit.
 Write the side that starts itself again second, and the other side is lost and let go at each level first.
 

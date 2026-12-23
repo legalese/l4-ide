@@ -657,10 +657,10 @@ spec = describe "L4.Prove.Smt" $ do
     it "keeps the text of a definition that has no annotation, name or string as the words of it" $
       normalisedText "GIVEN year IS NUMBER\n GIVETH BOOLEAN" `shouldBe` "GIVEN year IS NUMBER GIVETH BOOLEAN"
 
-  -- Two names can print as the same text (`y _` prints as `y`), and a section GIVEN, an ASSUME or a
-  -- field is neither in the printed text of a definition nor among the definitions of the environment
-  -- (the outermost Decides of its modules), so a reference written `y` that resolves to one reads as the
-  -- library's. The recognition
+  -- A section GIVEN, an ASSUME or a field is neither in the printed text of a definition nor among the
+  -- definitions of the environment (the outermost Decides of its modules), so a reference written `y`
+  -- that resolves to one reads as the library's. (A local written `y _` used to print as `y`, and so
+  -- hid the difference from the text; it prints as `y _` now.) The recognition
   -- therefore also asks what every name in a definition resolves to. Each case below takes the
   -- typechecked library, makes the readings of `y` in `is leap year` (all three, written as they
   -- were, so the text is the library's) resolve to the thing named, and asks whether the library's
@@ -727,8 +727,8 @@ spec = describe "L4.Prove.Smt" $ do
       recognised env toLocalM `shouldBe` Set.empty
     -- The argument that the printed text and the resolution check together fix what every name is
     -- bound to uses that, within each of the five definitions, the names the definition defines are
-    -- all different, and none can print as another (a name that begins or ends with an underscore
-    -- prints as its first run of keywords). This checks it of each.
+    -- all different, and none can print as another (a name that begins or ends with an underscore can
+    -- print as its first run of keywords). This checks it of each.
     it "defines, in each of the five definitions, names that are all different and print as they are written" $ do
       (env, _) <- checkedEnv "IMPORT daydate\n"
       let ds = [ d | d <- Map.elems (proveDecides env), normalisedDefinition d `elem` libraryDateDefinitions ]

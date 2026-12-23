@@ -115,7 +115,7 @@ DECIDE `age band` adult age IS "another age"
 `` `age band` TRUE 18 `` gives `"at the threshold"`, and `` `age band` TRUE 17 `` gives `"another age"`.
 
 A name alone in brackets, ``(`the threshold`)``, is a new name, like a name without brackets, so it matches anything: with it in the first clause above, `` `age band` TRUE 17 `` gives `"at the threshold"`.
-To compare with a name, write `EXACTLY` before it: `` EXACTLY `the threshold` ``.
+To compare with a name, or with a call of a rule you defined that has words of its own, write `EXACTLY` before it: `` EXACTLY `the threshold` `` or ``(EXACTLY (`the threshold` `plus` 1))``. Without `EXACTLY`, brackets that hold such a call are read as a pattern and `l4 check` refuses them.
 
 The clauses mean the same as one `DECIDE` whose body is a [CONSIDER](../control-flow/CONSIDER.md) with one `WHEN` per clause; a clause that matches anything acts like `OTHERWISE`.
 

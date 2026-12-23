@@ -26,6 +26,7 @@ import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.TypeCheck.Types (CheckError (OutOfScopeError), CheckErrorWithContext (..), EntityInfo, Environment)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
+import L4.TypeSynonym (substituteTypeParams)
 import L4.Utils.Ratio
 import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
@@ -47,7 +48,8 @@ import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
 import Backend.Api
-import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..), stringConversionFn)
+import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..))
+import Backend.MaybeLift (stringConversionFn)
 import L4.Export (AssumeRewrite(..), extractAssumeParamResolveds, rewriteModuleAssumes)
 import L4.Export.Shape (recordLikeConstructor)
 import L4.Discharge (Binder (..), sectionBinders)
@@ -419,6 +421,10 @@ data ModuleInfo = ModuleInfo
     -- ^ for an enum type with a constructor that carries fields: the type's
     -- name, and each constructor's name, ref and fields (none for one that
     -- carries none), in declaration order
+  , miParams       :: Map Unique [Unique]
+    -- ^ record or enum type unique -> the parameters it declares, which its
+    -- fields' types above still name: 'lookupRecord' and 'lookupTagged' put in
+    -- what a type gives for them
   }
 
 -- | Flatten a module's own top-level + nested DECLAREs. Does not
@@ -447,6 +453,9 @@ buildModuleInfo decls = ModuleInfo
       , not (recordLike tyName decl)
       , any (\(MkConDecl _ _ fs) -> not (null fs)) ctors
       ]
+  , miParams       = Map.fromList
+      [ (getUnique tyName, map getUnique params)
+      | MkDeclare _ _ (MkAppForm _ tyName params@(_ : _) _) _ <- decls ]
   }
   where
     -- One constructor, named like the type, that carries fields: a record, as
@@ -510,27 +519,39 @@ expandSyn mi = go synonymExpansionFuel
     go n ty@(TyApp _ name args)
       | Just (params, body) <- Map.lookup (getUnique name) mi.miSynonyms
       , length params == length args =
-          go (n - 1) (subst (Map.fromList (zip params args)) body)
+          go (n - 1) (substituteTypeParams (Map.fromList (zip params args)) body)
       | otherwise = ty
     go _ ty = ty
-    subst sub = \case
-      TyApp ann r []
-        | Just t <- Map.lookup (getUnique r) sub -> t
-        | otherwise -> TyApp ann r []
-      TyApp ann r ts -> TyApp ann r (map (subst sub) ts)
-      other -> other
 
--- | Look up an enum or record type by unique.
+-- | A field's type, as it is declared in a type, with what the type is given
+-- put in place of its parameters: @content IS AN a@ of a @Sealed OF DATE@ is a
+-- DATE. JSONDECODE reads such a field so too
+-- ('L4.EvaluateLazy.Machine.instantiate').
+instantiateField :: ModuleInfo -> Resolved -> [Type' Resolved] -> Type' Resolved -> Type' Resolved
+instantiateField mi name args = case Map.lookup (getUnique name) mi.miParams of
+  Just params | length params == length args -> substituteTypeParams (Map.fromList (zip params args))
+  _ -> id
+
+-- | An enumeration's cases, by the type's unique.
 lookupEnum :: ModuleInfo -> Type' Resolved -> Maybe [(Text, Resolved)]
 lookupEnum mi (TyApp _ name _) = Map.lookup (getUnique name) mi.miEnumVariants
 lookupEnum _ _                 = Nothing
 
+-- | A type with a constructor that carries fields: its name, and each
+-- constructor's name, ref and fields, each field with the type it has in this
+-- type ('instantiateField').
 lookupTagged :: ModuleInfo -> Type' Resolved -> Maybe (Text, [(Text, Resolved, [(Text, Type' Resolved)])])
-lookupTagged mi (TyApp _ name _) = Map.lookup (getUnique name) mi.miTagged
+lookupTagged mi (TyApp _ name args) =
+  fmap (map \(c, ref, fields) -> (c, ref, map (fmap (instantiateField mi name args)) fields))
+    <$> Map.lookup (getUnique name) mi.miTagged
 lookupTagged _ _                 = Nothing
 
+-- | A record: its constructor and its fields (each with its TYPICALLY), each
+-- field with the type it has in this type ('instantiateField').
 lookupRecord :: ModuleInfo -> Type' Resolved -> Maybe (Resolved, [(Text, Type' Resolved, Maybe (Expr Resolved))])
-lookupRecord mi (TyApp _ name _) = Map.lookup (getUnique name) mi.miRecords
+lookupRecord mi (TyApp _ name args) =
+  fmap (map \(field, ty, typically) -> (field, instantiateField mi name args ty, typically))
+    <$> Map.lookup (getUnique name) mi.miRecords
 lookupRecord _ _                 = Nothing
 
 -- | A @TYPICALLY@ default the direct path filled at the root, for an input
@@ -1726,7 +1747,7 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
 
 -- | The inputs with each DATE the wrapper reads with TODATE written as TODATE
 -- reads it. The wrapper reads a DATE input, written out at its head, with
--- TODATE ('Backend.CodeGen.stringConversionFn'), and every other DATE with
+-- TODATE ('Backend.MaybeLift.stringConversionFn'), and every other DATE with
 -- JSONDECODE, which reads more forms ('jsonDateText'). So such an input is
 -- written as the date JSONDECODE reads, "2026-01-05" for "2026-1-5", and the
 -- wrapper reads the same dates at its head as in a field. A date with a time
@@ -2234,7 +2255,7 @@ valueToFnLiteral ei = \case
           _ -> pure $ FnLitString name
   -- JUST x is x. The Maybe wrapper is L4's, not the caller's, and wrapping it
   -- in an object would make every optional field a tagged union the client has
-  -- to unwrap. This matches 'L4.Evaluate.ValueLazyJSON', which the LSP uses.
+  -- to unwrap. This matches 'L4.Evaluate.ValueLazyJSON', which @l4 batch --json@ uses.
   Eval.ValConstructor resolved [v]
     | getUnique resolved == TypeCheck.justUnique -> nfToFnLiteral ei v
   Eval.ValConstructor resolved vals -> do

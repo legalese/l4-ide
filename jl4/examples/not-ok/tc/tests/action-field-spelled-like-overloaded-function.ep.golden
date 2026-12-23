@@ -10,7 +10,12 @@
 -- reported as ambiguous, and the note that the name "refers to" something is not
 -- written beside the error.
 --
--- Giving the placeholder another name makes the rule check.
+-- `largest` is a field of `pay largest`, and this file defines two functions
+-- `largest`, one over numbers and one over text. The refusal is the same: the
+-- field is a placeholder, so the name's meanings are the two functions, and it
+-- is reported once, naming each.
+--
+-- Giving the placeholder another name makes each rule check.
 --
 -- The golden for this file carries the positions of the prelude's two `max`
 -- (`prelude.l4`, line:column), so an edit to the prelude that moves either
@@ -23,7 +28,22 @@ DECLARE Actor IS ONE OF
 
 DECLARE Action IS ONE OF
     `pay maximum` HAS max IS A NUMBER
+    `pay largest` HAS largest IS A NUMBER
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+largest a b MEANS IF a > b THEN a ELSE b
+
+GIVEN a IS A STRING
+      b IS A STRING
+GIVETH A STRING
+largest a b MEANS IF a > b THEN a ELSE b
 
 GIVETH A DEONTIC Actor Action
 `field spelled like overloaded prelude functions` MEANS
     PARTY Buyer MUST `pay maximum` max WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`field spelled like overloaded functions of the file` MEANS
+    PARTY Buyer MUST `pay largest` largest WITHIN 30 HENCE FULFILLED LEST BREACH

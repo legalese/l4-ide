@@ -1,0 +1,64 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: rule-parts-do-not-fit.l4
+  Hidden: no
+  Range: 12:5-12:35
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of RAND is expected to be of type
+
+      DEONTIC OF Actor, Action
+
+    but is here of type
+
+      DEONTIC OF NUMBER, Action
+
+File: rule-parts-do-not-fit.l4
+  Hidden: no
+  Range: 16:44-16:45
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The second input of ROR is expected to be of type
+
+      DEONTIC OF Actor, Action
+
+    but is here of type
+
+      NUMBER
+
+File: rule-parts-do-not-fit.l4
+  Hidden: no
+  Range: 22:24-22:25
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    All branches of an IF-THEN-ELSE or a BRANCH must have the same type.
+    From looking at the context, I have inferred that this type must be
+
+      DEONTIC OF Actor, Action
+
+    but this branch is of type
+
+      NUMBER
+
+File: rule-parts-do-not-fit.l4
+  Hidden: no
+  Range: 23:19-23:20
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    All branches of an IF-THEN-ELSE or a BRANCH must have the same type.
+    From looking at the context, I have inferred that this type must be
+
+      DEONTIC OF Actor, Action
+
+    but this branch is of type
+
+      NUMBER

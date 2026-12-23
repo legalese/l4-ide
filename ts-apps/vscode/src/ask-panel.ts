@@ -33,6 +33,7 @@ const shown = (name: string) => name.replace(/`/g, '')
 export class AskMePanel {
   #rule: AskMeInfo | undefined
   #registered: vscode.WebviewPanel | undefined
+  #onActive: ((file: vscode.Uri) => void) | undefined
   readonly #panels: PanelManager
   readonly #messenger = new Messenger({ debugLog: false })
 
@@ -69,7 +70,7 @@ export class AskMePanel {
         await this.showOnLadder(msg.verDocId, msg.srcPos, msg.answers)
       } catch (e) {
         this.outputChannel.appendLine(
-          `[interview] Show decision graph failed: ${e instanceof Error ? e.message : String(e)}`
+          `[interview] Decision graph failed: ${e instanceof Error ? e.message : String(e)}`
         )
       }
     })
@@ -82,13 +83,34 @@ export class AskMePanel {
     await this.#panels.render(this.context, vscode.Uri.parse(verDocId.uri))
     const panel = this.#panels.getPanel()
     if (!panel) return
+    // The Interview is answered from the keyboard: it takes the focus, from the editor or the
+    // sidebar it was opened from. (The decision graph leaves the focus where it is.)
+    panel.reveal(undefined, false)
     panel.title = `Interview · ${shown(fnName)}`
     if (this.#registered !== panel) {
       this.#messenger.registerWebviewPanel(panel)
       this.#registered = panel
+      panel.onDidChangeViewState(() => {
+        const file = this.activeFile()
+        if (file) this.#onActive?.(file)
+      })
     }
     await this.#panels.getWebviewFrontendIsReadyPromise()
     await this.#messenger.sendRequest(ShowAskMe, askFrontend, info)
+  }
+
+  /** The file of the rule the tab is on, while the tab is the active editor. */
+  activeFile(): vscode.Uri | undefined {
+    const panel = this.#panels.getPanel()
+    return panel?.active && this.#rule
+      ? vscode.Uri.parse(this.#rule.verDocId.uri)
+      : undefined
+  }
+
+  /** Tell `f` the rule's file whenever the tab becomes the active editor, so that the
+   *  sidebar can keep to that file, as it does to an editor's. */
+  onDidBecomeActive(f: (file: vscode.Uri) => void) {
+    this.#onActive = f
   }
 
   #pending: ReturnType<typeof setTimeout> | undefined

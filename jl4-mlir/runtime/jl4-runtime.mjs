@@ -683,9 +683,11 @@ function runDeonticInternal(contract, startTime, events, args, meta) {
     // Walk the remaining events IN ORDER, mirroring jl4-core's
     // ScrutinizeEvent loop (EvaluateLazy/Machine.hs:942-1057):
     //   * timing check FIRST — an event whose stamp is strictly past the
-    //     obligation's absolute deadline discharges it (MAY → HENCE) or
-    //     breaches it (MUST/DO → LEST, else DeadlineMissed) NAMING that
-    //     event, even if a *later* event would have matched;
+    //     obligation's absolute deadline lapses it (MAY → LEST, else
+    //     FULFILLED) or breaches it (MUST/DO → LEST, else DeadlineMissed)
+    //     NAMING that event, even if a *later* event would have matched;
+    //     the rule that follows counts from the missed deadline and is
+    //     offered that event;
     //   * otherwise, a party+action match fulfils the obligation and
     //     continues with HENCE against the remaining events;
     //   * a non-matching within-deadline event is "observed" (it advances
@@ -702,9 +704,11 @@ function runDeonticInternal(contract, startTime, events, args, meta) {
       if (absoluteDeadline != null && ratCmp(stamp, absoluteDeadline) > 0) {
         // Deadline lapsed at this event.
         if (modal === "MAY") {
-          // Permission not exercised in time — that's fine; continue with
-          // HENCE (defaults to FULFILLED).
-          current = current.hence || { kind: "FULFILLED" };
+          // Permission not exercised in time: continue with LEST, which
+          // defaults to FULFILLED, as in the core evaluator (Machine.hs,
+          // Contract5: a lapsed permission takes its LEST, and its HENCE
+          // only when it is used).
+          current = current.lest || { kind: "FULFILLED" };
         } else if (current.lest) {
           // Explicit LEST clause takes over.
           current = current.lest;
@@ -725,8 +729,12 @@ function runDeonticInternal(contract, startTime, events, args, meta) {
             ctx,
           };
         }
-        obligationStart = stamp;
-        cursor = i + 1;
+        // The rule that follows counts from the missed deadline, not from the
+        // event that showed it had passed (no earlier than this rule's own
+        // start, for a WITHIN below zero), and is offered that event: it is
+        // not consumed here, so the rule that follows can match it.
+        obligationStart = ratMax(absoluteDeadline, obligationStart);
+        cursor = i;
         advancedNode = true;
         break;
       }

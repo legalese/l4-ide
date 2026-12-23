@@ -456,6 +456,18 @@ main = do
     , test "helper-result NUMBER cmp → __l4_rat_cmp" testHelperResultNumberCmp
     , test "WHERE-local vs constant → __l4_rat_cmp"  testWhereLocalVsConstantCmp
     , test "helper-result STRING == → __l4_str_eq"   testHelperResultStringEq
+    , test "bracketed-expression CONSIDER → supported:false" $
+        testComputedPatternUnsupported [ "`the limit` MEANS 5", "" ]
+          [ "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` MEANS"
+          , "  CONSIDER n"
+          , "    WHEN (`the limit` PLUS 1) THEN 6"
+          , "    OTHERWISE 0" ]
+    , test "a computed pattern in the last branch → supported:false" $
+        testComputedPatternUnsupported [ "`the limit` MEANS 5", "" ]
+          [ "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` MEANS"
+          , "  CONSIDER n"
+          , "    WHEN 4 THEN 5"
+          , "    WHEN (`the limit` PLUS 1) THEN 6" ]
     ]
   if and results
     then do
@@ -2294,3 +2306,27 @@ bareCmpf mlir =
     && not (T.isInfixOf "@__l4_rat_cmp" mlir)
     && not (T.isInfixOf "@__l4_str_eq" mlir)
     && not (T.isInfixOf "@__l4_str_cmp" mlir)
+
+-- | A @CONSIDER@ whose @WHEN@ compares the scrutinee with a computed value,
+-- written @EXACTLY expr@ or as an expression in brackets (both parse to
+-- 'PatExpr'), cannot be evaluated as a guard by the WASM backend. It used to
+-- always match (return @trueI1@) and ship as @supported: true@, so every input
+-- took that branch; now the enclosing function is flagged @supported: false@,
+-- so the proxy routes it to a fallback evaluator. The first argument is what
+-- the file has above the exported rule, the second the rule, from its @GIVEN@.
+testComputedPatternUnsupported :: [T.Text] -> [T.Text] -> IO Bool
+testComputedPatternUnsupported before body = do
+  let src = T.unlines (before <> ("@export Compute" : body))
+  case schemaWithDiagnostics src of
+    Left errs -> do
+      putStrLn $ "\n    typecheck failed: " <> show errs
+      pure False
+    Right json -> do
+      let ok = T.isInfixOf "\"supported\":false" json
+            && T.isInfixOf "computed-expression pattern" json
+      unless ok $
+        putStrLn $ "\n    expected supported:false for the computed pattern. got:\n    "
+          <> T.unpack (T.take 600 json)
+      pure ok
+  where
+    unless b act = if b then pure () else act

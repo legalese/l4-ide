@@ -54,12 +54,12 @@ not `transfer is permitted` with `a transfer at` with 364 and `FALSE`
 `transfer is permitted` with `a transfer at` with 364 and `TRUE`
 `transfer is within the one-year restricted period` with `a transfer at` with 364 and `FALSE`
 not `transfer is within the one-year restricted period` with `a transfer at` with 365 and `FALSE`
-`transfer is within the one-year restricted period` with `a transfer from _ to _` with 1 March 2023 and 29 February 2024
-not `transfer is within the one-year restricted period` with `a transfer from _ to _` with 1 March 2023 and 1 March 2024
-`transfer is within the one-year restricted period` with `a transfer from _ to _` with 1 June 2021 and 31 May 2022
-not `transfer is within the one-year restricted period` with `a transfer from _ to _` with 1 June 2021 and 1 June 2022
-`days until the first anniversary of the issuance` with `a transfer from _ to _` with 1 March 2023 and 29 February 2024
-`days until the first anniversary of the issuance` with `a transfer from _ to _` with 1 June 2021 and 31 May 2022
+`transfer is within the one-year restricted period` with (a transfer from 1 March 2023 to 29 February 2024)
+not `transfer is within the one-year restricted period` with (a transfer from 1 March 2023 to 1 March 2024)
+`transfer is within the one-year restricted period` with (a transfer from 1 June 2021 to 31 May 2022)
+not `transfer is within the one-year restricted period` with (a transfer from 1 June 2021 to 1 June 2022)
+`days until the first anniversary of the issuance` with (a transfer from 1 March 2023 to 29 February 2024)
+`days until the first anniversary of the issuance` with (a transfer from 1 June 2021 to 31 May 2022)
 executing contract `resale restriction` with `a transfer at` with 364 and `TRUE` at 0 with the following events: party `Purchaser` did `transfer the securities` at 100
 executing contract `resale restriction` with `a transfer at` with 100 and `FALSE` at 0 with the following events: party `Purchaser` did `transfer the securities` at 200
 `(a)(4) — a family or trust transferee, or a death-or-divorce circumstance` with `a transfer under limb (4) at` with 100, `TRUE`, `FALSE`, `FALSE`, `FALSE`, `FALSE` and `FALSE`

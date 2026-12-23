@@ -172,6 +172,7 @@ test-suite jl4-service-test
     DisplayNamesAgreeSpec
     ImportRingSpec
     IntegrationSpec
+    L4Source
     LedgerMcpSpec
     LedgerRoutesSpec
     LedgerStoreSpec
@@ -222,7 +223,7 @@ test-suite jl4-service-test
     servant >=0.20.2 && <0.21,
     servant-server >=0.20.2 && <0.21,
     stm,
-    string-interpolate,
+    template-haskell,
     temporary,
     text,
     time,

@@ -205,6 +205,27 @@ isExpandableSynonym r = asks \ env -> case Map.lookup (getUnique r) env.entityIn
   Just (_, KnownType _ _ (Just _)) -> True
   _                                -> False
 
+-- | 'unify', all or nothing: when the two types do not unify, none of the
+-- bindings the attempt made is kept. 'unify' alone keeps those it made before
+-- it found the difference, and goes on to the siblings of the part that did not
+-- fit, so that after @PAIR OF a, a@ against @PAIR OF NUMBER, STRING@ the first
+-- @a@ is bound. It adds no error of its own either way; the one error that
+-- 'unify' reports, a chain of type synonyms too long to follow, stays.
+--
+-- The substitution, and the log of the variables it binds that
+-- 'CheckState.bindLog' keeps beside it, are put back as they were.
+unifyOrLeaveAlone :: Type' Resolved -> Type' Resolved -> Check Bool
+unifyOrLeaveAlone t1 t2 = do
+  substitution <- use #substitution
+  boundSoFar <- use #bindLog
+  howMany <- use #bindLogLen
+  fits <- unify t1 t2
+  unless fits do
+    assign #substitution substitution
+    assign #bindLog boundSoFar
+    assign #bindLogLen howMany
+  pure fits
+
 -- | Bind an unbound inference variable to a type, unless the variable
 -- occurs in it. The type is substituted in full first: a variable that
 -- the substitution maps to something mentioning @i@ is an occurrence of

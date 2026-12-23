@@ -119,10 +119,11 @@ build_wasm() {
 find_wasm_output() {
     section "Locating build output"
     
-    # Find the WASM binary
-    WASM_BINARY=$(find "$DIST_DIR" -path "*/wasm32-wasi/*/jl4-wasm/jl4-wasm.wasm" -type f 2>/dev/null | head -1)
+    # Ask cabal, not find: a build at another optimization level leaves its
+    # binary in a folder of its own, and find could take that older one
+    WASM_BINARY=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project 2>/dev/null)
     
-    if [ -z "$WASM_BINARY" ]; then
+    if [ ! -f "$WASM_BINARY" ]; then
         error "Could not find jl4-wasm.wasm in $DIST_DIR"
     fi
     

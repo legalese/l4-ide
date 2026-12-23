@@ -140,7 +140,7 @@ data VizConfig = MkVizConfig
   -- ^ Attach to every call leaf the called rule's body, beta-reduced with the
   -- call's arguments ('V.UBoolVar' / 'V.App' @expansion@). Off by default. On
   -- only when an @l4.visualize@ request asks for it with @{"expandCalls": true}@
-  -- ('LSP.L4.Actions.VisualiseOptions'); the IDE's "Show decision graph" lens does
+  -- ('LSP.L4.Actions.VisualiseOptions'); the IDE's "Decision graph" lens does
   -- not, and @l4 verify@, the service and the REPL never do.
   , readBackByIdentity :: !Bool
   -- ^ Read a call of an operator back as the built-in's node only if its callee IS the built-in

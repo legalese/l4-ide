@@ -1,0 +1,28 @@
+-- A mixfix rule whose pattern starts and ends with a word, written
+-- `` `shade` n `tinted` ``, is called as `` `shade` 3 `tinted` ``. The type
+-- checker names it by its canonical pattern, `shade _ tinted`, which no source
+-- can write.
+--
+-- `l4 batch` and the REPL run the module they print back, so the printer has to
+-- write the definition and its calls in the surface form. Written as
+-- `` `shade _ tinted` OF 3 `` the call names nothing in the printed module. The
+-- prettyLayout round trip over this corpus is what catches that.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`shade` n `tinted` MEANS n PLUS 1
+
+GIVEN n IS A NUMBER, m IS A NUMBER
+GIVETH A NUMBER
+`shade` n `tinted by` m MEANS n PLUS m
+
+GIVETH A NUMBER
+`one call` MEANS `shade` 3 `tinted`
+
+GIVETH A NUMBER
+`one call with two inputs` MEANS `shade` 3 `tinted by` 4
+
+#EVAL `one call`
+#EVAL `one call with two inputs`
+#ASSERT `one call` EQUALS 4
+#ASSERT `one call with two inputs` EQUALS 7

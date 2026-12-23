@@ -12,7 +12,7 @@ import Data.Foldable (for_)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Maybe as Maybe
-import Data.String.Interpolate (i)
+import L4Source (l4)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Control.Monad.Trans.Except (runExceptT)
@@ -37,7 +37,7 @@ import qualified TestData as TD
 -- ----------------------------------------------------------------------------
 
 simpleAndL4 :: Text
-simpleAndL4 = [i|
+simpleAndL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -45,7 +45,7 @@ DECIDE `simple and` IF a AND b
 |]
 
 simpleOrL4 :: Text
-simpleOrL4 = [i|
+simpleOrL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -53,7 +53,7 @@ DECIDE `simple or` IF a OR b
 |]
 
 nestedL4 :: Text
-nestedL4 = [i|
+nestedL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
       c IS A BOOLEAN
@@ -62,7 +62,7 @@ DECIDE `nested` IF (a AND b) OR c
 |]
 
 notL4 :: Text
-notL4 = [i|
+notL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -70,7 +70,7 @@ DECIDE `with not` IF (NOT a) AND b
 |]
 
 threeWayAndL4 :: Text
-threeWayAndL4 = [i|
+threeWayAndL4 = [l4|
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
       drinks IS A BOOLEAN
@@ -82,7 +82,7 @@ DECIDE compute_qualifies IF walks AND eats AND drinks
 -- inside an OR, so it is the LEAST informative question and must be asked LAST.
 -- Without the TYPICALLY prior it would tie the others and lead by source order.
 presumedOrL4 :: Text
-presumedOrL4 = [i|
+presumedOrL4 = [l4|
 GIVEN presumed IS A BOOLEAN TYPICALLY FALSE
       a IS A BOOLEAN
       b IS A BOOLEAN
@@ -93,7 +93,7 @@ DECIDE d IF presumed OR a OR b
 -- Same structure, no TYPICALLY: the prior-free baseline ranks by source order,
 -- so `presumed` leads.
 plainOrL4 :: Text
-plainOrL4 = [i|
+plainOrL4 = [l4|
 GIVEN presumed IS A BOOLEAN
       a IS A BOOLEAN
       b IS A BOOLEAN
@@ -116,7 +116,7 @@ DECIDE d IF presumed OR a OR b
 -- binding reach every twin" is observable as a decision value, not just as a
 -- map's cardinality.
 twinLeavesL4 :: Text
-twinLeavesL4 = [i|
+twinLeavesL4 = [l4|
 GIVEN n IS A NUMBER
       p IS A BOOLEAN
       q IS A BOOLEAN
@@ -132,7 +132,7 @@ DECIDE twins IF (n GREATER THAN 5 AND p) OR (n GREATER THAN 5 AND q)
 -- absent from @varLabelByUnique@ and therefore from the atomId map. They are the
 -- case that decides what the annotation's fallback must be.
 appOfBooleansL4 :: Text
-appOfBooleansL4 = [i|
+appOfBooleansL4 = [l4|
 GIVEN x IS A BOOLEAN
       y IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -147,7 +147,7 @@ DECIDE `app leaf` IF (`both of` a b) OR c
 
 -- | A rule that reaches a refusal through a rule of no inputs (R7).
 refusingL4 :: Text
-refusingL4 = [i|
+refusingL4 = [l4|
 GIVETH A BOOLEAN
 `not modelled` MEANS REFUSE "the other conditions are not modelled"
 
@@ -160,7 +160,7 @@ DECIDE eligible IF adult AND `not modelled`
 -- them. Both sides are compound, so the support assertions below are about more than
 -- one atom apiece.
 impliesL4 :: Text
-impliesL4 = [i|
+impliesL4 = [l4|
 GIVEN upper IS A BOOLEAN
       side IS A BOOLEAN
       glazed IS A BOOLEAN
@@ -803,7 +803,7 @@ agreementTests = do
 -- @rootUnique@, the planner as the parameter's LABEL — so this is the shape where
 -- the two namespaces are furthest apart before reconciliation.
 projectionsL4 :: Text
-projectionsL4 = [i|
+projectionsL4 = [l4|
 DECLARE Person HAS
     age IS A NUMBER
     citizen IS A BOOLEAN
@@ -820,7 +820,7 @@ DECIDE eligible IF p's citizen AND p's resident AND p's age GREATER THAN 18
 -- the expansion duplicates @a@, which makes a twin out of ordinary drafting
 -- rather than out of a fixture built to produce one.
 whereDefinedL4 :: Text
-whereDefinedL4 = [i|
+whereDefinedL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
       c IS A BOOLEAN
@@ -836,7 +836,7 @@ DECIDE outer IF `left side` OR (`right side` AND c)
 -- NOT be twins: an atomId is a hash of the rendered call, so @`both of` a b@ and
 -- @`both of` b a@ are two questions, not one.
 repeatedCallsL4 :: Text
-repeatedCallsL4 = [i|
+repeatedCallsL4 = [l4|
 GIVEN x IS A BOOLEAN
       y IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -851,7 +851,7 @@ DECIDE `repeated calls` IF (`both of` a b) OR (`both of` b a)
 -- | The mirror of 'repeatedCallsL4': the SAME call written twice, which must be
 -- one question over several occurrences.
 sameCallTwiceL4 :: Text
-sameCallTwiceL4 = [i|
+sameCallTwiceL4 = [l4|
 GIVEN x IS A BOOLEAN
       y IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -868,7 +868,7 @@ DECIDE `same call twice` IF (`both of` a b AND c) OR (`both of` a b AND NOT c)
 -- INTACT (see 'LSP.L4.Viz.QueryPlan.vizExprToBoolExpr'), so scope and requirement
 -- are separate roots; a question asked on both sides must still be one question.
 impliesTwinL4 :: Text
-impliesTwinL4 = [i|
+impliesTwinL4 = [l4|
 GIVEN n IS A NUMBER
       p IS A BOOLEAN
 GIVETH A BOOLEAN

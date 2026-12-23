@@ -1,0 +1,78 @@
+-- Calls of mixfix rules with no @nlg sentence, in `l4 nlg`. Such a call reads
+-- as it was written, with brackets round an input of more than one part.
+-- jl4/tests-cli/Main.hs, "a mixfix call with no @nlg", has one line per #EVAL.
+
+GIVEN person IS A STRING
+      program IS A STRING
+GIVETH A BOOLEAN
+person `is eligible for` program MEANS person EQUALS program
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+a `less` b MEANS a MINUS b
+
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+a `percent` MEANS a DIVIDED BY 100
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+`the bare` a `and` b MEANS a PLUS b
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+a `unless` b MEANS a AND NOT b
+
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+@nlg %a% doubled
+`dbl` a MEANS a TIMES 2
+
+GIVEN p IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg %p% is shown
+`shown` p MEANS p
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+`f2` a b MEANS a PLUS b
+
+DECLARE Box HAS
+  `width` IS A NUMBER
+
+GIVEN a IS A NUMBER
+GIVETH A Box
+a `boxed` MEANS Box WITH width IS a
+
+-- as written, name first, and by OF
+#EVAL "Ann" `is eligible for` "Medicare"
+#EVAL `the bare` 3 `and` 4
+#EVAL 3 `percent`
+#EVAL `less` 3 4
+#EVAL `less` OF 3, 4
+-- one mixfix call inside another
+#EVAL (3 `less` 4) `percent`
+#EVAL 3 `less` (4 `percent`)
+#EVAL 10 `less` (5 `less` 2)
+-- beside arithmetic, NOT and a comparison
+#EVAL 10 MINUS (5 `less` 2)
+#EVAL (10 `less` 5) MINUS 2
+#EVAL (3 PLUS 4) `percent`
+#EVAL (3 `less` 4) AT LEAST 5
+#EVAL NOT (TRUE `unless` FALSE)
+#EVAL (NOT TRUE) `unless` FALSE
+#EVAL (TRUE AND FALSE) `unless` TRUE
+-- beside other calls, with a sentence and without
+#EVAL `f2` (3 `less` 4) 5
+#EVAL (`f2` 3 4) `less` 5
+#EVAL (`dbl` 3) `less` 4
+#EVAL `dbl` (3 `less` 4)
+#EVAL `shown` (TRUE `unless` (TRUE OR FALSE))
+-- in a list, before a field, and an IF
+#EVAL LIST 3, (`the bare` 4 `and` 5)
+#EVAL ((3 `boxed`)'s width) `less` 2
+#EVAL (IF TRUE THEN 1 ELSE 2) `less` 3

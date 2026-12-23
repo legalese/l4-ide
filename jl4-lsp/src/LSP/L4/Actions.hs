@@ -10,12 +10,11 @@ import Control.Applicative
 import Control.Monad.Trans.Maybe
 import qualified Data.Aeson as Aeson
 import qualified Optics
-import Data.Char (isAlphaNum)
+import Data.Char (isAlphaNum, toLower)
 import qualified Data.List as List
 import Data.Ord (Down (..))
 import Data.Text.Mixed.Rope (Rope)
 import qualified Data.Text.Mixed.Rope as Rope
-import qualified Text.Fuzzy as Fuzzy
 
 import L4.Annotation
 import L4.FindDefinition
@@ -191,7 +190,7 @@ evalApp evalConfig entityInfo contextModule evalParams recentViz =
 -- Code lenses above DECIDEs
 -- ----------------------------------------------------------------------------
 
--- | The ladder's lens: "Show decision graph" above every top-level @DECIDE@
+-- | The ladder's lens: "Decision graph" above every top-level @DECIDE@
 -- the visualiser can draw. The gate is speculative — each candidate is
 -- actually visualised and kept only if that succeeds — because there are
 -- many @DECIDE@/@MEANS@ shapes the visualiser does not handle yet, and a lens
@@ -222,7 +221,7 @@ decisionGraphCodeLenses verTextDocId typeCheck =
     lensTitle decide =
       let cfg = Ladder.mkVizConfig verTextDocId typeCheck.module' typeCheck.substitution False
       in case Ladder.doVisualize decide cfg of
-           Right _ -> Just "Show decision graph"
+           Right _ -> Just "Decision graph"
            Left (Ladder.ClauseGroupTooLarge budget) ->
              Just ("No decision graph: these clauses would draw more than " <> Text.pack (show budget) <> " boxes")
            Left (Ladder.ClauseGroupTooLong _) ->
@@ -312,7 +311,7 @@ instance Aeson.FromJSON VisualiseOptions where
 {- | Decode the arguments of @l4.visualize@ after the document identifier.
 
 * @[srcPos, simplify]@: a render of the @DECIDE@ at @srcPos@, without expansions
-  (what the "Show decision graph" lens sends).
+  (what the "Decision graph" lens sends).
 * @[srcPos, simplify, options]@: the same, with 'VisualiseOptions'. An options
   value that is not an object of that shape is an error, not a silent default.
 * anything else: auto-refresh of the most recent render (@Right Nothing@), as
@@ -418,7 +417,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
 
 {- | The reply to @l4/inlineExprs@: unfold the calls the reader asked for in
 the decision last drawn, draw the result again, and put its atomIds into the
-SAME namespace "Show decision graph" uses ('VizQueryPlan.annotateLadderWithAtomIds').
+SAME namespace "Decision graph" uses ('VizQueryPlan.annotateLadderWithAtomIds').
 
 Without that last step the reply carried the visualiser's raw ids, so every
 leaf the expand did not touch changed id across it and a client's answers keyed
@@ -523,6 +522,20 @@ outlineLocals = \ case
   LetIn _ locals _ -> filter (not . isClausesBinding) locals
   _                -> []
 
+-- | The items whose text has the pattern's characters in order, whatever stands
+-- between them and in either case. Runs of matching characters score higher, and
+-- the highest score comes first.
+fuzzyFilter :: Text -> (a -> Text) -> [a] -> [a]
+fuzzyFilter pat text items =
+  map snd $ List.sortOn (Down . fst) [(s, x) | x <- items, Just s <- [score (text x)]]
+  where
+    score t = case Text.foldl' advance (0 :: Int, 0, Text.unpack pat) t of
+      (total, _, []) -> Just total
+      _              -> Nothing
+    advance (total, run, p : ps) c
+      | toLower p == toLower c = let run' = run * 2 + 1 in (total + run', run', ps)
+    advance (total, _, ps) _ = (total, 0, ps)
+
 completions :: Rope -> NormalizedUri -> TypeCheckResult -> Position -> [CompletionItem]
 completions rope nuri typeCheck pos@(Position ln col) = do
   let textBeforeCursor =
@@ -556,13 +569,7 @@ completions rope nuri typeCheck pos@(Position ln col) = do
         | otherwise = item
 
       filterMatchesOn f is =
-        map Fuzzy.original $ Fuzzy.filter
-          completionPrefix
-          is
-          mempty
-          mempty
-          f
-          False
+        fuzzyFilter completionPrefix f is
 
       mkKeyWordCompletionItem kw = (defaultCompletionItem kw)
         { CompletionItem._kind =  Just CompletionItemKind_Keyword
