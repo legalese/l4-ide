@@ -18,7 +18,7 @@ import FileBrowser (searchIdentifier, searchTextWith, SearchMatch (..))
 import SearchPattern (compilePatterns, identifierSyntax, invalidPatternNote, noMatchHint, patternSyntax)
 import Logging (logInfo, logWarn)
 import L4.FunctionSchema (Parameters (..))
-import Shared (collectMetadataEntries, collectDeploymentMetadata, collectRefusedExports, findRefused, refusedExportReason, jsonError, sanitizeParameters, presumptionKey, presumptionSchema, presumptionCollision, inputSanitizedTo, buildPropertyReverseMap, remapFnLiteralKeys, sanitizeFieldNamesInText)
+import Shared (asciiName, nameCode, collectMetadataEntries, collectDeploymentMetadata, collectRefusedExports, findRefused, refusedExportReason, jsonError, sanitizeParameters, presumptionKey, presumptionSchema, presumptionCollision, inputSanitizedTo, buildPropertyReverseMap, remapFnLiteralKeys, sanitizeFieldNamesInText)
 import Types
 
 import Control.Monad (forM)
@@ -33,7 +33,7 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as Aeson.Types
 import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
-import Data.Char (isAlphaNum)
+import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Map.Strict (Map)
 import Data.Text (Text)
@@ -416,45 +416,40 @@ fileToolDefinitions =
     ]
   ]
 
--- | Sanitize a name for use as a tool name. Allowed chars are what
--- 'isAlphaNum' allows (any Unicode letter or number), @_@ and @-@, which is
--- wider than Anthropic's tool-name regex `^[a-zA-Z0-9_-]{1,64}$` for a name with
--- a non-ASCII letter — no dots, even though MCP spec is more permissive. Dots in
--- the source name are remapped to hyphens. A name may start with a digit here;
--- the WebMCP script gives such a name a leading @_@.
+-- | Sanitize a name for use as a tool name.
 sanitizeName :: Int -> Text -> Text
-sanitizeName maxLen name =
-  let s = Text.map (\c -> if isAlphaNum c || c == '_' || c == '-' then c else '-') name
-      s' = collapseHyphens $ Text.dropWhile (== '-') $ Text.dropWhileEnd (== '-') s
-      s'' = if Text.null s' || not (isAlphaStart (Text.head s'))
-            then "_" <> s' else s'
-  in Text.take maxLen s''
- where
-  isAlphaStart c = isAlphaNum c || c == '_'
-  collapseHyphens t =
-    let collapsed = Text.replace "--" "-" t
-    in if collapsed == t then t else collapseHyphens collapsed
+sanitizeName = asciiName "rule"
 
+-- | The tool name of every function. A name that functions of several
+-- deployments share ends in as much of the deployment id as tells them apart.
+-- One that several functions of the same deployment share (@section 33D(1)@
+-- and @section 33D-1@, or two names that differ only past the cut) ends in a
+-- code made from the L4 name, or a call to one would run the other.
+--
+-- Two files of a deployment may export the same name. That is one tool, for
+-- the later of the two, which is the one that a call runs.
 buildToolNames :: [(Text, FunctionSummary)] -> [(Text, Text, FunctionSummary)]
 buildToolNames entries =
   let maxLen = 60
-      groups :: Map Text [(Text, FunctionSummary)]
-      groups = Map.fromListWith (++)
-        [ (sanitizeName maxLen fn.fsName, [(deployId, fn)])
+      groups :: Map Text (Map (Text, Text) FunctionSummary)
+      groups = Map.fromListWith Map.union
+        [ (sanitizeName maxLen fn.fsName, Map.singleton (deployId, fn.fsName) fn)
         | (deployId, fn) <- entries
         ]
   in concatMap (\(key, grp) ->
-    case grp of
+    case [(deployId, fn) | ((deployId, _), fn) <- Map.toList grp] of
       [(deployId, fn)] -> [(key, deployId, fn)]
-      _ ->
-        let deps = [(sanitizeName maxLen deployId, deployId, fn) | (deployId, fn) <- grp]
-        in [ let suffix = "-" <> Text.take prefixLen sanitizedDep
-                 baseName = sanitizeName (maxLen - Text.length suffix) fn.fsName
-                 prefixLen = findUniquePrefix sanitizedDep
-                   [sd | (sd, _, _) <- deps, sd /= sanitizedDep]
-             in (baseName <> suffix, deployId, fn)
-           | (sanitizedDep, deployId, fn) <- deps
-           ]
+      fns ->
+        [ let (own, others) = List.partition (== deployId) (map fst fns)
+              sanitizedDep = sanitizeName maxLen deployId
+              prefixLen = findUniquePrefix sanitizedDep
+                (filter (/= sanitizedDep) (map (sanitizeName maxLen) others))
+              depSuffix = if null others then "" else "-" <> Text.take prefixLen sanitizedDep
+              nameSuffix = if length own > 1 then "-" <> nameCode 6 fn.fsName else ""
+              suffix = depSuffix <> nameSuffix
+          in (sanitizeName (maxLen - Text.length suffix) fn.fsName <> suffix, deployId, fn)
+        | (deployId, fn) <- fns
+        ]
     ) (Map.toList groups)
 
 findUniquePrefix :: Text -> [Text] -> Int

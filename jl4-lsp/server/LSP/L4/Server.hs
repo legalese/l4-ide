@@ -2,7 +2,14 @@
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module Main (main) where
+-- | The L4 language server. @l4 lsp@ runs it, and so does @l4@ started under
+-- the name @jl4-lsp@, which editor set-ups older than @l4 lsp@ start.
+module LSP.L4.Server
+  ( ServerOptions
+  , serverOptionsParser
+  , serveLsp
+  , lspMain
+  ) where
 
 import LSP.Logger
 import LSP.Core.Debouncer
@@ -60,15 +67,24 @@ import qualified Options.Applicative as Opa
 
 -- ----------------------------------------------------------------------------
 
-main :: IO ()
-main = do
+-- | What @l4@ is under the name @jl4-lsp@: the server, with its options on the
+-- command line.
+lspMain :: IO ()
+lspMain = serveLsp =<< Opa.execParser parserInfo
+ where
+  parserInfo =
+    Opa.info
+      (Opa.helper <*> versionOption <*> serverOptionsParser)
+      (Opa.briefDesc <> Opa.progDesc "The L4 language server. Invoke to run using StdIO")
+
+-- | Run the language server until its client goes away.
+serveLsp :: ServerOptions -> IO ()
+serveLsp options = do
   -- Setup the logger
   recorder <- makeDefaultStderrRecorder Nothing
   let prettyRecorder = cmapWithPrio pretty recorder
 
-  -- Get Arguments.
-  -- If we wanted to, here is where we would add argument parsing
-  args <- getDefaultArguments prettyRecorder
+  args <- serverArguments prettyRecorder options
   -- Run the Language Server in all its glory!
   defaultMain prettyRecorder args
 
@@ -163,8 +179,8 @@ data Arguments = Arguments
   -- ^ flag to disable kick used for testing
   }
 
-data CliOptions
-  = MkCliOptions
+data ServerOptions
+  = MkServerOptions
   { cwd :: Maybe FilePath
   , maxAnalyses :: Maybe Natural
   , communication :: CommunicationKind
@@ -176,29 +192,26 @@ data CommunicationKind
   | Websocket {host :: String, port :: Int}
   deriving stock (Eq, Show)
 
-parseComm :: Opa.ParserInfo CliOptions
-parseComm =
-  Opa.info
-    (versionOption <*> (MkCliOptions
-      <$> Opa.optional (Opa.strOption (Opa.long "cwd"))
-      <*> Opa.optional (Opa.option positive
-            (Opa.long "max-analyses" <> Opa.metavar "N"
-              <> Opa.help "Run at most N analyses (l4/verify, l4/coverage, l4/prove) at once; more wait their turn. Default: half the server's threads, at least 1"))
-      <*>
-      (Opa.helper <*> Opa.hsubparser
-        (Opa.command "ws"
-          (Opa.info
-            (Websocket
-              <$> Opa.strOption (Opa.long "host" <> Opa.value  "localhost")
-              <*> Opa.option Opa.auto (Opa.long "port" <> Opa.value 8007)
+serverOptionsParser :: Opa.Parser ServerOptions
+serverOptionsParser =
+  MkServerOptions
+    <$> Opa.optional (Opa.strOption
+          (Opa.long "cwd" <> Opa.metavar "DIR" <> Opa.help "The project folder. Default: the current folder"))
+    <*> Opa.optional (Opa.option positive
+          (Opa.long "max-analyses" <> Opa.metavar "N"
+            <> Opa.help "Run at most N analyses (l4/verify, l4/coverage, l4/prove) at once; more wait their turn. Default: half the server's threads, at least 1"))
+    <*> (Opa.hsubparser
+          (Opa.command "ws"
+            (Opa.info
+              (Websocket
+                <$> Opa.strOption (Opa.long "host" <> Opa.value  "localhost")
+                <*> Opa.option Opa.auto (Opa.long "port" <> Opa.value 8007)
+              )
+              (Opa.briefDesc <> Opa.progDesc "run the language server over a websocket connection")
             )
-            (Opa.briefDesc <> Opa.progDesc "run the language server over a websocket connection")
           )
+          Opa.<|> pure StdIO
         )
-        Opa.<|> pure StdIO
-      ))
-    )
-    (Opa.briefDesc <> Opa.progDesc "The L4 language server. Invoke to run using StdIO")
 
 -- | A whole number above 0.
 positive :: Opa.ReadM Natural
@@ -213,10 +226,8 @@ versionOption =
   Opa.infoOption (Text.unpack buildInfoLine)
     (Opa.long "version" <> Opa.help "Print the version of this build and exit")
 
-getDefaultArguments :: Recorder (WithPriority Log) -> IO Arguments
-getDefaultArguments recorder = do
-  MkCliOptions
-    { communication, cwd, maxAnalyses } <- Opa.execParser parseComm
+serverArguments :: Recorder (WithPriority Log) -> ServerOptions -> IO Arguments
+serverArguments recorder MkServerOptions { communication, cwd, maxAnalyses } = do
   projectRoot <- maybe getCurrentDirectory pure cwd
   fixedNow <- EvaluateLazy.readFixedNowEnv
   -- LSP default: avoid editor noise (TRACE-GRAPHVIZ-ARCHITECTURE.md)

@@ -136,6 +136,8 @@ library
     text,
     time,
     transformers,
+    -- plain letters for accented ones in tool names
+    unicode-transforms,
     uuid,
 
   if flag(postgres)

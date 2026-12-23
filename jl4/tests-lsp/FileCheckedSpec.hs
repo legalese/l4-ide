@@ -2,7 +2,7 @@
 -- | @l4/fileChecked@, from the client's side.
 --
 -- What is under test is the order and the content of what a running server
--- says after an edit, so these examples start the real @jl4-lsp@ and speak the
+-- says after an edit, so these examples start the real @l4 lsp@ and speak the
 -- protocol to it over its stdio. This repository has no LSP test library, and a
 -- few lines of JSON-RPC are all that is needed.
 module FileCheckedSpec
@@ -37,14 +37,13 @@ import System.Directory (findExecutable)
 import System.Environment (getEnvironment)
 import System.FilePath ((<.>), (</>))
 import System.IO (Handle, hFlush, hGetContents')
+import System.IO.Temp (withSystemTempDirectory)
 import System.Process (CreateProcess (..), StdStream (..), proc, withCreateProcess)
 import System.Timeout (timeout)
 
 import Language.LSP.Protocol.Types (Diagnostic (..), Uri (..), filePathToUri, toNormalizedUri, type (|?) (..))
 
 import LSP.L4.Inspector (DirectiveResultsUpdatedParams (..), DirectiveUpdateItem (..), FileCheckedParams (..))
-
-import ImportOnceSpec (withTree)
 
 import Test.Hspec
 
@@ -68,15 +67,15 @@ watchingFiles = object
 withClient :: Value -> (Server -> IO a) -> IO a
 withClient = withClientUsing (\_ -> pure ([], []))
 
--- | 'withClient', with arguments for @jl4-lsp@ and variables to set in its
+-- | 'withClient', with arguments for @l4 lsp@ and variables to set in its
 -- environment, which may depend on, or put files in, the server's directory.
 withClientUsing :: (FilePath -> IO ([String], [(String, String)])) -> Value -> (Server -> IO a) -> IO a
-withClientUsing prepare capabilities act = withTree "file-checked" [] \dir -> do
-  exe <- findExecutable "jl4-lsp" >>= maybe (fail "jl4-lsp is not on the PATH: run this with cabal test") pure
+withClientUsing prepare capabilities act = withSystemTempDirectory "l4-lsp-test" \dir -> do
+  exe <- findExecutable "l4" >>= maybe (fail "l4 is not on the PATH: run this with cabal test") pure
   (args, vars) <- prepare dir
   inherited <- getEnvironment
   let environment = vars <> [v | v@(name, _) <- inherited, name `notElem` map fst vars]
-      process = (proc exe args) {cwd = Just dir, env = Just environment, std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+      process = (proc exe ("lsp" : args)) {cwd = Just dir, env = Just environment, std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
   withCreateProcess process \mIn mOut mErr _ -> case (mIn, mOut, mErr) of
     (Just input, Just output, Just errors) -> do
       inbox <- newChan
@@ -96,7 +95,7 @@ withClientUsing prepare capabilities act = withTree "file-checked" [] \dir -> do
       void $ await server (isJust . parseMaybe (Aeson.withObject "response" (\o -> o .: "result" :: Parser Value)))
       notify server "initialized" (object [])
       act server
-    _ -> fail "jl4-lsp started without pipes"
+    _ -> fail "l4 lsp started without pipes"
 
 readMessage :: Handle -> IO Value
 readMessage h = do

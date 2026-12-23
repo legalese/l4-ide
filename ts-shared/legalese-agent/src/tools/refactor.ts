@@ -17,7 +17,7 @@ import { resolveFileUri } from './fs.js'
  * Currently supported actions:
  *  - `rename`: rename an identifier across the file AND every file
  *    that IMPORTs it. Drives the LSP's existing references provider
- *    (jl4-lsp/app/LSP/L4/Handlers.hs SMethod_TextDocumentReferences,
+ *    (jl4-lsp/server/LSP/L4/Handlers.hs SMethod_TextDocumentReferences,
  *    which already unions matches across reverse-import deps) and
  *    applies the substitution to every returned Location as one
  *    workspace edit. Preserves backtick quoting per-occurrence; force-

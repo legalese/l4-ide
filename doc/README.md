@@ -10,9 +10,11 @@ Use it with Legalese AI auto-formalization to find [gaps and inconsistencies](tu
 
 - **[VS Code extension](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode)**: the editor, Legalese AI for advanced legal auto-formalization, the `l4` CLI, rule deployment as "Chat with rules", API or MCP all in one install.
 - **[Web editor](https://play.legalese.com)**: try L4 in the browser, nothing to install.
+- **[Hand L4 to your AI](https://github.com/legalese/cloud-rules)**: Let your Claude, Codex and others do the work by handing them our skill marketplace.
 
 ## Where to start
 
+- **Find a law or draft in L4**: Check the [Legalese Commons](https://legalese.com/commons) for an encoding that can already help you.
 - **Learn the language:** take the [Foundation course](courses/foundation/README.md). No programming experience needed.
 - **Write a rule now:** [Install L4 and write your first rule](tutorials/getting-started/first-l4-file.md) takes about 15 minutes.
 - **Let AI draft it:** [Draft rules with Legalese AI](tutorials/llm-integration/composing-l4-with-ai.md) turns prose into L4 through auto-formalization against your use-case.
@@ -30,7 +32,7 @@ Use it with Legalese AI auto-formalization to find [gaps and inconsistencies](tu
 
 ## Legalese Commons
 
-- **[Encoding all of law](https://github.com/legalese/commons)**: Legalese Commons is our open-source effort to make law better, easier to draft, comply and work with through shared rules-as-code interpretations.
+- **[Encoding all of the world's law](https://legalese.com/commons)**: Legalese Commons is our open-source effort to make law better, easier to draft, comply and work with through shared rules-as-code interpretations.
 
 ## Community and support
 

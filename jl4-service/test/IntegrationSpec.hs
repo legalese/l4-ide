@@ -20,7 +20,7 @@ import ControlPlane (DeploymentStatusResponse (..))
 import Logging (newLogger, newLoggerTo)
 import Options (Options (..))
 import Ledger.Store.Config (defaultLedgerStoreConfig)
-import Shared (encodeMetadataCache, presumptionSchema)
+import Shared (encodeMetadataCache, presumptionSchema, sanitizePropertyName)
 import Types
 import WebMCPPage (mkOriginTrialToken)
 import L4.FunctionSchema (Parameter (..), Parameters (..))
@@ -5287,6 +5287,65 @@ spec = describe "integration" do
         BS.isInfixOf "io.modelcontextprotocol/tasks" bs `shouldBe` True
         BS.isInfixOf "ext-tasks" bs `shouldBe` True
 
+    -- AI providers accept [a-zA-Z0-9_-] in the names of tools and inputs, and
+    -- one other character in one name is enough to have a request refused.
+    it "lists rules and inputs in German and Hebrew under names a provider accepts, and runs them" do
+      let rules = Text.unlines
+            [ "@export Kündigungsfrist"
+            , "GIVEN `Jahre im Betrieb` IS A NUMBER"
+            , "      `Größe` IS A NUMBER @desc Zahl der Beschäftigten"
+            , "GIVETH A NUMBER"
+            , "`Kündigungsfrist in Tagen` MEANS `Jahre im Betrieb` * 10 + `Größe`"
+            , ""
+            , "@export דמי שכירות"
+            , "GIVEN `שטח הדירה` IS A NUMBER"
+            , "      `מספר חדרים` IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`דמי שכירות` MEANS `שטח הדירה` * 100 + `מספר חדרים`"
+            , ""
+            , "@export שנת הבחירה"
+            , "GIVEN `שטח הדירה` IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`שנת הבחירה` MEANS `שטח הדירה`"
+            ]
+      withServiceFromSources "mcp-outside-ascii" [("seat.l4", rules)] \baseUrl mgr -> do
+        listed <- mcpRpc baseUrl mgr "mcp-outside-ascii" "tools/list" (Aeson.object [])
+        let tools = [t | t@(name, _) <- mcpTools listed, name `notElem` ["list_files", "read_file", "search_identifier", "search_text"]]
+            accepted n = Text.length n <= 64 && Text.all (`elem` (['a' .. 'z'] <> ['A' .. 'Z'] <> ['0' .. '9'] <> "_-")) n
+        length tools `shouldBe` 3
+        [n | (tool, inputs) <- tools, n <- tool : map fst inputs, not (accepted n)] `shouldBe` []
+        lookup "Kundigungsfrist-in-Tagen" tools
+          `shouldBe` Just [("Grosse", "Größe: Zahl der Beschäftigten"), ("Jahre-im-Betrieb", "")]
+        let inputNamed l4Name inputs = Text.concat [n | (n, d) <- inputs, d == l4Name]
+            run tool args = fmap snd . (mcpPayloadText =<<) <$> mcpRpc baseUrl mgr "mcp-outside-ascii" "tools/call"
+              (Aeson.object ["name" Aeson..= (tool :: Text), "arguments" Aeson..= Aeson.object [Aeson.Key.fromText k Aeson..= (v :: Int) | (k, v) <- args]])
+        run "Kundigungsfrist-in-Tagen" [("Jahre-im-Betrieb", 3), ("Grosse", 7)] >>= (`shouldSatisfy` maybe False (Text.isInfixOf "\"value\":37"))
+        case [t | t@(_, inputs) <- tools, length inputs == 2, fst t /= "Kundigungsfrist-in-Tagen"] of
+          [(rent, inputs)] ->
+            run rent [(inputNamed "שטח הדירה" inputs, 4), (inputNamed "מספר חדרים" inputs, 2)]
+              >>= (`shouldSatisfy` maybe False (Text.isInfixOf "\"value\":402"))
+          other -> expectationFailure ("Expected one Hebrew rule with two inputs, got " <> show other)
+        -- a URL by the name in letters outside ASCII, spaced or hyphenated, and by the tool's name
+        forM_ ["K%C3%BCndigungsfrist%20in%20Tagen", "K%C3%BCndigungsfrist-in-Tagen", "Kundigungsfrist-in-Tagen"] \name -> do
+          resp <- evalFunction baseUrl mgr "mcp-outside-ascii" name $ Aeson.object
+            ["arguments" Aeson..= Aeson.object ["Jahre im Betrieb" Aeson..= (1 :: Int), "Größe" Aeson..= (2 :: Int)]]
+          assertSuccess resp \r -> Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 12)
+
+    -- Both used to be listed as "section-33D-1-m", and a call ran one of them
+    -- whichever was meant.
+    it "gives two rules of one deployment that sanitize the same a tool each" do
+      let rule name n = Text.unlines ["@export " <> name, "GIVETH A NUMBER", "`" <> name <> "` MEANS " <> n]
+          long = "the employee is treated as having broken the contract of service by "
+          named = [("section 33D(1)", "1"), ("section 33D-1", "2"), (long <> "absence", "3"), (long <> "leaving", "4")]
+      withServiceFromSources "mcp-same-name" [("act.l4", Text.intercalate "\n" (map (uncurry rule) named))] \baseUrl mgr -> do
+        listed <- mcpRpc baseUrl mgr "mcp-same-name" "tools/list" (Aeson.object [])
+        let tools = [n | (n, _) <- mcpTools listed, any (`Text.isPrefixOf` n) ["section", "the-employee"]]
+        length (List.nub tools) `shouldBe` 4
+        answers <- forM tools \tool ->
+          fmap snd . (mcpPayloadText =<<) <$> mcpRpc baseUrl mgr "mcp-same-name" "tools/call"
+            (Aeson.object ["name" Aeson..= tool, "arguments" Aeson..= Aeson.object []])
+        List.sort [v | (_, v) <- named, any (maybe False (Text.isInfixOf ("\"value\":" <> v))) answers] `shouldBe` ["1", "2", "3", "4"]
+
     it "MCP server is stateless: tools/list works without prior initialize" do
       -- Two cold POSTs back-to-back, no initialize between them. The new
       -- stateless model says this MUST work; a server that maintained
@@ -6072,12 +6131,14 @@ spec = describe "integration" do
         occurrences "body[presumptionKey] = args[presumptionKey]" `shouldBe` 2
       it "refuses a value that is not soft or hard before posting it, in both tools that post" do
         occurrences "presumptionRefusal(args[presumptionKey])" `shouldBe` 2
-      it "keeps a Unicode letter in a name, as the MCP endpoint does, so presumption followed by one is not the reserved key" do
-        -- /[^\p{L}\p{N}_-]/u keeps what Haskell's isAlphaNum keeps; the ASCII-only
-        -- class stripped the letter, read the name as 'presumption', and left a
-        -- tool out for an input that is not named that
-        ("[^\\p{L}\\p{N}_-]" `Text.isInfixOf` script) `shouldBe` True
-        ("[^a-zA-Z0-9_-]" `Text.isInfixOf` script) `shouldBe` False
+      it "names an input with a letter outside ASCII as the MCP endpoint does, so presumption followed by one is not the reserved key" do
+        -- a letter that has no plain form ends the name in a code made from the
+        -- whole name, so `presumptionΩ` is not read as 'presumption' and no tool
+        -- is left out for an input that is not named that; both surfaces keep
+        -- only a-z A-Z 0-9 _ - (what an AI provider accepts), not what isAlphaNum does
+        sanitizePropertyName "presumption\x03A9" `shouldNotBe` presumptionKey
+        ("function asciiName(" `Text.isInfixOf` script) `shouldBe` True
+        ("[^\\p{L}\\p{N}_-]" `Text.isInfixOf` script) `shouldBe` False
       it "keeps the key out of the inputs it remaps, and skips a rule that has an input of that name" do
         ("delete flatArgs[presumptionKey]" `Text.isInfixOf` script) `shouldBe` True
         ("hasOwnProperty.call(sanitized.schema.properties || {}, presumptionKey)" `Text.isInfixOf` script) `shouldBe` True
@@ -9274,6 +9335,22 @@ mcpRpc baseUrl mgr deployId method' params = do
   statusCode' resp `shouldBe` 200
   pure (lookupKey "result" (decodeObject (responseBody resp)))
 
+-- | The tools of a @tools/list@ result: each one's name, and the name and
+-- description of its inputs.
+mcpTools :: Maybe Aeson.Value -> [(Text, [(Text, Text)])]
+mcpTools listed =
+  [ (name, inputs)
+  | Just (Aeson.Object r) <- [listed]
+  , Just (Aeson.Array ts) <- [Aeson.KeyMap.lookup "tools" r]
+  , Aeson.Object t <- toList ts
+  , Just (Aeson.String name) <- [Aeson.KeyMap.lookup "name" t]
+  , Just (Aeson.Object schema) <- [Aeson.KeyMap.lookup "inputSchema" t]
+  , let inputs = List.sort
+          [ (Aeson.Key.toText k, case Aeson.KeyMap.lookup "description" p of Just (Aeson.String d) -> d; _ -> "")
+          | Just (Aeson.Object props) <- [Aeson.KeyMap.lookup "properties" schema]
+          , (k, Aeson.Object p) <- Aeson.KeyMap.toList props
+          ]
+  ]
 
 -- | Look up a JSON array in a Maybe Object, returning its length.
 lookupArrayLength :: Text -> Maybe Aeson.Object -> Maybe Int

@@ -88,7 +88,8 @@ paramsOf names = MkParameters
 
 -- | The names that stress the two sanitisers: a letter outside the BMP (U+20000)
 -- placed where the 60-character cut falls, two names that collide once cut (so that
--- both are given a hash suffix), a non-ASCII BMP letter, a dot, and plain names.
+-- both are given a hash suffix), non-ASCII BMP letters that become plain ones and
+-- that do not, a dot, and plain names.
 trickyNames :: [Text]
 trickyNames =
   [ Text.replicate 58 "a" <> "\x20000" <> "b"     -- 60 characters, 61 UTF-16 units
@@ -99,6 +100,11 @@ trickyNames =
   , "\x03A9mega"
   , "dotted.name."
   , "has capacity"
+  , "Geb\x00FChr f\x00FCr eine \x00C4nderung"   -- accents become plain letters
+  , "Gr\x00F6\x00DF\&e"                         -- the sharp s has no accent to drop: it is ss
+  , "\x05D4\x05D0\x05DD \x05D4\x05E9\x05D5\x05DB\x05E8 \x05D6\x05DB\x05D0\x05D9"   -- Hebrew: a code from the whole name
+  , "VAT \x05DE\x05E1\x05E4\x05E8"            -- a code after the plain part
+  , "\x00BD der Miete"                           -- a character whose decomposition is not a letter
   ]
 
 -- | Whether the environment says this is a CI run: @CI@ set to anything but empty,

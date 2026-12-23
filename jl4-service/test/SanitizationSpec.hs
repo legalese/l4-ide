@@ -6,8 +6,12 @@ import Test.Hspec
 
 import Backend.Api (FnLiteral (..), EvaluatorError (..), ParameterMismatch (..), prettyEvaluatorError)
 import L4.FunctionSchema (Parameters (..), Parameter (..))
-import Shared (sanitizePropertyName, sanitizePropertyNames, buildPropertyReverseMap, remapFnLiteralKeys, remapArguments, validateNoSanitizationCollisions, sanitizeFieldNamesInText)
+import Shared (sanitizeFunctionName, sanitizeParameters, sanitizePropertyName, sanitizePropertyNames, buildPropertyReverseMap, remapFnLiteralKeys, remapArguments, validateNoSanitizationCollisions, sanitizeFieldNamesInText)
 
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.Key as Aeson.Key
+import qualified Data.Aeson.KeyMap as Aeson.KeyMap
+import Data.Foldable (for_)
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -53,6 +57,64 @@ spec = describe "Sanitization" $ do
           result = sanitizePropertyName longName
       result `shouldSatisfy` Text.all (\c -> c `elem` ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" :: String))
       Text.length result `shouldSatisfy` (\n -> n >= 1 && n <= 60)
+
+  -- A URL is built from these names by other programs too, so the results are
+  -- spelled out: a change to one of them breaks the URLs that carry it.
+  describe "names outside ASCII" $ do
+    for_
+      [ ("Buyer’s duty", "Buyer-s-duty")
+      , ("Gebühr für eine Änderung", "Gebuhr-fur-eine-Anderung")
+      , ("Gebühr-für-eine-Änderung", "Gebuhr-fur-eine-Anderung")
+      , ("Größe der Wohnung", "Grosse-der-Wohnung")
+      , ("résiliation anticipée", "resiliation-anticipee")
+      , ("søknad om støtte", "soknad-om-stotte")
+      , ("điều kiện", "dieu-kien")
+      , ("§ 5 Kündigung", "5-Kundigung")
+      , ("Fläche in m²", "Flache-in-m2")
+      , ("½ der Miete", "1-2-der-Miete-3bae6c")
+      , ("האם השוכר זכאי", "rule-df890d")
+      , ("האם המשכיר חייב", "rule-ccbead")
+      , ("是否符合资格", "rule-a61d3f")
+      , ("कि", "rule-04f207")
+      , ("के", "rule-04f20f")
+      , ("VAT מספר עוסק", "VAT-d71bff")
+      ] $ \(name, expected) ->
+        it (Text.unpack name <> " is " <> Text.unpack expected) $ do
+          sanitizeFunctionName name `shouldBe` expected
+          sanitizeFunctionName expected `shouldBe` expected
+
+    it "keeps the code when the name is cut" $ do
+      let long = Text.replicate 9 "Miete שכר דירה "
+          result = sanitizeFunctionName long
+      Text.length result `shouldSatisfy` (<= 60)
+      result `shouldSatisfy` Text.isPrefixOf "Miete-Miete-"
+      result `shouldNotBe` sanitizeFunctionName (long <> "א")
+
+    it "keeps two inputs apart that differ only in an accent, and reads them back" $ do
+      let params = MkParameters (Map.fromList [("schon", simpleParam "string"), ("schön", simpleParam "string")]) []
+          names = sanitizePropertyNames ["schon", "schön"]
+      validateNoSanitizationCollisions "test_fn" params `shouldBe` []
+      [Map.lookup s (buildPropertyReverseMap params) | s <- Map.elems names]
+        `shouldBe` map Just (Map.keys names)
+
+    it "says the L4 name in the description of an input, nested ones too" $ do
+      let described d = (simpleParam "string") { parameterDescription = d }
+          params = MkParameters (Map.fromList
+            [ ("שם הדייר", described "")
+            , ("Größe", described "in m²")
+            , ("the year", described "of the lease")
+            , ("home", (simpleParam "object") { parameterProperties = Just (Map.fromList [("עיר", described "")]) })
+            ]) []
+          descriptionAt keys = foldl
+            (\v k -> case v of
+                Just (Aeson.Object o) -> Aeson.KeyMap.lookup (Aeson.Key.fromText k) o
+                _ -> Nothing)
+            (Just (sanitizeParameters params)) keys
+          nameOf = sanitizePropertyName
+      descriptionAt ["properties", nameOf "שם הדייר", "description"] `shouldBe` Just "שם הדייר"
+      descriptionAt ["properties", "Grosse", "description"] `shouldBe` Just "Größe: in m²"
+      descriptionAt ["properties", "the-year", "description"] `shouldBe` Just "of the lease"
+      descriptionAt ["properties", "home", "properties", nameOf "עיר", "description"] `shouldBe` Just "עיר"
 
   describe "sanitizePropertyNames (dedup)" $ do
     it "returns identity-ish map when no collisions" $ do

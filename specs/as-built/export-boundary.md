@@ -61,7 +61,7 @@ Scope: `jl4-core/src/L4/Export/Shape.hs` (new), `jl4-core/src/L4/Export.hs`, the
   An error of the type check stops the file from evaluating anything (`success` in `Rules.hs`, read by `SuccessfulTypeCheck`), so a refused `@export` that was a type error would blank the `#EVAL` and `#EVALTRACE` of every rule in the file, the contract rules that the author tests there included.
   Here the file still checks and its rules still evaluate.
 - Where the findings show:
-  - the editor publishes them as diagnostics with the source `export` (`exportErrorToDiagnostic`, `jl4-lsp/src/LSP/L4/Rules.hs:1441`), kicked with the type check (`jl4-lsp/app/LSP/L4/LanguageServer.hs:349`);
+  - the editor publishes them as diagnostics with the source `export` (`exportErrorToDiagnostic`, `jl4-lsp/src/LSP/L4/Rules.hs:1441`), kicked with the type check (`jl4-lsp/server/LSP/L4/LanguageServer.hs:349`);
   - the Deploy button is not blocked by them: they are warnings, and `isBlockingDiagnostic` (`jl4-lsp/src/LSP/L4/BlockingErrors.hs:35`) blocks only on errors;
   - the sidebar's list of exports leaves a refused rule out (`Export.withoutRefused`), a contract rule among them;
   - `l4 check`, `l4 run` and `l4 deploy` run the rule (`jl4/app/L4/Cli/Check.hs`, `Run.hs`, `Deploy.hs`) and print its warnings on standard error, and none of them fails on one; `l4 deploy` and `l4 redeploy` say before the upload which rules will not be deployed, and then print what the service left out; a service built before DEADWOOD answers the upload as it would any client's, rejecting the whole file, or, built before the export check, publishing the export unchecked (TOUPEE, Meng, 2026-11-24); `l4 batch` refuses to run a rule the check refuses, in the check's words (`refusalsOf`, `jl4/app/L4/Cli/Batch.hs`), as the service would not serve it;
@@ -448,7 +448,7 @@ On a copy of a store that a build of `dc94daa1a` wrote, holding a mixed type, a 
   Measured on 2026-12-11 with the service: the function's parameters were `n` (a number) and `rate` (an object, both required), and a request with `n` 1 and `rate` 10, and one without `rate`, both stopped with "I needed to know the value of rate but it is an assumed term".
   Those three still do so for such an `ASSUME`; the refusal keeps the export from being published (`jl4-service/test/IntegrationSpec.hs`: the export is in `refusedExports` and a call to it gets a 404, and the file's export of a typed `ASSUME` answers).
 - `l4 prove` reads only the type after `IS A` of an `ASSUME` (`jl4-core/src/L4/Prove/Lower.hs:934`): a `GIVETH`-typed `ASSUME` is "out of fragment: the ASSUME `x` has no declared type". Found while checking where else the type is read, and not changed here.
-- The editor's outline reads only the type after `IS A` (`jl4-lsp/app/LSP/L4/Handlers.hs:598-605`, `:713-717`): a `GIVETH`-typed `ASSUME` is listed with no type. Not changed here.
+- The editor's outline reads only the type after `IS A` (`jl4-lsp/server/LSP/L4/Handlers.hs:598-605`, `:713-717`): a `GIVETH`-typed `ASSUME` is listed with no type. Not changed here.
 
 ## Not here
 

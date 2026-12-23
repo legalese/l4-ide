@@ -16,7 +16,7 @@ import FileBrowser (ShortFileBrowseApi, shortFileBrowseHandler)
 import DeploymentLoader (tryCompileWithTimeout, CompilationResult (..))
 import Servant.Multipart
 import Backend.DecisionQueryPlan (CachedDecisionQuery (ladderInfo), buildDecisionQueryCacheFromCompiled, queryPlan, QueryPlanResponse)
-import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, sanitizePropertyName)
+import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, sanitizeFunctionName)
 import Backend.Jl4 (CompiledModule (..))
 import qualified L4.StateGraph as StateGraph
 import qualified L4.StateGraph.Dot as StateGraph
@@ -182,8 +182,8 @@ requireFunction vis meta fns fnName =
     Just vf -> pure vf
     Nothing ->
       -- Fall back: find a function whose name sanitizes to the same form
-      let sanitized = sanitizePropertyName fnName
-          match = find (\(k, _) -> sanitizePropertyName k == sanitized) (Map.toList fns)
+      let sanitized = sanitizeFunctionName fnName
+          match = find (\(k, _) -> sanitizeFunctionName k == sanitized) (Map.toList fns)
       in case (match, findRefused vis meta fnName) of
         (Just (_, vf), _) -> pure vf
         (Nothing, Just r) -> throwError err404 { errBody = jsonError (refusedExportMessage r) }

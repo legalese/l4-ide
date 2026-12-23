@@ -9,6 +9,10 @@
 -- The executable @l4@ is @mainWith noExtensions@ (@jl4/l4/Main.hs@). Another
 -- package can build an executable that is @l4@ plus its own commands, export
 -- formats and @explore --emit@ targets; see "L4.Cli.Extensions".
+--
+-- Started under the name @jl4-lsp@ (a link to it, or a copy), the program is the
+-- language server, which @l4 lsp@ runs too. That holds for an executable that
+-- extends @l4@ as well, because the name is read in 'mainWith'.
 module L4.Cli.Main (mainWith) where
 
 import Control.Applicative ((<|>))
@@ -41,9 +45,11 @@ import qualified Options.Applicative as Options
 -- optparse-applicative 0.18.1.0 and 0.19.0.0 (read in both, 2026-10-30).
 import Options.Applicative.Builder.Internal (mkCommand)
 import qualified Options.Applicative.Help.Pretty as Pretty
+import System.Environment (getProgName)
 import System.IO (hSetEncoding, stdin, stdout, stderr)
 
 import LSP.L4.BuildInfo (buildInfoLine)
+import LSP.L4.Server (ServerOptions, lspMain, serveLsp, serverOptionsParser)
 
 import L4.Cli.Ast (AstOptions, astCmd, astOptionsParser)
 import L4.Cli.Batch (BatchOptions, batchCmd, batchOptionsParser)
@@ -117,6 +123,7 @@ data Command
   | CmdDeployments DeploymentsOptions
   | CmdInstall    InstallOptions
   | CmdLint       LintOptions
+  | CmdLsp        ServerOptions
   | CmdExtension  (IO ())
 
 commandParser :: Extensions -> Parser Command
@@ -218,6 +225,9 @@ commandParser exts =
       <> command "lint"
            (info (helper <*> (CmdLint <$> lintOptionsParser))
              (progDesc "Semantic linter, advisory: it checks what a module means, not its style or layout. Today it runs one check: that the \"subject to\" and \"notwithstanding\" phrases a decision cites are honoured by the decisions it calls"))
+      <> command "lsp"
+           (info (helper <*> (CmdLsp <$> serverOptionsParser))
+             (progDesc "Run the language server, which editors start and talk to"))
       -- Added by an extension, after the built-in ones (empty in the community build).
       <> foldMap extensionCommand exts.extCommands
 
@@ -313,8 +323,20 @@ versionOption exts =
     (Options.long "version" <> Options.help "Print the version of this build and exit")
 
 -- | Run the command line: the built-in commands, and the 'Extensions' added to them.
+--
+-- Under a name that begins @jl4-lsp@ it is the language server instead, with
+-- its own options and none of the commands. It is the first thing read, before
+-- the checks of the extensions below, which concern the command line and not the
+-- server.
 mainWith :: Extensions -> IO ()
 mainWith exts = do
+  name <- getProgName
+  if "jl4-lsp" `List.isPrefixOf` name then lspMain else commandLineWith exts
+
+-- | The command line of @l4@: 'mainWith' when the program was not started as the
+-- language server.
+commandLineWith :: Extensions -> IO ()
+commandLineWith exts = do
   -- Force UTF-8 everywhere. On Windows, GHC's default locale encoding is
   -- whatever the user codepage happens to be (CP1252 / CP437 / CP850 …),
   -- which means two independent disasters:
@@ -373,6 +395,7 @@ mainWith exts = do
     CmdDeployments opts -> deploymentsCmd opts
     CmdInstall    opts -> installCmd    opts
     CmdLint       opts -> lintCmd       opts
+    CmdLsp        opts -> serveLsp      opts
     CmdExtension  act  -> act
 
 -- Silence unused-imports warning when we only import Options for types
