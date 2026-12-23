@@ -17,6 +17,8 @@ module Shared (
   -- * Property name sanitization and remapping
   asciiName,
   sanitizeFunctionName,
+  functionUrlNames,
+  resolveFunctionName,
   hasLetterOutsideAscii,
   nameCode,
   sanitizePropertyNameRaw,
@@ -52,6 +54,7 @@ import Data.Char (isAlphaNum, isAscii, isMark)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Map.Strict (Map)
+import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Text.Normalize (NormalizationMode (NFKD), normalize)
@@ -276,6 +279,28 @@ sanitizePropertyName = Text.dropWhileEnd (== '-') . asciiName "input" 60
 -- | The same for a function's name, as it stands in a URL.
 sanitizeFunctionName :: Text -> Text
 sanitizeFunctionName = Text.dropWhileEnd (== '-') . asciiName "rule" 60
+
+-- | The name of each function of a deployment in a URL: its sanitized name,
+-- and where several functions share that one (@section 33D(1)@ and
+-- @section 33D-1@), the sanitized name with a code made from the L4 name.
+functionUrlNames :: [Text] -> Map Text Text
+functionUrlNames names = Map.fromList
+  [ (name, if Set.size sharing > 1 then withCode name else short)
+  | (short, sharing) <- Map.toList $ Map.fromListWith Set.union
+      [(sanitizeFunctionName name, Set.singleton name) | name <- names]
+  , name <- Set.toList sharing
+  ]
+ where
+  withCode name = Text.dropWhileEnd (== '-') (asciiName "rule" 53 name) <> "-" <> nameCode 6 name
+
+-- | The functions that a name in a URL may mean: the one with exactly that L4
+-- name, else the one with that URL name, else every one with that sanitized
+-- name. Several mean that the caller has to say which.
+resolveFunctionName :: Text -> [Text] -> [Text]
+resolveFunctionName name names
+  | name `elem` names = [name]
+  | [match] <- [n | (n, url) <- Map.toList (functionUrlNames names), url == name] = [match]
+  | otherwise = [n | n <- names, sanitizeFunctionName n == sanitizeFunctionName name]
 
 -- | Deterministic code of @n@ hex digits for a name.
 -- Tells names apart that are the same once sanitized.
