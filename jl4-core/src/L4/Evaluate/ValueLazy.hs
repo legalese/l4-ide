@@ -113,7 +113,37 @@ data Value a =
     -- A bare unknown input stays a 'ValAssumed'; a 'ValTerm' is never one.
   | ValEnvironment Environment
   | ValBreached (ReasonForBreach a)
+  | ValHeld (Value a) (Value a)
+    -- ^ A compound contract at the end of its events that answers with less
+    -- than it holds (card S2 of the Semantics Rulings bench, option A;
+    -- legalese/l4-ide#1260): first the answer, then the compound as its
+    -- events left it, which is what runs on when the value is applied to
+    -- more events. The answer of a @RAND@ (or a barrier) with a side lost is
+    -- the breach, and its other side may still be waiting; that of an @ROR@
+    -- with a side lost and another waiting is the waiting side, and the lost
+    -- one can still share the blame while no later event has come.
+    --
+    -- Built only where a compound combines its operands
+    -- ('L4.EvaluateLazy.Machine.heldBeside' and @rorSurvivor@), and only when
+    -- something in the compound still waits. 'shownValue' reads the answer.
+    -- The normal form keeps the answer alone ('L4.EvaluateLazy.nf'), so
+    -- nothing that prints, serialises or explores a result meets this
+    -- constructor; an error message that prints a value it was given does,
+    -- and prints the answer.
   deriving stock (Show, Functor, Foldable, Traversable)
+
+-- | The answer a value stands for: itself, unless it is a 'ValHeld'.
+shownValue :: Value a -> Value a
+shownValue = \ case
+  ValHeld shown _ -> shownValue shown
+  v               -> v
+
+-- | A residual without what its compounds hold beside their answers, however
+-- deep: the form it is printed, serialised and explored in.
+answerOnly :: Value a -> Value a
+answerOnly v = case shownValue v of
+  ValROp env op l r -> ValROp env op (answerOnly <$> l) (answerOnly <$> r)
+  answer            -> answer
 
 -- | Which built-in connective a 'ValConnective' is.
 data Connective = ConnAnd | ConnOr | ConnImplies | ConnNot
@@ -579,6 +609,7 @@ instance NFData a => NFData (Value a) where
   rnf (ValTerm t)                 = rnf t
   rnf (ValEnvironment env)        = env `seq` ()
   rnf (ValBreached ev)            = rnf ev `seq` ()
+  rnf (ValHeld answer whole)      = rnf answer `seq` rnf whole
   rnf (ValObligation env p a o t f l) = env `seq` p `deepseq` a `deepseq` o `deepseq` t `deepseq` f `deepseq` l `deepseq` ()
   rnf (ValQuantified env d)       = env `seq` d `deepseq` ()
 

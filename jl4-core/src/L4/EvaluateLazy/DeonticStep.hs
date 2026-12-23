@@ -235,6 +235,12 @@ data NormKey = MkNormKey
     -- n nested compounds, is built once per compound and not copied per norm.
     -- Empty outside every
     -- compound, and always empty unless the norm log writer is on
+  , nkResumes :: !(Maybe Int)
+    -- ^ the 'nkActivation', at the same site, of the entry this one goes on
+    -- from: an obligation an earlier run left waiting (@EVALTRACE@ on what an
+    -- earlier @EVALTRACE@ returned) and this one applies to more events. That
+    -- entry's 'Waiting' step then says where the earlier run ended, and not
+    -- where the contract stands
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData

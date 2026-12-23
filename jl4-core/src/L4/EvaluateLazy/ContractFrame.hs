@@ -139,6 +139,9 @@ data ContractFrame
   --   'maybeEvaluate') so it can be keyed and the followup (e.g. a RECORD in a
   --   breach reparation) attributed to the real acting party, not the anonymous
   --   ledger. Mirrors how 'Contract6 PartyWHNF' forces the party on the match path.
+  | ResumeHeld ResumeHeldFrame
+  -- ^ A 'L4.Evaluate.ValueLazy.ValHeld' has met its @[time, events]@; the time
+  -- is being forced, before what it holds is applied to them.
   | StampBreach StampBreachFrame
   -- ^ SEESAW (EVERY-EACH-QUANTIFIER-SPEC §6.1.2): a breach that names a
   -- declared failure with no timing yet has met the @[time, events]@ of the
@@ -495,9 +498,9 @@ data RBinOp2 = MkRBinOp2
     -- what the norm log's entry for the compound is found by
   , rsite :: Maybe SrcRange
     -- ^ as 'RBinOp1''s
-  , events :: Maybe Reference
-    -- ^ the compound's own event stream, when it was applied to one: what
-    -- card S2's provisional mark reads the latest stamp from
+  , appliedTo :: Maybe (Reference, Reference)
+    -- ^ the compound's own time and event stream, when it was applied to
+    -- them: what card S2's provisional mark reads the latest instant from
     -- ('provisionalAt')
   }
   deriving stock Show
@@ -603,6 +606,10 @@ data BarrierStepFrame = BarrierStepFrame
     -- the first failure does not end the scan — so that the verdict can name
     -- all of them (R-T3, spec §6.1) and the @LEST@ can be anchored at the
     -- EARLIEST failure rather than the first in roll order.
+  , members :: [WHNF]
+    -- ^ what each member run so far was left as, reversed: a breach, the
+    -- obligation it still waits on, or @FULFILLED@. What a barrier that has
+    -- failed holds beside its breach ('barrierFinish')
   , lapsed :: Bool
     -- ^ some @MAY@ member's permission expired under a barrier with no
     -- @LEST@: nothing was owed, so nothing is breached, but the join cannot
@@ -699,6 +706,17 @@ data BarrierFailDueFrame = BarrierFailDueFrame
 data StampBreachFrame = StampBreachFrame
   { reason    :: ReasonForBreach Reference -- ^ the breach as it arrived
   , eventsRef :: Reference                 -- ^ the stream it was handed: a re-offered event at its head revealed it
+  }
+  deriving stock Show
+
+-- | A 'ValHeld' is applied to a time and events: its time is being forced,
+-- and then the compound it holds is applied to them, or, when that time is
+-- before the failures the compound has seen, its answer.
+data ResumeHeldFrame = ResumeHeldFrame
+  { answer   :: WHNF        -- ^ what the value stands for, and prints as
+  , compound :: WHNF        -- ^ the compound still running
+  , args     :: [Reference] -- ^ the time and the events
+  , startAt  :: Maybe WHNF  -- ^ the time, once it is forced: the clock the earlier call ended at is forced next
   }
   deriving stock Show
 
