@@ -819,8 +819,18 @@ spec = describe "cycle report (#1075 layer 2)" do
   -- edges; an exact fit, since there are two runs: it divides the cost, it does
   -- not show its form) gives a = 24.1 MB and b = 4.8 MB before, and a = 4.5 MB
   -- and b = 5.5 MB with: the second part is now 83% of the large run, and was
-  -- 44%. The control below is unchanged, 16.02. The limit is 13, between this
-  -- input's 10.6 and the control's 16.0, as 8 was between 6.0 and 16.0.
+  -- 44%. The control below is unchanged, 16.02.
+  --
+  -- The regression itself, measured on this tree the same day: with the change
+  -- that found the edges in one pass taken out again (the edges of a cycle
+  -- found by a search from each edge's target, as before 8a9b2b54ea), this
+  -- input allocates 257.6 MB for 1,000 edges and 4,072.5 MB for 4,000, a ratio
+  -- of 15.81, where 15.05 was measured on 2026-11-22. Two runs of that
+  -- measurement gave the same bytes. So the limit of 13 lies between this
+  -- input's 10.60 and the regression's 15.81: 13 is 1.23 times the first, and
+  -- the second is 1.22 times 13. The example fails with the change taken out.
+  -- The control (16.0) is a made-up quadratic, and the regression is not as far
+  -- over the limit as it is, so the limit is not chosen against the control.
   describe "the report's work does not grow with the square of the edges of a cycle" $ do
     it "allocates for a cycle of 4,000 edges under 13 times what it does for one of 1,000" $ do
       ((small, large), r) <- allocationRatio (checked . namedTenTimes) report 1 100 400
