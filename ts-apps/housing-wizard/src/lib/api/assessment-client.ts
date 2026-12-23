@@ -1,4 +1,5 @@
 import { schemaUrl, evalUrl, SERVICE_BASE_URL } from '$lib/config'
+import { noResultMessage } from './envelope'
 import type {
   ExportedFunctionInfo,
   PossessionAssessment,
@@ -57,7 +58,8 @@ export async function evaluate(
 
   // Parse the body UNCONDITIONALLY (never gate on res.ok): an eval failure is
   // delivered as a tag:'Error' envelope with a non-2xx status, and its message
-  // is the most useful thing to show.
+  // is the most useful thing to show. A refusal is a tag:'Refused' envelope
+  // with a 200, and its reason is as useful.
   let raw: unknown
   try {
     raw = await res.json()
@@ -71,13 +73,10 @@ export async function evaluate(
     throw new ServiceError('Could not read the result.')
   }
 
-  if (raw.tag === 'Error') {
-    const contents = isRecord(raw.contents) ? raw.contents : undefined
-    const msg =
-      contents && typeof contents.contents === 'string'
-        ? contents.contents
-        : 'The rules service reported an error.'
-    throw new ServiceError(msg)
+  // An error (422) and a refusal (200) both come back with no result.
+  const noResult = noResultMessage(raw)
+  if (noResult !== undefined) {
+    throw new ServiceError(noResult)
   }
 
   if (raw.tag !== 'SimpleResponse') {

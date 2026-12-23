@@ -286,6 +286,10 @@ An input that sends the bare name of a constructor that carries data, or an obje
 A record input that is not an object, at any depth, is refused the same way: ``Parameter 'p': a `Pair` is an object of its fields (left, right)``.
 A field's name is spelled as declared, spaces included, and not hyphenated as a request's may be: `{"Pair": {"left": 5, "right side": 6}}`.
 A `MAYBE (MAYBE x)` answer cannot tell `NOTHING` from `JUST NOTHING`: both are `null`.
+A function that reaches a `REFUSE` gives no result: it declines to answer, with its author's reason.
+The response is a `200`, as for an answer, with the body `{"tag":"Refused","contents":{"tag":"EvaluatorRefused","contents":"not modelled","presumed":[]},"report":"default"}`: its `tag` is `Refused`, and its `contents` is the refusal, where an answer's `contents` has a `result`.
+A refusal is how the rules answer that case, so it is not an error: a `422` is only an evaluation that stops with an error.
+The reason is as the rule wrote it.
 An `EITHER` answer is `{"RIGHT": [v]}` or `{"LEFT": [v]}`, the value in an array of one, and the published schema describes it so, with both keys optional.
 An `EITHER` input is read in the same form, `{"RIGHT": [5]}` or `{"LEFT": ["x"]}`, and in no other.
 A bare `5`, an object with both keys or neither, or `{"RIGHT": 5}` without the array is refused with a `422` that names the input: `Parameter 'e': an EITHER is written {"LEFT": [value]} or {"RIGHT": [value]}`.
@@ -312,7 +316,7 @@ A `MAYBE` input with no default, left out, is `NOTHING`, and is listed the same 
 **The entries come in more than one shape**, so a client that treats an entry as the name of an input filters on the prefix: a bare name or path (`rate`, `cfg.timeout`) is an input of the request; `WITH scaled: rate` is a default the rules took (below); and `JSONDECODE Settings: limit` is a default in a decode the rules made, of JSON written in the rules or of text the request sent.
 A default the rules themselves take, where a `WITH` call or a record construction inside them leaves out an input or a field that has one, is taken whether `presumption` is `soft` or `hard`, because no request could supply it, and is listed whichever it is, since the answer rests on it just the same. It is written `WITH`, the rule or record named as its declaration writes it (not an alias) behind the section it is declared in, a colon, and the input or field: `WITH Pricing.scaled: rate` and `WITH Pricing.Config: timeout` for a rule and a record in `§ Pricing` (a nested section gives `Part.Pricing.scaled`), and `WITH scaled: rate` for a rule at the top of a file, which has no section to name. It is not an input of the request, and the request cannot supply it. The TYPICALLY page, under [What `presumed` lists](../doc/reference/types/TYPICALLY.md#what-presumed-lists), has the table of the shapes, a sample answer, and how a client splits an entry that has backticks, dots or colons in it.
 A record the rules decode with `JSONDECODE` also takes its defaults whether `presumption` is `soft` or `hard`, whether the JSON is written in the rules or is text the request sent in an argument, and is listed too, written `JSONDECODE`, the type, a colon and the path (`JSONDECODE Pricing.Settings: limit`); the presumption switch reaches neither kind of decode. One service-side detail: a record declared under a heading in an imported file is named without the heading (``JSONDECODE `Paint Order`: coats``), where its `WITH` entry names it (``WITH `Stock items`.`Paint Order`: coats``), because the headings of an imported file are not carried to the evaluator (carrying them would change the format of `bundle.cbor`).
-A refusal (`EvaluatorRefused`, from a `REFUSE` the rule reached) is an answer too, and carries the defaults it rests on in its own `presumed`, beside the reason: `{"contents":{"contents":"cannot decide for a non-resident","presumed":["is resident"],"tag":"EvaluatorRefused"},"tag":"Error"}`.
+A refusal (`EvaluatorRefused`, from a `REFUSE` the rule reached) is an answer too, and carries the defaults it rests on in its own `presumed`, beside the reason: `{"contents":{"contents":"cannot decide for a non-resident","presumed":["is resident"],"tag":"EvaluatorRefused"},"tag":"Refused"}`.
 Any other error response has no `presumed`, since it carries no answer.
 An input the rule never reached is not listed, even if it was left out.
 A section `GIVEN` that one rule reads and another overrides for one calculation, as in `outer MEANS inner PLUS (inner WITH r IS 100)`, answers the same whether the request supplies it or leaves it out: the request's value, or the default, for the read that was not overridden, and the override for the one that was. A request that supplies a section `GIVEN` whose every read is overridden is accepted, and the value changes nothing.
@@ -581,6 +585,8 @@ curl -X POST http://localhost:8080/deployments/my-rules/functions/compute_qualif
 
 Returns which inputs are still needed, ranked by impact on the outcome.
 
+A rule that may refuse is planned, and answers `200` with `"verdict": "Refused"` where its inputs reach a refusal, and the reason under `"refusal"`.
+
 A rule that cannot be planned is answered with `400` and `{"error": "…"}`.
 There are three such answers.
 A rule that does not return a boolean gets "Can only visualize, as a ladder diagram, a DECIDE that returns a boolean."
@@ -737,6 +743,11 @@ curl -X POST http://localhost:8080/my-rules/.mcp \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
+
+A tool call whose function refuses answers without `isError`, as an answer does, and its text is the refusal, the body the evaluation endpoint answers it with: `{"tag":"Refused","contents":{"tag":"EvaluatorRefused","contents":"not modelled","presumed":[]},"report":"default"}`.
+A client tells it from an answer by that `tag`, and relays it rather than treating the tool as broken.
+A client that asks for a task while the deployment is still compiling gets that text as the task's result.
+As in an error's message, the tool's spelling of an input's name is put into the reason and into `presumed`: a reason that names the input `age in years` reaches the client as `age-in-years`.
 
 #### MCP Schema Design
 
