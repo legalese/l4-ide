@@ -134,6 +134,7 @@ The CLI block takes each case the cards give an answer for, from the cards' own 
   A party that has no act of its own and is only named in a breach is not refused.
   Where a graph has no act at all (after the last deadline), or was cut short, the name is not refused and the answer is read there.
   A name that the file writes in backticks is matched with or without them, both as an actor and as the party a breach names.
+  Parties built by one constructor are one party to `--by Person`, and `--by 'Person OF Ann'`, the layout of the party, names one of them.
 - **A cycle of NAME's own acts with no deadline passing on it** makes a goal never to be in a bad state `unknown`, as the rent is.
   The reading that refuses the credit does it by dropping the act edges inside such a cycle, so it is more cautious than it needs to be where NAME needs one of those acts once on the way into a loop that has a deadline in it: the answer is then `unknown` and the run exits 5 though a finer reading would settle it.
   Never a wrong definite answer.

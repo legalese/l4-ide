@@ -710,6 +710,7 @@ It does not say that NAME's own route involves a breach: if the others do their 
 
 NAME's acts are found as `--fair` finds an actor: a party, an act's constructor, or the first words of a constructor's name.
 A name that is written in backticks in the file can be given with or without them.
+Parties built by one constructor, `Person OF Ann` and `Person OF Bob`, are one party to `--by Person`; `--by 'Person OF Ann'` names Ann alone.
 The output lists the acts it took, so a name that matches too much shows.
 A name that matches no act of a graph that is complete, and that no breach names, is refused, exit 1.
 A party with no act of its own, such as a guarantor who is only ever named in a breach, is not refused.
