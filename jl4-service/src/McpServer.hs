@@ -9,6 +9,8 @@ module McpServer (
   supportedProtocolVersions,
   defaultProtocolVersion,
   tasksExtensionKey,
+  -- * Tool names (exported for tests)
+  buildToolNames,
 ) where
 
 import qualified BundleStore
@@ -420,8 +422,9 @@ fileToolDefinitions =
 sanitizeName :: Int -> Text -> Text
 sanitizeName = asciiName "rule"
 
--- | The tool name of every function. A name that functions of several
--- deployments share ends in as much of the deployment id as tells them apart.
+-- | The tool name of every function, at most 'maxToolNameLength' long. A name
+-- that functions of several deployments share ends in as much of the
+-- deployment id as tells them apart ('deploymentPart').
 -- One that several functions of the same deployment share (@section 33D(1)@
 -- and @section 33D-1@, or two names that differ only past the cut) ends in a
 -- code made from the L4 name, or a call to one would run the other.
@@ -430,7 +433,7 @@ sanitizeName = asciiName "rule"
 -- the later of the two, which is the one that a call runs.
 buildToolNames :: [(Text, FunctionSummary)] -> [(Text, Text, FunctionSummary)]
 buildToolNames entries =
-  let maxLen = 60
+  let maxLen = maxToolNameLength
       groups :: Map Text (Map (Text, Text) FunctionSummary)
       groups = Map.fromListWith Map.union
         [ (sanitizeName maxLen fn.fsName, Map.singleton (deployId, fn.fsName) fn)
@@ -441,16 +444,45 @@ buildToolNames entries =
       [(deployId, fn)] -> [(key, deployId, fn)]
       fns ->
         [ let (own, others) = List.partition (== deployId) (map fst fns)
-              sanitizedDep = sanitizeName maxLen deployId
-              prefixLen = findUniquePrefix sanitizedDep
-                (filter (/= sanitizedDep) (map (sanitizeName maxLen) others))
-              depSuffix = if null others then "" else "-" <> Text.take prefixLen sanitizedDep
+              depSuffix = if null others then ""
+                else "-" <> deploymentPart deployId (map (sanitizeName maxLen) others)
               nameSuffix = if length own > 1 then "-" <> nameCode 6 fn.fsName else ""
               suffix = depSuffix <> nameSuffix
           in (sanitizeName (maxLen - Text.length suffix) fn.fsName <> suffix, deployId, fn)
         | (deployId, fn) <- fns
         ]
     ) (Map.toList groups)
+
+-- | How long 'buildToolNames' lets a tool name be: four short of the 64 that
+-- Anthropic's rule (@^[a-zA-Z0-9_-]{1,64}$@) allows. It cuts the function's own
+-- name so that what follows fits: a hyphen and at most 'maxDeploymentPart' for
+-- the deployment, and a hyphen and 6 for the code of a name that several
+-- functions of the deployment share, which leaves 20 for the function.
+maxToolNameLength :: Int
+maxToolNameLength = 60
+
+-- | The most that a tool name takes of a deployment id, not counting the
+-- hyphen before it. A deployment id may be 128 characters long
+-- (@ControlPlane.maxDeploymentIdLength@).
+maxDeploymentPart :: Int
+maxDeploymentPart = 32
+
+-- | What a tool name says of its deployment: the shortest start of the
+-- deployment id, as 'sanitizeName' writes it, that no other deployment's has,
+-- if that is at most 'maxDeploymentPart' long. Where it is longer, or where
+-- another deployment's id is the same once sanitized (@Gebühr-1@ and
+-- @Gebuhr-1@, or two ids that agree in their first 60 characters), what tells
+-- them apart is a code made from the whole id, after as much of its start as
+-- is left of 'maxDeploymentPart'.
+deploymentPart :: Text -> [Text] -> Text
+deploymentPart deployId others
+  | sanitizedDep `elem` others || n > maxDeploymentPart =
+      let stem = Text.dropWhileEnd (== '-') (Text.take (maxDeploymentPart - 7) sanitizedDep)
+      in (if Text.null stem then "" else stem <> "-") <> nameCode 6 deployId
+  | otherwise = Text.take n sanitizedDep
+ where
+  sanitizedDep = sanitizeName maxToolNameLength deployId
+  n = findUniquePrefix sanitizedDep others
 
 findUniquePrefix :: Text -> [Text] -> Int
 findUniquePrefix dep others = go 1

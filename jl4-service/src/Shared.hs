@@ -231,14 +231,20 @@ encodeMetadataCache meta =
 -- * Accented letters become plain ones: @Gebühr@ is @Gebuhr@.
 -- * A name with letters that have no plain form (Hebrew, Chinese) keeps what
 --   it can and ends in a code made from the whole name, so that two such
---   names stay two. @word@ stands in when nothing is left to keep.
+--   names stay two. @word@ stands in when nothing is left to keep. The
+--   result is never longer than @maxLen@: where @maxLen@ leaves no room for a
+--   whole @word@ and the code (it is 11 and 12 for @rule@ and @input@), the
+--   start of @word@ is what is left, and the code alone below 8.
 --
 -- Sanitizing a sanitized name changes nothing.
 asciiName :: Text -> Int -> Text -> Text
 asciiName word maxLen name
   | Text.any isLost name =
-      let kept = Text.dropWhileEnd (== '-') (Text.take (maxLen - 7) plain)
-      in (if Text.null kept then word else kept) <> "-" <> nameCode 6 (sanitizePropertyNameRaw name)
+      let room = maxLen - 7
+          kept = Text.dropWhileEnd (== '-') (Text.take room plain)
+          stem = if Text.null kept then Text.take room word else kept
+          code = nameCode 6 (sanitizePropertyNameRaw name)
+      in if Text.null stem then Text.take maxLen code else stem <> "-" <> code
   | Text.null plain = "_unnamed"
   | otherwise = Text.take maxLen plain
  where
