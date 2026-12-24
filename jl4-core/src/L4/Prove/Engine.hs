@@ -24,6 +24,8 @@ module L4.Prove.Engine
   , Lowered
   , prepare
   , needsSolver
+  , undecidedPlaces
+  , undecidedAt
   , proveRows
   , crossModuleNames
   , obligationScripts
@@ -32,10 +34,12 @@ module L4.Prove.Engine
   , Row (..)
   , Verdict (..)
   , render
+  , rowNotes
   , solverFooter
   , rowsJson
   , exitFor
   , samplePointsUpTo
+  , holdsVacuously
   , oneLine
   ) where
 
@@ -66,7 +70,7 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import qualified L4.Safety as Safety
-import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), inRange, prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Lower
 import L4.Prove.Sample (combineValues)
@@ -266,6 +270,21 @@ prepare tc = Prepared
 -- | Is there an obligation, and so a use for a solver?
 needsSolver :: Prepared -> Bool
 needsSolver p = or [ True | (_, _, Right _) <- p.prLowered ]
+
+-- | Where the @#ASSERT@s are that the evaluator does not decide. One that no
+-- solver can be asked about is among them: 'proveRows' says why it is unknown.
+undecidedPlaces :: Prepared -> [SrcRange]
+undecidedPlaces p = [ r | (Just r, _, what) <- p.prLowered, undecided what ]
+
+-- | The one of those at this position, and the run cut down to it.
+undecidedAt :: SrcPos -> Prepared -> Maybe (SrcRange, Prepared)
+undecidedAt at p = listToMaybe
+  [ (r, p { prLowered = [one] }) | one@(Just r, _, what) <- p.prLowered, inRange at r, undecided what ]
+
+undecided :: Either Verdict Obligation -> Bool
+undecided = \case
+  Left (Decided {}) -> False
+  _ -> True
 
 -- | The script of each obligation, by the position of its assertion.
 obligationScripts :: Prepared -> [(Maybe SrcRange, Text)]
@@ -949,19 +968,9 @@ render file rows refusedCount crossNames solverLines =
        ]
     <> solverLines
  where
-  renderRow r = verdictLines r <> map ("      " <>) (maybe [] (attribution r.rowResult) r.rowAsked
-    <> [ "on the premises: " <> note | note <- premisesNotes r.rowResult ])
+  renderRow r = verdictLines r <> map ("      " <>) (attributionNotes r)
   verdictLines r = case r.rowResult of
-    Proved p ->
-      [ line "proved " <> "  (" <> spotCheck p
-          <> (if null p.pfSkipped then ""
-              else "; no value built with " <> Text.intercalate ", " (map quote p.pfSkipped) <> " was small enough to check")
-          <> (case p.pfStopped of
-                Nothing -> ""
-                Just unused ->
-                  "; it stopped adding points when the values given to the evaluator came to a million parts"
-                    <> (if null unused then "" else ", and no point used " <> Text.intercalate ", " (map quote unused)))
-          <> ")" ]
+    Proved p -> [ line "proved " <> "  (" <> proofNotes p <> ")" ]
     Refuted cex _ said ->
       [ line "refuted"
       , "      counterexample: " <> showBinding cex
@@ -971,44 +980,6 @@ render file rows refusedCount crossNames solverLines =
     Decided _ _ what -> [ line "decided", "      " <> what ]
    where
     line verdict = "  " <> verdict <> "  " <> maybe "?" prettySrcRange r.rowRange <> "  #ASSERT " <> r.rowText
-  -- What the spot check of a proof establishes. Where the assertion has
-  -- premises and no point met them, the evaluator was never asked about the
-  -- conclusion, so the row does not say that it agreed.
-  spotCheck p = case p.pfPremises of
-    NoPremises -> agreed
-    PremisesMet k -> agreed <> ", " <> tshow k <> " of them where the premises hold"
-    PremisesUnmet _ (Unreachable by _) ->
-      "vacuous: no input satisfies the premises, " <> by <> " found; none of the "
-        <> tshow p.pfPoints <> " sample point" <> plural p.pfPoints <> " met them"
-    PremisesUnmet _ (Reachable by point PointAgreed) ->
-      "the spot check reached no point where the premises hold: none of the " <> tshow p.pfPoints
-        <> " sample point" <> plural p.pfPoints <> " met them; " <> by <> " found one that does, at "
-        <> showBinding (printedValues point) <> ", and the evaluator agreed there, so the claim was checked at one point where the premises hold"
-    PremisesUnmet _ (Reachable by _ (PointUnchecked why)) ->
-      "the spot check reached no point where the premises hold: none of the " <> tshow p.pfPoints
-        <> " sample point" <> plural p.pfPoints <> " met them; " <> by <> " found that some input does, but the claim was not checked there: " <> why
-    PremisesUnmet _ (ReachUnsettled why) ->
-      "the spot check reached no point where the premises hold: none of the " <> tshow p.pfPoints
-        <> " sample point" <> plural p.pfPoints <> " met them, and whether any input does is not known: " <> why
-   where
-    agreed = "the evaluator agreed at " <> tshow p.pfPoints <> " sample point" <> plural p.pfPoints
-  -- Which solver answered, when it was not the first asked; or, when none
-  -- did, the reasons of all but the first, whose reason is the verdict's.
-  attribution v a = case (a.askedNoAnswer, a.askedBy) of
-    ([], _) -> a.askedNotes
-    (gaveUp, Just (by, said)) ->
-      ( lead v by said <> " after "
-          <> Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gaveUp ] )
-        : a.askedNotes
-    (_ : later, Nothing) -> [ n <> ", asked next, gave no answer either: " <> why | (n, why) <- later ]
-  -- An answer that leaves the verdict unknown (a model the evaluator cannot
-  -- be given, or a limit it stopped at) settled nothing, so the row says
-  -- what the solver said, and the line above it why that is no verdict.
-  lead v by said = case v of
-    Proved _ -> "proved by " <> by
-    Refuted _ _ _ -> "refuted by " <> by
-    Unknown _ -> by <> " said " <> said
-    _ -> "answered by " <> by
   coverage =
     "coverage: " <> tshow (length rows) <> " #ASSERT: "
       <> tshow decided <> " decided by evaluation" <> (if decidedVacuous > 0 then " (" <> tshow decidedVacuous <> " vacuous)" else "")
@@ -1028,6 +999,75 @@ render file rows refusedCount crossNames solverLines =
   count p = length (filter (p . (.rowResult)) rows)
   plural n = if n == 1 then "" else "s"
   quote t = "`" <> t <> "`"
+
+-- | What the report says of a row beside its verdict, position and text, for a
+-- front end that lays it out in its own way: the same words, in the same order.
+rowNotes :: Row -> [Text]
+rowNotes r = notes <> attributionNotes r
+ where
+  notes = case r.rowResult of
+    Proved p -> [ proofNotes p ]
+    Refuted cex _ said -> [ "counterexample: " <> showBinding cex, said ]
+    Unknown why -> [ why ]
+    Defect why -> [ why ]
+    Decided _ _ what -> [ what ]
+
+-- | What the evaluator's spot check of a proof found, and what it could not try.
+proofNotes :: Proof -> Text
+proofNotes p = spotCheck
+  <> (if null p.pfSkipped then ""
+      else "; no value built with " <> Text.intercalate ", " (map quote p.pfSkipped) <> " was small enough to check")
+  <> (case p.pfStopped of
+        Nothing -> ""
+        Just unused ->
+          "; it stopped adding points when the values given to the evaluator came to a million parts"
+            <> (if null unused then "" else ", and no point used " <> Text.intercalate ", " (map quote unused)))
+ where
+  -- What the spot check of a proof establishes. Where the assertion has
+  -- premises and no point met them, the evaluator was never asked about the
+  -- conclusion, so the row does not say that it agreed.
+  spotCheck = case p.pfPremises of
+    NoPremises -> agreed
+    PremisesMet k -> agreed <> ", " <> tshow k <> " of them where the premises hold"
+    PremisesUnmet _ (Unreachable by _) ->
+      "vacuous: no input satisfies the premises, " <> by <> " found; none of the "
+        <> tshow p.pfPoints <> " sample point" <> plural p.pfPoints <> " met them"
+    PremisesUnmet _ (Reachable by point PointAgreed) ->
+      "the spot check reached no point where the premises hold: none of the " <> tshow p.pfPoints
+        <> " sample point" <> plural p.pfPoints <> " met them; " <> by <> " found one that does, at "
+        <> showBinding (printedValues point) <> ", and the evaluator agreed there, so the claim was checked at one point where the premises hold"
+    PremisesUnmet _ (Reachable by _ (PointUnchecked why)) ->
+      "the spot check reached no point where the premises hold: none of the " <> tshow p.pfPoints
+        <> " sample point" <> plural p.pfPoints <> " met them; " <> by <> " found that some input does, but the claim was not checked there: " <> why
+    PremisesUnmet _ (ReachUnsettled why) ->
+      "the spot check reached no point where the premises hold: none of the " <> tshow p.pfPoints
+        <> " sample point" <> plural p.pfPoints <> " met them, and whether any input does is not known: " <> why
+  agreed = "the evaluator agreed at " <> tshow p.pfPoints <> " sample point" <> plural p.pfPoints
+  plural n = if n == 1 then "" else "s"
+  quote t = "`" <> t <> "`"
+
+-- | Which solver answered, when it was not the first asked; or, when none
+-- did, the reasons of all but the first, whose reason is the verdict's. And
+-- what the solver said its answer rests on.
+attributionNotes :: Row -> [Text]
+attributionNotes r = maybe [] attribution r.rowAsked
+  <> [ "on the premises: " <> note | note <- premisesNotes r.rowResult ]
+ where
+  attribution a = case (a.askedNoAnswer, a.askedBy) of
+    ([], _) -> a.askedNotes
+    (gaveUp, Just (by, said)) ->
+      ( lead by said <> " after "
+          <> Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gaveUp ] )
+        : a.askedNotes
+    (_ : later, Nothing) -> [ n <> ", asked next, gave no answer either: " <> why | (n, why) <- later ]
+  -- An answer that leaves the verdict unknown (a model the evaluator cannot
+  -- be given, or a limit it stopped at) settled nothing, so the row says
+  -- what the solver said, and the line above it why that is no verdict.
+  lead by said = case r.rowResult of
+    Proved _ -> "proved by " <> by
+    Refuted _ _ _ -> "refuted by " <> by
+    Unknown _ -> by <> " said " <> said
+    _ -> "answered by " <> by
 
 exitFor :: [Row] -> ExitCode
 exitFor rows
