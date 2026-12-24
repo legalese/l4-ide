@@ -6,15 +6,15 @@
 -- through @to_int@, @is_int@ and @to_real@. z3 handles that well. Axeyum settles
 -- more of it when it is put over @Int@: of the 337 questions of L4's tests and
 -- five encodings of real law that use @to_int@ or @is_int@, it answered 124 as
--- they are written, and settles 234 as 'restating' asks them, with 4.5 s for
+-- they are written, and settles 308 as 'restating' asks them, with 4.5 s for
 -- each either way. As written it answers the other 514 nearly all: 492. It
 -- prints each field of a value of a datatype and not the value itself, so the
 -- fields are what is asked for. (All measured at Axeyum b7cecdf420, 2026-12-23,
--- but for the 234, 2026-12-24; experiments/axeyum/README.md has more, with z3
+-- but for the 308, 2026-12-24; experiments/axeyum/README.md has more, with z3
 -- beside it.)
 --
 -- No step here loses a case, so @unsat@ of the restated script is @unsat@ of the
--- original. A model of one gives a model of the other too, but for the two steps
+-- original (with what step 9 knows of the calendar). A model of one gives a model of the other too, but for the two steps
 -- that say so (5 and 6), and what a model says is run through the evaluator:
 --
 -- 1. The @define-fun@s are unfolded, so that every term is closed.
@@ -56,6 +56,18 @@
 --
 -- 8. A script that would be too large with every term written out in full has a
 --    @define-fun@ for each term it says more than once. What is said is the same.
+--
+-- 9. Where the assertions entail @x = v@ for a constant @x@ and a number (or
+--    truth value) @v@ written out, @v@ is put for @x@ and what follows is worked
+--    out: comparisons, whole-number arithmetic, floors, the case that is taken. That
+--    can give another constant its value, and so on. An application of an
+--    uninterpreted function to numbers written out is treated the same way, but
+--    its equation is still asserted, since the function may be applied to
+--    something equal. A claim about one day, "if the notice is given on 1 March
+--    2024, then ...", becomes arithmetic that way.
+--    The date of a day number that is known ("L4.Prove.Lower", 'civilFn') is
+--    looked up in the evaluator's calendar. Where a script uses that function, it
+--    also states what makes this date the only one, so nothing is added to it.
 --
 -- A script this cannot restate (too large once unfolded, a recursive type, a
 -- choice given to an uninterpreted function, a command it does not know) is
@@ -104,9 +116,12 @@ import qualified Data.Map.Strict as Map
 import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
+import Data.Time.Calendar (Day (..), DayOfMonth, MonthOfYear, Year, addDays, toGregorian)
 import GHC.Clock (getMonotonicTime)
 
+import L4.Instant (dayNumberFromDay)
 import L4.Prove.Engine (Solver (..))
+import L4.Prove.Lower (civilFn, dayPart, monthPart, yearPart)
 import L4.Prove.Smt
 
 data Restated = Restated
@@ -226,6 +241,15 @@ type M = StateT St (Either Text)
 
 -- | An Int term, or an integer known.
 data Whole = Known !Integer | Term !Int
+
+-- | The day of a day number, as the evaluator counts them.
+dayOfNumber :: Integer -> Day
+dayOfNumber n = addDays (n - dayNumberFromDay start) start where start = ModifiedJulianDay 0
+
+-- | The parts of a date, under the names of the fields of a script's dates.
+dateParts :: [(Text, (Year, MonthOfYear, DayOfMonth) -> Integer)]
+dateParts =
+  [ (dayPart, \(_, _, d) -> toInteger d), (monthPart, \(_, m, _) -> toInteger m), (yearPart, \(y, _, _) -> y) ]
 
 -- | How far unfolding may go, and how much may be printed, before the script is
 -- sent as written instead (assumed, not ruled: chosen to be well under a second).
@@ -371,6 +395,9 @@ data Env = Env
   , sels   :: Map Text (Text, Int)          -- ^ a selector's constructor and position
   , opaque :: Map Text (Text, [Text], Text)
     -- ^ an uninterpreted function: a plain name for it, and its sorts
+  , calendar :: Map Text (Integer -> Integer)
+    -- ^ the day, the month and the year of a day number, under the plain names
+    -- of the function that a script has for its date
   }
 
 bare :: Text -> Text
@@ -536,8 +563,12 @@ buildNew env f xs = tick (1 + length xs) >> case (f, xs) of
     cb <- numbered b
     if | cb, not na -> inEachCase b \n -> build env "*" [n, a]
        | ca, not nb -> inEachCase a \n -> build env "*" [n, b]
-       | otherwise -> app f xs
+       | otherwise -> folded
   ("/", [a, b]) -> numbered b >>= \cb -> if cb then inEachCase b \n -> app "/" [a, n] else app f xs
+  _ | f `elem` ["+", "-", "div", "mod"] -> folded
+  (_, [k]) | Just field <- Map.lookup f env.calendar -> integer k >>= \case
+    Just n -> int (Known (field n))
+    Nothing -> app f xs
   (_, [x]) | Just (c, n) <- Map.lookup (bare f) env.sels -> node x >>= \case
    NChoice cs | fs : _ <- [ fs | (k, _, fs) <- cs, bare k == c ], n < length fs -> pure (fs !! n)
    _ -> viewTerm x >>= \case
@@ -551,6 +582,15 @@ buildNew env f xs = tick (1 + length xs) >> case (f, xs) of
     _ -> app f xs
   _ -> app f xs
  where
+  -- whole numbers written out
+  folded = if null xs then app f xs else traverse integer xs >>= \ns -> case (f, sequence ns) of
+    ("+", Just ks) -> int (Known (sum ks))
+    ("-", Just [k]) -> int (Known (negate k))
+    ("-", Just (k : ks)) -> int (Known (k - sum ks))
+    ("*", Just ks) -> int (Known (product ks))
+    ("div", Just [n, d]) | d > 0 -> int (Known (n `div` d))
+    ("mod", Just [n, d]) | d > 0 -> int (Known (n `mod` d))
+    _ -> app f xs
   -- is it a choice between numbers written out?
   numbered t = viewTerm t >>= \case
     (Just "ite", [_, x, y]) -> (&&) <$> numbers x <*> numbers y
@@ -608,6 +648,17 @@ buildNew env f xs = tick (1 + length xs) >> case (f, xs) of
 -- | Is it a number written out? (One divided by another is one too, if the other is not 0.)
 isNumeral :: Int -> M Bool
 isNumeral t = gets \st -> isJust (readRational (toSExpr st.nodes t))
+
+-- | The integer an Int term is, where it is written out.
+integer :: Int -> M (Maybe Integer)
+integer t = viewTerm t >>= \case
+  (Just n, []) | digits n -> pure (numerator <$> readRational (Atom n))
+  (Just "-", [x]) -> viewTerm x >>= \case
+    (Just n, []) | digits n -> pure (negate . numerator <$> readRational (Atom n))
+    _ -> pure Nothing
+  _ -> pure Nothing
+ where
+  digits n = not (Text.null n) && Text.all isDigit n
 
 -- | The Int term that is the floor of a Real term. Whole numbers added to it are
 -- added to its floor, so that @x@ and @x + 1@ share one name.
@@ -753,7 +804,10 @@ norm env t = memo (.normed) (\m st -> st { normed = m }) t $ node t >>= \case
               _ -> do
                 is <- traverse int [n', m']
                 app op is
-          _ -> app op xs'
+          _ -> (,) <$> integer a <*> integer b >>= \case
+            (Just p, Just q) -> bool (cmp p q)
+            _ | a == b, op `elem` ["=", "<=", ">="] -> bool True
+              | otherwise -> app op xs'
       NAtom op -> build env op xs'
       _ -> intern (NApp (f : xs'))
   NApp [] -> pure t
@@ -941,16 +995,23 @@ restateFor range script = do
         SList (Atom c : fs) -> (c, [ (f, renderSExpr s) | SList [Atom f, s] <- fs ])
         other -> (renderSExpr other, [])
       cons = concat (Map.elems types)
+      functions = Map.fromList
+        [ (f, ("l4u" <> Text.pack (show (n :: Int)), map renderSExpr ss, renderSExpr s))
+        | (n, (f, ss, s)) <- zip [0 ..] [ (f, ss, s) | SList [Atom "declare-fun", Atom f, SList ss@(_ : _), s] <- cmds ] ]
       env0 = Env
         { funs = Map.fromList
             [ (f, ([ p | SList [Atom p, _] <- ps ], body)) | SList [Atom "define-fun", Atom f, SList ps, _, body] <- cmds ]
         , consts = Map.empty
         , types = types
         , ctors = Set.fromList (map (bare . fst) cons)
-        , opaque = Map.fromList
-            [ (f, ("l4u" <> Text.pack (show (n :: Int)), map renderSExpr ss, renderSExpr s))
-            | (n, (f, ss, s)) <- zip [0 ..] [ (f, ss, s) | SList [Atom "declare-fun", Atom f, SList ss@(_ : _), s] <- cmds ] ]
+        , opaque = functions
         , sels = Map.fromList [ (bare f, (bare c, i)) | (c, fs) <- cons, (i, (f, _)) <- zip [0 ..] fs ]
+        , calendar = Map.fromList
+            [ (g <> "f" <> Text.pack (show at), part . toGregorian . dayOfNumber)
+            | Just (g, ["Int"], s) <- [Map.lookup civilFn functions]
+            , Just [(_, fs)] <- [Map.lookup s types]
+            , (at, (f, "Int")) <- zip [0 :: Int ..] fs
+            , Just part <- [lookup f dateParts] ]
         }
   for_ cmds \case
     SList (Atom c : _) | c `elem` known -> pure ()
@@ -992,10 +1053,18 @@ run range heading cmds env0 = do
       _ -> pure Nothing
     _ -> pure Nothing
   let replace = substitute env makeWhole
-  -- 2 and 4. what each floor is
   named <- gets (reverse . (.order))
-  floorBounds <- concat <$> for named \(t, k) -> do
-    t' <- replace t >>= norm env
+  floorTerms <- for named \(t, k) -> (, k) <$> (replace t >>= norm env)
+  asserted1 <- traverse (replace >=> norm env) asserted
+  -- 9. what the assertions say has one value
+  let before = Settled { sdPins = IntMap.empty, sdFloors = floorTerms, sdClaims = asserted1, sdKept = [] }
+      constantId i = Set.member i constantIds || i `elem` map snd named
+      applied f = f `elem` [ n | SList (Atom "declare-fun" : Atom n : _) <- functions ]
+  Settled { sdPins = pins, sdFloors = floorsLeft, sdClaims = claims, sdKept = kept } <-
+    settle env constantId applied before `catchError` \_ -> pure before
+  let settled = replace >=> putValues env pins
+  -- 2 and 4. what each floor is
+  floorBounds <- (<> kept) . concat <$> for [ (t, IntMap.findWithDefault k k pins) | (t, k) <- floorsLeft ] \(t', k) -> do
     rk <- app "to_real" [k]
     if t' == rk then pure [] else whole t' >>= \case
       Just (n, d) -> do
@@ -1008,8 +1077,7 @@ run range heading cmds env0 = do
         lo <- app "<=" [rk, t']
         hi <- app "<" [t', next]
         pure [lo, hi]
-  claims <- traverse (replace >=> norm env) asserted
-  parts <- for [ (n, i) | (n, i) <- asked, Map.member n env.funs ] \(n, i) -> (n,) <$> (replace i >>= norm env)
+  parts <- for [ (n, i) | (n, i) <- asked, Map.member n env.funs ] \(n, i) -> (n,) <$> settled i
   -- 6. the divisions that may be by zero
   (said, opened) <- openDivisions env (floorBounds <> claims <> map snd parts)
   let (floorFacts, others) = splitAt (length floorBounds) said
@@ -1018,7 +1086,7 @@ run range heading cmds env0 = do
   -- 7. what to ask for
   shapes <- for asked \(n, i) ->
     if Map.member n env.funs then (n,) . Value <$> atom n
-    else (n,) <$> (replace i >>= \j -> shape env [] j (Map.findWithDefault "" n sortsOf))
+    else (n,) <$> (replace i >>= substitute env pins >>= \j -> shape env [] j (Map.findWithDefault "" n sortsOf))
   -- the everyday range: a whole number a script declares is a part of a date,
   -- and any other number is a number of hundredths
   bounds <- if range == Everywhere then pure [] else
@@ -1026,7 +1094,7 @@ run range heading cmds env0 = do
       let (lo, hi) = if "h" `Text.isSuffixOf` n then (-10000000, 10000000) else (0, 2400)
       l <- int (Known lo)
       h <- int (Known hi)
-      traverse (app "<=") [[l, i], [i, h]]
+      traverse (app "<=" >=> settled) [[l, i], [i, h]]
   left <- or <$> traverse (anyDatatype env) said
   when left (throwError "a value of a type of the file's own is left in it")
   -- a constant that nothing said mentions may take any value
@@ -1039,7 +1107,7 @@ run range heading cmds env0 = do
   st <- get
   let printed = asserted' <> floorFacts <> map snd defined
       size i = IntMap.findWithDefault 0 i st.sizes
-      gone = Set.fromList (IntMap.keys makeWhole)
+      gone = Set.fromList (IntMap.keys makeWhole <> IntMap.keys pins)
       floorName k = renderSExpr (toSExpr st.nodes k)
       sorts = Map.fromList
         ( [ (n, s) | (_, leaves) <- expanded, (n, s, _) <- leaves ]
@@ -1055,7 +1123,7 @@ run range heading cmds env0 = do
         [ c | c@(SList (Atom h : _)) <- cmds, h `elem` ["set-option", "set-logic"] ]
           <> functions
           <> [ constantOf n s i | (_, leaves) <- expanded, (n, s, i) <- leaves, not (Set.member i gone) ]
-          <> [ constantOf (floorName k) "Int" k | (_, k) <- named ]
+          <> [ constantOf (floorName k) "Int" k | (_, k) <- named, not (Set.member k gone) ]
           <> [ constantOf n s o | (n, s, o) <- opened <> reverse st.opens ]
           <> shared
           <> [ SList [Atom "assert", out a] | a <- bounds <> floorFacts <> asserted' ]
@@ -1104,6 +1172,76 @@ expand range env seen n s = tick 1 >> case Map.lookup s env.types of
  where
   fieldsOf seen' m fs = for (zip [0 :: Int ..] fs) \(k, (_, fsort)) -> expand range env seen' (m <> "f" <> Text.pack (show k)) fsort
 
+-- | The assertions of a script once a term that they give one value is that
+-- value: 'sdPins' says which, and what is left of the floors and the claims.
+data Settled = Settled
+  { sdPins   :: IntMap Int
+  , sdFloors :: [(Int, Int)]
+    -- ^ a Real term, and the constant that is its floor
+  , sdClaims :: [Int]
+  , sdKept   :: [Int]
+    -- ^ equations to go on asserting
+  }
+
+-- | The term with those values in it, worked out: a value can settle a
+-- comparison, that a branch, and that an argument for which there is a value.
+putValues :: Env -> IntMap Int -> Int -> M Int
+putValues env pins
+  | IntMap.null pins = norm env
+  | otherwise = go (12 :: Int)
+ where
+  go rounds t = do
+    t' <- substitute env pins t >>= norm env
+    if t' == t || rounds == 0 then pure t' else go (rounds - 1) t'
+
+-- | Put its value for each constant that the assertions say has one, work out
+-- what that settles, and again for what follows from it. An application of an
+-- uninterpreted function to numerals is treated the same way, but its equation
+-- is kept, since the function may be applied to terms that turn out equal to
+-- those numerals.
+settle :: Env -> (Int -> Bool) -> (Text -> Bool) -> Settled -> M Settled
+settle env constant applied = go (12 :: Int)
+ where
+  go rounds sd = do
+    facts <- Set.unions <$> traverse (entailed True) sd.sdClaims
+    found <- IntMap.fromList . catMaybes <$> traverse value (Set.toList facts)
+    let new = IntMap.difference found sd.sdPins
+    if IntMap.null new || rounds == 0 then pure sd else do
+      kept <- fmap catMaybes $ for (IntMap.toList new) \(t, v) ->
+        if constant t then pure Nothing else Just <$> app "=" [t, v]
+      (pins, floors, clash) <- foldM floorStep (sd.sdPins <> new, [], []) sd.sdFloors
+      claims <- traverse (putValues env pins) sd.sdClaims
+      go (rounds - 1) Settled { sdPins = pins, sdFloors = reverse floors, sdClaims = clash <> claims, sdKept = nubOrd (sd.sdKept <> kept) }
+  -- In the order they were named, so that one inside another comes first. A
+  -- floor may have a value by now that the claims gave it, which is gone from
+  -- them: where its term has another, no input is left.
+  floorStep (pins, left, clash) (t, k) = do
+    t' <- putValues env pins t
+    whole t' >>= \case
+      Just (Known n, d) -> do
+        v <- int (Known (n `div` d))
+        differs <- if IntMap.findWithDefault v k pins == v then pure [] else (: []) <$> bool False
+        pure (IntMap.insert k v pins, left, differs <> clash)
+      _ -> pure (pins, (t', k) : left, clash)
+  value (f, holds) = viewTerm f >>= \case
+    (Just _, []) | constant f -> Just . (f,) <$> bool holds
+    (Just "=", [a, b]) | holds -> do
+      la <- isValue a
+      lb <- isValue b
+      ca <- settles a
+      cb <- settles b
+      pure if | lb && ca -> Just (a, b)
+              | la && cb -> Just (b, a)
+              | otherwise -> Nothing
+    _ -> pure Nothing
+  isValue t = viewTerm t >>= \case
+    (Just "to_real", [i]) -> isJust <$> integer i
+    _ -> isNumeral t
+  settles t | constant t = pure True
+            | otherwise = viewTerm t >>= \case
+                (Just f, xs@(_ : _)) | applied f -> and <$> traverse isValue xs
+                _ -> pure False
+
 queriesOf :: Shape -> [Int]
 queriesOf = \case
   Value i -> [i]
@@ -1142,7 +1280,8 @@ substitute env m
     Nothing -> gets (IntMap.lookup t) >>= \case
       Just r -> pure r
       Nothing -> do
-        r <- lift (node t) >>= \case
+        -- a term with those values in it may be one that has a value itself
+        r <- fmap (\r -> IntMap.findWithDefault r r m) $ lift (node t) >>= \case
           NApp (f : xs) -> do
             xs' <- traverse go xs
             lift $ node f >>= \case
