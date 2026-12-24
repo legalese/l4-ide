@@ -88,6 +88,7 @@ module L4.EvaluateLazy.Machine
 , lifecycleGroupWithinUnique
 , lifecycleGroupFromUnique
 , lifecycleGroupDeadlineUnique
+, lifecycleOutlastsGroupUnique
 , datedClockGuard
 , outOfDateOrder
 , pattern ValEvent
@@ -6835,10 +6836,11 @@ groupSettle ls step = do
         (GroupDeadline d, Just (Just e)) -> do
           (party, act, stamp) <- eventRead e
           (end, at) <- groupEnds step d
-          pure (if stamp > end then Just (d, end, at, stamp, party, act, e) else Nothing)
+          let atEntry = modal == DMustNot && at > d && outlastsEntry at
+          pure (if stamp > end || atEntry then Just (d, end, at, atEntry, stamp, party, act, e) else Nothing)
         _ -> pure Nothing
       case late of
-        Just (d, end, at, stamp, party, act, e)
+        Just (d, end, at, atEntry, stamp, party, act, e)
           -- everybody was done in time, although this event is what shows it
           | null (undone end) -> decide
           -- the members that were not done by then are the ones that failed
@@ -6853,7 +6855,7 @@ groupSettle ls step = do
                 then pure step.within
                 else NoGroupDeadline <$ tellDeonticStep (plainStep (Just stamp) Nothing NoEvent step.ctx.norm (JoinExpired ToBreach d))
               barrierFinish ls step {failures, within} []
-          | lostBy d at -> case step.ctx.deonton.lest of
+          | not atEntry, lostBy d at -> case step.ctx.deonton.lest of
               Nothing -> do
                 letGo
                 barrierFinish ls step {failures = filter (byItself d at . snd) step.failures} []
@@ -6866,6 +6868,21 @@ groupSettle ls step = do
   where
     decide = settle step
     modal = step.ctx.deonton.action.modal
+    -- A group of prohibitions entered after its own deadline can still be joined
+    -- only if every member's window is over on the day it is entered
+    -- ('groupEnds'). Once the members have taken an event they know when theirs
+    -- are over. If one is not, the group failed when it was entered: what a member
+    -- does that day comes after that, and what follows is given this event.
+    outlastsEntry at = or
+      [ case dropWhile passesOnFrame po.poFrames of
+          ContractFrame (Contract1 s) : _ -> case (s.opens, s.due) of
+            -- what is left counts from the opening while the window is closed
+            (Right (Just (ValNumber toOpen)), Right (ValNumber left)) -> max 0 toOpen + left > 0
+            (_, Right (ValNumber left))                               -> left > 0
+            _                                                         -> True
+          _ -> False
+      | SlotPaused po <- slotsOf ls ]
+      || any (maybe False (> at) . deadlineOfFailure . snd) step.failures
     undone end = [ (i, m) | (i, m) <- zip [0 ..] step.roster, maybe True (> end) (lookup i step.doneBy) ]
     missedBy d at stamp evParty evAct = \ case
       ValObligation env party act _ _ _ _ -> do
@@ -7164,16 +7181,20 @@ dueInGroup step = \ case
     let toOpen = case opens of
           Right (Just (ValNumber o)) -> o
           _                          -> 0
-        due' = case (step.within, clock, due) of
-          (GroupDeadline d, Just now, Right (ValNumber left)) -> Right (ValNumber (min left (d - now - toOpen)))
-          _                                                   -> due
+        (due', outlasts) = case (step.within, clock, due) of
+          (GroupDeadline d, Just now, Right (ValNumber left)) ->
+            let ofGroup = d - now - toOpen
+            in (Right (ValNumber (min left ofGroup)), step.ctx.deonton.action.modal == DMustNot && left > ofGroup)
+          _ -> (due, False)
         soFar = case step.within of
           GroupDeadline d -> Just d
           _               -> step.dueLatest
     deadline <- if any namesTheDeadline step.ctx.deonton.hence
       then traverse (instantCarrier . ValNumber) soFar
       else pure Nothing
-    pure (ValObligation (maybe id (Map.insert lifecycleGroupDeadlineUnique) deadline env) party act opens due' hence lest)
+    mark <- if outlasts then traverse (instantCarrier . ValNumber) clock else pure Nothing
+    let carrying = maybe id (Map.insert lifecycleGroupDeadlineUnique) deadline . maybe id (Map.insert lifecycleOutlastsGroupUnique) mark
+    pure (ValObligation (carrying env) party act opens due' hence lest)
   v -> pure v
   where
     namesTheDeadline e =
@@ -7391,7 +7412,7 @@ barrierStateLest ctx lestExpr dueRef tRef cellRef seenAt = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique, lifecycleActorUnique :: Unique
+lifecycleOutlastsGroupUnique, lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique, lifecycleActorUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -7431,6 +7452,10 @@ lifecycleFixedOpenUnique = MkUnique 'l' 12 lifecycleUri
 lifecycleGroupWithinUnique   = MkUnique 'l' 13 lifecycleUri
 lifecycleGroupFromUnique     = MkUnique 'l' 14 lifecycleUri
 lifecycleGroupDeadlineUnique = MkUnique 'l' 15 lifecycleUri
+-- | Bound in what is shown of a prohibition in such a group whose own window ends
+-- after the group's deadline ('dueInGroup'). It is shown as due by the group's
+-- deadline either way, and only one that is over by then is kept.
+lifecycleOutlastsGroupUnique = MkUnique 'l' 17 lifecycleUri
 -- | When an obligation still waiting at the end of its events was armed, and,
 -- with the step log on, the activation that log gave it ('leaveResidual').
 -- Read, and taken out again, when the obligation is applied to more events.

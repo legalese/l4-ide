@@ -153,6 +153,7 @@ Two positions are **the same state** when six things agree:
    Each path asks such a rule afresh, an imported one too, as a run of that path alone asks it.
 4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
    The order of the deadlines and openings is kept because the printed contract does not always say it: a deadline anchored to another (`WITHIN 3 OF THE DEADLINE`) prints the same wherever it falls.
+   A prohibition in a group with a deadline of its own is due by the earlier of the two, and only one that is over by the group's deadline is kept, so the state also says which are not: `[not over at the group's deadline: Alice SHANT smoke]`.
 5. **Which failure decides a breach, in a state that is in breach, and who lost a side of an `ROR` that was lost.**
    When a contract is breached by several failures, the earliest breach decides who is blamed, and failures that happened together are all blamed ([RAND and ROR](consequences.md#rand-and-ror) says how an `ROR` differs).
    A declared breach (`LEST BREACH BY …`) prints the same whichever failure came first: `BREACH BY alice BY bob` is what a contract prints whether alice's duty lapsed first, bob's did, or both lapsed together.

@@ -1218,7 +1218,7 @@ stateKey ex pos = do
   let verdictParts = [ RootText (verdictKeyText v) | Just v <- [breachVerdictOf pos] ]
                      <> [ RootText ("failure outside the residual, at the clock: " <> l) | l <- lostFailures pos ]
   (held, cut) <- keyMeanings ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
-  groups <- groupLines pos
+  groups <- groupLines ex pos
   actors <- if ex.exSites.rsOwnLedger then actorLines pos else pure ""
   pure ( MkStateKey { skResidual = residual <> waitingText waiting <> groups <> actors, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
@@ -1348,11 +1348,17 @@ waitingLines withTimes pos dues opens = sort (carried <> unread)
 
 -- | What the members that still wait know of their group and do not print: what
 -- @THE DEADLINE@ names so far in what follows the join. Two positions that differ
--- in it go on to different duties.
-groupLines :: Position -> IO Text
-groupLines pos = do
-  known <- for (maybe [] liveObligations pos.posResidual) \ raw -> carriedInstant raw.roEnv lifecycleGroupDeadlineUnique
-  pure case nubOrd (catMaybes known) of
+-- in it go on to different duties. And which of its prohibitions are not over at the
+-- group's deadline, by which they are all shown as due ('outlastsGroup').
+groupLines :: Explorer -> Position -> IO Text
+groupLines ex pos = do
+  let live = maybe [] liveObligations pos.posResidual
+  outlast <- filterM (outlastsGroup ex.exClosed pos) live
+  known <- for live \ raw -> carriedInstant raw.roEnv lifecycleGroupDeadlineUnique
+  let running = case outlast of
+        [] -> ""
+        _  -> "\n  [not over at the group's deadline: " <> Text.intercalate "; " [ bearerWord n.lnBearer <> " " <> modalWord n.lnModal <> " " <> n.lnAction | raw <- outlast, let n = renderLive pos.posContext raw ] <> "]"
+  pure $ (<> running) case nubOrd (catMaybes known) of
     [] -> ""
     ds -> "\n  [THE DEADLINE so far, for what follows the join: in " <> Text.intercalate "; in " [ prettyRatio (d - pos.posClock) | d <- ds ] <> "]"
 

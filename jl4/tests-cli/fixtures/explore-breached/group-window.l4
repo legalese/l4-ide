@@ -1,0 +1,34 @@
+-- Two groups with one deadline, day 4. In one the prohibition itself is over on day
+-- 4, so it is kept and the group is joined. In the other it runs to day 5, so the
+-- group fails on day 4, and `late` is recorded (legalese/l4-ide#1311). Which of
+-- them it is depends on the day of P's act. Both were shown as due in four days,
+-- the explorer took them for one, and `never late` was said to hold.
+IMPORT prelude
+
+DECLARE Actor IS ONE OF P, Q
+DECLARE Act   IS ONE OF x, y
+
+GIVETH A DEONTIC Actor Act
+c MEANS
+    PARTY P
+    MUST   y
+    WITHIN 2
+    HENCE  EVERY m IN (LIST P)
+               SHANT  x
+               PROVIDED FALSE
+               WITHIN 4
+               ONCE   ALL HAVE WITHIN 1 OF 3
+               LEST   COMMIT `late` IS 1
+                      HENCE FULFILLED
+
+GIVEN `late` IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`never late` MEANS NOT (elem 1 `late`)
+
+#TRACE c AT 0 WITH
+    PARTY P DOES y AT 0
+    WAITUNTIL 10
+
+#TRACE c AT 0 WITH
+    PARTY P DOES y AT 1
+    WAITUNTIL 10

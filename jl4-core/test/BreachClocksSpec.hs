@@ -1094,6 +1094,41 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
         [ run g evs | g <- ["`lest`", "`clock`", "`ban`"], evs <- ["(WAITUNTIL 60)", "(WAITUNTIL 11), (WAITUNTIL 60)", "(WAITUNTIL 12), (WAITUNTIL 60)"] ])
       map (\ v -> (v.vEffective, map snd v.vDecisive)) vs
         `shouldBe` (replicate 3 (Just 23, [23]) <> replicate 6 (Just 16, [16]))
+    it "what follows a group of prohibitions that is entered too late can start on the day it is entered (legalese/l4-ide#1311)" do
+      -- entered at 4. The group's deadline was 2 and its members' windows run
+      -- on, so it fails at 4; `z` on that day counts, whatever comes before it on
+      -- that day and in whatever call. Where every window is over on the day the
+      -- group is entered, it is joined, and the HENCE goes on
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, z"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`ban` MEANS EVERY m IN (LIST P, Q) SHANT x WITHIN 9 OF 0 ONCE ALL HAVE WITHIN 2 OF 0 HENCE (BREACH BY Q) LEST (PARTY R MUST z WITHIN 3)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`today` MEANS EVERY m IN (LIST P, Q) SHANT x WITHIN 0 ONCE ALL HAVE WITHIN 2 OF 0 HENCE (PARTY R MUST z WITHIN 3) LEST (BREACH BY Q)"
+            , "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "same n MEANS n"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`never open` MEANS EVERY m IN (LIST P, Q) SHANT x AFTER (same 10) OF 0 WITHIN (same 4) OF 0 ONCE ALL HAVE WITHIN 2 OF 0 HENCE (PARTY R MUST z WITHIN 3) LEST (BREACH BY Q)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`bare` MEANS EVERY m IN (LIST P, Q) SHANT x WITHIN 9 OF 0 ONCE ALL HAVE WITHIN 2 OF 0"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`bare today` MEANS EVERY m IN (LIST P, Q) SHANT x WITHIN 0 ONCE ALL HAVE WITHIN 2 OF 0" ]
+          run g evs = "#EVAL EVALTRACE " <> g <> " 4 (LIST " <> evs <> ")"
+      vs <- map verdictOf <$> runRaw (rule <> Text.unlines
+        [ run "`ban`" "(EVENT R z 4), (WAITUNTIL 90)"
+        , run "`ban`" "(WAITUNTIL 4), (EVENT R z 4), (WAITUNTIL 90)"
+        , "#EVAL EVALTRACE (EVALTRACE `ban` 4 (LIST (WAITUNTIL 4))) 4 (LIST (EVENT R z 4), (WAITUNTIL 90))"
+        , run "`ban`" "(EVENT R z 7)"
+        , run "`today`" "(WAITUNTIL 4), (EVENT R z 7)"
+        -- a window that would open after it closes is over too
+        , run "`never open`" "(EVENT R z 7)", run "`never open`" "(WAITUNTIL 4), (EVENT R z 7)" ])
+      vs `shouldBe` replicate 7 Fulfilled
+      -- idle time on the day decides nothing: Q's act comes after the group has
+      -- failed where the windows run on, and breaks the ban where they are over
+      named <- map verdictOf <$> runRaw (rule <> Text.unlines
+        [ run g (earlier <> "(EVENT Q x 4), (WAITUNTIL 90)") | g <- ["`bare`", "`bare today`"], earlier <- ["", "(WAITUNTIL 4), "] ])
+      -- (the first two name nobody)
+      map (\ v -> (v.vEffective, length v.vDecisive)) named `shouldBe` [(Just 4, 0), (Just 4, 0), (Just 4, 1), (Just 4, 1)]
     it "a bare RECALL in a duty that was waiting reads the record of whoever led there, in any call (legalese/l4-ide#1260, case 4)" do
       -- P's record is there and Q's is not, so which of the two acted last
       -- decides whether R's act counts: P, by an act or by a missed deadline;
