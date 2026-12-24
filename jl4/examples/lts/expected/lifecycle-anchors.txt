@@ -6,7 +6,7 @@
     - alice MUST Deliver OF (Tenant OF "Alice") — due by 13 (WITHIN 5 OF THE JOIN)
 
   What would discharge it (the contract ends fulfilled):
-    - alice does Deliver OF (Tenant OF "Alice") now (at 8) → fulfilled
+    - Tenant OF "Alice" does Deliver OF (Tenant OF "Alice") now (at 8) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 13 (the clock reaches 14) → Tenant OF "Alice" is in breach: MUST Deliver alice was due by 13; the clock reached 14 without it
@@ -25,7 +25,7 @@
     - alice MUST Deliver OF (Tenant OF "Alice") — due by 13 (WITHIN 5 OF (THE JOIN))
 
   What would discharge it (the contract ends fulfilled):
-    - alice does Deliver OF (Tenant OF "Alice") now (at 8) → fulfilled
+    - Tenant OF "Alice" does Deliver OF (Tenant OF "Alice") now (at 8) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 13 (the clock reaches 14) → Tenant OF "Alice" is in breach: MUST Deliver alice was due by 13; the clock reached 14 without it
@@ -44,7 +44,7 @@
     - alice MUST Deliver OF (Tenant OF "Alice") — due by 13 (WITHIN 10 OF (THE ARMING))
 
   What would discharge it (the contract ends fulfilled):
-    - alice does Deliver OF (Tenant OF "Alice") now (at 8) → fulfilled
+    - Tenant OF "Alice" does Deliver OF (Tenant OF "Alice") now (at 8) → fulfilled
 
   What would put someone in breach:
     - nothing happens by 13 (the clock reaches 14) → Tenant OF "Alice" is in breach: MUST Deliver alice was due by 13; the clock reached 14 without it
@@ -63,7 +63,7 @@
     - alice MUST Deliver OF (Tenant OF "Alice") — due WITHIN 0 OF (THE JOIN PLUS 5)
 
   What would discharge it (the contract ends fulfilled):
-    - alice does Deliver OF (Tenant OF "Alice") now (at 8) → fulfilled
+    - Tenant OF "Alice" does Deliver OF (Tenant OF "Alice") now (at 8) → fulfilled
 
   What could not be tried:
     - time runs out on alice MUST Deliver alice — the anchor of the WITHIN is not a literal, so its deadline is not known here

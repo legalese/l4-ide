@@ -40,7 +40,7 @@
         "action": "Deliver OF (Tenant OF \"Alice\")",
         "at": 8,
         "kind": "act",
-        "party": "alice"
+        "party": "Tenant OF \"Alice\""
       }
     ],
     "events": [
@@ -150,7 +150,7 @@
         "action": "Deliver OF (Tenant OF \"Alice\")",
         "at": 8,
         "kind": "act",
-        "party": "alice"
+        "party": "Tenant OF \"Alice\""
       }
     ],
     "events": [
@@ -260,7 +260,7 @@
         "action": "Deliver OF (Tenant OF \"Alice\")",
         "at": 8,
         "kind": "act",
-        "party": "alice"
+        "party": "Tenant OF \"Alice\""
       }
     ],
     "events": [
@@ -346,7 +346,7 @@
         "action": "Deliver OF (Tenant OF \"Alice\")",
         "at": 8,
         "kind": "act",
-        "party": "alice"
+        "party": "Tenant OF \"Alice\""
       }
     ],
     "events": [

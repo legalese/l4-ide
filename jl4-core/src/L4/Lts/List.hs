@@ -438,6 +438,17 @@ bearerText = \ case
   KnownParty t    -> t
   UnforcedParty t -> t
 
+-- | Who does an act the what-if tried. The obligation is listed by its bearer
+-- as the rule wrote it (@who MUST pay@), which is the input's name when the
+-- machine has not forced the party. The act is by the VALUE that input stands
+-- for, which the what-if has read back to build the act ('candidateParty'):
+-- @alice does pay@, as the breach beside it says @alice@. When no act could be
+-- built there is no value to name, and the line keeps the rule's wording.
+actorText :: Outcome -> LiveNorm -> Text
+actorText o n = case (n.lnBearer, o.ocCandidate.cdHypothetical) of
+  (UnforcedParty _, Right Act {hyParty = p}) -> prettyLayout p
+  _                                          -> bearerText n.lnBearer
+
 familyLine :: Family -> Text
 familyLine f = case f.faJoin of
   Barrier _    -> "one of " <> textShow f.faTotal <> " who must all act before the next step"
@@ -453,10 +464,10 @@ candidateLine inst o = case (o.ocCandidate.cdKind, o.ocCandidate.cdHypothetical)
   -- a binding pattern names a SET of acts; the line is the set, and the
   -- witness that was actually replayed is printed under it ('boundLines')
   (ActBy n, hyp) | Just b <- o.ocCandidate.cdBound ->
-    bearerText n.lnBearer <> " does " <> boundSetText b (shapeOr n)
+    actorText o n <> " does " <> boundSetText b (shapeOr n)
       <> either (const "") (\ h -> " now (at " <> inst h.hyAt <> ")") hyp
-  (ActBy n, Right h)       -> bearerText n.lnBearer <> " does " <> prettyLayout h.hyAction <> " now (at " <> inst h.hyAt <> ")"
-  (ActBy n, Left _)        -> bearerText n.lnBearer <> " does " <> shapeOr n
+  (ActBy n, Right h)       -> actorText o n <> " does " <> prettyLayout h.hyAction <> " now (at " <> inst h.hyAt <> ")"
+  (ActBy n, Left _)        -> actorText o n <> " does " <> shapeOr n
   (TickPast d _, Right h)  -> "nothing happens by " <> inst d <> " (the clock reaches " <> inst h.hyAt <> ")"
   (TickPast d _, Left _)   -> "nothing happens by " <> inst d
   (NoTick n, _)            -> "time runs out on " <> normLine [] Nothing n
@@ -510,7 +521,7 @@ boundLines o = case (o.ocCandidate.cdKind, o.ocCandidate.cdBound) of
   where
     reach n b = case (b.baScope, b.baGuard) of
       (BoundWholeAction, Nothing) ->
-        "this obligation's pattern matches any act by " <> bearerText n.lnBearer
+        "this obligation's pattern matches any act by " <> actorText o n
         <> ": the rule binds " <> binderNames b <> " rather than naming an act"
       (BoundArgument, Nothing) ->
         "this obligation's pattern matches any " <> binderNames b
@@ -872,12 +883,12 @@ blameJson b = Aeson.object $ catMaybes
 candidateJson :: Outcome -> Aeson.Value
 candidateJson o = case (o.ocCandidate.cdKind, o.ocCandidate.cdHypothetical) of
   (ActBy n, hyp) | Just b <- o.ocCandidate.cdBound -> Aeson.object $
-    [ "kind" .= ("act" :: Text), "party" .= bearerText n.lnBearer
+    [ "kind" .= ("act" :: Text), "party" .= actorText o n
     , "action" .= maybe n.lnAction prettyLayout o.ocCandidate.cdShape
     , "bound" .= boundJson b ]
     <> either (const []) (\ h -> ["at" .= ratio h.hyAt]) hyp
-  (ActBy n, Right h) -> Aeson.object ["kind" .= ("act" :: Text), "party" .= bearerText n.lnBearer, "action" .= prettyLayout h.hyAction, "at" .= ratio h.hyAt]
-  (ActBy n, Left _) -> Aeson.object ["kind" .= ("act" :: Text), "party" .= bearerText n.lnBearer, "action" .= maybe n.lnAction prettyLayout o.ocCandidate.cdShape]
+  (ActBy n, Right h) -> Aeson.object ["kind" .= ("act" :: Text), "party" .= actorText o n, "action" .= prettyLayout h.hyAction, "at" .= ratio h.hyAt]
+  (ActBy n, Left _) -> Aeson.object ["kind" .= ("act" :: Text), "party" .= actorText o n, "action" .= maybe n.lnAction prettyLayout o.ocCandidate.cdShape]
   (TickPast d ns, Right h) -> Aeson.object ["kind" .= ("tick" :: Text), "deadline" .= ratio d, "at" .= ratio h.hyAt, "whose" .= map (normJson [] Nothing) ns]
   (TickPast d ns, Left _) -> Aeson.object ["kind" .= ("tick" :: Text), "deadline" .= ratio d, "whose" .= map (normJson [] Nothing) ns]
   (NoTick n, _) -> Aeson.object ["kind" .= ("noTick" :: Text), "whose" .= [normJson [] Nothing n]]
