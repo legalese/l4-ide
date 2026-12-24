@@ -1,0 +1,26 @@
+-- legalese/l4-ide#1335: `f WITH b IS x` names one input of an overloaded `f`.
+-- The overload that takes `b` as a STRING counts as a rival, so `a` does not
+-- take its TYPICALLY default, and the answer is 100, from that overload,
+-- through Part 2's `x`, a STRING that is not inferred yet. This is the answer
+-- of the whole search, which the check keeps (`speculate` runs as the whole
+-- search); a first try without such branches would give 10.
+
+§ `Part 1`
+x MEANS 7
+
+GIVEN a IS A NUMBER TYPICALLY 3
+      b IS A NUMBER
+GIVETH A NUMBER
+f MEANS a PLUS b
+
+GIVEN b IS A STRING
+GIVETH A NUMBER
+f MEANS 100
+
+GIVETH A NUMBER
+`the answer` MEANS f WITH b IS x
+
+#EVAL `the answer`
+
+§ `Part 2`
+x MEANS "seven"
