@@ -652,6 +652,28 @@ spec bin = describe "l4 explore" $ do
           [ e | e <- into, text "kind" e /= Just "tick" || KeyMap.lookup (key "deadline") e /= Just (Number 5) || KeyMap.lookup (key "whose") e /= Just (Array mempty) ] `shouldBe` []
         other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
 
+    -- legalese/l4-ide#1314: a run that this one needs, in a PROVIDED or as what
+    -- the next step goes on from, does not move this one's clock
+    it "explore-inner-run.l4: the clock is that of the contract asked for, whatever other runs it needs" $ do
+      let file = "tests-cli" </> "fixtures" </> "explore-inner-run.l4"
+      Output code sout _ <- runL4 bin ["explore", file, "--contract", "guarded", "--always", "never in time"]
+      code `shouldBe` ExitFailure 4
+      sout `shouldSatisfy` ("always `never in time`: violated" `isInfixOf`)
+      Output _ listed _ <- runL4 bin ["lts", file, "--steps"]
+      [ l | l <- lines listed, "the clock stands at" `isInfixOf` l ] `shouldBe`
+        [ "guarded — after 2 events, the clock stands at 2 (the #TRACE on line 48)"
+        , "guarded — after 1 event, the clock stands at 1 (the #TRACE on line 52)"
+        , "`goes on` — after 1 event, the clock stands at 1 (the #TRACE on line 55)"
+        , "named — after 1 event, the clock stands at 6 (the #TRACE on line 83)"
+        , "carried — after 1 event, the clock stands at 3 (the #TRACE on line 86)" ]
+      length [ () | l <- lines listed, "Q MUST x — due by 3 (2 from now)" `isInfixOf` l ] `shouldBe` 2
+      -- a BREACH of the rule's own, after a record and reached by name, and an
+      -- act that holds what another run left at 40, which only the answer's
+      -- printing works out (both found by the review of this change)
+      [ l | l <- lines listed, "BREACH declared" `isInfixOf` l ] `shouldBe` [ "    at —: BREACH declared by P" ]
+      -- the steps of the other run stay in the list, marked
+      listed `shouldSatisfy` ("    at 7, in another run: P does y at 7; P MUST — done; on to what follows" `isInfixOf`)
+
     it "group-ends.l4: the deadline of a group ends its members' duties also where nothing else says so, and the tick past it is explored" $
       forM_ ["ban", "permission", "lost already"] \ contract -> do
         Output code sout _ <- runL4 bin ["explore", breached </> "group-ends.l4", "--contract", contract]

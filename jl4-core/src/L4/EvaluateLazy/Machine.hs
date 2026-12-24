@@ -1150,7 +1150,9 @@ logStep = logStepAt currentOperand
 -- written.
 logStepAt :: Eval OperandPath -> DeonticLog -> DeonticStep -> Eval ()
 logStepAt askPath l step = do
-  when l.dlKeepSteps (liftIO (modifyIORef' l.dlSteps (`DList.snoc` step)))
+  when l.dlKeepSteps do
+    own <- inOwnRun step.dsOutcome
+    liftIO (modifyIORef' l.dlSteps (`DList.snoc` step {dsOwn = own}))
   when l.dlWriteFates do
     -- a step that writes no fate (a look, such as the Waiting step a norm logs
     -- when its events run out) has nothing to put the waiting 'Armed' rows
@@ -1162,6 +1164,41 @@ logStepAt askPath l step = do
         flushArmed l
         path <- askPath
         for_ fates (tellFate . writtenOn path)
+
+-- | Was this step taken by the run that the directive asks for, and not by one
+-- whose answer that run needs ('dsOwn')? Then nothing on the stack waits for a
+-- value: there are only the compounds the run is in, what is put back after
+-- them, and the 'Contract11' that an act taken leaves behind.
+--
+-- A declared @BREACH@ is a value, and its step is logged where it is evaluated,
+-- which is before it is given the time and the events. So there the wait for the
+-- contract itself comes first on the stack.
+--
+-- Once the answer is known, what is still worked out is worked out to print it,
+-- and no step of that is the run's own ('dlAnswered').
+inOwnRun :: StepOutcome -> Eval Bool
+inOwnRun outcome = do
+  stack <- liftIO . readIORef =<< asks (.stack)
+  answered <- maybe (pure False) (liftIO . readIORef . (.dlAnswered)) =<< asks (.deonticLog)
+  pure $ not answered && all goesOn case outcome of
+    Breached _ -> asContract (dropWhile goesOn stack.frames)
+    _          -> stack.frames
+  where
+    goesOn f = passesOnFrame f || case f of
+      Lockstep {}                   -> True
+      ContractFrame Contract11 {}   -> True
+      ContractFrame RBinOp1 {}      -> True
+      ContractFrame RBinOp2 {}      -> True
+      EvalAsOfSystemTime2 {}        -> True
+      EvalUnderValidTime2 {}        -> True
+      EvalUnderRulesEffectiveAt2 {} -> True
+      EvalUnderRulesEncodedAt2 {}   -> True
+      _                             -> False
+    asContract = \ case
+      ContractFrame Handoff {} : fs -> asContract (dropWhile goesOn fs)
+      App1 {} : fs                  -> fs
+      App1Operand {} : fs           -> fs
+      fs                            -> fs
 
 -- | NORM-LOG-SPEC N1/N13: a norm met its event stream, and nothing has
 -- happened to it yet. If its arming clock has been forced the entry is
@@ -1652,7 +1689,7 @@ joinedStep scope env op result (effective, observed) winner tieBreak = whenDeont
   -- the one it started on, because the join of a compound whose operands run
   -- one after the other is logged while the machine is still on an operand
   logStepAt (maybe currentOperand (\ (_, _, started) -> pure started) entry) l MkDeonticStep
-    { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
+    { dsOwn = True, dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
     , dsOutcome = Joined op MkJoinNote
         { jnResult = result, jnRef = site, jnOrigin = origin, jnEnclosing = enclosing
         , jnEffective = if l.dlWriteFates then effective else Nothing
@@ -2076,7 +2113,7 @@ declareBreach reason = do
   whenDeonticLog \ l -> do
     summary <- breachSummary reason
     logStep l MkDeonticStep
-      { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
+      { dsOwn = True, dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
       , dsOutcome = Breached summary, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
   continueBackward (ValBreached reason)
 
@@ -2084,7 +2121,7 @@ declareBreach reason = do
 -- neither.
 plainStep :: Maybe Rational -> Maybe EventKey -> Scrutiny -> NormKey -> StepOutcome -> DeonticStep
 plainStep clock ev scrutiny norm outcome = MkDeonticStep
-  { dsClock = clock, dsEvent = ev, dsScrutiny = scrutiny
+  { dsOwn = True, dsClock = clock, dsEvent = ev, dsScrutiny = scrutiny
   , dsNorm = Just norm, dsOutcome = outcome, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
 
 -- | Throw an evaluation exception: unwind the stack frame by frame (so an

@@ -463,6 +463,9 @@ withoutDirectives (MkModule a uri section) = MkModule a uri (go section)
 data Position = MkPosition
   { posResult   :: !EvalDirectiveResult
   , posSteps    :: ![DeonticStep]
+    -- ^ the steps of the trace's own run ('dsOwn'), which say where it stands
+  , posAllSteps :: ![DeonticStep]
+    -- ^ and of every other run it needed too, in the order they were taken
   , posResidual :: !(Maybe (Value NF))
     -- ^ 'Nothing' when the directive errored or refused
   , posContext  :: !MarkingContext
@@ -818,8 +821,9 @@ atItsOwnClock pos = case pos.posResidual of
 -- with the hypothetical appended, read off the same replay that classified
 -- it.
 positionFrom :: Rig -> Trace -> [Expr Resolved] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
-positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
-  let ctx = contextOf steps
+positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, allSteps) ->
+  let steps = filter (.dsOwn) allSteps
+      ctx = contextOf steps
       residual = case res.result of
         Reduction (Reduced (MkNF v)) -> Just v
         _                            -> Nothing
@@ -842,6 +846,7 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
   in MkPosition
       { posResult   = res
       , posSteps    = steps
+      , posAllSteps = allSteps
       , posResidual = residual
       , posContext  = ctx
       , posMarking  = maybe [] (markingOf ctx) residual
@@ -1869,7 +1874,8 @@ whatIf rig tr pos hyp = verdictOf pos . snd <$> replay rig tr [hypotheticalExpr 
 verdictOf :: Position -> Maybe (EvalDirectiveResult, [DeonticStep]) -> (Verdict, [DeonticStep])
 verdictOf pos = \ case
   Nothing -> (Untried "the replay produced no result", [])
-  Just (res, steps) -> (classify (contextOf steps) res, afterCommonPrefix pos.posSteps steps)
+  Just (res, allSteps) -> (classify (contextOf steps) res, afterCommonPrefix pos.posSteps steps)
+    where steps = filter (.dsOwn) allSteps
 
 -- | One candidate, tried: 'whatIf' on its hypothetical, with the tick's
 -- stamp checked against what the machine did with it.
