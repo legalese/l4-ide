@@ -10,6 +10,7 @@ module FileCheckedSpec
     -- * A client, for other examples that speak to a running server
   , Server (..)
   , withClientUsing
+  , withPageUsing
   , send
   , notify
   , await
@@ -20,9 +21,9 @@ module FileCheckedSpec
   , docUri
   ) where
 
-import Control.Concurrent (forkIO, threadDelay)
+import Control.Concurrent (forkIO, killThread, threadDelay)
 import Control.Concurrent.Chan (Chan, newChan, readChan, writeChan)
-import Control.Exception (IOException, try)
+import Control.Exception (IOException, SomeException, bracket, try)
 import Control.Monad (forM_, forever, void)
 import Data.Aeson (FromJSON, Value (..), object, (.:), (.=))
 import qualified Data.Aeson as Aeson
@@ -30,9 +31,12 @@ import Data.Aeson.Types (Parser, parseMaybe)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
 import qualified Data.ByteString.Lazy as LBS
+import Data.IORef (newIORef, readIORef, writeIORef)
 import Data.Maybe (isJust, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as T
+import Network.Socket (close, socketPort)
+import qualified Network.WebSockets as WS
 import System.Directory (findExecutable)
 import System.Environment (getEnvironment)
 import System.FilePath ((<.>), (</>))
@@ -48,7 +52,9 @@ import LSP.L4.Inspector (DirectiveResultsUpdatedParams (..), DirectiveUpdateItem
 import Test.Hspec
 
 data Server = Server
-  { input :: Handle
+  { say :: LBS.ByteString -> IO ()
+    -- ^ give the server one message
+  , input :: Handle
   , inbox :: Chan Value
   , root :: FilePath
   , program :: ProcessHandle
@@ -72,31 +78,73 @@ withClient = withClientUsing (\_ -> pure ([], []))
 -- environment, which may depend on, or put files in, the server's directory.
 withClientUsing :: (FilePath -> IO ([String], [(String, String)])) -> Value -> (Server -> IO a) -> IO a
 withClientUsing prepare capabilities act = withSystemTempDirectory "l4-lsp-test" \dir -> do
-  exe <- findExecutable "l4" >>= maybe (fail "l4 is not on the PATH: run this with cabal test") pure
-  (args, vars) <- prepare dir
-  inherited <- getEnvironment
-  let environment = vars <> [v | v@(name, _) <- inherited, name `notElem` map fst vars]
-      process = (proc exe ("lsp" : args)) {cwd = Just dir, env = Just environment, std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+  process <- serverIn dir prepare []
   withCreateProcess process \mIn mOut mErr program -> case (mIn, mOut, mErr) of
     (Just input, Just output, Just errors) -> do
       inbox <- newChan
       void $ forkIO $ void $ try @IOException $ forever (readMessage output >>= writeChan inbox)
       void $ forkIO $ void $ try @IOException $ void (hGetContents' errors)
-      let server = Server {input, inbox, root = dir, program}
-      send server $ object
-        [ "jsonrpc" .= ("2.0" :: Text)
-        , "id" .= (1 :: Int)
-        , "method" .= ("initialize" :: Text)
-        , "params" .= object
-            [ "processId" .= Null
-            , "rootUri" .= filePathToUri dir
-            , "capabilities" .= capabilities
-            ]
-        ]
-      void $ await server (isJust . parseMaybe (Aeson.withObject "response" (\o -> o .: "result" :: Parser Value)))
-      notify server "initialized" (object [])
+      let say body = do
+            BS.hPut input (BS8.pack ("Content-Length: " <> show (LBS.length body) <> "\r\n\r\n") <> LBS.toStrict body)
+            hFlush input
+          server = Server {say, input, inbox, root = dir, program}
+      greet server capabilities
       act server
     _ -> fail "l4 lsp started without pipes"
+
+-- | A server for web pages, on a port of its own, and one page that speaks to
+-- it over a web socket: what the page does, and then, once the page is closed
+-- and the server still running, what is seen of the server.
+withPageUsing :: (FilePath -> IO ([String], [(String, String)])) -> (Server -> IO ()) -> (Server -> IO a) -> IO a
+withPageUsing prepare inPage afterwards = withSystemTempDirectory "l4-lsp-test" \dir -> do
+  port <- bracket (WS.makeListenSocket "127.0.0.1" 0) close (fmap fromIntegral . socketPort)
+  process <- serverIn dir prepare ["ws", "--host", "127.0.0.1", "--port", show (port :: Int)]
+  withCreateProcess process \mIn mOut mErr program -> case (mIn, mOut, mErr) of
+    (Just input, Just output, Just errors) -> do
+      forM_ [output, errors] \h -> forkIO $ void $ try @IOException $ void (hGetContents' h)
+      inbox <- newChan
+      let reading conn = void $ try @SomeException $ forever $
+            WS.receiveData conn >>= either fail (writeChan inbox) . Aeson.eitherDecode
+          -- the reader is ended before the socket is closed under it
+          page conn = bracket (forkIO (reading conn)) killThread \_ -> do
+            let server = Server {say = WS.sendTextData conn, input, inbox, root = dir, program}
+            greet server (object [])
+            inPage server
+          connect :: Int -> IO ()
+          connect tries = do
+            listening <- newIORef False
+            try @IOException (WS.runClient "127.0.0.1" port "/" \conn -> writeIORef listening True >> page conn) >>= \case
+              Right () -> pure ()
+              Left e -> readIORef listening >>= \met ->
+                if met || tries <= 0 then ioError e else threadDelay 100_000 >> connect (tries - 1)
+      connect 300
+      afterwards Server {say = \_ -> fail "the page is closed", input, inbox, root = dir, program}
+    _ -> fail "l4 lsp started without pipes"
+
+-- | @l4 lsp@ in this directory, with the arguments and variables that go with it.
+serverIn :: FilePath -> (FilePath -> IO ([String], [(String, String)])) -> [String] -> IO CreateProcess
+serverIn dir prepare how = do
+  exe <- findExecutable "l4" >>= maybe (fail "l4 is not on the PATH: run this with cabal test") pure
+  (args, vars) <- prepare dir
+  inherited <- getEnvironment
+  let environment = vars <> [v | v@(name, _) <- inherited, name `notElem` map fst vars]
+  pure (proc exe (("lsp" : args) <> how)) {cwd = Just dir, env = Just environment, std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+
+-- | The handshake, for a client with these capabilities.
+greet :: Server -> Value -> IO ()
+greet server capabilities = do
+  send server $ object
+    [ "jsonrpc" .= ("2.0" :: Text)
+    , "id" .= (1 :: Int)
+    , "method" .= ("initialize" :: Text)
+    , "params" .= object
+        [ "processId" .= Null
+        , "rootUri" .= filePathToUri server.root
+        , "capabilities" .= capabilities
+        ]
+    ]
+  void $ await server (isJust . parseMaybe (Aeson.withObject "response" (\o -> o .: "result" :: Parser Value)))
+  notify server "initialized" (object [])
 
 readMessage :: Handle -> IO Value
 readMessage h = do
@@ -112,10 +160,7 @@ readMessage h = do
       Nothing -> headers size
 
 send :: Server -> Value -> IO ()
-send server message = do
-  let body = LBS.toStrict (Aeson.encode message)
-  BS.hPut server.input (BS8.pack ("Content-Length: " <> show (BS.length body) <> "\r\n\r\n") <> body)
-  hFlush server.input
+send server = server.say . Aeson.encode
 
 notify :: Server -> Text -> Value -> IO ()
 notify server method params =

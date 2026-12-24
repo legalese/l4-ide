@@ -307,8 +307,10 @@ test-suite l4-lsp-test
     hspec,
     jl4-lsp,
     lsp-types,
+    network,
     process,
     temporary,
     text,
+    websockets,
   if !os(windows)
     build-depends: unix
