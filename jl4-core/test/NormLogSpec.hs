@@ -1629,11 +1629,15 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         readEither 5 (fatesOf 0 rs)
           `shouldBe` Right [(Just "deliver", Failed FailedToLest), (Just "pay", Performed), (Just "pay", Performed)]
 
-      it "Q: a bearer filter refuses on an ordinary outstanding norm, whoever it is for: the party was never forced (N7 rule 3 is not built)" do
+      it "Q: a bearer filter refuses on an ordinary outstanding norm whose party was never forced (N7 rule 3 is not built), and is answered where the party is a constructor" do
         let q = src
               [ "c MEANS"
               , "  PARTY Alice MUST deliver WITHIN 3"
-              , "  HENCE PARTY Bob MUST pay 1 WITHIN 10"
+              , "  HENCE PARTY bobby MUST pay 1 WITHIN 10"
+              , ""
+              , "GIVETH A Person"
+              , "bobby MEANS Bob"
+              , ""
               , "#TRACE c AT 0 WITH"
               , "  PARTY Alice DOES deliver AT 1"
               ]
@@ -1644,6 +1648,19 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
               _ -> False
         refused "Bob" `shouldBe` True
         refused "Alice" `shouldBe` True
+        -- a party written as a constructor that takes nothing is known from
+        -- arming, so the same filter is answered, and for the party it names
+        let constants = src
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver WITHIN 3"
+              , "  HENCE PARTY Bob MUST pay 1 WITHIN 10"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES deliver AT 1"
+              ]
+        rs' <- run True constants
+        let answered who = fmap (map (\ v -> v.nvArmed.neActionHead)) (readNorms 5 anyNorm {npBearer = BearerIs who} (fatesOf 0 rs'))
+        answered "Bob" `shouldBe` Right [Just "pay"]
+        answered "Alice" `shouldBe` Right [Just "deliver"]
 
     -- The writer's cost must be linear in the norms it writes. An EVERY of N
     -- members traced with no events logs one Waiting step per member, and each

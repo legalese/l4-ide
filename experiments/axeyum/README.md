@@ -120,7 +120,7 @@ Axeyum runs in a separate worker, so the page stays usable while it searches, an
 | `bin/check-verdicts.mjs --l4 L4 [FILE.l4 ...]`    | `l4 prove` with z3 and with Axeyum, on every file under `jl4/tests-cli/fixtures/prove`: no opposite verdicts, and how many questions each settles, and in what time. |
 | `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.                                                                                 |
 | `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.                                                                                  |
-| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 36 ways, one at a time, and reports which check notices each.                                                                              |
+| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 42 ways, one at a time, and reports which check notices each.                                                                              |
 | `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limit.                                                           |
 
 `l4 prove FILE.l4 --emit-smt DIR` writes the scripts the last two read.
@@ -133,12 +133,14 @@ The WebAssembly job of the same workflow runs `check-wasm.mjs`.
 
 At Axeyum b7cecdf420, with z3 4.15.4 as the reference:
 
-- **How much it settles** (2026-12-24, at most about 4.5 seconds a question, twice, on an Apple M1 with little else to do): 630 of the 743 questions from the `l4 prove` test files, and 103 of the 108 from five encodings of real law.
-  On the same machine it was 617 and 89 before that day's change to the restatement.
+- **How much it settles** (2026-12-24, at most about 4.5 seconds a question, twice, on an Apple M1 with little else to do): 704 of the 743 questions from the `l4 prove` test files, and 103 of the 108 from five encodings of real law.
+  On the same machine it was 617 and 89 before that day's two changes to the restatement, and 630 and 103 after the first of them.
+  The second, which puts in the values that a claim gives, cut the time for all 851 from 452 seconds to 196.
+  Most of the questions it added are about dates, and none is from the encodings of real law.
   One more question takes about as long as the limit, and was settled in one of those earlier runs.
   z3, with 3 seconds each, settles 847 of the 851, and Axeyum settles one of the four it does not.
 - **What restating does for it** (the same run): 337 of the questions use a rounding or ask whether a number is whole.
-  Of those Axeyum answered 124 as L4 writes them (2026-12-23), and settles 234 as L4 asks them now.
+  Of those Axeyum answered 124 as L4 writes them (2026-12-23), and settles 308 as L4 asks them now.
   Of the other 514 it answered 492 as written, and settles 499: some of its answers as written come without values that L4 can check, and L4 counts no proof of a question it could not restate.
 - **Rounding down** (2026-12-23): "the rebate never rises when income rises", of the rule in `rates-rebate-buggy.l4`, which rounds down, is proved with Axeyum in about 3 seconds, through the wider question.
   As L4 writes it, z3 gives no answer in 10 seconds, nor cvc5 1.4.2 in 120.
@@ -153,7 +155,7 @@ At Axeyum b7cecdf420, with z3 4.15.4 as the reference:
 - **A third review, of the restatement as it is since 2026-12-24**, by a reader who had not seen the reasoning behind it: it found no wrong proof.
   About 190,000 scripts of the shapes that `l4 prove` writes went to z3 as written and in every form, with no opposite answer.
   More than 90,000 of them were built to have a counterexample, so that any proof of one would have been wrong, whatever z3 says of it.
-- **Faults planted in the restatement** (2026-12-24, with 107 of the questions): all 36 are noticed.
+- **Faults planted in the restatement** (2026-12-24, with 107 of the questions): all 42 are noticed.
   About half of them are noticed only by the unit tests, because no script among those shows them, or because z3 alone cannot.
 - **z3 is unaffected** (2026-12-23): on 362 files, `l4 prove`, `--json` and `--emit-smt` give exactly what they did before the engine moved.
   So do the reports with cvc5 1.4.2, on the same files: named alone, and asked where z3 gave no answer, which happened in 4 of them.

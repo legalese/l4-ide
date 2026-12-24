@@ -14,7 +14,7 @@ sale — before anything has happened, the clock stands at 2026-06-01, Monday (t
   Next deadline: 2026-07-01, Wednesday (Seller: deliver)
 
   Steps, in order:
-    at —: Seller (as written; not yet resolved) MUST — no more events; still waiting
+    at —: Seller MUST — no more events; still waiting
 
 sale — after 1 event, the clock stands at 2026-06-10, Wednesday (the #TRACE on line 30)
     PARTY Seller DOES deliver AT YMD OF 2026, 6, 10
@@ -33,7 +33,7 @@ sale — after 1 event, the clock stands at 2026-06-10, Wednesday (the #TRACE on
 
   Steps, in order:
     at 2026-06-10, Wednesday: Seller does deliver at 2026-06-10, Wednesday; Seller MUST — done; on to what follows
-    at 2026-06-10, Wednesday: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+    at 2026-06-10, Wednesday: Buyer MUST — no more events; still waiting
 
 sale — after 2 events, the clock stands at 2026-07-01, Wednesday (the #TRACE on line 34)
     PARTY Seller DOES deliver AT YMD OF 2026, 6, 10
@@ -59,7 +59,7 @@ sale — after 2 events, the clock stands at 2026-07-01, Wednesday (the #TRACE o
   Next deadline: 2026-06-30, Tuesday (Buyer: pay OF 100)
 
   Steps, in order:
-    at —: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+    at —: Buyer MUST — no more events; still waiting
 
 sale — before anything has happened, the clock stands at the start, a date this list could not work out (the #TRACE on line 52)
   Standing: in progress.
@@ -78,7 +78,7 @@ but it is an assumed term.
   Next deadline: not known here — Seller: deliver has a deadline this list could not work out
 
   Steps, in order:
-    at —: Seller (as written; not yet resolved) MUST — no more events; still waiting
+    at —: Seller MUST — no more events; still waiting
 
 `by june` — before anything has happened, the clock stands at the start, a date this list could not work out (the #TRACE on line 54)
   Standing: in progress.
@@ -97,4 +97,4 @@ but it is an assumed term.
   Next deadline: not known here — Buyer: pay OF 100 has a deadline this list could not work out
 
   Steps, in order:
-    at —: Buyer (as written; not yet resolved) MUST — no more events; still waiting
+    at —: Buyer MUST — no more events; still waiting

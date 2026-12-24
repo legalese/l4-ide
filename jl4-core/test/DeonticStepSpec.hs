@@ -391,6 +391,16 @@ waitingSrc = Text.unlines $ prologue <>
   , "  PARTY Bob DOES deliver AT 1"
   ]
 
+-- 22. a party written as a constructor that takes nothing, with no event yet
+constantPartyWaitingSrc :: Text.Text
+constantPartyWaitingSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  PARTY Alice MUST deliver WITHIN 10"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  ]
+
 -- 11. a barrier with one member still pending when the events run out
 barrierWaitingSrc :: Text.Text
 barrierWaitingSrc = Text.unlines $ everyPrologue <>
@@ -604,7 +614,7 @@ allSrcs =
   , ("barrier-fail", barrierFailSrc), ("barrier-stall", barrierStallSrc), ("barrier-breach", barrierBreachSrc)
   , ("join-lest", joinLestSrc), ("early-act", earlyActSrc)
   , ("barrier-fresh", barrierFreshSrc), ("fork-breach", forkBreachSrc)
-  , ("computed-party-breach", computedPartyBreachSrc) ]
+  , ("computed-party-breach", computedPartyBreachSrc), ("constant-party-waiting", constantPartyWaitingSrc) ]
 
 -- | The 'Breached' step an explicit @BREACH@ with no @BY@ logs.
 bareBreach :: Row
@@ -936,10 +946,11 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
       [(Waiting, Nothing, Nothing, Just "theLandlord")]
     map renderStep (stepsOf 1 rs) `shouldBe`
       ["at —: theLandlord (as written; not yet resolved) MUST — no more events; still waiting"]
-    -- A literal party is written as its literal; an EVERY member arrives
-    -- as a value and has no written form, its bearer being known already.
+    -- A party written as a constructor that takes nothing is a value from the
+    -- start, and an EVERY member arrives as a value: neither has a written
+    -- form, its bearer being known already.
     rs1 <- runLogged matchSrc
-    map bearerSource (stepsOf 0 rs1) `shouldBe` [Just "Alice", Just "Bob"]
+    map bearerSource (stepsOf 0 rs1) `shouldBe` [Nothing, Nothing]
     fresh <- runLogged barrierFreshSrc
     map bearerSource (stepsOf 0 fresh) `shouldBe` [Nothing, Nothing]
     -- The written form is not a resolved party: where the machine did
@@ -950,6 +961,21 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
       [(Just "theLandlord", Just "Landlord OF \"Ms Ng\"")]
     map renderStep (drop 4 (stepsOf 0 rs6)) `shouldBe`
       ["at 6: Landlord OF \"Ms Ng\" does Deliver OF … at 6; Landlord OF \"Ms Ng\" MUST — done; on to what follows"]
+
+  it "22. a party written as a constructor that takes nothing is known from the start, and keeps no written form" $ do
+    -- before any event has looked at it: the environment holds the constructor
+    -- evaluated, so arming reads its key off and the step names it. The name
+    -- the party comparison records is still learned there, and the written form
+    -- has no use once the key is known
+    rs <- runLogged constantPartyWaitingSrc
+    map (\ s -> (s.dsOutcome, rawBearer s, bearerName s, bearerSource s)) (stepsOf 0 rs) `shouldBe`
+      [(Waiting, Just "Alice", Nothing, Nothing)]
+    map renderStep (stepsOf 0 rs) `shouldBe`
+      ["at —: Alice MUST — no more events; still waiting"]
+    -- a party that is a name stays unknown until the machine looks at it
+    rs' <- runLogged computedPartyBreachSrc
+    map (\ s -> (rawBearer s, bearerSource s)) (stepsOf 1 rs') `shouldBe`
+      [(Nothing, Just "theLandlord")]
 
   it "the log-off path is unchanged: every fixture renders the same result both ways" $
     for_ allSrcs \(name, src) -> do
