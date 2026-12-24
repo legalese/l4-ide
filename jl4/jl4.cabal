@@ -246,6 +246,7 @@ test-suite l4-cli-test
     CliTest.SiblingReads
     CliTest.WithOverride
     CliTest.Extensions
+    CliTest.HangupHeard
     CliTest.NumberTraceClock
     CliTest.OpenFisca
     CliTest.OutputBytes
@@ -277,6 +278,8 @@ test-suite l4-cli-test
     time,
     wai,
     warp,
+  if !os(windows)
+    build-depends: unix
 
 -- The language server as a client meets it: these examples start `l4 lsp` and
 -- speak the protocol to it.
@@ -291,6 +294,7 @@ test-suite l4-lsp-test
     DocumentSymbolSpec
     ExportDocumentSpec
     FileCheckedSpec
+    HangupHeard
   build-tool-depends:
     hspec-discover:hspec-discover,
     jl4:l4,
@@ -306,3 +310,5 @@ test-suite l4-lsp-test
     process,
     temporary,
     text,
+  if !os(windows)
+    build-depends: unix

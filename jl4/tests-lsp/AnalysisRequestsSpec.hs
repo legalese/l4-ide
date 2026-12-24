@@ -33,6 +33,7 @@ import System.Process (callProcess, getPid, getProcessExitCode)
 import System.Timeout (timeout)
 
 import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing)
+import HangupHeard (withHangupHeard)
 
 import Test.Hspec
 
@@ -182,14 +183,14 @@ solverStartsWithin server secs = go (secs * 10)
     if started || n <= 0 then pure started else threadDelay 100_000 >> go (n - 1)
 
 -- | Whether the stand-in solver has stopped, waiting up to fifteen seconds for
--- it to: its @z3.alive@ count stays the same for two seconds. A read between
--- the stub's emptying the file and writing it finds nothing, and does not count.
+-- it to: its @z3.alive@ stays the same for two seconds. One that is ended
+-- between emptying the file and writing it leaves it empty, and it stays so.
 solverEnds :: Server -> IO Bool
 solverEnds server = go (15 :: Int) (0 :: Int) =<< count
  where
   count = do
     r <- try (readFile (server.root </> "z3.alive") >>= \s -> evaluate (length s) >> pure s)
-    pure (either (const Nothing) (\s -> if null s then Nothing else Just s) (r :: Either IOException String))
+    pure (either (const Nothing) Just (r :: Either IOException String))
   go _ 2 _ = pure True
   go 0 _ _ = pure False
   go n still earlier = do
@@ -324,7 +325,7 @@ spec = describe "the analysis requests" do
       send server $ object ["jsonrpc" .= ("2.0" :: Text), "method" .= ("exit" :: Text)]
     endedBy "the end of its input, as when the editor is gone" \server -> hClose server.input
     bySignal "SIGTERM" "TERM"
-    bySignal "SIGHUP" "HUP"
+    around_ withHangupHeard $ bySignal "SIGHUP" "HUP"
     bySignal "SIGINT" "INT"
 
   -- For SIGKILL, which the server cannot catch: the solver's own limit, two

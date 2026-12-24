@@ -234,7 +234,32 @@ IMPORT helper      -- Would look in VFS
 - `VITE_WASM_JS_URL` - URL to fetch the JS FFI glue (default: `/wasm/jl4-core.mjs`)
 - `VITE_WASM_VERSION` - The release the WASM came from, shown in load errors (default: `dev`)
 
+- `VITE_AXEYUM_JS_URL` - URL of the solver behind proofs (default: none, and the editor proves nothing)
+
 Release builds (`main-tag.yml`) serve both files from `/wasm/<release>/`, cached as immutable, so the browser's HTTP cache keeps the WASM between visits and each release gets new URLs.
+
+## Proofs (experimental, off)
+
+With `VITE_AXEYUM_JS_URL` set, resting the pointer on an `#ASSERT` that reads an unknown shows whether it holds for every input, or an input at which it fails, or why neither was found, as VS Code does with z3.
+Unset, as in every release build so far, the editor asks nothing, and nothing of the solver is downloaded.
+
+- The solver is [Axeyum](https://github.com/mjbommar/axeyum), in a worker (`axeyum.worker.ts`), which is ended when a question runs past its limit, or when another assertion is asked about first (`axeyum.ts`).
+  It is downloaded when a question first needs it: 37 MB, about 6 MB as a server compresses it with brotli.
+  Keep it in `static/axeyum/`: the service worker leaves that folder out of what it downloads at the first visit.
+- L4 writes the question and decides what the answer is worth, with the engine of `l4 prove --solver axeyum` (`l4_prove_at` in `jl4-wasm/app/ProveWasm.hs`).
+  So the editor says "proved" only where that command does, and a counterexample has been run through L4's evaluator before it is shown.
+- Evaluation never calls the solver: the reader asks for a proof beside it.
+- The hover is one of its own, registered in `+page.svelte`, so the language client's hover does not wait for it.
+
+To try it, build Axeyum and L4's module as [`experiments/axeyum/README.md`](../../../../../experiments/axeyum/README.md) says, and then, in `ts-apps/jl4-web`:
+
+```bash
+mkdir -p static/axeyum static/wasm
+cp ../../experiments/axeyum/out/axeyum/l4_axeyum* static/axeyum/
+cp ../../experiments/axeyum/out/l4/jl4-core.* static/wasm/
+VITE_AXEYUM_JS_URL=/axeyum/l4_axeyum.js npm run build
+npm run preview
+```
 
 ## File Sizes
 

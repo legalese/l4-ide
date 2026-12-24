@@ -18,11 +18,13 @@ module OverloadScaleSpec (spec) where
 
 import Control.DeepSeq (force)
 import Control.Exception (evaluate)
-import Control.Monad (replicateM_, void)
+import Control.Monad (replicateM_, void, when)
+import Data.IORef (IORef, atomicModifyIORef', newIORef)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import GHC.Clock (getMonotonicTime)
 import System.CPUTime (getCPUTime)
+import System.Mem (performGC)
 import System.Timeout (timeout)
 import Test.Hspec
 
@@ -54,6 +56,19 @@ spec = describe "nested calls of a name with two meanings" $ do
     case ratio of
       Nothing -> pendingWith "the CPU clock did not tick enough while the smaller work ran, so there is no ratio to judge"
       Just r -> r `shouldSatisfy` (>= growthLimit)
+
+  -- legalese/l4-ide#1284: one slow sample of the larger work, made up, as if
+  -- the machine had paused, is not a reason to fail. Linear work whose first
+  -- run at the larger size takes twenty times as long reads as a ratio of
+  -- about 40, between twice the limit and a hundred times it, which the
+  -- measure used to take as the answer when it was at least twice the limit.
+  -- Every other run reads about 2.
+  it "does not fail linear work because one run of the larger size was slow" $ do
+    armed <- newIORef True
+    ratio <- growthRatio (pausedOnce armed) 10 20 growthLimit
+    case ratio of
+      Nothing -> pendingWith "the CPU clock did not tick enough while the smaller work ran, so there is no ratio to judge"
+      Just r -> r `shouldSatisfy` (< growthLimit)
 
 -- | How many times longer the larger chain may take. Linear growth is about
 -- 2 (and less, beside the fixed cost of a check, which the smaller check
@@ -111,6 +126,17 @@ checkNested ty k = do
 exponentialWork :: Int -> IO ()
 exponentialWork n = void (evaluate (foldl' (+) 0 [1 .. 2 ^ (n + 8) :: Int]))
 
+-- | Work whose cost is linear in its size: a sum of 100,000 times @n@ numbers.
+linearWork :: Int -> IO ()
+linearWork n = void (evaluate (foldl' (+) 0 [1 .. n * 100000 :: Int]))
+
+-- | 'linearWork', except that the first run at size 20 takes twenty times as
+-- long: one pause, of the kind a busy machine gives any run.
+pausedOnce :: IORef Bool -> Int -> IO ()
+pausedOnce armed k = do
+  slow <- if k == 20 then atomicModifyIORef' armed (\ a -> (False, a)) else pure False
+  linearWork (if slow then 20 * k else k)
+
 -- | One step of the CPU clock on Windows, 15.625 ms in picoseconds.
 windowsClockStep :: Integer
 windowsClockStep = 15625000000
@@ -119,25 +145,35 @@ windowsClockStep = 15625000000
 -- the CPU time of @work small@, or 'Nothing' if the clock could not measure
 -- the smaller.
 --
--- As in "PatternMatchParserSpec" ('linearTimeRatioOn'): the smaller is run
--- over and over in one timed stretch until the stretch spans ten steps of the
--- Windows clock, and its time is the stretch's divided by the number of runs,
--- the fastest of three stretches; the larger is run once. If no stretch spans
+-- Like "PatternMatchParserSpec"'s ('linearTimeRatioOn'), except that it does not
+-- take the median of back-to-back pairs: the smaller is run over and over in
+-- one timed stretch until the stretch spans ten steps of the Windows clock, and
+-- its time is the stretch's divided by the number of runs, the fastest of three
+-- stretches; the larger is run once per measurement. If no stretch spans
 -- ten steps within 2 s of wall-clock time or 4,096 runs, there is no ratio. A
--- ratio short of twice the limit is measured again, up to twice, so that one
--- pause does not fail it.
+-- ratio over the limit is measured again, up to twice, and the smallest counts,
+-- so that one pause does not fail it, however far it takes the ratio: the
+-- measure stops early only at a ratio of a hundred times the limit, which no
+-- pause explains (legalese/l4-ide#1284: it used to stop at twice the limit, and
+-- one sample of 17.8 against a limit of 8 failed a merge group). A major
+-- collection comes before each run of the smaller work and of the larger, outside
+-- the timed span, so that none pays for garbage an earlier one left; the search
+-- for a measurable stretch does not collect, so that collections cannot use up
+-- its two seconds.
 growthRatio :: (Int -> IO ()) -> Int -> Int -> Double -> IO (Maybe Double)
 growthRatio work small large limit = do
-  let timed k reps = do
+  let timed collect k reps = do
+        when collect performGC
         t0 <- getCPUTime
         replicateM_ reps (work k)
         t1 <- getCPUTime
         pure (fromIntegral (t1 - t0) :: Double)
       measurable = fromIntegral (10 * windowsClockStep) :: Double
       maxReps = 4096 :: Int
+  performGC
   start <- getMonotonicTime
   let repsFor reps = do
-        t <- timed small reps
+        t <- timed False small reps
         now <- getMonotonicTime
         if t >= measurable
           then pure (Just (reps, t))
@@ -148,9 +184,9 @@ growthRatio work small large limit = do
   case found of
     Nothing -> pure Nothing
     Just (reps, firstStretch) -> do
-      more <- traverse (const (timed small reps)) [2 .. 3 :: Int]
+      more <- traverse (const (timed True small reps)) [2 .. 3 :: Int]
       let smallest = minimum (firstStretch : more) / fromIntegral reps
           settle tries = do
-            r <- (/ smallest) <$> timed large 1
-            if r < limit || r >= 2 * limit || tries <= (1 :: Int) then pure r else min r <$> settle (tries - 1)
+            r <- (/ smallest) <$> timed True large 1
+            if r < limit || r >= 100 * limit || tries <= (1 :: Int) then pure r else min r <$> settle (tries - 1)
       if smallest <= 0 then pure Nothing else Just <$> settle 3

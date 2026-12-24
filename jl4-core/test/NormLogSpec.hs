@@ -741,8 +741,8 @@ retraceLibBody =
   , "r MEANS EVALTRACE c 0 (LIST EVENT Carol deliver 5)"
   ]
 retraceUserDirectives =
-  [ "#EVAL EVALTRACE r 0 (LIST EVENT Bob (pay 2) 7)"
-  , "#EVAL EVALTRACE r 0 (LIST EVENT Bob (pay 2) 7)"
+  [ "#EVAL EVALTRACE r 5 (LIST EVENT Bob (pay 2) 7)"
+  , "#EVAL EVALTRACE r 5 (LIST EVENT Bob (pay 2) 7)"
   ]
 
 -- review of P1, L1: a party that prints over more than one line
@@ -1195,7 +1195,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       -- not leave its residual to the second (smucclaw/l4-ide#1116, before
       -- which the second only re-traced one made in the first, and its parent
       -- link was another evaluation's (W1))
-      instants 0 `shouldBe` [(Just 3, Just 5), (Just 0, Just 0)]
+      instants 0 `shouldBe` [(Just 3, Just 5), (Just 5, Just 5)]
       instants 1 `shouldBe` instants 0
       -- and they are what the rule written in the file gives
       local <- run True retraceLocalSrc

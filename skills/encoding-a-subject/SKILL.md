@@ -82,6 +82,39 @@ Three more things a brief must get right:
 - **Case files are part of the brief.**
   A key in a case file becomes an input's name, so write each key in the words of the question that uses it: a key `rent_paid_up_to` that holds the date the rent was paid reads the other way.
 
+### 2a. Read for trouble first
+
+Before you write any L4, read the whole source once for one purpose only: places where the text, taken at its word, disagrees with itself, or leads somewhere that the people it binds would not expect.
+Encoding includes a reading anyway; this makes that reading look for trouble while your eye is still on the words and not on the types.
+
+- **Try to dissolve each one before you write it down:** look for the definition, proviso, exception or other provision that removes it. If one does, drop it.
+- **Write the rest to `ODDITIES.md`,** the most striking first, one entry each: a plain sentence that somebody who has never read the source would understand, the provisions (and the vintage, if there are several), the exact words, how it follows, a concrete case, and the best ordinary reading that would remove it.
+- **Then leave those entries as they are.** What you learn later goes beside them, so that a reviewer can tell what the reading saw from what the encoding showed.
+
+**Go back to the list when the encoding runs** (after step 7):
+
+- For each entry, write what the rules do with its case: `shown by a run` (name the assertion), `dissolved by the rules` (say by which provision), or `not something the rules can show`.
+- Add what the encoding itself brought out, with what brought it out: a case with no answer, an input that one of two sister rules reads and the other does not, two routes to one result that disagree on the day between them.
+
+`ODDITIES.md` holds what is odd in the source; the fork register (step 9) holds every choice of reading and every silence, odd or not.
+An oddity that is either goes in both, each pointing to the other.
+Where two readings answer the same facts differently, write each as a rule named for its reading, so that people can point at the line they disagree about; the exported questions use the one that the register says you took.
+A silence gets no rule.
+
+Never bend a rule to remove an oddity, or to produce one.
+If going back shows that you misread the source, mend the rule and say so beside the entry.
+After any change, run `check.sh` again.
+
+An entry is a lead and not a verdict: nobody who knows the subject has looked at it, the text may have been amended since, and what seems odd may have been intended. Say so at the top of the file.
+
+**What this rests on:** on 24 December 2026, ten encoders (Opus, one for each of ten short Singapore statutes) were given an earlier form of this step, with at most ten entries in each of the two lists.
+A published Lean project had reported 17 oddities in those statutes.
+The encoders caught 12 of the 17, exactly the mark set beforehand, and all ten encodings ran with no error and no failed assertion; nobody compared the encodings with the statutes.
+All 12 came from the first reading.
+The second look added 99 entries, none of them among the 17. Nine of the ten second lists were full, and at least 14 of the entries were marked as already seen in the reading. Nobody has checked these, or the other entries of the first lists.
+Two AI readers who only read, under other instructions and often with several statutes in one text, had caught 8 (Opus, a short brief) and 16 (Sonnet, a longer one) of the same 17, so encoding does not replace a separate reading where finding trouble is the main purpose.
+It is a small test: one or two more or fewer could be chance, and it had no group of encoders who were not asked.
+
 ### 3. Enumerate before you encode
 
 Before writing a line of L4, list **every provision in scope** in a coverage table in `NOTES.md`: its number as the source writes it, its heading, and a disposition — `encoded`, `inert` (quoted but not operative, e.g. a purpose clause), `out-of-scope` (with a reason of real length), or `deferred`.
@@ -273,6 +306,7 @@ A reviewer reads this first. It carries:
 3. **The fork register**: every ambiguity you met — the readings you saw, the one you took, and why, with the text that licenses each reading.[^judgment-calls]
    A fork resolved by a court or the regulator says who settled it. "No ambiguities found" is a claim a reviewer will not believe; if you found none, say where you looked.
    Splitting a list opens forks that a long name hides: whether a list used twice must match (the harm caused being one of those intended), whether separate lists may be satisfied by different acts, and whether a noun is implied by its qualities. Register each.
+   Link `ODDITIES.md` (step 2a) here, and say how many entries it has from the reading and how many from the encoding.
 4. **An answer table** where the subject has one — the fee for each service in each vintage, the threshold for each grade — with the provision cited per cell.
 5. **What `check.sh` prints**, main columns included, and the main build it compared with, and which failing assertions are expected, and why.
    Also the **target** the encoding was written for, `main` or `unstable`.
@@ -304,6 +338,7 @@ Each of these is a way for an encoding to look finished and not be:
 | failure                                                           | what prevents it                                                                                                       |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | a fifth of the Act encoded, every check green                     | the coverage table (step 3)                                                                                            |
+| an oddity in the source seen in passing and never written down    | the reading for trouble (step 2a)                                                                                      |
 | the same person declared three ways in three chapters             | nouns first (step 4)                                                                                                   |
 | one 2,000-line module nobody can review against the source        | split along the source's structure (step 5)                                                                            |
 | a home-made `Unresolved` value instead of `REFUSE` / `MAYBE`      | step 5, and `writing-l4-rules`' page 11                                                                                |

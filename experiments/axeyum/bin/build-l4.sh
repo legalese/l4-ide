@@ -8,8 +8,9 @@ here=$(cd "$(dirname "$0")/.." && pwd); cd "$here/../.."
 source "${GHC_WASM_ENV:-$HOME/.ghc-wasm/env}"
 dist=${L4_WASM_DIST:-$PWD/dist-newstyle}; out=$here/out/l4; mkdir -p "$out"
 nice wasm32-wasi-cabal build -j"${JOBS:-2}" jl4-wasm --project-file=cabal-wasm.project --builddir="$dist"
-wasm=$(find "$dist" -name jl4-wasm.wasm -path '*opt/build/jl4-wasm/*' | head -1)
-[ -n "$wasm" ] || { echo "no jl4-wasm.wasm under $dist" >&2; exit 1; }
+# where cabal says it built, and not what a search finds: an older build with other options can lie beside it
+wasm=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1]))["install-plan"].find((p) => p["pkg-name"] === "jl4-wasm")["dist-dir"]' "$dist/cache/plan.json")/build/jl4-wasm/jl4-wasm.wasm
+[ -f "$wasm" ] || { echo "no $wasm" >&2; exit 1; }
 # written beside the old files and moved, so that a page being loaded never sees half of one
 "$(wasm32-wasi-ghc --print-libdir)/post-link.mjs" -i "$wasm" -o "$out/new.mjs"
 cp "$wasm" "$out/new.wasm"

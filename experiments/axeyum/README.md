@@ -157,5 +157,5 @@ At Axeyum b7cecdf420, with z3 4.15.4 as the reference:
 - Axeyum leaves more of L4's questions unanswered than z3 does (the figures are above), so expect `unknown` more often.
   Its own documentation is open about this: it calls Axeyum "a research-grade Rust stack with strong foundations", not a general z3 replacement, and [lists what it does not do](https://github.com/mjbommar/axeyum/blob/b7cecdf420/docs/user-guide/limitations.md).
 - It has been tried with no more than 10 seconds a question.
-- The two modules are large as built here: about 106 MB for L4 and 37 MB for Axeyum, neither of them optimised for size.
-- A question that calls a rule many times can be slow in the browser because of L4 and not of the solver: one test file, `maybe.l4`, takes 51 seconds, of which Axeyum's share is 0.14.
+- The two modules are large as built here: about 74 MB for L4 (2026-12-24) and 37 MB for Axeyum, neither of them optimised for size.
+- A question that calls a rule many times can be slow in the browser because of L4 and not of the solver: one test file, `maybe.l4`, takes 10 seconds there and 1.5 with the native `l4` (2026-12-24).
