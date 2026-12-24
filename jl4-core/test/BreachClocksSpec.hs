@@ -1094,6 +1094,38 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
         [ run g evs | g <- ["`lest`", "`clock`", "`ban`"], evs <- ["(WAITUNTIL 60)", "(WAITUNTIL 11), (WAITUNTIL 60)", "(WAITUNTIL 12), (WAITUNTIL 60)"] ])
       map (\ v -> (v.vEffective, map snd v.vDecisive)) vs
         `shouldBe` (replicate 3 (Just 23, [23]) <> replicate 6 (Just 16, [16]))
+    it "a bare RECALL in a duty that was waiting reads the record of whoever led there, in any call (legalese/l4-ide#1260, case 4)" do
+      -- P's record is there and Q's is not, so which of the two acted last
+      -- decides whether R's act counts: P, by an act or by a missed deadline;
+      -- Q; and nobody, for what follows a group. As the next step of another
+      -- contract, whoever acts in that one
+      let guarded = "(PARTY R MUST z PROVIDED (RECALL `mine`) EQUALS (JUST TRUE) WITHIN 9)"
+          rule = Text.unlines
+            [ "IMPORT prelude"
+            , "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "GIVEN k IS A DEONTIC Actor Action", "GIVETH A DEONTIC Actor Action"
+            , "`noted` k MEANS PARTY P MUST x WITHIN 5 HENCE RECORD `mine` IS TRUE HENCE k"
+            , "GIVETH A DEONTIC Actor Action", "`by P` MEANS `noted` (PARTY P MUST y WITHIN 5 HENCE " <> guarded <> ")"
+            , "GIVETH A DEONTIC Actor Action", "`by Q` MEANS `noted` (PARTY Q MUST y WITHIN 5 HENCE " <> guarded <> ")"
+            , "GIVETH A DEONTIC Actor Action", "`P late` MEANS `noted` (PARTY P MUST y WITHIN 1 LEST " <> guarded <> ")"
+            , "GIVETH A DEONTIC Actor Action", "`at once` MEANS `noted` (" <> guarded <> " RAND (PARTY Q MAY y WITHIN 5))"
+            , "GIVETH A DEONTIC Actor Action", "`group` MEANS `noted` (EVERY p IN (LIST P, R) MUST z PROVIDED (RECALL `mine`) EQUALS (JUST TRUE) WITHIN 9 ONCE ALL HAVE)" ]
+          evs = [ ("(EVENT P x 1)", 1), ("(EVENT P y 2)", 2), ("(EVENT Q y 2)", 2), ("(WAITUNTIL 3)", 3), ("(EVENT P z 4)", 4), ("(EVENT R z 4)", 4) ] :: [(Text.Text, Integer)]
+          splits = [ [length evs] ] <> [ [n, length evs - n] | n <- [1 .. length evs - 1] ] <> [ map (const 1) evs ]
+          pieces ns = go ns evs where { go (n : more) es = let (a, b) = splitAt n es in a : go more b; go [] _ = [] }
+          names = ["`by P`", "`by Q`", "`P late`", "`at once`", "`group`"]
+      vs <- map verdictOf <$> runRaw (rule <> Text.unlines [ "#EVAL " <> inCalls n (map (map fst) ps) (map (map snd) ps) | n <- names, ns <- splits, let ps = pieces ns ])
+      let answers = \ case { [] -> []; rs -> let (a, b) = splitAt (length splits) rs in a : answers b }
+      length vs `shouldBe` length names * length splits
+      [ (n, take 1 rs) | (n, rs) <- zip names (answers vs) ]
+        `shouldBe` [ ("`by P`", [Fulfilled]), ("`by Q`", take 1 (answers vs !! 1)), ("`P late`", [Fulfilled]), ("`at once`", [Fulfilled]), ("`group`", [Fulfilled]) ]
+      (answers vs !! 1) `shouldSatisfy` notElem Fulfilled
+      [ (n, rs) | (n, rs) <- zip names (answers vs), any (/= take 1 rs) (map pure rs) ] `shouldBe` []
+      reused <- map verdictOf <$> runRaw (rule <> Text.unlines
+        [ "#EVAL EVALTRACE (PARTY " <> who <> " MUST x WITHIN 90 HENCE (EVALTRACE `by P` 0 (LIST (EVENT P x 1), (EVENT P y 2)))) 0 (LIST (EVENT " <> who <> " x 20), (EVENT R z 21))"
+        | who <- ["P", "Q"] ])
+      [ v == Fulfilled | v <- reused ] `shouldBe` [True, False]
     it "a rule that asks whether a contract that went on in a second call is fulfilled gets the answer of one run (legalese/l4-ide#1266)" do
       rs <- runRaw $ Text.unlines
         [ "DECLARE Actor IS ONE OF P, Q"

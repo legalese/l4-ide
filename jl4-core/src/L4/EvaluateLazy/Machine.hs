@@ -84,6 +84,7 @@ module L4.EvaluateLazy.Machine
 , countPeriodFrom
 , lifecycleClockUnique
 , lifecycleArmedUnique
+, lifecycleActorUnique
 , lifecycleGroupWithinUnique
 , lifecycleGroupFromUnique
 , lifecycleGroupDeadlineUnique
@@ -1598,7 +1599,7 @@ armObligation time clock events = \ case
     -- what an earlier run that left this obligation waiting said about it
     -- ('leaveResidual') is this obligation's alone: its HENCE and LEST
     -- are evaluated in 'env', and must not take it for their own
-    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique]
+    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleActorUnique]
         armed = Map.findWithDefault time lifecycleArmedUnique env0
     -- P2b: this is the ENTRY into the obligation's site — the activation
     -- the step log's key counts. Lazy when the log is off.
@@ -1907,9 +1908,28 @@ leaveResidual norm armedAt fixed env = do
   resumed <- asks (.deonticLog) >>= traverse \ l -> instantCarrier (ValNumber (originKey l norm.nkActivation))
   due  <- traverse (instantCarrier . ValNumber) fixed.fixedDue
   open <- traverse (instantCarrier . ValNumber) fixed.fixedOpen
+  actor <- getCurrentParty >>= traverse (instantCarrier . ValString)
   let keep u = maybe id (Map.insert u)
-  pure ( keep lifecycleResumedUnique resumed . keep lifecycleFixedDueUnique due . keep lifecycleFixedOpenUnique open
+  pure ( keep lifecycleResumedUnique resumed . keep lifecycleFixedDueUnique due . keep lifecycleFixedOpenUnique open . keep lifecycleActorUnique actor
        $ Map.insert lifecycleArmedUnique armedAt env )
+
+-- | The acting party 'leaveResidual' kept.
+actorLeft :: Environment -> Eval (Maybe Text)
+actorLeft env = case Map.lookup lifecycleActorUnique env of
+  Nothing -> pure Nothing
+  Just rf -> peekWHNF rf >>= \ case
+    Just (ValString party) -> pure (Just party)
+    _                      -> pure Nothing
+
+-- | Go on as this party: a call that goes on from an earlier one is where that
+-- one was, and a bare @RECALL@ in what still waits reads the ledger it would
+-- have read then (legalese/l4-ide#1260, case 4). The party of whoever called is
+-- put back when the value is there.
+actingAs :: Maybe Text -> Machine ()
+actingAs party = do
+  mOriginal <- getCurrentParty
+  putCurrentParty party
+  pushFrame (RestoreCurrentParty mOriginal False)
 
 -- | The dates 'leaveResidual' kept.
 fixedLeft :: Environment -> Eval Fixed
@@ -5716,6 +5736,9 @@ backwardContractFrame val = \ case
     continueRef frame.kept
   ResumeDuty ResumeDutyFrame {startSeen = Just from, ..} -> do
     checkResumption from val
+    case duty of
+      ValObligation env _ _ _ _ _ _ -> actingAs =<< actorLeft env
+      _                             -> pure ()
     armObligation start kept events duty
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
   -- rest of one, that is not known is Stuck on it: nobody can say who the
@@ -7025,7 +7048,7 @@ leaveGroup ls step left = do
     , checkpoint = step.checkpoint, failpoint = step.failpoint, roster = step.roster, left
     , doneBy = step.doneBy, lastAct, latestDue = step.dueLatest
     , failed = [ (i, failReason) | (i, BarrierBreached {failReason}) <- step.failures ]
-    , onceWithin = step.within, taken = ls.lsTaken, paused = Nothing, dated = False }
+    , onceWithin = step.within, taken = ls.lsTaken, actor = ls.lsBase.dyParty, paused = Nothing, dated = False }
   where
     -- the call's own list of events, which has been read to its end
     after :: Int -> Reference -> Eval Reference
@@ -7056,6 +7079,9 @@ resumeGroup grp start from events = do
         { deonton = grp.rule, var = grp.member, cast = Nothing, roll = Nothing, filt = Nothing, env = grp.env
         , time = if moved then start else grp.armed, events, norm }
       waiting = [ i | (i, v) <- zip [0 ..] grp.left, stillOpen v ]
+  -- as the next step of another contract it is there because of whoever acted
+  -- in that one
+  unless moved (actingAs grp.actor)
   whenDeonticLog \ l -> do
     registerCast ctx (Barrier (AllHave emptyAnno)) [ (start, party) | ValObligation _ (Right party) _ _ _ _ _ <- grp.roster ]
     liftIO (modifyIORef' l.dlJoinDone (Map.insert (joinSiteOf grp.rule) (length grp.doneBy)))
@@ -7328,7 +7354,7 @@ barrierStateLest ctx lestExpr dueRef tRef cellRef seenAt = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique, lifecycleActorUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -7376,6 +7402,10 @@ lifecycleGroupDeadlineUnique = MkUnique 'l' 15 lifecycleUri
 -- read them.
 lifecycleArmedUnique    = MkUnique 'l' 7 lifecycleUri
 lifecycleResumedUnique  = MkUnique 'l' 8 lifecycleUri
+-- | The party who was acting when a waiting obligation was armed: the one whose
+-- act, or whose missed deadline, led to it, and whose ledger a bare @RECALL@ in
+-- it reads. Not there if nobody was ('leaveResidual', 'actingAs').
+lifecycleActorUnique    = MkUnique 'l' 16 lifecycleUri
 
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
@@ -7419,7 +7449,7 @@ rearmed = \ case
           (Right Nothing, Right _) -> isJust fixed.fixedDue
           _                        -> True
         env' = maybe id (Map.insert lifecyclePausedUnique) (Map.lookup lifecycleClockUnique env)
-             $ foldr Map.delete env [lifecycleClockUnique, lifecycleArmedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique]
+             $ foldr Map.delete env [lifecycleClockUnique, lifecycleArmedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleActorUnique]
     pure (ValObligation env' party act opens' due' followup lest)
   -- a group that has taken no event is as it was written; one that has goes on
   -- with the time that it and its members have left ('resumeGroup')

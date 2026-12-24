@@ -1,0 +1,35 @@
+-- legalese/l4-ide#1288 by another door. The PROVIDED of R's duty makes a record,
+-- and a RECORD that names no recipient writes to the record of whoever led there:
+-- Q on one path, P on the other. The next duty reads P's. Nothing here has a bare
+-- RECALL, and `never closed` was said to hold although the first #TRACE breaks it.
+IMPORT prelude
+DECLARE Actor IS ONE OF P, Q, R
+DECLARE Act IS ONE OF
+  go HAS yes IS A BOOLEAN
+  x
+  y
+  z
+
+GIVETH A BOOLEAN
+`note it` MEANS (RECORD `seen` IS TRUE)
+
+GIVETH A DEONTIC Actor Act
+rest MEANS PARTY R MAY z PROVIDED `note it` WITHIN 9 HENCE (PARTY R MUST y PROVIDED (RECALL P's `seen`) EQUALS (JUST TRUE) WITHIN 9 HENCE COMMIT `closed` IS TRUE HENCE FULFILLED)
+
+GIVETH A DEONTIC Actor Act
+c MEANS PARTY R MAY go b WITHIN 3 HENCE (IF b THEN (PARTY Q MUST x WITHIN 3 HENCE rest) ELSE (PARTY P MUST x WITHIN 3 HENCE rest))
+
+GIVEN closed IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never closed` MEANS null closed
+
+#TRACE c AT 0 WITH
+  PARTY R DOES go FALSE AT 0
+  PARTY P DOES x AT 0
+  PARTY R DOES z AT 0
+  PARTY R DOES y AT 0
+#TRACE c AT 0 WITH
+  PARTY R DOES go TRUE AT 0
+  PARTY Q DOES x AT 0
+  PARTY R DOES z AT 0
+  PARTY R DOES y AT 0

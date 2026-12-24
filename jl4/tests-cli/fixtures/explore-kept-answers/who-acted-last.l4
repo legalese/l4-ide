@@ -1,0 +1,43 @@
+-- legalese/l4-ide#1288. A RECALL that names no owner reads the record of the party
+-- whose act led there. P notes `mine`; then either Q or P takes the task, and the
+-- same duties follow. Only if P took it may R close, because only P has the note.
+-- The two positions have one residual and the same records, so before this was
+-- kept in the state they were one, and `never closed` was said to hold in every
+-- state, although the first #TRACE breaks it.
+IMPORT prelude
+
+DECLARE Who IS ONE OF P, Q, R
+DECLARE Act IS ONE OF note, take, open, close
+
+free MEANS (RECALL OFFICIAL's `taken`) EQUALS NOTHING
+
+GIVETH A DEONTIC Who Act
+`the rest` MEANS
+        (PARTY R MAY close
+            PROVIDED (RECALL `mine`) EQUALS (JUST TRUE) AND (RECALL OFFICIAL's `opened`) EQUALS (JUST TRUE)
+            WITHIN 9
+            HENCE COMMIT `closed` IS TRUE HENCE FULFILLED)
+   RAND (PARTY R MAY open AFTER 5 WITHIN 9 HENCE COMMIT `opened` IS TRUE HENCE FULFILLED)
+
+GIVEN who IS A Who
+GIVETH A DEONTIC Who Act
+`taken by` who MEANS PARTY who MUST take PROVIDED free WITHIN 3 HENCE COMMIT `taken` IS TRUE HENCE `the rest`
+
+GIVETH A DEONTIC Who Act
+task MEANS PARTY P MUST note WITHIN 0 HENCE RECORD `mine` IS TRUE HENCE ((`taken by` Q) ROR (`taken by` P))
+
+GIVEN closed IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never closed` MEANS null closed
+
+#TRACE task AT 0 WITH
+    PARTY P DOES note AT 0
+    PARTY P DOES take AT 1
+    PARTY R DOES open AT 7
+    PARTY R DOES close AT 8
+
+#TRACE task AT 0 WITH
+    PARTY P DOES note AT 0
+    PARTY Q DOES take AT 1
+    PARTY R DOES open AT 7
+    PARTY R DOES close AT 8

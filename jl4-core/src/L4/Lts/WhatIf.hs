@@ -84,6 +84,7 @@ module L4.Lts.WhatIf
   , tickPast
   , deadlineOf
   , carriedInstant
+  , carriedText
   , openingOf
     -- * A deadline written as a name or an expression
   , Closed (..)
@@ -1101,6 +1102,14 @@ carriedInstant env u = case Map.lookup u env of
     WHNF v           -> either (const Nothing) Just (anchorInstant v)
     WHNFWhen _ v _ _ -> either (const Nothing) Just (anchorInstant v)
     Unevaluated{}    -> Nothing
+
+-- | A text the machine left in an obligation's environment.
+carriedText :: Environment -> Unique -> IO (Maybe Text)
+carriedText env u = case Map.lookup u env of
+  Nothing -> pure Nothing
+  Just rf -> readIORef rf.pointer >>= pure . \ case
+    WHNF (ValString t) -> Just t
+    _                  -> Nothing
 
 -- | The absolute deadline an obligation in force has of its own, on the contract clock.
 --

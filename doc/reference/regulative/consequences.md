@@ -981,6 +981,9 @@ The answer of a first call does not show everything the contract still holds, bu
   A late start reveals nothing by itself: a missed deadline shows when an event comes, as in one run.
 - **When a waiting duty began.**
   `WITHIN 12 OF THE ARMING` counts from the start of the duty in the first call, and not from the start of the second call.
+- **Who acted last.**
+  A `RECALL` that names no owner reads the record of the party whose act, or whose missed deadline, led to the duty that asks.
+  For a duty that was waiting when the first call ended, that is the same party in the second call.
 
 While anything is still waiting, a second call cannot start earlier than the first call ended: it stops with an error that says so.
 So does a side of a `RAND` or an `ROR` that was left by a call which ended after the compound starts.
@@ -1004,7 +1007,6 @@ An error in the second call replaces a breach that the first call reported, as a
 These things are known to be lost between two calls ([legalese/l4-ide#1260](https://github.com/legalese/l4-ide/issues/1260)), so run all the events in one call where a contract uses any of them:
 
 - which side of an undecided `ROR` made a record ([RAND and ROR](#rand-and-ror) says what is then not skipped);
-- who acted last: a `RECALL` that names no owner reads the record of the party whose act led there, and a second call has no such party until an act has been taken (the `PROVIDED` of that act is checked before it is);
 - what the check on two sides reading each other's records (below) has seen, so two calls can answer where one run stops;
 - how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE` or an unknown input.
   If that part is over when the first call ends, the second call runs the two sides in step, so it can meet an error that one run does not reach, or miss one that it does, and a `RECALL` can skip a record that one run sees.
