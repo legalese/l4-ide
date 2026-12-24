@@ -7,6 +7,8 @@
  */
 
 import type { MessageTransports } from 'vscode-languageclient'
+import { axeyumJsUrl } from './axeyum-location'
+import type { AssertionProver } from './wasm/assertion-prover'
 import { wasmJsUrl, wasmUrl, wasmVersion } from './wasm-location'
 
 /** Configuration for the LSP connection */
@@ -17,12 +19,16 @@ export interface LspConnectionConfig {
   wasmJsUrl: string
   /** The release the WASM came from, shown in load errors */
   wasmVersion: string
+  /** URL of the solver's JS; empty for an editor that proves nothing */
+  axeyumJsUrl: string
 }
 
 /** An open LSP connection */
 export interface LspConnectionResult {
   /** Message transports for the language client */
   transports: MessageTransports
+  /** Proves the #ASSERT at a place, in a build that has a solver */
+  prover?: AssertionProver
   /** Cleanup function */
   dispose: () => Promise<void>
 }
@@ -48,9 +54,8 @@ export async function createLspConnection(
   }
 
   // Import WASM bridge modules
-  const { L4WasmBridge, createWasmMessageTransports } = await import(
-    './wasm/index'
-  )
+  const wasm = await import('./wasm/index')
+  const { Axeyum, L4WasmBridge, createWasmMessageTransports } = wasm
 
   // Create and initialize the WASM bridge
   const bridge = new L4WasmBridge(
@@ -60,6 +65,21 @@ export async function createLspConnection(
   )
   await bridge.initialize()
 
+  // Nothing of the solver is fetched before a reader first rests the pointer
+  // on an #ASSERT that needs a proof
+  const prover = config.axeyumJsUrl
+    ? new wasm.AssertionProver(
+        bridge.proves,
+        new Axeyum(
+          new URL(config.axeyumJsUrl, window.location.href).href,
+          () =>
+            new Worker(new URL('./wasm/axeyum.worker.ts', import.meta.url), {
+              type: 'module',
+            })
+        )
+      )
+    : undefined
+
   // Create MessageTransports that route to the WASM bridge
   const transports = createWasmMessageTransports(bridge)
 
@@ -67,9 +87,11 @@ export async function createLspConnection(
 
   return {
     transports,
+    prover,
     dispose: async () => {
       transports.reader.dispose()
       transports.writer.dispose()
+      prover?.dispose()
       bridge.dispose()
     },
   }
@@ -79,5 +101,5 @@ export async function createLspConnection(
  * Get the configuration from the environment
  */
 export function getDefaultConfig(): LspConnectionConfig {
-  return { wasmUrl, wasmJsUrl, wasmVersion }
+  return { wasmUrl, wasmJsUrl, wasmVersion, axeyumJsUrl }
 }

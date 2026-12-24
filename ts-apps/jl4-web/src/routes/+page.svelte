@@ -463,7 +463,7 @@
   let editor: monaco.editor.IStandaloneCodeEditor | undefined
   let monacoL4LangClient: MonacoL4LanguageClient | undefined
   let monacoErrorLens: MonacoErrorLens | undefined
-  let commandDisposables: { dispose(): void }[] = []
+  let commandDisposables: { dispose(): void }[] = [] // and the proofs' hover
   let lspConnection: LspConnectionResult | undefined
 
   // Slice the directive body — inclusive [start.line .. end.line]
@@ -834,6 +834,32 @@
           lspConnection.transports
         )
         await languageClient.start()
+
+        // A hover of its own beside the language client's, which it does not
+        // hold up: Monaco shows each when it is ready
+        const { prover } = lspConnection
+        if (prover)
+          commandDisposables.push(
+            monaco.languages.registerHoverProvider('jl4', {
+              provideHover: async (model, { lineNumber, column }) => {
+                const at = { line: lineNumber - 1, character: column - 1 }
+                const text = model.getValue()
+                const proof = await prover.hover(text, at)
+                if (!proof || model.isDisposed() || model.getValue() !== text)
+                  return undefined
+                const { start, end } = proof.range
+                return {
+                  contents: [{ value: proof.markdown }],
+                  range: new monaco.Range(
+                    start.line + 1,
+                    start.character + 1,
+                    end.line + 1,
+                    end.character + 1
+                  ),
+                }
+              },
+            })
+          )
 
         // Handle connection close
         lspConnection.transports.reader.onClose(() => {

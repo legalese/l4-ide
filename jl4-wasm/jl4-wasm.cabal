@@ -47,6 +47,7 @@ executable jl4-wasm
     filepath,
     jl4-core,
     jl4-query-plan,
+    megaparsec,
     -- pure Haskell SHA-256: crypton's C code is not built for wasm32-wasi here
     SHA,
     text

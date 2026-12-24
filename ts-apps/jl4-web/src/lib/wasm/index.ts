@@ -22,3 +22,6 @@ export {
   createWasmMessageTransports,
   createWasmMessageTransportsFromHandler,
 } from './wasm-message-transports'
+
+export { AssertionProver } from './assertion-prover'
+export { Axeyum } from './axeyum'
