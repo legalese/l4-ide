@@ -17,8 +17,7 @@ Attorney-General's Chambers of Singapore.
 All seven were retrieved on **26 August 2026** in their official PDF form, and each is pinned by
 a `sha256` over the retrieved bytes in
 [`registers/source-bundle.json`](registers/source-bundle.json). The publisher's own currency
-banner at that date — _"Current version as at 26 Aug 2026"_ — is recorded there too, and
-[`source/fetch-sso.py`](source/fetch-sso.py) reproduces the fetch.
+banner at that date — _"Current version as at 26 Aug 2026"_ — is recorded there too.
 
 The last three are **corroborations**: they are cited in the encoding's reasoning and are not
 themselves encoded. ISA s 2 excludes Muslim estates into the Administration of Muslim Law Act;
