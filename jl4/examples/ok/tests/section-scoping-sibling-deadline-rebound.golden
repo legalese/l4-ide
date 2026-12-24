@@ -1,0 +1,17 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+section-scoping-sibling-deadline-rebound.l4:29:1-30:47:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      deliver
+    at
+      2026-06-10, Wednesday
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      2026-06-06, Saturday

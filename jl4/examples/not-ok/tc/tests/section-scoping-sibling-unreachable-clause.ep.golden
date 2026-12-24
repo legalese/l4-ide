@@ -1,0 +1,20 @@
+-- legalese/l4-ide#1335: the clause that cannot be reached is checked
+-- speculatively, and sees both `x`, a's and the not-yet-inferred one of `§ b`,
+-- so the reference is reported ambiguous, as it is with `§ b` above `§ a`. A
+-- first try without the not-yet-inferred branch would not report it
+-- (`speculatively` runs as the whole search); this golden keeps today's error.
+
+DECLARE Colour IS ONE OF Red, Green
+
+§ a
+x MEANS 1
+
+GIVEN c IS A Colour
+GIVETH A NUMBER
+DECIDE `pick` c   IS 0
+DECIDE `pick` Red IS x
+
+#EVAL `pick` Red
+
+§ b
+x MEANS 2

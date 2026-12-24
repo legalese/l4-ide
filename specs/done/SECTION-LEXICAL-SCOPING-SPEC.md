@@ -907,6 +907,39 @@ a defect: writing`base's l`when`l` is a local function of the base's type is a g
   outcomes of a `prune` only when such a branch exists, and `prune` falls through whenever it
   does not.
 
+  **The cost of the marked branches, and how it is kept down (as built 2026-12-25,
+  [legalese/l4-ide#1335](https://github.com/legalese/l4-ide/issues/1335); decided by Claude
+  2026-12-25, pending Meng's review).** A section's `GIVEN` is elaborated to a 0-ary `ASSUME`
+  (`desugarSectionGivens`) that FIX D reads as not yet inferred, so each later section that binds
+  `a` again was a marked branch of every use of `a` above it, running the rest of the check, and
+  each binds a variable of its own, so no two outcomes were alike and none was merged
+  (`mergeAlike`). A claim in the first of five sections that bind `a` and `b` took ten times as
+  long for each condition: four conditions allocated 22 GB, five did not finish in 30 s, and a file
+  of sixteen such claims about Title 5 of the United States Code took 205 GB, 49 s and 6.3 GB of
+  memory (`l4 check`, nye, 2026-12-25). With the same sections above the claim it is 13 MB.
+  `pruneAvoidingDeferred` now checks each top-level declaration and directive first without the
+  marked branches (`CheckEnv.skipDeferred`, read in `resolveTermFilteredIn`, which still marks the
+  other branches as overloads from all of them) and keeps that answer when it is one answer without
+  an error that made no marked choice; any other result is discarded for the whole search, as
+  before. The first answer is the one `prune` picks from the whole search: every path that took a
+  marked branch has made at least one `deferredChoices` more than a path that took none, `prune`
+  picks the fewest when exactly one path has the fewest, and the paths that took none are the same,
+  in the same states, with and without the marked branches. So the answer and every message are as
+  before, and the delta above is unchanged; only a use that does not fit its ancestor (the case FIX
+  D exists for, `jl4/examples/not-ok/tc/section-scoping-sibling-type-mismatch.l4`) still runs the
+  whole search, and costs as it did. The sub-searches that decide from the whole set of their
+  outcomes (`orElse`, `orElseKeepAll`, `speculate`, `quietly`, `speculatively`) run as the whole
+  search: the review of this change found four programs in which the first try gave another
+  answer through them (`WITHIN d` where a later section binds `d` again, a `TYPICALLY` default
+  beside an overloaded rule, an unreachable clause), and the four are fixtures that keep today's
+  answer (`section-scoping-sibling-deadline-rebound.l4`, `-deadline-string.l4`,
+  `-typically-rival.l4`, `-unreachable-clause.l4`); the first is not what FIX D means, and is
+  [legalese/l4-ide#1339](https://github.com/legalese/l4-ide/issues/1339). It tries twice only in
+  a module in which a name bound in a section has another binding of the same spelling in the
+  module (`deferralPossible`, found once for the module).
+  `jl4-core/test/SectionBinderScaleSpec.hs` holds the scale, and
+  `jl4/examples/ok/section-scoping-sibling-many-conditions.l4` the shape of the report.
+
   **The residue, stated because it is order-dependent.** The residue is a reference with no
   type context _that selects between the candidates_, at which the off-ancestry binding is
   still not inferred. Both halves are wider than "the rebinding sits below the reference". A

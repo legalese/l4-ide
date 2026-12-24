@@ -117,6 +117,7 @@ import L4.TracePolicy (TracePolicy)
 import Control.Exception (throwIO, try, evaluate, finally, catch, ErrorCall)
 import GHC.IO.Exception (AllocationLimitExceeded (..))
 import Data.Int (Int64)
+import System.Mem (performMajorGC)
 import System.Mem.StableName (StableName, hashStableName, makeStableName)
 import GHC.Conc (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import Data.Time (UTCTime, getCurrentTime)
@@ -219,6 +220,10 @@ data EvalConfig = EvalConfig
     -- measured from each directive's start; going over it, or over
     -- 'directiveSeconds', stops the run (ruling L2), and no directive after
     -- that one is evaluated.
+  , directiveMegabytesInUse :: !(Maybe Int)
+    -- ^ the limit on the memory each directive may use, in megabytes
+    -- ('MemoryLimit' 'InUse'). 'Nothing' by default, and set by @l4 prove@
+    -- (@--max-memory-mb@). Going over it stops that directive, and not the run.
   , runStop :: !(Maybe (IORef (Maybe (Budget, Maybe SrcRange))))
     -- ^ what says the run has stopped, shared by every module evaluated
     -- under this configuration ('withRunStop'), so that a stop in an
@@ -291,12 +296,12 @@ resolveEvalConfig :: Maybe UTCTime -> TracePolicy -> IO EvalConfig
 resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime tracePolicy False
 
 -- | The shared configuration, which every caller starts from: no counted
--- budget, and no time or allocation limit on a directive. jl4-service, which
+-- budget, and no time or memory limit on a directive. jl4-service, which
 -- sets its own limits on each request, evaluates under it as it did before
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True)
+  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
@@ -560,6 +565,10 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
   -- limit stops the run, so every directive after this one is refused
   case v of
     Left (UserEvalException (OverBudget b)) | stopsTheRun b -> noteRunStopped b r
+    -- What this one held is garbage now, and is not to be counted as what the
+    -- next one starts with, which may be of another evaluation: each point at
+    -- which `l4 prove` checks a proof is one.
+    Left (UserEvalException (OverBudget (MemoryLimit InUse _))) -> liftIO performMajorGC
     _ -> pure ()
   -- T6: restore the ambient temporal context unconditionally after the
   -- directive (belt-and-braces; independent of the ledger/trace snapshots below).
@@ -1306,7 +1315,7 @@ prettyShownValue = \ case
   -- does not stop it (decided by Claude 2026-12-02, pending Meng's review).
   Unshown (UserEvalException (OverBudget b@(TimeLimit _))) ->
     "<could not be evaluated: the time limit, " <> limitText b <> ", had run out by the time this value was shown>"
-  Unshown (UserEvalException (OverBudget b@(MemoryLimit _))) ->
+  Unshown (UserEvalException (OverBudget b@(MemoryLimit _ _))) ->
     "<could not be evaluated: the memory limit, " <> limitText b <> ", had run out by the time this value was shown>"
   Unshown exc                    ->
     "<could not be evaluated: " <> Text.unwords (map Text.strip (prettyEvalException exc)) <> ">"
@@ -2012,7 +2021,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   armings      <- newIORef 0
   closes       <- newIORef 0
   applications <- newIORef 0
-  limitClock   <- newIORef (MkLimitClock maxBound 0 0)
+  limitClock   <- newIORef (MkLimitClock maxBound 0 0 (MkKept 0 maxBound))
   runStopped   <- maybe (newIORef Nothing) pure evalConfig.runStop
   -- LED: the display pass's own budget, stopped until it forces a row
   displaySteps   <- newIORef (-1)
@@ -2039,9 +2048,9 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
     , applicationLimit = evalConfig.maxClosureApplications
     , tracedApplicationLimit = fromMaybe evalConfig.maxClosureApplications evalConfig.maxTracedClosureApplications
     , usualApplicationLimit = Nothing
-    , directiveLimits = case (evalConfig.directiveSeconds, evalConfig.directiveMegabytes) of
-        (Nothing, Nothing) -> Nothing
-        (secs, mbs)        -> Just MkDirectiveLimits {seconds = secs, megabytes = mbs}
+    , directiveLimits = case (evalConfig.directiveSeconds, evalConfig.directiveMegabytes, evalConfig.directiveMegabytesInUse) of
+        (Nothing, Nothing, Nothing) -> Nothing
+        (secs, mbs, held)           -> Just MkDirectiveLimits {seconds = secs, megabytes = mbs, megabytesInUse = held}
     , limitClock
     , budgetRules = []
     , runStopped

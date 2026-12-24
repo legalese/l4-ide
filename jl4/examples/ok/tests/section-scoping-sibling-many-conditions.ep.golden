@@ -1,0 +1,34 @@
+-- legalese/l4-ide#1335: a rule or an assertion in one section, over inputs
+-- that later sections bind again with the same names.
+--
+-- A section's GIVEN is a 0-ary ASSUME whose type is not known until it is
+-- inferred, which is after every use above it, so each later section that binds
+-- `a` or `b` again was another branch of every use of the name in Part 1
+-- (FIX D, spec §12). The check took ten times as long for each condition
+-- below: with five sections, four conditions allocated 22 GB and five did not
+-- finish. It is the usual shape of a file for `l4 prove`, one section for each
+-- claim, each with the GIVEN of its own.
+--
+-- Twelve conditions, four sections after. The check is a few hundredths of a
+-- second, and the same as with the later sections above the rule.
+
+§ `Part 1`
+    GIVEN a IS A NUMBER, b IS A NUMBER
+
+GIVETH A BOOLEAN
+`the bounds hold` MEANS
+        a AT LEAST 0 AND a AT MOST b AND b AT LEAST 1 AND b AT MOST 9
+    AND a AT LEAST 0 AND a AT MOST b AND b AT LEAST 1 AND b AT MOST 9
+    AND a AT LEAST 0 AND a AT MOST b AND b AT LEAST 1 AND b AT MOST 9
+
+§ `Part 2`
+    GIVEN a IS A NUMBER, b IS A NUMBER
+
+§ `Part 3`
+    GIVEN a IS A NUMBER, b IS A NUMBER
+
+§ `Part 4`
+    GIVEN a IS A NUMBER, b IS A NUMBER
+
+§ `Part 5`
+    GIVEN a IS A NUMBER, b IS A NUMBER

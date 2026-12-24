@@ -73,7 +73,7 @@ import L4.EvaluateLazy.DeonticStep (NormKey (..))
 import L4.Syntax (DeonticModal (..))
 import L4.Lts.WhatIf
   ( Candidate (..), CandidateKind (..), Hypothetical (..), Outcome (..), Position (..), Rig (..), Verdict (..)
-  , afterCommonPrefix, candidatesWith, carryBreach, closedIn, eventTaken, hypotheticalExpr, position, tickPast, tryCandidateFrom )
+  , newSteps, candidatesWith, carryBreach, closedIn, eventTaken, hypotheticalExpr, position, tickPast, tryCandidateFrom )
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.TracePolicy (apiDefaultPolicy)
 
@@ -1264,14 +1264,14 @@ enumerated ex depth horizon = do
           instants = [ceiling c .. floor (c + fromInteger horizon) :: Integer]
           actEvents =
             [ hypotheticalExpr Act {hyParty = p, hyAction = a, hyAt = fromInteger t} | (p, a) <- acts, t <- instants ]
-          expiries child = [ k | st <- afterCommonPrefix pos.posSteps child.posSteps, Expired _ _ <- [st.dsOutcome], Just k <- [st.dsNorm] ]
+          expiries child = [ k | st <- newSteps pos.posSteps child.posSteps, Expired _ _ <- [st.dsOutcome], Just k <- [st.dsNorm] ]
           next e = do
             let (rig', tr') = rigFor ex (ev <> [e])
             position rig' tr'
       fromActs <- fmap concat $ forM actEvents \ e -> next e >>= \ case
         -- an act that comes after a deadline only shows the deadline's expiry,
         -- which the clock showing it is already the answer to
-        Just child | isJust child.posResidual, eventTaken (afterCommonPrefix pos.posSteps child.posSteps), null (expiries child) -> do
+        Just child | isJust child.posResidual, eventTaken (newSteps pos.posSteps child.posSteps), null (expiries child) -> do
           carried <- carryBreach (closedIn (fst (rigFor ex ev))) pos child
           pure [(ev <> [e], carried)]
         _ -> pure []

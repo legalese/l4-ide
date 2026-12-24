@@ -52,8 +52,8 @@ import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
 import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
+import GHC.Clock (getMonotonicTime)
 import System.Exit (ExitCode (..))
-
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy (Environment, NF (..))
@@ -66,6 +66,7 @@ import L4.EvaluateLazy
   , ReductionOutcome (..)
   , execEvalExprInContextOfModule
   , prettyAssertionOutcome
+  , withRunStop
   )
 import L4.EvaluateLazy.Exceptions (EvalException (..), InternalEvalException (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
@@ -211,10 +212,14 @@ data Row = Row
 
 -- | The solvers an obligation reached, in the order asked: those that gave no
 -- answer, with why, and then the one that answered, if one did, with what it
--- said (@sat@ or @unsat@).
+-- said (@sat@ or @unsat@). A refutation with no solver that answered came from a
+-- trial of values.
 data Asked = Asked
   { askedNoAnswer :: [(Text, Text)]
   , askedBy       :: Maybe (Text, Text)
+  , askedUnused   :: Maybe (Text, Text)
+    -- ^ where a trial of values settled it: the solver that did answer, in a way
+    -- that could not be used, and what was wrong with it
   , askedNotes    :: [Text]
     -- ^ what the solver that answered says its answer rests on ('answerNotes')
   }
@@ -529,14 +534,55 @@ solve
   -> Maybe SrcRange -> Expr Resolved -> Obligation
   -> Maybe (Expr Resolved, Either Text Obligation)
   -> IO (Verdict, Asked)
-solve cfg tc chain mr e ob premises = askSolver True chain.chFirst []
+solve cfg tc chain mr e ob premises = askSolver True chain.chFirst [] >>= \case
+  -- No solver settled it, so L4 tries values of its own, the ones a proof is
+  -- checked at. A point where the evaluator finds the assertion FALSE, or finds
+  -- that it raises, is a counterexample whoever proposed it (R-V5). Trying them
+  -- first would give another counterexample where a solver has one, and take time
+  -- where it has a proof. Not after an `unsat`, whose check has tried them.
+  (Unknown why, a) | fmap snd a.askedBy /= Just "unsat" -> flip fmap (trial sampled) \case
+    Nothing -> (Unknown why, a)
+    Just refuted -> (refuted, a
+      { askedUnused = (\(by, said) -> (by, "it said " <> said <> ", but " <> why)) <$> a.askedBy
+      , askedBy = Nothing
+      , askedNotes = []
+      })
+  settled -> pure settled
  where
+  (kept, stoppedEarly) = withinBudget (samplePoints [ (fv, proofSamples ob fv.fvSort) | fv <- ob.obFree ])
+  sampled = [ [ (fv, v.svExpr) | (fv, v) <- p ] | p <- kept ]
+
+  -- The first point where the assertion fails. A refusal is no failure, and at
+  -- the first point where the evaluator stops at a limit it is not asked again:
+  -- that can take a long time, and as long at each of the others. The whole of it
+  -- has as long as a solver has. A limit that it goes past ends it and not the run,
+  -- which would take the other assertions' verdicts away; and in a run that has
+  -- been stopped there is none.
+  trial points = do
+    stopped <- maybe (pure Nothing) readIORef cfg.pcEvalConfig.runStop
+    started <- getMonotonicTime
+    let go [] = pure Nothing
+        go (p : ps) = do
+          now <- getMonotonicTime
+          let left = cfg.pcTimeout - floor (now - started)
+              limited = cfg.pcEvalConfig { directiveSeconds = Just (maybe left (min left) cfg.pcEvalConfig.directiveSeconds) }
+          if left < 1 then pure Nothing else do
+            alone <- withRunStop limited
+            evalExprIn alone tc e p >>= \case
+              EvFalse -> fails p "the assertion is FALSE there"
+              EvRaised msg -> fails p ("the assertion raises there: " <> msg)
+              EvStopped _ -> pure Nothing
+              _ -> go ps
+    if isJust stopped then pure Nothing else go points
+   where
+    fails p what = pure (Just (Refuted (printedValues p) p ("found by trying values, not by a solver; the evaluator says that " <> what)))
+
   -- Ask one solver; on no answer, the next, with the same script and the
   -- whole --timeout. An obligation no solver answers is unknown for the
   -- first solver's reason, and the report adds the others'.
   askSolver isFirst solver gaveUp = do
     out <- solver.solverRun cfg.pcTimeout (scriptText mr ob)
-    let answered said v = (v, Asked gaveUp (Just (solver.solverName, said)) (either (const []) answerNotes out))
+    let answered said v = (v, Asked gaveUp (Just (solver.solverName, said)) Nothing (either (const []) answerNotes out))
     case readReply isFirst ob out of
       NoAnswer why -> next isFirst (gaveUp <> [(solver.solverName, why)])
       Unreadable why -> pure (answered "output that could not be read" (Defect why))
@@ -549,7 +595,7 @@ solve cfg tc chain mr e ob premises = askSolver True chain.chFirst []
       Left _ -> pure (noVerdict gaveUp)
     _ -> pure (noVerdict gaveUp)
 
-  noVerdict gaveUp = (Unknown (maybe "no solver gave an answer" snd (listToMaybe gaveUp)), Asked gaveUp Nothing [])
+  noVerdict gaveUp = (Unknown (maybe "no solver gave an answer" snd (listToMaybe gaveUp)), Asked gaveUp Nothing Nothing [])
 
   replay pairs = do
     let values = modelValues pairs
@@ -637,19 +683,17 @@ solve cfg tc chain mr e ob premises = askSolver True chain.chFirst []
   -- must say TRUE at every point it is asked about. A point where it does not
   -- is an over-constrained encoding, which would otherwise prove everything.
   sampleCheck = do
-    let (kept, stoppedEarly) = withinBudget (samplePoints [ (fv, proofSamples ob fv.fvSort) | fv <- ob.obFree ])
-        points = [ [ (fv, v.svExpr) | (fv, v) <- p ] | p <- kept ]
-        usedCtors = IntSet.unions [ v.svCtors | p <- kept, (_, v) <- p ]
+    let usedCtors = IntSet.unions [ v.svCtors | p <- kept, (_, v) <- p ]
         unused = nubOrd [ n | (no, n) <- usable, not (IntSet.member no usedCtors) ]
-    bad <- firstBad Nothing points
+    bad <- firstBad Nothing sampled
     case bad of
       -- Decided by Claude 2026-12-04, pending Meng's review: a proof the budget
       -- cut short stays proved, with the row saying so and naming what no point
       -- used, as for a constructor too large to build; the solver's proof
       -- stands, and the check is the spot check it is for every proof.
-      Nothing | not (null points) ->
-        either id (Proved . Proof (length points) skipped (if stoppedEarly then Just unused else Nothing))
-          <$> premisesCheck points
+      Nothing | not (null sampled) ->
+        either id (Proved . Proof (length sampled) skipped (if stoppedEarly then Just unused else Nothing))
+          <$> premisesCheck sampled
       _ -> pure case bad of
         -- A proof the evaluator was never asked to check is not a proof: with no
         -- point to ask at, the check would pass with nothing to fail. A type has no
@@ -1047,18 +1091,22 @@ proofNotes p = spotCheck
   quote t = "`" <> t <> "`"
 
 -- | Which solver answered, when it was not the first asked; or, when none
--- did, the reasons of all but the first, whose reason is the verdict's. And
--- what the solver said its answer rests on.
+-- did, the reasons of all but the first, whose reason is the verdict's, or of
+-- all where a trial of values settled it. And what the solver said its answer
+-- rests on.
 attributionNotes :: Row -> [Text]
 attributionNotes r = maybe [] attribution r.rowAsked
   <> [ "on the premises: " <> note | note <- premisesNotes r.rowResult ]
  where
   attribution a = case (a.askedNoAnswer, a.askedBy) of
-    ([], _) -> a.askedNotes
+    ([], Just _) -> a.askedNotes
     (gaveUp, Just (by, said)) ->
       ( lead by said <> " after "
           <> Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gaveUp ] )
         : a.askedNotes
+    (gaveUp, Nothing) | Refuted {} <- r.rowResult ->
+      [ n <> " gave no answer: " <> why | (n, why) <- gaveUp ] <> [ n <> " did not settle it: " <> why | Just (n, why) <- [a.askedUnused] ]
+    ([], Nothing) -> a.askedNotes
     (_ : later, Nothing) -> [ n <> ", asked next, gave no answer either: " <> why | (n, why) <- later ]
   -- An answer that leaves the verdict unknown (a model the evaluator cannot
   -- be given, or a limit it stopped at) settled nothing, so the row says
@@ -1135,7 +1183,7 @@ rowJson file fields givenAt r = Aeson.object $
   , "assert" .= r.rowText
   , "verdict" .= verdict
   , "solver" .= (r.rowAsked >>= \a -> fst <$> a.askedBy)
-  , "no_answer" .= [ Aeson.object ["solver" .= n, "reason" .= why] | Just a <- [r.rowAsked], (n, why) <- a.askedNoAnswer ]
+  , "no_answer" .= [ Aeson.object ["solver" .= n, "reason" .= why] | Just a <- [r.rowAsked], (n, why) <- a.askedNoAnswer <> maybeToList a.askedUnused ]
   , "witness" .= case r.rowResult of
       Refuted _ typed _ -> Just (pointJson typed)
       _ -> Nothing
