@@ -5798,9 +5798,12 @@ backwardContractFrame val = \ case
   -- scrutinizes (spec §3.4, §5.1).
   Barrier2 BarrierStampFrame {..} -> do
     stamp <- assertTime val
+    -- of two acts at one instant the later in the history is the last
+    -- (legalese/l4-ide#1181; assumed, not ruled, GM): members are read as
+    -- they finish, event by event
     let better = case step.tLast of
-          Just l | l.actAt > stamp || (l.actAt == stamp && l.actMember < step.current) -> step.tLast
-          _ -> Just MkLastAct {actAt = stamp, actMember = step.current, actRound = seen, actRest = evsRef}
+          Just l | l.actAt > stamp -> step.tLast
+          _                        -> Just MkLastAct {actAt = stamp, actRound = seen, actRest = evsRef}
         step' = step {tLast = better}
     -- the completer's own absolute deadline, when it had one, so the
     -- HENCE can be told the LATEST of them ('dueLatest'); a maximum, so the

@@ -625,15 +625,11 @@ data BarrierStepFrame = BarrierStepFrame
     -- ^ the latest completion so far and the event stream that followed it:
     -- the anchor and residual the @HENCE@ is handed (spec §3.4, §5.1).
     --
-    -- The TIE is decided by roll order — the first member to reach a given
-    -- stamp keeps its stream. That is deterministic but not exact: when two
-    -- members complete at the same instant, the stream kept may still contain
-    -- the other's completing event, so an act stamped at the join can reach
-    -- the continuation. Getting it exactly right means trimming the stream to
-    -- events strictly after the join, which needs frames of its own; the
-    -- limit is written into spec §11.0.1 and onto the doc page. The tie
-    -- decides the STREAM only: the deadline the @HENCE@ may anchor to is
-    -- 'dueLatest', which no ordering can change.
+    -- Of two completions at one instant, the one whose event comes later in
+    -- the history is the last (legalese/l4-ide#1181), so the stream kept
+    -- never holds another member's completing event, and the roll's order
+    -- decides nothing. The tie decides the STREAM only: the deadline the
+    -- @HENCE@ may anchor to is 'dueLatest'.
   , dueLatest :: Maybe Rational
     -- ^ the latest of the completed members' absolute act deadlines so far —
     -- the instant by which all performance fell due, and what @OF THE
@@ -658,7 +654,6 @@ data BarrierStepFrame = BarrierStepFrame
 -- | The latest completion a barrier has seen.
 data LastAct = MkLastAct
   { actAt     :: Rational   -- ^ when it took effect
-  , actMember :: Int        -- ^ whose: the place on the roll
   , actRound  :: Int        -- ^ how many events the barrier had taken by then
   , actRest   :: Reference  -- ^ the stream that followed it
   }

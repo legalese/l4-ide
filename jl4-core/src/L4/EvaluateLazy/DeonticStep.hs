@@ -50,10 +50,7 @@
 --   events counts every 'Reoffered' step as zero, whichever layer handed
 --   the event on (pinned by DeonticStepSpec case 18). What is NOT marked:
 --   a look by a sibling operand of an @AND@\/@OR@ at an event the other
---   operand also looked at (two obligations, one stream, no hand-off), and
---   the barrier's HENCE, whose stream starts after the FIRST completion in
---   roll order at the latest stamp — a later-roll member's same-stamp
---   completion can sit in it, and is looked at again unmarked.
+--   operand also looked at (two obligations, one stream, no hand-off).
 --
 -- == Loud and silent
 --
