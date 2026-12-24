@@ -1,8 +1,8 @@
 -- legalese/l4-ide#1352, as the one above, with the inputs as section inputs: the
--- rival `f` fits through Part 2's `GIVEN x`, a STRING not inferred yet, so the
--- default of `a` is withheld and the check reports an error at Part 2's
--- `GIVEN x`, "must be STRING", although Part 1's own `x` fits the other `f`. With
--- Part 2 above Part 1 it checks.
+-- rival `f` fit through Part 2's `GIVEN x`, a STRING not inferred yet, so the
+-- default of `a` was withheld and the check reported an error at Part 2's
+-- `GIVEN x`, "must be STRING", although Part 1's own `x` fits the other `f`. It
+-- checks now, as it does with Part 2 above Part 1.
 
 § `Part 1`
     GIVEN x IS A NUMBER

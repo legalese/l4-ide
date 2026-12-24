@@ -958,16 +958,19 @@ a defect: writing`base's l`when`l` is a local function of the base's type is a g
   own section binds (`speculateOwn`) and then, if neither a NUMBER nor a DATE fits so, as before.
   `quietly` reads patterns, whose names are constructors and never marked, and is as it was.
   `speculate` is as it was where a rival overload fits a named site only through a later section's
-  `x` (`section-scoping-sibling-typically-rival.l4`, `-typically-rival-given.l4`): the rival then
-  takes away the `TYPICALLY` default of the overload that fits through the section's own `x`, so
-  that the call is 100 and not 10, or an error at the later section's `GIVEN`; counting only a
-  success through the section's own bindings there breaks the flat fallback
+  `x` (`section-scoping-sibling-typically-rival.l4`, `-typically-rival-given.l4`): the rival took
+  away the `TYPICALLY` default of the overload that fits through the section's own `x`, so that the
+  call was 100 and not 10, or an error at the later section's `GIVEN`
+  ([legalese/l4-ide#1352](https://github.com/legalese/l4-ide/issues/1352)). Counting only a
+  success through the section's own bindings in the rival test breaks the flat fallback
   (`-rival-only-later.l4`, where the section's own `x` fits neither overload and both would
-  succeed through the later one), so the case stays, and is
-  [legalese/l4-ide#1352](https://github.com/legalese/l4-ide/issues/1352). The programs that move
-  are the fixtures that kept today's answer and the new `section-scoping-sibling-variadic-rule.l4`
-  and `-trace-start.l4`; no other file of the repository and no file of Commons moves, measured by
-  tracing each of the decisions over every file with a section (the trace fires in none of them).
+  succeed through the later one), so the rival is compared with the callee (`siteTakesNoDefault`):
+  a rival that fits only through a later section's binding does not withhold the default of a
+  callee that fits through the section's own bindings, and counts as before where the callee
+  does not (as built 2026-12-25). The programs that move are the fixtures that kept today's answer
+  and the new `section-scoping-sibling-variadic-rule.l4` and `-trace-start.l4`; no other file of the
+  repository and no file of Commons moves, measured by tracing each of the decisions over every
+  file with a section (the trace fires in none of them).
   The residue above stays: with the rebinding ABOVE the rule (the
   other binding concrete, in a type group of its own, §3.3.4 step 4) `WITHIN d` takes it
   (`section-scoping-sibling-deadline-rebound.l4` with its sections the other way round is
