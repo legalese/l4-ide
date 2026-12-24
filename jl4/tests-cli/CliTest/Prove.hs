@@ -1156,6 +1156,30 @@ spec bin = describe "l4 prove" $ do
       verdictOf 10 sout `shouldBe` "unknown"
       unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator stopped at a limit before it could decide it" `isInfixOf`)
 
+    -- legalese/l4-ide#1322: this rule took 5 GB in 11 seconds. Only its own
+    -- assertion is unknown for it, and the row says how to allow more.
+    it "stops an evaluation that uses too much memory though no limit was given, and answers the other assertions" $
+      withStubSolvers [("z3", ByPosition [("eval-limit-after.l4:12:", Says "unknown" 0)] stubUnsat)] \_ env -> do
+        Output code sout serr <- runL4WithEnv (Just env) bin ["prove", evalLimitAfterFixture]
+        code `shouldBe` ExitFailure 3
+        verdictOf 11 sout `shouldBe` "proved"
+        unwords (rowFor 12 sout) `shouldSatisfy` ("the solver said unknown" `isInfixOf`)
+        verdictOf 18 sout `shouldBe` "unknown"
+        unwords (words (unwords (rowFor 18 sout))) `shouldSatisfy` ("it used more than 2048 MB of memory." `isInfixOf`)
+        unwords (words (unwords (rowFor 18 sout))) `shouldSatisfy` ("--max-memory-mb N to change the limit, and --max-memory-mb none to remove it" `isInfixOf`)
+        serr `shouldNotSatisfy` ("I stopped the run" `isInfixOf`)
+
+    it "takes another memory limit from --max-memory-mb, and none, and refuses 0" $ do
+      Output code sout _ <- runL4InAMinute bin ["prove", "--max-memory-mb", "200", evalLimitFixture]
+      code `shouldBe` ExitFailure 3
+      unwords (rowFor 10 sout) `shouldSatisfy` ("used more than 200 MB of memory" `isInfixOf`)
+      -- with no such limit, the next one stops it
+      Output _ _ serr <- runL4InAMinute bin ["prove", "--max-memory-mb", "none", "--eval-timeout", "1", evalLimitFixture]
+      serr `shouldSatisfy` ("took longer than 1 second (--eval-timeout)" `isInfixOf`)
+      Output code' _ serr' <- runL4 bin ["prove", "--max-memory-mb", "0", evalLimitFixture]
+      code' `shouldNotBe` ExitSuccess
+      serr' `shouldSatisfy` ("expected a whole number above 0, or none" `isInfixOf`)
+
     -- The stop is of the whole run, not of the one assertion: the check of a
     -- solver's answer runs after every evaluation, so it finds the evaluator
     -- stopped, and every obligation the solver answered is unknown; one whose
