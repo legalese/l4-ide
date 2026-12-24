@@ -100,6 +100,15 @@ spec bin = describe "l4 coverage" $ do
     sout `shouldSatisfy` ("UNDECIDED" `isInfixOf`)
     sout `shouldSatisfy` ("no SMT solver was found" `isInfixOf`)
 
+  -- A limit that cannot be read is not "no solver was found": the run stops
+  -- and names it.
+  it "stops where Z3_MEMORY_MB is no number of megabytes" $ do
+    Output code sout serr <- runL4WithEnvExtra [("Z3_MEMORY_MB", "2g")] bin
+                               ["coverage", "examples/catala/bands.l4"]
+    code `shouldBe` ExitFailure 1
+    sout `shouldBe` ""
+    serr `shouldSatisfy` ("l4 coverage: Z3_MEMORY_MB is set to 2g, which is not a whole number of megabytes" `isInfixOf`)
+
   it "carries the same report as JSON" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["coverage", "--json", "examples/catala/bands.l4"]
     code `shouldBe` ExitSuccess

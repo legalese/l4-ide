@@ -360,7 +360,7 @@ stubUnsat = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN
 -- it was started at all.
 --
 -- The body gets DIR and the child's environment, in which @PATH@ is the stubs'
--- directory ALONE and @Z3_EXE@, @CVC5_EXE@ and @AXEYUM_EXE@ are unset: no solver installed
+-- directory ALONE and @Z3_EXE@, @CVC5_EXE@, @AXEYUM_EXE@ and @Z3_MEMORY_MB@ are unset: no solver installed
 -- on this machine can answer in a stub's place. So a stub runs @cat@ and
 -- @sleep@, the only tools it needs, by absolute path: the one each has on this
 -- test process's own @PATH@ when the stub is written (NixOS has no @/bin/cat@),
@@ -373,7 +373,7 @@ withStubSolvers stubs body
       createDirectory stubBin
       forM_ stubs \(name, reply) -> writeStub dir (stubBin </> name) name reply
       parent <- getEnvironment
-      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE", "AXEYUM_EXE"] ])
+      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE", "AXEYUM_EXE", "Z3_MEMORY_MB"] ])
 
 writeStub :: FilePath -> FilePath -> String -> StubReply -> IO ()
 writeStub dir path name reply = do
@@ -1993,6 +1993,23 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
       readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048 -T:12\n"
+
+  -- The language server read Z3_MEMORY_MB first, and the commands since they
+  -- start a solver as it does ("LSP.L4.Analysis.Solver").
+  it "gives z3 the memory that Z3_MEMORY_MB says, and names that limit" $
+    withStubSolvers [("z3", SaysOnStderr "(error \"out of memory\")" 101)] \dir env -> do
+      Output code sout _ <- run (("Z3_MEMORY_MB", "512") : env) [secondHoldsFixture]
+      code `shouldBe` ExitFailure 3
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 512 MB)" `isInfixOf`)
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:512 -T:12\n"
+
+  it "stops where Z3_MEMORY_MB is no number of megabytes, and asks no solver" $
+    withStubSolvers [("z3", unsatReply)] \dir env ->
+      forM_ ["0", "-1", "2g", "99999999"] \bad -> do
+        Output code _ serr <- run (("Z3_MEMORY_MB", bad) : env) [secondHoldsFixture]
+        (bad, code) `shouldBe` (bad, ExitFailure 1)
+        serr `shouldSatisfy` (("Z3_MEMORY_MB is set to " <> bad <> ", which is not a whole number of megabytes from 1 to 1048576") `isInfixOf`)
+        wasAsked dir "z3" `shouldReturn` False
 
   -- ... and cvc5, which `l4 prove` gives no limit, is then given the script z3
   -- stopped on, as the help and the page say.
