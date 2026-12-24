@@ -1094,7 +1094,8 @@ A waiting duty prints as written, `MUST pay n owed`, without the charge's number
 
 - The number of hires is fixed by the rule.
   The obvious way to allow any number, an `ROR` of charging, paying and booking that calls itself, stops at run time, because its sides read each other's records (probe `entry-probes/e5-13-tally-ror.l4`: all four traces stop with an error and `l4 run` exits 1).
-  `l4 check` is silent there, as it is for a `RAND`: an `ROR` of this shape runs its sides in step (NORM-LOG-SPEC N18's skip, 2026-12-17), and the check-time warning is for an `ROR` that runs one side after the other.
+  `l4 check` warns there (`lint/starts-again-beside-open-sides`, legalese/l4-ide#1304): the rule starts itself again from inside an `ROR` while another side records, and an `ROR` drops its other sides only when one is fulfilled, which a side that starts the rule again is not, so every copy that is open records again; it says the same of the shape written with `RAND`.
+  The warning for reads across the sides (`lint/sibling-ledger-read`) is for an `ROR` that runs one side after the other, which this one does not (NORM-LOG-SPEC N18's skip, 2026-12-17).
 - Unnumbered hires on a `RAND` are refused too, but `l4 check` is silent there (no warning) and only the run stops: both copies record the first charge, and `l4 run` exits 1 with the error "The two sides of a RAND read each other's records" (probe `entry-probes/e5-13-tally-unnumbered.l4`).
 - A record is stamped with the time the evaluation ran, not the trace's date, so "the balance on 1 June" cannot be read from the stamps; put a date a clause needs into the recorded value.
 - A clause whose answer is a date, such as "the booking takes effect once the account is within the limit", is a different problem: the answer is the later of the booking and the day the balance came down, and that needs dates inside the records.
