@@ -14,6 +14,7 @@ module L4.EvaluateLazy.Machine
 , emptyStack
 , runEval
 , tryEval
+, whileWorkingOutEarly
 , traceEval
 , traceDefaultForce
 , raiseException
@@ -94,6 +95,8 @@ module L4.EvaluateLazy.Machine
 , pattern ValEvent
 , Lifecycle (..)
 , currentLedgerEval
+, partyLedgerEval
+, officialLedgerEval
 , readEvalRef
 , Note (..)
 , tellNote
@@ -677,6 +680,13 @@ data EvalState =
       -- Every later directive is refused ('runStoppedAt'). The caller's
       -- ('EvalConfig.runStop') where it gives one, so that it spans every
       -- module of the run, imports included; otherwise this module's own.
+    , earlyWork :: !Bool
+      -- ^ a time that a trace's events are to be put in order by is being worked
+      -- out before any event of the trace runs ('whileWorkingOutEarly'): an
+      -- effect on the outside world, a ledger write and a ledger read are not
+      -- made then ('refuseWhileWorkingOutEarly'), because the run may never
+      -- reach the event that time belongs to, and the ledger is not yet what it
+      -- will be when it does. 'False' everywhere else
     , directiveLimits :: !(Maybe DirectiveLimits)
       -- ^ the opt-in time and allocation limits on each directive
       -- (@--eval-timeout@, @--max-eval-memory-mb@); 'Nothing' when neither
@@ -2238,12 +2248,36 @@ speculativeLeft = \ case
 -- unless the term on that frame's left came out so. It is Stuck on that
 -- term's inputs instead, which unwinding through the frame reports as it
 -- reports any error there.
+--
+-- Nor does one happen while a time is worked out before the events of its trace
+-- run ('refuseWhileWorkingOutEarly').
 refuseEffectUnderUnknown :: Eval ()
 refuseEffectUnderUnknown = do
+  refuseWhileWorkingOutEarly
   stack <- liftIO . readIORef =<< asks (.stack)
   case mapMaybe speculativeLeft stack.frames of
     p : _ -> stuckOn (termNamesNE p)
     []    -> pure ()
+
+-- | Run an action as the working out of a time before the events of its trace
+-- run: no effect is performed in it and the ledger is neither written nor read
+-- ('refuseWhileWorkingOutEarly').
+whileWorkingOutEarly :: Eval a -> Eval a
+whileWorkingOutEarly (MkEval f) = MkEval \ s -> f s {earlyWork = True}
+
+-- | Refuse, while a time is worked out before the events of its trace run
+-- ('whileWorkingOutEarly'), what the run may not do for a time it may never
+-- reach: a request sent, a variable read or a record written is one the program
+-- did not ask for, and a record read is not what the run will read at the
+-- event, since the ledger holds nothing yet that the run has written. The time
+-- is then not worked out, and the run works it out itself if it reaches the
+-- event. Every outside effect and every write calls it through
+-- 'refuseEffectUnderUnknown'; every read of the ledger calls it itself.
+refuseWhileWorkingOutEarly :: Eval ()
+refuseWhileWorkingOutEarly = do
+  early <- asks (.earlyWork)
+  when early $ userException $ UserError
+    "this is an effect on the outside world or a use of a ledger, and it is not made while a time is worked out before its event is reached"
 
 -- | Each term once, first occurrence first.
 nubTerms :: [Term] -> [Term]
@@ -3027,6 +3061,7 @@ tellEventRouted route ev = do
 -- | Read the /current acting party's/ own ledger (M1.5 @RECALL@ semantics).
 currentLedgerEval :: Eval Ledger
 currentLedgerEval = do
+  refuseWhileWorkingOutEarly
   noteLedgerRead -- a RECALL marks the span as a ledger READ: snapshot per scope
   party <- fromMaybe anonymousParty <$> readEvalRef (.currentParty)
   noteBareLedgerRead party
@@ -3035,12 +3070,14 @@ currentLedgerEval = do
 -- | Read a NAMED party's own ledger (M4.5 cross-party @RECALL@).
 partyLedgerEval :: Text -> Eval Ledger
 partyLedgerEval key = do
+  refuseWhileWorkingOutEarly
   noteLedgerRead -- see 'currentLedgerEval'
   storeOwnLedger key <$> readEvalRef (.envLedger)
 
 -- | Read the shared official record (M4.5 @RECALL OFFICIAL's@).
 officialLedgerEval :: Eval Ledger
 officialLedgerEval = do
+  refuseWhileWorkingOutEarly
   noteLedgerRead -- see 'currentLedgerEval'
   (.officialLedger) <$> readEvalRef (.envLedger)
 

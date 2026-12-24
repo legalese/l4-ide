@@ -2043,6 +2043,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
     , limitClock
     , budgetRules = []
     , runStopped
+    , earlyWork = False
     , presume = evalConfig.presumeDefaults
     , requestRecord = evalConfig.requestRecord
       -- filled by 'withDefaultsKnown' for a module run
