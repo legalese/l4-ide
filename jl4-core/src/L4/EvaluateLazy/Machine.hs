@@ -1899,23 +1899,33 @@ armNormKey :: Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
 armNormKey env party act = do
   mlog <- asks (.deonticLog)
   let site   = rangeOf act
-      bearer = either (const Nothing) (Just . partyKeyWHNF) party
+      arrived = either (const Nothing) (Just . partyKeyWHNF) party
       -- the party as written: syntax, so rendering it forces nothing (O1).
       -- A party that arrived as a value (an EVERY member) has no written
       -- form here, and its bearer is known anyway.
       source = either (Just . prettyLayout) (const Nothing) party
-  (activation, member, name) <- case mlog of
-    Nothing -> pure (0, Nothing, Nothing)
+  (activation, member, name, constant) <- case mlog of
+    Nothing -> pure (0, Nothing, Nothing, Nothing)
     Just l  -> do
       n <- liftIO (bumpCounter l.dlActivations site)
-      m <- case bearer of
+      m <- case arrived of
         Nothing -> pure Nothing
         Just b  -> liftIO (Map.lookup (site, b) <$> readIORef l.dlMembers)
+      -- a party written as a constructor that takes nothing is a value from
+      -- the start, which the environment already holds: read only with the
+      -- log on, peeked and never forced, so that what the machine does is
+      -- unchanged. The member lookup above stays on the party as it arrived
+      constant <- either (peekConstant env) (const (pure Nothing)) party
       -- the name is known at arming only if something before this point
       -- happened to force the party's fields; usually nothing has, and the
-      -- name is first learned at Contract8 ('naming')
+      -- name is first learned at Contract8 ('naming'). A constructor that
+      -- takes nothing has its key from the line above, and its name is
+      -- learned there too
       nm <- either (const (pure Nothing)) peekName party
-      pure (n, m, nm)
+      pure (n, m, nm, constant)
+  let bearer = maybe arrived (Just . partyKeyWHNF) constant
+      -- a party known as a value has no use for its written form
+      source' = if isJust constant then Nothing else source
   -- N8: the norm whose hand-off armed this one, when the writer is on
   origin <- case mlog of
     Just l | l.dlWriteFates -> originFromEnv l env
@@ -1933,9 +1943,25 @@ armNormKey env party act = do
     _ -> pure []
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
-    , nkBearerSource = source, nkModal = act.modal, nkMember = member
+    , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
     , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes }
+
+-- | The value of a party written as a constructor that takes nothing, when the
+-- environment already holds it evaluated. Peeked, never forced. A name that is
+-- bound to such a value, an input of the rule or a @MEANS@, is not read: its
+-- value is first learned where the machine reads the party.
+peekConstant :: Environment -> RExpr -> Eval (Maybe WHNF)
+peekConstant env = \ case
+  App _ n [] | Just rf <- lookupTerm env n -> do
+    info <- getEntityInfo
+    case Map.lookup (getUnique n) info of
+      Just (_, TypeCheck.KnownTerm _ Constructor) ->
+        peekWHNF rf >>= pure . \ case
+          Just v@(ValConstructor _ []) -> Just v
+          _                            -> Nothing
+      _ -> pure Nothing
+  _ -> pure Nothing
 
 -- | What an obligation still waiting when its events run out keeps, for a run
 -- that applies it to more events (@EVALTRACE@ on what an earlier @EVALTRACE@

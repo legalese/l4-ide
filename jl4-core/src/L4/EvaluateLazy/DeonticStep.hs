@@ -170,10 +170,12 @@ data NormKey = MkNormKey
     -- obligation evaluates @p@ lazily, on the match path at @Contract6@ and
     -- on the expiry path at @ResolveParty@. The log PEEKS and never forces,
     -- so a 'Waiting' step before any event, or an expiry that goes straight
-    -- to a breach with a computed party, may not know its bearer (a nullary
-    -- constructor party is allocated as a value and is known). Under an
-    -- @EVERY@ the roll call forces every member, so members always know
-    -- theirs.
+    -- to a breach with a computed party, may not know its bearer. A party
+    -- written as a constructor that takes nothing (@PARTY Buyer@) is the
+    -- exception: the environment holds it evaluated, so arming reads it off
+    -- ('L4.EvaluateLazy.Machine.peekConstant') and it is known from the start.
+    -- Under an @EVERY@ the roll call forces every member, so members always
+    -- know theirs.
     --
     -- This is the key the cast register ('DeonticLog.dlMembers') is looked
     -- up by, which is why it stays beside 'nkBearerName' rather than being
@@ -203,7 +205,9 @@ data NormKey = MkNormKey
     -- witness is @ok/every/run-lest.l4@'s trace at :108). 'Nothing' for an
     -- obligation whose party arrived as a value rather than an expression —
     -- an @EVERY@ member, whose bearer the roll call has forced and 'nkBearer'
-    -- always knows — and for a join's own key. A consumer that prints it
+    -- always knows — for one whose party is a constructor that takes nothing,
+    -- which is known as a value from arming and has no use for its written
+    -- form, and for a join's own key. A consumer that prints it
     -- must mark it as the written form: a name is not a resolved party, and
     -- @theLandlord@ and @Landlord OF "Ms Ng"@ do not compare by equality.
   , nkModal      :: !DeonticModal

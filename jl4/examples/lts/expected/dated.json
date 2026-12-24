@@ -88,8 +88,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Seller"
+          "party": "Seller"
         },
         "outcome": {
           "what": "waiting"
@@ -203,8 +202,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Buyer"
+          "party": "Buyer"
         },
         "outcome": {
           "what": "waiting"
@@ -368,8 +366,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Buyer"
+          "party": "Buyer"
         },
         "outcome": {
           "what": "waiting"
@@ -415,8 +412,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Seller"
+          "party": "Seller"
         },
         "outcome": {
           "what": "waiting"
@@ -487,8 +483,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "Buyer"
+          "party": "Buyer"
         },
         "outcome": {
           "what": "waiting"
