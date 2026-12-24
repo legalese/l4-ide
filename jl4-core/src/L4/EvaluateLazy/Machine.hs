@@ -305,7 +305,7 @@ data Frame =
   -- clock once a compound (and the frames it pushed) has evaluated. Pushed
   -- beneath the compound's 'RBinOp1', so it runs after the 'RBinOp2' or the
   -- @ROR@ short-circuit has combined the operands.
-  | RestoreSibling OperandPath Clock
+  | RestoreSibling OperandPath Clock [Host]
   -- smucclaw/l4-ide#1069: restore the sibling-read check's 'ssBehind' once
   -- what follows a barrier, which can take again events the compounds around
   -- it have taken, has evaluated ('takenBefore').
@@ -498,13 +498,15 @@ data PausedOperand = MkPausedOperand
 -- | The machine's dynamic state that frames save and restore around a
 -- stretch of evaluation, and so that an operand paused between events takes
 -- with it: the acting party, the temporal context, the deontic log's
--- re-look scope, and the sibling-read check's operand path and clock.
+-- re-look scope, and the sibling-read check's operand path, clock and the runs
+-- of other contracts it is in ('Host').
 data DynState = MkDynState
   { dyParty    :: Maybe Text
   , dyTemporal :: TemporalContext
   , dyRelook   :: Maybe [Maybe SrcRange]
   , dyPath     :: OperandPath
   , dyClock    :: Clock
+  , dyHosts    :: [Host]
   , dyBehind   :: Int
   , dyMuted    :: Int
     -- ^ 'traceMuted': one more than the compound's own while an operand runs
@@ -1190,11 +1192,7 @@ inOwnRun outcome = do
       ContractFrame Contract11 {}   -> True
       ContractFrame RBinOp1 {}      -> True
       ContractFrame RBinOp2 {}      -> True
-      EvalAsOfSystemTime2 {}        -> True
-      EvalUnderValidTime2 {}        -> True
-      EvalUnderRulesEffectiveAt2 {} -> True
-      EvalUnderRulesEncodedAt2 {}   -> True
-      _                             -> False
+      _                             -> restoresTemporal f
     asContract = \ case
       ContractFrame Handoff {} : fs -> asContract (dropWhile goesOn fs)
       App1 {} : fs                  -> fs
@@ -2293,7 +2291,7 @@ unwindFrame = \ case
   RestoreCurrentParty mOriginal scoped   -> do
     putCurrentParty mOriginal
     when scoped leaveRelookScope
-  RestoreSibling path clock              -> restoreSibling path clock
+  RestoreSibling path clock hosts        -> restoreSibling path clock hosts
   RestoreBehind n                        -> restoreBehind n
   Lockstep ls                            -> unwindLockstep ls
   UpdateThunk rf saved displaced         -> do
@@ -3187,19 +3185,36 @@ heldBackFromStep env0 alt = do
   liftIO (readIORef hit)
 
 -- | Back to the operand path and clock a compound was applied under.
-restoreSibling :: OperandPath -> Clock -> Eval ()
-restoreSibling path clock = do
+restoreSibling :: OperandPath -> Clock -> [Host] -> Eval ()
+restoreSibling path clock hosts = do
   sref <- asks (.siblings)
-  liftIO (modifyIORef' sref \ st -> st {ssPath = path, ssClock = clock})
+  liftIO (modifyIORef' sref \ st -> st {ssPath = path, ssClock = clock, ssHosts = hosts})
 
--- | A run that a side of a compound needs, for the value of a @COMMIT@ or in a
--- @PROVIDED@, has a clock of its own. Put back the side's clock when that run has
--- ended, or what the side does next would be ordered by the instant at which the
--- other run ended (legalese/l4-ide#1318).
-keepSiblingClock :: Machine ()
-keepSiblingClock = do
+-- | @EVALTRACE@ begins a run inside a side of a compound. The run has a clock of
+-- its own: put back the side's when it has ended, or what the side does next
+-- would be ordered by the instant at which the run ended (legalese/l4-ide#1318).
+--
+-- If the side needs the run for a value, as in a @COMMIT@, or for a condition, as
+-- in a @PROVIDED@, what the run reads and records is made, as the other side sees
+-- it, when the side needs it ('beginInnerRun'; legalese/l4-ide#1332). If the
+-- side goes on with what the run leaves, the run is the side's own past, and keeps
+-- its instants.
+enterInnerRun :: Machine ()
+enterInnerRun = do
   st <- readEvalRef (.siblings)
-  when (inCompound st) (pushFrame (RestoreSibling st.ssPath st.ssClock))
+  when (inCompound st) do
+    stack <- liftIO . readIORef =<< asks (.stack)
+    pushFrame (RestoreSibling st.ssPath st.ssClock st.ssHosts)
+    unless (goneOnWith stack.frames) do
+      sref <- asks (.siblings)
+      liftIO (modifyIORef' sref beginInnerRun)
+  where
+    -- the value is the contract that a side is about to run on a time and events
+    goneOnWith frames = case dropWhile (\ f -> passesOnFrame f || restoresTemporal f) frames of
+      App1 {} : _                  -> True
+      App1Operand {} : _           -> True
+      ContractFrame Handoff {} : _ -> True
+      _                            -> False
 
 -- | Put back the sibling-read check's 'ssBehind' ('RestoreBehind').
 restoreBehind :: Int -> Eval ()
@@ -3286,7 +3301,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
       tref <- asks (.siblingStarts)
       liftIO (modifyIORef' tref (IntMap.insert scope t))
     _ -> pure ()
-  pushFrame (RestoreSibling outerPath outer.ssClock)
+  pushFrame (RestoreSibling outerPath outer.ssClock outer.ssHosts)
   case rs of
     [time, events] | inStep -> do
       liftIO (modifyIORef' sref (setTaken scope 0))
@@ -3429,7 +3444,7 @@ captureDyn = do
   relook <- asks (.deonticLog) >>= traverse \ l -> liftIO (readIORef l.dlRelookScope)
   st <- readEvalRef (.siblings)
   muted <- readEvalRef (.traceMuted)
-  pure (MkDynState party tc relook st.ssPath st.ssClock st.ssBehind muted)
+  pure (MkDynState party tc relook st.ssPath st.ssClock st.ssHosts st.ssBehind muted)
 
 -- | Put a dynamic state back.
 setDyn :: DynState -> Eval ()
@@ -3437,7 +3452,7 @@ setDyn d = do
   putCurrentParty d.dyParty
   putTemporalContext d.dyTemporal
   asks (.deonticLog) >>= traverse_ \ l -> for_ d.dyRelook (liftIO . writeIORef l.dlRelookScope)
-  restoreSibling d.dyPath d.dyClock
+  restoreSibling d.dyPath d.dyClock d.dyHosts
   restoreBehind d.dyBehind
   mref <- asks (.traceMuted)
   liftIO (writeIORef mref d.dyMuted)
@@ -3520,7 +3535,7 @@ lockstepSettle ls = case () of
           writes <- possibleWrites ls.lsEnv rexpr
           unless (null writes) do
             start <- peekClock ls.lsTime
-            restoreSibling ((ls.lsScope, 0) : ls.lsBase.dyPath) ls.lsBase.dyClock
+            restoreSibling ((ls.lsScope, 0) : ls.lsBase.dyPath) ls.lsBase.dyClock ls.lsBase.dyHosts
             siblingCheck (registerUnrun ls.lsScope ls.lsBase.dyPath (maybe (StartOf ls.lsScope) At start) writes)
             setDyn ls.lsBase
         rorSettled ls.lsScope ls.lsCell (map (\ (i, _) -> (i, ls.lsTaken)) others <> ls.lsDropped)
@@ -3962,6 +3977,16 @@ passesOnFrame = \ case
   RestoreCurrentParty {} -> True
   _                      -> False
 
+-- | A frame that puts back the temporal context after an @EVAL AS OF@ or
+-- @EVAL UNDER@, and passes the value on.
+restoresTemporal :: Frame -> Bool
+restoresTemporal = \ case
+  EvalAsOfSystemTime2 {}        -> True
+  EvalUnderValidTime2 {}        -> True
+  EvalUnderRulesEffectiveAt2 {} -> True
+  EvalUnderRulesEncodedAt2 {}   -> True
+  _                             -> False
+
 -- | The obligations a paused operand's frames are waiting on: one for each
 -- obligation scrutinising its events ('Contract1'), and, through a compound
 -- inside it that runs in step, those of its own paused operands.
@@ -4344,7 +4369,7 @@ forwardExpr env = \ case
               , origin     = FromNamedApp (presumedOwner fill.owner)
               , valueText  = Nothing
               }
-        when (getUnique n == TypeCheck.evalContractUnique) keepSiblingClock
+        when (getUnique n == ranContractUnique) enterInnerRun
         pushFrame (App1 rs expectedType)
         -- Re-enter as a 'Var'. That extra 'ForwardMachine' step is what the
         -- evaluation tracer records as the function being entered, so short-
@@ -4590,8 +4615,8 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     let key = partyKeyWHNF val
     ledger <- partyLedgerEval key
     finishRead mode cellVal (OwnKey key) site ledger
-  Just (RestoreSibling path clock) -> do
-    restoreSibling path clock
+  Just (RestoreSibling path clock hosts) -> do
+    restoreSibling path clock hosts
     continueBackward val
   Just (RestoreBehind n) -> do
     restoreBehind n
@@ -6006,7 +6031,8 @@ backwardContractFrame val = \ case
     clock' <- case (clock, args) of
       (Nothing, t : _) -> peekClock t
       _                -> pure clock
-    restoreSibling ((scope, 1) : outerPath) (maybe (StartOf scope) At clock')
+    hosts <- (.ssHosts) <$> readEvalRef (.siblings)
+    restoreSibling ((scope, 1) : outerPath) (maybe (StartOf scope) At clock') hosts
 
     -- push a frame for when the evaluation of the
     -- second argument has completed
@@ -7504,6 +7530,12 @@ lifecycleResumedUnique  = MkUnique 'l' 8 lifecycleUri
 -- act, or whose missed deadline, led to it, and whose ledger a bare @RECALL@ in
 -- it reads. Not there if nobody was ('leaveResidual', 'actingAs').
 lifecycleActorUnique    = MkUnique 'l' 16 lifecycleUri
+
+-- | The contract that @EVALTRACE@ was given, in its own body ('evalContractVal'),
+-- so that a run is known for one whatever name @EVALTRACE@ was called by
+-- ('enterInnerRun').
+ranContractUnique :: Unique
+ranContractUnique = MkUnique 'l' 18 lifecycleUri
 
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
@@ -10998,7 +11030,9 @@ evalContractVal :: Machine (Value a)
 evalContractVal = do
   let mn = MkName emptyAnno . NormalName
       (na, nb, nc) = (mn "a", mn "b", mn "c")
-  ad <- def na
+      ad = Def ranContractUnique na
+  -- drawn and not used: the addresses that a print shows count what was drawn
+  _ <- newUnique
   bd <- def nb
   cd <- def nc
   ar <- ref na ad

@@ -703,6 +703,12 @@ Where the two records are different values the run still stops at the second rec
 Equality is as the check prints the values (`knownEqual`): a number that is not whole is compared through `Double`, so two numbers that differ past its precision pass for equal and a `RECALL ALL` then shows which of them came first, and two functions print alike.
 The warning follows rules defined in the same file, takes operands as written, and counts a record behind a branch that cannot run; it does not see the same rule through a wrapper, through another spelling of an input, from another file, or in two different chains, nor a rule that starts itself again through a `HENCE` (a tally written as a `RAND` of charging, paying and booking that calls itself runs and counts every record of every copy; `l4 check` says so with a warning of its own, `lint/starts-again-beside-open-sides`, legalese/l4-ide#1304, built in #1330).
 
+**legalese/l4-ide#1332 — assumed, not ruled (24 December 2026): what a run of another contract reads and records is read and recorded, for the other side, when the side runs it.**
+A side of a `RAND` or an `ROR` can run another contract with `EVALTRACE`, for the value of a `COMMIT` or in a `PROVIDED`, and that run has times of its own.
+The check on two sides' records used to compare those times with the other side's, so `l4 run` could stop a contract that is in time order, or let the older of two records stand last without a word.
+Now such a read or record counts at the clock of the side that runs the other contract; between the sides of a `RAND` or an `ROR` inside that run, the run's own times count, as before (`beginInnerRun` in `jl4-core/src/L4/EvaluateLazy/SiblingReads.hs`).
+A side that goes on with what an earlier `EVALTRACE` left over is not such a case: that run is the side's own past, and its records keep their times.
+
 **legalese/l4-ide#1273 — ANSWERED 2026-12-24 (Singapore time), in chat and not on a bench: a contract that is resumed later than it was paused keeps its original deadlines.**
 Asked: "Should L4 keep a contract's original deadlines when it's resumed later than it was paused, so that in this example P is in breach at day 5?"
 Meng's answer, verbatim: "I'll take your recommendation on the deadline clock."
