@@ -34,8 +34,8 @@
 -- Exit status, so that a script cannot read an incomplete run as complete: 0
 -- when every decision is covered at leaf level and every bucket is witnessed
 -- or proved impossible; 1 when the file does not type-check, an option names
--- no decision, or --eval-timeout or --max-eval-memory-mb stopped the run,
--- whatever else it found; 2 when some bucket is undecided; 3 when none is,
+-- no decision, Z3_MEMORY_MB is not a number of megabytes, or --eval-timeout or
+-- --max-eval-memory-mb stopped the run, whatever else it found; 2 when some bucket is undecided; 3 when none is,
 -- but some decision is covered only at rung level or not at all.
 module L4.Cli.CoverageReport
   ( CoverageOptions (..)
@@ -70,7 +70,7 @@ import qualified L4.TypeCheck as TC
 import L4.Cli.Common
 import L4.EvaluateLazy (EvalConfig)
 import L4.Cli.Coverage
-import L4.Cli.Prove (Solver (..), findZ3, inSafeMode, readTimeoutSeconds)
+import L4.Cli.Prove (Solver (..), inSafeMode, readTimeoutSeconds, z3IfAny)
 
 ----------------------------------------------------------------------------
 -- The honest bound
@@ -210,9 +210,10 @@ coverageBound =
     , ""
     , "  Exit status: 0 every decision covered at leaf level and every"
     , "  bucket witnessed or proved impossible; 1 the file does not"
-    , "  type-check, an option names no decision, or --eval-timeout or"
-    , "  --max-eval-memory-mb stopped the run, whatever else it found; 2"
-    , "  some bucket undecided; 3 none undecided, but some decision"
+    , "  type-check, an option names no decision, Z3_MEMORY_MB is not a"
+    , "  number of megabytes, or --eval-timeout or --max-eval-memory-mb"
+    , "  stopped the run, whatever else it found; 2 some bucket undecided;"
+    , "  3 none undecided, but some decision"
     , "  covered only at rung level or not at all."
     ]
 
@@ -360,7 +361,7 @@ coverageWith opts evalConfig = do
                           <> " in " <> opts.covFile)
         exitWith (ExitFailure 1)
       let chosen = [ t | t@(n, _) <- all', null wanted || n `elem` wanted ]
-      msolver <- either (const Nothing) Just <$> findZ3
+      msolver <- z3IfAny "l4 coverage"
       let fields = extractConstructorFieldNames tc.entityInfo
           ce = CoverEnv
             { ceEval = evalConfig, ceTc = tc, ceImportEnv = importEnv
