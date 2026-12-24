@@ -36,7 +36,11 @@ Only deployments with an **Intended use** description can be found with `search_
 https://mcp.legalese.cloud/{orgSlug}/{deploymentId}
 ```
 
-This server registers **one tool per exported rule**, plus the same four source-browsing tools. Tool names and input fields are the L4 names with spaces turned into hyphens, because tool names may only contain letters, digits, `_` and `-`: `` `calculate premium` `` becomes the tool `calculate-premium`, and the field `` `risk score` `` becomes `risk-score`. The server maps them back when it runs the rule. Each tool's description is your `@export` text, and its input schema comes from the `GIVEN` inputs and their `@desc` texts.
+This server registers **one tool per exported rule**, plus the same four source-browsing tools. Tool names and input fields are the L4 names with spaces turned into hyphens, because tool names may only contain letters, digits, `_` and `-`: `` `calculate premium` `` becomes the tool `calculate-premium`, and the field `` `risk score` `` becomes `risk-score`. The server maps them back when it runs the rule.
+
+Names in other languages work too. Accents are dropped (`` `Gebühr` `` becomes `Gebuhr`), and a name in letters such as Hebrew or Chinese becomes a short code, like `rule-df890d`. The agent still sees the original name in the description.
+
+Each tool's description is your `@export` text, and its input schema comes from the `GIVEN` inputs and their `@desc` texts.
 
 ### Telling a rule not to assume anything
 

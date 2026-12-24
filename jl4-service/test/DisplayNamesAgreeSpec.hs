@@ -43,7 +43,7 @@ spec = describe "#CHECK, the inspector and the deployed returnType" do
   it "print a polymorphic result alike, skipping a type named in it; the deploy refuses it" do
     r <- either (fail . Text.unpack . Text.unlines) pure (checkWithImports emptyVFS source)
     let checked = [ t | MkCheckErrorWithContext k@CheckInfo {} _ <- r.tcdErrors, t <- prettyCheckError k ]
-        -- as l4/getExportedFunctions composes it (jl4-lsp/app/LSP/L4/Handlers.hs)
+        -- as l4/getExportedFunctions composes it (jl4-lsp/server/LSP/L4/Handlers.hs)
         inspected =
           [ s.returnType
           | s <- map (Inspector.exportedFunctionToSummary (Shape.shapeEnvFromDeclares (Shape.moduleDeclares r.tcdModule) r.tcdEntityInfo))

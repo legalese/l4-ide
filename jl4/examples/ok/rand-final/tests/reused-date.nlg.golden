@@ -1,0 +1,6 @@
+executing contract `after R` with `by a date` at 1 June 2026 with the following events: party `R` did `z` at 20 June 2026 `WAITUNTIL` with 30 August 2026
+executing contract `after R` with `left` with `by a date` at 1 June 2026 with the following events: party `R` did `z` at 20 June 2026 `WAITUNTIL` with 30 August 2026
+executing contract `after R` with `left` with `in 30 days` at 1 June 2026 with the following events: party `R` did `z` at 20 June 2026 `WAITUNTIL` with 30 August 2026
+executing contract `after R` with `by a date` at 1 June 2026 with the following events: party `R` did `z` at 5 July 2026 `WAITUNTIL` with 30 August 2026
+executing contract `after R` with `left` with `by a date` at 1 June 2026 with the following events: party `R` did `z` at 5 July 2026 `WAITUNTIL` with 30 August 2026
+executing contract `after R` with `left` with `by a date` at 1 June 2026 with the following events: party `R` did `z` at 20 June 2026

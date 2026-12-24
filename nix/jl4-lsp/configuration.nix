@@ -14,7 +14,7 @@
     port = lib.mkOption {
       type = lib.types.int;
       default = 8000;
-      description = "port of localhost to run the websocket server of the jl4-lsp on";
+      description = "port of localhost to run the websocket server of the language server (`l4 lsp ws`) on";
     };
   };
 
@@ -37,7 +37,7 @@
     wantedBy = [ "multi-user.target" ];
     serviceConfig = {
       ExecStart = ''
-        ${pkgs.callPackage ./package.nix { }}/bin/jl4-lsp ws \
+        ${pkgs.callPackage ./package.nix { }}/bin/l4 lsp ws \
           --host "::" \
           --port ${toString config.services.jl4-lsp.port} \
           --cwd ${../../jl4-core/libraries}

@@ -40,6 +40,7 @@ library l4-cli
     jl4-core,
     jl4-lsp,
     jl4-query-plan,
+    jl4-lsp:server,
     aeson,
     aeson-pretty,
     attoparsec,
@@ -111,9 +112,17 @@ executable l4
   build-depends:
     jl4:l4-cli,
   main-is: Main.hs
-  -- smucclaw/l4-ide#1075: let a user cap the heap (+RTS -M…) or read GC statistics (+RTS -s)
-  -- without a rebuild. jl4-lsp, jl4-repl and jl4-service already take -rtsopts.
-  ghc-options: -rtsopts
+  -- What the language server (`l4 lsp`) needs, which these options were chosen
+  -- for: threads, no collections while idle, and a larger nursery (it is per
+  -- thread, and the server has one for every two cores). -T is for its heap
+  -- statistics. The other commands take one thread, so for them it is one
+  -- nursery of 32M.
+  -- -rtsopts (smucclaw/l4-ide#1075) lets a user cap the heap (+RTS -M…) or read
+  -- GC statistics (+RTS -s) without a rebuild.
+  -- An executable of another package that extends `l4` (L4.Cli.Extensions) asks
+  -- for the same options in its own cabal file, if its `lsp` is to run as this
+  -- one's does.
+  ghc-options: -threaded -rtsopts "-with-rtsopts=-I0 -A32M -T"
 
 -- The M3 gate measurement: does information-gain question ordering ask fewer
 -- questions than L4 declaration order? Its own executable rather than a mode on
@@ -191,9 +200,9 @@ test-suite jl4-test
     lsp-types,
     text,
 
--- A stand-in for z3 and cvc5, for jl4-lsp-test's AnalysisRequestsSpec (main's
+-- A stand-in for z3 and cvc5, for l4-lsp-test's AnalysisRequestsSpec (main's
 -- #978), which copies it under a solver's name and writes what it answers.
--- Built for the tests only; releases ship `l4` and `jl4-lsp`, not this.
+-- Built for the tests only; releases ship `l4`, not this.
 executable l4-solver-stub
   import: defaults
   hs-source-dirs: tests-cli/solver-stub tests-cli
@@ -250,7 +259,6 @@ test-suite l4-cli-test
   build-tool-depends:
     jl4:jl4-schema,
     jl4:l4,
-    jl4-lsp:jl4-lsp,
     jl4-repl:jl4-repl
   build-depends:
     jl4:l4-cli,
@@ -270,5 +278,37 @@ test-suite l4-cli-test
     time,
     wai,
     warp,
+  if !os(windows)
+    build-depends: unix
+
+-- The language server as a client meets it: these examples start `l4 lsp` and
+-- speak the protocol to it.
+test-suite l4-lsp-test
+  import: defaults
+  ghc-options: -threaded -rtsopts
+  type: exitcode-stdio-1.0
+  hs-source-dirs: tests-lsp
+  main-is: Spec.hs
+  other-modules:
+    AnalysisRequestsSpec
+    DocumentSymbolSpec
+    ExportDocumentSpec
+    FileCheckedSpec
+    HangupHeard
+  build-tool-depends:
+    hspec-discover:hspec-discover,
+    jl4:l4,
+    jl4:l4-solver-stub
+  build-depends:
+    aeson,
+    bytestring,
+    directory,
+    filepath,
+    hspec,
+    jl4-lsp,
+    lsp-types,
+    process,
+    temporary,
+    text,
   if !os(windows)
     build-depends: unix

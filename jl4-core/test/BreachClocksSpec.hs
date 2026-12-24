@@ -814,6 +814,69 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       vs <- map verdictOf <$> runRaw src
       take 9 vs `shouldBe` replicate 9 Fulfilled
       [ if v == Fulfilled then [] else v.vDecisive | v <- drop 9 vs ] `shouldBe` concat (replicate 3 [[], [("P", 23)]])
+    it "a duty reused as a next step keeps an edge that is a date, as if it had never been run, and begins a number of days again (legalese/l4-ide#1279)" do
+      let june d = "(DATE_FROM_DMY " <> Text.pack (show (d :: Int)) <> " 6 2026)"
+          duties =
+            [ -- the window's edges are dates, however they are written
+              ("to a date", "PARTY P MUST x BEFORE " <> june 30, True)
+            , ("ten days from a date", "PARTY P MUST x WITHIN 10 OF " <> june 20, True)
+            , ("from a date", "PARTY P MUST x AFTER " <> june 25 <> " WITHIN 5", True)
+            , ("to a date, a prohibition with a next step", "PARTY P SHANT x BEFORE " <> june 30 <> " HENCE (PARTY P MUST x WITHIN 3)", True)
+              -- and here they are days
+            , ("in thirty days", "PARTY P MUST x WITHIN 30", False)
+            , ("thirty days from its arming", "PARTY P MUST x WITHIN 30 OF THE ARMING", False)
+            , ("in thirty days, not at once", "PARTY P MUST x AFTER 15 WITHIN 15", False) ]
+          reached = ["20", "35"] -- days of June: the 35th is 5 July, after every date above
+          src = Text.unlines $
+            [ "IMPORT daydate"
+            , "DECLARE Actor IS ONE OF P, R"
+            , "DECLARE Action IS ONE OF x, z"
+            , "GIVEN d IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "june d MEANS DATE_SERIAL (DATE_FROM_DMY 1 6 2026) PLUS (d MINUS 1)"
+            , "GIVEN k IS A DEONTIC Actor Action"
+            , "GIVETH A DEONTIC Actor Action"
+            , "left k MEANS EVALTRACE k (june 1) (LIST (WAITUNTIL (june 11)))"
+            , "GIVEN k IS A DEONTIC Actor Action"
+            , "GIVETH A DEONTIC Actor Action"
+            , "after k MEANS PARTY R MUST z WITHIN 90 HENCE k" ]
+            <> concat [ ["GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS " <> d] | (n, d, _) <- duties ]
+            <> [ "#EVAL EVALTRACE (after " <> k <> ") (june 1) (LIST (EVENT R z (june " <> at <> ")), (WAITUNTIL (june 200)))"
+               | (n, _, _) <- duties, at <- reached, k <- ["`" <> n <> "`", "(left `" <> n <> "`)", "(left (`" <> n <> "` RAND `" <> n <> "`))"] ]
+      vs <- map verdictOf <$> runRaw src
+      length vs `shouldBe` 3 * length reached * length duties
+      let instants v = (v.vEffective, snd <$> take 1 v.vDecisive)
+          triples = \ case { (a : b : c : more) -> (instants a, instants b, instants c) : triples more; _ -> [] }
+          -- never run before, left by a call, and left by one in a RAND
+          asIfNew = [ (b == a, c == a) | (a, b, c) <- triples vs ]
+      asIfNew `shouldBe` concat [ map (const (isDate', isDate')) reached | (_, _, isDate') <- duties ]
+      -- An act on the 22nd, reached on the 20th: before a window that opens on
+      -- the 25th, although one of the first calls ran past that day. And an
+      -- opening of 15 days that begins again on the 28th comes after a closing
+      -- date of the 30th: the window is impossible, and a note says so
+      let window = Text.unlines $
+            [ "IMPORT daydate"
+            , "DECLARE Actor IS ONE OF P, R"
+            , "DECLARE Action IS ONE OF x, z"
+            , "GIVEN d IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "june d MEANS DATE_SERIAL (DATE_FROM_DMY 1 6 2026) PLUS (d MINUS 1)"
+            , "GIVEN k IS A DEONTIC Actor Action", "      d IS A NUMBER"
+            , "GIVETH A DEONTIC Actor Action"
+            , "left k d MEANS EVALTRACE k (june 1) (LIST (WAITUNTIL (june d)))"
+            , "GIVEN k IS A DEONTIC Actor Action"
+            , "GIVETH A DEONTIC Actor Action"
+            , "after k MEANS PARTY R MUST z WITHIN 90 HENCE k"
+            , "GIVETH A DEONTIC Actor Action", "ban MEANS PARTY P SHANT x AFTER " <> june 25 <> " WITHIN 5"
+            , "GIVETH A DEONTIC Actor Action", "pay MEANS PARTY P MUST x AFTER " <> june 25 <> " BEFORE " <> june 30
+            , "GIVETH A DEONTIC Actor Action", "mixed MEANS PARTY P MUST x AFTER 15 BEFORE " <> june 30 ]
+            <> [ "#EVAL EVALTRACE (after " <> k <> ") (june 1) (LIST (EVENT R z (june 20)), (EVENT P x (june 22)), (WAITUNTIL (june 200)))"
+               | n <- ["ban", "pay"], k <- [n, "(left " <> n <> " 11)", "(left " <> n <> " 26)"] ]
+            <> [ "#EVAL EVALTRACE (after " <> k <> ") (june 1) (LIST (EVENT R z (june 28)), (WAITUNTIL (june 200)))" | k <- ["mixed", "(left mixed 11)"] ]
+      results <- runRaw window
+      map verdictOf (take 3 results) `shouldBe` replicate 3 Fulfilled
+      [ v.vDecisive == [] | v <- map verdictOf (take 3 (drop 3 results)) ] `shouldBe` replicate 3 False
+      [ any ("This window closes at" `Text.isInfixOf`) res.notes | res <- drop 6 results ] `shouldBe` [True, True]
     it "a call that counted in plain numbers cannot go on in a trace that counts in dates (legalese/l4-ide#1273)" do
       let src = Text.unlines
             [ "IMPORT daydate"

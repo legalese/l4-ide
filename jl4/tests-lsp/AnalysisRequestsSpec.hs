@@ -2,9 +2,10 @@
 -- meets them: a cancelled one stops, solver and all; a solver is stopped at
 -- the request's timeout; no more run at once than @--max-analyses@ allows,
 -- the rest waiting their turn; and a long analysis holds up no other request.
--- The solver is @l4-solver-stub@, l4-cli-test's stand-in, told never to
--- answer, so that an analysis runs for as long as an example needs; it is a
--- program, not a shell script, so these examples run on Windows too.
+-- The solver is @l4-solver-stub@, a stand-in that jl4.cabal builds for this
+-- suite alone, told never to answer, so that an analysis runs for as long as
+-- an example needs; it is a program, not a shell script, so these examples run
+-- on Windows too.
 -- On main, l4-agreement-test holds the reports to the @l4@ commands'; this
 -- tree has no such suite, and its commands are a separate implementation (D1
 -- of the sync of 2026-12-19), so the last examples run the library's own
@@ -25,11 +26,10 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
 import System.Environment (lookupEnv)
-import System.Exit (ExitCode (..))
 import System.FilePath ((<.>), (</>))
 import System.IO (hClose)
 import qualified System.Info as Info
-import System.Process (callProcess, getPid, getProcessExitCode, proc, readCreateProcessWithExitCode)
+import System.Process (callProcess, getPid, getProcessExitCode)
 import System.Timeout (timeout)
 
 import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing)
@@ -73,7 +73,8 @@ withAnsweringSolver = withStubSolver "Says \"unsat\" 0" []
 
 -- | A server whose z3 is @l4-solver-stub@, copied to @bin@ in the server's
 -- directory: it answers @--version@ at once, and a script as the reply says
--- (l4-cli-test's @StubReply@, written as 'show' writes it).
+-- (a @StubReply@, the type that @l4-solver-stub@ reads, written as 'show'
+-- writes it).
 withStubSolver :: String -> [String] -> (Server -> IO a) -> IO a
 withStubSolver reply args = withClientUsing prepare (object [])
  where
@@ -86,24 +87,8 @@ withStubSolver reply args = withClientUsing prepare (object [])
     writeFile (dir </> "z3.reply") reply
     pure (args, [("Z3_EXE", exe)])
 
--- | @l4-solver-stub@: @L4_SOLVER_STUB_BIN@, else on @PATH@, else what
--- @cabal list-bin@ names. It is jl4's, which depends on this package, so this
--- suite cannot name it as a build tool; @cabal build all@ builds it.
 solverStub :: IO FilePath
-solverStub = do
-  fromEnv <- lookupEnv "L4_SOLVER_STUB_BIN"
-  onPath <- maybe (findExecutable "l4-solver-stub") (pure . Just) fromEnv
-  found <- case onPath of
-    Just p -> pure (Just p)
-    Nothing -> do
-      listed <- try (readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:l4-solver-stub"]) "")
-      case listed :: Either IOException (ExitCode, String, String) of
-        Right (ExitSuccess, out, _) -> do
-          let p = takeWhile (`notElem` ("\r\n" :: String)) out
-          ok <- doesFileExist p
-          pure (if ok then Just p else Nothing)
-        _ -> pure Nothing
-  maybe (fail "l4-solver-stub not found: run cabal build all first, or set L4_SOLVER_STUB_BIN") pure found
+solverStub = findExecutable "l4-solver-stub" >>= maybe (fail "l4-solver-stub is not on the PATH: run this with cabal test") pure
 
 -- | A server whose z3 is a real one: @Z3_EXE@, else @z3@ on @PATH@. Without
 -- one the example is pending, or fails under @Z3_CHECK_REQUIRED=1@, as
@@ -322,8 +307,9 @@ spec = describe "the analysis requests" do
             () <- end server
             endsWithin (20 :: Int) server.program `shouldReturn` True
             solverEnds server `shouldReturn` True
-        -- not 'waitForProcess' under 'timeout': this suite is linked without
-        -- @-threaded@, where the time limit would have to wait for it too
+        -- not 'waitForProcess' under 'timeout': linked without @-threaded@, the
+        -- time limit would have to wait for it too. This suite is linked with
+        -- it, but asking every 50 ms serves either way.
         endsWithin secs program = go (secs * 20)
          where
           go n = getProcessExitCode program >>= \case

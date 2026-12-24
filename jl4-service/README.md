@@ -705,9 +705,12 @@ The tool is registered in front of the MCP handler, so the decision tools are an
 L4 uses backtick identifiers with spaces (e.g., `` `function or purpose` ``), but JSON schema property names and URL path segments work better with hyphens. The service automatically sanitizes field names:
 
 - **MCP and WebMCP schemas**: spaces and special characters are replaced with hyphens (e.g., `function or purpose` → `function-or-purpose`)
+- **Accented letters** become plain ones, because AI providers accept only `a-z A-Z 0-9 _ -`: `Gebühr für eine Änderung` → `Gebuhr-fur-eine-Anderung`
+- **Letters with no plain form** (Hebrew, Chinese) are left out, and the name ends in a code made from the whole name: `האם השוכר זכאי` → `rule-df890d`, or `input-…` for a field. The field's description then starts with its L4 name
+- **Two rules of one deployment with the same sanitized name** each get such a code, as MCP and WebMCP tools and in URLs: `section 33D(1)` and `section 33D-1` are `section-33D-1-78b80a` and `section-33D-1-6a7560`
 - **OpenAPI** (`/openapi.json`): uses sanitized names in URL paths; parameter schemas preserve original L4 names
 - **Incoming arguments** (MCP tool calls, REST API evaluation, batch): both hyphenated and original spaced names are accepted and mapped back to the L4 originals
-- **Function names in URLs**: both hyphenated (`/functions/check-person/evaluation`) and URL-encoded (`/functions/check%20person/evaluation`) forms are accepted
+- **Function names in URLs**: both hyphenated (`/functions/check-person/evaluation`) and URL-encoded (`/functions/check%20person/evaluation`) forms are accepted. A form that fits two rules of the deployment (`section-33D-1`) is a 404 that names both
 
 **Collision detection:** If two L4 field names would sanitize to the same hyphenated form (e.g., `` `foo bar` `` and `` `foo-bar` ``), compilation fails with a clear error message explaining the collision.
 

@@ -61,11 +61,11 @@ The shortest route, and the one to try first — no Haskell toolchain, no compil
 
 **[github.com/legalese/prereleases/releases](https://github.com/legalese/prereleases/releases)**
 
-These are standalone `l4` + `jl4-lsp` builds cut from this repository's `unstable` branch. Each archive extracts to a directory containing `l4`, `jl4-lsp`, a `libraries/` copy of the L4 standard library, and a `BUILD-INFO.txt` recording the exact commit it was built from. Every release body carries a copy-paste download, checksum and extract recipe for the three platforms built — `linux-x64`, `darwin-arm64`, `win32-x64`.
+These are standalone `l4` builds cut from this repository's `unstable` branch. Each archive extracts to a directory containing `l4`, `jl4-lsp` (the language server, which `l4 lsp` runs too: a program of its own, or a copy of `l4`, as the release text says), a `libraries/` copy of the L4 standard library, and a `BUILD-INFO.txt` recording the exact commit it was built from. Every release body carries a copy-paste download, checksum and extract recipe for the three platforms built — `linux-x64`, `darwin-arm64`, `win32-x64`.
 
 Prefer these over the stable line while `unstable` is far ahead of `main`.
 At 2026-12-17 it is 4,642 commits ahead (`git rev-list --count origin/main..origin/unstable` measures it).
-The stable line is released from `main`, as the VS Code extension: this repository's [releases page](https://github.com/legalese/l4-ide/releases) carries it under tags named `l4-ide-build-<n>`, with platform builds that bundle `l4` and `jl4-lsp`.
+The stable line is released from `main`, as the VS Code extension: this repository's [releases page](https://github.com/legalese/l4-ide/releases) carries it under tags named `l4-ide-build-<n>`, with platform builds that bundle `l4`, which is also the language server (`l4 lsp`).
 
 Two things to know, because neither is obvious and both bite:
 
@@ -107,8 +107,8 @@ It validates and projects an encoding; it does not produce one.
 ## Releases
 
 The VS Code extension is released from `main` under tags named `l4-ide-build-<n>` on this repository's [releases page](https://github.com/legalese/l4-ide/releases).
-Platform builds bundle `l4` and `jl4-lsp`, and the same page carries a `jl4-service` binary for Linux x64, the WebAssembly build of L4, the Claude Code plugin, and the Legalese AI agent library as npm packages.
-Prereleases of `l4` and `jl4-lsp` built from `unstable` are on a shelf of their own: see [Getting an `l4`: download it](#getting-an-l4-download-it).
+Platform builds bundle `l4`, which is also the language server (`l4 lsp`), and the same page carries a `jl4-service` binary for Linux x64, the WebAssembly build of L4, the Claude Code plugin, and the Legalese AI agent library as npm packages.
+Prereleases of `l4` built from `unstable` are on a shelf of their own: see [Getting an `l4`: download it](#getting-an-l4-download-it).
 
 ## L4 Commons
 
