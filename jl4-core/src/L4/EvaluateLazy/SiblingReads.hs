@@ -133,6 +133,10 @@ module L4.EvaluateLazy.SiblingReads
   , emptySiblingState
   , inCompound
   , openScope
+  , knownScope
+  , reopenScope
+  , leaveScope
+  , traceHere
   , startKnown
   , setTaken
   , beginInnerRun
@@ -155,6 +159,8 @@ import qualified Data.IntMap.Strict as IntMap
 import Data.IntMap.Strict (IntMap)
 import Data.Sequence (Seq, (|>))
 import qualified Data.Sequence as Seq
+import qualified Data.Set as Set
+import L4.Evaluate.ValueLazy (Address, Reference (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 
 -- | Which ledger a cell lives in: the shared official record (@COMMIT@,
@@ -279,6 +285,13 @@ data SiblingState = MkSiblingState
   , ssHosts  :: ![Host]
     -- ^ the runs of other contracts the evaluation is in, innermost first
     -- ('acHosts'); empty but for a side that needs one
+  , ssLeft   :: !(Map Address (Reference, Int))
+    -- ^ the compounds that stood open when their events ran out, each with the
+    -- mark its value carries and its scope ('leaveScope'), for a run that
+    -- applies that value to more events ('reopenScope')
+  , ssTraced :: !(Set (Int, Int))
+    -- ^ the sides that have recorded, reached a record or read one, each with
+    -- its scope ('traceHere')
   }
   deriving stock Show
 
@@ -309,7 +322,7 @@ data Unrun = MkUnrun
   deriving stock Show
 
 emptySiblingState :: SiblingState
-emptySiblingState = MkSiblingState [] Unclocked IntMap.empty IntMap.empty Map.empty 0 IntMap.empty 0 [] []
+emptySiblingState = MkSiblingState [] Unclocked IntMap.empty IntMap.empty Map.empty 0 IntMap.empty 0 [] [] Map.empty Set.empty
 
 -- | The in-step compound with this scope has handed its operands @n@ events.
 setTaken :: Int -> Int -> SiblingState -> SiblingState
@@ -362,6 +375,51 @@ openScope sc clock st =
        , ssScopes = IntMap.insert st.ssNext sc st.ssScopes
        , ssNext = st.ssNext + 1
        } )
+
+-- | A compound's events ran out while it was open: the value it leaves carries
+-- this mark.
+leaveScope :: Reference -> Int -> SiblingState -> SiblingState
+leaveScope mark s st = st {ssLeft = Map.insert mark.address (mark, s) st.ssLeft}
+
+-- | A compound that an earlier run left open meets more events, and is the same
+-- compound: what its sides read and recorded then, and which side did, still
+-- counts (legalese/l4-ide#1260, cases 3 and 5). So it takes its old scope, and
+-- its count of events goes on from there; and its sides go on as they ran before,
+-- in step or one after the other ('scLockstep'). The number that is new names only
+-- this start, for a clock that is not worked out yet ('StartOf'), and the gates.
+reopenScope :: Reference -> Int -> Maybe Rational -> SiblingState -> ((Int, Int, Int), SiblingState)
+reopenScope mark s clock st =
+  ( (st.ssNext, s, IntMap.findWithDefault 0 s st.ssTaken)
+  , st { ssPath = (s, 0) : st.ssPath
+       , ssClock = maybe (StartOf st.ssNext) At clock
+       , ssNext = st.ssNext + 1
+       , ssLeft = Map.delete mark.address st.ssLeft
+       } )
+
+-- | The scope of the compound that left this mark, if it can be taken up here.
+--
+-- 'Nothing' when it cannot be the same compound, and has to be opened as a new
+-- one: the value was left in another evaluation, or has been gone on with
+-- already, since what one run does then says nothing of the other; or it stands
+-- now inside a compound, or a run of another contract, that began after it, and
+-- a path's numbers have to fall from the innermost out.
+knownScope :: Reference -> SiblingState -> Maybe (Int, Scope)
+knownScope mark st = case Map.lookup mark.address st.ssLeft of
+  Just (kept, s)
+    | kept.pointer == mark.pointer
+    , all ((< s) . fst) (take 1 st.ssPath)
+    , all ((<= s) . (.hoFrom)) (take 1 st.ssHosts) -> (s,) <$> IntMap.lookup s st.ssScopes
+  _ -> Nothing
+
+-- | The sides the evaluation is on have left a trace: a record, one reached under
+-- a name, or a read. A side that has is kept once it is lost
+-- ('L4.EvaluateLazy.Machine.rorSurvivor'). The sides around one that is in the set
+-- are in it too.
+traceHere :: SiblingState -> SiblingState
+traceHere st = st {ssTraced = go st.ssPath st.ssTraced}
+  where
+    go (p : ps) traced | p `Set.notMember` traced = go ps (Set.insert p traced)
+    go _ traced = traced
 
 -- | The start time of the compound with this scope, now that it is known.
 startKnown :: Int -> Rational -> SiblingState -> SiblingState
@@ -461,7 +519,7 @@ checkRead key cell readAll hidden site inst st
           -- the check at every use (legalese/l4-ide#1264), and logging each
           -- one made the check of a write quadratic in the uses before it
           | (r : _) <- cl.clReads, r == theRead -> Right st
-          | otherwise -> Right st {ssCells = Map.insert (key, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
+          | otherwise -> Right (traceHere st) {ssCells = Map.insert (key, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
   where
     cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
     writes
@@ -665,7 +723,7 @@ checkWrite key cell verb serial value site inst st
   | otherwise =
       case missed <|> clash of
         Just msg -> Left msg
-        Nothing  -> Right st {ssCells = Map.insert (key, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
+        Nothing  -> Right (traceHere st) {ssCells = Map.insert (key, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
   where
     cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
     theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value (Just serial) st.ssHosts

@@ -163,3 +163,58 @@ GIVETH A DEONTIC Party Act
 
 #TRACE (EVALTRACE `note, then act` 0 (LIST (EVENT P x 1))) AT 1 WITH
     PARTY P DOES y AT 2
+
+-- 9. Which side of an undecided ROR made a record. P's side raises a flag, and then
+-- Q's side wins, so a RECALL skips the flag and R may not act on it. Before, the
+-- second call did not know whose the flag was, and R was allowed to act.
+GIVETH A DEONTIC Party Act
+choice MEANS
+    (PARTY P MUST x WITHIN 10 HENCE COMMIT `flag` IS TRUE HENCE PARTY P MUST z WITHIN 20)
+    ROR
+    (PARTY Q MUST y WITHIN 10)
+
+GIVETH A DEONTIC Party Act
+`R, if the flag is up` MEANS PARTY R MUST z PROVIDED (RECALL OFFICIAL's `flag`) EQUALS (JUST TRUE) WITHIN 30
+
+#TRACE choice RAND `R, if the flag is up` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 2
+    PARTY R DOES z AT 3
+
+#TRACE (EVALTRACE (choice RAND `R, if the flag is up`) 0 (LIST (EVENT P x 1))) AT 1 WITH
+    PARTY Q DOES y AT 2
+    PARTY R DOES z AT 3
+
+-- 9b. The same when P's side has failed by the end of the first call.
+GIVETH A DEONTIC Party Act
+`choice, P in a hurry` MEANS
+    (PARTY P MUST x WITHIN 10 HENCE COMMIT `flag` IS TRUE HENCE PARTY P MUST z WITHIN 1)
+    ROR
+    (PARTY Q MUST y WITHIN 10)
+
+#TRACE `choice, P in a hurry` RAND `R, if the flag is up` AT 0 WITH
+    PARTY P DOES x AT 1
+    WAITUNTIL 4
+    PARTY Q DOES y AT 5
+    PARTY R DOES z AT 6
+
+#TRACE (EVALTRACE (`choice, P in a hurry` RAND `R, if the flag is up`) 0 (LIST (EVENT P x 1), (WAITUNTIL 4))) AT 4 WITH
+    PARTY Q DOES y AT 5
+    PARTY R DOES z AT 6
+
+-- 10. What the check on two sides reading each other's records has seen. P's act at 2
+-- settles the ROR on the left, which has a record of `b` on its losing side, while
+-- the right side reads `b`: the run stops, and says so. Before, two calls answered
+-- FULFILLED.
+GIVETH A DEONTIC Party Act
+checked MEANS
+    ((PARTY P MUST y WITHIN 5) ROR (COMMIT `b` IS 1 HENCE BREACH BY P))
+    ROR
+    (PARTY P SHANT y PROVIDED (RECALL OFFICIAL's `b`) EQUALS (JUST 1) WITHIN 5)
+
+#TRACE checked AT 0 WITH
+    WAITUNTIL 1
+    PARTY P DOES y AT 2
+
+#TRACE (EVALTRACE checked 0 (LIST (WAITUNTIL 1))) AT 1 WITH
+    PARTY P DOES y AT 2

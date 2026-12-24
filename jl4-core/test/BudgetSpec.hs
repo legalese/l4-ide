@@ -23,7 +23,7 @@ import Test.Hspec
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.EvaluateLazy
-import L4.EvaluateLazy.Exceptions (Budget (..), BudgetSite (..), EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
+import L4.EvaluateLazy.Exceptions (MemoryMeasure (..), Budget (..), BudgetSite (..), EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -61,7 +61,7 @@ runUnder policy tweak src = map (outcome . (.result)) <$> resultsUnder policy tw
       JoinedBreaches n site      -> Over (name b) n (lineOf site.siteRange)
       ClosureApplications n site _ -> Over (name b) n (lineOf site.siteRange)
       TimeLimit n                -> Over (name b) n Nothing
-      MemoryLimit n              -> Over (name b) n Nothing
+      MemoryLimit _ n            -> Over (name b) n Nothing
     name = \ case
       OpenObligations {}     -> "obligations"
       JoinedBreaches {}      -> "breaches"
@@ -629,5 +629,7 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
       let row b = prettyShownValue (Unshown (UserEvalException (OverBudget b)))
       row (TimeLimit 1) `shouldBe`
         "<could not be evaluated: the time limit, 1 second (--eval-timeout), had run out by the time this value was shown>"
-      row (MemoryLimit 50) `shouldBe`
+      row (MemoryLimit Allocated 50) `shouldBe`
         "<could not be evaluated: the memory limit, 50 MB (--max-eval-memory-mb), had run out by the time this value was shown>"
+      row (MemoryLimit InUse 50) `shouldBe`
+        "<could not be evaluated: the memory limit, 50 MB of memory (--max-memory-mb), had run out by the time this value was shown>"

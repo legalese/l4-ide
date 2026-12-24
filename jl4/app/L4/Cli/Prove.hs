@@ -322,6 +322,8 @@ data ProveOptions = ProveOptions
     -- ^ one JSON record per @#ASSERT@ instead of the report
   , proveFixedNow :: FixedNowOpt
   , proveLimits   :: EvalLimits
+  , proveMemory   :: Maybe Int
+    -- ^ the most memory one evaluation may use, in megabytes; 'Nothing' for no limit
   }
 
 proveOptionsParser :: Parser ProveOptions
@@ -354,6 +356,26 @@ proveOptionsParser = ProveOptions
         )
   <*> fixedNowParser
   <*> evalLimitsParser
+  <*> option (eitherReader readMemoryMB)
+        ( long "max-memory-mb"
+       <> metavar "MB|none"
+       <> value (Just evaluatorMemoryMB)
+       <> showDefaultWith (maybe "none" show)
+       <> help "Stop any one evaluation that uses more than MB megabytes of memory: an #ASSERT stopped so is unknown, and the others are answered; none removes the limit"
+        )
+
+-- | The memory one evaluation may use before @l4 prove@ stops it, in megabytes,
+-- unless @--max-memory-mb@ says otherwise (legalese/l4-ide#1322): a rule that
+-- calls itself for ever took 5 GB in 11 seconds, well before the limit on steps
+-- stopped it. As much as a solver gets. The number is assumed, not ruled.
+evaluatorMemoryMB :: Int
+evaluatorMemoryMB = 2048
+
+readMemoryMB :: String -> Either String (Maybe Int)
+readMemoryMB s = case reads s of
+  _ | s == "none" -> Right Nothing
+  [(n, "")] | n > 0 -> Right (Just n)
+  _ -> Left ("expected a whole number above 0, or none, got " <> show s)
 
 ----------------------------------------------------------------------------
 -- The solver (R-V6): text in, text out, behind one record
@@ -662,7 +684,8 @@ twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k
 
 proveCmd :: ProveOptions -> IO ()
 proveCmd opts = do
-  evalConfig <- withEvalLimits opts.proveLimits . inSafeMode =<< makeEvalConfig opts.proveFixedNow
+  limited <- withEvalLimits opts.proveLimits . inSafeMode =<< makeEvalConfig opts.proveFixedNow
+  let evalConfig = limited {directiveMegabytesInUse = opts.proveMemory}
   guardRunStop "l4 prove" evalConfig (proveWith opts evalConfig)
 
 -- | 'proveCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).

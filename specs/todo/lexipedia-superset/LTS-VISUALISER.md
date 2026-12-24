@@ -829,9 +829,13 @@ HENCE (IF price = 20 THEN FULFILLED ELSE PARTY B MUST return WITHIN 10)` is matc
   `execEvalModuleWithDeonticLog` on it. The verdict (`classify`, `:453`) reads only the machine's
   own terminals: `ValFulfilled` → `Discharging`, `ValBreached` → `Breaching blame`, anything else
   → `Advancing marking` with the marking from the replay's own steps. An error or a refusal is
-  `Untried` with the text. The steps an outcome carries are those past the longest prefix the
-  replay's log shares with the position's (`afterCommonPrefix`, `:450`): a `Waiting` in the
-  position becomes a match in the replay, so a fixed-length drop would be wrong, and was.
+  `Untried` with the text. The steps an outcome carries are the replay's less one occurrence of
+  each step the position's log already had (`newSteps`): a `Waiting` in the position becomes a
+  match in the replay, so a fixed-length drop would be wrong, and was; and a prefix comparison
+  would be wrong too, because the two logs part and then repeat the steps of an `ROR`'s other
+  alternative, which the machine runs after the first one when the `ROR` is held apart, so the
+  repeats are not the hypothetical's (legalese/l4-ide#1324; until then the function was
+  `afterCommonPrefix`, which dropped the longest prefix the two logs share).
 - **Cost per candidate** is one full replay: the module's top-level heap rebuilt, every prior
   event re-scrutinised, then the hypothetical. For a trace of _n_ events and _k_ live obligations
   with _d_ distinct deadlines, _k + d_ evaluations of _n + 1_ events each; nothing cached across

@@ -574,7 +574,7 @@ printUserEvalExceptionShort (OverBudget b)                  = case b of
   JoinedBreaches _ _      -> "stopped: too many failures joined"
   ClosureApplications {}  -> "stopped: too many steps"
   TimeLimit _             -> "stopped: time limit"
-  MemoryLimit _           -> "stopped: memory limit"
+  MemoryLimit _ _         -> "stopped: memory limit"
 printUserEvalExceptionShort (NotEvaluated _ _)              = "not evaluated: the run stopped"
 -- 'ValueTooDeep' is the outcome of an #ASSERT REFUSED, not of an evaluation,
 -- and a trace carries the evaluation's, so no trace holds it.

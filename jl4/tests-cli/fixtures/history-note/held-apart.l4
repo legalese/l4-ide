@@ -1,0 +1,41 @@
+-- An ROR that the machine runs apart from its other alternative (a LEST that can
+-- REFUSE holds it apart) logs the second alternative's looks at the earlier
+-- events again, further on in the log than the point where the log parts from
+-- the position's. An event that nothing took is still named: the repeats are
+-- the steps the position already had, not alice's event being taken
+-- (legalese/l4-ide#1324).
+DECLARE Actor IS ONE OF alice, bob
+DECLARE Act IS ONE OF
+  pay HAS amount IS A NUMBER
+  sign
+
+GIVEN who IS AN Actor
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`guarded` who least MEANS
+  PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
+  LEST (IF FALSE THEN REFUSE "never" ELSE BREACH BY who)
+
+GIVEN who IS AN Actor
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`unguarded` who least MEANS
+  PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
+
+GIVETH A DEONTIC Actor Act
+`signs then pays` MEANS
+  PARTY bob MUST sign WITHIN 10
+  HENCE (PARTY bob MUST pay 7 WITHIN 10)
+
+-- held apart: alice's pay at 2, whose condition does not hold, is taken by no
+-- obligation
+#TRACE (`guarded` alice 1 ROR `signs then pays`) AT 0 WITH
+  PARTY bob DOES sign AT 1
+  PARTY alice DOES pay 7 AT 2
+  PARTY bob DOES pay 7 AT 3
+
+-- the same, with the two alternatives run in step: the control
+#TRACE (`unguarded` alice 1 ROR `signs then pays`) AT 0 WITH
+  PARTY bob DOES sign AT 1
+  PARTY alice DOES pay 7 AT 2
+  PARTY bob DOES pay 7 AT 3

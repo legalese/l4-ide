@@ -108,7 +108,8 @@
 -- instant); before #1315 every case of it at the @ci@ scope held a barrier on a
 -- side of the @ROR@, and none is left now that the call keeps the group, so its pin
 -- of zero names the next one.
--- 'LedgerDiffers' is legalese/l4-ide#1260 case 3. The golden file
+-- 'LedgerDiffers' is legalese/l4-ide#1260 case 3: since legalese/l4-ide#1342 no
+-- ledger differs, and at the full scope some notes still do. The golden file
 -- ('goldenFile') holds, for each class and pass (or law-2 change) and
 -- contract, the number of cuts and the sum of the hashes of their identities,
 -- an identity being the contract, the events, the cut and the answer: so a
@@ -720,7 +721,7 @@ class1Note = \ case
     RefuseInOr    -> "known gap, NORM-LOG-SPEC 6.1 card S1 condition (3), not built"
     SilentNoRor   -> "#1266, silent, no ROR in the contract (fixed by #1315: must be 0)"
     SilentWithRor -> "#1266, silent, an ROR in the contract; holds a lost side across a call where a group waited (fixed by #1315: must be 0)"
-    LedgerDiffers -> "known, #1260 case 3, a RECORD, COMMIT or ATTEST on a side of an ROR in the contract: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: the first call files it under its own number for the ROR, the second takes a new one, so when a side wins the dropped side's record is not marked, and a RECALL in the second call reads it)"
+    LedgerDiffers -> "known, #1260 case 3, a RECORD, COMMIT or ATTEST on a side of an ROR in the contract: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: until #1342 the second call took a new number for the ROR, so when a side won the dropped side's record was not marked. The ledger must differ in 0)"
     NoteOnly      -> "harmless, counted apart (Strategy's ruling): the answer is the same and only the note that an obligation was entered after its own deadline differs, an ROR with a REFUSE operand in the contract"
     Unexplained   -> "none of the above: a finding (the same answers with other notes or ledger, or a difference with a barrier armed that nothing happened to, are here)"
 
@@ -1117,28 +1118,31 @@ pinKeys =
 -- ('Loud', 'SilentNoRor', 'SilentWithRor') are zero since #1315 (merged
 -- 2026-12-24), and so is 'LostSide', a listed exception (Strategy's ruling) that
 -- nothing reaches now that the call keeps the group; at the full scope so is the
--- 1181 class. 'LedgerDiffers' is #1260 case 3, and 'RefuseInOr' is NORM-LOG-SPEC
--- §6.1 card S1 condition (3), not built.
+-- 1181 class. 'LedgerDiffers' is #1260 case 3, which #1342 mended on 2026-12-25:
+-- its cuts are now in 'Agree', or in 'SameWaiting' where a group waited. At the full
+-- scope 100 of them are left in each pass, and in none the ledger differs: one run
+-- prints a note about a duty of a lost side that the calls do not (#1337).
+-- 'RefuseInOr' is NORM-LOG-SPEC §6.1 card S1 condition (3), not built.
 pinsFor :: Scope -> Maybe [Int]
 pinsFor = \ case
   Ci      -> Just
     -- law 1, AtLastEvent: Agree, SameWaiting, Loud, LostSide, RefuseInOr, SilentNoRor, SilentWithRor, LedgerDiffers, NoteOnly, Unexplained
-    [ 26043, 9361, 0, 0, 210, 0, 0, 454, 0, 0
+    [ 26441, 9417, 0, 0, 210, 0, 0, 0, 0, 0
     -- law 1, AtNextEvent, in the same order
-    , 14908, 8375, 0, 0, 192, 0, 0, 418, 0, 0
+    , 15282, 8419, 0, 0, 192, 0, 0, 0, 0, 0
     -- a cut that answers FULFILLED where the one run does not, in each pass
     , 0, 0
     -- law 2, RollReversed then SidesSwapped: agree, known1181, other
     , 2138, 0, 0, 2592, 0, 0 ]
-  -- from one run of the six shares of the full scope on unstable at bf4c95cf1b (the merge of
-  -- #1315) with this module's commits, on 2026-12-24 (4,517 s on a laptop under load), merged and
-  -- checked against these with @L4_SMALL_MERGE@. Unexplained is a finding: six contracts of an
-  -- @ROR@ beside @UPON EACH HENCE MUST OF THE ARMING@ and no @REFUSE@ or @RECORD@, where one run
+  -- from one run of the six shares of the full scope on #1342, on 2026-12-25, merged and checked
+  -- against these with @L4_SMALL_MERGE@; the classes other than 'Agree', 'SameWaiting' and
+  -- 'LedgerDiffers' are as on unstable at bf4c95cf1b (the merge of #1315), on 2026-12-24.
+  -- Unexplained is a finding: six contracts of an @ROR@ beside @UPON EACH HENCE MUST OF THE ARMING@ and no @REFUSE@ or @RECORD@, where one run
   -- notes that an obligation was entered after its own deadline and the calls do not (350 cuts in
   -- each pass; 290 before #1315, and the 60 more were not traced)
   Full    -> Just
-    [ 1617221, 344998, 0, 0, 2995, 0, 0, 8417, 288, 350
-    , 1029756, 297770, 0, 0, 2652, 0, 0, 7479, 288, 350
+    [ 1623620, 346916, 0, 0, 2995, 0, 0, 100, 288, 350
+    , 1035537, 299368, 0, 0, 2652, 0, 0, 100, 288, 350
     , 0, 0
     , 124546, 0, 0, 62464, 0, 0 ]
   Nightly -> Nothing
