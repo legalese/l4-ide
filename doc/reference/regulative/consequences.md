@@ -961,7 +961,7 @@ The wording `PROVISIONALLY` and the key's name are not ruled.
 
 ### A run in more than one call
 
-`EVALTRACE` applied to what an earlier `EVALTRACE` returned goes on with the contract, and the second call starts at the time of the first call's last event.
+`EVALTRACE` applied to what an earlier `EVALTRACE` returned goes on with the contract.
 The answer of a first call does not show everything the contract still holds, but the second call has it:
 
 - **After a breach, the duties that were still running.**
@@ -972,11 +972,21 @@ The answer of a first call does not show everything the contract still holds, bu
 - **The failed side of an `ROR`, while the other side could still fail at the same instant.**
   The first call answers with the side that is still open.
   If that side turns out to have failed at that same instant, the second call blames both sides (but not when the failed side holds an `EVERY … ONCE ALL HAVE` that is still waiting; see below).
+- **When a waiting duty is due.**
+  A deadline is a date, and does not move because the second call starts late.
+  With `PARTY P MUST x WITHIN 5` and a first call that ends at 2, P must act by 5, whether the second call starts at 2 or at 4.
+  A late start reveals nothing by itself: a missed deadline shows when an event comes, as in one run.
 - **When a waiting duty began.**
   `WITHIN 12 OF THE ARMING` counts from the start of the duty in the first call, and not from the start of the second call.
-  (Where the first call's answer is instead written as the `HENCE` or `LEST` of another rule, its duties begin when they are reached there.)
 
-A second call that is started earlier than the first call ended has only the printed answer to go on with, and none of the running duties or failed sides above.
+While anything is still waiting, a second call cannot start earlier than the first call ended: it stops with an error that says so.
+So does a side of a `RAND` or an `ROR` that was left by a call which ended after the compound starts.
+
+The first call's answer can instead be written as the `HENCE` or `LEST` of another rule.
+Its duties then begin when they are reached there: a duty with 3 days left has 3 days from that instant.
+The `HENCE` of a `RECORD` or a `COMMIT` counts as such a next step too.
+A deadline written as a date (`BEFORE`) keeps its date only if the first call had no events; after an event L4 holds the days that are left, and they too count from where the duty is reached.
+If the answer is a breach and it is reached before the first call ended, it is only what it prints, and has none of the running duties or failed sides above.
 
 The answer does not say which duties are still running behind a breach.
 `l4 explore` does, for a contract explored from its own start ([A breach with a part still waiting](explore.md#a-breach-with-a-part-still-waiting)).
@@ -1003,6 +1013,7 @@ These things are known to be lost between two calls ([legalese/l4-ide#1260](http
   The second call also leaves a lost side out of an answer that is still open, where one run prints it.
 
 `EVALTRACE` takes its start and its events' times as numbers: for a contract with dates, write the dates of a first call with `DATE_SERIAL`, and the second call can be a dated `#TRACE`.
+A dated `#TRACE` cannot go on from a first call that counted in plain numbers, and stops with an error.
 
 `jl4/examples/ok/rand-final/two-calls.l4` runs each case that is kept, once in one call and once in two or three.
 

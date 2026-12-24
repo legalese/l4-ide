@@ -1,0 +1,54 @@
+-- A contract that is resumed later than it was paused keeps its deadlines: a
+-- deadline is a date. Ruled by Meng, 2026-12-24 (legalese/l4-ide#1273); before
+-- that, every deadline moved by the time between the two calls. The one
+-- exception is a duty left over from one contract and written as the next step
+-- of another: its clock starts when that step is reached.
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+GIVETH A DEONTIC Party Act
+duty MEANS PARTY P MUST x WITHIN 5
+
+-- What a first call leaves when it ends at 2: P has 3 days left.
+GIVETH A DEONTIC Party Act
+left MEANS EVALTRACE duty 0 (LIST (WAITUNTIL 2))
+
+-- 1. In one run, and resumed at 2 and at 4, P was due at 5.
+#TRACE duty AT 0 WITH
+    WAITUNTIL 2
+    PARTY P DOES x AT 6
+
+#TRACE left AT 2 WITH
+    PARTY P DOES x AT 6
+
+#TRACE left AT 4 WITH
+    PARTY P DOES x AT 6
+
+-- 2. The last day itself is in time.
+#TRACE left AT 4 WITH
+    PARTY P DOES x AT 5
+
+-- 3. Resumed with no events, the contract stands where it was left.
+#EVAL EVALTRACE left 4 EMPTY
+
+-- 4. The exception. R's act at 20 is what P's 3 days count from: due at 23.
+GIVETH A DEONTIC Party Act
+`R first` MEANS PARTY R MUST z WITHIN 90 HENCE left
+
+#TRACE `R first` AT 0 WITH
+    PARTY R DOES z AT 20
+    PARTY P DOES x AT 23
+
+#TRACE `R first` AT 0 WITH
+    PARTY R DOES z AT 20
+    PARTY P DOES x AT 24
+
+-- 5. The other side of the exception: beside another duty, but not after one,
+-- P's duty is the same duty, still due at 5.
+#TRACE (left RAND (PARTY Q MUST y WITHIN 9)) AT 4 WITH
+    PARTY P DOES x AT 6
+
+-- 6. A contract cannot be resumed before the point it has reached. The ruling
+-- does not speak of this; it is refused, and not ruled.
+#TRACE left AT 1 WITH
+    PARTY P DOES x AT 6

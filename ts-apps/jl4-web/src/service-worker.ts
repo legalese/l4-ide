@@ -17,6 +17,8 @@
 //   also cached the first time it loads. On the first visit, before the
 //   service worker runs, the workers land in the HTTP cache, which still has
 //   them for the first offline start.
+// - The solver behind proofs, where this build has one, is large and most
+//   visits never ask it, so it too is cached the first time it loads.
 // - The Google Fonts the page uses are kept in a cache of their own, which
 //   outlives builds: font files (their URLs never change) come from it, and
 //   stylesheets come from it while a fresh copy is fetched for next time.
@@ -35,7 +37,13 @@ const FONT_STYLESHEETS = 'https://fonts.googleapis.com'
 const FONT_FILES = 'https://fonts.gstatic.com'
 const PAGE = `${base}/`
 const IMMUTABLE = `${sw.location.origin}${base}/_app/immutable/`
-const ASSETS = [...build, ...files, wasmUrl, wasmJsUrl]
+const SOLVER = `${base}/axeyum/`
+const ASSETS = [
+  ...build,
+  ...files.filter((file) => !file.startsWith(SOLVER)),
+  wasmUrl,
+  wasmJsUrl,
+]
 // Matched without the query string, which only some loaders add
 const CACHED = new Set(ASSETS.map((asset) => withoutQuery(asset)))
 
@@ -70,12 +78,19 @@ sw.addEventListener('fetch', (event) => {
   const url = withoutQuery(request.url)
   if (request.mode === 'navigate' && url === withoutQuery(PAGE)) {
     event.respondWith(openPage(request))
-  } else if (CACHED.has(url) || url.startsWith(IMMUTABLE)) {
-    event.respondWith(fromCache(event, url.startsWith(IMMUTABLE)))
+  } else if (CACHED.has(url) || keptWhenLoaded(url)) {
+    event.respondWith(fromCache(event, keptWhenLoaded(url)))
   } else if (url.startsWith(FONT_STYLESHEETS) || url.startsWith(FONT_FILES)) {
     event.respondWith(fromFontCache(event, url.startsWith(FONT_STYLESHEETS)))
   }
 })
+
+// Cached the first time it loads, whether or not the install did that already
+function keptWhenLoaded(url: string): boolean {
+  return (
+    url.startsWith(IMMUTABLE) || url.startsWith(sw.location.origin + SOLVER)
+  )
+}
 
 function withoutQuery(url: string): string {
   const { origin, pathname } = new URL(url, sw.location.href)

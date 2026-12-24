@@ -72,11 +72,13 @@ NOTE: the clock stands at 1
 The clock is the time of the last event, and a `WAITUNTIL` counts as one.
 It can be a decimal: `NOTE: the clock stands at 1.5`.
 A trace with no event stands at its start: `#TRACE … AT 3 WITH` with nothing under it prints `NOTE: the clock stands at 3`, when the start is a number written out.
+A contract that an earlier `EVALTRACE` left at 2 still stands at 2 there, and the line says so: its deadlines count from 2 ([A run in more than one call](consequences.md#a-run-in-more-than-one-call)).
+`l4 lts` gives the start as the clock, and each deadline at its own instant.
 A start that is a name, a sum or any other expression is not worked out for the line, so no line is promised for it.
 
 Add the number after an obligation's own `WITHIN` to the clock and you have the instant that obligation is due by, which is what `l4 lts` calls "due by"; for an `AFTER` window add its `AFTER` too.
 That sum is not the instant of a `WITHIN` written `OF THE DEADLINE` or another anchor, which counts from the anchor, nor of a `WITHIN` inside a `HENCE` or a `LEST` that has not been entered yet, which counts from where it is entered.
-No line is printed when no residual is left, after a contract that was fulfilled or one that was breached, or when the obligations of the residual do not stand at one clock, which no trace has been found to do.
+No line is printed when no residual is left, after a contract that was fulfilled or one that was breached, or when the obligations of the residual do not stand at one clock, as a duty left by an earlier call beside a new one do not until an event comes; `l4 lts` says when each is due.
 Like the dates, the line is in text output only, the editor's included: `l4 run --json`'s `value` and the state keys of `l4 explore` do not carry it.
 
 ## Mixing the two is refused

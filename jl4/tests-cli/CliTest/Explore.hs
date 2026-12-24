@@ -16,7 +16,7 @@ import Data.Char (isDigit)
 import Data.Aeson (Value (..), eitherDecodeStrict)
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort, tails)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -101,13 +101,13 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4", "earlier-call.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ sameNorm </> "sized.l4" ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
-  <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
+  <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4", "recording.l4", "bare.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4", "section-party-lib.l4", "section-party-main.l4", "section-party-supplied-lib.l4", "section-party-supplied-main.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
   <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "section-party-in-place.l4", "local-function.l4", "section-default.l4", "section-siblings.l4"] ]
@@ -686,6 +686,34 @@ spec bin = describe "l4 explore" $ do
       case [ term | (_, rid, term, _) <- statesOf sout, Just r <- [lookup rid (residualTexts sout)], "(unread)" `isInfixOf` r ] of
         [term] -> term `shouldBe` False
         other -> expectationFailure ("expected one state that waits on an unread norm, got " <> show (length other))
+
+    -- legalese/l4-ide#1273: a duty an earlier call left waiting counts from
+    -- where that call ended, and not from the start of the trace that goes on
+    describe "resumed-late.l4: a contract resumed later than it was left" $ do
+      let late = breached </> "resumed-late.l4"
+      it "explore counts each duty from where it was left, so it finds the act that can only be done before the day it once took for the deadline" $ do
+        for_ ["left", "unread", "beside", "named"] $ \ contract -> do
+          Output code sout _ <- runL4 bin ["explore", late, "--contract", contract, "--at", "4", "--always", "never cured"]
+          (contract, code) `shouldBe` (contract, ExitFailure 4)
+          sout `shouldSatisfy` ("always `never cured`: violated" `isInfixOf`)
+        -- and l4 run agrees
+        Output _ ran _ <- runL4 bin ["run", late]
+        ran `shouldSatisfy` ("COMMIT `cured` IS TRUE" `isInfixOf`)
+      it "lts says when each duty is due, one that is past included, and run says no clock for duties that stand at two" $ do
+        Output _ listed _ <- runL4 bin ["lts", late]
+        [ drop 4 l | l <- lines listed, "    - " `isPrefixOf` l, "due by" `isInfixOf` l, "—" `isInfixOf` l, not ("→" `isInfixOf` l) ] `shouldBe`
+          [ "- P MUST x — due by 5 (1 from now)"
+          , "- P MUST x — due by 7 (WITHIN 5 OF 2)"
+          , "- P MUST x — due by 10 (6 from now; the window opens at 6)"
+          , "- P MUST x — due by 5 (1 from now)"
+          , "- Q MUST y — due by 13 (9 from now)"
+          , "- P MUST x — due by 5 (4 ago)"
+          , "- P MUST x — due by 6 (AFTER one OF 1 WITHIN 4)" ]
+        -- nothing can happen before the start: the event that shows a miss at 5
+        -- comes at 9, when R's day to cure is over too
+        [ dropWhile (== ' ') l | l <- lines listed, "the clock reaches" `isInfixOf` l, "by 5" `isInfixOf` l, "9" `isInfixOf` l ] `shouldSatisfy` any ("R is in breach" `isInfixOf`)
+        Output _ ran _ <- runL4 bin ["run", late]
+        [ dropWhile (== ' ') l | l <- lines ran, "NOTE: the clock stands at" `isInfixOf` l ] `shouldBe` (replicate 4 "NOTE: the clock stands at 2" <> ["NOTE: the clock stands at 1"])
 
     -- legalese/l4-ide#1260: what an earlier call returned can hold more than it says
     describe "earlier-call.l4: the answer of an earlier call, explored" $ do
@@ -1545,20 +1573,51 @@ spec bin = describe "l4 explore" $ do
       [ l | l <- lines sout, ", explored from " `isInfixOf` l ] `shouldBe` ["saleContract, explored from its outset at 0: 6 states, 9 transitions"]
 
   -- Until legalese/l4-ide#1237 the evaluator kept such a constant's first
-  -- answer, and the graphs below were the ones a run gives. It now reads the
-  -- constant again once the ledger has changed, so Bob may buy after neither
-  -- `go peek` nor `go skip`, and l4 explore, which still keys a state on the
-  -- answer, has 5 states where 4 tell the runs apart: the same outcomes and the
-  -- same `--by` verdicts as with that part of the state left out (measured
-  -- 2026-12-23 on all seven fixtures), so it costs states and no answer.
+  -- answer, and l4 explore keyed a state on it, so the graphs below had 5
+  -- states, the ones a run gives. The evaluator now reads the constant again
+  -- once the ledger has changed, so Bob may buy after neither `go peek` nor
+  -- `go skip`, and l4 explore no longer keys a state on the answer of a rule
+  -- that only reads: 4 states, the same outcomes and the same `--by` verdicts
+  -- as with the answer kept (measured 2026-12-23 on all seven fixtures). A
+  -- constant that records as well is still worked out once, and still keyed.
   describe "a silent wrong graph that unstable has too (review of #1107)" $ do
     forM_ ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] \ f ->
-      it (f <> ": a constant that reads a ledger is keyed by its kept answer however it calls the reader") $ do
+      it (f <> ": a constant that only reads a ledger is not keyed by its answer, however it calls the reader") $ do
         Output code out _ <- runL4 bin ["explore", keptAnswers </> f, "--contract", "start"]
         code `shouldBe` ExitSuccess
-        out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
-        out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
-        out `shouldSatisfy` ("2 acts passed over" `isInfixOf`)
+        out `shouldSatisfy` ("start, explored from its outset at 0: 4 states, 6 transitions" `isInfixOf`)
+        out `shouldSatisfy` ("  s0 -> s1  PARTY Bob DOES go OF skip" `isInfixOf`)
+        out `shouldSatisfy` ("1 act passed over" `isInfixOf`)
+
+    -- the constant records as well as reads, so the evaluator works it out once
+    -- and keeps its first answer, as it did for every such constant before
+    -- legalese/l4-ide#1237: after `go peek` Bob may buy again, after `go skip`
+    -- he may not (a run of each path alone says so), and the explorer must keep
+    -- the two apart
+    it "recording.l4: a constant that records as well as reads keeps its first answer, and l4 explore keys on it" $ do
+      Output code out _ <- runL4 bin ["explore", keptAnswers </> "recording.l4", "--contract", "start"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 8 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
+      out `shouldSatisfy` ("  s1 -> s1  PARTY Bob DOES buy" `isInfixOf`)
+      Output rcode rout _ <- runL4 bin ["run", keptAnswers </> "recording.l4"]
+      rcode `shouldBe` ExitSuccess
+      rout `shouldSatisfy` ("PARTY Bob MAY buy PROVIDED (NOT `taken now`) WITHIN 10 HENCE" `isInfixOf`)
+      rout `shouldSatisfy` ("PARTY Bob MAY buy PROVIDED (NOT `taken now`) WITHIN 9 HENCE" `isInfixOf`)
+
+    -- a bare RECALL reads the ledger of the party who is acting, which the
+    -- state does not hold: `mine` is TRUE where the obligation was armed under
+    -- Carol's hand-off and FALSE where it is re-armed under Bob's, with one
+    -- residual and one ledger, so the explorer keys on its answer (a review of
+    -- legalese/l4-ide#1237, part 2, found this by running both builds)
+    it "bare.l4: a rule that reads the acting party's own ledger with a bare RECALL keeps its answer, and l4 explore keys on it" $ do
+      Output code out _ <- runL4 bin ["explore", keptAnswers </> "bare.l4", "--contract", "start"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("start, explored from its outset at 0: 5 states" `isInfixOf`)
+      out `shouldNotSatisfy` ("  s1 -> s1  PARTY Bob DOES go OF v" `isInfixOf`)
+      Output rcode rout _ <- runL4 bin ["run", keptAnswers </> "bare.l4"]
+      rcode `shouldBe` ExitSuccess
+      rout `shouldSatisfy` ("PARTY Bob MAY go m PROVIDED mine WITHIN 9 HENCE" `isInfixOf`)
 
     let readsItself = "--always never taken: `never taken` reads a ledger itself (a RECALL in it, or in a rule it names); a property is evaluated outside any run"
     forM_ ([ (propertyReaders </> f, "explore-property-readers/" <> f) | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
@@ -1569,22 +1628,22 @@ spec bin = describe "l4 explore" $ do
         (out <> err) `shouldSatisfy` (readsItself `isInfixOf`)
         (out <> err) `shouldNotSatisfy` ("holds in every one" `isInfixOf`)
 
-    it "explore-imported/kept.l4: a constant that calls an imported ledger reader is keyed too" $ do
+    it "explore-imported/kept.l4: a constant that calls an imported ledger reader is not keyed either" $ do
       Output code out _ <- runL4 bin ["explore", imported </> "kept.l4", "--contract", "start"]
       code `shouldBe` ExitSuccess
-      out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
-      out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
+      out `shouldSatisfy` ("start, explored from its outset at 0: 4 states, 6 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY Bob DOES go OF skip" `isInfixOf`)
 
     -- the expected graph is the one each path gives run alone: the file's one
     -- #TRACE is the skip path, whose buy l4 run passes over (WITHIN 9 left)
     forM_ [("hop1.l4", "one import away"), ("hop2.l4", "two imports away")] \ (f, away) ->
-      it ("explore-imported/" <> f <> ": a constant that reads a ledger, " <> away <> ", is keyed, and each path forces its own") $
+      it ("explore-imported/" <> f <> ": a constant that reads a ledger, " <> away <> ", is read again on each path, as a run of that path alone reads it") $
         forM_ [[], ["--fixed-now", "2025-01-31T15:45:30Z"]] \ now -> do
           Output code out _ <- runL4 bin (["explore", imported </> f, "--contract", "start"] <> now)
           code `shouldBe` ExitSuccess
-          out `shouldSatisfy` ("start, explored from its outset at 0: 5 states, 7 transitions" `isInfixOf`)
-          out `shouldSatisfy` ("  s0 -> s2  PARTY Bob DOES go OF skip" `isInfixOf`)
-          out `shouldSatisfy` ("2 acts passed over" `isInfixOf`)
+          out `shouldSatisfy` ("start, explored from its outset at 0: 4 states, 6 transitions" `isInfixOf`)
+          out `shouldSatisfy` ("  s0 -> s1  PARTY Bob DOES go OF skip" `isInfixOf`)
+          out `shouldSatisfy` ("1 act passed over" `isInfixOf`)
           Output rcode rout _ <- runL4 bin (["run", imported </> f] <> now)
           rcode `shouldBe` ExitSuccess
           rout `shouldSatisfy` ("PARTY Bob MAY buy PROVIDED (NOT `taken now`) WITHIN 9 HENCE" `isInfixOf`)
@@ -1602,8 +1661,8 @@ spec bin = describe "l4 explore" $ do
         Output code out _ <- runL4 bin ["explore", imported </> "replay.l4", "--contract", "start", "--always", p1, "--always", p2, "--fixed-now", "2025-01-31T15:45:30Z"]
         code `shouldBe` ExitFailure 4
         out `shouldSatisfy` ("Checks (2): 1 violated, 1 holds" `isInfixOf`)
-        out `shouldSatisfy` ("always `nothing seen`: violated after 2 events (state s4)" `isInfixOf`)
-        out `shouldSatisfy` ("always `never seen false`: holds in every one of the 6 states explored" `isInfixOf`)
+        out `shouldSatisfy` ("always `nothing seen`: violated after 2 events (state s3)" `isInfixOf`)
+        out `shouldSatisfy` ("always `never seen false`: holds in every one of the 5 states explored" `isInfixOf`)
         out `shouldNotSatisfy` ("did not replay" `isInfixOf`)
 
     forM_

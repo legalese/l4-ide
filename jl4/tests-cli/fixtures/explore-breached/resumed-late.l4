@@ -1,0 +1,61 @@
+IMPORT prelude
+-- A contract that an earlier call left at 2, explored and listed from 4
+-- (legalese/l4-ide#1273). P is due at 5, not at 7; R can cure by 6, and not
+-- later. While the explorer counted P's 3 days from 4, it let the clock go
+-- past 6 before it could see P's failure, and called `never cured` a property
+-- that holds.
+DECLARE Who IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+GIVETH A DEONTIC Who Act
+duty MEANS
+    PARTY P MUST x WITHIN 5
+    LEST PARTY R MUST z WITHIN 1
+         HENCE COMMIT `cured` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Who Act
+left MEANS EVALTRACE duty 0 (LIST (WAITUNTIL 2))
+
+-- left by a call that had no events, so nothing has measured the WITHIN yet
+GIVETH A DEONTIC Who Act
+unread MEANS EVALTRACE duty 2 EMPTY
+
+GIVETH A DEONTIC Who Act
+window MEANS EVALTRACE (PARTY P MUST x AFTER 6 WITHIN 4) 0 (LIST (WAITUNTIL 2))
+
+GIVETH A DEONTIC Who Act
+beside MEANS left RAND (PARTY Q MUST y WITHIN 9)
+
+-- Q has acted at 1, which works `one` out. P's window is from 2 to 6, and R
+-- can cure by 7: the window counts from 1 and not from the start of the trace,
+-- although it is written as a name
+`one` MEANS 1
+GIVETH A DEONTIC Who Act
+named MEANS
+    EVALTRACE
+      ( PARTY Q MUST y WITHIN `one`
+        HENCE PARTY P MUST x AFTER `one` WITHIN 4
+              LEST PARTY R MUST z WITHIN 1
+                   HENCE COMMIT `cured` IS TRUE HENCE FULFILLED )
+      0
+      (LIST (EVENT Q y 1))
+
+GIVEN `cured` IS A MAYBE BOOLEAN
+GIVETH A BOOLEAN
+`never cured` MEANS `cured` EQUALS NOTHING
+
+#TRACE left AT 4 WITH
+
+#TRACE unread AT 4 WITH
+
+#TRACE window AT 4 WITH
+
+#TRACE beside AT 4 WITH
+
+#TRACE left AT 9 WITH
+
+#TRACE named AT 4 WITH
+
+#TRACE left AT 4 WITH
+    WAITUNTIL 6
+    PARTY R DOES z AT 6

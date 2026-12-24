@@ -18,6 +18,8 @@ interface ImportMetaEnv {
   readonly VITE_WASM_JS_URL?: string
   /** The release the WASM came from, shown in load errors */
   readonly VITE_WASM_VERSION?: string
+  /** URL of the JS of Axeyum, the solver behind proofs; without it the editor proves nothing */
+  readonly VITE_AXEYUM_JS_URL?: string
   /** Session persistence service URL; Share is hidden without it */
   readonly VITE_SESSION_URL?: string
   /** Cloudflare Turnstile site key the session service checks shares against */
