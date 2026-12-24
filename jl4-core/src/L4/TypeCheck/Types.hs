@@ -3010,7 +3010,19 @@ optionallyNamedTypeType (MkOptionallyNamedType _ _ t) = t
 fullSearch :: Check a -> Check a
 fullSearch = local \ env -> env { skipDeferred = False }
 
--- | Biased choice. Only takes the second option if the first fails.
+-- | Did this outcome choose a binding that is not yet inferred and lies off
+-- the ancestry, since the search started from @s0@ (spec §12, FIX D;
+-- 'resolveTermFilteredIn')?
+markedSince :: CheckState -> (With CheckErrorWithContext a, CheckState) -> Bool
+markedSince s0 (_, st) = st.deferredChoices > s0.deferredChoices
+
+-- | A success that took no such choice.
+unmarkedSuccess :: CheckState -> (With CheckErrorWithContext a, CheckState) -> Bool
+unmarkedSuccess s0 c = viableCandidate (fst c) && not (markedSince s0 c)
+
+-- | Biased choice. Only takes the second option if the first fails, or
+-- succeeds only through a binding not yet inferred and the second does
+-- not.
 --
 orElse :: Check a -> Check a -> Check a
 orElse m1 m2 = do
@@ -3020,7 +3032,16 @@ orElse m1 m2 = do
     in
       case filter (viableCandidate . fst) candidates of
         [] -> runCheck m2 e s
-        xs -> xs
+        xs
+          | any (not . markedSince s) xs -> xs
+          -- The first computation succeeds only through a binding not yet
+          -- inferred, off the ancestry ('deferredChoices'), which loses to a
+          -- success that took none (spec §12, FIX D: it never out-competes an
+          -- ancestor whose own branch type-checks). The second computation is
+          -- such a success if it has one; if not, the first stands.
+          | otherwise ->
+              let other = runCheck m2 e s
+              in if any (unmarkedSuccess s) other then other else xs
 
 -- | Like 'orElse', but when the first computation has at least one success,
 -- return its ENTIRE candidate set — successes and error candidates alike —
@@ -3041,9 +3062,16 @@ orElseKeepAll m1 m2 = do
     let
       candidates = runCheck (fullSearch m1) e s
     in
-      if any (viableCandidate . fst) candidates
+      if any (unmarkedSuccess s) candidates
         then candidates
-        else runCheck m2 e s
+        else
+          let other = runCheck m2 e s
+          in if any (viableCandidate . fst) candidates
+               -- successes of the first computation that all took a binding
+               -- not yet inferred lose to one of the second that took none
+               -- (see 'orElse')
+               then (if any (unmarkedSuccess s) other then other else candidates)
+               else other
 
 -- | Would the computation come out 'True' on some branch that reports no error?
 --
@@ -3052,9 +3080,28 @@ orElseKeepAll m1 m2 = do
 -- one outcome comes back, in the state the caller had. This is for asking
 -- whether something WOULD fit. 'orElse' is for keeping the first computation
 -- that does.
+--
+-- A success through a binding of a later section that is not inferred yet counts
+-- here, as it does for 'prune' when it is the only success: the section's own
+-- binding may fit nothing (the flat fallback of spec §12, FIX D). Counting it
+-- where an unmarked success is also asked about is 'speculateOwn''s.
 speculate :: Check Bool -> Check Bool
 speculate m = MkCheck $ \ e s ->
   [ ( Plain (or [ b | (w, _) <- runCheck (fullSearch m) e s, viableCandidate w, let (_, b) = runWith w ])
+    , s
+    )
+  ]
+
+-- | 'speculate', but counting only a success that took no binding not yet
+-- inferred, off the ancestry ('markedSince'): would it fit through what the
+-- site's own section binds? For a choice between readings of one site where
+-- one reading fits so and another only through a later section's binding, the
+-- first is the one (legalese/l4-ide#1339; spec §12, FIX D: it never
+-- out-competes an ancestor). Where no reading fits so, ask again with
+-- 'speculate'.
+speculateOwn :: Check Bool -> Check Bool
+speculateOwn m = MkCheck $ \ e s ->
+  [ ( Plain (or [ b | c@(w, _) <- runCheck (fullSearch m) e s, unmarkedSuccess s c, let (_, b) = runWith w ])
     , s
     )
   ]
@@ -3208,9 +3255,15 @@ prune m = do
 -- 'speculate', 'L4.TypeCheck.speculatively' and 'L4.TypeCheck.quietly' hand on
 -- a boolean, a diagnostic or a value of the whole set, and restore the state
 -- they counted 'deferredChoices' in. They run the sub-search as the whole
--- search ('fullSearch'), so what they hand on is what it always was
--- (legalese/l4-ide#1339 is a case where that is not what FIX D means, and
--- where the check still gives today's answer).
+-- search ('fullSearch'), so that what they hand on is not decided by the
+-- first try. What 'orElse', 'orElseKeepAll' and 'L4.TypeCheck.speculatively'
+-- hand on takes the mark of a marked choice into account (legalese/l4-ide#1339):
+-- a success of the second alternative that took no such choice beats a
+-- success of the first that took one, and each outcome of a speculation keeps
+-- its count. 'speculate' still counts a success through a marked choice, which
+-- is the only one when the section's own binding fits nothing; the trace start
+-- asks 'speculateOwn' first. 'L4.TypeCheck.quietly' reads patterns, whose
+-- names are constructors, which are never marked.
 --
 -- Only where there is something to leave out: a module in which no name
 -- bound in a section has another binding of the same spelling in the module

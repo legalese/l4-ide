@@ -1,13 +1,10 @@
--- legalese/l4-ide#1335 pins what the check does today (legalese/l4-ide#1339),
--- which is not what FIX D (spec §12) means: `WITHIN d` tries NUMBER and then PERIOD, and the NUMBER try
--- succeeds through Part 2's `d`, which is not inferred yet, so the rule in
--- Part 1 takes 5 days from a `d` that is not its own, and is BREACHED on the
--- ninth day where its own `d`, 2 weeks, would have it FULFILLED. The answer
--- below is that of the whole search. The check tries a top-level declaration
--- first without the branches that take a binding not yet inferred, and that
--- try would give FULFILLED; it is not kept for a `WITHIN` (`orElse` runs its
--- first alternative as the whole search), and this golden keeps today's answer
--- so that a change that does keep it says so.
+-- legalese/l4-ide#1339: `WITHIN d` tries NUMBER and then PERIOD. The rule in
+-- Part 1 has its own `d`, 2 weeks; Part 2 binds `d` again as a NUMBER, and it is
+-- not inferred yet when Part 1 is checked. The NUMBER try used to succeed
+-- through Part 2's `d`, so the rule took 5 days from a `d` that is not its own
+-- and was BREACHED on the ninth day. A success that takes such a binding loses
+-- to one that does not (spec §12, FIX D), so the PERIOD try, with the rule's
+-- own `d`, is the one that holds, and the rule is FULFILLED.
 
 IMPORT prelude
 IMPORT daydate

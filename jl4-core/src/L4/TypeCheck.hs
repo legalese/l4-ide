@@ -1814,10 +1814,24 @@ inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e)
   -- start was also reported once for each stamp, as a NUMBER expected, and
   -- named NUMBER for the start; decided by Claude 2026-12-03, pending Meng's
   -- review.)
-  startIsNumber <- speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
-  startIsDate <- if startIsNumber
+  --
+  -- A start that fits through what its own section binds is read as that;
+  -- a later section's binding of the name, not inferred yet, which fits a
+  -- NUMBER whatever the section's own is, is asked about only if neither fits
+  -- (legalese/l4-ide#1339).
+  startIsNumberOwn <- speculateOwn (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
+  startIsDateOwn <- if startIsNumberOwn
     then pure False
-    else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
+    else speculateOwn (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
+  let startFitsOwn = startIsNumberOwn || startIsDateOwn
+  startIsNumber <- if startFitsOwn
+    then pure startIsNumberOwn
+    else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
+  startIsDate <- if startFitsOwn
+    then pure startIsDateOwn
+    else if startIsNumber
+      then pure False
+      else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
   dated <- if
     | startIsNumber -> pure False
     | startIsDate   -> pure True
@@ -2452,7 +2466,7 @@ checkClausesLet ec ann ds e t
 -- mention prints as what was inferred, not as a bare inference variable.
 speculatively :: Check a -> Check ()
 speculatively m = MkCheck \ e s ->
-  [ (foldr With (Plain ()) diags', s { supply = s''.supply, plural = s'.plural })
+  [ (foldr With (Plain ()) diags', s { supply = s''.supply, plural = s'.plural, deferredChoices = s'.deferredChoices })
   | (w, s') <- runCheck (fullSearch m) e s
   , let (diags, _) = runWith w
   , (w', s'') <- take 1 (runCheck (traverse applySubst diags) e s')
@@ -5537,10 +5551,12 @@ inferApp argContext ann n es = asValue do
 
   -- 1. - 5. Direct inference first; the variadic-construction rescue
   -- (SET-OPERATORS-SPEC §D7.1, "route α") is a biased FALLBACK via
-  -- 'orElse': it participates only when NO direct resolution of the call
-  -- site succeeds, so any program that typechecks without it — e.g. a
+  -- 'orElseKeepAll': it participates only when NO direct resolution of the
+  -- call site succeeds, so any program that typechecks without it — e.g. a
   -- same-named function overload outcompeting a same-named constructor —
-  -- keeps its meaning verbatim. Within the fallback, a record constructor
+  -- keeps its meaning verbatim. (A direct resolution that succeeds only
+  -- through a binding of a later section that is not inferred yet is no
+  -- success: spec §12, FIX D, legalese/l4-ide#1339.) Within the fallback, a record constructor
   -- with exactly one LIST-typed field applied to two or more arguments
   -- collects the arguments into a synthesized List literal:
   -- C OF e1, ..., en  ==>  C OF (LIST e1, ..., en); every other candidate

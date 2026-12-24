@@ -1,0 +1,25 @@
+-- legalese/l4-ide#1339: the start of a #TRACE here fits neither a NUMBER nor a DATE,
+-- and the events are read as dated, as every stamp could be one. The one error is
+-- at the stamp `s`, which Part 1's own `s` makes a STRING; it is not made to fit by
+-- Part 2's `s`, a DATE not inferred yet. (The start is asked about first through what
+-- its own section binds, and only then with the later sections' bindings, so this
+-- stays as it was with #1345.)
+
+IMPORT daydate
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver
+
+GIVETH A DEONTIC Person Action
+`the duty` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+
+§ `Part 1`
+t MEANS "start"
+s MEANS "x"
+
+#TRACE `the duty` AT t WITH
+  PARTY Seller DOES deliver AT s
+
+§ `Part 2`
+s MEANS YMD 2026 6 10
