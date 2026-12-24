@@ -17,7 +17,7 @@ import DeploymentLoader (tryCompileWithTimeout, CompilationResult (..))
 import Servant.Multipart
 import Backend.DecisionQueryPlan (CachedDecisionQuery, buildDecisionQueryCacheFromCompiled, queryPlanWith, QueryPlanResponse)
 import qualified L4.Decision.QueryPlan as QP
-import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, sanitizeFunctionName)
+import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, functionUrlNames, resolveFunctionName)
 import Backend.Jl4 (CompiledModule (..))
 import qualified L4.StateGraph as StateGraph
 import Logging (logInfo)
@@ -42,6 +42,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Maybe as Maybe
 import qualified Data.Set as Set
 import Data.Text (Text)
+import qualified Data.Text as Text
 import GHC.Conc (setAllocationCounter, getAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import GHC.IO.Exception (AllocationLimitExceeded (..))
 import Servant
@@ -157,24 +158,32 @@ requireDeploymentReady deployId = do
         else throwError err500 { errBody = jsonError "Deployment compilation failed" }
 
 -- | Look up a function by name within a deployment.
--- Tries the exact name first, then falls back to matching by sanitized name
+-- Tries the exact name first, then falls back to matching by its name in a URL
 -- (so that "check-person" in a URL matches the function "check person").
+-- A name that fits several functions reaches none of them: the 404 names
+-- them, when the caller may see functions ('resolveFunctionName').
 --
 -- A name that the deployment left out because its @export is refused
 -- ('metaRefusedExports') is not found either, and the 404 says why, matched
 -- the same way ('findRefused'), when the caller may see functions.
 requireFunction :: Visibility -> DeploymentMetadata -> Map Text ValidatedFunction -> Text -> AppM ValidatedFunction
 requireFunction vis meta fns fnName =
-  case Map.lookup fnName fns of
-    Just vf -> pure vf
-    Nothing ->
-      -- Fall back: find a function whose name sanitizes to the same form
-      let sanitized = sanitizeFunctionName fnName
-          match = find (\(k, _) -> sanitizeFunctionName k == sanitized) (Map.toList fns)
-      in case (match, findRefused vis meta fnName) of
-        (Just (_, vf), _) -> pure vf
-        (Nothing, Just r) -> throwError err404 { errBody = jsonError (refusedExportMessage r) }
-        (Nothing, Nothing) -> throwError err404 { errBody = jsonError "Function not found" }
+  case resolveFunctionName fnName (Map.keys fns) of
+    [name] | Just vf <- Map.lookup name fns -> pure vf
+    [] | Just r <- findRefused vis meta fnName -> notFound (refusedExportMessage r)
+    several@(_ : _) | vis.showFunctions -> notFound (ambiguousNameMessage fnName (Map.keys fns) several)
+    _ -> notFound "Function not found"
+ where
+  notFound msg = throwError err404 { errBody = jsonError msg }
+
+-- | What a call by a name that several functions share is told: the name of
+-- each in a URL.
+ambiguousNameMessage :: Text -> [Text] -> [Text] -> Text
+ambiguousNameMessage fnName names several =
+  "Function not found: `" <> fnName <> "` is short for more than one function. Use "
+    <> Text.intercalate " or " [url <> " (`" <> name <> "`)" | name <- several, Just url <- [Map.lookup name urlNames]]
+ where
+  urlNames = functionUrlNames names
 
 -- | What a call to an @export that the deploy left out is told.
 refusedExportMessage :: RefusedExport -> Text
