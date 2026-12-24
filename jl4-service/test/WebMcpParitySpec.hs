@@ -19,8 +19,13 @@
 --
 -- The same goes for the names of the tools themselves: every name is one that
 -- Anthropic's rule @^[a-zA-Z0-9_-]{1,64}$@ accepts, whatever the deployment ids
--- (the service takes up to 128 characters of them), no two tools share a name,
--- and the script and the endpoint give each function the same one.
+-- (the service takes up to 128 characters of them); no two functions whose
+-- names are the same once sanitized share a tool name; and the script and the
+-- endpoint give each function the same one. Not covered (legalese/l4-ide#1296):
+-- a deployment id or a function name that starts with a digit, where the two
+-- do not yet agree; a function whose sanitized name is a fixed tool's, which
+-- only the script gives a suffix; and a suffixed name that is another
+-- function's plain name, which both give to two tools.
 module WebMcpParitySpec (spec) where
 
 import Test.Hspec
@@ -302,9 +307,10 @@ hebrew = "\x05D4\x05D0\x05DD\x05D4\x05E9\x05D5\x05DB\x05E8"
 
 -- | Deployments, each with the names of the functions it exports. The service
 -- takes deployment ids of up to 128 characters of letters, digits, @-@ and @_@
--- (@ControlPlane.maxDeploymentIdLength@), so these go as far as that. None of
--- them starts with a digit: the script puts @_@ before a tool name that does,
--- and the endpoint does not.
+-- (@ControlPlane.maxDeploymentIdLength@), so these go as far as that. No id
+-- and no function name starts with a digit: the script puts @_@ before a tool
+-- name and before a deployment id that does, and the endpoint does neither, so
+-- the two would name such a tool differently (legalese/l4-ide#1296).
 nameCases :: [(String, [(Text, [Text])])]
 nameCases =
   [ ( "ids that agree in their first 60 characters"

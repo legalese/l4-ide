@@ -3,8 +3,9 @@
 -- the request's timeout; no more run at once than @--max-analyses@ allows,
 -- the rest waiting their turn; and a long analysis holds up no other request.
 -- The solver is @l4-solver-stub@, a stand-in that jl4.cabal builds for this
--- suite alone, told never to answer, so that an analysis runs for as long as an example needs; it is a
--- program, not a shell script, so these examples run on Windows too.
+-- suite alone, told never to answer, so that an analysis runs for as long as
+-- an example needs; it is a program, not a shell script, so these examples run
+-- on Windows too.
 -- On main, l4-agreement-test holds the reports to the @l4@ commands'; this
 -- tree has no such suite, and its commands are a separate implementation (D1
 -- of the sync of 2026-12-19), so the last examples run the library's own
@@ -71,7 +72,8 @@ withAnsweringSolver = withStubSolver "Says \"unsat\" 0" []
 
 -- | A server whose z3 is @l4-solver-stub@, copied to @bin@ in the server's
 -- directory: it answers @--version@ at once, and a script as the reply says
--- (l4-cli-test's @StubReply@, written as 'show' writes it).
+-- (a @StubReply@, the type that @l4-solver-stub@ reads, written as 'show'
+-- writes it).
 withStubSolver :: String -> [String] -> (Server -> IO a) -> IO a
 withStubSolver reply args = withClientUsing prepare (object [])
  where
@@ -304,8 +306,9 @@ spec = describe "the analysis requests" do
             () <- end server
             endsWithin (20 :: Int) server.program `shouldReturn` True
             solverEnds server `shouldReturn` True
-        -- not 'waitForProcess' under 'timeout': this suite is linked without
-        -- @-threaded@, where the time limit would have to wait for it too
+        -- not 'waitForProcess' under 'timeout': linked without @-threaded@, the
+        -- time limit would have to wait for it too. This suite is linked with
+        -- it, but asking every 50 ms serves either way.
         endsWithin secs program = go (secs * 20)
          where
           go n = getProcessExitCode program >>= \case
