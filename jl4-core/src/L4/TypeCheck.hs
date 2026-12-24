@@ -11457,7 +11457,7 @@ prettyCheckWarning = \ case
     , "  " <> quoted <> at c.firstAt <> " and " <> quoted <> at c.secondAt <> ","
     , ""
     , "and it makes a record of " <> ledger <> " `" <> c.cell <> "`" <> atWrite <> "."
-    , runs
+    , "Each copy takes every event the RAND takes, so each makes its own record, and the ledger holds one for each copy."
     , "A RECALL ALL lists every record, and a count over that list counts each; a plain RECALL gives the last, one value."
     , "If that is meant, nothing is wrong."
     , "If the copies are one duty, write it once; to keep copies apart, give each its own input (a charge number in the act), so that each takes only its own."
@@ -11467,11 +11467,6 @@ prettyCheckWarning = \ case
       -- a rule's name prints in backticks already; anything else is quoted
       quoted = let t = Text.unwords (Text.words c.copy) in if "`" `Text.isPrefixOf` t then t else "`" <> t <> "`"
       ledger = if c.official then "OFFICIAL's" else "a party's own"
-      -- an RAND hands every event to every copy; an ROR does so while it runs
-      -- its sides in step, and stops running the others once one is fulfilled
-      runs
-        | c.op == "ROR" = "Where this ROR runs the copies in step, each takes every event and makes its own record, so the ledger holds one for each copy."
-        | otherwise     = "Each copy takes every event the RAND takes, so each makes its own record, and the ledger holds one for each copy."
       at = \ case
         Just rng -> " (line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> ""

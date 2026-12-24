@@ -270,13 +270,15 @@ moduleReach m = reachWith reached
         own x = directly assumed x <> foldMap look (namesIn x)
         look u = Map.findWithDefault mempty u known
 
--- | The same rule, with the same inputs, on both sides of a @RAND@ or an
--- @ROR@, when it makes a record: both copies take every event the compound
--- takes, so each makes its own record of the cell (legalese/l4-ide#1252).
+-- | The same rule, with the same inputs, on more than one side of a @RAND@,
+-- when it makes a record: every copy takes every event the @RAND@ takes, so
+-- each makes its own record of the cell (legalese/l4-ide#1252). Not for an
+-- @ROR@: a @RECALL ALL@ is still refused over its two alternatives (assumed,
+-- not ruled), so the refusal speaks.
 data CopiesOfARule = MkCopiesOfARule
   { compound :: Maybe SrcRange
   , op       :: Text
-    -- ^ @RAND@ or @ROR@
+    -- ^ @RAND@
   , copy     :: Text
     -- ^ the operand as written, once
   , copies   :: Int
@@ -293,9 +295,9 @@ data CopiesOfARule = MkCopiesOfARule
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
--- | Every operand that appears more than once in one chain of @RAND@s or of
--- @ROR@s (as written, with the same inputs) and reaches a record, one warning
--- per chain and operand. Two copies are told apart by an input (a charge
+-- | Every operand that appears more than once in one chain of @RAND@s (as
+-- written, with the same inputs) and reaches a record, one warning per chain
+-- and operand. Two copies are told apart by an input (a charge
 -- number in the act), which makes the operands differ as written. The
 -- operands are compared by the text @render@ gives them, which is how a
 -- reader sees them (this module cannot import the printer).
@@ -311,8 +313,7 @@ copiesOfARule render m
 
     chains :: Expr Resolved -> [CopiesOfARule]
     chains e = case e of
-      ROr ann _ _  -> repeated "ROR" ann os <> foldMap chains os
-        where os = operandsOf (\ case ROr _ a b -> Just (a, b); _ -> Nothing) e
+      ROr _ _ _    -> foldMap chains (operandsOf (\ case ROr _ a b -> Just (a, b); _ -> Nothing) e)
       RAnd ann _ _ -> repeated "RAND" ann os <> foldMap chains os
         where os = operandsOf (\ case RAnd _ a b -> Just (a, b); _ -> Nothing) e
       _ -> foldMap chains (children e)

@@ -876,6 +876,24 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
         (compound, map isRefused outs) `shouldBe` (compound, [False])
         (compound, map (Text.strip . Text.takeWhile (/= '[')) (concatMap (entriesOf "saw") outs)) `shouldBe` (compound, ["COMMIT `saw` IS LIST 1, 1"])
 
+    -- ruled for an "and" only: across an ROR the refusal stays, assumed and not
+    -- ruled, with the hint about equal records
+    it "still refuses a RECALL ALL over two equal records made on the two alternatives of an ROR, and says what to do (#1252)" do
+      for_ [ "(`w1` ROR `w3`) RAND `reader`", "`reader` RAND (`w1` ROR `w3`)" ] \ compound -> do
+        outs <- run (readAfterWriters "look" "(RECALL ALL OFFICIAL's `x`)" compound)
+        for_ outs (`shouldMention` ["read each other's records", "carry the same value", "plain RECALL", "still refused over the two alternatives of an ROR", "number the copies"])
+
+    it "answers a plain RECALL over the same two alternatives of an ROR (#1258)" do
+      for_ [ "(`w1` ROR `w3`) RAND `reader`" ] \ compound -> do
+        outs <- run (readAfterWriters "look" "(RECALL OFFICIAL's `x`)" compound)
+        (compound, map isRefused outs) `shouldBe` (compound, [False])
+
+    it "does not say that to a RECALL ALL refused for another reason (#1252)" do
+      outs <- run (readAfterWriters "go" "(RECALL ALL OFFICIAL's `x`)" "(`w1` RAND `w3`) RAND `reader`")
+      for_ outs \ o -> case o of
+        Stopped m -> ("number the copies" `Text.isInfixOf` m) `shouldBe` False
+        Ran _ _   -> expectationFailure "expected a refusal"
+
     it "still refuses a RECALL ALL made at the event of the records, for what it would see from its own instant (#1252)" do
       outs <- run (readAfterWriters "go" "(RECALL ALL OFFICIAL's `x`)" "(`w1` RAND `w3`) RAND `reader`")
       for_ outs (`shouldMention` ["read each other's records"])
@@ -1022,9 +1040,9 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
 
     -- legalese/l4-ide#1252, ruled by Meng 2026-12-24: two copies of one rule
     -- that record are two records, and the author is told that they are two
-    it "warns on the same rule on both sides of a RAND or an ROR when it makes a record" do
+    it "warns on the same rule on both sides of a RAND when it makes a record" do
       for_ [ ("RAND", "`w1` RAND `w1`"), ("RAND", "(`w1` RAND `w1`) RAND `watch`"), ("RAND", "`watch` RAND (`w1` RAND `w1`)")
-           , ("ROR", "`w1` ROR `w1`"), ("RAND", "`hire` 1 RAND `hire` 1") ] \ (o, compound) -> do
+           , ("RAND", "`hire` 1 RAND `hire` 1") ] \ (o, compound) -> do
         cs <- copyWarnings (copiesSrc compound)
         (compound, [ (c.op, c.copies, c.cell, c.writeVerb) | c <- cs ]) `shouldBe` (compound, [(o, 2, "x", "COMMIT")])
       ts <- copyWarningTexts (copiesSrc "`w1` RAND `w1`")
@@ -1036,8 +1054,8 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       ts <- copyWarningTexts (copiesSrc "(`w1` RAND `w1`) RAND `w1`")
       ts `shouldSatisfy` all ("on 3 sides" `Text.isInfixOf`)
 
-    it "does not warn where the copies differ by an input, where the rules differ, or where the copy records nothing" do
-      for_ [ "`hire` 1 RAND `hire` 2", "`w1` RAND `w3`", "`watch` RAND `watch`", "`w1` RAND `watch`" ] \ compound -> do
+    it "does not warn where the copies differ by an input, where the rules differ, where the copy records nothing, or across an ROR (a RECALL ALL is refused there)" do
+      for_ [ "`hire` 1 RAND `hire` 2", "`w1` RAND `w3`", "`watch` RAND `watch`", "`w1` RAND `watch`", "`w1` ROR `w1`" ] \ compound -> do
         cs <- copyWarnings (copiesSrc compound)
         (compound, map (.copy) cs) `shouldBe` (compound, [])
 

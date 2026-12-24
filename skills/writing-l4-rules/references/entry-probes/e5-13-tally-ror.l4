@@ -3,12 +3,13 @@
 --    come to no more than 50.
 --    The Club may charge a member for each court hire, and the member must pay each charge in full within 14 days."
 -- An open-ended account: an ROR of charging, paying and booking, which calls itself.
--- `l4 check` is silent on it (its ROR runs in step, and the recursion reaches the second copy through a HENCE, not as an
--- operand of the same chain). Until 2026-12-24 each of the four traces stopped with the error "The two sides of an ROR
--- read each other's records ..." under `l4 run`, which exited 1. It now exits 0, because a RECALL ALL lists the records of
--- both sides (legalese/l4-ide#1252, ruled 2026-12-24), and the tally is WRONG: the ROR runs both of its sides on every
--- event, so in the first trace the charge of 80 is recorded three times and its payment five times, and the account is
--- summed over all of them. Do not use this shape for a tally. The ledger is on `unstable` only.
+-- `l4 check` is silent on it (its ROR runs in step), and each of the four traces stops with the error
+-- "The two sides of an ROR read each other's records ..." under `l4 run`, which exits 1. The ledger is on `unstable` only.
+-- The refusal is kept on purpose: the ROR runs more than one copy of itself on every event, so a charge and a payment
+-- would be recorded more than once (the charge of 80 three times and its payment five times in the first trace), and the
+-- sum would count them all. Meng ruled on 2026-12-24 (legalese/l4-ide#1252) that two records, one on each side of an
+-- "and" (a RAND), are two records and a RECALL ALL lists both; across an ROR it is still refused (assumed, not ruled).
+-- A test (CliTest/SiblingReads.hs) keeps this file stopping.
 IMPORT prelude
 IMPORT daydate
 

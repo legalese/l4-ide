@@ -714,7 +714,7 @@ data CheckWarning
     -- writer-before-reader order is legitimate.
   | SameRuleOnBothSides CopiesOfARule
     -- ^ legalese/l4-ide#1252: the same rule, with the same inputs, appears
-    -- more than once in one chain of @RAND@s or of @ROR@s and makes a record
+    -- more than once in one chain of @RAND@s and makes a record
     -- ('L4.Lint.SiblingReads.copiesOfARule'). Each copy takes every event and
     -- makes its own record, so the ledger holds one for each: ruled by Meng
     -- 2026-12-24 (NORM-LOG-SPEC N19), a @RECALL ALL@ lists them all. A

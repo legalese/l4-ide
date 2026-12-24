@@ -1093,13 +1093,13 @@ A waiting duty prints as written, `MUST pay n owed`, without the charge's number
 **Where this stops.**
 
 - The number of hires is fixed by the rule.
-  The obvious way to allow any number, an `ROR` of charging, paying and booking that calls itself, gives a wrong tally, and says nothing.
-  Until 2026-12-24 it stopped at run time, because its sides read each other's records; since Meng's ruling of that day that two records are two records (NORM-LOG-SPEC N19, legalese/l4-ide#1252) a `RECALL ALL` lists the records of both sides, and `l4 run` exits 0 (probe `entry-probes/e5-13-tally-ror.l4`).
-  The `ROR` runs more than one copy of itself on every event, so charges and payments are recorded more than once (in the first trace the charge of 80 is recorded three times and its payment five times, the payment of 120 twice) and the sum counts every one.
-  `l4 check` is silent there: the same rule is not an operand of one chain, the recursion reaches it through a `HENCE`, and an `ROR` of this shape runs its sides in step (NORM-LOG-SPEC N18's skip, 2026-12-17), so the check-time warning for an `ROR` that runs one side after the other does not apply.
-  Do not write a tally this way; number the hires and join them with `RAND`, as above.
+  The obvious way to allow any number, an `ROR` of charging, paying and booking that calls itself, stops at run time, because its sides read each other's records (probe `entry-probes/e5-13-tally-ror.l4`: all four traces stop with an error and `l4 run` exits 1).
+  That is a refusal that is kept on purpose: the `ROR` runs more than one copy of itself on every event, so charges and payments would be recorded more than once (the first trace would record the charge of 80 three times and its payment five times) and the sum would count every one.
+  Meng's ruling of 2026-12-24 (NORM-LOG-SPEC N19, legalese/l4-ide#1252) that two records, one on each side of an "and", are two records and a `RECALL ALL` lists both, is for a `RAND`; across an `ROR` it is still refused, assumed and not ruled.
+  `l4 check` is silent there, as it is for a `RAND`: an `ROR` of this shape runs its sides in step (NORM-LOG-SPEC N18's skip, 2026-12-17), and the check-time warning is for an `ROR` that runs one side after the other.
+  Number the hires and join them with `RAND`, as above.
 - Unnumbered hires on a `RAND` are two copies of one rule, and each copy takes the first charge and records it.
-  Until 2026-12-24 that stopped at run time with the error "The two sides of a RAND read each other's records"; now `l4 run` exits 0 and counts both records (probe `entry-probes/e5-13-tally-unnumbered.l4`), and `l4 check` warns "This RAND has the same rule on both sides" (code `lint/same-rule-on-both-sides`).
+  Until 2026-12-24 that stopped at run time with the error "The two sides of a RAND read each other's records"; now, by Meng's ruling of that day, `l4 run` exits 0 and counts both records (probe `entry-probes/e5-13-tally-unnumbered.l4`), and `l4 check` warns "This RAND has the same rule on both sides" (code `lint/same-rule-on-both-sides`).
   The tally is then wrong: in the probe's second trace the ledger holds the charge of 120 and its payment twice and the charge of 80 not at all, so the booking with 80 unpaid is accepted, where the numbered tally leaves it waiting.
   Number the hires (a charge number in the act), so that each copy takes only its own, and the warning goes.
 - A record is stamped with the time the evaluation ran, not the trace's date, so "the balance on 1 June" cannot be read from the stamps; put a date a clause needs into the recorded value.
