@@ -143,7 +143,7 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
-import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..), siblingReads)
+import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingOperand (..), SiblingRead (..), copiesOfARule, siblingReads)
 import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
 import L4.Cycles.Warning (cycleNoteText, cycleWarningText)
@@ -396,6 +396,12 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 siblingWarns =
                   [ MkCheckErrorWithContext (CheckWarning (SiblingLedgerRead sr)) None
                   | sr <- siblingReads rprog
+                  ]
+                  ++
+                  -- legalese/l4-ide#1252: the same rule twice in one chain
+                  -- of RAND, and it makes a record
+                  [ MkCheckErrorWithContext (CheckWarning (SameRuleOnBothSides c)) None
+                  | c <- copiesOfARule prettyLayout rprog
                   ]
                 -- smucclaw/l4-ide#1078. Read by both: a decode is either typed
                 -- (its type is concrete), refused (it mentions one of these),
@@ -11445,6 +11451,28 @@ prettyCheckWarning = \ case
       at verb = \ case
         Just rng -> " (" <> verb <> ", line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> " (" <> verb <> ")"
+  SameRuleOnBothSides c ->
+    [ "This " <> c.op <> " has the same rule " <> times <> ", " <> quoted <> ":"
+    , ""
+    , "  " <> quoted <> at c.firstAt <> " and " <> quoted <> at c.secondAt <> ","
+    , ""
+    , "and it makes a record of " <> ledger <> " `" <> c.cell <> "`" <> atWrite <> "."
+    , "Each copy takes every event the RAND takes, so each makes its own record, and the ledger holds at least one for each copy."
+    , "A RECALL ALL over records made on the sides of a RAND lists every record, and a count over that list counts each; a plain RECALL gives the last, one value."
+    , "If that is meant, nothing is wrong."
+    , "If the copies are one duty, write it once; to keep copies apart, give each its own input (a charge number in the act), so that each takes only its own."
+    ]
+    where
+      times = if c.copies == 2 then "on both sides" else "on " <> Text.pack (show c.copies) <> " sides"
+      -- a rule's name prints in backticks already; anything else is quoted
+      quoted = let t = Text.unwords (Text.words c.copy) in if "`" `Text.isPrefixOf` t then t else "`" <> t <> "`"
+      ledger = if c.official then "OFFICIAL's" else "a party's own"
+      at = \ case
+        Just rng -> " (line " <> Text.pack (show rng.start.line) <> ")"
+        Nothing  -> ""
+      atWrite = case c.writeSite of
+        Just rng -> " (" <> c.writeVerb <> ", line " <> Text.pack (show rng.start.line) <> ")"
+        Nothing  -> " (" <> c.writeVerb <> ")"
   PercentReachChanged c ->
     [ "A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives."
     , "Value may change, unless what the call gives is a fixed multiple of that input."

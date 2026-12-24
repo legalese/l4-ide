@@ -47,6 +47,8 @@ module L4.Lint.SiblingReads
   ( SiblingRead (..)
   , SiblingOperand (..)
   , siblingReads
+  , CopiesOfARule (..)
+  , copiesOfARule
     -- * For the run-time check's walk over an unrun @ROR@ alternative
   , writeSitesIn
   , refusesIn
@@ -134,47 +136,8 @@ siblingReads m
     -- the outermost expressions of the module, which 'compounds' walks down from
     everyTop = Optics.toListOf (Optics.gplate @(Expr Resolved)) m
 
-    bodies :: Map Unique (Expr Resolved)
-    bodies =
-      Map.fromList
-        [ (getUnique n, body)
-        | MkDecide _ _ (MkAppForm _ n _ _) body <- foldTopLevelDecides (foldDecides pure) m
-        ]
-
-    -- what each definition reaches, to a fixpoint over the names it uses
-    reached :: Map Unique Reach
-    reached = go (Map.map (const mempty) bodies)
-      where
-        go known =
-          let known' = Map.map (reachWith known) bodies
-          in if known' == known then known else go known'
-
-    assumed :: Set Unique
-    assumed = Set.fromList
-      [ getUnique n | MkAssume _ _ (MkAppForm _ n _ _) _ _ <- Optics.toListOf (Optics.gplate @(Assume Resolved)) m ]
-
-    -- what an expression reaches, given what each definition is known to
-    -- reach: all the writes of a later alternative, its own and through the
-    -- names it uses, count as writes made there when the ROR is run one
-    -- operand after the other
-    reachWith :: Map Unique Reach -> Expr Resolved -> Reach
-    reachWith known e =
-      own e
-        <> MkReach Set.empty Set.empty
-             (Set.fromList
-               [ (w, rng)
-               | (rng, node, alt) <- laterAlternatives e
-               , let MkReach _ _ _ held = own node
-               , held
-               , let MkReach _ ws _ _ = own alt
-               , w <- Set.toList ws ])
-             False
-      where
-        own x = directly assumed x <> foldMap look (namesIn x)
-        look u = Map.findWithDefault mempty u known
-
     reach :: Expr Resolved -> Reach
-    reach = reachWith reached
+    reach = moduleReach m
 
     -- walk down the module: a compound's operands are compared, then each is
     -- walked in turn; anything else, its children
@@ -260,6 +223,113 @@ siblingReads m
       , official = r.official, cell = r.cell
       , readSite = r.site, readVerb = r.verb, writeSite = w.site, writeVerb = w.verb
       , unrunRor = u }
+
+-- | What an expression reaches in a module: its own reads and writes and
+-- those of the definitions it names, followed to a fixpoint. Shared by the
+-- two warnings of this module.
+moduleReach :: Module Resolved -> Expr Resolved -> Reach
+moduleReach m = reachWith reached
+  where
+    bodies :: Map Unique (Expr Resolved)
+    bodies =
+      Map.fromList
+        [ (getUnique n, body)
+        | MkDecide _ _ (MkAppForm _ n _ _) body <- foldTopLevelDecides (foldDecides pure) m
+        ]
+
+    -- what each definition reaches, to a fixpoint over the names it uses
+    reached :: Map Unique Reach
+    reached = go (Map.map (const mempty) bodies)
+      where
+        go known =
+          let known' = Map.map (reachWith known) bodies
+          in if known' == known then known else go known'
+
+    assumed :: Set Unique
+    assumed = Set.fromList
+      [ getUnique n | MkAssume _ _ (MkAppForm _ n _ _) _ _ <- Optics.toListOf (Optics.gplate @(Assume Resolved)) m ]
+
+    -- what an expression reaches, given what each definition is known to
+    -- reach: all the writes of a later alternative, its own and through the
+    -- names it uses, count as writes made there when the ROR is run one
+    -- operand after the other
+    reachWith :: Map Unique Reach -> Expr Resolved -> Reach
+    reachWith known e =
+      own e
+        <> MkReach Set.empty Set.empty
+             (Set.fromList
+               [ (w, rng)
+               | (rng, node, alt) <- laterAlternatives e
+               , let MkReach _ _ _ held = own node
+               , held
+               , let MkReach _ ws _ _ = own alt
+               , w <- Set.toList ws ])
+             False
+      where
+        own x = directly assumed x <> foldMap look (namesIn x)
+        look u = Map.findWithDefault mempty u known
+
+-- | The same rule, with the same inputs, on more than one side of a @RAND@,
+-- when it makes a record: every copy takes every event the @RAND@ takes, so
+-- each makes its own record of the cell (legalese/l4-ide#1252). Not for an
+-- @ROR@: a @RECALL ALL@ is still refused over its two alternatives (assumed,
+-- not ruled), so the refusal speaks.
+data CopiesOfARule = MkCopiesOfARule
+  { compound :: Maybe SrcRange
+  , op       :: Text
+    -- ^ @RAND@
+  , copy     :: Text
+    -- ^ the operand as written, once
+  , copies   :: Int
+    -- ^ how many operands of the chain are it
+  , firstAt  :: Maybe SrcRange
+  , secondAt :: Maybe SrcRange
+    -- ^ the places of the first two copies
+  , official :: Bool
+  , cell     :: Text
+  , writeSite :: Maybe SrcRange
+  , writeVerb :: Text
+    -- ^ one record the rule makes: the first, in source order
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | Every operand that appears more than once in one chain of @RAND@s (as
+-- written, with the same inputs) and reaches a record, one warning per chain
+-- and operand. Two copies are told apart by an input (a charge
+-- number in the act), which makes the operands differ as written. The
+-- operands are compared by the text @render@ gives them, which is how a
+-- reader sees them (this module cannot import the printer).
+copiesOfARule :: (Expr Resolved -> Text) -> Module Resolved -> [CopiesOfARule]
+copiesOfARule render m
+  | null [ () | Record {} <- everyExpr ] = []
+  | otherwise = nub (concatMap chains everyTop)
+  where
+    everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% cosmosExpr) m
+    everyTop = Optics.toListOf (Optics.gplate @(Expr Resolved)) m
+    reach = moduleReach m
+    children = Optics.toListOf (Optics.gplate @(Expr Resolved))
+
+    chains :: Expr Resolved -> [CopiesOfARule]
+    chains e = case e of
+      ROr _ _ _    -> foldMap chains (operandsOf (\ case ROr _ a b -> Just (a, b); _ -> Nothing) e)
+      RAnd ann _ _ -> repeated "RAND" ann os <> foldMap chains os
+        where os = operandsOf (\ case RAnd _ a b -> Just (a, b); _ -> Nothing) e
+      _ -> foldMap chains (children e)
+
+    operandsOf sel e = case sel e of
+      Just (a, b) -> operandsOf sel a <> operandsOf sel b
+      Nothing     -> [e]
+
+    repeated o ann os =
+      [ MkCopiesOfARule
+          { compound = rangeOf ann, op = o, copy = text, copies = length same
+          , firstAt = rangeOf a, secondAt = rangeOf b
+          , official = w.official, cell = w.cell, writeSite = w.site, writeVerb = w.verb }
+      | (text, same@(a : b : _)) <- Map.toList (Map.fromListWith (flip (<>)) [ (render x, [x]) | x <- os ])
+      , let MkReach _ ws _ _ = reach a
+      , w <- take 1 (sortOn (.site) (Set.toList ws))
+      ]
 
 -- | The member variable of an @EVERY@ whose members run as the operands of a
 -- @RAND@: a fork (@UPON EACH@) or the distributive form (no join line), both

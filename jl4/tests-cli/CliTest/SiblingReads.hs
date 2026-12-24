@@ -27,7 +27,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "sibling-reads"
 
-dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, readFirstWriteIfEmpty, namedReadOtherSide :: FilePath
+dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, equalValuesReadAll, readFirstWriteIfEmpty, namedReadOtherSide, tallyRor, tallyUnnumbered :: FilePath
 dinnerAB = dir </> "dinner-ab.l4"
 writerFirst = dir </> "writer-first.l4"
 readerFirst = dir </> "reader-first.l4"
@@ -41,13 +41,17 @@ twoValues = dir </> "two-values.l4"
 lateRecord = dir </> "late-record.l4"
 lateRecordSwapped = dir </> "late-record-swapped.l4"
 equalValuesRead = dir </> "equal-values-read.l4"
+equalValuesReadAll = dir </> "equal-values-read-all.l4"
 readFirstWriteIfEmpty = dir </> "read-first-write-if-empty.l4"
 namedReadOtherSide = dir </> "named-read-other-side.l4"
+-- the skills' probes of entry 5.13: the tally over an ROR that calls itself, and over two unnumbered copies
+tallyRor = ".." </> "skills" </> "writing-l4-rules" </> "references" </> "entry-probes" </> "e5-13-tally-ror.l4"
+tallyUnnumbered = ".." </> "skills" </> "writing-l4-rules" </> "references" </> "entry-probes" </> "e5-13-tally-unnumbered.l4"
 -- the single-party original, which has no RAND and must not change
 dinnerOne = ".." </> "doc" </> "reference" </> "regulative" </> "explore-example.l4"
 
 fixtures :: [FilePath]
-fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, readFirstWriteIfEmpty, namedReadOtherSide]
+fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, equalValuesReadAll, readFirstWriteIfEmpty, namedReadOtherSide, tallyRor, tallyUnnumbered]
 
 property :: [String]
 property = ["--until", "100", "--always", "every dinner was accepted while open"]
@@ -158,6 +162,39 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     (code, serr) `shouldBe` (ExitSuccess, serr)
     sout `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
     resultLines sout `shouldBe` ["  FULFILLED", "  FULFILLED", "  FULFILLED"]
+
+  it "l4 run answers a RECALL ALL made after two clauses recorded the same value of one cell at one event, with both records, exit 0 (legalese/l4-ide#1252, ruled 2026-12-24)" $ do
+    Output code sout serr <- runL4 bin ["run", equalValuesReadAll]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    sout `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
+    resultLines sout `shouldBe` ["  FULFILLED", "  FULFILLED"]
+    length (filter ("COMMIT `notices counted` IS 2" `isInfixOf`) (lines sout)) `shouldSatisfy` (>= 2)
+
+  -- Meng's ruling of 2026-12-24 is about the two sides of an "and": across an
+  -- ROR a RECALL ALL of two equal records is still refused (assumed, not ruled),
+  -- so the tally over an ROR that calls itself, which would otherwise count
+  -- every record of every copy, stops on all four traces as it always did.
+  -- This test keeps it from turning silent.
+  it "l4 run still stops, exit 1, on all four traces of the tally over an ROR that calls itself (entry 5.13, legalese/l4-ide#1252, #1304)" $ do
+    Output code sout serr <- runL4 bin ["run", tallyRor]
+    code `shouldBe` ExitFailure 1
+    let results = resultLines (sout <> serr)
+    length results `shouldBe` 4
+    results `shouldSatisfy` all ("The two sides of an ROR read each other's records" `isInfixOf`)
+
+  it "l4 run answers the tally over two unnumbered copies on a RAND, and l4 check warns about the copies (entry 5.13, legalese/l4-ide#1252)" $ do
+    Output code sout serr <- runL4 bin ["run", tallyUnnumbered]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    sout `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
+    Output ccode csout cserr <- runL4 bin ["check", tallyUnnumbered]
+    ccode `shouldBe` ExitSuccess
+    (csout <> cserr) `shouldSatisfy` ("has the same rule on both sides" `isInfixOf`)
+
+  it "l4 check warns, and exits 0, on the same rule on both sides of a RAND that records, and l4 run runs it (legalese/l4-ide#1252)" $ do
+    Output ccode csout cserr <- runL4 bin ["check", equalValuesReadAll]
+    ccode `shouldBe` ExitSuccess
+    (csout <> cserr) `shouldSatisfy` ("has the same rule on both sides" `isInfixOf`)
+    (csout <> cserr) `shouldSatisfy` ("lint/same-rule-on-both-sides" `isInfixOf`)
 
   it "l4 run refuses, exit 1, two sides that each read a cell and record it only when it is empty: that is no way round the error for two values (legalese/l4-ide#1252)" $ do
     Output code sout serr <- runL4 bin ["run", readFirstWriteIfEmpty]
