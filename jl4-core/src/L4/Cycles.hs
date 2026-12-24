@@ -24,6 +24,7 @@ module L4.Cycles
   , Stall (..)
   , Fan (..)
   , Multiplication (..)
+  , Piling (..)
   , Continuation (..)
   , Alarm (..)
   , cycleFindings
@@ -58,7 +59,7 @@ import Optics (GPlate, gplate, toListOf)
 import L4.Annotation (Anno_ (..), HasSrcRange (..), getAnno)
 import L4.Cycles.Warning
   ( Continuation (..), CycleTrouble (..), CycleWarning (..), Doubt (..), Ending (..), MarkNote (..)
-  , MarkOutcome (..), Multiplication (..), Stall (..) )
+  , MarkOutcome (..), Multiplication (..), Piling (..), Stall (..) )
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Syntax
 import L4.TypeCheck.Environment
@@ -85,6 +86,9 @@ data Finding = MkFinding
   , multiplies :: Maybe Multiplication
     -- ^ a continuation that, firing once, starts two or more copies of the
     -- cycle at once (see Note [What multiplies])
+  , piles :: Maybe Piling
+    -- ^ a continuation that starts the rule again from inside a @RAND@ or
+    -- @ROR@ with another side that makes a record (see Note [What piles up])
   , memberIds :: [Unique]
     -- ^ each definition in the cycle, in the order of 'members', by the
     -- 'Unique' the checker gave it: what 'cycleNotices' matches an
@@ -97,7 +101,7 @@ data Finding = MkFinding
 -- silenced: 'Multiplies' needs a 'Multiplication', 'NoTime' a lap whose every
 -- stall is a deadline that gives no time. 'CouldNotCheck' is everything else
 -- left unproved, and is the one @\@ends-because@ silences (ruling L4).
-data Alarm = Multiplies | NoTime | CouldNotCheck
+data Alarm = Multiplies | PilesUp | NoTime | CouldNotCheck
   deriving stock (Eq, Show)
 
 -- | Which warnings a finding draws. A cycle of rules that call each other
@@ -108,7 +112,7 @@ data Alarm = Multiplies | NoTime | CouldNotCheck
 -- @warnings@ and the checker agree.
 alarms :: Finding -> [Alarm]
 alarms f | f.kind == FunctionCycle = []
-alarms f = [Multiplies | isJust f.multiplies] <> case f.verdict of
+alarms f = [Multiplies | isJust f.multiplies] <> [PilesUp | isJust f.piles, isNothing f.multiplies] <> case f.verdict of
   Unproved (Stalled ss) | all isNotPositive ss -> [NoTime]
   Unproved _ -> [CouldNotCheck]
   Proved _ -> []
@@ -269,7 +273,10 @@ cycleFindingsWith library expand info m@(MkModule _ uri _) = map judge sccs
   -- of one function type: a parameter, or a parameter or the result
   takes p args _ = any p args
   touches p args r = any p args || p r
-  (bursts, edges) = moduleGraph trust (readThrough m) m
+  through = readThrough m
+  -- the definitions that take no input, by name: a side that is one is read as its body
+  nullary = Map.fromList [(getUnique (decideName d), bodyOf d) | d <- decides, null (valueParams d)]
+  (bursts, edges) = moduleGraph trust through m
   targets = Map.fromListWith Set.union [(e.from, Set.singleton e.to) | e <- edges]
   sccOf scc = Set.fromList (map (getUnique . decideName) scc)
 
@@ -295,10 +302,12 @@ cycleFindingsWith library expand info m@(MkModule _ uri _) = map judge sccs
     , fan = maximum (Fan 0 : accumulates : [fanOf mode defs 3 (Map.fromSet (const (Fan 1)) ids) (bodyOf d) | d <- scc])
     , nests = arms && any (\ other -> other /= ids && not (Set.disjoint other (reachable ids))) arming
     , multiplies = listToMaybe (mapMaybe (multiplication defs ids) bursts)
+    , piles = pileUp
     , memberIds = [getUnique (decideName d) | d <- scc]
     }
    where
     ids = sccOf scc
+    pileUp = listToMaybe [p | d <- scc, p <- pilings through nullary d]
     internal = internalOf ids
     obligation = any (not . null . (.slots)) internal
     arms = armsObligations scc
@@ -389,6 +398,7 @@ findingClass f =
   -- (Note [Fan-out]); "+multiplies" is the proof (Note [What multiplies])
   times
     | isJust f.multiplies = "+multiplies"
+    | isJust f.piles = "+piles"
     | f.fan >= Fan 2 = "+fans"
     | otherwise = ""
   k = case f.kind of
@@ -409,7 +419,7 @@ findingClass f =
     _ -> False
 
 findingJSON :: Finding -> Aeson.Value
-findingJSON f = Aeson.object
+findingJSON f = Aeson.object $
   [ "class" .= findingClass f
   , "members" .= [Aeson.object ["name" .= n, "line" .= l] | (n, l) <- f.members]
   , "verdict" .= Text.textShow f.verdict
@@ -420,7 +430,18 @@ findingJSON f = Aeson.object
   , "warnings" .= map (Text.textShow) (alarms f)
   , "multiplies" .= fmap multiplicationJSON f.multiplies
   ]
+  -- the key is there only when the cycle piles up, so that the report of a
+  -- module that does not stays as it was
+  <> ["piles" .= pilingJSON p | Just p <- [f.piles]]
  where
+  pilingJSON p = Aeson.object
+    [ "rule" .= p.rule
+    , "line" .= fmap (\ r -> r.start.line) p.at
+    , "via" .= Text.textShow p.via
+    , "operator" .= p.operator
+    , "open" .= p.open
+    , "record" .= p.record
+    ]
   multiplicationJSON x = Aeson.object
     [ "rule" .= x.rule
     , "line" .= fmap (\ r -> r.start.line) x.at
@@ -437,7 +458,7 @@ findingJSON f = Aeson.object
 --
 -- * a finding draws one warning for each alarm 'alarms' gives it, and a
 --   function cycle draws none;
--- * "multiplies" and "no time" cannot be silenced;
+-- * "multiplies", "piles up" and "no time" cannot be silenced;
 -- * "could not check" is silenced by an @\@ends-because@ written on the
 --   definition the warning is reported on (ruling L4: "written on the
 --   definition the warning is reported on"). That definition is the cycle's
@@ -507,6 +528,14 @@ cycleNotices library expand info m =
         , marks = marksOn
         }
       marksOn = [(decideText d, r) | d <- marked, onIt d, Just r <- [markOf d]]
+      -- "piles up" is shown on the definition whose body holds the call
+      onPiling p = MkCycleWarning
+        { rule = p.rule
+        , at = p.at <|> rangeOf (decideName reported)
+        , through = [decideText d | d <- reported : others, decideText d /= p.rule]
+        , trouble = StartsBesideOpen p
+        , marks = marksOn
+        }
       -- "multiplies" is shown on the definition whose continuation
       -- multiplies, and names it; the others are the rest of the cycle
       onMultiplier x = MkCycleWarning
@@ -519,6 +548,8 @@ cycleNotices library expand info m =
       warning = \ case
         Multiplies | Just x <- f.multiplies -> [onMultiplier x]
         Multiplies -> []
+        PilesUp | Just p <- f.piles -> [onPiling p]
+        PilesUp -> []
         NoTime -> [base (GivesNoTime [r | Unproved (Stalled ss) <- [f.verdict], NotAfterArming r <- ss]) (rangeOf (decideName reported))]
         CouldNotCheck
           | silences reported -> []
@@ -542,7 +573,8 @@ cycleNotices library expand info m =
     pure MkMarkNote {rule = decideText d, at = markAt d, reason = r, outcome}
   -- where a cycle's warnings that a mark cannot silence are shown
   shownOn f reported = nubOrd
-    ([decideText reported | NoTime `elem` alarms f] <> [x.rule | Multiplies `elem` alarms f, Just x <- [f.multiplies]])
+    ( [decideText reported | NoTime `elem` alarms f] <> [x.rule | Multiplies `elem` alarms f, Just x <- [f.multiplies]]
+    <> [p.rule | PilesUp `elem` alarms f, Just p <- [f.piles]] )
   endingOf = \ case
     Proved WaitsEachLap -> WaitsForTime
     Proved _ -> InputGetsSmaller
@@ -711,6 +743,92 @@ multiplication defs ids b
         , Just x <- [lookup k as]
         , Just (OpMinus, App _ v [], Lit _ (NumericLit _ r)) <- [binary x]
         , getUnique v == getUnique p, r > 0 ]
+
+-- | The calls of a definition to itself, in a continuation, with a side beside
+-- them that records (Note [What piles up]).
+--
+-- A side beside the call is another operand of a @RAND@ or @ROR@ above it, at
+-- any depth, inside the continuations round the call as well as outside
+-- them. It counts when it holds an obligation whose own @HENCE@ or @LEST@
+-- makes a record, written in the side itself, or in a definition that takes
+-- no input that the side is (such a definition is read as the side). A
+-- record that is the whole body of a name that takes no input, which a
+-- continuation names (@HENCE note@), is not read: the copies share the name,
+-- and it is made once however many take the event (#1321). One in a
+-- definition that takes an input is not read either.
+-- Only the places that give the continuation's value are read (the operands
+-- of @RAND@ and @ROR@, the branches of an @IF@ or @CONSIDER@, a @WHERE@ or
+-- @LET@ body, the @HENCE@ and @LEST@ of an obligation), and a call counts
+-- only when it passes each input as it was given.
+pilings :: Map Unique (Expr Resolved) -> Map Unique (Expr Resolved) -> Decide Resolved -> [Piling]
+pilings through nullary d = walk [] Nothing (bodyOf d)
+ where
+  self = getUnique (decideName d)
+  params = valueParams d
+  -- sibs: the other sides of the RANDs and RORs above, nearest first, each with
+  -- the number of its chain and its operator
+  walk :: [(Int, Text, Expr Resolved)] -> Maybe Continuation -> Expr Resolved -> [Piling]
+  walk sibs via = \ case
+    App _ v [] | Just b <- Map.lookup (getUnique v) through -> walk sibs via b
+    e@RAnd {} -> chain "RAND" (sidesOf isRAnd e)
+    e@ROr {} -> chain "ROR" (sidesOf isROr e)
+    IfThenElse _ _ t f -> walk sibs via t <> walk sibs via f
+    MultiWayIf _ gs other -> concat [walk sibs via b | MkGuardedExpr _ _ b <- gs] <> walk sibs via other
+    Consider _ _ brs -> concat [walk sibs via b | MkBranch _ _ b <- brs]
+    Where _ body _ -> walk sibs via body
+    LetIn _ ds body -> concat [walk sibs via (bodyOf ld) | LocalDecide _ ld <- ds, clausePart ld] <> walk sibs via body
+    Regulative _ (MkDeonton _ _ act _ _ _ hence lest) ->
+      foldMap (walk sibs (Just (HenceOf act.modal))) hence <> foldMap (walk sibs (Just (LestOf act.modal))) lest
+    Record _ _ _ _ _ (Just h) -> walk sibs (via <|> Just AfterRecord) h
+    e -> case (via, directCall e) of
+      (Just v, Just (f, as))
+        | getUnique f == self, unchanged as, (cid, op, line) : _ <- recording ->
+            [ MkPiling
+                { rule = decideText d, at = (getAnno e).range, via = v, operator = op
+                , open = length [() | (c, _, s) <- sibs, c == cid, holdsObligation s], record = line } ]
+      _ -> []
+   where
+    recording = [(c, op, l) | (c, op, s) <- sibs, Just l <- [recordIn s]]
+    chain op sides = concat
+      [ walk ([(length sibs, op, s) | (j, s) <- zip [0 :: Int ..] sides, j /= i] <> sibs) via side | (i, side) <- zip [0 ..] sides ]
+  isRAnd = \ case
+    RAnd {} -> True
+    _ -> False
+  isROr = \ case
+    ROr {} -> True
+    _ -> False
+  sidesOf :: (Expr Resolved -> Bool) -> Expr Resolved -> [Expr Resolved]
+  sidesOf isOp e = case e of
+    RAnd _ a b | isOp e -> sidesOf isOp a <> sidesOf isOp b
+    ROr _ a b | isOp e -> sidesOf isOp a <> sidesOf isOp b
+    _ -> [e]
+  holdsObligation s = any isObligation (universeExpr (readSide [self] s))
+  isObligation = \ case
+    Regulative {} -> True
+    _ -> False
+  -- the line of the first record made by the HENCE or LEST of an obligation
+  -- in the side itself
+  recordIn s = listToMaybe (sort
+    [ l
+    | Regulative _ (MkDeonton _ _ _ _ _ _ hence lest) <- universeExpr (readSide [self] s)
+    , c <- maybeToList hence <> maybeToList lest
+    , Record a _ _ _ _ _ <- universeExpr c
+    , Just r <- [a.range], let l = r.start.line ])
+  readName = \ case
+    App _ v [] | Just b <- Map.lookup (getUnique v) through -> readName b
+    e -> e
+  -- a side written as a name, or as a definition that takes no input (not the
+  -- rule itself, and none twice), is read as what it stands for
+  readSide seen = \ case
+    App _ v [] | u <- getUnique v, u `notElem` seen, Just b <- Map.lookup u through <|> Map.lookup u nullary -> readSide (u : seen) b
+    e -> e
+  -- every input passed as it was given: the call names the rule's own
+  -- parameters, each at its own place
+  unchanged as = length as == length params && and
+    [ case readName x of
+        App _ v [] -> getUnique v == getUnique p
+        _ -> False
+    | (k, x) <- as, p <- take 1 (drop k params) ]
 
 -- | Every definition of the module: top-level, in sections, and every
 -- WHERE\/LET definition inside them but the ones a definition written as
@@ -1335,7 +1453,10 @@ mulF _ _ = Unbounded
 --     (doc/tutorials/obligations/several-parties.l4) is three alternatives
 --     joined by @ROR@, each calling the rule again from its own @HENCE@: one
 --     payment fires one @HENCE@ and starts one copy, so the open alternatives
---     grow by a fixed number per event, not by a factor;
+--     grow by a fixed number per event, not by a factor. Joined by @RAND@
+--     instead, in a rule that makes a record, they are the "piles up"
+--     warning (Note [What piles up]), which is about records and not about
+--     the number of copies;
 --   * calls through a helper (@twice k MEANS k RAND k@, then @LEST (twice
 --     x)@), and calls under an @IF@ or @CONSIDER@ inside the operand. The
 --     run-time count of open obligations stops those;
@@ -1345,6 +1466,53 @@ mulF _ _ = Unbounded
 -- written out, as the text is written; it does not prove that the parameter
 -- reaches a stop (@b n@ above stops at @n EQUALS 0@ only for a whole @n@ from
 -- 0 up).
+
+------------------------------------------------------------------------
+-- Note [What piles up]
+------------------------------------------------------------------------
+-- A rule whose obligations call it again from their @HENCE@, joined by @RAND@
+-- or @ROR@, leaves the sides that were not taken open each time it goes
+-- round, and starts a whole new copy beside them: a @RAND@ waits for all its
+-- sides, and an @ROR@ drops the others only when one is fulfilled, which a
+-- side that starts the rule again is not. The next event that one of those
+-- sides offers is offered by the old copy and by every new copy, and each
+-- takes it, so a record made on that side is made once for each copy open.
+-- (@the account MEANS (charge HENCE the account) RAND (pay HENCE the account)
+-- RAND (book HENCE …)@, source-patterns entry 5.13, each side recording: in
+-- its first trace the second charge, of 80, is recorded three times and its
+-- payment five, where a @RECALL ALL@ lets the run read them.) A @RAND@ or
+-- @ROR@ inside the continuation, beside the call, piles the same way: each
+-- lap starts one more of its other side while the old ones stay open.
+--
+-- This is not "multiplies" (Note [What multiplies]): no continuation starts
+-- two copies at once, and what is wrong is not the number of open obligations
+-- (the run-time limit stops that) but that a record is made more than once.
+-- So the warning needs a side beside the call that records, and says so.
+--
+-- What is read, so that what is said is true (each limit measured at run
+-- time, 2026-12-24, on the review of this warning):
+--   * a self-call only, in a HENCE, a LEST or a RECORD's HENCE, that passes
+--     each input as it was given (@`the account`@, or @`hire` n@ for a rule
+--     given @n@). A call that passes another input (@`hire` (n PLUS 1)@) is
+--     taken to be the numbered copies that entry 5.13 recommends, and draws
+--     nothing. That is a judgment, not a check: a copy whose acts do not name
+--     the input still takes every event, and two sides that each pass on
+--     @n PLUS 1@ leave two copies with the same number open, each taking the
+--     next event;
+--   * a side beside it, in a RAND or ROR at any depth above the call, that
+--     holds an obligation whose own HENCE or LEST makes a record, written in
+--     that side itself (a name or a definition that takes no input that
+--     stands for the side is read as the side). A record that is the whole
+--     body of a name that takes no input, which a HENCE names (@HENCE note@),
+--     is not read: the copies share the name and it is made once per event
+--     (#1321). A record in a definition that takes an input is a miss. A
+--     record only on the side that calls the rule again is made once per
+--     event, so it draws nothing;
+--   * no reasoning about which sides can be open together: a side whose
+--     deadline has passed when the call runs is counted as open, a call under
+--     an IF is counted, and so is an ROR whose other side the same event
+--     fulfils.
+-- It does not follow a lap through another rule of the cycle.
 
 ------------------------------------------------------------------------
 -- Note [The function checks]

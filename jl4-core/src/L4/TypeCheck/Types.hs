@@ -1327,6 +1327,7 @@ cycleTroubleCode = \ case
   CouldNotCheckThat {} -> "lint/not-shown-to-end"
   GivesNoTime {}       -> "lint/starts-again-with-no-time"
   StartsCopies {}      -> "lint/starts-copies-at-once"
+  StartsBesideOpen {}  -> "lint/starts-again-beside-open-sides"
   NothingToExplain     -> "lint/ends-because-off-cycle"
 
 -- | Is this candidate still viable? Only 'SError'-severity diagnostics fail
