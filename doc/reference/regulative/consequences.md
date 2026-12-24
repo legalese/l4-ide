@@ -980,6 +980,7 @@ The answer of a first call does not show everything the contract still holds, bu
   A late start reveals nothing by itself: a missed deadline shows when an event comes, as in one run.
 - **When a waiting duty began.**
   `WITHIN 12 OF THE ARMING` counts from the start of the duty in the first call, and not from the start of the second call.
+  A duty that began after its own deadline fails when it began, whichever call brings that to light, and its `LEST` counts from then.
 - **Who acted last.**
   A `RECALL` that names no owner reads the record of the party whose act, or whose missed deadline, led to the duty that asks.
   For a duty that was waiting when the first call ended, that is the same party in the second call.

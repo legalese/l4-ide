@@ -308,6 +308,7 @@ Two things differ from the other solvers:
   Lines under a verdict say whether the question was rewritten, and whether Axeyum's own checker accepted a certificate for the proof.
   `l4 prove` asks z3 for no certificate, so this is more than it can say of a proof by z3.
   Where there is none, the proof rests on Axeyum's search, as a proof by z3 rests on z3's.
+  One reason is the limit of 2048 MB of memory, which `l4 prove` gives that program as it does z3: making a certificate can take more, and the proof is then given without it.
 
 Everything else is the same.
 In particular, L4's own evaluator still runs every counterexample, and still tries every proof at sample points.

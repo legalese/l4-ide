@@ -94,6 +94,12 @@ The two programs made here therefore keep the limit themselves, in a thread that
 `l4 prove` also stops whatever solver it started when it ends, but nothing can do that if `l4` is killed outright (SIGKILL).
 Axeyum's own program has no such stop, and could then run on.
 
+`l4 prove` gives the native program, `l4-axeyum`, 2048 MB of memory for a question, as it gives z3.
+A question that needs more is `unknown`, with "the solver ran out of memory" as the reason.
+Where the proof has been found and only its certificate needs more, the proof stands, and the line under it says that there is no certificate and why.
+The WebAssembly program has no limit of its own beyond the 4 GB that WebAssembly can address.
+`l4 prove` sets none for Axeyum's own program, nor for an `l4-axeyum` built before 2026-12-25, which has no such flag: build it again.
+
 With nothing native but Node:
 
 ```sh
@@ -121,7 +127,7 @@ Axeyum runs in a separate worker, so the page stays usable while it searches, an
 | `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.                                                                                 |
 | `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.                                                                                  |
 | `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 42 ways, one at a time, and reports which check notices each.                                                                              |
-| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limit.                                                           |
+| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limits of time and memory.                                       |
 
 `l4 prove FILE.l4 --emit-smt DIR` writes the scripts the last two read.
 With `--solver axeyum` as well, it also writes what Axeyum is sent, in files ending `-axeyum-whole.smt2`, `-axeyum-everyday.smt2` and `-axeyum-wider.smt2`; give `faults.py` a folder without those.
