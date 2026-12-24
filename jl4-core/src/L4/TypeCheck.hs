@@ -165,6 +165,7 @@ mkInitialCheckState substitution =
     , bindLogLen   = 0
     , overloadedCallees = Map.empty
     , openedPhraseReads = Set.empty
+    , deferralMemo = Nothing
     }
 
 mkInitialCheckEnv :: NormalizedUri -> Environment -> EntityInfo -> CheckEnv
@@ -194,6 +195,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , sectionStack = []
     , localBindings = Set.empty
     , keptPlaceholders = Set.empty
+    , skipDeferred = False
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
     , scopeDepth = 0
@@ -1086,7 +1088,7 @@ runCheckUnique c e s =
 -- every one of them.
 quietly :: Check a -> Check (Maybe a)
 quietly m = MkCheck $ \ e s ->
-  let candidates = runCheck m e s
+  let candidates = runCheck (fullSearch m) e s
   in case filter (viableCandidate . fst) candidates of
        ((w, s') : _) ->
          let (_discardedDiags, a) = runWith w
@@ -1787,13 +1789,13 @@ fractionalTraceStamp = \ case
 
 inferDirective :: Directive Name -> Check (Directive Resolved)
 inferDirective (LazyEval ann e) = errorContext (WhileCheckingExpression e) do
-  (re, _) <- prune $ inferExpr e
+  (re, _) <- pruneAvoidingDeferred $ inferExpr e
   pure (LazyEval ann re)
 inferDirective (LazyEvalTrace ann e) = errorContext (WhileCheckingExpression e) do
-  (re, _) <- prune $ inferExpr e
+  (re, _) <- pruneAvoidingDeferred $ inferExpr e
   pure (LazyEvalTrace ann re)
 inferDirective (Check ann e) = errorContext (WhileCheckingExpression e) do
-  (re, te) <- prune $ inferExpr e
+  (re, te) <- pruneAvoidingDeferred $ inferExpr e
   addError (CheckInfo te (rangeOf ann))
   pure (Check ann re)
 inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e) do
@@ -1801,7 +1803,7 @@ inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e)
   actionT <- fresh (NormalName "action")
   let contractT = contract partyT actionT
       eventT = event partyT actionT
-  re <- prune $ checkExpr ExpectRegulativeContractContext e contractT
+  re <- pruneAvoidingDeferred $ checkExpr ExpectRegulativeContractContext e contractT
   -- A trace is DATED when its start is a DATE (Time Units card U4, accepted
   -- by Meng 2026-12-02, condition 1). A start that checks as a NUMBER is a
   -- number trace, exactly as before, even if it would also check as a DATE.
@@ -1812,10 +1814,24 @@ inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e)
   -- start was also reported once for each stamp, as a NUMBER expected, and
   -- named NUMBER for the start; decided by Claude 2026-12-03, pending Meng's
   -- review.)
-  startIsNumber <- speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
-  startIsDate <- if startIsNumber
+  --
+  -- A start that fits through what its own section binds is read as that;
+  -- a later section's binding of the name, not inferred yet, which fits a
+  -- NUMBER whatever the section's own is, is asked about only if neither fits
+  -- (legalese/l4-ide#1339).
+  startIsNumberOwn <- speculateOwn (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
+  startIsDateOwn <- if startIsNumberOwn
     then pure False
-    else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
+    else speculateOwn (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
+  let startFitsOwn = startIsNumberOwn || startIsDateOwn
+  startIsNumber <- if startFitsOwn
+    then pure startIsNumberOwn
+    else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t number))
+  startIsDate <- if startFitsOwn
+    then pure startIsDateOwn
+    else if startIsNumber
+      then pure False
+      else speculate (True <$ prune (checkExpr ExpectRegulativeTimestampContext t date))
   dated <- if
     | startIsNumber -> pure False
     | startIsDate   -> pure True
@@ -1825,14 +1841,14 @@ inferDirective (Contract ann e t evs) = errorContext (WhileCheckingExpression e)
   rt <- if dated
     -- the start's own node records that the trace is dated: the evaluator,
     -- `l4 lts` and `l4 explore` read it there ('L4.Instant.isDatedStart')
-    then setAnnResolvedType date Nothing =<< prune (checkExpr ExpectRegulativeTimestampContext t date)
-    else prune $ checkExpr ExpectRegulativeTimestampContext t number
+    then setAnnResolvedType date Nothing =<< pruneAvoidingDeferred (checkExpr ExpectRegulativeTimestampContext t date)
+    else pruneAvoidingDeferred $ checkExpr ExpectRegulativeTimestampContext t number
   -- On a dated trace each event written here, and each WAITUNTIL, is stamped
   -- with a DATE ('datedTraceList'); an event value built elsewhere keeps its
   -- NUMBER stamp and is not checked against the start: that hole stays open
   -- until EVENT is re-typed (T1).
   revs <- local (\ env -> env {datedTraceList = dated}) $
-    traverse (prune . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
+    traverse (pruneAvoidingDeferred . flip (checkExpr ExpectRegulativeEventContext) eventT) evs
   -- a stamp that is not a whole number is used as written; what is worth
   -- saying is what @l4 explore@ does not do with it. The start, @rt@, is
   -- left out on purpose: the explorer reads it (see 'fractionalTraceStamp')
@@ -1843,15 +1859,15 @@ inferDirective (AssertRefused ann e mmsg) = errorContext (WhileCheckingExpressio
   -- NOT checked against BOOLEAN: the asserted expression is expected to refuse,
   -- and a refusal is at any type, so the expression may have any type at all.
   -- The 'prune' is load-bearing for the same T4 reason as the sibling cases.
-  (e', _) <- prune $ inferExpr e
-  mmsg' <- traverse (\m -> prune $ checkExpr ExpectRefuseMessageContext m string) mmsg
+  (e', _) <- pruneAvoidingDeferred $ inferExpr e
+  mmsg' <- traverse (\m -> pruneAvoidingDeferred $ checkExpr ExpectRefuseMessageContext m string) mmsg
   pure (AssertRefused ann e' mmsg')
 inferDirective (Assert ann e) = errorContext (WhileCheckingExpression e) do
   -- The 'prune' is load-bearing: like the sibling directive cases above, we must
   -- collapse candidate results here, so that an ambiguous-but-well-typed expression
   -- surfaces as an 'AmbiguousTermError' diagnostic instead of leaking multiple
   -- results into 'runCheckUnique' (which calls 'error'). See specs/as-built/tc-soundness.md.
-  e' <- prune $ checkExpr ExpectAssertContext e boolean
+  e' <- pruneAvoidingDeferred $ checkExpr ExpectAssertContext e boolean
   pure (Assert ann e')
 
 -- We process imports prior to normal scope- and type-checking. Therefore, this is trivial.
@@ -1988,14 +2004,14 @@ inferTopDecl :: AssumeOrigin -> TopDecl Name -> Check (TopDecl Resolved, [CheckI
 inferTopDecl _ (Declare ann declare@(MkDeclare _ _ (MkAppForm _ dn _ _) _)) = do
   rejectNonassertable "a declaration" (Just (rawNameToText (rawName dn))) ann
   rejectEndsBecause "a declaration" (Just (rawNameToText (rawName dn))) ann
-  (rdeclare, extends) <- prune $ inferDeclare declare
+  (rdeclare, extends) <- pruneAvoidingDeferred $ inferDeclare declare
   pure (Declare ann rdeclare, extends)
 inferTopDecl _ (Decide ann decide) = do
   rejectNonassertableOnInput decide
   checkEndsBecauseOnDecide decide
   refuseExportedClausesWithoutGiven decide
   refused <- refuseDefinitionsInMixfixForm decide
-  (rdecide, extends) <- prune $ (if refused then withoutWarnings else id) (inferDecide decide)
+  (rdecide, extends) <- pruneAvoidingDeferred $ (if refused then withoutWarnings else id) (inferDecide decide)
   -- A top-level rule's body, with its inputs, for the performer check to read
   -- a call through ('performerOfExpr'). Only here, and not in 'inferDecide':
   -- a @WHERE@ local is checked under 'softprune', which does not merge an
@@ -2009,7 +2025,7 @@ inferTopDecl _ (Decide ann decide) = do
 inferTopDecl origin (Assume ann assume@(MkAssume _ _ (MkAppForm _ an _ _) _ _)) = do
   rejectNonassertable "an input" (Just (rawNameToText (rawName an))) ann
   rejectEndsBecause "an assumption" (Just (rawNameToText (rawName an))) ann
-  (rassume, extends) <- prune $ inferAssume origin assume
+  (rassume, extends) <- pruneAvoidingDeferred $ inferAssume origin assume
   pure (Assume ann rassume, extends)
 inferTopDecl _ (Directive ann directive) = do
   rejectNonassertable "a directive" Nothing ann
@@ -2033,7 +2049,7 @@ inferTopDecl _ (Timezone ann tzExpr) = errorContext (WhileCheckingExpression tzE
   -- 'prune' collapses ambiguous candidates into an 'AmbiguousTermError' diagnostic
   -- (instead of crashing in 'runCheckUnique'), and the context supplies the
   -- source range for that diagnostic. See specs/as-built/tc-soundness.md.
-  (rtzExpr, _ty) <- prune $ inferExpr tzExpr
+  (rtzExpr, _ty) <- pruneAvoidingDeferred $ inferExpr tzExpr
   pure (Timezone ann rtzExpr, [])
 
 -- | @\@nonassertable@ marks a named step; on anything else, above it or
@@ -2450,8 +2466,8 @@ checkClausesLet ec ann ds e t
 -- mention prints as what was inferred, not as a bare inference variable.
 speculatively :: Check a -> Check ()
 speculatively m = MkCheck \ e s ->
-  [ (foldr With (Plain ()) diags', s { supply = s''.supply, plural = s'.plural })
-  | (w, s') <- runCheck m e s
+  [ (foldr With (Plain ()) diags', s { supply = s''.supply, plural = s'.plural, deferredChoices = s'.deferredChoices })
+  | (w, s') <- runCheck (fullSearch m) e s
   , let (diags, _) = runWith w
   , (w', s'') <- take 1 (runCheck (traverse applySubst diags) e s')
   , let (_, diags') = runWith w'
@@ -5535,10 +5551,12 @@ inferApp argContext ann n es = asValue do
 
   -- 1. - 5. Direct inference first; the variadic-construction rescue
   -- (SET-OPERATORS-SPEC §D7.1, "route α") is a biased FALLBACK via
-  -- 'orElse': it participates only when NO direct resolution of the call
-  -- site succeeds, so any program that typechecks without it — e.g. a
+  -- 'orElseKeepAll': it participates only when NO direct resolution of the
+  -- call site succeeds, so any program that typechecks without it — e.g. a
   -- same-named function overload outcompeting a same-named constructor —
-  -- keeps its meaning verbatim. Within the fallback, a record constructor
+  -- keeps its meaning verbatim. (A direct resolution that succeeds only
+  -- through a binding of a later section that is not inferred yet is no
+  -- success: spec §12, FIX D, legalese/l4-ide#1339.) Within the fallback, a record constructor
   -- with exactly one LIST-typed field applied to two or more arguments
   -- collects the arguments into a synthesized List literal:
   -- C OF e1, ..., en  ==>  C OF (LIST e1, ..., en); every other candidate

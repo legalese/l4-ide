@@ -94,6 +94,12 @@ The two programs made here therefore keep the limit themselves, in a thread that
 `l4 prove` also stops whatever solver it started when it ends, but nothing can do that if `l4` is killed outright (SIGKILL).
 Axeyum's own program has no such stop, and could then run on.
 
+`l4 prove` gives the native program, `l4-axeyum`, 2048 MB of memory for a question, as it gives z3.
+A question that needs more is `unknown`, with "the solver ran out of memory" as the reason.
+Where the proof has been found and only its certificate needs more, the proof stands, and the line under it says that there is no certificate and why.
+The WebAssembly program has no limit of its own beyond the 4 GB that WebAssembly can address.
+`l4 prove` sets none for Axeyum's own program, nor for an `l4-axeyum` built before 2026-12-25, which has no such flag: build it again.
+
 With nothing native but Node:
 
 ```sh
@@ -120,8 +126,8 @@ Axeyum runs in a separate worker, so the page stays usable while it searches, an
 | `bin/check-verdicts.mjs --l4 L4 [FILE.l4 ...]`    | `l4 prove` with z3 and with Axeyum, on every file under `jl4/tests-cli/fixtures/prove`: no opposite verdicts, and how many questions each settles, and in what time. |
 | `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.                                                                                 |
 | `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.                                                                                  |
-| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 42 ways, one at a time, and reports which check notices each.                                                                              |
-| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limit.                                                           |
+| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 50 ways, one at a time, and reports which check notices each.                                                                              |
+| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limits of time and memory.                                       |
 
 `l4 prove FILE.l4 --emit-smt DIR` writes the scripts the last two read.
 With `--solver axeyum` as well, it also writes what Axeyum is sent, in files ending `-axeyum-whole.smt2`, `-axeyum-everyday.smt2` and `-axeyum-wider.smt2`; give `faults.py` a folder without those.
@@ -139,8 +145,13 @@ At Axeyum b7cecdf420, with z3 4.15.4 as the reference:
   Most of the questions it added are about dates, and none is from the encodings of real law.
   One more question takes about as long as the limit, and was settled in one of those earlier runs.
   z3, with 3 seconds each, settles 847 of the 851, and Axeyum settles one of the four it does not.
-- **What restating does for it** (the same run): 337 of the questions use a rounding or ask whether a number is whole.
-  Of those Axeyum answered 124 as L4 writes them (2026-12-23), and settles 308 as L4 asks them now.
+- **What the range of a whole number adds** (2026-12-25, 854 questions, now with three about a type that contains itself, which cannot be restated; 4.5 seconds each on an Apple M4 with other work to do): 815 settled, 710 of 746 and 105 of 108 from the encodings of real law.
+  Without that step it was 807 of the 854 the day before, on the quieter M1.
+  Eight are new and none is lost.
+  A quotient that can only be one of a few numbers is written as a case for each: six months after a date is in this year or the next.
+  z3 gives no opposite answer to any of the 836 that are restated, and settles two in this form that it does not settle in 3 seconds in the form before.
+- **What restating does for it** (2026-12-24, but as said): 337 of the questions use a rounding or ask whether a number is whole.
+  Of those Axeyum answered 124 as L4 writes them (2026-12-23), 308 as L4 asked them on 2026-12-24, and 316 as it asks them since 2026-12-25.
   Of the other 514 it answered 492 as written, and settles 499: some of its answers as written come without values that L4 can check, and L4 counts no proof of a question it could not restate.
 - **Rounding down** (2026-12-23): "the rebate never rises when income rises", of the rule in `rates-rebate-buggy.l4`, which rounds down, is proved with Axeyum in about 3 seconds, through the wider question.
   As L4 writes it, z3 gives no answer in 10 seconds, nor cvc5 1.4.2 in 120.
@@ -155,8 +166,11 @@ At Axeyum b7cecdf420, with z3 4.15.4 as the reference:
 - **A third review, of the restatement as it is since 2026-12-24**, by a reader who had not seen the reasoning behind it: it found no wrong proof.
   About 190,000 scripts of the shapes that `l4 prove` writes went to z3 as written and in every form, with no opposite answer.
   More than 90,000 of them were built to have a counterexample, so that any proof of one would have been wrong, whatever z3 says of it.
+- **A fourth review, of what the ranges add** (2026-12-25): it found no wrong proof, by reading or in about 16,400 random scripts and 2,900 altered copies of L4's own questions.
+  For most of the random ones z3 also said that neither script has a counterexample that the other has not.
 - **Faults planted in the restatement** (2026-12-24, with 107 of the questions): all 42 are noticed.
   About half of them are noticed only by the unit tests, because no script among those shows them, or because z3 alone cannot.
+  Eight more in what the ranges add (2026-12-25, with 72 questions) are noticed too, one of them only by the unit tests.
 - **z3 is unaffected** (2026-12-23): on 362 files, `l4 prove`, `--json` and `--emit-smt` give exactly what they did before the engine moved.
   So do the reports with cvc5 1.4.2, on the same files: named alone, and asked where z3 gave no answer, which happened in 4 of them.
 

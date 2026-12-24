@@ -101,6 +101,10 @@ The last lines say what was covered: how many assertions, how many the evaluator
 So it does not take the solver's word for anything:
 
 - A **counterexample** is run back through the ordinary L4 evaluator, the same one `l4 run` uses, with the solver's values filled in. It is reported as `refuted` only if the evaluator agrees the assertion fails there.
+- Where **no solver settles it**, because each ran out of time or said unknown, or because one gave a counterexample that cannot be used, `l4 prove` tries values of its own: the sample points at which it would have checked a proof.
+  If the evaluator says the assertion fails at one of them, the verdict is `refuted`, and the line says that the counterexample was found by trying values and not by a solver.
+  If it fails at none, the verdict stays `unknown`: trying values can refute an assertion and never prove one.
+  The trial ends at the first value at which the evaluator stops at a limit, and after about `--timeout` seconds in all.
 - A **proof** is spot-checked: the evaluator is run at up to 64 sample points, and must say TRUE at each.
   This catches a translation that proves too much.
   What the points hold is under "What the spot check tries" below.
@@ -225,14 +229,14 @@ Where z3 answered, cvc5 is not asked, and the report is what it would have been 
 A z3 that starts and then prints something `l4 prove` cannot read is not taken to have given no answer: that is an `ENCODING DEFECT`, as it was before there was a second solver, and cvc5 is not asked.
 A z3 that crashes, is killed, stops with a status other than 0 and 1, prints nothing, or runs out of memory has given no answer, as one that runs out of time has, whatever it printed first (`sat` and then a crash is not a `sat`): its row says what the exit status was, and cvc5 is asked next.
 cvc5's exit statuses have not been measured, so cvc5's output is read whatever its status; it has given no answer when it prints nothing, prints what cannot be read, says unknown, or runs out of memory.
-z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, and cvc5 is asked next; cvc5's memory is not limited by `l4 prove`, and the question that used up z3's memory is the very one it gets.
+z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, unless cvc5, which is asked next, answers or a trial of values refutes it; cvc5's memory is not limited by `l4 prove`, and the question that used up z3's memory is the very one it gets.
 
 On macOS and Linux, a solver ends when the `l4 prove` that started it does: when the time is up, on Ctrl-C, when an editor or a CI job stops `l4`, and when its terminal is closed.
 So does a solver started by a script that you named in `Z3_EXE`, `CVC5_EXE` or `AXEYUM_EXE`, unless the script runs it in a process group of its own, as `timeout` does.
 If `l4` is killed outright (SIGKILL), or is stopped by another program on Windows, it cannot end the solver; z3 and cvc5 then stop by themselves two seconds after `--timeout`.
 In VS Code, the L4 language server ends its solver in the same cases, and when you quit the editor.
 
-cvc5 is given exactly the script z3 was given, and the same time: `--timeout` is the time each solver gets for each assertion, so an assertion neither solver can settle takes up to twice that.
+cvc5 is given exactly the script z3 was given, and the same time: `--timeout` is the time each solver gets for each assertion, so an assertion neither solver can settle takes up to twice that, and up to as long again for the trial of values ([above](#every-answer-is-checked-twice)).
 When cvc5 settles one, its line says so, and gives z3's reason.
 This is the report for a claim that a grant, rounded to a whole number, never shrinks as the months it is paid for grow: z3 does not settle it in 10 seconds, and cvc5 proves it in a fraction of one.
 
@@ -245,7 +249,7 @@ solver: Z3 version 4.16.0 - 64 bit
 second solver: cvc5 1.4.2 [git 282d5e0 on branch HEAD], asked where z3 gave no answer: 1 obligation
 ```
 
-When neither settles an assertion, the verdict is `unknown`, with z3's reason first and then cvc5's.
+When neither settles an assertion, and a trial of values does not refute it, the verdict is `unknown`, with z3's reason first and then cvc5's.
 In outline, for an assertion on line 12 of a file `rules.l4` (the name, the position and the elided assertion are made up; the two reason lines are what `l4 prove` prints):
 
 ```
@@ -254,12 +258,12 @@ In outline, for an assertion on line 12 of a file `rules.l4` (the name, the posi
       cvc5, asked next, gave no answer either: timeout after 10s
 ```
 
-Without cvc5 installed, an assertion z3 gave no answer to is `unknown` exactly as before, and one line at the end says how many were not retried, so you know that installing cvc5 might help.
+Without cvc5 installed, an assertion z3 gave no answer to is `unknown`, unless a trial of values refutes it, and one line at the end says how many were not retried, so you know that installing cvc5 might help.
 If z3 answered everything, that line is not printed.
 
 Output from cvc5 that `l4 prove` cannot read counts as no answer, so a cvc5 that prints something unexpected leaves an `unknown` as it was rather than turning it into a failure.
 An answer from cvc5 that the evaluator disagrees with is still an `ENCODING DEFECT`, as one from z3 is.
-An answer from cvc5 that cannot be checked leaves the verdict `unknown`: a counterexample with a value that is not a rational number, say (see the limits below).
+An answer from cvc5 that cannot be checked settles nothing: a counterexample with a value that is not a rational number, say (see the limits below).
 Its row gives that reason, and then what cvc5 said, as in `cvc5 said sat after z3 gave no answer: timeout after 10s`.
 
 `--solver` chooses the solvers and the order to ask them in:
@@ -308,19 +312,20 @@ Two things differ from the other solvers:
   Lines under a verdict say whether the question was rewritten, and whether Axeyum's own checker accepted a certificate for the proof.
   `l4 prove` asks z3 for no certificate, so this is more than it can say of a proof by z3.
   Where there is none, the proof rests on Axeyum's search, as a proof by z3 rests on z3's.
+  One reason is the limit of 2048 MB of memory, which `l4 prove` gives that program as it does z3: making a certificate can take more, and the proof is then given without it.
 
 Everything else is the same.
 In particular, L4's own evaluator still runs every counterexample, and still tries every proof at sample points.
 
 ### Exit status
 
-| status | meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                                                                                                                                                                                                                                                                                                                                                                     |
-| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE`, `CVC5_EXE` or `AXEYUM_EXE` names a file that does not exist, or an evaluation went past `--eval-timeout` or `--max-eval-memory-mb` (the run stops there, after printing the report, in which every assertion the solver answered is unknown, those before the stop included, because the evaluator's check of the solver's answer runs after every evaluation; one whose question the solver rejected is still an encoding defect, and the status is 1 even then) |
-| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| status | meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                                                                                                                                                                                                                                                                                                                                                                                          |
+| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE`, `CVC5_EXE` or `AXEYUM_EXE` names a file that does not exist, or an evaluation other than a trial's went past `--eval-timeout` or `--max-eval-memory-mb` (the run stops there, after printing the report, in which every assertion the solver answered is unknown, those before the stop included, because the evaluator's check of the solver's answer runs after every evaluation; one whose question the solver rejected is still an encoding defect, and the status is 1 even then) |
+| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ### Machine-readable output: `--json`
 
@@ -342,8 +347,8 @@ Each object has these keys, every one of them present, with `null` where it does
 | `end_column` | the column it ends on                                                                                                                                                                                      |
 | `assert`     | the assertion, on one line                                                                                                                                                                                 |
 | `verdict`    | `"proved"`, `"vacuous"` (proved, and no input satisfies the premises), `"refuted"`, `"unknown"`, `"encoding defect"`, or `"decided"` (not an obligation: the evaluator's own)                              |
-| `solver`     | the solver that answered, `"z3"`, `"cvc5"` or `"axeyum"`; `null` when none did, or none was asked                                                                                                          |
-| `no_answer`  | the solvers that gave no answer, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none                                                                                       |
+| `solver`     | the solver that answered, `"z3"`, `"cvc5"` or `"axeyum"`; `null` when none did, or none was asked; a `refuted` assertion with `null` was refuted by trying values                                          |
+| `no_answer`  | the solvers that gave no answer, or one that could not be used where a trial of values then refuted the assertion, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none     |
 | `witness`    | for `refuted`, the counterexample: an array of inputs, in the order the report prints them (below)                                                                                                         |
 | `reason`     | the row's explanation: why for `unknown` and `encoding defect`, what the evaluator said for `refuted` and `decided`, `"no input satisfies the premises"` for `vacuous`                                     |
 | `fails`      | for `decided`, whether the evaluator's answer fails the file (FALSE, or an error); `null` otherwise                                                                                                        |
@@ -476,7 +481,7 @@ Where the evaluator raises (30 February; a year that is a fraction; a division b
 Day arithmetic is where a solver is slowest.
 What follows are measurements of particular claims, made on 2026-12-18 on the scripts that `l4 prove --emit-smt` writes, with z3 4.8.12 (the one Ubuntu 24.04 packages) and z3 4.16.0, in seconds of CPU time on a busy machine: they are not a rule about which claims settle.
 Every claim in the date files of `l4 prove`'s own tests (180 of them) settled on both, each in under 3 seconds (under 0.6 on z3 4.8.12), and the two day-number files among them ([dates-day-numbers.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-numbers.l4) and [dates-day-arithmetic.l4](../../../jl4/tests-cli/fixtures/prove/dates-day-arithmetic.l4)) gave the same verdicts on z3 4.13.0 and 4.8.9 too.
-A claim a solver does not settle within `--timeout` is `unknown (timeout after 10s)`, never a wrong answer.
+A claim a solver does not settle within `--timeout` is `unknown (timeout after 10s)`, unless a trial of values refutes it, and never a wrong answer.
 These did not settle at the default 10 seconds:
 
 - refutations over a day count or a date that is itself an input, such as `(a PLUS n) MINUS a` being at most 29 for every `n` from 0 to 30: z3 4.8.12 gave no answer in 20 seconds to each of five such claims, and z3 4.16.0 refuted each in under a second;
@@ -533,7 +538,7 @@ If one does not, `Date` is not read as the library's but as it is written, like 
 **When the solver takes too long.**
 A solver can run out of time on a question about months or day counts, though every date claim in the date files of `l4 prove`'s own tests settled on z3 4.8.12 (the one Ubuntu 24.04 packages) and on z3 4.16.0, none taking 3 seconds of CPU time (measured 2026-12-18), including `add months` with the number of months itself an input.
 The day-number claims that did not settle, and what did, are listed under Day numbers above.
-Where a solver has not answered in `--timeout` seconds (10 unless you say), the line is `unknown (timeout after 10s)`, and never `proved`.
+Where a solver has not answered in `--timeout` seconds (10 unless you say), the line is `unknown (timeout after 10s)`, or `refuted` if a trial of values finds that it fails, and never `proved`.
 Give it longer with `--timeout 60`; if cvc5 is installed it is asked next, with the same time.
 
 ## Types that take a parameter
@@ -662,7 +667,7 @@ These are stated here because you would otherwise find them out from a wrong con
 - **Only this file's assertions.** The `#ASSERT`s of imported files are not attempted, and neither are `#ASSERT REFUSED` lines.
 - **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects and the like) sees only the file you named; when a proof relies on rules from an imported file, the report names them.
 - **A counterexample that needs an irrational number** (for `x TIMES x EQUALS 2`, say) cannot be given as an L4 value, so the verdict is `unknown (model value not a rational: …)`, even though the assertion is refutable.
-- **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the verdict is `unknown` with that reason.
+- **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does, and no trial of values refutes it, the verdict is `unknown` with that reason.
 - **Rounding down (`FLOOR`) across two unknown inputs can defeat z3, even for a true statement.**
   In the worked example above, "the buggy rebate never rises when income rises" is true.
   With z3 4.16.0 and no cvc5 installed, `l4 prove` reports it `unknown`, with the reason `timeout after 10s` at the default timeout and `timeout after 120s` with `--timeout 120`.

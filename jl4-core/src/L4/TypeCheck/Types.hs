@@ -140,6 +140,13 @@ data CheckState =
     -- shadowed definition each one means is reported, once the module is
     -- checked. Every outcome of a search reads a phrase the same way, so
     -- this is not part of what tells outcomes apart ('stateKey').
+    , deferralMemo :: !(Maybe ((Int, Int), Bool))
+    -- ^ The last answer of 'deferralPossible', with the sizes of
+    -- 'sectionPaths' and of the environment's entity table it was found at
+    -- (neither shrinks, and every name of a module is in both before its first
+    -- rule is checked), so that it is found once and not for each top-level
+    -- declaration. Not part of what tells outcomes apart ('stateKey'): an
+    -- outcome that lacks it finds it again.
     }
   deriving stock (Generic)
 
@@ -1743,6 +1750,14 @@ data CheckEnv =
     -- use of the name that applies it (@count items@) finds the function, and a
     -- later use that compares it (@count > 0@) finds the placeholder. Set by
     -- 'extendKnownBound'.
+    , skipDeferred         :: !Bool
+    -- ^ Run the check without the branches that resolve a name to a binding
+    -- the checker has not inferred yet and that lies off the section ancestry
+    -- ('resolveTermFilteredIn', FIX D), whenever a branch that does not is
+    -- left. Set by 'pruneAvoidingDeferred' for its first try of a top-level
+    -- check, and never anywhere else; a first try that comes out as one
+    -- error-free answer is that answer ('pruneAvoidingDeferred' says why), and
+    -- any other result is thrown away for a run with the flag off.
     , actionPatternPos     :: !ActionPatternPos
     -- ^ Where in a /regulative action pattern/ the checker currently is, if
     -- anywhere. This is the flag that switches on R1 of
@@ -1853,6 +1868,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , sectionStack = []
     , localBindings = Set.empty
     , keptPlaceholders = Set.empty
+    , skipDeferred = False
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
     , scopeDepth = 0
@@ -2585,18 +2601,22 @@ resolveTermFilteredIn shadowing p viab n kont = do
       markDeferred (t', act)
         = (t', modifying #deferredChoices (+ 1) >> act)
       candidates =
-        [ (k, u, if isDeferred (k, isVal, u) then markDeferred a else a)
-        | (k, isVal, u, a) <- filter keepCand candidates0 ]
+        [ (k, u, (deferred, if deferred then markDeferred a else a))
+        | (k, isVal, u, a) <- filter keepCand candidates0
+        , let deferred = isDeferred (k, isVal, u) ]
+  skipD <- asks (.skipDeferred)
   case selectByProximityPerType curUri current paths candidates of
     [] -> do
       v <- fresh (rawName n)
       n' <- setAnnResolvedType v Nothing n
       rn <- outOfScope n' v
       kont (rn, v)
-    [(_t, x)] -> x >>= kont
-    xs ->
+    [(_deferred, (_t, x))] -> x >>= kont
+    flagged ->
       let
-        keptT = [ (t', x) | (t', x) <- xs, viab t' ]
+        xs = map snd flagged
+        keptF = [ (d, (t', x)) | (d, (t', x)) <- flagged, viab t' ]
+        keptT = map snd keptF
         kept0 = map snd keptT
         -- Several candidates remain in the running: remember, on each branch,
         -- which one it chose and what the others were, so that a named site can
@@ -2606,6 +2626,17 @@ resolveTermFilteredIn shadowing p viab n kont = do
         kept
           | length kept0 > 1 = zipWith markOverloaded [0 :: Int ..] keptT
           | otherwise        = kept0
+        -- The branches that run. In the first try of 'pruneAvoidingDeferred'
+        -- the branches that took a binding not yet inferred, off the
+        -- ancestry, are left out as long as another branch is left: every
+        -- one of them runs the rest of the check, and a name that a dozen
+        -- later sections bind again made that a dozen runs for each use of
+        -- the name, to the power of the uses. They are left out only here,
+        -- after 'kept' has been made from all of them, so that the others
+        -- are marked as overloads as before.
+        runs
+          | skipD, any (not . fst) keptF = [ k | (k, (d, _)) <- zip kept keptF, not d ]
+          | otherwise                    = kept
         markOverloaded i (_, cand) = do
           chosen@(rn, _) <- cand
           modifying #overloadedCallees
@@ -2618,7 +2649,7 @@ resolveTermFilteredIn shadowing p viab n kont = do
           rn <- ambiguousTerm n' xs'
           pure (rn, v)
       in
-        forkWithLazyFallback kept fallback kont
+        forkWithLazyFallback runs fallback kont
   where
     -- Group by the declared type (via its annotation-insensitive 'typeKey') so
     -- that same-typed bindings shadow lexically while distinct overloads remain
@@ -2968,17 +2999,49 @@ ensureSameRef r1 r2 =
 optionallyNamedTypeType :: OptionallyNamedType n -> Type' n
 optionallyNamedTypeType (MkOptionallyNamedType _ _ t) = t
 
--- | Biased choice. Only takes the second option if the first fails.
+-- | Run a sub-search that decides from the whole set of its outcomes
+-- ('orElse', 'orElseKeepAll', 'speculate', 'L4.TypeCheck.quietly',
+-- 'L4.TypeCheck.speculatively') as the whole search, with the branches that
+-- 'pruneAvoidingDeferred' leaves out of its first try. What these read of
+-- their outcomes is not only the outcomes without a marked choice: a first
+-- alternative that succeeds only through a binding not yet inferred is
+-- still a success, and an answer that is a boolean or a diagnostic is not
+-- one of the 'deferredChoices' the first try counts.
+fullSearch :: Check a -> Check a
+fullSearch = local \ env -> env { skipDeferred = False }
+
+-- | Did this outcome choose a binding that is not yet inferred and lies off
+-- the ancestry, since the search started from @s0@ (spec §12, FIX D;
+-- 'resolveTermFilteredIn')?
+markedSince :: CheckState -> (With CheckErrorWithContext a, CheckState) -> Bool
+markedSince s0 (_, st) = st.deferredChoices > s0.deferredChoices
+
+-- | A success that took no such choice.
+unmarkedSuccess :: CheckState -> (With CheckErrorWithContext a, CheckState) -> Bool
+unmarkedSuccess s0 c = viableCandidate (fst c) && not (markedSince s0 c)
+
+-- | Biased choice. Only takes the second option if the first fails, or
+-- succeeds only through a binding not yet inferred and the second does
+-- not.
 --
 orElse :: Check a -> Check a -> Check a
 orElse m1 m2 = do
   MkCheck $ \ e s ->
     let
-      candidates = runCheck m1 e s
+      candidates = runCheck (fullSearch m1) e s
     in
       case filter (viableCandidate . fst) candidates of
         [] -> runCheck m2 e s
-        xs -> xs
+        xs
+          | any (not . markedSince s) xs -> xs
+          -- The first computation succeeds only through a binding not yet
+          -- inferred, off the ancestry ('deferredChoices'), which loses to a
+          -- success that took none (spec §12, FIX D: it never out-competes an
+          -- ancestor whose own branch type-checks). The second computation is
+          -- such a success if it has one; if not, the first stands.
+          | otherwise ->
+              let other = runCheck m2 e s
+              in if any (unmarkedSuccess s) other then other else xs
 
 -- | Like 'orElse', but when the first computation has at least one success,
 -- return its ENTIRE candidate set — successes and error candidates alike —
@@ -2997,11 +3060,18 @@ orElseKeepAll :: Check a -> Check a -> Check a
 orElseKeepAll m1 m2 = do
   MkCheck $ \ e s ->
     let
-      candidates = runCheck m1 e s
+      candidates = runCheck (fullSearch m1) e s
     in
-      if any (viableCandidate . fst) candidates
+      if any (unmarkedSuccess s) candidates
         then candidates
-        else runCheck m2 e s
+        else
+          let other = runCheck m2 e s
+          in if any (viableCandidate . fst) candidates
+               -- successes of the first computation that all took a binding
+               -- not yet inferred lose to one of the second that took none
+               -- (see 'orElse')
+               then (if any (unmarkedSuccess s) other then other else candidates)
+               else other
 
 -- | Would the computation come out 'True' on some branch that reports no error?
 --
@@ -3010,9 +3080,28 @@ orElseKeepAll m1 m2 = do
 -- one outcome comes back, in the state the caller had. This is for asking
 -- whether something WOULD fit. 'orElse' is for keeping the first computation
 -- that does.
+--
+-- A success through a binding of a later section that is not inferred yet counts
+-- here, as it does for 'prune' when it is the only success: the section's own
+-- binding may fit nothing (the flat fallback of spec §12, FIX D). Counting it
+-- where an unmarked success is also asked about is 'speculateOwn''s.
 speculate :: Check Bool -> Check Bool
 speculate m = MkCheck $ \ e s ->
-  [ ( Plain (or [ b | (w, _) <- runCheck m e s, viableCandidate w, let (_, b) = runWith w ])
+  [ ( Plain (or [ b | (w, _) <- runCheck (fullSearch m) e s, viableCandidate w, let (_, b) = runWith w ])
+    , s
+    )
+  ]
+
+-- | 'speculate', but counting only a success that took no binding not yet
+-- inferred, off the ancestry ('markedSince'): would it fit through what the
+-- site's own section binds? For a choice between readings of one site where
+-- one reading fits so and another only through a later section's binding, the
+-- first is the one (legalese/l4-ide#1339; spec §12, FIX D: it never
+-- out-competes an ancestor). Where no reading fits so, ask again with
+-- 'speculate'.
+speculateOwn :: Check Bool -> Check Bool
+speculateOwn m = MkCheck $ \ e s ->
+  [ ( Plain (or [ b | c@(w, _) <- runCheck (fullSearch m) e s, unmarkedSuccess s c, let (_, b) = runWith w ])
     , s
     )
   ]
@@ -3127,6 +3216,97 @@ prune m = do
         case leastDeferred of
           Just c  -> [c]
           Nothing -> proc candidates
+
+-- | 'prune' for the check of one top-level declaration or directive, which
+-- tries it first without the branches that resolve a name to a binding the
+-- checker has not inferred yet ('resolveTermFilteredIn', FIX D), and runs it
+-- again with them only if that try does not come out as one answer without an
+-- error.
+--
+-- What FIX D leaves in the running is, for each use of a name, one branch per
+-- same-named binding in a later section (a section's @GIVEN@ is elaborated to
+-- a 0-ary @ASSUME@ whose type is not known until that @ASSUME@ is inferred,
+-- which is after every use above it). Every branch runs the rest of the
+-- check, and each of them binds a variable of its own, so the outcomes are
+-- told apart and none is merged ('mergeAlike'): with five sections that bind
+-- @a@ and @b@, an assertion of four conditions was 22 GB of allocation, and
+-- each further condition ten times that (legalese/l4-ide#1335). With the
+-- later bindings in a section ABOVE the use, the same check is 13 MB.
+--
+-- The answer of the first try is the answer 'prune' would have given. A
+-- path that took one of the left-out branches has made at least one
+-- 'deferredChoices' more than a path that made none, and 'prune' chooses by
+-- the fewest of them when exactly one path has the fewest ('leastDeferred');
+-- the first try keeps every path that made none, in the states it has in the
+-- whole search, because the branches start from the state at the fork and do
+-- not see each other. So where the first try has one answer without an error,
+-- and that answer made no such choice, that path is the only one without one,
+-- and it is the one 'prune' picks from the whole search. Where there is no
+-- such answer (the ancestor does not fit the use: the case that FIX D exists
+-- for; or two answers that cannot be told apart, an ambiguity, whose report
+-- names the last outcome of the whole search; or an answer that took a
+-- left-out branch because no other was left at some use), the whole search is
+-- run.
+--
+-- That is so for the paths of a fork. A sub-search that decides from the whole
+-- set of its outcomes does not keep to it: 'orElse' and 'orElseKeepAll' take
+-- the second alternative if the first has no success, and a first alternative
+-- that succeeds only through a binding not yet inferred is a success;
+-- 'speculate', 'L4.TypeCheck.speculatively' and 'L4.TypeCheck.quietly' hand on
+-- a boolean, a diagnostic or a value of the whole set, and restore the state
+-- they counted 'deferredChoices' in. They run the sub-search as the whole
+-- search ('fullSearch'), so that what they hand on is not decided by the
+-- first try. What 'orElse', 'orElseKeepAll' and 'L4.TypeCheck.speculatively'
+-- hand on takes the mark of a marked choice into account (legalese/l4-ide#1339):
+-- a success of the second alternative that took no such choice beats a
+-- success of the first that took one, and each outcome of a speculation keeps
+-- its count. 'speculate' still counts a success through a marked choice, which
+-- is the only one when the section's own binding fits nothing; the trace start
+-- asks 'speculateOwn' first. 'L4.TypeCheck.quietly' reads patterns, whose
+-- names are constructors, which are never marked.
+--
+-- Only where there is something to leave out: a module in which no name
+-- bound in a section has another binding of the same spelling in the module
+-- is checked by 'prune' alone, as before.
+pruneAvoidingDeferred :: forall a. Check a -> Check a
+pruneAvoidingDeferred m = do
+  possible <- deferralPossible
+  if not possible
+    then prune m
+    else MkCheck $ \ env s0 ->
+      case runCheck (prune m) env { skipDeferred = True } s0 of
+        r@[(w, st)] | viableCandidate w, st.deferredChoices == s0.deferredChoices -> r
+        _ -> runCheck (prune m) env s0
+
+-- | Does the module have a name bound in a section, and bound again anywhere
+-- else in the module? Only then can 'resolveTermFilteredIn' have a branch to
+-- leave out, so only then does 'pruneAvoidingDeferred' try twice. Looks at the
+-- names bound in the module's sections, not at everything in scope.
+deferralPossible :: Check Bool
+deferralPossible = do
+  env   <- asks (.environment)
+  info  <- asks (.entityInfo)
+  uri   <- asks (.moduleUri)
+  paths <- use #sectionPaths
+  memo  <- use #deferralMemo
+  let here u = u.moduleUri == uri
+      -- an entity is registered under its unqualified spelling and under each
+      -- section-qualified one, and its entry in 'entityInfo' is the last of them
+      plain = \ case
+        QualifiedName _ t -> NormalName t
+        other             -> other
+      repeated u = case Map.lookup u info of
+        Just (o, _) -> length (filter here (Map.findWithDefault [] (plain (rawName o)) env)) >= 2
+        Nothing     -> False
+      key = (Map.size paths, Map.size info)
+  case memo of
+    Just (k, answer) | k == key -> pure answer
+    _ -> do
+      -- every name of the module is registered before its first rule is
+      -- checked, so this runs once; it looks at each name bound in a section
+      let answer = any repeated (filter here (Map.keys paths))
+      modifying' #deferralMemo (const (Just (key, answer)))
+      pure answer
 
 -- | Prune to one result if there's a clearly best one at this point,
 -- but don't force it.
@@ -3417,6 +3597,7 @@ extendEnv cis env0 =
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings
     , keptPlaceholders = e.keptPlaceholders
+    , skipDeferred = e.skipDeferred
     , actionPatternPos = e.actionPatternPos
     , unlessOperand = e.unlessOperand
     , scopeDepth = e.scopeDepth

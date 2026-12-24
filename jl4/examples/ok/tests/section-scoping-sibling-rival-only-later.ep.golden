@@ -1,0 +1,27 @@
+-- legalese/l4-ide#1352: why a rival that fits only through a later section's name
+-- cannot simply be ignored. Part 1's own `x` is a BOOLEAN, which fits neither `f`;
+-- Part 2's `x`, a STRING not inferred yet, is the only one that fits (the flat
+-- fallback of spec §12, FIX D), and then both `f` would succeed through it. The
+-- rival counts, `a` takes no default, and the call is 100, as it is with Part 2
+-- above Part 1. Counting only what the section's own `x` fits makes the call
+-- ambiguous with Part 2 below.
+
+§ `Part 1`
+x MEANS TRUE
+
+GIVEN a IS A NUMBER TYPICALLY 3
+      b IS A NUMBER
+GIVETH A NUMBER
+f MEANS a PLUS b
+
+GIVEN b IS A STRING
+GIVETH A NUMBER
+f MEANS 100
+
+GIVETH A NUMBER
+`the answer` MEANS f WITH b IS x
+
+#EVAL `the answer`
+
+§ `Part 2`
+x MEANS "seven"

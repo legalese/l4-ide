@@ -198,6 +198,11 @@ proveBound =
     , "  says what is and is not promised. Where the values given to the"
     , "  evaluator come to a million parts it stops adding points, and the row"
     , "  says so and names any constructor that no point used."
+    , "  Where no solver settles it, the same points are tried without one: if"
+    , "  the assertion fails at one of them it is refuted, and the row says that"
+    , "  the counterexample was found by trying values, not by a solver. The trial"
+    , "  ends at the first point where the evaluator stops at a limit, and after"
+    , "  about --timeout seconds in all."
     , "  Where the evaluator says something else (a counterexample that holds,"
     , "  a proof that fails at a point), the line is an ENCODING DEFECT: a bug"
     , "  in this command, or one of the limits in the documentation, and never"
@@ -250,7 +255,8 @@ proveBound =
     , "  z3 is given 2048 MB of memory. A z3 that crashes, is killed, stops with"
     , "  a status other than 0 and 1, prints nothing or runs out of memory has"
     , "  given no answer, whatever it printed first: the assertion is unknown,"
-    , "  with the reason in the row, unless the second solver (below) answers."
+    , "  with the reason in the row, unless the second solver (below) answers"
+    , "  or a trial of values refutes it."
     , "  cvc5's exit statuses have not been measured, so its output is read"
     , "  whatever its status, and it has given no answer when it prints"
     , "  nothing, prints what cannot be read, says unknown, or runs out of"
@@ -270,14 +276,16 @@ proveBound =
     , "  even if z3 would have answered everything. --solver chooses the"
     , "  solvers and their order; a solver it names must be found. An"
     , "  obligation no solver answers takes up to --timeout per solver asked,"
-    , "  and as long as a solver takes to stop when it is told to."
+    , "  as long again for the trial of values, and as long as a solver takes"
+    , "  to stop when it is told to."
     , ""
     , "  A third solver, axeyum, is experimental and is asked only where"
     , "  --solver names it (AXEYUM_EXE, else l4-axeyum and then axeyum on PATH)."
     , "  It is sent each question in an equivalent form, after a narrower one"
     , "  about everyday values, of which only a counterexample counts, and a"
     , "  wider one in which a whole number may be a fraction, of which only a"
-    , "  proof does; --timeout is for all three. A question that cannot be put in"
+    , "  proof does; --timeout is for all three. Through l4-axeyum it is given"
+    , "  2048 MB of memory, as z3 is. A question that cannot be put in"
     , "  that form is sent as it is, and only a counterexample to it counts."
     , "  Lines under a verdict give what axeyum says its answer rests on, and"
     , "  --json has them as solver_notes. --emit-smt also writes the questions"
@@ -289,7 +297,7 @@ proveBound =
     , "  REFUSE, the rule's own answer, on which `l4 run' also exits 0); 1 the"
     , "  file, an option, z3 or a solver --solver names could not be used, or"
     , "  Z3_EXE or CVC5_EXE names a file that does not exist (or AXEYUM_EXE,"
-    , "  where --solver names axeyum), or an evaluation"
+    , "  where --solver names axeyum), or an evaluation other than a trial's"
     , "  went past --eval-timeout or --max-eval-memory-mb (the run stops there,"
     , "  after the report, in which every obligation the solver answered is"
     , "  unknown, those before the stop included, because the evaluator's check"
@@ -314,6 +322,8 @@ data ProveOptions = ProveOptions
     -- ^ one JSON record per @#ASSERT@ instead of the report
   , proveFixedNow :: FixedNowOpt
   , proveLimits   :: EvalLimits
+  , proveMemory   :: Maybe Int
+    -- ^ the most memory one evaluation may use, in megabytes; 'Nothing' for no limit
   }
 
 proveOptionsParser :: Parser ProveOptions
@@ -324,7 +334,7 @@ proveOptionsParser = ProveOptions
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver this long per obligation (1 to 86400); past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
+       <> help "Give each solver this long per obligation (1 to 86400); past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one and a trial of values does not refute it"
         )
   <*> optional
         ( strOption
@@ -346,6 +356,26 @@ proveOptionsParser = ProveOptions
         )
   <*> fixedNowParser
   <*> evalLimitsParser
+  <*> option (eitherReader readMemoryMB)
+        ( long "max-memory-mb"
+       <> metavar "MB|none"
+       <> value (Just evaluatorMemoryMB)
+       <> showDefaultWith (maybe "none" show)
+       <> help "Stop any one evaluation that uses more than MB megabytes of memory: an #ASSERT stopped so is unknown, and the others are answered; none removes the limit"
+        )
+
+-- | The memory one evaluation may use before @l4 prove@ stops it, in megabytes,
+-- unless @--max-memory-mb@ says otherwise (legalese/l4-ide#1322): a rule that
+-- calls itself for ever took 5 GB in 11 seconds, well before the limit on steps
+-- stopped it. As much as a solver gets. The number is assumed, not ruled.
+evaluatorMemoryMB :: Int
+evaluatorMemoryMB = 2048
+
+readMemoryMB :: String -> Either String (Maybe Int)
+readMemoryMB s = case reads s of
+  _ | s == "none" -> Right Nothing
+  [(n, "")] | n > 0 -> Right (Just n)
+  _ -> Left ("expected a whole number above 0, or none, got " <> show s)
 
 ----------------------------------------------------------------------------
 -- The solver (R-V6): text in, text out, behind one record
@@ -388,13 +418,23 @@ kindEnv = \case
 -- decides nothing while @l4@ is there to keep it. It is for when @l4@ is ended
 -- by SIGKILL, which it cannot catch ("LSP.L4.SolverProcess"): the solver then
 -- stops itself (legalese/l4-ide#1275).
-kindArgs :: SolverKind -> Int -> [String]
-kindArgs k secs = case k of
-  Z3 -> ["-smt2", "-in", "-memory:" <> show z3MemoryMB, "-T:" <> show (secs + 2)]
+kindArgs :: SolverKind -> Maybe Int -> Int -> [String]
+kindArgs k limit secs = case k of
+  Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ] <> ["-T:" <> show (secs + 2)]
   Cvc5 -> ["--lang=smt2", "--dag-thresh=0", "--tlimit=" <> show ((secs + 2) * 1000)]
-  Axeyum -> ["-", "--timeout-ms", show (secs * 900)]
+  Axeyum -> ["-", "--timeout-ms", show (secs * 900)] <> foldMap axeyumMemory limit
 
--- | The memory z3 may use, in megabytes: a question large enough to need more
+-- | How Axeyum is told the memory it may use. Its driver (experiments/axeyum) knows
+-- this flag; a driver built before the flag, and Axeyum's own command at b7cecdf420,
+-- refuse it, and so give no version when it is there ('openSolver').
+-- What fills the memory can be the certificate of a proof already found: two
+-- questions of the l4 prove fixtures were proved within 0.3 s, and making the
+-- certificates took 4 GB in the second after (2026-12-24). The driver then gives
+-- the proof without its certificate.
+axeyumMemory :: Int -> [String]
+axeyumMemory mb = ["--memory-limit-mb", show mb]
+
+-- | The memory z3 may use, and Axeyum, in megabytes: a question that needs more
 -- is unknown, "the solver ran out of memory". z3 stops itself at the limit,
 -- prints @(error "out of memory")@ and exits with status 101 (measured on
 -- z3 4.16.0: with `-memory:8` on a three-line script, and with `-memory:2048`
@@ -402,19 +442,20 @@ kindArgs k secs = case k of
 -- stopped after 2.9 s at a footprint of 2,041 MB).
 -- cvc5 is given no limit: no flag for one is known here (decided by Claude
 -- 2026-12-04, pending Meng's review: the number, and answering unknown).
-z3MemoryMB :: Int
-z3MemoryMB = 2048
+solverMemoryMB :: Int
+solverMemoryMB = 2048
 
 -- | z3 at its memory limit prints @(error "out of memory")@, on standard error
--- (and the row reads it there); on standard output is read too. cvc5, when it
--- cannot allocate, dies of @std::bad_alloc@ (status 134, on standard error);
--- that is read as running out of memory too.
+-- (and the row reads it there); on standard output is read too. Axeyum's driver
+-- does the same. cvc5, when it cannot allocate, dies of @std::bad_alloc@ (status
+-- 134, on standard error); that is read as running out of memory too.
 outOfMemory :: Text -> Bool
 outOfMemory t = Text.isInfixOf "(error \"out of memory\")" t || Text.isInfixOf "std::bad_alloc" t
 
-memoryText :: SolverKind -> Text
-memoryText Z3 = "the solver ran out of memory (limit " <> tshow z3MemoryMB <> " MB)"
-memoryText _ = "the solver ran out of memory (l4 prove gives it no limit)"
+memoryText :: Maybe Int -> Text
+memoryText = \case
+  Just mb -> "the solver ran out of memory (limit " <> tshow mb <> " MB)"
+  Nothing -> "the solver ran out of memory (l4 prove gives it no limit)"
 
 -- | What to say of a solver that has given no answer, though it ran: it
 -- crashed, was killed, stopped at a limit it enforces on itself, or printed
@@ -523,20 +564,32 @@ versionSeconds = 60
 -- | Ask the solver at this path for its version, and wrap it.
 openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
 openSolver k exe = do
-  r <- try (runSolver versionSeconds exe ["--version"] "")
+  -- a solver that gives its version with the memory flag before it takes the flag
+  withFlag <- if k == Axeyum then versionAfter (axeyumMemory solverMemoryMB) else versionAfter []
+  let refused = k == Axeyum && case withFlag of
+        Right (Just (_, out, _)) -> null (words out)
+        _ -> False
+      limit = case k of
+        Z3 -> Just solverMemoryMB
+        Cvc5 -> Nothing
+        Axeyum | refused -> Nothing
+               | otherwise -> Just solverMemoryMB
+  r <- if refused then versionAfter [] else pure withFlag
   case r of
     Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
     Right Nothing -> pure (Left ("could not run " <> Text.pack exe <> ": it did not answer --version within " <> Text.pack (show versionSeconds) <> " s"))
-    Right (Just (_, out, _)) -> pure $ Right $ asked Solver
+    Right (Just (_, out, _)) -> let
+      version = Text.strip (Text.pack (takeWhile (/= '\n') out))
+     in pure $ Right $ asked Solver
       { solverName = kindName k
-      , solverVersion = case Text.strip (Text.pack (takeWhile (/= '\n') out)) of
+      , solverVersion = case version of
           -- Axeyum's own command had no @--version@ at b7cecdf420
           "" | k == Axeyum -> "Axeyum, which did not give its version"
           v -> v
       , solverRun = \secs script -> do
           -- the time limit is the driver's, not a solver option: the script
           -- stays portable (R-V6), and killing the process is solver-agnostic
-          res <- try (runSolver secs exe (kindArgs k secs) (Text.unpack script))
+          res <- try (runSolver secs exe (kindArgs k limit secs) (Text.unpack script))
           pure case res of
             Right Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
             Left (e :: IOException) -> Left ("the solver failed: " <> Text.pack (show e))
@@ -557,7 +610,7 @@ openSolver k exe = do
               -- is nothing at status 0, is no answer by 'readReply'). If a real
               -- cvc5 exits with some other status after `unsat`, that is how it
               -- would be answered.
-              | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText k)
+              | outOfMemory (Text.pack err') || outOfMemory (Text.pack out') -> Left (memoryText limit)
               | stoppedAbnormally k code -> Left (describeExit code err' out')
               -- Axeyum's driver gives its reason for an `unknown` on standard error
               | k == Axeyum, "unknown" `Text.isPrefixOf` Text.pack out', not (null (words err')) ->
@@ -566,6 +619,8 @@ openSolver k exe = do
               | otherwise -> Right (Text.pack out')
       }
  where
+  versionAfter :: [String] -> IO (Either IOException (Maybe (ExitCode, String, String)))
+  versionAfter flags = try (runSolver versionSeconds exe (flags <> ["--version"]) "")
   -- Axeyum settles more of these scripts when whole numbers are put over Int, so
   -- it is sent an equivalent script ("L4.Prove.Restate", which has the figures).
   asked s = case k of
@@ -629,7 +684,8 @@ twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k
 
 proveCmd :: ProveOptions -> IO ()
 proveCmd opts = do
-  evalConfig <- withEvalLimits opts.proveLimits . inSafeMode =<< makeEvalConfig opts.proveFixedNow
+  limited <- withEvalLimits opts.proveLimits . inSafeMode =<< makeEvalConfig opts.proveFixedNow
+  let evalConfig = limited {directiveMegabytesInUse = opts.proveMemory}
   guardRunStop "l4 prove" evalConfig (proveWith opts evalConfig)
 
 -- | 'proveCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).

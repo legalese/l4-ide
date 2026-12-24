@@ -493,6 +493,9 @@ data RBinOp1 = MkRBinOp1
   , scope :: Int
     -- ^ the sibling-read check's scope for this application of the compound
     -- ('L4.EvaluateLazy.SiblingReads'): the right operand runs on side 1 of it
+  , begun :: Int
+    -- ^ the number this start has in the check ('StartOf'): the scope, unless an
+    -- earlier run left the compound open ('L4.EvaluateLazy.SiblingReads.reopenScope')
   , outerPath :: [(Int, Int)]
     -- ^ the operand path the compound itself was applied under
   , clock :: Maybe Rational

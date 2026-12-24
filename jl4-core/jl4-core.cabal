@@ -321,6 +321,7 @@ test-suite jl4-core-test
     LateEventScaleSpec
     StateGraphLapseSpec
     OverloadScaleSpec
+    SectionBinderScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
     TraceFractionalStampSpec
@@ -358,6 +359,8 @@ test-suite jl4-core-test
     BitemporalSubstrateSpec
     BitemporalRecallSpec
     BreachClocksSpec
+    GeneratorCoverageSpec
+    SmallScopeSpec
     DatedTraceSpec
     NumberTraceClockSpec
     SiblingReadsSpec
