@@ -150,7 +150,8 @@ data Restated = Restated
 --
 -- What it said to an earlier question can take away its later @unsat@, which is
 -- then no answer, with the reason: a @sat@ to the everyday question for which it
--- would not give the values, since the two contradict each other, and a proof of
+-- would not give the values, since the two contradict each other (and what it said
+-- is the reason where it says unknown to the whole), and a proof of
 -- the wider question that its own checker rejected.
 restating :: Solver -> Solver
 restating s = s
@@ -158,7 +159,8 @@ restating s = s
       Left why -> (>>= asWritten why) <$> s.solverRun secs script
       Right r -> do
         start <- getMonotonicTime
-        (saidEveryday, everyday) <- early 2 secs (narrowed script)
+        -- (a counterexample is no use to a question that asks for no values)
+        (saidEveryday, everyday) <- if "(get-value" `Text.isInfixOf` script then early 2 secs (narrowed script) else pure notAsked
         case everyday of
           Right found | says "sat" found -> pure (Right found)
           _ -> do
@@ -179,6 +181,13 @@ restating s = s
                         Left ("it said unsat, which is not counted as a proof here: its own checker had rejected its proof of a wider form of the question (" <> why <> ")")
                     -- a proof rests on the restatement too, so its row says so
                     | says "unsat" txt -> Right (txt <> "; note: asked in an equivalent form\n")
+                  Right txt | says "sat" txt -> answer
+                  Left why | "it said sat" `Text.isPrefixOf` why -> answer
+                  -- neither is to be forgotten where it gave no answer to the whole,
+                  -- or it would be asked in parts ("L4.Prove.Apart") and believed
+                  _ | claimed -> Left "it said sat to the question asked of everyday values only, but would not give the values"
+                    | Left why <- saidWider, "CERTIFICATE REJECTED" `Text.isInfixOf` why ->
+                        Left ("it said unsat to a wider form of the question, and its own checker rejected that proof (" <> why <> ")")
                   -- the limit was on all the questions together
                   Left why | "timeout after " `Text.isPrefixOf` why -> Left ("timeout after " <> Text.pack (show secs) <> "s")
                   _ -> answer
