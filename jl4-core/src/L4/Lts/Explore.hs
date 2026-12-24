@@ -183,7 +183,7 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyReductionOutcome
   )
-import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), FailureSummary (..), NamedParty (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), NamedParty (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..), isLimitStop)
 import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
@@ -1813,18 +1813,13 @@ data Held = MkHeld
 data HeldKind = HeldDeadline | HeldOpening
   deriving stock (Eq)
 
--- | The thresholds a position holds without one obligation's (its place @ix@,
--- its rendering @own@), numbered as its successors number theirs: 'heldNth'
--- counts every live obligation before it that renders alike, and the one left
--- out is no longer among them, so a later one that renders as it does is one
--- lower. Without this the twin of the act's own obligation is @heldNth 1@ here
--- and @heldNth 0@ in every successor, so it is never found to be "left where it
--- was". It is taken from the number 'thresholdsOf' gave and not counted again
--- here, because that counts obligations that hold no threshold too.
-withoutObligation :: Int -> LiveNorm -> [Held] -> [Held]
-withoutObligation ix own held =
-  [ h {heldNth = h.heldNth - (if ix < h.heldIx && sameNorm own h.heldNorm then 1 else 0)}
-  | h <- held, h.heldIx /= ix ]
+-- | The thresholds a position holds without one obligation's, at its place
+-- @ix@: the act discharges it. 'shiftOrStay' pairs what is left with what the
+-- successors hold, each held threshold accounting for at most one, so a second
+-- use of the act's rule that the act arms at the same place and instant is
+-- found to be new (legalese/l4-ide#1194).
+withoutObligation :: Int -> [Held] -> [Held]
+withoutObligation ix held = [ h | h <- held, h.heldIx /= ix ]
 
 sameHeld :: Held -> Held -> Bool
 sameHeld a b = a.heldKind == b.heldKind && a.heldNth == b.heldNth && sameNorm a.heldNorm b.heldNorm
@@ -1877,30 +1872,44 @@ unaccountedFor = go
 -- costs an instant and never a tie. Matching by obligation and not by value
 -- matters: two fixed deadlines a distance apart, seen at two probes that far
 -- apart, look like one deadline that moved.
+--
+-- A deadline the position already held is found again by its kind, its place,
+-- modal, action and bearer ('sameNorm'), and its instant, and each held one
+-- accounts for at most one deadline of the successors. It is not found by
+-- 'heldNth': that numbers the obligations of a position by what they print as,
+-- which changes without the deadline moving when the parties of two uses of one
+-- rule are worked out (they print alike and then apart), and when an obligation
+-- before it is taken away by something other than the act itself
+-- (legalese/l4-ide#1205). 'heldNth' still tells apart the obligations of one
+-- successor across the probes.
 shiftOrStay :: [Held] -> [(Rational, [Held])] -> ([Rational], [Rational])
 shiftOrStay existing seen = (nubOrd (concat offs), nubOrd (concat fixs))
   where
     firsts = dedupe [ th | (_, ths) <- seen, th <- ths ]
     dedupe = foldr (\ x acc -> x : filter (not . sameHeld x) acc) []
-    (offs, fixs) = unzip (map one firsts)
-    one th0 =
+    (offs, fixs) = unzip (snd (mapAccumL one existing firsts))
+    one pool th0 =
       let obs = [ (t, th.heldAt) | (t, ths) <- seen, th <- ths, sameHeld th th0 ]
           values = nubOrd (map snd obs)
           shifts = nubOrd [ v - t | (t, v) <- obs ]
-          unchanged = [ e.heldAt | e <- existing, sameHeld e th0, [e.heldAt] == values ]
+          -- the held threshold this one is, taken out of the pool so that no
+          -- other deadline of the successors is accounted for by it too
+          (unchanged, pool') = case break (\ e -> e.heldKind == th0.heldKind && sameNorm e.heldNorm th0.heldNorm && [e.heldAt] == values) pool of
+            (before, _ : after) -> (True, before <> after)
+            (_, [])             -> (False, pool)
           -- what the residual itself says of a deadline seen at one probe only:
           -- one counting from now moves with the act, one anchored does not
           written = case th0.heldNorm.lnDue of
             UnforcedDeadline _ Nothing  -> Just True
             UnforcedDeadline _ (Just _) -> Just False
             _                           -> Nothing
-      in case (unchanged, length obs >= 2, values, shifts) of
+      in (,) pool' $ case (unchanged, length obs >= 2, values, shifts) of
            -- the act left it where it was. The position already held it (it is in
            -- 'wnFixed' for this act's own ties), and it is not new with the act, so
            -- it is not carried upstream: a deadline an EARLIER act started is held
            -- by every later position and moves with that earlier act, which is not
            -- to be told from a fixed one by looking at the later act's probes alone
-           (_ : _, _, _, _)    -> ([], [])
+           (True, _, _, _)     -> ([], [])
            (_, True, [_], _)   -> ([], values)
            (_, True, _, [_])   -> (shifts, [])
            _ | th0.heldKind == HeldDeadline, written == Just True  -> (shifts, [])
@@ -2332,9 +2341,10 @@ historyClock steps = case reverse steps of
 fromNote :: Explorer -> Position -> [HistoryStep] -> IO FromNote
 fromNote ex pos0 steps = do
   deadlines <- liveDeadlines ex pos0
+  passed <- eventsNotTaken ex steps
   pure MkFromNote
     { fnClock = pos0.posClock
-    , fnPassed = passedEvents steps
+    , fnPassed = passed
     , fnDue = [ (d, Text.unwords [bearerWord live.lnBearer, modalWord live.lnModal, live.lnAction])
               | (raw, Just (Right d)) <- deadlines, d <= pos0.posClock
               , let live = renderLive pos0.posContext raw ]
@@ -2347,8 +2357,10 @@ passedOverText :: [PassedEvent] -> Text
 passedOverText ps = "HISTORY EVENTS PASSED OVER " <> textShow (length ps) <> ": "
   <> Text.intercalate "; " [ "event " <> textShow p.peIndex <> ", `" <> p.peEvent <> "` (" <> p.peWhy <> ")" | p <- ps ]
 
--- | The events of a history that no obligation took, with why: what
--- 'fromNote' puts on the coverage line, and what @l4 run@ reads its note from.
+-- | The events of a history that no obligation took, as each event's own replay
+-- judges them: the candidates. A replay that ends at an event cannot see an
+-- event that a later one hands on (legalese/l4-ide#1206), so 'eventsNotTaken'
+-- checks them against the whole history.
 passedEvents :: [HistoryStep] -> [PassedEvent]
 passedEvents = mapMaybe passed
   where
@@ -2385,6 +2397,59 @@ passedEvents = mapMaybe passed
       GuardFailed    -> Just "whose guard was false"
       _              -> Nothing
 
+-- | The events of a history that no obligation took, judged on the whole
+-- history (legalese/l4-ide#1206), and the one function both @l4 explore
+-- --from-trace@ and @l4 run@'s note read them from.
+--
+-- An event is judged by the steps it caused when it was replayed, which is
+-- the candidate list 'passedEvents' makes, and no replay that ends at an
+-- event holds a later hand-off: a barrier's @LEST@ is handed an event past
+-- the barrier's deadline when a later member's event arms it, and the matched
+-- step is logged with the later event's. So each candidate that is named for
+-- no obligation having taken it, or for a late act that another obligation
+-- turned away, is checked by replaying the whole history without it: it was
+-- taken if the matches of the history (the place of the norm, how it was
+-- routed, the instant) are not the same. An event after the end took nothing
+-- and comes out of the history first; then the later candidates
+-- go first and each one that was not taken is left out of the history the
+-- next is checked against, so that of two identical submissions, one of which
+-- took, the later is the one named. A history that cannot be replayed
+-- without the event leaves it named: the note says no more than it knows.
+eventsNotTaken :: Explorer -> [HistoryStep] -> IO [PassedEvent]
+eventsNotTaken ex steps = case passedEvents steps of
+  [] -> pure []
+  candidates -> do
+    -- an event after the end took nothing: they come out of the history first,
+    -- so that they cannot stand in for the event that did take. An early act is
+    -- not one of them: a later hand-off can take it
+    let inert = [ p.peIndex | p <- candidates, p.peKind == PassedEnded ]
+    start <- if null inert then pure Nothing else historyPosition (leaving inert)
+    let (left0, base0) = case start of
+          Just (_, hs) -> (inert, matchesOf hs)
+          Nothing      -> ([], matchesOf steps)
+    (_, _, notTaken) <- foldM check (left0, base0, []) (reverse candidates)
+    pure [ p | p <- candidates, not (checkable p) || p.peIndex `elem` notTaken ]
+  where
+    checkable p = p.peKind `elem` [PassedPlain, PassedLate]
+    history = zip [1 :: Int ..] ex.exStart.stHistory
+    leaving idxs = ex {exStart = ex.exStart {stHistory = [ e | (i, e) <- history, i `notElem` idxs ]}}
+    -- the indices left out so far, what the history without them took, and the
+    -- candidates found not taken
+    check (left, base, notTaken) p
+      | not (checkable p) = pure (left, base, notTaken)
+      | otherwise = historyPosition (leaving (p.peIndex : left)) >>= \ case
+          Just (_, alone)
+            | matchesOf alone == base -> pure (p.peIndex : left, base, p.peIndex : notTaken)
+            | otherwise               -> pure (left, base, notTaken)
+          -- cannot be replayed without it: named, as before
+          Nothing -> pure (left, base, p.peIndex : notTaken)
+    -- what the history's events took: the place of the norm in the source, how
+    -- it was routed, and the instant of the event. Not the activation: a late
+    -- act that takes nothing can still change which use of a rule is entered first
+    matchesOf hs =
+      [ (k.nkSite, b, fmap (.ekStamp) s.dsEvent)
+      | MkHistoryStep _ _ _ _ taken _ <- hs, s <- taken, Matched b <- [s.dsOutcome], Just k <- [s.dsNorm] ]
+
 -- | The events of a @#TRACE@'s history that no obligation took, as
 -- @l4 explore --from-trace@ lists them on its coverage line ('fromNote'), and
 -- nothing else of the exploration: the history is replayed, one event at a
@@ -2393,7 +2458,9 @@ passedEvents = mapMaybe passed
 historyPassedOver :: ExploreOptions -> ReadSites -> Rig -> Start -> IO (Maybe [PassedEvent])
 historyPassedOver opts sites rig start = do
   ex <- newExplorer opts sites rig start
-  fmap (passedEvents . snd) <$> historyPosition ex
+  historyPosition ex >>= \ case
+    Nothing         -> pure Nothing
+    Just (_, steps) -> Just <$> eventsNotTaken ex steps
 
 loop :: Explorer -> Accum -> IO Accum
 loop ex acc = case acc.acQueue of
@@ -2818,9 +2885,7 @@ windowOf ex node pos label ownIx lives own = do
     -- discharges it, and a second use of its rule that the act arms at the same
     -- place and instant is not the same deadline left where it was
     -- (legalese/l4-ide#1194)
-    , wnHeld = case drop ownIx lives of
-        ((ownNorm, _) : _) -> withoutObligation ownIx ownNorm held
-        [] -> [ h | h <- held, h.heldIx /= ownIx ]
+    , wnHeld = withoutObligation ownIx held
     }
 
 -- | On a grid, a position whose clock, deadline or window opening is not a

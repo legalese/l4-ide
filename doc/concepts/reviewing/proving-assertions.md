@@ -227,6 +227,11 @@ A z3 that crashes, is killed, stops with a status other than 0 and 1, prints not
 cvc5's exit statuses have not been measured, so cvc5's output is read whatever its status; it has given no answer when it prints nothing, prints what cannot be read, says unknown, or runs out of memory.
 z3 is started with a limit of 2048 MB of memory, and an assertion that needs more is `unknown`, with "the solver ran out of memory" as the reason, and cvc5 is asked next; cvc5's memory is not limited by `l4 prove`, and the question that used up z3's memory is the very one it gets.
 
+On macOS and Linux, a solver ends when the `l4 prove` that started it does: when the time is up, on Ctrl-C, when an editor or a CI job stops `l4`, and when its terminal is closed.
+So does a solver started by a script that you named in `Z3_EXE`, `CVC5_EXE` or `AXEYUM_EXE`, unless the script runs it in a process group of its own, as `timeout` does.
+If `l4` is killed outright (SIGKILL), or is stopped by another program on Windows, it cannot end the solver; z3 and cvc5 then stop by themselves two seconds after `--timeout`.
+In VS Code, the L4 language server ends its solver in the same cases, and when you quit the editor.
+
 cvc5 is given exactly the script z3 was given, and the same time: `--timeout` is the time each solver gets for each assertion, so an assertion neither solver can settle takes up to twice that.
 When cvc5 settles one, its line says so, and gives z3's reason.
 This is the report for a claim that a grant, rounded to a whole number, never shrinks as the months it is paid for grow: z3 does not settle it in 10 seconds, and cvc5 proves it in a fraction of one.

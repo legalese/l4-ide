@@ -2,7 +2,7 @@
 -- the @l4@ commands and the language server, on main. On unstable (D1 of
 -- legalese/l4-ide#1121) only the language server uses this module; the
 -- commands find z3 the same way (@findZ3@ in @L4.Cli.Prove@) but read no
--- @Z3_MEMORY_MB@ and run a solver without @runBounded@.
+-- @Z3_MEMORY_MB@. Both run a solver through "LSP.L4.SolverProcess".
 --
 -- A solver is a subprocess reading SMT-LIB2 text, never a library: z3
 -- (@Z3_EXE@ if set, else the z3 shipped beside this program, else @z3@ on
@@ -25,19 +25,16 @@ module LSP.L4.Analysis.Solver
 
 import Base
 import qualified Base.Text as Text
-import Control.Concurrent (forkIOWithUnmask)
-import Control.Concurrent.MVar (MVar, newEmptyMVar, putMVar, readMVar)
-import Control.Exception (IOException, SomeException, mask, onException, throwIO, try)
+import Control.Exception (IOException, try)
 import Data.Char (isDigit)
 import Data.Functor ((<&>))
 import System.Directory (canonicalizePath, doesFileExist, findExecutablesInDirectories)
 import System.Environment (getExecutablePath, lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath (getSearchPath, takeDirectory)
-import System.Process (CreateProcess (..), StdStream (..), createProcess, proc, terminateProcess, waitForProcess)
-import System.Timeout (timeout)
 
 import LSP.L4.Analysis.Report (Surface (..), oneLine)
+import LSP.L4.SolverProcess (runSolver)
 
 data Solver = Solver
   { solverName    :: Text
@@ -70,10 +67,15 @@ kindEnv = \case
 -- so a counterexample whose two fields hold equal records was unknown. On
 -- the 26 scripts of the l4 prove fixtures, the flag changes that one model
 -- and no other byte of output (measured 2026-11-25).
-kindArgs :: SolverKind -> Maybe Int -> [String]
-kindArgs k limit = case k of
-  Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ]
-  Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+--
+-- Each is also given two seconds more than the time limit kept by 'runSolver',
+-- which so decides nothing while this program is there to keep it. It is for
+-- when this program is ended by SIGKILL, which it cannot catch: the solver then
+-- stops itself (legalese/l4-ide#1275).
+kindArgs :: SolverKind -> Maybe Int -> Int -> [String]
+kindArgs k limit secs = case k of
+  Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ] <> ["-T:" <> show (secs + 2)]
+  Cvc5 -> ["--lang=smt2", "--dag-thresh=0", "--tlimit=" <> show ((secs + 2) * 1000)]
 
 -- | The memory z3 may use, in megabytes: a question large enough to need more
 -- is unknown, "the solver ran out of memory". z3 stops itself at the limit,
@@ -195,7 +197,7 @@ openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
 openSolver k exe = memoryLimit k >>= \case
   Left why -> pure (Left why)
   Right limit -> do
-    r <- try (runBounded versionSeconds exe ["--version"] "")
+    r <- try (runSolver versionSeconds exe ["--version"] "")
     case r of
       Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
       Right Nothing -> pure (Left ("could not run " <> Text.pack exe <> ": it did not answer --version within " <> tshow versionSeconds <> " s"))
@@ -206,7 +208,7 @@ openSolver k exe = memoryLimit k >>= \case
         , solverRun = \secs script -> do
             -- the time limit is the driver's, not a solver option: the script
             -- stays portable, and killing the process is solver-agnostic
-            res <- try (runBounded secs exe (kindArgs k limit) (Text.unpack script))
+            res <- try (runSolver secs exe (kindArgs k limit secs) (Text.unpack script))
             pure case res of
               Right Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
               Left (e :: IOException) -> Left ("the solver failed: " <> Text.pack (show e))
@@ -234,52 +236,6 @@ openSolver k exe = memoryLimit k >>= \case
 -- | How long a solver has to say its version.
 versionSeconds :: Int
 versionSeconds = 10
-
--- | Run a program on this standard input for at most this many seconds: what
--- it printed and how it exited, or 'Nothing' if it was still running then, in
--- which case it is stopped. If the caller is interrupted while waiting (a
--- cancelled request), the program is stopped too.
---
--- Not 'System.Process.readProcessWithExitCode' under 'timeout'. On Windows,
--- the threads that read the program's output block in calls that the runtime
--- cannot interrupt, and that function's clean-up waits for them before it stops
--- the program. A solver that never answered therefore held its request, and its
--- analysis slot, until it exited by itself, whatever the timeout or a cancel
--- said. Here the output is read, the input written and the exit awaited on
--- threads of their own, and the caller waits only on 'MVar's, which a timeout
--- or a cancel interrupts at once on every platform. The program is stopped
--- first, and that ends the reads; nothing waits for them.
---
--- The exit is awaited only once the program has closed its output.
--- 'waitForProcess' is a blocking foreign call: in a program built without
--- @-threaded@, such as @l4@, it stops every thread until the program exits.
--- Called any earlier, it could stop the thread that writes the input before
--- the write is done: the solver would wait for its input, @l4@ for the
--- solver, and the timeout could not fire.
-runBounded :: Int -> FilePath -> [String] -> String -> IO (Maybe (ExitCode, String, String))
-runBounded secs exe args input = mask \restore -> do
-  started <- createProcess (proc exe args) { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe }
-  case started of
-    (Just hin, Just hout, Just herr, ph) -> do
-      out <- onItsOwn (hGetContents' hout)
-      err <- onItsOwn (hGetContents' herr)
-      _ <- onItsOwn (try @IOException (hPutStr hin input) *> try @IOException (hClose hin))
-      exit <- onItsOwn (readMVar out *> readMVar err *> waitForProcess ph)
-      let stop = terminateProcess ph
-      r <- restore (timeout (secs * 1000000) ((,,) <$> result exit <*> result out <*> result err)) `onException` stop
-      when (isNothing r) stop
-      pure r
-    (_, _, _, ph) -> do
-      terminateProcess ph
-      throwIO (userError ("could not open pipes to " <> exe))
- where
-  onItsOwn :: IO a -> IO (MVar (Either SomeException a))
-  onItsOwn act = do
-    v <- newEmptyMVar
-    _ <- forkIOWithUnmask \unmask -> try (unmask act) >>= putMVar v
-    pure v
-  result :: MVar (Either SomeException a) -> IO a
-  result v = readMVar v >>= either throwIO pure
 
 -- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
 -- on @PATH@.

@@ -122,21 +122,32 @@ data TraceReport = MkTraceReport
     -- 'TickPast' whose verdict is not 'Untried'), and whose it is. A
     -- deadline 'deadlineOf' computed and the machine refused is not a
     -- deadline this reports (§2.4); it is in 'rpUnknown' instead
+  , rpNextAt   :: ![Int]
+    -- ^ the places of the obligations of 'rpNext', in its order
   , rpUnknown  :: ![LiveNorm]
     -- ^ the live obligations that have a deadline the list could not
     -- confirm: a 'NoTick' with a @WITHIN@, or a 'TickPast' the replay
     -- refused. Named on the "Next deadline" line, so that the soonest
     -- confirmed date is never read as the soonest date
-  , rpDeadlines :: ![(LiveNorm, Rational)]
-    -- ^ every live obligation whose absolute deadline the what-if computed
-    -- AND the machine confirmed (the tick past it revealed an expiry, see
-    -- 'confirmTick'); an obligation whose @WITHIN@ the residual still
+  , rpUnknownAt :: ![Maybe Int]
+    -- ^ the places of the obligations of 'rpUnknown', in its order
+  , rpOwedAt   :: ![Maybe Int]
+    -- ^ for each placement of 'rpOwed', the place of its obligation among the
+    -- position's live ones ('L4.Lts.WhatIf.cdObligation'), when it is one that
+    -- is in force and the candidates agree on which it is. Two obligations
+    -- of one rule that differ only in a value of the act are the same
+    -- 'LiveNorm', so the act and the deadline of each are found by place
+    -- (legalese/l4-ide#1166)
+  , rpDeadlines :: ![(Int, Rational)]
+    -- ^ by place, every live obligation whose absolute deadline the what-if
+    -- computed AND the machine confirmed (the tick past it revealed an expiry,
+    -- see 'confirmTick'); an obligation whose @WITHIN@ the residual still
     -- holds unevaluated is dated through this, not guessed
-  , rpActions  :: ![(LiveNorm, Text)]
-    -- ^ every live obligation whose act the what-if could instantiate, with
-    -- that act as it would be written (@payment OF 2@, the @EXACTLY n@
-    -- read through the heap); the "Owed now" line names this rather than
-    -- the pattern (@payment (EXACTLY n)@) when it is known
+  , rpActions  :: ![(Int, Text)]
+    -- ^ by place, every live obligation whose act the what-if could
+    -- instantiate, with that act as it would be written (@payment OF 2@, the
+    -- @EXACTLY n@ read through the heap); the "Owed now" line names this
+    -- rather than the pattern (@payment (EXACTLY n)@) when it is known
   , rpSteps    :: ![DeonticStep]
     -- ^ the step log of the trace as written
   }
@@ -176,10 +187,15 @@ reportFrom tr es =
         InProgress -> pos.posMarking
         _          -> []   -- a breach is the standing, not a place owed
     , rpEnabled  = es.esOutcomes
-    , rpNext     = listToMaybe (sortOn fst confirmedTicks)
-    , rpUnknown  = unknown
-    , rpDeadlines = [ (n, d) | (d, ns) <- confirmedTicks, n <- ns ]
-    , rpActions  = [ (n, prettyLayout a) | o <- es.esOutcomes, ActBy n <- [o.ocCandidate.cdKind], Just a <- [o.ocCandidate.cdShape] ]
+    , rpNext     = fmap (\ (d, ns, _) -> (d, ns)) soonest
+    , rpNextAt   = maybe [] (\ (_, _, ixs) -> ixs) soonest
+    , rpUnknown  = map fst unknown
+    , rpUnknownAt = map snd unknown
+    , rpOwedAt   = case standing of
+        InProgress -> placed 0 pos.posMarking
+        _          -> []
+    , rpDeadlines = [ (ix, d) | (d, _, ixs) <- confirmedTicks, ix <- ixs ]
+    , rpActions  = [ (ix, prettyLayout a) | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind], Just ix <- [o.ocCandidate.cdObligation], Just a <- [o.ocCandidate.cdShape] ]
     , rpSteps    = pos.posSteps
     }
   where
@@ -188,10 +204,20 @@ reportFrom tr es =
     -- only a tick the machine confirmed dates anything (§2.4): 'confirmTick'
     -- turns a tick whose arithmetic the machine did not bear out into an
     -- 'Untried', and that number is exactly the one not to print
-    confirmedTicks = [ (d, ns) | o <- es.esOutcomes, TickPast d ns <- [o.ocCandidate.cdKind], notUntried o.ocVerdict ]
+    confirmedTicks = [ (d, ns, o.ocCandidate.cdTickOf) | o <- es.esOutcomes, TickPast d ns <- [o.ocCandidate.cdKind], notUntried o.ocVerdict ]
+    soonest = listToMaybe (sortOn (\ (d, _, _) -> d) confirmedTicks)
     unknown =
-      [ n | o <- es.esOutcomes, TickPast _ ns <- [o.ocCandidate.cdKind], not (notUntried o.ocVerdict), n <- ns ]
-      <> [ n | o <- es.esOutcomes, NoTick n <- [o.ocCandidate.cdKind], hasDeadline n ]
+      [ (n, Just ix) | o <- es.esOutcomes, TickPast _ ns <- [o.ocCandidate.cdKind], not (notUntried o.ocVerdict), (ix, n) <- zip o.ocCandidate.cdTickOf ns ]
+      <> [ (n, listToMaybe o.ocCandidate.cdTickOf) | o <- es.esOutcomes, NoTick n <- [o.ocCandidate.cdKind], hasDeadline n ]
+    -- the place of each obligation in force, as the candidates number them,
+    -- and the norm each is: the k-th placement in force is taken to be the
+    -- k-th obligation, and trusted only where the candidates say it is that norm
+    normAt = [ (ix, n) | o <- es.esOutcomes, ActBy n <- [o.ocCandidate.cdKind], Just ix <- [o.ocCandidate.cdObligation] ]
+    placed :: Int -> [NormPlacement] -> [Maybe Int]
+    placed _ [] = []
+    placed k (pl : rest) = case pl of
+      InEffect n -> (if lookup k normAt == Just n then Just k else Nothing) : placed (k + 1) rest
+      _          -> Nothing : placed k rest
     notUntried = \ case
       Untried _ -> False
       _         -> True
@@ -283,14 +309,14 @@ renderReport withSteps rp = Text.unlines $
 
     owedBlock = case rp.rpStanding of
       InProgress | null rp.rpOwed -> ["", "  Owed now: nothing."]
-      InProgress -> "" : "  Owed now:" : map (("    - " <>) . placementLine inst rp.rpDeadlines rp.rpActions rp.rpClock) rp.rpOwed
+      InProgress -> "" : "  Owed now:" : zipWith (\ mix -> ("    - " <>) . placementLine inst rp.rpDeadlines rp.rpActions rp.rpClock mix) rp.rpOwedAt rp.rpOwed
       _ -> []
 
     -- an item is one or more lines; only its first gets the bullet
     discharges = [ [candidateLine inst o <> " → fulfilled"] <> boundLines o | o <- rp.rpEnabled, Discharging <- [o.ocVerdict] ]
     breaches   = [ [candidateLine inst o <> " → " <> blameLine inst b] <> boundLines o | o <- rp.rpEnabled, Breaching b <- [o.ocVerdict] ]
     advances   =
-      [ (candidateLine inst o <> " → then:") : map (("    · " <>) . placementLine inst [] [] (stampOf o)) m <> boundLines o
+      [ (candidateLine inst o <> " → then:") : map (("    · " <>) . placementLine inst [] [] (stampOf o) Nothing) m <> boundLines o
       | o <- rp.rpEnabled, Advancing m <- [o.ocVerdict] ]
     ignored    = [ [candidateLine inst o <> " — " <> passOverWords inst why] | o <- rp.rpEnabled, PassedOver why <- [o.ocVerdict] ]
     untriable  = [ [candidateLine inst o <> " — " <> Text.strip why] | o <- rp.rpEnabled, Untried why <- [o.ocVerdict] ]
@@ -305,11 +331,11 @@ renderReport withSteps rp = Text.unlines $
     -- the list could not confirm is named, never silently left out
     nextLine = case (rp.rpNext, rp.rpUnknown) of
       (Nothing, []) -> []
-      (Just (d, ns), []) -> [ "", "  Next deadline: " <> soonest d ns ]
-      (Just (d, ns), us) -> [ "", "  Next deadline: " <> soonest d ns <> " — not counting " <> whose us <> ", whose deadline is not known here" ]
-      (Nothing, us) -> [ "", "  Next deadline: not known here — " <> whose us <> " " <> hasHave us <> " a deadline this list could not work out" ]
-    soonest d ns = inst d <> " (" <> whose ns <> ")"
-    whose = Text.intercalate "; " . map (whoseNorm rp.rpActions)
+      (Just (d, ns), []) -> [ "", "  Next deadline: " <> soonestWords d ns ]
+      (Just (d, ns), us) -> [ "", "  Next deadline: " <> soonestWords d ns <> " — not counting " <> whose rp.rpUnknownAt us <> ", whose deadline is not known here" ]
+      (Nothing, us) -> [ "", "  Next deadline: not known here — " <> whose rp.rpUnknownAt us <> " " <> hasHave us <> " a deadline this list could not work out" ]
+    soonestWords d ns = inst d <> " (" <> whose (map Just rp.rpNextAt) ns <> ")"
+    whose places = Text.intercalate "; " . zipWith (whoseNorm rp.rpActions) places
     hasHave = \ case
       [_] -> "has"
       _   -> "have"
@@ -339,9 +365,9 @@ passOverWords inst = \ case
 -- deadlines when it is among them. The act is named as it would be written
 -- when the what-if could instantiate it ('TraceReport.rpActions'), else as
 -- the pattern.
-placementLine :: (Rational -> Text) -> [(LiveNorm, Rational)] -> [(LiveNorm, Text)] -> Rational -> NormPlacement -> Text
-placementLine inst confirmed actions clock = \ case
-  InEffect n -> Text.unwords $ [ normLine actions n ] <> dueWords n (lookup n confirmed) <> familyWords n.lnMember
+placementLine :: (Rational -> Text) -> [(Int, Rational)] -> [(Int, Text)] -> Rational -> Maybe Int -> NormPlacement -> Text
+placementLine inst confirmed actions clock place = \ case
+  InEffect n -> Text.unwords $ [ normLine actions place n ] <> dueWords n (place >>= \ ix -> lookup ix confirmed) <> familyWords n.lnMember
   Awaiting {awProgress} -> case awProgress of
     Nothing -> "the next step is held back until the group has acted (how many have is not known here)"
     Just p ->
@@ -395,15 +421,17 @@ placementLine inst confirmed actions clock = \ case
       AllHave _ -> "all have acted"
 
 -- | @who MUST what@, as the contract says it.
-normLine :: [(LiveNorm, Text)] -> LiveNorm -> Text
-normLine actions n = Text.unwords [ bearerText n.lnBearer, modalWord n.lnModal, actionText actions n ]
+normLine :: [(Int, Text)] -> Maybe Int -> LiveNorm -> Text
+normLine actions place n = Text.unwords [ bearerText n.lnBearer, modalWord n.lnModal, actionText actions place n ]
 
-whoseNorm :: [(LiveNorm, Text)] -> LiveNorm -> Text
-whoseNorm actions n = bearerText n.lnBearer <> ": " <> actionText actions n
+whoseNorm :: [(Int, Text)] -> Maybe Int -> LiveNorm -> Text
+whoseNorm actions place n = bearerText n.lnBearer <> ": " <> actionText actions place n
 
--- | The act as it would be written, when known; else the pattern.
-actionText :: [(LiveNorm, Text)] -> LiveNorm -> Text
-actionText actions n = fromMaybe n.lnAction (lookup n actions)
+-- | The act as it would be written, when known; else the pattern. The place
+-- is the obligation's among the live ones, since two obligations of one rule
+-- that differ only in a value of the act are one 'LiveNorm'.
+actionText :: [(Int, Text)] -> Maybe Int -> LiveNorm -> Text
+actionText actions place n = fromMaybe n.lnAction (place >>= \ ix -> lookup ix actions)
 
 bearerText :: Bearer -> Text
 bearerText = \ case
@@ -431,7 +459,7 @@ candidateLine inst o = case (o.ocCandidate.cdKind, o.ocCandidate.cdHypothetical)
   (ActBy n, Left _)        -> bearerText n.lnBearer <> " does " <> shapeOr n
   (TickPast d _, Right h)  -> "nothing happens by " <> inst d <> " (the clock reaches " <> inst h.hyAt <> ")"
   (TickPast d _, Left _)   -> "nothing happens by " <> inst d
-  (NoTick n, _)            -> "time runs out on " <> normLine [] n
+  (NoTick n, _)            -> "time runs out on " <> normLine [] Nothing n
   where
     shapeOr n = maybe n.lnAction prettyLayout o.ocCandidate.cdShape
 
@@ -728,14 +756,14 @@ reportJson withSteps rp = Aeson.object $
   , "events"     .= rp.rpEvents
   , "clock"      .= (if rp.rpClockKnown then Just (ratio rp.rpClock) else Nothing)
   , "standing"   .= standingJson rp.rpStanding
-  , "owed"       .= map (placementJson rp.rpDeadlines rp.rpActions rp.rpClock) rp.rpOwed
+  , "owed"       .= zipWith (placementJson rp.rpDeadlines rp.rpActions rp.rpClock) rp.rpOwedAt rp.rpOwed
   , "discharging" .= [ candidateJson o | o <- rp.rpEnabled, Discharging <- [o.ocVerdict] ]
   , "breaching"  .= [ Aeson.object ["event" .= candidateJson o, "breach" .= blameJson b] | o <- rp.rpEnabled, Breaching b <- [o.ocVerdict] ]
-  , "advancing"  .= [ Aeson.object ["event" .= candidateJson o, "then" .= map (placementJson [] [] (stampOf o)) m] | o <- rp.rpEnabled, Advancing m <- [o.ocVerdict] ]
+  , "advancing"  .= [ Aeson.object ["event" .= candidateJson o, "then" .= map (placementJson [] [] (stampOf o) Nothing) m] | o <- rp.rpEnabled, Advancing m <- [o.ocVerdict] ]
   , "passedOver" .= [ Aeson.object (["event" .= candidateJson o, "reason" .= passOverToken why, "why" .= passOverWords prettyRatio why] <> passOverFields why) | o <- rp.rpEnabled, PassedOver why <- [o.ocVerdict] ]
   , "untried"    .= [ Aeson.object ["event" .= candidateJson o, "why" .= Text.strip why] | o <- rp.rpEnabled, Untried why <- [o.ocVerdict] ]
-  , "nextDeadline" .= fmap (\ (d, ns) -> Aeson.object ["at" .= ratio d, "whose" .= map (normJson rp.rpActions) ns]) rp.rpNext
-  , "deadlineNotKnown" .= map (normJson rp.rpActions) rp.rpUnknown
+  , "nextDeadline" .= fmap (\ (d, ns) -> Aeson.object ["at" .= ratio d, "whose" .= zipWith (normJson rp.rpActions) (map Just rp.rpNextAt) ns]) rp.rpNext
+  , "deadlineNotKnown" .= zipWith (normJson rp.rpActions) rp.rpUnknownAt rp.rpUnknown
   ]
   <> [ "steps" .= map stepJson rp.rpSteps | withSteps ]
   where
@@ -767,8 +795,8 @@ standingJson = \ case
   InBreach b     -> Aeson.object ["status" .= ("breached" :: Text), "breach" .= blameJson b]
   NotEvaluated t -> Aeson.object ["status" .= ("notEvaluated" :: Text), "why" .= Text.strip t]
 
-placementJson :: [(LiveNorm, Rational)] -> [(LiveNorm, Text)] -> Rational -> NormPlacement -> Aeson.Value
-placementJson confirmed actions clock = \ case
+placementJson :: [(Int, Rational)] -> [(Int, Text)] -> Rational -> Maybe Int -> NormPlacement -> Aeson.Value
+placementJson confirmed actions clock place = \ case
   InEffect n -> Aeson.object $ ["kind" .= ("owed" :: Text)] <> normFields n
   Awaiting {awProgress} -> Aeson.object $
     ["kind" .= ("heldBack" :: Text)]
@@ -780,9 +808,9 @@ placementJson confirmed actions clock = \ case
     normFields n =
       [ "party"  .= bearerText n.lnBearer
       , "modal"  .= modalWord n.lnModal
-      , "action" .= actionText actions n
+      , "action" .= actionText actions place n
       ] <> dueFields n <> maybe [] (\ f -> ["group" .= familyJson f]) n.lnMember
-    dueFields n = opensFields n <> case (n.lnDue, lookup n confirmed) of
+    dueFields n = opensFields n <> case (n.lnDue, place >>= \ ix -> lookup ix confirmed) of
       (NoDeadline, _)               -> []
       (UnforcedDeadline t ma, Just d)  -> ["dueBy" .= ratio d, "dueWithin" .= t] <> dueAnchor ma
       (UnforcedDeadline t ma, Nothing) -> ["dueWithin" .= t] <> dueAnchor ma
@@ -806,8 +834,8 @@ placementJson confirmed actions clock = \ case
     thresholdToken = \ case
       AllHave _ -> "allHave" :: Text
 
-normJson :: [(LiveNorm, Text)] -> LiveNorm -> Aeson.Value
-normJson actions n = Aeson.object ["party" .= bearerText n.lnBearer, "modal" .= modalWord n.lnModal, "action" .= actionText actions n]
+normJson :: [(Int, Text)] -> Maybe Int -> LiveNorm -> Aeson.Value
+normJson actions place n = Aeson.object ["party" .= bearerText n.lnBearer, "modal" .= modalWord n.lnModal, "action" .= actionText actions place n]
 
 familyJson :: Family -> Aeson.Value
 familyJson f = Aeson.object
@@ -850,9 +878,9 @@ candidateJson o = case (o.ocCandidate.cdKind, o.ocCandidate.cdHypothetical) of
     <> either (const []) (\ h -> ["at" .= ratio h.hyAt]) hyp
   (ActBy n, Right h) -> Aeson.object ["kind" .= ("act" :: Text), "party" .= bearerText n.lnBearer, "action" .= prettyLayout h.hyAction, "at" .= ratio h.hyAt]
   (ActBy n, Left _) -> Aeson.object ["kind" .= ("act" :: Text), "party" .= bearerText n.lnBearer, "action" .= maybe n.lnAction prettyLayout o.ocCandidate.cdShape]
-  (TickPast d ns, Right h) -> Aeson.object ["kind" .= ("tick" :: Text), "deadline" .= ratio d, "at" .= ratio h.hyAt, "whose" .= map (normJson []) ns]
-  (TickPast d ns, Left _) -> Aeson.object ["kind" .= ("tick" :: Text), "deadline" .= ratio d, "whose" .= map (normJson []) ns]
-  (NoTick n, _) -> Aeson.object ["kind" .= ("noTick" :: Text), "whose" .= [normJson [] n]]
+  (TickPast d ns, Right h) -> Aeson.object ["kind" .= ("tick" :: Text), "deadline" .= ratio d, "at" .= ratio h.hyAt, "whose" .= map (normJson [] Nothing) ns]
+  (TickPast d ns, Left _) -> Aeson.object ["kind" .= ("tick" :: Text), "deadline" .= ratio d, "whose" .= map (normJson [] Nothing) ns]
+  (NoTick n, _) -> Aeson.object ["kind" .= ("noTick" :: Text), "whose" .= [normJson [] Nothing n]]
 
 -- | The set a binding pattern describes, and the one act drawn from it.
 -- @binds@ and @scope@ are the rule's own text; @witness@ is what the replay

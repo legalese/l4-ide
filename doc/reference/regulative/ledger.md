@@ -199,6 +199,9 @@ Every reply also says which store answered (`store`), and the in-memory store ad
 | `503`                    | `unknown` or `not applied` | `false`   | The ledger could not decide, or a limit or a failure stopped the request. Nothing was applied, and `Retry-After: 1` is set.    |
 | `400`                    | (an `error` text)          |           | The instance name is not one.                                                                                                  |
 
+An act whose guard reaches a [`REFUSE`](../control-flow/REFUSE.md) is one the ledger could not decide: it comes back as `503`, with the result `unknown`, and `because` holds the refusal's text: `The model refuses to answer:` and the reason.
+Unlike an answer to an evaluation request, it is not a `200`: nothing was appended, and a client that read only the status must not take the act for one that was.
+
 A row holds the act (`event`), the two times (`at` and `txTime`, see [The clock](#the-clock)), the `verdict`, the head the proposer says it decided against (`decidedAgainst`), the retry key, and the `ruleVersion`, which is the deployment version the row was appended under.
 The `verdict` is one of four: `discharging` (the contract ended fulfilled), `breaching` (it ended in breach, naming the party), `advancing` (it moved to another position) and `passed over` (no obligation in force took the act, and `because` says why).
 Every act that evaluates is appended with its verdict, a breach included, because the record of a breach is part of the history.

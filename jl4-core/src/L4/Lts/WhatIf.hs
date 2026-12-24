@@ -927,6 +927,12 @@ data Candidate = MkCandidate
     -- obligations ('obligationsOf'), which is how the explorer finds the
     -- obligation again: not by its 'LiveNorm', which two uses of one rule
     -- share (legalese/l4-ide#1170). 'Nothing' for a tick.
+  , cdTickOf       :: ![Int]
+    -- ^ for a 'TickPast', the places ('cdObligation') of the obligations whose
+    -- countdown ends there, one for each norm of its 'cdKind' and in its order;
+    -- for a 'NoTick', the place of its obligation; empty for an act. How a
+    -- report finds the act and the deadline of each of two obligations that
+    -- 'LiveNorm' does not tell apart (legalese/l4-ide#1166)
   }
   deriving stock (Eq, Show)
 
@@ -1040,23 +1046,25 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         , cdHypothetical = hyp
         , cdShape = either (const Nothing) Just shape
         , cdBound = bound
-        , cdObligation = Just ix }
-    dues <- for paired \ (raw, live) -> (live,) <$> deadlineOf closed pos raw
+        , cdObligation = Just ix
+        , cdTickOf = [] }
+    dues <- for (zip [0 :: Int ..] paired) \ (ix, (raw, live)) -> (ix, live,) <$> deadlineOf closed pos raw
     let deadlines =
-          Map.fromListWith (<>) [ (d, [live]) | (live, Right d) <- dues ]
+          Map.fromListWith (<>) [ (d, [(ix, live)]) | (ix, live, Right d) <- dues ]
         ticks =
           [ MkCandidate
-              { cdKind = TickPast d (reverse ns)
+              { cdKind = TickPast d (reverse (map snd ixns))
               -- never earlier than the clock: a deadline the clock has
               -- already passed is revealed by an event at the clock
               , cdHypothetical = Right (Tick (max pos.posClock (tickPast (Map.keys deadlines) d)))
               , cdShape = Nothing
               , cdBound = Nothing
-              , cdObligation = Nothing }
-          | (d, ns) <- Map.toList deadlines ]
+              , cdObligation = Nothing
+              , cdTickOf = reverse (map fst ixns) }
+          | (d, ixns) <- Map.toList deadlines ]
         noTicks =
-          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdObligation = Nothing}
-          | (live, Left why) <- dues ]
+          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdObligation = Nothing, cdTickOf = [ix]}
+          | (ix, live, Left why) <- dues ]
     pure (acts <> ticks <> noTicks)
 
 -- | The absolute deadline of an obligation in force, on the contract clock.

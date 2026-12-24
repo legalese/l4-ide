@@ -2,6 +2,7 @@ module TemporalContextSpec (spec) where
 
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import qualified Data.IntSet as IntSet
+import qualified Data.Map.Strict as Map
 import L4.TemporalContext
   ( CtxReads (..)
   , EvalClause (..)
@@ -100,6 +101,7 @@ ctxReadsSpec = describe "CtxReads pointwise Monoid" $ do
         , crLedgerVersion = NotRead
         , crLedgerParty = NotRead
         , crWrites = mempty
+        , crLedgerReads = mempty
         }
 
   it "hasReads distinguishes empty from non-empty" $ do
@@ -107,8 +109,17 @@ ctxReadsSpec = describe "CtxReads pointwise Monoid" $ do
     -- NORM-LOG-SPEC N18: the writes a force was served decide nothing about
     -- caching, so a force with nothing else must not look like a read
     hasReads noReads {crWrites = IntSet.singleton 0} `shouldBe` False
+    -- legalese/l4-ide#1264: nor do the ledger reads a force made, which the
+    -- check on two sides replays when the value is served
+    hasReads noReads {crLedgerReads = Map.singleton (Nothing, "a", False) Nothing} `shouldBe` False
     hasReads sysOnly `shouldBe` True
     hasReads tzOnly `shouldBe` True
+
+  it "the ledger reads of two forces merge as a union, and decide nothing about validity (legalese/l4-ide#1264)" $ do
+    let one = noReads {crLedgerRead = True, crLedgerVersion = ReadEq 3, crLedgerReads = Map.singleton (Nothing, "a", False) Nothing}
+        two = noReads {crLedgerRead = True, crLedgerVersion = ReadEq 3, crLedgerReads = Map.singleton (Just "P", "b", True) Nothing}
+    Map.keys (one <> two).crLedgerReads `shouldBe` [(Nothing, "a", False), (Just "P", "b", True)]
+    validFor (initialTemporalContext t1) (MkLedgerNow 3 "") (one <> two) `shouldBe` True
 
   it "crLedgerWrite merges as OR (a write anywhere in the span poisons the whole span)" $ do
     let writeOnly = noReads { crLedgerWrite = True }
@@ -196,6 +207,7 @@ validForSpec = describe "validFor" $ do
             , crLedgerVersion = NotRead
             , crLedgerParty = NotRead
             , crWrites = mempty
+            , crLedgerReads = mempty
             }
         withTz = ambient { tcDocumentTimezone = Just "Etc/UTC" }
     validFor withTz (MkLedgerNow 0 "") fp `shouldBe` True

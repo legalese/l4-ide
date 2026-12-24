@@ -89,6 +89,11 @@ Without it, `l4 prove` looks on `PATH` for `l4-axeyum` and then for `axeyum`.
 Axeyum's own command-line program, `axeyum`, also works in their place and gives the same verdicts.
 With it, though, the report does not say why an answer is `unknown`, whether a certificate was accepted, or which version answered.
 
+Axeyum's time limit is cooperative, as [its documentation says](https://github.com/mjbommar/axeyum/blob/b7cecdf420/docs/user-guide/wasm.md): it is looked at between steps, so a long step can run past it.
+The two programs made here therefore keep the limit themselves, in a thread that does not wait for the solver, and stop a twentieth past it with `unknown`.
+`l4 prove` also stops whatever solver it started when it ends, but nothing can do that if `l4` is killed outright (SIGKILL).
+Axeyum's own program has no such stop, and could then run on.
+
 With nothing native but Node:
 
 ```sh
@@ -109,13 +114,13 @@ Axeyum runs in a separate worker, so the page stays usable while it searches, an
 
 ## Checking it
 
-| Command                                           | What it checks                                                                          |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `bin/check-page.mjs [FILE.l4 ...]`                | The page, in a headless Chrome, gives the same records as the command line.             |
-| `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.    |
-| `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.     |
-| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 29 ways, one at a time, and reports which check notices each. |
-| `cargo test --release --lib`, in `driver`         | What the driver says of a proof, and that a rejected certificate is no answer.          |
+| Command                                           | What it checks                                                                                             |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `bin/check-page.mjs [FILE.l4 ...]`                | The page, in a headless Chrome, gives the same records as the command line.                                |
+| `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.                       |
+| `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.                        |
+| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 29 ways, one at a time, and reports which check notices each.                    |
+| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limit. |
 
 `l4 prove FILE.l4 --emit-smt DIR` writes the scripts the last two read.
 With `--solver axeyum` as well, it also writes what Axeyum is sent, in files ending `-axeyum-whole.smt2`, `-axeyum-everyday.smt2` and `-axeyum-wider.smt2`; give `faults.py` a folder without those.

@@ -60,6 +60,11 @@ deadlines = "tests-cli" </> "fixtures" </> "explore-deadlines"
 partyTypes :: FilePath
 partyTypes = "tests-cli" </> "fixtures" </> "lts-party-types"
 
+-- | legalese/l4-ide#1166: two obligations of one rule that differ only in a
+-- value of the act.
+sameNorm :: FilePath
+sameNorm = "tests-cli" </> "fixtures" </> "lts-same-norm"
+
 -- | Review of smucclaw/l4-ide#1107: the kept answer of a constant that reads
 -- a ledger, called four ways.
 keptAnswers :: FilePath
@@ -100,6 +105,7 @@ fixtures =
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
+  <> [ sameNorm </> "sized.l4" ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4", "section-party-lib.l4", "section-party-main.l4", "section-party-supplied-lib.l4", "section-party-supplied-main.l4"] ]
@@ -1812,6 +1818,17 @@ spec bin = describe "l4 explore" $ do
           lcode `shouldBe` ExitSuccess
           lout `shouldSatisfy` (("Alice does " <> act <> " \8212 " <> why) `isInfixOf`)
           lout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    it "lts-same-norm/sized.l4: two obligations of one rule that differ in an amount are each listed with their own amount, as owed and as the next deadline (legalese/l4-ide#1166)" $ do
+      Output code out _ <- runL4 bin ["lts", sameNorm </> "sized.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("    - alice MUST pay OF 7 \8212 due by 10 (9 from now)" `isInfixOf`)
+      out `shouldSatisfy` ("    - alice MUST pay OF 9 \8212 due by 10 (9 from now)" `isInfixOf`)
+      out `shouldSatisfy` ("Next deadline: 10 (alice: pay OF 7; alice: pay OF 9)" `isInfixOf`)
+      Output jcode jout _ <- runL4 bin ["lts", sameNorm </> "sized.l4", "--json"]
+      jcode `shouldBe` ExitSuccess
+      jout `shouldSatisfy` ("\"pay OF 7\"" `isInfixOf`)
+      jout `shouldSatisfy` ("\"pay OF 9\"" `isInfixOf`)
 
     it "explore-actions/section-party.l4: a party a section GIVEN names, supplied by a WITH, still explores to the act the run takes" $ do
       Output code out _ <- runL4 bin ["explore", actions </> "section-party.l4", "--contract", "the deal"]

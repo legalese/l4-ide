@@ -8,6 +8,7 @@ module L4.TemporalContext
   -- * Context-read fingerprints (T6: thunk memoization vs temporal scopes)
   , ReadObs (..)
   , CtxReads (..)
+  , LedgerReadKey
   , LedgerNow (..)
   , noReads
   , hasReads
@@ -19,6 +20,8 @@ import Base
 import qualified Base.Text as Text
 import qualified Data.IntSet as IntSet
 import Data.IntSet (IntSet)
+import qualified Base.Map as Map
+import L4.Parser.SrcSpan (SrcRange)
 import Data.Time (Day, UTCTime (..), secondsToDiffTime)
 
 -- | Multi-axis temporal context carried during evaluation.
@@ -179,6 +182,8 @@ data CtxReads = MkCtxReads
     -- once the ledger has changed, so a rule with no inputs that reads the
     -- record answers as the same read written inline does (NORM-LOG-SPEC N12,
     -- option D, ruled 2026-10-26; smucclaw\/l4-ide#1034, legalese\/l4-ide#1237).
+    -- A use served from the cache makes no read of its own; 'crLedgerReads'
+    -- is what lets the check on two sides see it (legalese\/l4-ide#1264).
     -- This bit itself does not veto 'validFor'; it exists so read-ness
     -- propagates through the Semigroup.
   , crLedgerVersion :: !(ReadObs Int)
@@ -196,12 +201,31 @@ data CtxReads = MkCtxReads
     -- nothing about caching ('hasReads' ignores it and so does 'validFor'):
     -- the @UpdateThunk@ arm remembers the thunk, so that a later serve of its
     -- value is counted as that operand reaching the writes.
+  , crLedgerReads :: !(Map.Map LedgerReadKey (Maybe SrcRange))
+    -- ^ legalese/l4-ide#1264: the ledger reads the force made (or was served
+    -- from a thunk that had made), each with the place of its @RECALL@. Like
+    -- 'crWrites' it decides nothing about caching ('hasReads' ignores it and
+    -- so does 'validFor'): the @UpdateThunk@ arm remembers the thunk, so that
+    -- a later serve of its value, which makes no read of its own, is shown to
+    -- the check on two sides as the read it stands for.
   }
   deriving stock (Eq, Show)
 
+-- | A ledger read as the check on two sides tells it apart: whose ledger
+-- (@Nothing@ for the official record, @Just party@ for one party's own), which
+-- cell, and whether it was a @RECALL ALL@.
+type LedgerReadKey = (Maybe Text.Text, Text.Text, Bool)
+
 instance Semigroup CtxReads where
-  MkCtxReads a b v rv w r lv lp s <> MkCtxReads a' b' v' rv' w' r' lv' lp' s' =
-    MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r || r') (lv <> lv') (lp <> lp') (s <> s')
+  -- 'noReads' is the identity, and almost every force merges two of them (it
+  -- reads nothing of the context): handing back the other side allocates
+  -- nothing, where the field-by-field merge allocated a record each time
+  l <> r
+    | r == noReads = l
+    | l == noReads = r
+    | otherwise = case (l, r) of
+        (MkCtxReads a b v rv w r0 lv lp s ls, MkCtxReads a' b' v' rv' w' r0' lv' lp' s' ls') ->
+          MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r0 || r0') (lv <> lv') (lp <> lp') (s <> s') (Map.union ls ls')
 
 instance Monoid CtxReads where
   mempty = noReads
@@ -216,11 +240,11 @@ data LedgerNow = MkLedgerNow
 
 -- | The empty fingerprint: no axis was read.
 noReads :: CtxReads
-noReads = MkCtxReads NotRead NotRead NotRead NotRead False False NotRead NotRead IntSet.empty
+noReads = MkCtxReads NotRead NotRead NotRead NotRead False False NotRead NotRead IntSet.empty Map.empty
 
 -- | Did this force observe the temporal context at all?
 hasReads :: CtxReads -> Bool
-hasReads r = r {crWrites = IntSet.empty} /= noReads
+hasReads r = r {crWrites = IntSet.empty, crLedgerReads = Map.empty} /= noReads
 
 -- | Is a cached value tagged with these observations still valid under the
 -- given context? 'NotRead' axes are ignored; a 'ReadEq' axis must match the

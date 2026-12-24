@@ -48,7 +48,7 @@ import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUID
 import Control.Exception (SomeException, catch)
 
-import Backend.Api (EvalBackend (..), EvaluatorError, FnLiteral (..), LimitHit, Presumption (..), ResponseWithReason, RunFunction (..), TraceLevel (..))
+import Backend.Api (EvalBackend (..), EvaluatorError (EvaluatorRefused), FnLiteral (..), LimitHit, Presumption (..), ResponseWithReason, RunFunction (..), TraceLevel (..))
 import Options (Options (..))
 
 -- ----------------------------------------------------------------------------
@@ -516,8 +516,9 @@ callFunctionTool vis mScope reqId toolName tasksRequested presumptionBesideArgum
         , ("tasksRequested", Aeson.toJSON tasksRequested)
         ]
       let reverseMap = buildPropertyReverseMap params
-      -- A refusal is an error RESULT (isError), as every other refusal of a
-      -- call is, and a call that cannot be honoured is never queued as a task.
+      -- A call that cannot be honoured is an error RESULT (isError), and is
+      -- never queued as a task. (That is the server's refusal of the call, and
+      -- not a rule's REFUSE: a rule that refuses is answered, without isError.)
       -- It is decided without waiting for a deployment that is compiling, but
       -- see below for one that failed or has not been compiled.
       --
@@ -537,7 +538,7 @@ callFunctionTool vis mScope reqId toolName tasksRequested presumptionBesideArgum
       -- then, or before, is refused as before (decided by Claude 2026-12-05,
       -- pending Meng's review; review of the sync of main).
       let refuseNow msg = pure $ evalResultToToolResponse reqId Map.empty
-            (Left (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError msg))))
+            (ToolFailed (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError msg))))
           failed err = pure $ jsonRpcError reqId (-32000) ("Deployment failed: " <> err)
           refuse msg = do
             registry <- liftIO $ readTVarIO env.deploymentRegistry
@@ -677,54 +678,46 @@ buildMcpCall reverseMap params arguments = case arguments of
       Just v | v /= Aeson.Null -> Just v
       _ -> Nothing
 
--- | Convert the synchronous evaluation result (Left err | Right resultText)
--- into the MCP @tools/call@ JSON-RPC response shape.
-evalResultToToolResponse :: Maybe Aeson.Value -> Map Text Text -> Either Text Text -> Aeson.Value
-evalResultToToolResponse reqId reverseMap = \case
-  Left errMsg ->
-    let sanitizedErr = sanitizeFieldNamesInText reverseMap errMsg
-    in jsonRpcResult reqId $ Aeson.object
-        [ "content" .= [ Aeson.object
-            [ "type" .= ("text" :: Text)
-            , "text" .= sanitizedErr
-            ]
-          ]
-        , "isError" .= True
-        ]
-  Right resultVal ->
-    jsonRpcResult reqId $ Aeson.object
-      [ "content" .= [ Aeson.object
-          [ "type" .= ("text" :: Text)
-          , "text" .= resultVal
-          ]
-        ]
-      ]
+-- | How an MCP evaluation came out: the encoded answer; the encoded
+-- refusal, the same JSON an evaluation request's 200 carries for it; or the
+-- message of an error.
+data ToolOutcome
+  = ToolAnswered Text
+  | ToolRefused Text
+  | ToolFailed Text
+  deriving stock (Eq, Show)
+
+-- | Convert the synchronous evaluation result into the MCP @tools/call@
+-- JSON-RPC response shape.
+evalResultToToolResponse :: Maybe Aeson.Value -> Map Text Text -> ToolOutcome -> Aeson.Value
+evalResultToToolResponse reqId reverseMap = jsonRpcResult reqId . evalResultToToolPayload reverseMap
 
 -- | Like 'evalResultToToolResponse' but produces ONLY the result body
 -- (omitting JSON-RPC envelope). Used to store completed-task payloads.
-evalResultToToolPayload :: Map Text Text -> Either Text Text -> Aeson.Value
+--
+-- A refusal is a result without @isError@, as an answer is: the rules
+-- declined to answer, which is not a failure of the tool, so a client relays
+-- it rather than retrying or counting a failed call (ruled 2026-11-02, on
+-- #762). Its text is the refusal as the service writes it everywhere (tagged
+-- Refused). An error is a result with @isError@. The text of either has the
+-- request's field names put back in it, as the text of a refusal did when it
+-- was an error result.
+evalResultToToolPayload :: Map Text Text -> ToolOutcome -> Aeson.Value
 evalResultToToolPayload reverseMap = \case
-  Left errMsg ->
-    let sanitizedErr = sanitizeFieldNamesInText reverseMap errMsg
-    in Aeson.object
-        [ "content" .= [ Aeson.object
-            [ "type" .= ("text" :: Text)
-            , "text" .= sanitizedErr
-            ]
-          ]
-        , "isError" .= True
-        ]
-  Right resultVal ->
-    Aeson.object
-      [ "content" .= [ Aeson.object
-          [ "type" .= ("text" :: Text)
-          , "text" .= resultVal
-          ]
+  ToolFailed errMsg -> toolBody (sanitizeFieldNamesInText reverseMap errMsg) True
+  ToolRefused refusal -> toolBody (sanitizeFieldNamesInText reverseMap refusal) False
+  ToolAnswered resultVal -> toolBody resultVal False
+ where
+  toolBody content flagged = Aeson.object $
+    [ "content" .= [ Aeson.object
+        [ "type" .= ("text" :: Text)
+        , "text" .= content
         ]
       ]
+    ] <> [ "isError" .= True | flagged ]
 
 -- | Run evaluation for an MCP tool call.
-runMcpEvaluation :: ValidatedFunction -> McpCall -> AppM (Either Text Text)
+runMcpEvaluation :: ValidatedFunction -> McpCall -> AppM ToolOutcome
 runMcpEvaluation vf call = do
   cfg <- asks (.options)
   liftIO $ runMcpEvaluationIO cfg vf call
@@ -732,27 +725,30 @@ runMcpEvaluation vf call = do
 -- | Run an MCP call's evaluation. The tasks worker calls it too, so it takes
 -- the options and not the request's environment.
 --
-runMcpEvaluationIO :: Options -> ValidatedFunction -> McpCall -> IO (Either Text Text)
+runMcpEvaluationIO :: Options -> ValidatedFunction -> McpCall -> IO ToolOutcome
 runMcpEvaluationIO cfg vf call =
       case Map.lookup JL4 vf.fnEvaluator of
-        Nothing -> pure $ Left "No evaluator available"
+        Nothing -> pure $ ToolFailed "No evaluator available"
         Just runFn ->
           fmap mcpOutcome $ withEvalLimits cfg $
             runExceptT (runFn.runFunction call.inputs Nothing TraceNone False call.presumption)
 
--- | An evaluation's outcome as the (error, result) text of an MCP result.
-mcpOutcome :: Either (LimitHit, Int64) (Either EvaluatorError ResponseWithReason, Int64) -> Either Text Text
+-- | An evaluation's outcome as an MCP result: the answer, the refusal or the
+-- error, each as the text the evaluation request answers it with.
+mcpOutcome :: Either (LimitHit, Int64) (Either EvaluatorError ResponseWithReason, Int64) -> ToolOutcome
 mcpOutcome = \case
-  Left _ -> Left "Evaluation resource limit exceeded"
+  Left _ -> ToolFailed "Evaluation resource limit exceeded"
   -- An evaluation's answer and its error are both the body the HTTP
   -- route returns, so each states its report (UNKNOWN-EVALUATION-SPEC
-  -- U7b), an undetermined result's 422 among the errors.
+  -- U7b), an undetermined result's 422 among the errors. A refusal's body
+  -- is the one the evaluation request answers it with, a 200 tagged Refused.
   Right (Left err, _) ->
-    let encoded = Aeson.encode (SimpleError err)
-    in Left (Text.Encoding.decodeUtf8 (LBS.toStrict encoded))
+    let encoded = Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode (SimpleError err)))
+    in case err of
+         EvaluatorRefused _ _ -> ToolRefused encoded
+         _ -> ToolFailed encoded
   Right (Right rwr, _) ->
-    let encoded = Aeson.encode (SimpleResponse rwr)
-    in Right (Text.Encoding.decodeUtf8 (LBS.toStrict encoded))
+    ToolAnswered (Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode (SimpleResponse rwr))))
 
 -- ----------------------------------------------------------------------------
 -- Tasks extension (2026-07-28)
@@ -824,16 +820,16 @@ runEvalWorker vis env cfg taskId did fnName reverseMap call = do
     let deadlineMicros = cfg.compileTimeout * 1_000_000
     mFns <- pollForReady env did deadlineMicros
     case mFns of
-      Left err -> pure (Left err)
+      Left err -> pure (ToolFailed err)
       Right (fns, meta) -> do
         atomically $ modifyTVar' env.mcpTasks $ Map.adjust
           (\t -> t { tsStatus = TaskWorking }) taskId
         case Map.lookup fnName fns of
-          Nothing -> pure $ Left (functionNotFound vis meta fnName)
+          Nothing -> pure $ ToolFailed (functionNotFound vis meta fnName)
           Just vf -> runMcpEvaluationIO cfg vf call
 
   catchSomeException io = io `catch` \(e :: SomeException) ->
-    pure $ Left ("Task crashed: " <> Text.pack (show e))
+    pure $ ToolFailed ("Task crashed: " <> Text.pack (show e))
 
   finaliseTask appEnv tid result = do
     let payload = evalResultToToolPayload reverseMap result

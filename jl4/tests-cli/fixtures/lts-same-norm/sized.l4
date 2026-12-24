@@ -1,0 +1,14 @@
+-- legalese/l4-ide#1166: two obligations of one rule that differ only in a value of the act are one live norm, so
+-- `l4 lts` printed the first one's act for both. Each is printed with its own: `pay OF 7` and `pay OF 9`.
+DECLARE Actor IS ONE OF alice, bob
+DECLARE Act IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN who IS AN Actor
+      n IS A NUMBER
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`sized` who n least MEANS PARTY who MUST pay (EXACTLY n) PROVIDED least > 9 WITHIN 10
+
+#TRACE (`sized` alice 7 3 RAND `sized` alice 9 4) AT 0 WITH
+  PARTY alice DOES pay 1 AT 1

@@ -309,19 +309,69 @@ standardResponses = Aeson.object
   ]
 
 -- | Shared component schemas.
+--
+-- An evaluation's 200 is an answer or a refusal, told apart by its @tag@, so
+-- that a client generated from the document knows a 200 may have no result.
+-- An evaluation that stops with an error is a 422, as before.
 buildComponents :: Aeson.Value
 buildComponents = Aeson.object
   [ "schemas" .= Aeson.object
       [ "EvaluationResponse" .= Aeson.object
-          [ "type" .= ("object" :: Text)
-          , "properties" .= Aeson.object
-              [ "tag" .= Aeson.object ["type" .= ("string" :: Text)]
-              , "contents" .= Aeson.object ["type" .= ("object" :: Text)]
-              , "report" .= Aeson.object
-                  [ "type" .= ("string" :: Text)
-                  , "enum" .= (["default"] :: [Text])
-                  , "description" .= ("How a result that is not yet known is shown. Always \"default\" for now: such a result is an error that names every input it needs." :: Text)
+          [ "description" .= ("An answer, tagged SimpleResponse, TraceResponse or GraphVizResponse, whose contents has the result; or a refusal, tagged Refused, whose contents is the reason the rule declines to answer and the defaults it rests on, with no result." :: Text)
+          , "oneOf" .= [schemaRef "EvaluationAnswer", schemaRef "EvaluationRefusal"]
+          , "discriminator" .= Aeson.object
+              [ "propertyName" .= ("tag" :: Text)
+              , "mapping" .= Aeson.object
+                  [ "SimpleResponse" .= componentPath "EvaluationAnswer"
+                  , "TraceResponse" .= componentPath "EvaluationAnswer"
+                  , "GraphVizResponse" .= componentPath "EvaluationAnswer"
+                  , "Refused" .= componentPath "EvaluationRefusal"
                   ]
+              ]
+          ]
+      , "EvaluationAnswer" .= Aeson.object
+          [ "type" .= ("object" :: Text)
+          , "required" .= (["tag", "contents"] :: [Text])
+          , "properties" .= Aeson.object
+              [ "tag" .= stringEnum ["SimpleResponse", "TraceResponse", "GraphVizResponse"]
+              , "contents" .= Aeson.object
+                  [ "type" .= ("object" :: Text)
+                  , "required" .= (["result"] :: [Text])
+                  , "properties" .= Aeson.object
+                      [ "result" .= Aeson.object
+                          [ "description" .= ("The answer, in the function's return type" :: Text) ]
+                      , "presumed" .= Aeson.object
+                          [ "type" .= ("array" :: Text)
+                          , "items" .= Aeson.object ["type" .= ("string" :: Text)]
+                          , "description" .= ("The defaults the answer rests on" :: Text)
+                          ]
+                      ]
+                  ]
+              , "report" .= reportSchema
+              ]
+          ]
+      , "EvaluationRefusal" .= Aeson.object
+          [ "type" .= ("object" :: Text)
+          , "required" .= (["tag", "contents"] :: [Text])
+          , "properties" .= Aeson.object
+              [ "tag" .= stringEnum ["Refused"]
+              , "contents" .= Aeson.object
+                  [ "type" .= ("object" :: Text)
+                  , "required" .= (["tag", "contents", "presumed"] :: [Text])
+                  , "properties" .= Aeson.object
+                      [ "tag" .= stringEnum ["EvaluatorRefused"]
+                      , "contents" .= Aeson.object
+                          [ "type" .= ("string" :: Text)
+                          , "description" .= ("Why the rule declines to answer, as its author wrote it" :: Text)
+                          ]
+                      , "presumed" .= Aeson.object
+                          [ "type" .= ("array" :: Text)
+                          , "items" .= Aeson.object ["type" .= ("string" :: Text)]
+                          , "description" .= ("The defaults the refusal rests on, as an answer lists them; empty when it rests on none" :: Text)
+                          ]
+                      ]
+                  ]
+              , "report" .= reportSchema
               ]
           ]
       , "BatchRequest" .= Aeson.object
@@ -334,6 +384,25 @@ buildComponents = Aeson.object
           ]
       ]
   ]
+
+-- | The report an evaluation response states it carries.
+reportSchema :: Aeson.Value
+reportSchema = Aeson.object
+  [ "type" .= ("string" :: Text)
+  , "enum" .= (["default"] :: [Text])
+  , "description" .= ("How a result that is not yet known is shown. Always \"default\" for now: such a result is an error that names every input it needs." :: Text)
+  ]
+
+-- | A reference to one of 'buildComponents'' schemas.
+schemaRef :: Text -> Aeson.Value
+schemaRef name = Aeson.object ["$ref" .= componentPath name]
+
+componentPath :: Text -> Text
+componentPath name = "#/components/schemas/" <> name
+
+-- | A string that is one of these.
+stringEnum :: [Text] -> Aeson.Value
+stringEnum values = Aeson.object ["type" .= ("string" :: Text), "enum" .= values]
 
 -- | The optional @presumption@ field of an evaluation request (T4 of
 -- specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md).
