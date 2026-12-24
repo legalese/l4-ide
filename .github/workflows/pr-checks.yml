@@ -1519,7 +1519,7 @@ jobs:
 
       # `cargo test` is of the driver: what it says of a proof, that a
       # certificate Axeyum's checker rejects is no answer, and that it stops at
-      # its limit.
+      # its limits of time and memory.
       - name: Build the solver and test its driver
         run: |
           set -euo pipefail
@@ -1541,9 +1541,8 @@ jobs:
       # GitHub shuts the machine down when its 16 GB are used up, which looks
       # like a failure of the check and is none. So the script limits L4's
       # evaluator: without that, four runs at a time passed 12 GB before any
-      # solver was asked. Axeyum has 4 GB here, because one question took it 7.6
-      # GB within its 2 seconds, and there are two runs at a time and not four
-      # (all measured on 2026-12-24). A question it has no memory for is unknown.
+      # solver was asked (2026-12-24). `l4 prove` limits each solver to 2 GB,
+      # and there are two runs at a time.
       #
       # On 2026-12-24, on a busy Mac, z3 settled 446 and Axeyum 317 of the 537
       # questions in the files at the top of that folder, with 2 seconds each.
@@ -1554,14 +1553,11 @@ jobs:
         env:
           JL4_LIBRARY_PATH: ${{ github.workspace }}/jl4-core/libraries
           Z3_EXE: ${{ github.workspace }}/z3/z3
-          AXEYUM_EXE: ${{ github.workspace }}/bin/4gb/l4-axeyum
+          AXEYUM_EXE: ${{ github.workspace }}/experiments/axeyum/driver/target/release/l4-axeyum
         run: |
           set -euo pipefail
           bash etc/fetch-z3.sh linux-x64 z3
           chmod +x bin/l4
-          mkdir bin/4gb
-          printf '#!/bin/sh\nulimit -v 4194304\nexec "%s" "$@"\n' "$PWD/experiments/axeyum/driver/target/release/l4-axeyum" > "$AXEYUM_EXE"
-          chmod +x "$AXEYUM_EXE"
           "$AXEYUM_EXE" --version
           node experiments/axeyum/bin/check-verdicts.mjs --l4 bin/l4 --timeout 2 --jobs 2 --z3-at-least 400 --axeyum-at-least 250
 
