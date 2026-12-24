@@ -92,6 +92,19 @@ cases =
     -- in order, the clock stands where the machine counts from, and a deadline
     -- is dated on it (legalese/l4-ide#1292)
   , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4") []
+    -- one rule used for two obligations, and for three: they are written at one
+    -- place, so where they are written does not say which is which, and two of
+    -- the parties print alike. An act the contract passes over is listed with
+    -- the reason of the obligation it was built for (legalese/l4-ide#1291). The
+    -- comments in the file say that the list cannot tell which obligation passed
+    -- some of the acts over, as main's list cannot; on this list those acts are
+    -- passed over for their conditions, which do not hold
+  , MkCase "shared-rule" (\ d -> d </> "examples" </> "lts" </> "shared-rule.l4") []
+    -- one rule with an EVERY, used twice for one party: an act is passed over for
+    -- its condition by one use and for its window by the other, and the steps
+    -- do not say which use is which. The list says so, and gives no reason
+    -- (legalese/l4-ide#1291)
+  , MkCase "every-same-party" (\ d -> d </> "examples" </> "lts" </> "every-same-party.l4") []
   ]
 
 -- | The repository root, from the @jl4@ data dir: one level up. `cabal

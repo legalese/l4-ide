@@ -1,0 +1,19 @@
+(`all sign` OF (LIST bob), 3, 0) RAND (`all sign` OF (LIST bob), 12, 5) — before anything has happened, the clock stands at 0 (the #TRACE on line 31)
+  Standing: in progress.
+
+  Owed now:
+    - Tenant OF "Bob" MUST Sign OF (Tenant OF "Bob") — due AFTER open WITHIN 10 (one of 1, each with a next step of their own)
+    - Tenant OF "Bob" MUST Sign OF (Tenant OF "Bob") — due AFTER open WITHIN 10 (one of 1, each with a next step of their own)
+
+  What could not be tried:
+    - Tenant OF "Bob" does Sign OF (Tenant OF "Bob") now (at 0) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
+    - Tenant OF "Bob" does Sign OF (Tenant OF "Bob") now (at 0) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
+    - time runs out on Tenant OF "Bob" MUST Sign t — the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here
+    - time runs out on Tenant OF "Bob" MUST Sign t — the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here
+
+  Next deadline: not known here — Tenant OF "Bob": Sign OF (Tenant OF "Bob"); Tenant OF "Bob": Sign OF (Tenant OF "Bob") have a deadline this list could not work out
+
+  Steps, in order:
+    at —: Tenant OF … MUST (member 1 of 1) — no more events; still waiting
+    at —: Tenant OF … MUST (member 1 of 1) — no more events; still waiting
+    at —: both parts together: still open
