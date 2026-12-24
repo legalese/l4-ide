@@ -37,6 +37,16 @@ const files = args.flatMap((a) =>
     : [a],
 );
 
+// Some of the files hold a rule that calls itself for ever, to test these limits of the evaluator. Without
+// them one run of such a file takes more than 5 GB, and a few at once more than GitHub's machine has.
+const limits = ["--eval-timeout", "20", "--max-eval-memory-mb", "1000"];
+// the files that meet one of them; in any other that would turn answers into unknowns without a word
+const meetsLimit = new Set([
+  "eval-limit.l4",
+  "eval-limit-after.l4",
+  "dates-big-month.l4",
+]);
+
 // what the assertion does for every input, as each verdict says; a proof whose premises never hold is one
 const says = {
   proved: "holds",
@@ -52,7 +62,9 @@ const prove = (solver, file) =>
     const started = performance.now();
     execFile(
       l4,
-      ["prove", "--solver", solver, "--timeout", timeout, "--json", file],
+      ["prove", "--solver", solver, "--timeout", timeout, "--json"]
+        .concat(limits)
+        .concat(file),
       { maxBuffer: 1 << 28 },
       (error, stdout, stderr) => {
         const seconds = (performance.now() - started) / 1000;
@@ -75,16 +87,26 @@ const prove = (solver, file) =>
         }
         if (strange.length)
           return answer(found, `a verdict it does not know: ${strange}`);
-        // L4.Prove.Engine's exitFor
+        // 1 where the evaluator met one of its limits, and else L4.Prove.Engine's exitFor
         const any = (test) => records.some(test);
-        const status = any((r) => r.verdict === "encoding defect")
-          ? 4
-          : any((r) => r.verdict === "refuted" || r.fails === true)
-            ? 2
-            : any((r) => r.verdict === "unknown")
-              ? 3
-              : 0;
-        const was = error ? (error.code ?? error.signal) : 0;
+        const stopped = any((r) => /stopped at a limit/.test(r.reason ?? ""));
+        if (stopped && !meetsLimit.has(basename(file)))
+          return answer(found, "the evaluator met one of its limits");
+        const status = stopped
+          ? 1
+          : any((r) => r.verdict === "encoding defect")
+            ? 4
+            : any((r) => r.verdict === "refuted" || r.fails === true)
+              ? 2
+              : any((r) => r.verdict === "unknown")
+                ? 3
+                : 0;
+        if (error?.signal)
+          return answer(
+            found,
+            `l4 was killed (${error.signal}), perhaps for want of memory: this says nothing about the solvers`,
+          );
+        const was = error ? error.code : 0;
         if (was !== status)
           return answer(
             found,
@@ -104,6 +126,16 @@ const rows = [];
 const wrong = [];
 const time = { z3: 0, axeyum: 0 };
 const waiting = [...files];
+const working = new Set();
+// GitHub shuts down a machine that has run out of memory, and that ends this from outside
+for (const signal of ["SIGTERM", "SIGINT"])
+  process.on(signal, () => {
+    console.log(
+      `KILLED (${signal}) with ${waiting.length} files still to do, while at work on ${[...working].join(", ")}.`,
+    );
+    console.log("No verdicts were compared: this is not a disagreement.");
+    process.exit(signal === "SIGTERM" ? 143 : 130);
+  });
 const nameOf = (file) =>
   args.length === 1 && file.startsWith(join(args[0], "/"))
     ? file.slice(join(args[0], "/").length)
@@ -112,12 +144,14 @@ await Promise.all(
   Array.from({ length: jobs }, async () => {
     for (let file; (file = waiting.shift()); ) {
       const run = {};
+      working.add(nameOf(file));
       for (const solver of ["z3", "axeyum"]) {
         run[solver] = await prove(solver, file);
         time[solver] += run[solver].seconds;
         if (run[solver].wrong)
           wrong.push([nameOf(file), solver, run[solver].wrong]);
       }
+      working.delete(nameOf(file));
       const [z3, axeyum] = [run.z3.found, run.axeyum.found];
       for (const at of new Set([...z3.keys(), ...axeyum.keys()])) {
         const [a, b] = [z3.get(at), axeyum.get(at)];

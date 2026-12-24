@@ -43,7 +43,7 @@ import L4.API.VirtualFS (vfsFromList, checkWithImports)
 import L4.EvaluateLazy
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
-import L4.Lint.SiblingReads (SiblingOperand (..), SiblingRead (..))
+import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingOperand (..), SiblingRead (..))
 import L4.Print (prettyLayout)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.TracePolicy (TracePolicy, apiDefaultPolicy, fullTracePolicy)
@@ -111,6 +111,38 @@ warningTexts :: Text.Text -> IO [Text.Text]
 warningTexts src = do
   r <- checked src
   pure [ Text.unlines (prettyCheckError k) | MkCheckErrorWithContext {kind = k@(CheckWarning (SiblingLedgerRead _))} <- r.tcdErrors ]
+
+-- | The warnings of a module about the same rule on more than one side of a
+-- chain of @RAND@s or @ROR@s (legalese/l4-ide#1252).
+copyWarnings :: Text.Text -> IO [CopiesOfARule]
+copyWarnings src = do
+  r <- checked src
+  pure [ c | MkCheckErrorWithContext {kind = CheckWarning (SameRuleOnBothSides c)} <- r.tcdErrors ]
+
+copyWarningTexts :: Text.Text -> IO [Text.Text]
+copyWarningTexts src = do
+  r <- checked src
+  pure [ Text.unlines (prettyCheckError k) | MkCheckErrorWithContext {kind = k@(CheckWarning (SameRuleOnBothSides _))} <- r.tcdErrors ]
+
+-- | Rules for the copies warning: @w1@ and @w3@ record @x@; @watch@ records
+-- nothing; @hire n@ records @x@ as @n@, so two hires with different inputs are
+-- two rules.
+copiesSrc :: Text.Text -> Text.Text
+copiesSrc compound = Text.unlines
+  [ "DECLARE Party IS ONE OF P"
+  , "DECLARE Act IS ONE OF go, look"
+  , "GIVETH A DEONTIC Party Act"
+  , "`w1` MEANS PARTY P MAY go WITHIN 100 HENCE COMMIT `x` IS 1 HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`w3` MEANS PARTY P MAY go WITHIN 100 HENCE COMMIT `x` IS 1 HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`watch` MEANS PARTY P MAY look WITHIN 100 HENCE FULFILLED LEST FULFILLED"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Party Act"
+  , "`hire` n MEANS PARTY P MAY go WITHIN 100 HENCE COMMIT `x` IS n HENCE FULFILLED LEST FULFILLED"
+  , "GIVETH A DEONTIC Party Act"
+  , "`whole` MEANS " <> compound
+  ]
 
 shouldMention :: Outcome -> [Text.Text] -> Expectation
 shouldMention o ws = case o of
@@ -828,17 +860,46 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
         (compound, map isRefused outs) `shouldBe` (compound, [False])
         (compound, map (Text.strip . Text.takeWhile (/= '[')) (concatMap (entriesOf "saw") outs)) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
 
-    it "still refuses a RECALL ALL made after two equal records, and the message says what an author can do (#1252)" do
+    -- ruled by Meng 2026-12-24 (NORM-LOG-SPEC N19): two records, one on each
+    -- side, are two records, and a RECALL ALL lists both
+    it "answers a RECALL ALL made after two equal records with both, however the sides are written (#1252)" do
       for_ [ "(`w1` RAND `w3`) RAND `reader`", "`reader` RAND (`w1` RAND `w3`)" ] \ compound -> do
         outs <- run (readAfterWriters "look" "(RECALL ALL OFFICIAL's `x`)" compound)
-        for_ outs (`shouldMention` ["read each other's records", "carry the same value", "plain RECALL", "number the copies"])
+        (compound, map isRefused outs) `shouldBe` (compound, [False])
+        (compound, map (Text.strip . Text.takeWhile (/= '[')) (concatMap (entriesOf "saw") outs)) `shouldBe` (compound, ["COMMIT `saw` IS LIST 1, 1"])
+
+    it "answers it with both when the two equal records landed out of time order, however the sides are written (#1252)" do
+      for_ [ "(`matcher` RAND `settler`) RAND `reader`", "`reader` RAND (`settler` RAND `matcher`)" ] \ compound -> do
+        outs <- run (lateEqualRecords "(RECALL ALL OFFICIAL's `x`)" compound)
+        (compound, map isRefused outs) `shouldBe` (compound, [False])
+        (compound, map (Text.strip . Text.takeWhile (/= '[')) (concatMap (entriesOf "saw") outs)) `shouldBe` (compound, ["COMMIT `saw` IS LIST 1, 1"])
+
+    -- ruled for an "and" only: across an ROR the refusal stays, assumed and not
+    -- ruled, with the hint about equal records
+    it "still refuses a RECALL ALL over two equal records made on the two alternatives of an ROR, and says what to do (#1252)" do
+      for_ [ "(`w1` ROR `w3`) RAND `reader`", "`reader` RAND (`w1` ROR `w3`)" ] \ compound -> do
+        outs <- run (readAfterWriters "look" "(RECALL ALL OFFICIAL's `x`)" compound)
+        for_ outs (`shouldMention` ["read each other's records", "carry the same value", "plain RECALL", "still refused over the two alternatives of an ROR", "number the copies"])
+
+    it "answers a plain RECALL over the same two alternatives of an ROR (#1258)" do
+      for_ [ "(`w1` ROR `w3`) RAND `reader`" ] \ compound -> do
+        outs <- run (readAfterWriters "look" "(RECALL OFFICIAL's `x`)" compound)
+        (compound, map isRefused outs) `shouldBe` (compound, [False])
 
     it "does not say that to a RECALL ALL refused for another reason (#1252)" do
       outs <- run (readAfterWriters "go" "(RECALL ALL OFFICIAL's `x`)" "(`w1` RAND `w3`) RAND `reader`")
-      for_ outs (`shouldMention` ["read each other's records"])
       for_ outs \ o -> case o of
         Stopped m -> ("number the copies" `Text.isInfixOf` m) `shouldBe` False
         Ran _ _   -> expectationFailure "expected a refusal"
+
+    it "still refuses a RECALL ALL made at the event of the records, for what it would see from its own instant (#1252)" do
+      outs <- run (readAfterWriters "go" "(RECALL ALL OFFICIAL's `x`)" "(`w1` RAND `w3`) RAND `reader`")
+      for_ outs (`shouldMention` ["read each other's records"])
+
+    it "still refuses a RECALL ALL over two different values (#1252)" do
+      for_ [ "(`w1` RAND `w2`) RAND `reader`", "`reader` RAND (`w1` RAND `w2`)" ] \ compound -> do
+        outs <- run (readAfterWriters "look" "(RECALL ALL OFFICIAL's `x`)" compound)
+        for_ outs \ o -> o `shouldSatisfy` isRefused
 
     it "refuses a record that lands after a sibling's record from a later instant, and answers the order that makes them in time (N10's option B, until N20's settle-first is built)" do
       ms <- run (lateRecord "`matcher` RAND `settler`")
@@ -974,6 +1035,27 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       [ (w.cell, w.readVerb, w.writeVerb) | w <- ws ] `shouldBe` [("x", "RECALL", "ADVISE")]
       ts <- warningTexts (heldBack (rorSelfRecipient "`reads` ROR `writes`"))
       ts `shouldSatisfy` all ("(ADVISE, line 6)" `Text.isInfixOf`)
+
+    -- legalese/l4-ide#1252, ruled by Meng 2026-12-24: two copies of one rule
+    -- that record are two records, and the author is told that they are two
+    it "warns on the same rule on both sides of a RAND when it makes a record" do
+      for_ [ ("RAND", "`w1` RAND `w1`"), ("RAND", "(`w1` RAND `w1`) RAND `watch`"), ("RAND", "`watch` RAND (`w1` RAND `w1`)")
+           , ("RAND", "`hire` 1 RAND `hire` 1") ] \ (o, compound) -> do
+        cs <- copyWarnings (copiesSrc compound)
+        (compound, [ (c.op, c.copies, c.cell, c.writeVerb) | c <- cs ]) `shouldBe` (compound, [(o, 2, "x", "COMMIT")])
+      ts <- copyWarningTexts (copiesSrc "`w1` RAND `w1`")
+      ts `shouldSatisfy` all (\ t -> all (`Text.isInfixOf` t) ["has the same rule on both sides", "`w1`", "OFFICIAL's `x` (COMMIT, line 4)", "lists every record", "one for each copy", "give each its own input"])
+
+    it "counts three copies in one chain once, and says three" do
+      cs <- copyWarnings (copiesSrc "(`w1` RAND `w1`) RAND `w1`")
+      [ (c.op, c.copies) | c <- cs ] `shouldBe` [("RAND", 3)]
+      ts <- copyWarningTexts (copiesSrc "(`w1` RAND `w1`) RAND `w1`")
+      ts `shouldSatisfy` all ("on 3 sides" `Text.isInfixOf`)
+
+    it "does not warn where the copies differ by an input, where the rules differ, where the copy records nothing, or across an ROR (a RECALL ALL is refused there)" do
+      for_ [ "`hire` 1 RAND `hire` 2", "`w1` RAND `w3`", "`watch` RAND `watch`", "`w1` RAND `watch`", "`w1` ROR `w1`" ] \ compound -> do
+        cs <- copyWarnings (copiesSrc compound)
+        (compound, map (.copy) cs) `shouldBe` (compound, [])
 
     it "does not warn on a plain RAND or EVERY, whose operands run in step" do
       a <- warnings (dinner "`Alice's evening` RAND `Bob's evening`")
