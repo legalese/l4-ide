@@ -66,9 +66,10 @@
 -- or an event stamped past a deadline of theirs), told from the deontic log of
 -- the first events run alone ('classify'). A waiting barrier is tested before
 -- 'LostSide' and 'RefuseInOr', so that a lost side across a call where a group
--- waited is a Silent class (PR 3b's), and 'LostSide' is a lost side with no
--- group waiting. 'LedgerDiffers' needs a @RECORD@, @COMMIT@ or @ATTEST@ on a
--- side of an @ROR@, and 'NoteOnly' an @ROR@ with a @REFUSE@ operand;
+-- waited is a Silent class (#1266's, none since legalese/l4-ide#1315), and
+-- 'LostSide' is a lost side with no group waiting. 'LedgerDiffers' needs a
+-- @RECORD@, @COMMIT@ or @ATTEST@ on a side of an @ROR@, and 'NoteOnly' an @ROR@
+-- with a @REFUSE@ operand;
 -- the same answers with other notes or another ledger are 'Unexplained'.
 -- Each class is counted loud (the calls stop with an error or a refusal) and
 -- silent (they answer), and a cut that answers @FULFILLED@ where the one run
@@ -97,14 +98,16 @@
 --
 -- Every count of every class is pinned for the @ci@ scope ('pinsFor'), and a
 -- cut that answers @FULFILLED@ where the one run does not is pinned at none in
--- both passes. PR 3b must bring the classes of #1266 ('Loud', 'SilentNoRor',
--- 'SilentWithRor') to zero, and these pins then fail, which is the signal to
--- delete them. 'LostSide' is a listed exception (Strategy's ruling,
--- 2026-12-24: the answer of a call that ends with an open @ROR@ has to show the
--- lost side while the other side can still fail at that instant; every case
--- seen so far holds a barrier that was armed and that nothing happened to after
--- the cut, and a lost side across a call where a group waited is a Silent class),
--- and
+-- both passes. The classes of #1266 ('Loud', 'SilentNoRor', 'SilentWithRor')
+-- are pinned at zero since legalese/l4-ide#1315 (merged 2026-12-24), so a pin
+-- that fails is a fault that has come back; so is the class of #1181 at the full
+-- scope (the @ci@ scope's law 2 never reached it: its pin was zero before #1315
+-- too, and #1315's own @run-tie.l4@ is what holds it there). 'LostSide' is a listed
+-- exception (Strategy's ruling, 2026-12-24: the answer of a call that ends with an
+-- open @ROR@ has to show the lost side while the other side can still fail at that
+-- instant); before #1315 every case of it at the @ci@ scope held a barrier on a
+-- side of the @ROR@, and none is left now that the call keeps the group, so its pin
+-- of zero names the next one.
 -- 'LedgerDiffers' is legalese/l4-ide#1260 case 3. The golden file
 -- ('goldenFile') holds, for each class and pass (or law-2 change) and
 -- contract, the number of cuts and the sum of the hashes of their identities,
@@ -712,11 +715,11 @@ class1Note = \ case
   Agree     -> ""
   Known k   -> case k of
     SameWaiting   -> "not a difference: a barrier waited at an end of a call (something happened to it after the cut), and the answers are the same"
-    Loud          -> "known, #1266, loud (PR 3b must bring it to 0)"
-    LostSide      -> "listed exception (Strategy's ruling): the answer of a call that ends with an open ROR has to show the lost side while the other side can still fail at that instant; with no barrier waiting. Every case seen so far holds a barrier that was armed and that nothing happened to after the cut; a lost side across a call where a group waited is a Silent class, which PR 3b brings to 0"
+    Loud          -> "an error where one run does not (until #1315 the error of #1266: must be 0)"
+    LostSide      -> "listed exception (Strategy's ruling): the answer of a call that ends with an open ROR has to show the lost side while the other side can still fail at that instant; with no barrier waiting. Every case before #1315, at the ci scope, held a barrier on a side of the ROR that was armed and that nothing happened to after the cut; a lost side across a call where a group waited is a Silent class. None at all since #1315, which keeps the group across the call"
     RefuseInOr    -> "known gap, NORM-LOG-SPEC 6.1 card S1 condition (3), not built"
-    SilentNoRor   -> "known, #1266, silent, no ROR in the contract (PR 3b must bring it to 0)"
-    SilentWithRor -> "known, #1266, silent, an ROR in the contract; holds a lost side across a call where a group waited (PR 3b must bring it to 0)"
+    SilentNoRor   -> "#1266, silent, no ROR in the contract (fixed by #1315: must be 0)"
+    SilentWithRor -> "#1266, silent, an ROR in the contract; holds a lost side across a call where a group waited (fixed by #1315: must be 0)"
     LedgerDiffers -> "known, #1260 case 3, a RECORD, COMMIT or ATTEST on a side of an ROR in the contract: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: the first call files it under its own number for the ROR, the second takes a new one, so when a side wins the dropped side's record is not marked, and a RECALL in the second call reads it)"
     NoteOnly      -> "harmless, counted apart (Strategy's ruling): the answer is the same and only the note that an obligation was entered after its own deadline differs, an ROR with a REFUSE operand in the contract"
     Unexplained   -> "none of the above: a finding (the same answers with other notes or ledger, or a difference with a barrier armed that nothing happened to, are here)"
@@ -753,7 +756,7 @@ l2Name = \ case
 l2Note :: L2Class -> Text
 l2Note = \ case
   L2Agree        -> ""
-  L2Known1181    -> "known, #1181: two members of a barrier complete at one instant, and the roll's order decides which is last"
+  L2Known1181    -> "#1181 (fixed by #1315: must be 0): two members of a barrier complete at one instant, and the roll's order decides which is last"
   L2Other        -> "none of the above: a finding"
 
 -- | What law 2 compares: the verdict, its two instants and its blamed parties
@@ -1109,32 +1112,35 @@ pinKeys =
     <> [ "FULFILLED " <> tshow p | p <- passes ]
     <> [ "L2 " <> tshow v <> " " <> l2Name c | v <- variants, c <- l2Classes ]
 
--- | The counts pinned for each scope. PR 3b must bring the classes of #1266
--- ('Loud', 'SilentNoRor', 'SilentWithRor') and the 1181 class to zero, and the
--- pins then fail, which is the signal to delete them. 'LostSide' is a listed
--- exception that PR 3b does not change (Strategy's ruling), 'LedgerDiffers' is
--- #1260 case 3, and the later start (#1273) is fixed in a change of its own,
--- which is not in unstable on 2026-12-24.
+-- | The counts pinned for each scope, from runs on unstable at bf4c95cf1b (the
+-- merge of #1315) with this module's commits, on 2026-12-24. The classes of #1266
+-- ('Loud', 'SilentNoRor', 'SilentWithRor') are zero since #1315 (merged
+-- 2026-12-24), and so is 'LostSide', a listed exception (Strategy's ruling) that
+-- nothing reaches now that the call keeps the group; at the full scope so is the
+-- 1181 class. 'LedgerDiffers' is #1260 case 3, and 'RefuseInOr' is NORM-LOG-SPEC
+-- §6.1 card S1 condition (3), not built.
 pinsFor :: Scope -> Maybe [Int]
 pinsFor = \ case
   Ci      -> Just
     -- law 1, AtLastEvent: Agree, SameWaiting, Loud, LostSide, RefuseInOr, SilentNoRor, SilentWithRor, LedgerDiffers, NoteOnly, Unexplained
-    [ 24154, 778, 8571, 1889, 210, 0, 68, 398, 0, 0
+    [ 26043, 9361, 0, 0, 210, 0, 0, 454, 0, 0
     -- law 1, AtNextEvent, in the same order
-    , 14187, 622, 7785, 721, 192, 0, 12, 374, 0, 0
+    , 14908, 8375, 0, 0, 192, 0, 0, 418, 0, 0
     -- a cut that answers FULFILLED where the one run does not, in each pass
     , 0, 0
     -- law 2, RollReversed then SidesSwapped: agree, known1181, other
     , 2138, 0, 0, 2592, 0, 0 ]
-  -- from one run of the six shares of the full scope on 2026-12-24 (862 s), merged and checked
-  -- against these with @L4_SMALL_MERGE@. Unexplained is a finding, five contracts of an @ROR@
-  -- beside @UPON EACH HENCE MUST OF THE ARMING@ and no @REFUSE@, where one run notes that an
-  -- obligation was entered after its own deadline and the calls do not (290 cuts in each pass)
+  -- from one run of the six shares of the full scope on unstable at bf4c95cf1b (the merge of
+  -- #1315) with this module's commits, on 2026-12-24 (4,517 s on a laptop under load), merged and
+  -- checked against these with @L4_SMALL_MERGE@. Unexplained is a finding: six contracts of an
+  -- @ROR@ beside @UPON EACH HENCE MUST OF THE ARMING@ and no @REFUSE@ or @RECORD@, where one run
+  -- notes that an obligation was entered after its own deadline and the calls do not (350 cuts in
+  -- each pass; 290 before #1315, and the 60 more were not traced)
   Full    -> Just
-    [ 1594420, 141156, 195894, 22599, 2995, 5480, 4450, 6697, 288, 290
-    , 1018862, 127580, 162779, 10732, 2652, 5474, 3627, 6011, 288, 290
+    [ 1617221, 344998, 0, 0, 2995, 0, 0, 8417, 288, 350
+    , 1029756, 297770, 0, 0, 2652, 0, 0, 7479, 288, 350
     , 0, 0
-    , 124534, 12, 0, 62464, 0, 0 ]
+    , 124546, 0, 0, 62464, 0, 0 ]
   Nightly -> Nothing
 
 -- | The golden file of the @ci@ scope: for each class of a cut (and each pass)
@@ -1219,6 +1225,22 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
         (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
         [ (what, length (results !! k).notes) | (what, k) <- wanted ] `shouldBe` [("one run", 1), ("cut after one event", 1), ("cut after two", 0)]
         all ("MUST a7, was entered at 3, after its own deadline of 2" `Text.isInfixOf`) (concat [ (results !! k).notes | (what, k) <- wanted, what /= "cut after two" ]) `shouldBe` True
+  it "(the control: a cut that stops with an error, or answers something else across a barrier that waited, is still told from an agreement)" \ _ -> do
+    let barrier = "EVERY MUST ONCE ALL HAVE (2) LEST BREACH BY"
+        pairOf label = [ c | c <- pairsOf ["MUST", barrier], c.label == label ]
+        oneRun = ("FULFILLED", "")
+    case (pairOf (barrier <> " RAND MUST"), pairOf ("MUST ROR " <> barrier)) of
+      ([noRor], [withRor]) -> do
+        -- an error where one run answers (the error of #1266 was one), and an answer that is wrong without an error
+        c2ClassOf noRor.root True oneRun ("error: the calls stopped", "") `shouldBe` Just Loud
+        -- two different errors are no case of an error where one run answers
+        c2ClassOf noRor.root True ("error: x", "") ("error: y", "") `shouldBe` Just SilentNoRor
+        c2ClassOf noRor.root True oneRun ("DEONTIC BREACHED: P0", "") `shouldBe` Just SilentNoRor
+        c2ClassOf withRor.root True oneRun ("DEONTIC BREACHED: P0", "") `shouldBe` Just SilentWithRor
+        -- the same answers across a barrier that waited are no difference, and nothing waiting is nothing
+        c2ClassOf noRor.root True oneRun oneRun `shouldBe` Just SameWaiting
+        c2ClassOf noRor.root False oneRun oneRun `shouldBe` Nothing
+      (xs, ys) -> expectationFailure ("expected one contract of each kind, got " <> show (length xs, length ys))
   it "writes the changed contracts of law 2 differently, and undoes each change" do
     let cs = singlesAll <> pairsOf coreKindNames
         rolled = [ c | c <- cs, hasRoll c.root ]
@@ -1309,9 +1331,9 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
     (Nothing, _) -> beforeAll (runScope blocks shard out) do
       it "prints the table" \ r -> do
         report scope blocks r.tally (Just r)
-      it "sees #1266 without being told: a barrier waiting at an end of a call" \ r ->
+      it "reaches a barrier that waits at an end of a call, and at least one such cut answers as the one run (#1266, fixed by #1315)" \ r ->
         unless (isJust shard) $
-          count r.tally "L1 AtLastEvent Loud" `shouldSatisfy` (> 0)
+          count r.tally "L1 AtLastEvent SameWaiting" `shouldSatisfy` (> 0)
       it "(the control: law 2's comparison tells a breach from a fulfilment, one blamed party from another, a refusal from a verdict and from an error, and takes two refusals as equal)" \ _ -> do
         let rule name body = [ "GIVETH A DEONTIC Actor Action", name <> " MEANS " <> body ]
             src = Text.unlines $
