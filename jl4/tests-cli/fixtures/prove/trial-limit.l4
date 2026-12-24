@@ -1,0 +1,59 @@
+-- For the tests of `l4 prove`'s trial of values, where the evaluator takes long at every value: the
+-- first assertion works a sum out four million times over. Both hold.
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 0` MEANS x PLUS 1
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 1` MEANS `the sum 0` x PLUS `the sum 0` (x PLUS 1) PLUS `the sum 0` (x PLUS 2) PLUS `the sum 0` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 2` MEANS `the sum 1` x PLUS `the sum 1` (x PLUS 1) PLUS `the sum 1` (x PLUS 2) PLUS `the sum 1` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 3` MEANS `the sum 2` x PLUS `the sum 2` (x PLUS 1) PLUS `the sum 2` (x PLUS 2) PLUS `the sum 2` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 4` MEANS `the sum 3` x PLUS `the sum 3` (x PLUS 1) PLUS `the sum 3` (x PLUS 2) PLUS `the sum 3` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 5` MEANS `the sum 4` x PLUS `the sum 4` (x PLUS 1) PLUS `the sum 4` (x PLUS 2) PLUS `the sum 4` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 6` MEANS `the sum 5` x PLUS `the sum 5` (x PLUS 1) PLUS `the sum 5` (x PLUS 2) PLUS `the sum 5` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 7` MEANS `the sum 6` x PLUS `the sum 6` (x PLUS 1) PLUS `the sum 6` (x PLUS 2) PLUS `the sum 6` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 8` MEANS `the sum 7` x PLUS `the sum 7` (x PLUS 1) PLUS `the sum 7` (x PLUS 2) PLUS `the sum 7` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 9` MEANS `the sum 8` x PLUS `the sum 8` (x PLUS 1) PLUS `the sum 8` (x PLUS 2) PLUS `the sum 8` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 10` MEANS `the sum 9` x PLUS `the sum 9` (x PLUS 1) PLUS `the sum 9` (x PLUS 2) PLUS `the sum 9` (x PLUS 3)
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the sum 11` MEANS `the sum 10` x PLUS `the sum 10` (x PLUS 1) PLUS `the sum 10` (x PLUS 2) PLUS `the sum 10` (x PLUS 3)
+
+§ `A long sum`
+    GIVEN x IS A NUMBER
+
+#ASSERT x AT LEAST 0 IMPLIES `the sum 11` x AT LEAST 0
+
+§ `A short one`
+    GIVEN y IS A NUMBER
+
+#ASSERT y PLUS 1 GREATER THAN y
