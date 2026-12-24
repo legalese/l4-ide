@@ -218,6 +218,19 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
       open <- run (Text.unlines (program' <> [ "#EVAL " <> calls <> " (LIST EVENT Q z 6)" ]))
       (at, entries "m" open) `shouldBe` (at, [("COMMIT `m` IS 1", False)])
 
+  -- every round leaves a lost side behind that has recorded; what is held for it
+  -- must not double from round to round
+  it "goes on with a leftover of many rounds, each with a lost side that recorded" do
+    let rounds = 60 :: Int
+        at i = Text.pack (show i)
+        acts lo hi = "(LIST " <> Text.intercalate ", " [ "(EVENT Q y " <> at (2 * i) <> ")" | i <- [lo .. hi] ] <> ")"
+        program' = rules
+          [ ("lost", "PARTY P MUST x WITHIN 1 LEST COMMIT `m` IS 1 HENCE BREACH")
+          , ("rounds", "(`lost` ROR (PARTY Q MUST y WITHIN 9000 HENCE `rounds`)) RAND (PARTY R SHANT z WITHIN 5)") ]
+          <> [ "#EVAL EVALTRACE (EVALTRACE `rounds` 0 " <> acts 1 rounds <> ") " <> at (2 * rounds) <> " " <> acts (rounds + 1) (rounds + 1) ]
+    o <- run (Text.unlines program')
+    length (entries "m" o) `shouldBe` rounds + 1
+
   -- assumed, not ruled: the ROR of a second use is a new one, which did not make
   -- the record, so it stays visible
   it "does not skip it where the leftover of the earlier call is used twice" do

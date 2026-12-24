@@ -1015,6 +1015,7 @@ Two things can still differ between one run and two calls, so run all the events
 - **A leftover that is used twice**, as two sides of a `RAND` or in two runs of one `#EVAL`.
   Only the first use goes on with what the sides of its `RAND`s and `ROR`s recorded and read.
   For the second they are new, so it skips nothing that a losing side recorded before.
+  A question counts as a use: if a `PROVIDED` runs a leftover on to ask what an act would do, and a side of its `ROR` wins there, a `RECALL` skips what the other side recorded, as if the act had been done.
   The same goes for a leftover that becomes a side of a `RAND` or an `ROR` after its own run was made for something else.
 
 `EVALTRACE` takes its start and its events' times as numbers: for a contract with dates, write the dates of a first call with `DATE_SERIAL`, and the second call can be a dated `#TRACE`.

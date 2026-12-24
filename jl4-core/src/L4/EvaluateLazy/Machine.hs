@@ -978,6 +978,8 @@ noteReach rf = do
       store <- asks (.envLedger)
       before <- liftIO (readIORef store)
       liftIO (modifyIORef' store (storeReach path writes))
+      siblings <- asks (.siblings)
+      liftIO (modifyIORef' siblings traceHere)
       -- N18 (CURTAINCALL): a reach from a side that was not dropped brings a
       -- hidden record back
       st <- readEvalRef (.siblings)
@@ -3146,8 +3148,12 @@ walkReachable enough env0 alt onExpr onVal = do
           ValQuantified env d -> traverse_ (goExpr env) (Lint.deontonExprs d)
           _ -> pure ()
         -- the references a value holds (list cells, constructor fields,
-        -- partial applications, an obligation's evaluated parts)
-        unlessFound (traverse_ goRef (toList v))
+        -- partial applications, an obligation's evaluated parts). A compound's
+        -- are its sides', which have been walked
+        case v of
+          ValROp {}  -> pure ()
+          ValHeld {} -> pure ()
+          _          -> unlessFound (traverse_ goRef (toList v))
   either (goExpr env0) goVal alt
 
 -- | Every record an @ROR@ alternative the machine did not run could have
@@ -3260,9 +3266,17 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
     t : _ -> peekClock t
     []    -> pure Nothing
   stepOn <- asks (.operandsInStep)
+  sref <- asks (.siblings)
+  outer <- liftIO (readIORef sref)
+  -- a compound an earlier run left open, which goes on as it ran then
+  let known = do
+        mark <- Map.lookup lifecycleScopeUnique env0
+        (s, sc) <- knownScope mark outer
+        pure (mark, s, sc.scLockstep)
   -- NORM-LOG-SPEC N17: an ROR runs in step too, unless an alternative could
   -- refuse or read an unknown input ('heldBackFromStep')
   rorInStep <- case (op, rs) of
+    _ | Just (_, _, stepped) <- known -> pure stepped
     (ValROr, [_, _]) | stepOn -> asks (.rorInStep) >>= \ case
       False -> pure False
       True  -> heldBackFromStep env0 rexpr2 >>= \ case
@@ -3272,20 +3286,18 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
   let opText = case op of
         ValRAnd -> "RAND"
         ValROr  -> "ROR"
-      canStep = case (op, rs) of
+      inStep = case (op, rs) of
         (ValRAnd, [_, _]) -> stepOn
         (ValROr, [_, _])  -> rorInStep
         _                 -> False
-  sref <- asks (.siblings)
-  outer <- liftIO (readIORef sref)
-  let fork = case rexpr1 of
+      fork = case rexpr1 of
         Right ValObligation {} -> True
         _                      -> False
-      fresh = let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork canStep) clock outer in ((s, s, 0), st)
-      ((begun, scope, taken), opened) = fromMaybe fresh do
-        mark <- Map.lookup lifecycleScopeUnique env0
-        reopenScope mark canStep clock outer
-      inStep = maybe canStep (.scLockstep) (IntMap.lookup scope opened.ssScopes)
+      ((begun, scope, taken), opened) = case known of
+        Just (mark, s, _) -> reopenScope mark s clock outer
+        Nothing ->
+          let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
+          in ((s, s, 0), st)
       env = Map.delete lifecycleScopeUnique env0
       outerPath = outer.ssPath
       rsite = operandsSite rexpr1 rexpr2
@@ -3618,12 +3630,21 @@ rorSurvivor ls v
   | stillOpen v
   , [SlotDone v1, SlotDone v2] <- slotsOf ls
   , let lost = [ r | ValBreached r <- [shownValue v1, shownValue v2] ] = do
-      settled <- for lost (settledBy (standingAt [v] (lockstepSpan ls)))
-      traced <- or <$> for [ i | (i, shownValue -> ValBreached _) <- [(0, v1), (1, v2)] ] (tracedSide ls.lsScope)
-      if and settled && not traced
+      st <- readEvalRef (.siblings)
+      let traced = or [ (ls.lsScope, i) `Set.member` st.ssTraced | (i, shownValue -> ValBreached _) <- [(0, v1), (1, v2)] ]
+      letGo <- if traced then pure False else and <$> for lost (settledBy (standingAt [v] (lockstepSpan ls)))
+      if letGo
         then pure v
-        else heldBeside v <$> leftOpen ls.lsScope ls.lsEnv ls.lsOp v1 v2
+        else heldBeside (plain v) <$> leftOpen ls.lsScope ls.lsEnv ls.lsOp v1 v2
   | otherwise = pure v
+  where
+    -- 'v' is in the compound too, with all that is held in it. Holding that
+    -- twice would double what a walk has to look at with every such 'ROR' in
+    -- the next
+    plain = \ case
+      ValHeld answer _  -> answer
+      ValROp env op l r -> ValROp env op (plain <$> l) (plain <$> r)
+      other             -> other
 
 -- | A compound that stands open when its events run out, as a value, with the
 -- mark by which a run that applies it to more events knows it again
@@ -3634,14 +3655,6 @@ leftOpen scope env op l r = do
   sref <- asks (.siblings)
   liftIO (modifyIORef' sref (leaveScope mark scope))
   pure (ValROp (Map.insert lifecycleScopeUnique mark env) op (Right l) (Right r))
-
--- | Did this side of the compound with this scope record anything, or read what
--- the other sides could record?
-tracedSide :: Int -> Int -> Eval Bool
-tracedSide scope side = do
-  st <- readEvalRef (.siblings)
-  store <- readEvalRef (.envLedger)
-  pure (tracedIn scope side st || or [ True | (_, _, prov) <- storeEntries store, any (passesThrough [(scope, side)]) (pathsOf store prov) ])
 
 -- | The frame of an in-step compound gets a value: the operand that was
 -- running has finished, or the next cell of the stream has arrived.
@@ -3760,9 +3773,12 @@ readLostAlternatives ls
       let open = [ i | (i, _, False) <- flags ]
           settles = or [ True | SlotDone ValFulfilled <- slotsOf ls ]
           done = [ v | (i, SlotDone v) <- zip [0 :: Int ..] (slotsOf ls), i `notElem` map fst ls.lsDropped ]
-      doneLost <- for done \ v -> case shownValue v of
+      -- asked only if no other is open: where the compound stands is worked out
+      -- from everything left waiting in it ('startClocks')
+      doneLost <- if null open then for done \ v -> case shownValue v of
         ValBreached r -> settledBy (lockstepSpan ls) r
         _             -> pure False
+        else pure []
       let allLost = null open && and doneLost
       -- the breaches are read only for the alternatives that are dropped:
       -- reading one walks the whole compound, which would be done again at
