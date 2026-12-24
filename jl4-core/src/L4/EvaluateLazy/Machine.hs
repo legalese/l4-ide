@@ -3192,6 +3192,15 @@ restoreSibling path clock = do
   sref <- asks (.siblings)
   liftIO (modifyIORef' sref \ st -> st {ssPath = path, ssClock = clock})
 
+-- | A run that a side of a compound needs, for the value of a @COMMIT@ or in a
+-- @PROVIDED@, has a clock of its own. Put back the side's clock when that run has
+-- ended, or what the side does next would be ordered by the instant at which the
+-- other run ended (legalese/l4-ide#1318).
+keepSiblingClock :: Machine ()
+keepSiblingClock = do
+  st <- readEvalRef (.siblings)
+  when (inCompound st) (pushFrame (RestoreSibling st.ssPath st.ssClock))
+
 -- | Put back the sibling-read check's 'ssBehind' ('RestoreBehind').
 restoreBehind :: Int -> Eval ()
 restoreBehind n = do
@@ -4335,6 +4344,7 @@ forwardExpr env = \ case
               , origin     = FromNamedApp (presumedOwner fill.owner)
               , valueText  = Nothing
               }
+        when (getUnique n == TypeCheck.evalContractUnique) keepSiblingClock
         pushFrame (App1 rs expectedType)
         -- Re-enter as a 'Var'. That extra 'ForwardMachine' step is what the
         -- evaluation tracer records as the function being entered, so short-
