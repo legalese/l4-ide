@@ -391,6 +391,7 @@ markingOf ctx v0 = places <> joins
         in ([InEffect live], barrier)
       ValROp _ op l r -> operand op l <> operand op r
       ValHeld answer _ -> go answer
+      ValGroup shown _ -> go shown
       ValQuantified _ deonton ->
         ([Created {crSite = rangeOf deonton, crSource = prettyLayout deonton}], [])
       _ -> ([], [])
@@ -476,6 +477,7 @@ liveObligations = \ case
     [MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest}]
   ValROp _ _ l r -> operand l <> operand r
   ValHeld answer _ -> liveObligations answer
+  ValGroup shown _ -> liveObligations shown
   _ -> []
   where
     operand = either (const []) liveObligations

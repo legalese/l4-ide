@@ -1,0 +1,3 @@
+executing contract `audit after signing` with `partners` at 0 with the following events: party `bob` did `sign` at 0 party `alice` did `audit` at 0 party `carol` did `sign` at 0
+executing contract `audit after signing` with `partners` in reverse order at 0 with the following events: party `bob` did `sign` at 0 party `alice` did `audit` at 0 party `carol` did `sign` at 0
+executing contract `audit after signing` with `partners` at 0 with the following events: party `bob` did `sign` at 0 party `carol` did `sign` at 0 party `alice` did `audit` at 0

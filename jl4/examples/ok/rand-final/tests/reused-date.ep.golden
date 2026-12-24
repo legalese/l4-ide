@@ -1,0 +1,53 @@
+-- A duty left over from one contract and reused as the next step of another
+-- begins when that step is reached: what is left of a number of days counts from
+-- there (legalese/l4-ide#1273). A deadline written as a date stays that date
+-- (legalese/l4-ide#1279; assumed, not ruled, GM, 24 December 2026). Before that
+-- it moved, but only if the first contract had seen an event.
+IMPORT daydate
+
+DECLARE Party IS ONE OF P, R
+DECLARE Act IS ONE OF x, z
+
+GIVETH A DEONTIC Party Act
+`by a date` MEANS PARTY P MUST x BEFORE (DATE_FROM_DMY 30 6 2026)
+
+GIVETH A DEONTIC Party Act
+`in 30 days` MEANS PARTY P MUST x WITHIN 30
+
+-- What a first call leaves that runs from 1 June and sees an event on 11 June.
+GIVEN k IS A DEONTIC Party Act
+GIVETH A DEONTIC Party Act
+left k MEANS EVALTRACE k (DATE_SERIAL (DATE_FROM_DMY 1 6 2026)) (LIST (WAITUNTIL (DATE_SERIAL (DATE_FROM_DMY 11 6 2026))))
+
+GIVEN k IS A DEONTIC Party Act
+GIVETH A DEONTIC Party Act
+`after R` k MEANS PARTY R MUST z WITHIN 90 HENCE k
+
+-- 1. R acts on 20 June. P is due on 30 June, whether or not the duty has been
+-- run before.
+#TRACE (`after R` `by a date`) AT (DATE_FROM_DMY 1 6 2026) WITH
+    PARTY R DOES z AT (DATE_FROM_DMY 20 6 2026)
+    WAITUNTIL (DATE_FROM_DMY 30 8 2026)
+
+#TRACE (`after R` (left `by a date`)) AT (DATE_FROM_DMY 1 6 2026) WITH
+    PARTY R DOES z AT (DATE_FROM_DMY 20 6 2026)
+    WAITUNTIL (DATE_FROM_DMY 30 8 2026)
+
+-- 2. The 20 days left of 30 count from 20 June: due on 10 July.
+#TRACE (`after R` (left `in 30 days`)) AT (DATE_FROM_DMY 1 6 2026) WITH
+    PARTY R DOES z AT (DATE_FROM_DMY 20 6 2026)
+    WAITUNTIL (DATE_FROM_DMY 30 8 2026)
+
+-- 3. R acts on 5 July, when the date has passed: P is in breach on 5 July, and a
+-- note says why. A duty that was never run before is answered the same.
+#TRACE (`after R` `by a date`) AT (DATE_FROM_DMY 1 6 2026) WITH
+    PARTY R DOES z AT (DATE_FROM_DMY 5 7 2026)
+    WAITUNTIL (DATE_FROM_DMY 30 8 2026)
+
+#TRACE (`after R` (left `by a date`)) AT (DATE_FROM_DMY 1 6 2026) WITH
+    PARTY R DOES z AT (DATE_FROM_DMY 5 7 2026)
+    WAITUNTIL (DATE_FROM_DMY 30 8 2026)
+
+-- 4. Before anything more happens the date is still shown.
+#TRACE (`after R` (left `by a date`)) AT (DATE_FROM_DMY 1 6 2026) WITH
+    PARTY R DOES z AT (DATE_FROM_DMY 20 6 2026)

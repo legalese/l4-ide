@@ -92,8 +92,9 @@ runSolver secs exe args input = mask \restore -> do
   result :: MVar (Either SomeException a) -> IO a
   result v = readMVar v >>= either throwIO pure
   unlessBroken = handleJust (\e -> if isBrokenPipe e then Just () else Nothing) pure
-  -- not 'waitForProcess': in a program linked without @-threaded@, as @l4@ is,
-  -- that stops everything else, the time limit and the signals' handlers included
+  -- not 'waitForProcess': in a program linked without @-threaded@, that stops
+  -- everything else, the time limit and the signals' handlers included. @l4@ is
+  -- linked with it, but a program built with its extensions need not be.
   exitCodeOf ph = getProcessExitCode ph >>= maybe (threadDelay 1000 *> exitCodeOf ph) pure
 
 isBrokenPipe :: IOException -> Bool
@@ -156,7 +157,9 @@ endAll = do
 
 -- | Do this, and then end every solver still at work: for a program whose main
 -- thread can end while another waits for a solver. No solver can be started
--- afterwards, so it is for the whole of a program's @main@.
+-- afterwards, so it is for the whole of a program's @main@, or for a command
+-- that is the last thing a program does (@l4 prove@, @l4 coverage@ and
+-- @l4 export catala@).
 --
 -- A solver that is none is on the list meanwhile, so that the signals are
 -- handled here all the time. In a program linked with @-threaded@, the runtime

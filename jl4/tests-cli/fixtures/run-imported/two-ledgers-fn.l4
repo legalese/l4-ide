@@ -1,0 +1,47 @@
+-- legalese/l4-ide#1262, an imported rule with an input (fn-lib.l4): two traces whose ledgers hold different things at
+-- one version. The first commits `taken` as TRUE and then asks for `buy`, which
+-- is allowed only while `closed to` 1; the second commits it as FALSE and asks again.
+-- Each trace has a ledger of its own and must read the imported rule afresh:
+-- TRUE in the first (the buy is made, FULFILLED), FALSE in the second (the buy
+-- is passed over, WITHIN 9 left). A copy left over from the first trace would
+-- still be valid at version 1 in the second (each trace made one write) and
+-- would take the buy there too. See two-ledgers.l4 for the one-hop witness that
+-- records what it read.
+
+IMPORT prelude
+IMPORT `fn-lib`
+
+DECLARE Actor IS ONE OF Bob
+DECLARE Act IS ONE OF `say yes`, `say no`, buy
+
+GIVETH A DEONTIC Actor Act
+`shop` MEANS
+    PARTY Bob
+    MAY buy PROVIDED `closed to` 1
+    WITHIN 10
+    HENCE FULFILLED
+    LEST FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`yes then shop` MEANS
+    PARTY Bob
+    MAY `say yes`
+    WITHIN 10
+    HENCE COMMIT `taken` IS TRUE HENCE `shop`
+    LEST FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`no then shop` MEANS
+    PARTY Bob
+    MAY `say no`
+    WITHIN 10
+    HENCE COMMIT `taken` IS FALSE HENCE `shop`
+    LEST FULFILLED
+
+#TRACE `yes then shop` AT 0 WITH
+    PARTY Bob DOES `say yes` AT 1
+    PARTY Bob DOES buy AT 2
+
+#TRACE `no then shop` AT 0 WITH
+    PARTY Bob DOES `say no` AT 1
+    PARTY Bob DOES buy AT 2

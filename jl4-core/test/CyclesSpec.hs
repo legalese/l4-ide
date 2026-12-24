@@ -590,6 +590,139 @@ spec = describe "cycle report (#1075 layer 2)" do
       classes (people <> "GIVETH A DEONTIC Person Action\nx MEANS PARTY Alice MUST tick WITHIN 1 LEST ((IF TRUE THEN x ELSE FULFILLED) RAND x)")
         `shouldReturn` ["obligation:proved-waits+fans"]
 
+  -- legalese/l4-ide#1304: a rule that starts itself again from inside a RAND or
+  -- an ROR leaves the other sides open and starts a whole new copy beside them,
+  -- so each later event is taken by every copy and a record made on one of
+  -- those sides is made once for each. Decided by Claude 2026-12-24, pending
+  -- Meng's review: a warning of its own, not a kind of "multiplies". Each
+  -- limit below was measured with `l4 run` on the review of the warning.
+  describe "a rule that starts itself again inside a RAND or ROR with a side that records (#1304)" do
+    let rule body = people <> "GIVETH A DEONTIC Person Action\nacct MEANS\n" <> indent 2 body
+        -- an obligation that records, then goes on with what follows
+        records who act cell next = Text.unlines
+          [ "(PARTY " <> who <> " MAY " <> act
+          , " HENCE COMMIT `" <> cell <> "` IS 1"
+          , "       " <> next <> ")" ]
+        indent n = Text.unlines . map (Text.replicate n " " <>) . Text.lines
+        -- the operands as the entry-probes write them: each parenthesis at column 7,
+        -- the operator before it
+        sides op xs = Text.concat (zipWith place [0 :: Int ..] xs)
+         where
+          place i x = case Text.lines x of
+            [] -> ""
+            l : ls -> Text.unlines
+              (((if i == 0 then Text.replicate 7 " " else Text.justifyRight 6 ' ' op <> " ") <> l) : map (Text.replicate 7 " " <>) ls)
+        calls = "(PARTY Alice MAY tick HENCE acct)"
+        tally = sides "RAND" [records "Alice" "tick" "charged" "acct", records "Bob" "never" "paid" "acct"]
+        numbered body = people <> "GIVEN n IS A NUMBER\nGIVETH A DEONTIC Person Action\nacct n MEANS\n" <> indent 2 body
+
+    it "warns when each side records and calls the rule again, as entry 5.13's tally does" do
+      notices (rule tally) `shouldReturn` [("piles up", "acct")]
+      classes (rule tally) `shouldReturn` ["obligation:proved-waits+piles"]
+
+    it "says what happens, where the record is, and what to do" do
+      t <- noticeText (rule tally)
+      for_
+        [ "`acct` starts itself again from inside a RAND, and the other side of the RAND may still be open"
+        , "its HENCE calls it again with the inputs it was given"
+        , "a side beside the call makes a record (line "
+        , "so each copy open may make its own"
+        , "A RECALL ALL lists every one and a sum or count over it counts each, where the run lets it be read"
+        , "write each copy as a rule of its own with a number in its act"
+        ] \ needle ->
+          t `shouldSatisfy` Text.isInfixOf needle
+      t `shouldSatisfy` (not . Text.isInfixOf "An ROR does not drop")
+
+    it "warns when the record is on the side beside the call, which does not call the rule" $
+      notices (rule (sides "RAND" [calls, records "Bob" "never" "paid" "FULFILLED"]))
+        `shouldReturn` [("piles up", "acct")]
+
+    it "does not warn when the record is only on the side that calls the rule again: it is made once per event" $
+      notices (rule (sides "RAND" [records "Alice" "tick" "charged" "acct", "(PARTY Bob MAY never)"]))
+        `shouldReturn` []
+
+    it "counts the other sides that hold an obligation" do
+      fs <- findings (rule (sides "RAND" [calls, records "Bob" "never" "paid" "FULFILLED", "(PARTY Carol MAY never)"]))
+      [(p.rule, p.via, p.operator, p.open) | f <- fs, Just p <- [f.piles]] `shouldBe` [("acct", HenceOf DMay, "RAND", 2)]
+
+    it "reads a side written as a name, and its record, through the name" $
+      notices (rule (Text.unlines
+        [ "first RAND second"
+        , "WHERE"
+        , "  first MEANS PARTY Alice MAY tick HENCE acct"
+        , "  second MEANS"
+        , "    PARTY Bob MAY never"
+        , "    HENCE COMMIT `paid` IS 1"
+        , "          acct" ]))
+        `shouldReturn` [("piles up", "acct")]
+
+    it "warns under an ROR too: it drops the other sides only when one is fulfilled, which a side that starts the rule again is not" do
+      notices (rule (sides "ROR" [records "Alice" "tick" "charged" "acct", records "Bob" "never" "paid" "acct"]))
+        `shouldReturn` [("piles up", "acct")]
+      t <- noticeText (rule (sides "ROR" [records "Alice" "tick" "charged" "acct", records "Bob" "never" "paid" "acct"]))
+      for_ ["starts itself again from inside an ROR, and the other side of the ROR may still be open", "An ROR does not drop its other sides until one of them is fulfilled"] \ needle ->
+        t `shouldSatisfy` Text.isInfixOf needle
+
+    it "warns for a RAND inside the continuation, beside the call, when the side beside it records: each lap starts one more" $
+      notices (rule (Text.unlines
+        [ "(PARTY Alice MAY tick"
+        , " HENCE (acct RAND (PARTY Bob MAY never"
+        , "                   HENCE COMMIT `paid` IS 1"
+        , "                         FULFILLED)))" ]))
+        `shouldReturn` [("piles up", "acct")]
+
+    it "does not warn for a RAND inside the continuation when the side beside the call does not record" $
+      notices (rule (records "Alice" "tick" "charged" "(acct RAND (PARTY Bob MAY never))"))
+        `shouldReturn` []
+
+    it "does not warn where the rule makes no record" $
+      notices (rule (sides "RAND" [calls, "(PARTY Bob MAY never HENCE acct)"]))
+        `shouldReturn` []
+
+    it "does not warn where the call has no other side, or the other side is only FULFILLED, or a rule that is only FULFILLED" do
+      notices (rule (records "Alice" "tick" "charged" "acct")) `shouldReturn` []
+      notices (rule (sides "RAND" [records "Alice" "tick" "charged" "acct", "FULFILLED"])) `shouldReturn` []
+      notices (people <> "GIVETH A DEONTIC Person Action\nnothing MEANS FULFILLED\n\nGIVETH A DEONTIC Person Action\nacct MEANS\n"
+        <> indent 2 (sides "RAND" [records "Alice" "tick" "charged" "acct", "nothing"]))
+        `shouldReturn` []
+
+    it "reads a side that is a definition taking no input, with the duty and its record" $
+      notices (people <> "GIVETH A DEONTIC Person Action\ndeposit MEANS\n  PARTY Bob MAY never\n  HENCE COMMIT `paid` IS 1\n        FULFILLED\n\nGIVETH A DEONTIC Person Action\nacct MEANS\n"
+        <> indent 2 (sides "RAND" [calls, "deposit"]))
+        `shouldReturn` [("piles up", "acct")]
+
+    it "counts only the sides of the chain whose side records, and names its operator" do
+      let src = rule (Text.unlines
+            [ "((PARTY Alice MAY tick HENCE acct) ROR (PARTY Bob MAY never HENCE COMMIT `paid` IS 1 HENCE FULFILLED))"
+            , "  RAND (PARTY Carol MAY never)"
+            , "  RAND (PARTY Alice MAY never)" ])
+      t <- noticeText src
+      t `shouldSatisfy` Text.isInfixOf "starts itself again from inside an ROR, and the other side of the ROR may still be open"
+
+    it "does not read a record that is the whole body of a name a HENCE names: the copies share it, and it is made once per event (#1321)" $
+      notices (people <> "GIVETH A DEONTIC Person Action\nhelper MEANS\n  COMMIT `paid` IS 1\n  acct\n\nGIVETH A DEONTIC Person Action\nacct MEANS\n"
+        <> indent 2 (sides "RAND" [calls, "(PARTY Bob MAY never HENCE helper)"]))
+        `shouldReturn` []
+
+    it "does not warn where the call is given another input (taken to be the numbered copies; the acts are not checked to name it)" $
+      notices (numbered (sides "RAND" [records "Alice" "tick" "charged" "acct (n PLUS 1)", records "Bob" "never" "paid" "acct (n PLUS 1)"]))
+        `shouldReturn` []
+
+    it "warns where the call passes each input as it was given" $
+      notices (numbered (sides "RAND" [records "Alice" "tick" "charged" "acct n", records "Bob" "never" "paid" "FULFILLED"]))
+        `shouldReturn` [("piles up", "acct")]
+
+    it "says only the stronger of the two when a continuation also starts two copies at once" $
+      notices (rule (sides "RAND" [records "Alice" "tick" "charged" "(acct RAND acct)", records "Bob" "never" "paid" "FULFILLED"]))
+        `shouldReturn` [("multiplies", "acct")]
+
+    it "is not silenced by an @ends-because, which answers only 'could not check'" do
+      let src = people <> "GIVETH A DEONTIC Person Action\n@ends-because each copy waits for a tick\nacct MEANS\n" <> indent 2 tally
+      ns <- notices src
+      ns `shouldSatisfy` elem ("piles up", "acct")
+      t <- noticeText src
+      t `shouldSatisfy` Text.isInfixOf "@ends-because does not silence this warning: L4 has checked that the copies pile up"
+
   describe "a name for an expression is read where it is named (step 3)" do
     it "proves a countdown through a LET name (doc/reference/functions/let-example.l4)" $
       classes "GIVEN n IS A NUMBER GIVETH A NUMBER\nfact n MEANS\n  IF n <= 1\n  THEN 1\n  ELSE LET prev IS fact (n MINUS 1)\n       IN n TIMES prev"
@@ -1373,6 +1506,7 @@ notices source = map summary <$> cycleDiagnostics source
     CouldNotCheckThat _ -> "could not check"
     GivesNoTime _ -> "no time"
     StartsCopies _ -> "multiplies"
+    StartsBesideOpen _ -> "piles up"
     NothingToExplain -> "nothing to explain"
 
 -- | Each warning and note, and where it starts: line and column.

@@ -1,0 +1,117 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+run-group-deadline.l4:21:1-24:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      30
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST refund
+    before their deadline, which was at
+      15
+run-group-deadline.l4:28:1-30:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      30
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST refund
+    before their deadline, which was at
+      15
+run-group-deadline.l4:33:1-35:17:
+  PARTY Landlord MUST refund WITHIN 3 HENCE FULFILLED
+  NOTE: the clock stands at 12
+run-group-deadline.l4:38:1-41:17:
+  FULFILLED
+run-group-deadline.l4:58:1-60:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      30
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST refund
+    before their deadline, which was at
+      9
+run-group-deadline.l4:71:1-73:30:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      sign
+    at
+      12
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST sign
+    before their deadline, which was at
+      10
+run-group-deadline.l4:75:1-76:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      30
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST sign
+    before their deadline, which was at
+      10
+    and at the same instant
+      Bob
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          10
+    and the breach names, in order
+      Alice
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          10
+      Bob
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          10
+run-group-deadline.l4:88:1-91:17:
+  FULFILLED
+run-group-deadline.l4:105:1-107:37:
+  FULFILLED
+  NOTE: An obligation, MUST sign, was entered at 11, after its own deadline of 7, so it could never be met in time: it fails at 11, when it was entered. Its WITHIN counts from 0, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+run-group-deadline.l4:119:1-120:17:
+  FULFILLED
+  NOTE: A prohibition, SHANT smoke, was entered at 11, after its own deadline of 7, so nothing could violate it: it is kept at 11, when it was entered. Its WITHIN counts from 0, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+run-group-deadline.l4:132:1-133:32:
+  DEONTIC BREACHED, PROVISIONALLY:
+    party
+      Alice
+    who did action
+      smoke
+    at
+      3
+    violated the prohibition binding party
+      Alice
+    who must not do the action
+      smoke
+    the violation was at
+      3

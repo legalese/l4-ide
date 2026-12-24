@@ -1,0 +1,37 @@
+-- Two members of an EVERY … ONCE ALL HAVE act at one instant. The later of the
+-- two in the history is the last completion, so what follows sees the events
+-- after it, whatever the order of the roll (legalese/l4-ide#1181; assumed, not
+-- ruled). It used to be the first of the two on the roll, and an act between
+-- them was then an answer to a duty that did not exist yet.
+IMPORT prelude
+
+DECLARE Person IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF audit, sign
+
+partners MEANS LIST bob, carol
+
+GIVEN crew IS A LIST OF Person
+GIVETH A DEONTIC Person Act
+`audit after signing` crew MEANS
+  EVERY p IN crew
+      MUST sign WITHIN 3
+      ONCE ALL HAVE
+      HENCE PARTY alice MUST audit WITHIN 5
+
+-- 1. Bob signs, alice audits, carol signs, all at 0. The audit came before the
+-- last signature: alice still owes one, on either roll.
+#TRACE (`audit after signing` partners) AT 0 WITH
+    PARTY bob DOES sign AT 0
+    PARTY alice DOES audit AT 0
+    PARTY carol DOES sign AT 0
+
+#TRACE (`audit after signing` (reverse partners)) AT 0 WITH
+    PARTY bob DOES sign AT 0
+    PARTY alice DOES audit AT 0
+    PARTY carol DOES sign AT 0
+
+-- 2. The audit comes after both signatures, still at 0: it counts.
+#TRACE (`audit after signing` partners) AT 0 WITH
+    PARTY bob DOES sign AT 0
+    PARTY carol DOES sign AT 0
+    PARTY alice DOES audit AT 0

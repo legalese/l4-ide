@@ -68,6 +68,26 @@
         "scrutiny": "witnessedOnly"
       },
       {
+        "clock": 1,
+        "event": {
+          "action": "Sign OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "Tenant OF \"Alice\""
+        },
+        "norm": {
+          "activation": 3,
+          "member": 3,
+          "modal": "MUST",
+          "of": 3,
+          "party": "Tenant OF \"Carol\""
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
         "clock": 2,
         "event": {
           "action": "Sign OF …",
@@ -92,26 +112,6 @@
           "what": "matched"
         },
         "scrutiny": "consumed"
-      },
-      {
-        "clock": 1,
-        "event": {
-          "action": "Sign OF …",
-          "at": 1,
-          "kind": "act",
-          "party": "Tenant OF \"Alice\""
-        },
-        "norm": {
-          "activation": 3,
-          "member": 3,
-          "modal": "MUST",
-          "of": 3,
-          "party": "Tenant OF \"Carol\""
-        },
-        "outcome": {
-          "what": "partyMismatch"
-        },
-        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 2,
@@ -267,6 +267,26 @@
         "scrutiny": "witnessedOnly"
       },
       {
+        "clock": 1,
+        "event": {
+          "action": "Sign OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "Tenant OF \"Alice\""
+        },
+        "norm": {
+          "activation": 3,
+          "member": 3,
+          "modal": "MUST",
+          "of": 3,
+          "party": "Tenant OF \"Carol\""
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
         "clock": 2,
         "event": {
           "action": "Sign OF …",
@@ -291,26 +311,6 @@
           "what": "matched"
         },
         "scrutiny": "consumed"
-      },
-      {
-        "clock": 1,
-        "event": {
-          "action": "Sign OF …",
-          "at": 1,
-          "kind": "act",
-          "party": "Tenant OF \"Alice\""
-        },
-        "norm": {
-          "activation": 3,
-          "member": 3,
-          "modal": "MUST",
-          "of": 3,
-          "party": "Tenant OF \"Carol\""
-        },
-        "outcome": {
-          "what": "partyMismatch"
-        },
-        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 2,

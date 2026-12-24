@@ -3,8 +3,10 @@
 --    come to no more than 50.
 --    The Club may charge a member for each court hire, and the member must pay each charge in full within 14 days."
 -- An open-ended account: an ROR of charging, paying and booking, which calls itself.
--- `l4 check` is silent on it (its ROR runs in step), and each of the four traces stops with the error
--- "The two sides of an ROR read each other's records ..." under `l4 run`, which exits 1. The ledger is on `unstable` only.
+-- `l4 check` warns `lint/starts-again-beside-open-sides` (legalese/l4-ide#1304): the rule starts itself again from
+-- inside an ROR while another side records, so every copy that is open records again. Each of the four traces stops
+-- with the error "The two sides of an ROR read each other's records ..." under `l4 run`, which exits 1.
+-- The ledger is on `unstable` only.
 -- The refusal is kept on purpose: the ROR runs more than one copy of itself on every event, so a charge and a payment
 -- would be recorded more than once (the charge of 80 three times and its payment five times in the first trace), and the
 -- sum would count them all. Meng ruled on 2026-12-24 (legalese/l4-ide#1252) that two records, one on each side of an

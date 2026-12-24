@@ -1,0 +1,70 @@
+-- The members of an EVERY … ONCE ALL HAVE take the events together: each event
+-- goes to every member before the next one goes to any, as it does to the two
+-- sides of a RAND (NORM-LOG-SPEC N10 and N17). Before 24 December 2026 the
+-- first member on the roll went over all the events, then the second.
+IMPORT prelude
+
+DECLARE Actor IS ONE OF alice, bob, carol, landlord
+DECLARE Act IS ONE OF sign, inspect, refund, pay
+
+tenants MEANS LIST alice, bob
+
+nobody MEANS 0
+
+-- 1. Alice misses her deadline, so the group has failed and the landlord owes
+-- the refund. From then on nobody asks bob for anything: his act at 5 is not
+-- looked at, and neither is his PROVIDED, which divides by zero. (Assumed, not
+-- ruled, 24 December 2026; it used to stop with that error.)
+GIVEN p IS AN Actor
+GIVETH A NUMBER
+`days for` p MEANS IF p EQUALS alice THEN 2 ELSE 9
+
+GIVEN p IS AN Actor
+GIVETH A NUMBER
+`share of` p MEANS IF p EQUALS alice THEN 1 ELSE 1 DIVIDED BY nobody
+
+GIVETH A DEONTIC Actor Act
+`let go` MEANS
+  EVERY p IN tenants
+      MUST sign PROVIDED `share of` p AT LEAST 0
+      WITHIN `days for` p
+      ONCE ALL HAVE
+      HENCE FULFILLED
+      LEST PARTY landlord MUST refund WITHIN 3
+
+#TRACE `let go` AT 0 WITH
+    WAITUNTIL 3
+    PARTY landlord DOES refund AT 4
+    PARTY bob DOES sign AT 5
+
+-- 2. In an ROR a group that has failed is left out of the answer, like any
+-- other side that has lost while the other can still win.
+GIVETH A DEONTIC Actor Act
+`sign or pay` MEANS
+      (EVERY p IN tenants MUST sign WITHIN 2 ONCE ALL HAVE HENCE FULFILLED)
+  ROR (PARTY carol MUST pay WITHIN 10)
+
+#TRACE `sign or pay` AT 0 WITH
+    PARTY alice DOES sign AT 1
+    WAITUNTIL 3
+
+-- 3. A record made beside a group is seen by the members who act after it and
+-- not by those who acted before it, whatever the order of the roll. Bob signs,
+-- the landlord inspects, alice signs too late for her PROVIDED: she is still
+-- bound. This used to stop with an error, because one of the two members went
+-- over the events again.
+GIVEN roll IS A LIST OF Actor
+GIVETH A DEONTIC Actor Act
+`before the inspection` roll MEANS
+      (EVERY p IN roll MUST sign PROVIDED (RECALL OFFICIAL's `inspected`) EQUALS NOTHING WITHIN 9 ONCE ALL HAVE HENCE FULFILLED)
+ RAND (PARTY landlord MAY inspect WITHIN 9 HENCE COMMIT `inspected` IS TRUE HENCE FULFILLED)
+
+#TRACE (`before the inspection` tenants) AT 0 WITH
+    PARTY bob DOES sign AT 1
+    PARTY landlord DOES inspect AT 1
+    PARTY alice DOES sign AT 1
+
+#TRACE (`before the inspection` (reverse tenants)) AT 0 WITH
+    PARTY bob DOES sign AT 1
+    PARTY landlord DOES inspect AT 1
+    PARTY alice DOES sign AT 1

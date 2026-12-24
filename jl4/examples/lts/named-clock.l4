@@ -1,0 +1,33 @@
+-- A start, or the stamp of an event, that the file writes as a name. The list
+-- does not read it from the file: it asks the evaluator what it is, so the
+-- clock stands where the machine counts from, and a deadline is dated on it.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  `pay rent`
+  repair
+  report
+
+GIVETH A NUMBER
+`start` MEANS 5
+
+GIVETH DEONTIC Party Action
+`both, landlord first` MEANS
+  (PARTY Tenant MUST `pay rent` WITHIN 7)
+  RAND
+  (PARTY Landlord MUST repair WITHIN 1 LEST PARTY Landlord MUST report WITHIN 100)
+
+GIVETH DEONTIC Party Action
+`rent` MEANS
+  PARTY Tenant
+  MUST `pay rent`
+  WITHIN 10
+
+-- no event yet, and the start is a name: the clock is 5, so the tenant's
+-- deadline is 12 and the landlord's 6
+#TRACE `both, landlord first` AT `start` WITH
+
+-- the contract is closed, and the last event is stamped by a name: the clock is 5
+#TRACE `rent` AT 0 WITH
+  PARTY Tenant DOES `pay rent` AT 1
+  PARTY Tenant DOES `pay rent` AT `start`

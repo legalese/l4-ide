@@ -295,11 +295,13 @@ Two things differ from the other solvers:
 - **The question is put in another form.**
   `l4 prove` writes its questions with every number a decimal, which suits z3.
   Axeyum settles more of them when they are about whole numbers, so for Axeyum `l4 prove` rewrites each question into an equivalent one over whole numbers before asking, and turns the answer back.
+  Where a claim gives an input one value, such as the date a notice is given, it puts that value in and works out what follows from it.
+  Sometimes nothing is then left to search for, and the proof rests on L4's own arithmetic.
   It asks two others first: a narrower one, about everyday values only, from which it takes a counterexample but never a proof, and a wider one, in which a whole number may be a fraction, from which it takes a proof but never a counterexample.
   `--timeout` covers all three together; with 2 seconds the wider one is left out, and with 1 only the full question is asked.
   As a precaution, if Axeyum ever contradicted itself between them, or its own checker rejected its proof of the wider one, a later proof would not count: the verdict would be `unknown`, and the row would say why.
   Neither has happened on any question tried so far.
-  A question too large to rewrite is sent as it is, and then too only a counterexample counts: if Axeyum finds that there is none, the verdict is `unknown`, and the row says why.
+  A question that cannot be rewritten, because it is too large or about a type that holds itself (a tree of trees), is sent as it is, and then too only a counterexample counts: if Axeyum finds that there is none, the verdict is `unknown`, and the row says why.
   With `--solver axeyum`, `--emit-smt` writes the rewritten questions as well, in files ending `-axeyum-whole.smt2`, `-axeyum-everyday.smt2` and `-axeyum-wider.smt2`.
   In `--json`, `smt_sha256` is the hash of the question before it was rewritten.
 - **The report has more to say about a proof.**

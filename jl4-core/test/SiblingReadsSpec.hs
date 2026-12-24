@@ -439,14 +439,12 @@ lapse compound = Text.unlines
   ]
 
 -- ---------------------------------------------------------------------------
--- An operand that goes over events its compound has already taken: a barrier
--- (its second member and its join) or an ROR (its right operand) inside one
--- side of a RAND. Bob signs at 1, then W records x at 1, then Alice signs at
--- 1: in time order Bob's PROVIDED holds and Alice's does not. The barrier
--- runs Alice's member first, over all three events, and then Bob's, over the
--- same events again, after W has recorded x; so Bob's read at 1 must not be
--- ordered after W's record by the count of events taken. Refused, not
--- answered; with W's record at 0 instead, the instants order it.
+-- A barrier, and an ROR run one operand after the other, inside one side of a
+-- RAND. Bob signs at 1, then W records x at 1, then Alice signs at 1: in time
+-- order Bob's PROVIDED holds and Alice's does not. The barrier's members take
+-- each event together, so that is the answer. The ROR's right operand goes
+-- over events its compound has already taken, so its read at 1 must not be
+-- ordered after W's record by the count of events taken: refused.
 
 barrierRescan :: Text.Text -> Text.Text -> Text.Text
 barrierRescan compound writerAt = Text.unlines
@@ -806,14 +804,14 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
       b <- run ownLedgers
       (a <> b) `shouldSatisfy` (not . any isRefused)
 
-    it "does not order by the count of events an access inside a barrier that goes over events again (refused at one instant, either way round)" do
-      for_ ["`signing` RAND `writer`", "`writer` RAND `signing`"] \ compound -> do
-        outs <- run (barrierRescan compound "1")
-        case outs of
-          [o] -> o `shouldMention` ["read each other's records", "OFFICIAL's `x`", "at 1", "ONCE ALL HAVE"]
-          _ -> expectationFailure ("expected one directive, got " <> show outs)
-        early <- run (barrierRescan compound "0")
-        (compound, map isRefused early) `shouldBe` (compound, [False])
+    it "orders by the count of events an access of any member of a barrier, whose members take the events together (one instant, either way round)" do
+      -- W records x between the two signatures, or, at 0, before both: a tenant who signs after it is still bound
+      for_ ["`signing` RAND `writer`", "`writer` RAND `signing`"] \ compound ->
+        for_ [("1", False), ("0", True)] \ (at, bobBound) -> do
+          outs <- run (barrierRescan compound at)
+          case outs of
+            [Ran v _] -> (compound, at, "\"Alice\" MUST Sign" `Text.isInfixOf` v, "\"Bob\" MUST Sign" `Text.isInfixOf` v) `shouldBe` (compound, at, True, bobBound)
+            _ -> expectationFailure ("expected one answer, got " <> show outs)
 
     it "does not order by the count of events an access inside an ROR's right operand (refused at one instant, either way round)" do
       for_ ["(`left` ROR `right`) RAND `writer`", "`writer` RAND (`left` ROR `right`)"] \ compound -> do

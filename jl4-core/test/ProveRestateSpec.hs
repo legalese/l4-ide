@@ -13,10 +13,14 @@ import Data.Foldable (for_)
 import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import Data.Time.Calendar (fromGregorian, gregorianMonthLength)
 import Test.Hspec
 
+import L4.Instant (dayNumberFromDay)
 import L4.Prove.Engine (Solver (..))
+import L4.Prove.Lower (dateDeclarations, dayNumberDeclarations)
 import L4.Prove.Restate (Restated (..), narrowed, restate, restatements, restating, widened)
+import L4.Prove.Smt (renderScript)
 
 spec :: Spec
 spec = describe "restating a prove script over whole numbers" do
@@ -49,11 +53,11 @@ spec = describe "restating a prove script over whole numbers" do
     replyTo (record <> goal "(< (|day of| |l4_r|) 5.0)") "sat\n((l4x0f0 7) (l4x0f1 0.0) (|l4.defined| true) (|l4.goal| false))\n"
       `shouldBe` Right "sat\n((|l4_r| (|mk r| 7 0.0)) (|l4.defined| true) (|l4.goal| false))\n"
   it "reads which constructor a choice holds, with its field" do
-    let q = choice <> goal "(not (and ((_ is amber) |l4_c|) (< 3.0 (|how long| |l4_c|))))"
+    let q = choice <> goal "(not (or ((_ is green) |l4_c|) (and ((_ is amber) |l4_c|) (< 3.0 (|how long| |l4_c|)))))"
     scriptOf q `shouldSatisfy` lacks ["declare-datatypes", "amber", "how long"]
     -- the flags are first-true: not red, amber
     let asked = Text.takeWhile (/= '\n') (snd (Text.breakOn "(get-value" (scriptOf q)))
-    asked `shouldSatisfy` has "l4x0b0"
+    asked `shouldSatisfy` has "l4x0b1"
   it "leaves unsat and unknown alone" do
     replyTo (whole <> goal "(< |l4_x| 1.0)") "unsat\n(error \"no model\")\n" `shouldBe` Right "unsat\n"
     replyTo (whole <> goal "(< |l4_x| 1.0)") "unknown\n" `shouldBe` Right "unknown\n"
@@ -84,12 +88,21 @@ spec = describe "restating a prove script over whole numbers" do
     it "has no whole number in it, and says of each what is true of one" do
       (wide q).rsScript `shouldSatisfy` lacks ["Int", "to_real"]
       (wide q).rsScript `shouldSatisfy` has "(declare-const l4k0 Real)"
-      -- not strictly between -1 and 0
+      -- not strictly between -1 and 0, nor between 0 and 1
       (wide q).rsScript `shouldSatisfy` has "(assert (or (<= (+ l4k0 1.0) 0.0) (<= 0.0 l4k0)))"
+      (wide q).rsScript `shouldSatisfy` has "(assert (or (<= (+ 0.0 1.0) l4k0) (<= l4k0 0.0)))"
+    it "says the same of a number that one is compared with" do
+      let s = (wide (whole <> goal "(=> (< (to_int |l4_x|) 7) (< |l4_x| 7.0))")).rsScript
+      s `shouldSatisfy` has "(assert (or (<= (+ l4k0 1.0) 7.0) (<= 7.0 l4k0)))"
+      s `shouldSatisfy` has "(assert (or (<= (+ 7.0 1.0) l4k0) (<= l4k0 7.0)))"
+      -- an amount of money may be large
+      (wide (whole <> goal "(=> (< (to_int |l4_x|) 25000000) (< |l4_x| 25000000.0))")).rsScript
+        `shouldSatisfy` has "(assert (or (<= (+ 25000000.0 1.0) l4k0) (<= l4k0 25000000.0)))"
     it "says nothing of a whole number that is false of a negative one" do
       -- a fact about -1 that failed would make the floor of a negative number prove anything
       let s = (wide (whole <> goal "(<= 0.0 (to_real (to_int (/ |l4_x| 8.0))))")).rsScript
-      [ l | l <- Text.lines s, "(assert (or " `Text.isPrefixOf` l ] `shouldBe` ["(assert (or (<= (+ l4k0 1.0) 0.0) (<= 0.0 l4k0)))"]
+      [ l | l <- Text.lines s, "(assert (or " `Text.isPrefixOf` l ] `shouldBe`
+        ["(assert (or (<= (+ l4k0 1.0) 0.0) (<= 0.0 l4k0)))", "(assert (or (<= (+ 0.0 1.0) l4k0) (<= l4k0 0.0)))"]
     it "says of two whole numbers that one is not less than the other by a part of 1" do
       let two = wide (whole <> "(declare-const |l4_y| Real)\n" <> goal "(= (to_int |l4_x|) (to_int |l4_y|))")
       two.rsScript `shouldSatisfy` has "(assert (or (<= (+ l4k0 1.0) l4k1) (<= l4k1 l4k0)))"
@@ -167,11 +180,95 @@ spec = describe "restating a prove script over whole numbers" do
     -- the field is a number of its own, which nothing ties to the constructor held
     s `shouldSatisfy` lacks ["declare-datatypes", "how long"]
     s `shouldSatisfy` has "(declare-const l4x0c1f0 Real)"
+    -- and so where the constructor is written out, or one of several is
+    let t = scriptOf (choice <> goal "(< 1.75 (|how long| (ite ((_ is red) |l4_c|) |red| (|amber| 2.0))))")
+    t `shouldSatisfy` has "(declare-const l4f0 Real)"
+    t `shouldSatisfy` has "l4f0 2.0)"
+    -- one read has one value, wherever it is written
+    scriptOf (choice <> goal "(< (|how long| |red|) (+ (|how long| |red|) 1.0))") `shouldSatisfy` lacks ["l4f1"]
+    scriptOf (choice <> goal "(< (|how long| |red|) (|how long| |green|))") `shouldSatisfy` has "(< l4f0 l4f1)"
+    -- a field of a type with a choice of its own may be any of them
+    scriptOf (choice <> "(declare-datatypes ((|B| 0)) (((|shut|) (|holds| (|what| |C|)))))\n" <> goal "((_ is red) (|what| |shut|))")
+      `shouldSatisfy` has "(assert (not l4f0b0))"
+  it "multiplies by a number in each case, where a rate depends on one" do
+    let rate = "(ite (< |l4_x| 3.0) 0.5 (ite (< |l4_x| 15.0) 0.75 1.0))"
+        each = "(ite (< l4x0 3.0) (* 0.5 l4x0) (ite (< l4x0 15.0) (* 0.75 l4x0) (* 1.0 l4x0)))"
+    scriptOf (whole <> goal ("(< (* |l4_x| " <> rate <> ") 1.0)")) `shouldSatisfy` has each
+    scriptOf (whole <> goal ("(< (* " <> rate <> " |l4_x|) 1.0)")) `shouldSatisfy` has each
+    scriptOf (whole <> goal ("(< (/ |l4_x| " <> rate <> ") 1.0)")) `shouldSatisfy` has "(ite (< l4x0 3.0) (/ l4x0 0.5) "
+    -- one case that is no number, and the product stays as it is
+    scriptOf (whole <> goal "(< (* |l4_x| (ite (< |l4_x| 3.0) 0.5 |l4_x|)) 1.0)") `shouldSatisfy` has "(* l4x0 (ite"
+  it "makes a number whole whichever way round the claim says so" do
+    scriptOf (whole <> goal "(=> (= (to_real (to_int |l4_x|)) |l4_x|) (< |l4_x| 1.0))") `shouldSatisfy` lacks ["Real"]
+  describe "a number that the claim says is one value" do
+    let on facts g = whole <> "(declare-const |l4_y| Real)\n" <> goal ("(=> " <> facts <> " " <> g <> ")")
+        asserted q = [ l | l <- Text.lines (scriptOf q), "(assert " `Text.isPrefixOf` l ]
+    it "is that value, and what follows from it is worked out" do
+      asserted (on "(= |l4_x| 7.5)" "(= (+ (to_int |l4_x|) (mod (to_int (* 2.0 |l4_x|)) 4)) 10)") `shouldBe` ["(assert false)"]
+      asserted (on "(= 7.5 |l4_x|)" "(= (to_int |l4_x|) 8)") `shouldBe` ["(assert true)"]
+      -- the floor of a negative number is below it, and what it leaves when it is divided is not negative
+      asserted (on "(= |l4_x| (- 6.5))" "(and (= (to_int |l4_x|) (- 7)) (= (mod (to_int |l4_x|) 4) 1) (= (div (to_int |l4_x|) 4) (- 2)))")
+        `shouldBe` ["(assert false)"]
+      scriptOf (on "(= |l4_x| 2.0)" "(< |l4_y| (* |l4_x| 3.0))") `shouldSatisfy` lacks ["l4x0"]
+    it "is read back as that value" do
+      replyTo (on "(= |l4_x| (- 7.5))" "(= (to_int |l4_x|) 8)") "sat\n((|l4.defined| true) (|l4.goal| false))\n"
+        `shouldBe` Right "sat\n((|l4_x| (- 7.5)) (|l4.defined| true) (|l4.goal| false))\n"
+    it "may be one because of another that is" do
+      asserted (on "(and (= |l4_x| 2.0) (= (to_real (to_int (+ |l4_x| 1.5))) |l4_y|))" "(= |l4_y| 3.0)") `shouldBe` ["(assert false)"]
+    it "is not one where only a case says so" do
+      scriptOf (on "(or (= |l4_x| 7.5) (= |l4_x| 8.5))" "(= (to_int |l4_x|) 7)") `shouldSatisfy` has "(declare-const l4x0 Real)"
+    -- with either value forgotten, each of these has a counterexample that is none
+    it "is no number where it is said to be two" do
+      asserted (on "(and (= |l4_x| 7.5) (= |l4_x| 8.5))" "(= |l4_y| 1.0)") `shouldSatisfy` elem "(assert false)"
+      asserted (on "(and (= |l4_x| 7.5) (= (to_int |l4_x|) 5))" "(= |l4_y| 1.0)") `shouldSatisfy` elem "(assert false)"
+      asserted (on "(and (= (to_int |l4_x|) 5) (= (to_int |l4_y|) 5) (= |l4_x| (to_real (to_int |l4_x|))) (= |l4_y| 7.0))" "(= |l4_y| 1.0)")
+        `shouldSatisfy` elem "(assert false)"
+      -- here the floor has its value, and is gone from the claims, before the number has its own
+      asserted (on "(and (= (to_int |l4_x|) 5) (= |l4_y| 7.0) (= |l4_x| |l4_y|))" "(= |l4_y| 1.0)") `shouldSatisfy` elem "(assert false)"
+    it "keeps what is said of a function at that value, since it may be applied to an equal one" do
+      let s = scriptOf ("(declare-fun |f| (Real) Real)\n" <> on "(and (= |l4_x| 2.0) (= (|f| |l4_x|) 5.0))" "(= (+ (|f| |l4_x|) (|f| |l4_y|)) 10.0)")
+      s `shouldSatisfy` has "(assert (= (l4u0 2.0) 5.0))"
+      s `shouldSatisfy` has "(= (+ 5.0 (l4u0 l4x1)) 10.0)"
+  it "knows the date of a day number that is written out" do
+    -- on what a script declares for dates, whose formula gives the day number:
+    -- that formula, the evaluator's day number and the calendar must agree
+    let long y m = gregorianMonthLength y m
+        n k = if k < 0 then "(- " <> Text.pack (show (negate k)) <> ")" else Text.pack (show k)
+        date = (renderScript (dateDeclarations <> dayNumberDeclarations) <>) . goal
+        same (y, m, d) = "(= (|l4.civil| " <> number <> ") (|l4.mk| " <> parts <> ")) (= (|l4.dfcI| " <> parts <> ") " <> number <> ")"
+          where number = n (dayNumberFromDay (fromGregorian y m d)); parts = Text.unwords [n (toInteger d), n (toInteger m), n y]
+        dates = [ (y, m, d) | y <- [-401, -400, -5, -4, -1, 0, 1, 4, 100, 400, 1582, 1752, 1899, 1900, 1970, 2000, 2023, 2024, 2100, 2400, 9999], m <- [1 .. 12], d <- [1, long y m] ]
+    for_ [ take 63 (drop k dates) | k <- [0, 63 .. length dates - 1] ] \some ->
+      scriptOf (date ("(and " <> Text.unwords (map same some) <> ")")) `shouldSatisfy` has "(assert false)"
+    -- and not another one
+    scriptOf (date "(= (|l4.civil| 739309) (|l4.mk| 1 3 2024))") `shouldSatisfy` lacks ["(assert false)"]
+    -- the day, the month and the year are told by the names of their fields, wherever they stand
+    let yearFirst = "(declare-datatypes ((|l4.Date| 0)) (((|l4.mk| (|l4.yearI| Int) (|l4.monthI| Int) (|l4.dayI| Int)))))\n(declare-fun |l4.civil| (Int) |l4.Date|)\n"
+    scriptOf (yearFirst <> goal "(= (|l4.civil| 739310) (|l4.mk| 2024 3 1))") `shouldSatisfy` has "(assert false)"
+  it "names what a script says more than once, where it would be too large in full" do
+    -- each step says the one before it twice: a million times in all, and 20 with names
+    let step n = "(define-fun f" <> n' <> " ((x Real)) Real (ite (< (f" <> p <> " x) " <> n' <> ".0) (+ (f" <> p <> " x) 1.0) x))\n"
+          where n' = Text.pack (show (n :: Int)); p = Text.pack (show (n - 1))
+        big = scriptOf (whole <> "(define-fun f0 ((x Real)) Real (* x 3.0))\n" <> Text.concat (map step [1 .. 20]) <> goal "(< (f20 |l4_x|) 0.0)")
+        names = [ w | l <- Text.lines big, "(define-fun" : w : _ <- [Text.words l], "l4d" `Text.isPrefixOf` w ]
+    Text.length big `shouldSatisfy` (< 5000)
+    length names `shouldSatisfy` (> 10)
+    -- a name stands for all of its term
+    [ l | l <- Text.lines big, "(define-fun l4d" `Text.isPrefixOf` l, lacks ["(ite (< "] l ] `shouldBe` []
+    -- each is defined before it is used
+    for_ (zip [0 :: Int ..] (Text.lines big)) \(at, l) -> for_ names \n ->
+      if (n <> " ") `Text.isInfixOf` (l <> " ") || (n <> ")") `Text.isInfixOf` l
+        then Text.unlines (take (at + 1) (Text.lines big)) `shouldSatisfy` has ("(define-fun " <> n <> " ")
+        else pure ()
+    -- and the wider question has them too, with nothing whole left in it
+    let wideOf q = either (error . Text.unpack) (.rsScript) (widened q)
+        bigWhole = wideOf (whole <> "(define-fun f0 ((x Real)) Real (to_real (to_int x)))\n" <> Text.concat (map step [1 .. 20]) <> goal "(< (f20 |l4_x|) 0.0)")
+    bigWhole `shouldSatisfy` has "(define-fun l4d"
+    bigWhole `shouldSatisfy` lacks ["Int", "to_real"]
   describe "a script that is sent as written" do
-    -- the field is read from a constructor that is written out, so the read stays
-    let q = choice <> goal "(not (< 1.75 (to_real (to_int (|how long| |red|)))))"
+    let q = "(declare-datatypes ((|T| 0)) (((|leaf|) (|node| (|up| |T|)))))\n(declare-const |l4_t| |T|)\n" <> goal "((_ is leaf) |l4_t|)"
         saying answer = (restating Solver { solverName = "stub", solverVersion = "", solverRun = \_ _ -> pure (Right answer) }).solverRun 10 q
-    it "is one that holds such a read" do
+    it "is one with a type that holds itself" do
       restateLeft q
       restatements q `shouldBe` []
     it "is not proved by unsat" do

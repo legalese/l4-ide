@@ -1,0 +1,103 @@
+-- Rules that start themselves again from inside a RAND or an ROR, with a side that records (legalese/l4-ide#1304),
+-- beside rules of nearly the same shape that draw no warning. The warning is decided by Claude 2026-12-24, pending
+-- Meng's review: a fourth warning, said by the cycle checker and not silenced by an @ends-because, like "multiplies".
+-- It is described in doc/reference/regulative/rules-that-start-themselves-again.md, and the golden pins the text.
+-- Each claim below about what a run records was measured with `l4 run` on a #TRACE of two payments and one signing
+-- (2026-12-24); the file has no #TRACE of its own, so that the golden stays the text of the warnings.
+
+DECLARE Person IS ONE OF Alex, Sam
+DECLARE Action IS ONE OF `pay rent`, `sign the lease`
+
+-- Warns: each side records and starts the account again, so after a payment the old copy still has the side for Sam
+-- open, and a new copy offers it again. Two payments and then a signing: `leases signed` is recorded three times.
+GIVETH A DEONTIC Person Action
+`the rent account` MEANS
+       (PARTY Alex MAY `pay rent`
+        HENCE COMMIT `rent paid` IS 1
+              `the rent account`)
+  RAND (PARTY Sam MAY `sign the lease`
+        HENCE COMMIT `leases signed` IS 1
+              `the rent account`)
+
+-- Warns: the same under an ROR, which drops its other sides only when one is fulfilled, and a side that starts the
+-- rule again is never fulfilled.
+GIVETH A DEONTIC Person Action
+`either account` MEANS
+       (PARTY Alex MAY `pay rent`
+        HENCE COMMIT `rent paid` IS 1
+              `either account`)
+   ROR (PARTY Sam MAY `sign the lease`
+        HENCE COMMIT `leases signed` IS 1
+              `either account`)
+
+-- Warns: one side starts the rule again and the record is made on the side beside it.
+GIVETH A DEONTIC Person Action
+`lease and receipt` MEANS
+       (PARTY Alex MAY `pay rent`
+        HENCE `lease and receipt`)
+  RAND (PARTY Sam MAY `sign the lease`
+        HENCE COMMIT `leases signed` IS 1
+              FULFILLED)
+
+-- Warns: the RAND is inside the HENCE, beside the call, and the side beside it records. Each payment starts one more
+-- such side while the old ones stay open.
+GIVETH A DEONTIC Person Action
+`a lease for each payment` MEANS
+    PARTY Alex
+    MAY `pay rent`
+    HENCE (`a lease for each payment`
+           RAND (PARTY Sam MAY `sign the lease`
+                 HENCE COMMIT `leases signed` IS 1
+                       FULFILLED))
+
+-- No warning: the only record is on the side that starts the rule again, and each payment is taken by one copy
+-- only, so it is recorded once.
+GIVETH A DEONTIC Person Action
+`payments only` MEANS
+       (PARTY Alex MAY `pay rent`
+        HENCE COMMIT `rent paid` IS 1
+              `payments only`)
+  RAND (PARTY Sam MAY `sign the lease`)
+
+-- No warning: the rule makes no record, so what piles up is only open duties, which the run-time limit bounds.
+GIVETH A DEONTIC Person Action
+`plain account` MEANS
+       (PARTY Alex MAY `pay rent`
+        HENCE `plain account`)
+  RAND (PARTY Sam MAY `sign the lease`
+        HENCE `plain account`)
+
+-- No warning: the RAND is inside the HENCE, beside the call, but the side beside it makes no record.
+GIVETH A DEONTIC Person Action
+`rent and a lease` MEANS
+    PARTY Alex
+    MAY `pay rent`
+    HENCE COMMIT `rent paid` IS 1
+          (`rent and a lease` RAND (PARTY Sam MAY `sign the lease`))
+
+-- No warning: the other side is already done.
+GIVETH A DEONTIC Person Action
+`rent, then nothing` MEANS
+       (PARTY Alex MAY `pay rent`
+        HENCE COMMIT `rent paid` IS 1
+              `rent, then nothing`)
+  RAND FULFILLED
+
+-- No warning: each copy is given a number of its own, each act names it, and only one side starts the rule again, so
+-- each copy takes only its own events (two payments and two signings, in any order, record each once). This is a
+-- judgment of the check and not a proof of it: a call that passes another input draws no warning whatever the acts
+-- say, and when both sides pass on `n PLUS 1` two copies with the same number are open after a payment and a signing,
+-- and both take the next event.
+DECLARE Step IS ONE OF
+  `pay number` HAS number IS A NUMBER
+  `sign number` HAS number IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Person Step
+`numbered account` n MEANS
+       (PARTY Alex MAY `pay number` n
+        HENCE COMMIT `rent paid` IS n
+              `numbered account` (n PLUS 1))
+  RAND (PARTY Sam MAY `sign number` n
+        HENCE COMMIT `leases signed` IS n
+              FULFILLED)

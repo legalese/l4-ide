@@ -1,0 +1,142 @@
+[
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 0,
+    "contract": "(`all sign` OF (LIST bob), 3, 0) RAND (`all sign` OF (LIST bob), 12, 5)",
+    "deadlineNotKnown": [
+      {
+        "action": "Sign OF (Tenant OF \"Bob\")",
+        "modal": "MUST",
+        "party": "Tenant OF \"Bob\""
+      },
+      {
+        "action": "Sign OF (Tenant OF \"Bob\")",
+        "modal": "MUST",
+        "party": "Tenant OF \"Bob\""
+      }
+    ],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 31,
+    "nextDeadline": null,
+    "owed": [
+      {
+        "action": "Sign OF (Tenant OF \"Bob\")",
+        "dueWithin": "10",
+        "group": {
+          "join": "fork",
+          "total": 1
+        },
+        "kind": "owed",
+        "modal": "MUST",
+        "opensAfter": "open",
+        "party": "Tenant OF \"Bob\""
+      },
+      {
+        "action": "Sign OF (Tenant OF \"Bob\")",
+        "dueWithin": "10",
+        "group": {
+          "join": "fork",
+          "total": 1
+        },
+        "kind": "owed",
+        "modal": "MUST",
+        "opensAfter": "open",
+        "party": "Tenant OF \"Bob\""
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "member": 1,
+          "modal": "MUST",
+          "of": 1,
+          "party": "Tenant OF …"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 2,
+          "member": 1,
+          "modal": "MUST",
+          "of": 1,
+          "party": "Tenant OF …"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "Sign OF (Tenant OF \"Bob\")",
+          "at": 0,
+          "kind": "act",
+          "party": "Tenant OF \"Bob\""
+        },
+        "why": "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
+      },
+      {
+        "event": {
+          "action": "Sign OF (Tenant OF \"Bob\")",
+          "at": 0,
+          "kind": "act",
+          "party": "Tenant OF \"Bob\""
+        },
+        "why": "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
+      },
+      {
+        "event": {
+          "kind": "noTick",
+          "whose": [
+            {
+              "action": "Sign t",
+              "modal": "MUST",
+              "party": "Tenant OF \"Bob\""
+            }
+          ]
+        },
+        "why": "the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here"
+      },
+      {
+        "event": {
+          "kind": "noTick",
+          "whose": [
+            {
+              "action": "Sign t",
+              "modal": "MUST",
+              "party": "Tenant OF \"Bob\""
+            }
+          ]
+        },
+        "why": "the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here"
+      }
+    ]
+  }
+]

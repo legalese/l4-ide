@@ -216,7 +216,7 @@ joinOnlyDeadlineSrc =
 
 -- | A permission under each join, with a continuation that is a real
 -- obligation. Under EITHER join a lapsed member's arm goes to Fulfilled: for
--- the barrier because the join never fires (Machine.hs, Barrier1's last arm),
+-- the barrier because the join never fires (Machine.hs, 'groupSettle'),
 -- for the fork because the continuation arises only from a member's act.
 -- The graph has to say so, or the BPMN lowered from it draws the chair's duty
 -- to publish a resolution that did not pass — measured 2026-09-15 for the

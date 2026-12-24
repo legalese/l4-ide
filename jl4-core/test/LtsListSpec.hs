@@ -53,15 +53,21 @@
 --      reader of @l4 lts@ and @l4 explore@ ('moduleReadsAtDefaults'), and
 --      is open wherever one does, whatever the place of the WITH, and
 --      whenever the imports are not all given (card S1, Explore Deadline Rulings, option B,
---      ruled by Meng 2026-11-29).
+--      ruled by Meng 2026-11-29);
+--  11. an act of a party the rule was given as an input is listed under the
+--      party's value, as the breach beside it names the party, and not under
+--      the name of the input; the obligation keeps the rule's own wording.
 module LtsListSpec (spec) where
 
 import Control.Monad (foldM)
+import qualified Data.Aeson as Aeson
+import qualified Data.ByteString.Lazy as BL
 import Data.Foldable (for_)
 import Data.Traversable (for)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
+import qualified Data.Text.Encoding as Text
 
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..), extractImportNames)
@@ -124,6 +130,16 @@ guardedSrc = Text.unlines $ prologue <>
   [ "g MEANS PARTY B MUST payment EXACTLY 5 PROVIDED FALSE WITHIN 3"
   , ""
   , "#TRACE g AT 0 WITH"
+  ]
+
+-- 11. a party the rule was given as an input
+partyInputSrc :: Text.Text
+partyInputSrc = Text.unlines $ prologue <>
+  [ "GIVEN who IS A Person"
+  , "GIVETH A DEONTIC Person Action"
+  , "`pays` who MEANS PARTY who MUST payment EXACTLY 5 WITHIN 3"
+  , ""
+  , "#TRACE `pays` S AT 0 WITH"
   ]
 
 -- 2./3. a rule with no trace, and one with inputs
@@ -680,6 +696,22 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     it "reads at the default for a module with no imports even where the imports are not given, since there are none" $ do
       (rig, _) <- rigWithImports [] (defaultedSrc [])
       atDefault (closedIn rig).clReads [rig.rigModule] `shouldBe` ["the price"]
+  it "11. an act of a party the rule was given as an input is listed under the party's value, as the breach beside it names it" $ do
+    rig <- rigOf partyInputSrc
+    tr <- case tracesOf rig.rigModule of
+      (t : _) -> pure t
+      []      -> fail "no trace"
+    rp <- reportOf rig tr >>= maybe (fail "no report") pure
+    let txt = renderReport False rp
+        json = Text.decodeUtf8 (BL.toStrict (Aeson.encode (reportJson False rp)))
+    -- the obligation keeps the rule's wording, the act is by the value the input stands for
+    txt `shouldSatisfy` Text.isInfixOf "who MUST payment OF 5 — due by 3 (3 from now)"
+    txt `shouldSatisfy` Text.isInfixOf "S does payment OF 5 now (at 0) → fulfilled"
+    txt `shouldSatisfy` Text.isInfixOf "→ S is in breach"
+    txt `shouldNotSatisfy` Text.isInfixOf "who does"
+    -- and in the JSON
+    json `shouldSatisfy` Text.isInfixOf "\"party\":\"S\""
+    json `shouldNotSatisfy` Text.isInfixOf "\"kind\":\"act\",\"party\":\"who\""
   where
     bearerText :: LiveNorm -> Text.Text
     bearerText n = case n.lnBearer of

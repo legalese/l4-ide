@@ -2214,6 +2214,7 @@ valueToFnLiteral ei = \case
 
   -- a normal form never holds one ('L4.EvaluateLazy.nf'); its answer, if so
   Eval.ValHeld answer _ -> valueToFnLiteral ei answer
+  Eval.ValGroup shown _ -> valueToFnLiteral ei shown
 
   Eval.ValROp _env op left right -> do
     leftLit <- serializeEitherValue ei left

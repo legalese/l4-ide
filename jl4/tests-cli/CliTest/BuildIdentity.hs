@@ -1,6 +1,6 @@
 -- | Tests for @etc/build-identity.sh@, which the release workflow
 -- (@main-tag.yml@) runs to write the variables that "LSP.L4.BuildInfo" bakes
--- into @l4@ and @jl4-lsp@. What the binaries print is tested in
+-- into @l4@. What the binary prints is tested in
 -- "CliTest.BuildVersion".
 module CliTest.BuildIdentity (spec, fixtures) where
 

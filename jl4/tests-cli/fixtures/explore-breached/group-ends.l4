@@ -1,0 +1,37 @@
+-- The deadline on the ONCE line ends every member's duty (legalese/l4-ide#1274).
+-- A permission is then never joined, and a group that is lost already gets no
+-- second verdict, so nothing in the step log is called an expiry. The explorer
+-- took that for an error in its own arithmetic, and left the tick untried.
+DECLARE Actor  IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF smoke, sign
+
+tenants MEANS LIST Alice, Bob
+
+GIVETH A DEONTIC Actor Action
+ban MEANS
+    EVERY t IN tenants
+        SHANT  smoke
+        WITHIN 6
+        ONCE   ALL HAVE WITHIN 4
+
+GIVETH A DEONTIC Actor Action
+permission MEANS
+    EVERY t IN tenants
+        MAY    sign
+        WITHIN 6
+        ONCE   ALL HAVE WITHIN 4
+
+GIVEN t IS AN Actor
+GIVETH A NUMBER
+`days for` t MEANS IF t EQUALS Alice THEN 2 ELSE 6
+
+-- Alice's own deadline is first, and Bob's duty runs on until the group's
+GIVETH A DEONTIC Actor Action
+`lost already` MEANS
+    EVERY t IN tenants
+        MUST   sign
+        WITHIN `days for` t
+        ONCE   ALL HAVE WITHIN 4
+
+#TRACE ban AT 0 WITH
+    PARTY Alice DOES smoke AT 1

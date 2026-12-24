@@ -101,7 +101,7 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "group-ends.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
@@ -638,7 +638,7 @@ spec bin = describe "l4 explore" $ do
             `shouldBe` [[(Just "Tenant OF \8230", Just (Bool False)), (Just "Tenant OF \8230", Just (Bool False))]]
         other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
 
-    it "group.l4 with --json: a group's own deadline missed breaches with nobody named, and the act edge into it has no whose" $ do
+    it "group.l4 with --json: a group's own deadline missed breaches with nobody named, and the edges into it are the tick past that deadline, with an empty whose" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "group.l4", "--json"]
       code `shouldBe` ExitSuccess
       let key = Key.fromString
@@ -647,10 +647,16 @@ spec bin = describe "l4 explore" $ do
       case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
         Right [graph] -> do
           let bare = [ s | s <- objects "states" graph, KeyMap.lookup (key "breached") s == Just (Bool True), KeyMap.lookup (key "breach") s == Just (Array mempty) ]
-              into = [ e | s <- bare, e <- objects "transitions" graph, text "kind" e == Just "act", KeyMap.lookup (key "to") e == KeyMap.lookup (key "id") s ]
+              into = [ e | s <- bare, e <- objects "transitions" graph, text "kind" e /= Just "terminal", KeyMap.lookup (key "to") e == KeyMap.lookup (key "id") s ]
           into `shouldSatisfy` (not . null)
-          [ e | e <- into, KeyMap.member (key "whose") e ] `shouldBe` []
+          [ e | e <- into, text "kind" e /= Just "tick" || KeyMap.lookup (key "deadline") e /= Just (Number 5) || KeyMap.lookup (key "whose") e /= Just (Array mempty) ] `shouldBe` []
         other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
+
+    it "group-ends.l4: the deadline of a group ends its members' duties also where nothing else says so, and the tick past it is explored" $
+      forM_ ["ban", "permission", "lost already"] \ contract -> do
+        Output code sout _ <- runL4 bin ["explore", breached </> "group-ends.l4", "--contract", contract]
+        (contract, code) `shouldBe` (contract, ExitSuccess)
+        lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
 
     it "sale.l4: the breach with the seller still waiting and the breach with nothing waiting are two states, and the second is terminal" $ do
       Output _ sout _ <- runL4 bin ["explore", breached </> "sale.l4"]

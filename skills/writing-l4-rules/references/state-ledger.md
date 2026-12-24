@@ -182,7 +182,7 @@ Two copies of one rule joined by `RAND` are each offered every event, so both ta
 A `RECALL ALL` lists both and a count over it counts both; a plain `RECALL` gives the last.
 That is the ruling for the two sides of an "and", a `RAND` (or the members of an `EVERY`); over the two alternatives of an `ROR` a `RECALL ALL` of two equal records is still refused (assumed, not ruled), so an `ROR` of charging and booking that calls itself still stops at run time.
 `l4 check` warns (`lint/same-rule-on-both-sides`) where the same rule, with the same inputs as written, stands more than once in one chain of `RAND`s and makes a record; to keep the copies apart, number the instances (a charge number in the act) so that each takes only its own, and the warning goes.
-It does not see a rule that starts itself again through a `HENCE`: a tally written as a `RAND` of charging, paying and booking that calls itself runs, and counts every record of every copy (#1304).
+That warning does not see a rule that starts itself again through a `HENCE`; another does (`lint/starts-again-beside-open-sides`, legalese/l4-ide#1304): a tally written as a `RAND` of charging, paying and booking that calls itself runs, and counts every record of every copy, and `l4 check` says so.
 Entry 5.13 of `source-patterns/05-duties-powers-consequences.md` is a worked tally inside these limits, and its probes in `entry-probes/` show what each shape does.
 
 ## Reference files (in the l4-ide repo)

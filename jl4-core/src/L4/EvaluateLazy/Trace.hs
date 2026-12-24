@@ -913,6 +913,8 @@ nfFromTrace m = \ case
   -- the answer alone, as the normal form keeps it ('L4.EvaluateLazy.nf')
   ValHeld answer _ ->
     nfFromTrace m answer
+  ValGroup shown _ ->
+    nfFromTrace m shown
   ValQuantified env d ->
     MkNF (ValQuantified env d)
   where

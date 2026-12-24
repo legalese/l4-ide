@@ -7,7 +7,8 @@
 # extension, for macOS on Apple silicon and Linux on x64 and arm64. Checks the
 # download against the sha256 GitHub publishes for it, installs to
 # ~/.local/lib/<release>/ and links ~/.local/bin/l4 and ~/.local/bin/jl4-lsp
-# to it. l4 finds the z3 beside it through the link.
+# to it. l4 finds the z3 beside it through the link. In a release without a
+# jl4-lsp file, l4 is the language server too, and jl4-lsp is a link to it.
 #
 #   L4_RELEASE  the release to install, e.g. l4-ide-build-117 (default: the latest)
 #   L4_PREFIX   where to install (default: ~/.local)
@@ -126,7 +127,7 @@ PY
     fi
 
     src="$tmp/x/$inside"
-    for f in l4 jl4-lsp z3; do
+    for f in l4 z3; do
       [ -f "$src/$f" ] || die "$asset has no $inside/$f"
     done
 
@@ -134,9 +135,19 @@ PY
     # that stops halfway does not leave something that looks installed.
     mkdir -p "$prefix/lib"
     stage="$(mktemp -d "$prefix/lib/.$tag.XXXXXX")"
-    cp "$src/l4" "$src/jl4-lsp" "$src/z3" "$stage/"
+    cp "$src/l4" "$src/z3" "$stage/"
     if [ -f "$src/z3-LICENSE.txt" ]; then cp "$src/z3-LICENSE.txt" "$stage/"; fi
-    chmod 755 "$stage" "$stage/l4" "$stage/jl4-lsp" "$stage/z3"
+    chmod 755 "$stage" "$stage/l4" "$stage/z3"
+    if [ -f "$src/jl4-lsp" ]; then
+      cp "$src/jl4-lsp" "$stage/"
+      chmod 755 "$stage/jl4-lsp"
+    elif "$stage/l4" --help 2>/dev/null | grep -q '^  lsp '; then
+      # l4 runs the language server when it is started under this name.
+      ln -s l4 "$stage/jl4-lsp"
+    else
+      rm -rf "$stage"
+      die "$asset has no $inside/jl4-lsp"
+    fi
     rm -rf "$libdir"
     mv "$stage" "$libdir"
   fi

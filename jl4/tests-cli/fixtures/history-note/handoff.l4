@@ -1,6 +1,6 @@
--- legalese/l4-ide#1206: an event past an `EVERY ... ONCE ALL HAVE WITHIN d` barrier's deadline that nothing
--- takes when it arrives, and that the barrier hands to its LEST when a later member's event arms it, was
--- taken. The first trace is FULFILLED by the refund at 11 (the second trace, with a WAITUNTIL 11 where the
+-- legalese/l4-ide#1206: the event that shows that the deadline of an `EVERY ... ONCE ALL HAVE WITHIN d` has
+-- passed is handed to the group's LEST, which can take it. (Until legalese/l4-ide#1274 the group waited for a
+-- later member's event before it did so.) The first trace is FULFILLED by the refund at 11 (the second trace, with a WAITUNTIL 11 where the
 -- refund was, is BREACHED: the refund was due by 15), so neither `l4 run` nor `l4 explore --from-trace`
 -- may say that no obligation took the refund.
 IMPORT prelude
@@ -44,7 +44,7 @@ GIVETH A DEONTIC Actor Action
   (WAITUNTIL 20)
 
 -- an act of the same party at the same instant that nothing took (a refund of the wrong value, listed
--- before the right one): the right one is taken late, and only the wrong one is named
+-- before the right one): only the wrong one is named, and it is what showed that day 10 had passed
 #TRACE `lease` (LIST alice, bob) AT 0 WITH
   PARTY alice DOES Sign alice AT 3
   PARTY theLandlord DOES Refund alice AT 11
@@ -52,7 +52,8 @@ GIVETH A DEONTIC Actor Action
   PARTY bob DOES Sign bob AT 12
   (WAITUNTIL 20)
 
--- the right refund twice at one instant: the first is taken, the later one is named
+-- the right refund twice at one instant: the first is taken and the contract is over, so the later one, like
+-- bob's signature after it, is not named
 #TRACE `lease` (LIST alice, bob) AT 0 WITH
   PARTY alice DOES Sign alice AT 3
   PARTY theLandlord DOES Refund theLandlord AT 11

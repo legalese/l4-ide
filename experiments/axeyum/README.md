@@ -33,7 +33,7 @@ The same two programs work together in four ways:
    The full question is asked last.
    As a precaution, finding no counterexample to it would not count as a proof if Axeyum had contradicted itself on the way: if it had claimed an everyday counterexample without giving its values, or if its own checker had rejected its proof of the wider question.
    Neither happened on any of the 851 questions below.
-   A question too large to restate is sent as it is, and then only a counterexample counts, never a proof.
+   A question that cannot be restated, because it is too large or about a type that holds itself, is sent as it is, and then only a counterexample counts, never a proof.
    The reason is that SMT-LIB leaves the value of some terms open, a division by zero for one.
    A restated question says so wherever it matters; one sent as it is may not, and a solver that has settled on a value could then find a proof that is none.
 3. Axeyum answers, and L4 reads the answer back in terms of the original question.
@@ -114,41 +114,49 @@ Axeyum runs in a separate worker, so the page stays usable while it searches, an
 
 ## Checking it
 
-| Command                                           | What it checks                                                                                             |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `bin/check-page.mjs [FILE.l4 ...]`                | The page, in a headless Chrome, gives the same records as the command line.                                |
-| `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.                       |
-| `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.                        |
-| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 29 ways, one at a time, and reports which check notices each.                    |
-| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limit. |
+| Command                                           | What it checks                                                                                                                                                       |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bin/check-page.mjs [FILE.l4 ...]`                | The page, in a headless Chrome, gives the same records as the command line.                                                                                          |
+| `bin/check-verdicts.mjs --l4 L4 [FILE.l4 ...]`    | `l4 prove` with z3 and with Axeyum, on every file under `jl4/tests-cli/fixtures/prove`: no opposite verdicts, and how many questions each settles, and in what time. |
+| `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.                                                                                 |
+| `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.                                                                                  |
+| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 42 ways, one at a time, and reports which check notices each.                                                                              |
+| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limit.                                                           |
 
 `l4 prove FILE.l4 --emit-smt DIR` writes the scripts the last two read.
 With `--solver axeyum` as well, it also writes what Axeyum is sent, in files ending `-axeyum-whole.smt2`, `-axeyum-everyday.smt2` and `-axeyum-wider.smt2`; give `faults.py` a folder without those.
 The restatement also has unit tests, in `jl4-core/test/ProveRestateSpec.hs`, and `jl4/tests-cli/CliTest/Prove.hs` tests the command with stand-ins for Axeyum, and has z3 compare some questions with their restated forms.
-Nothing in CI runs Axeyum itself.
+In CI, a pull request that changes how `l4 prove` asks or reads a solver, or the files under `jl4/tests-cli/fixtures/prove`, runs `check-verdicts.mjs` with Axeyum itself, built at the commit above, on Linux (`.github/workflows/pr-checks.yml`, the `axeyum` job).
+The WebAssembly job of the same workflow runs `check-wasm.mjs`.
 
 ## What was measured
 
 At Axeyum b7cecdf420, with z3 4.15.4 as the reference:
 
-- **How much it settles** (2026-12-23, at most about 4.5 seconds a question): 617 of the 743 questions from the `l4 prove` test files, and 89 of the 108 from five encodings of real law.
-  One of those came only on a second try, the first having been on a busy machine.
-  z3, with 2 seconds each, settles 847 of the 851, and Axeyum settles one of the four it does not.
+- **How much it settles** (2026-12-24, at most about 4.5 seconds a question, twice, on an Apple M1 with little else to do): 704 of the 743 questions from the `l4 prove` test files, and 103 of the 108 from five encodings of real law.
+  On the same machine it was 617 and 89 before that day's two changes to the restatement, and 630 and 103 after the first of them.
+  The second, which puts in the values that a claim gives, cut the time for all 851 from 452 seconds to 196.
+  Most of the questions it added are about dates, and none is from the encodings of real law.
+  One more question takes about as long as the limit, and was settled in one of those earlier runs.
+  z3, with 3 seconds each, settles 847 of the 851, and Axeyum settles one of the four it does not.
 - **What restating does for it** (the same run): 337 of the questions use a rounding or ask whether a number is whole.
-  Of those Axeyum answered 124 as L4 writes them, and settles 225 as L4 asks them now.
-  Of the other 514 it answered 492 as written, and settles 481: some of its answers as written come without values that L4 can check, and L4 counts no proof of a question it could not restate.
+  Of those Axeyum answered 124 as L4 writes them (2026-12-23), and settles 308 as L4 asks them now.
+  Of the other 514 it answered 492 as written, and settles 499: some of its answers as written come without values that L4 can check, and L4 counts no proof of a question it could not restate.
 - **Rounding down** (2026-12-23): "the rebate never rises when income rises", of the rule in `rates-rebate-buggy.l4`, which rounds down, is proved with Axeyum in about 3 seconds, through the wider question.
   As L4 writes it, z3 gives no answer in 10 seconds, nor cvc5 1.4.2 in 120.
   The credit is the question's: z3 too settles the wider one at once, but L4 does not ask z3 that.
 - **Agreement** (the same run): it never gave the opposite answer to z3's, on any form of any question.
-- **Certificates** (the same run): its checker accepted one for 107 of its 230 proofs.
+- **Certificates** (2026-12-23): its checker accepted one for 107 of its 230 proofs.
 - **The restatement** (2026-12-23, the same 851 questions; z3 on every form with 2 seconds each): no answer to any form conflicted with the original's, and every counterexample read back also holds in the original script (z3 ran out of time on one).
 - **A second review, of the wider question alone** (2026-12-23): it found no wrong proof.
   The reviewer proved on paper that every fact added is true of every whole number, both sides of zero and exact multiples included.
   One condition was tested and not proved: that the first rewriting never loses a case.
   9,800 random questions showed none lost.
-- **Faults planted in the restatement** (2026-12-23): all 29 are noticed.
-  Thirteen of them are noticed only by the unit tests, because no script in the collection shows them, or because z3 alone cannot.
+- **A third review, of the restatement as it is since 2026-12-24**, by a reader who had not seen the reasoning behind it: it found no wrong proof.
+  About 190,000 scripts of the shapes that `l4 prove` writes went to z3 as written and in every form, with no opposite answer.
+  More than 90,000 of them were built to have a counterexample, so that any proof of one would have been wrong, whatever z3 says of it.
+- **Faults planted in the restatement** (2026-12-24, with 107 of the questions): all 42 are noticed.
+  About half of them are noticed only by the unit tests, because no script among those shows them, or because z3 alone cannot.
 - **z3 is unaffected** (2026-12-23): on 362 files, `l4 prove`, `--json` and `--emit-smt` give exactly what they did before the engine moved.
   So do the reports with cvc5 1.4.2, on the same files: named alone, and asked where z3 gave no answer, which happened in 4 of them.
 
