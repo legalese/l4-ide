@@ -113,47 +113,53 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
       shapeOf ["NOT a", "AND b"] `shouldReturn` "(and (not a) b)"
       shapeOf ["    NOT a", "AND b"] `shouldReturn` "(and (not a) b)"
 
-  describe "the label idiom (Q2 (b))" $ do
+  -- SET-OPERATORS-SPEC §18.4.2 (Q2 re-ruled 2026-12-20): the label idiom is
+  -- written with a bracket, and the parser gives an unbracketed label no
+  -- reading of its own. The checker refuses that spelling
+  -- ('L4.Lint.NotReach.detectUnbracketedNotLabels'); these pin the shapes.
+  -- Each bracketed case is one the label rule of 2026-12-17 (UMBRELLA) read
+  -- without the bracket, with the shape it gave then.
+  describe "the label idiom, with its bracket (Q2 re-ruled)" $ do
     it "keeps the label and the node it labels inside the NOT" $
-      shapeOf ["NOT \"(3)\" ... x"] `shouldReturn` "(not (and \"(3)\" x))"
+      shapeOf ["NOT (\"(3)\" ... x)"] `shouldReturn` "(not (and \"(3)\" x))"
 
-    it "does so after AND, and on the next line" $ do
-      shapeOf ["a", "AND NOT \"(3)\" ... x"] `shouldReturn` "(and a (not (and \"(3)\" x)))"
-      shapeOf ["a AND NOT \"(3)\"", "          ... x"] `shouldReturn` "(and a (not (and \"(3)\" x)))"
+    it "does so after AND, and with the label's node on the next line" $ do
+      shapeOf ["a", "AND NOT (\"(3)\" ... x)"] `shouldReturn` "(and a (not (and \"(3)\" x)))"
+      shapeOf ["a AND NOT (\"(3)\"", "          ... x)"] `shouldReturn` "(and a (not (and \"(3)\" x)))"
 
-    it "does so for every connective that joined a label before" $ do
-      shapeOf ["NOT \"(3)\" AND x"] `shouldReturn` "(not (and \"(3)\" x))"
-      shapeOf ["NOT \"(3)\" .. x"] `shouldReturn` "(not (or \"(3)\" x))"
+    it "does so for every connective" $ do
+      shapeOf ["NOT (\"(3)\" AND x)"] `shouldReturn` "(not (and \"(3)\" x))"
+      shapeOf ["NOT (\"(3)\" .. x)"] `shouldReturn` "(not (or \"(3)\" x))"
 
     it "takes a run of labels, each joined to the next" $ do
-      shapeOf ["NOT \"a\" ... \"b\" ... x"] `shouldReturn` "(not (and \"a\" (and \"b\" x)))"
-      shapeOf ["NOT \"a\" AND \"b\" AND x"] `shouldReturn` "(not (and \"a\" (and \"b\" x)))"
+      shapeOf ["NOT (\"a\" ... \"b\" ... x)"] `shouldReturn` "(not (and \"a\" (and \"b\" x)))"
+      shapeOf ["NOT (\"a\" AND \"b\" AND x)"] `shouldReturn` "(not (and \"a\" (and \"b\" x)))"
 
-    it "takes everything the label's connective joins (UMBRELLA)" $ do
-      shapeOf ["NOT \"(3)\" ... x AND y"] `shouldReturn` "(not (and \"(3)\" (and x y)))"
-      shapeOf ["NOT \"(3)\" .. x OR y"] `shouldReturn` "(not (or \"(3)\" (or x y)))"
+    it "takes what the bracket holds, and no more" $ do
+      shapeOf ["NOT (\"(3)\" ... x AND y)"] `shouldReturn` "(not (and \"(3)\" (and x y)))"
+      shapeOf ["NOT (\"(3)\" ... x) OR y"] `shouldReturn` "(or (not (and \"(3)\" x)) y)"
 
-    it "does not take a connective looser than the label's, on the NOT's own line" $
-      shapeOf ["NOT \"(3)\" ... x OR y"] `shouldReturn` "(or (not (and \"(3)\" x)) y)"
-
-    -- Found by the semantics review of 2026-12-17: the label's chain is
-    -- grouped by 'combine', by layout, as the old scope grouped it, and not
-    -- as a label joined to the rest by precedence alone.
-    it "groups a looser connective after the label by layout, as the old scope did" $ do
-      -- an AND left of the UNLESS and right of the NOT: (label UNLESS a) AND b
-      shapeOf ["NOT \"(3)\" UNLESS a", "        AND b"]
+    it "spells out the layout groupings of the old rule" $ do
+      -- (label UNLESS a) AND b, as UMBRELLA read it by layout
+      shapeOf ["NOT ((\"(3)\" UNLESS a)", "        AND b)"]
         `shouldReturn` "(not (and (and \"(3)\" (not a)) b))"
-
-    it "takes a looser connective indented under the label's block (UMBRELLA)" $ do
-      -- the OR is part of the block the label's ... joins, by layout and not by precedence
-      shapeOf ["NOT \"(3)\"", "    ... a", "        OR b"]
-        `shouldReturn` "(not (and \"(3)\" (or a b)))"
-      shapeOf ["NOT \"(3)\" ... a", "            OR b"]
+      -- an OR under the label's block, which UMBRELLA kept in the block
+      shapeOf ["NOT (\"(3)\"", "    ... (a", "        OR b))"]
         `shouldReturn` "(not (and \"(3)\" (or a b)))"
 
-    it "takes a label in brackets" $ do
-      shapeOf ["NOT (\"(3)\") ... a"] `shouldReturn` "(not (and \"(3)\" a))"
-      shapeOf ["NOT ((\"(3)\")) ... a"] `shouldReturn` "(not (and \"(3)\" a))"
+    it "keeps a label that is itself in brackets" $
+      shapeOf ["NOT ((\"(3)\") ... a)"] `shouldReturn` "(not (and \"(3)\" a))"
+
+  describe "an unbracketed label (refused by the checker)" $ do
+    -- The parser reads it as any tight NOT; the shape is what the refusal
+    -- describes, and what a program would mean if the refusal were not there.
+    it "is negated alone" $ do
+      shapeOf ["NOT \"(3)\" ... x"] `shouldReturn` "(and (not \"(3)\") x)"
+      shapeOf ["NOT \"(3)\" .. x"] `shouldReturn` "(or (not \"(3)\") x)"
+      shapeOf ["NOT (\"(3)\") ... a"] `shouldReturn` "(and (not \"(3)\") a)"
+
+    it "leaves the rest of the line to the connectives' own precedence" $
+      shapeOf ["NOT \"(3)\" ... x OR y"] `shouldReturn` "(or (and (not \"(3)\") x) y)"
 
     it "leaves a bracketed operand that is not a string tight" $
       shapeOf ["NOT (a) ... b"] `shouldReturn` "(and (not a) b)"
@@ -166,18 +172,18 @@ spec = describe "NOT binds tighter than the connectives (R-NOT-2)" $ do
     it "is read by the operand and not by the expression round it" $
       shapeOf ["NOT x AND y", "  WHERE x MEANS a"] `shouldReturn` "(where (and (not x) y))"
 
-    it "takes a block of deeper lines under the label" $
-      shapeOf ["NOT \"(3)\"", "    ... a", "    ... b"] `shouldReturn` "(not (and \"(3)\" (and a b)))"
+    it "takes a block of deeper lines under a bracketed label" $
+      shapeOf ["NOT (\"(3)\"", "    ... a", "    ... b)"] `shouldReturn` "(not (and \"(3)\" (and a b)))"
 
     it "takes a bracket that opens on the NOT's line and runs onto deeper lines" $
-      shapeOf ["a AND NOT \"(3)\" ... (", "      b OR c )"] `shouldReturn` "(and a (not (and \"(3)\" (or b c))))"
+      shapeOf ["a AND NOT (\"(3)\" ... (", "      b OR c ))"] `shouldReturn` "(and a (not (and \"(3)\" (or b c))))"
 
     it "leaves a NOT with no label tight, and takes a call spread over deeper lines whole" $ do
       shapeOf ["x AND (NOT", "        f a", "          b)"] `shouldReturn` "(and x (not (phrase f a b)))"
       shapeOf ["NOT f a", "      b AND c"] `shouldReturn` "(and (not (phrase f a b)) c)"
 
     it "takes a comparison as the labelled node" $
-      shapeOf ["NOT \"(3)\" ... n EQUALS 0"] `shouldReturn` "(not (and \"(3)\" (= n 0)))"
+      shapeOf ["NOT (\"(3)\" ... n EQUALS 0)"] `shouldReturn` "(not (and \"(3)\" (= n 0)))"
 
     it "leaves a string that labels nothing alone" $
       shapeOf ["NOT \"(3)\""] `shouldReturn` "(not \"(3)\")"

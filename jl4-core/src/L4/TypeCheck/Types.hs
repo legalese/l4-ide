@@ -11,6 +11,7 @@ import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
 import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..))
 import L4.Lexer (PosToken, FixityDirection)
+import L4.Lint.NotReach (NotLabelSite (..))
 import L4.Lint.SiblingReads (SiblingRead (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
@@ -333,6 +334,10 @@ data CheckError =
   | UpdateNeedsBrackets UnbracketedAt (Maybe SrcRange)
     -- ^ Something written without brackets that could be read two ways around
     -- a @BUT WITH@ (RECORD-UPDATE-SPEC R6), so the author is asked for them.
+  | NotLabelNeedsBracket NotLabelSite
+    -- ^ A string label after @NOT@ with no bracket round it and what it labels:
+    -- @NOT "(3)" ... x@, which reads as @(NOT "(3)") ... x@ and is a silent
+    -- @FALSE@ (SET-OPERATORS-SPEC §18.4.2). See 'L4.Lint.NotReach'.
     -- Carries which of the places it is, and where the expression that needs
     -- the brackets is.
   | ExportAssumeArityInput Resolved Resolved Int
@@ -1234,6 +1239,8 @@ checkErrorCode = \ case
   UpdateHeadTypeUnknown {}       -> "check/update-base-type-unknown"
   DuplicateUpdateField {}        -> "check/duplicate-update-field"
   UpdateNeedsBrackets {}         -> "check/update-needs-brackets"
+  -- SET-OPERATORS-SPEC §18.4.2 (code decided by Claude 2026-12-20, pending Meng's review)
+  NotLabelNeedsBracket {}        -> "check/not-label-needs-bracket"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
   UnreadImplicitSupply {}         -> "check/unread-implicit-supply"
@@ -1471,6 +1478,7 @@ instance HasSrcRange CheckError where
   rangeOf (JsonDecodeAtTypeParameter r _ _) = rangeOf r
   rangeOf (JsonDecodePassedAtTypeParameter r _ _ _) = rangeOf r
   rangeOf (UpdateNeedsBrackets _ mr)        = mr
+  rangeOf (NotLabelNeedsBracket site)       = Just site.range
   rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName

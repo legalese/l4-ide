@@ -1,0 +1,33 @@
+-- A string label after NOT is written in a bracket with what it labels:
+-- NOT ("(3)" ... x). Without the bracket, NOT negates the label alone, and
+-- each rule below except the last is refused (SET-OPERATORS-SPEC §18.4.2,
+-- Q2 re-ruled 2026-12-20; check/not-label-needs-bracket). The accepted
+-- spellings are in ok/not-precedence.l4.
+
+GIVEN x IS A BOOLEAN
+ellipsis x MEANS NOT "(3)" ... x
+
+GIVEN x IS A BOOLEAN
+spelledAnd x MEANS NOT "(3)" AND x
+
+GIVEN x IS A BOOLEAN
+orEllipsis x MEANS NOT "(3)" .. x
+
+GIVEN x IS A BOOLEAN
+labelInBrackets x MEANS NOT ("(3)") ... x
+
+GIVEN x IS A BOOLEAN, y IS A BOOLEAN
+afterAnd x y MEANS y AND NOT "(3)" ... x
+
+GIVEN x IS A BOOLEAN
+nextLine x MEANS
+    TRUE
+    AND NOT "(3)"
+            ... x
+
+GIVEN x IS A BOOLEAN
+unlessAfter x MEANS NOT "(3)" UNLESS x
+
+-- not refused: the bracket round the NOT spells the narrow reading out
+GIVEN x IS A BOOLEAN
+spelledOut x MEANS (NOT "(3)") ... x

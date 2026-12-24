@@ -142,6 +142,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/update-base-not-record`              | A BUT WITH on a value that is not a record with one shape.                               |
 | `check/update-base-type-unknown`            | A BUT WITH on a value whose type is not yet known where it is written.                   |
 | `check/update-needs-brackets`               | Brackets are needed: a list with commas inside a field of another, or BUT WITH after OF. |
+| `check/not-label-needs-bracket`             | A string label after NOT without a bracket round it and what it labels.                  |
 
 ## lint/
 
