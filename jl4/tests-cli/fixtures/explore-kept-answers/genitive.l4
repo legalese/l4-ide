@@ -1,5 +1,5 @@
 -- positional.l4 with the ledger reader called as a genitive; it must explore
--- as positional.l4 does (5 states).
+-- as positional.l4 does (4 states).
 
 IMPORT prelude
 
