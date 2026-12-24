@@ -2051,8 +2051,9 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
     let extra = [hypotheticalExpr hyp]
     replayed <- replay rig tr extra
     let (verdict, steps) = verdictOf pos (snd replayed)
+        whole = maybe [] (filter (.dsOwn) . snd) (snd replayed)
         verdict' = confirmBound cand.cdBound
-                     (confirmAct cand.cdKind cand.cdStep steps (confirmTick cand.cdKind hyp steps verdict))
+                     (confirmAct cand.cdKind cand.cdStep steps (confirmTick cand.cdKind hyp steps whole verdict))
     pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra pos.posNamed replayed)
 
 -- | One event of a history appended to the trace and replayed: the steps it
@@ -2281,11 +2282,20 @@ valuesText vs = Text.intercalate ", " [ binderText r <> " = " <> prettyLayout e 
 
 -- | The tick's self-check; see 'tryCandidate'. Only a 'TickPast' is held to
 -- it; an act is the machine's to route however it likes.
-confirmTick :: CandidateKind -> Hypothetical -> [DeonticStep] -> Verdict -> Verdict
-confirmTick kind hyp steps verdict = case (kind, hyp) of
+--
+-- It is given the steps the tick caused, and the replay's own steps, all of
+-- them. An expiry is read from the steps the tick caused. The end of a group is
+-- read from the whole log: the group's verdict (@JoinFailed@, @JoinStalled@) is
+-- there whether the tick gave it or the position had it already, as it does
+-- for a group that was lost before the tick, and what shows the tick ended the
+-- group is that none of its members still waits at the end of the log. Read
+-- from the steps the tick caused, that depended on the order the machine logs
+-- a group's verdict and its members' last looks in.
+confirmTick :: CandidateKind -> Hypothetical -> [DeonticStep] -> [DeonticStep] -> Verdict -> Verdict
+confirmTick kind hyp steps replayed verdict = case (kind, hyp) of
   (TickPast _ _, Tick _) | Untried _ <- verdict -> verdict   -- the replay already said why
   (TickPast d lives, Tick t)
-    | not (any revealsExpiry steps || any (isJust . (.lnMember)) lives && any endsGroup steps) -> Untried $
+    | not (any revealsExpiry steps || any (isJust . (.lnMember)) lives && any endsGroup replayed) -> Untried $
         "the tick to " <> prettyRatio t <> " past the deadline computed as " <> prettyRatio d
         <> " revealed no expiry: deadlineOf's arithmetic did not agree with the machine"
   _ -> verdict
@@ -2297,7 +2307,7 @@ confirmTick kind hyp steps verdict = case (kind, hyp) of
       JoinStalled  -> nobodyWaitsIn (s.dsNorm >>= (.nkSite))
       _            -> False
     nobodyWaitsIn site = null
-      [ () | w <- steps, Waiting <- [w.dsOutcome], Just m <- [w.dsNorm >>= (.nkMember)], m.moJoinSite == site ]
+      [ () | w <- replayed, Waiting <- [w.dsOutcome], Just m <- [w.dsNorm >>= (.nkMember)], m.moJoinSite == site ]
     revealsExpiry s = case s.dsOutcome of
       Expired _ _     -> True
       JoinExpired _ _ -> True

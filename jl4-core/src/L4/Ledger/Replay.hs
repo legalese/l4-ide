@@ -190,7 +190,7 @@ replay cfg bound dep rows mextra =
                 let caused = afterCommonPrefix pos.posSteps after.posSteps
                     raw = classify (contextOf after.posSteps) after.posResult
                     judged = case ev of
-                      TickEvent -> confirmTick (TickPast (tickDeadline deadlines t) []) (Tick t) caused raw
+                      TickEvent -> confirmTick (TickPast (tickDeadline deadlines t) []) (Tick t) caused after.posSteps raw
                       _ | terminal && not (eventTaken caused) -> PassedOver NoTaker
                         | otherwise -> confirmProposed caused raw
                 pure case rowVerdictOf judged of
