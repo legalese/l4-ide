@@ -203,6 +203,7 @@ test-suite jl4-lsp-test
     ExportedDefaultsSpec
     FileCheckedSpec
     FolderListingSpec
+    HangupHeard
     HoverDisplaySpec
     ImportDiagnosticSpec
     ImportUriSpec
@@ -251,3 +252,5 @@ test-suite jl4-lsp-test
     text,
     text-rope,
     time
+  if !os(windows)
+    build-depends: unix
