@@ -2284,6 +2284,7 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
     Lazy.ValROp _env op l r ->
       printRJoin printWithLayout op l r
     Lazy.ValHeld answer _          -> printWithLayout answer
+    Lazy.ValGroup shown _          -> printWithLayout shown
     -- An armed-but-unrun EVERY prints back as the source form: it has not met
     -- an event stream yet, so its cast has not been drawn (see 'ValQuantified').
     Lazy.ValQuantified _env d -> printWithLayout d

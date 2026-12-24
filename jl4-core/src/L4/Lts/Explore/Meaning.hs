@@ -317,6 +317,10 @@ value walk = \ case
     pure (Text.unwords [textShow op, "(" <> l' <> ")", "(" <> r' <> ")"])
   -- what it goes on with tells two such values apart, not only the answer
   ValHeld _ compound -> value walk compound
+  ValGroup _ grp -> do
+    rule' <- whole grp.env grp.rule
+    left' <- traverse (value walk) grp.left
+    pure (Text.unwords (["group", rule', textShow grp.doneBy, textShow grp.latestDue, textShow grp.onceWithin] <> left'))
   ValQuantified env d -> whole env d
   ValNullaryBuiltinFun f -> pure (textShow f)
   ValUnaryBuiltinFun f -> pure (textShow f)

@@ -46,9 +46,9 @@
 --     cut falls and with a call for every event. Checked on the two
 --     generators' trees, on EVERY, and on chains of HENCE and LEST whose
 --     deadlines count from THE ARMING, THE DEADLINE and THE JOIN. None of
---     them makes a record, and no group is still waiting for its members at a
---     cut: what a second call loses about records is #1260's cases 3 to 5,
---     and about such a group #1266.
+--     them makes a record: what a second call loses about records is #1260's
+--     cases 3 to 5. Groups still waiting for their members at a cut
+--     (legalese/l4-ide#1266) have a list of their own.
 --
 --   * C1 — Hvitved's composition, with the ledger in use: the same trees,
 --     each leaf now reading a record made before the tree (in its
@@ -956,12 +956,8 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
             , "" ]
           act p a t = ("(EVENT " <> p <> " " <> a <> " " <> Text.pack (show t) <> ")", t :: Integer)
           tick t = ("(WAITUNTIL " <> Text.pack (show t) <> ")", t)
-          -- `barrier` fails at the first event of each. `kept barrier` is still
-          -- waiting after a first tick, and is kept here because its HENCE is
-          -- FULFILLED: a barrier waiting for its members does not carry its
-          -- join line into the next call ('barrierFinish', legalese/l4-ide#1266),
-          -- and here there is nothing on that line to miss. What must not come
-          -- of a lost join is pinned below
+          -- `barrier` fails at the first event of each; `kept barrier` is still
+          -- waiting after a first tick
           failsAtOnce =
             [ [tick 4, tick 7, tick 10]
             , [tick 4, act "P1" "x" 5, tick 10]
@@ -979,14 +975,7 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
           aliases = Text.unlines (concat [ ["GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS `" <> r <> "`"] | (n, r, _) <- named ])
       runs <- c2Runs (decls <> aliases) [ (n, evs) | (n, _, evs) <- named ]
       length [ () | (_, _, one, _) <- runs, "BREACHED" `Text.isInfixOf` one ] > 60 `shouldBe` True
-      -- an ROR with a barrier in it runs one side after the other and prints
-      -- a lost side beside the open one; once the barrier has failed what is
-      -- left of it runs in step, and leaves the lost side out. The two open
-      -- answers differ in that print only: what the calls print is a part of
-      -- what the one run prints
-      let printsLostSide (_, _, one, _) = " ROR " `Text.isInfixOf` one
-      differ (filter (not . printsLostSide) runs) `shouldBe` []
-      [ x | x@(_, _, one, cut) <- filter printsLostSide runs, not (cut `Text.isInfixOf` one) ] `shouldBe` []
+      differ runs `shouldBe` []
     it "on chains of HENCE and LEST whose deadlines count from THE ARMING, THE DEADLINE and THE JOIN" do
       -- an obligation is armed once: the call it goes on in is not when it
       -- was armed. `sale`, a tick at 4, paid at 5 and delivered at 14: the
@@ -1015,58 +1004,87 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       runs <- c2Runs (decls <> aliases) [ (n, evs) | (n, _, evs) <- named ]
       length [ () | (_, _, one, _) <- runs, "BREACHED" `Text.isInfixOf` one ] > 20 `shouldBe` True
       differ runs `shouldBe` []
-    it "a group whose join was lost between two calls does not win a choice it is a side of (#1266)" do
-      -- one run is in breach: the group is done at 2 and its HENCE is a
-      -- breach, at the instant the other side is lost. In three calls the
-      -- member's act has no join to report to, and the last call stops with an
-      -- error. It must not answer, least of all that the contract is fulfilled
-      let rule = Text.unlines
-            [ "DECLARE Actor IS ONE OF P, Q, R"
-            , "DECLARE Action IS ONE OF x, y, z"
-            , "solo MEANS LIST P"
-            , "GIVETH A DEONTIC Actor Action"
-            , "`choice` MEANS (EVERY p IN solo MUST x WITHIN 10 ONCE ALL HAVE HENCE (BREACH BY R)) ROR ((PARTY P SHANT y WITHIN 20) RAND (PARTY Q MUST z WITHIN 30))"
-            -- a lost side with such a group in it is not weighed against the
-            -- open side: its breach need not be at the instant one run gives
-            , "GIVETH A DEONTIC Actor Action"
-            , "`lost` MEANS ((EVERY p IN solo SHANT y WITHIN 2 ONCE ALL HAVE HENCE (PARTY Q MUST z WITHIN 1)) RAND (PARTY P SHANT x WITHIN 5)) ROR (PARTY R MUST z WITHIN 4)" ]
-          evs = [["(WAITUNTIL 1)"], ["(EVENT P y 2)", "(EVENT P x 2)"], ["(WAITUNTIL 3)"]]
-          evs' = [["(WAITUNTIL 1)"], ["(EVENT Q y 1)", "(EVENT P x 4)"], ["(WAITUNTIL 5)"]]
-      rs <- runRaw (rule <> Text.unlines
-        [ "#EVAL " <> inCalls "`choice`" [concat evs] [[1, 2, 2, 3]], "#EVAL " <> inCalls "`choice`" evs [[1], [2, 2], [3]]
-        , "#EVAL " <> inCalls "`lost`" [concat evs'] [[1, 1, 4, 5]], "#EVAL " <> inCalls "`lost`" evs' [[1], [1, 4], [5]] ])
-      case map verdictOf rs of
-        [one, three, one', three'] -> do
-          (isBreach one, refused three) `shouldBe` (True, True)
-          (isBreach one', three') `shouldBe` (True, one')
-        other -> expectationFailure ("expected four answers, got " <> show (length other))
-    it "a call whose answer turns on a lost join stops and says why, and never answers with the join's marker (#1266)" do
-      let rule = Text.unlines
-            [ "DECLARE Actor IS ONE OF P, Q"
+    it "a group that is waiting for its members at a cut goes on as the group (legalese/l4-ide#1266)" do
+      -- the join, its LEST, its own deadline, who has acted and when, and the
+      -- deadline and the arming that what follows can count from
+      let decls = Text.unlines $
+            [ "DECLARE Actor IS ONE OF P0, P1, P2"
             , "DECLARE Action IS ONE OF x, y"
-            , "pair MEANS LIST P, Q"
-            , "solo MEANS LIST P"
-            , "ASSUME unk IS A BOOLEAN"
+            , "GIVEN p IS AN Actor"
+            , "GIVETH A NUMBER"
+            , "due p MEANS IF p EQUALS P0 THEN 5 ELSE IF p EQUALS P1 THEN 6 ELSE 8" ]
+            <> concat [ ["GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS " <> c] | (n, c) <- groups ]
+          every modal rest = "EVERY p IN (LIST P0, P1, P2) " <> modal <> " x WITHIN due p ONCE ALL HAVE" <> rest
+          signed = " HENCE (PARTY P0 MUST y WITHIN 3)"
+          groups =
+            [ ("join", every "MUST" signed)
+            , ("fallback", every "MUST" (signed <> " LEST (PARTY P1 MUST y WITHIN 2)"))
+            , ("own deadline", every "MUST" (" WITHIN 4" <> signed <> " LEST (PARTY P1 MUST y WITHIN 3)"))
+            , ("own deadline, no fallback", every "MUST" (" WITHIN 4" <> signed))
+            , ("from the group's deadline", every "DO" " WITHIN 7 HENCE (PARTY P0 MUST y WITHIN 1 OF THE DEADLINE)")
+            , ("from the latest deadline", every "MUST" " HENCE (PARTY P0 MUST y WITHIN 1 OF THE DEADLINE)")
+            , ("from the arming", every "MUST" " HENCE (PARTY P0 MUST y WITHIN 6 OF THE ARMING)")
+            , ("permission", every "MAY" signed)
+            , ("permission, own deadline", every "MAY" (" WITHIN 4" <> signed <> " LEST (PARTY P1 MUST y WITHIN 3)"))
+            , ("ban", every "SHANT" (signed <> " LEST (BREACH BY P0)"))
+            , ("in a choice", "(" <> every "MUST" signed <> ") ROR (PARTY P2 MUST y WITHIN 5)")
+            , ("beside a ban", "(PARTY P2 SHANT y WITHIN 6) RAND (" <> every "MUST" (signed <> " LEST (BREACH BY P1)") <> ")")
+            , ("beside a breach", "(BREACH BY P2) RAND (" <> every "MUST" (signed <> " LEST (BREACH BY P1)") <> ")") ]
+          act p a t = ("(EVENT " <> p <> " " <> a <> " " <> Text.pack (show t) <> ")", t :: Integer)
+          tick t = ("(WAITUNTIL " <> Text.pack (show t) <> ")", t)
+          traces =
+            [ [act "P0" "x" 1, act "P1" "x" 2, act "P2" "x" 3, act "P0" "y" 6, tick 12]
+            , [act "P0" "x" 1, tick 3, act "P1" "x" 4, act "P0" "y" 4, act "P2" "x" 4]
+            , [tick 1, act "P2" "x" 2, act "P2" "y" 5, tick 9, act "P1" "y" 9]
+            , [tick 0, act "P1" "x" 6, act "P1" "y" 7, act "P0" "y" 8, tick 20] ]
+          named = [ (n <> " " <> Text.pack (show k), n, evs) | (n, _) <- groups, (k, evs) <- zip [1 :: Int ..] traces ]
+          aliases = Text.unlines (concat [ ["GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS `" <> r <> "`"] | (n, r, _) <- named ])
+      runs <- c2Runs (decls <> aliases) [ (n, evs) | (n, _, evs) <- named ]
+      length [ () | (_, _, one, _) <- runs, "BREACHED" `Text.isInfixOf` one ] > 100 `shouldBe` True
+      length [ () | (_, _, one, _) <- runs, "FULFILLED" == Text.strip one ] > 50 `shouldBe` True
+      differ runs `shouldBe` []
+    it "a group left waiting and written as the next step of another contract has the time that was left, from there (legalese/l4-ide#1273)" do
+      -- the first call ends at 3, and its answer is reached at 20: as one run
+      -- of the group that starts 17 later, over the same events 17 later. The
+      -- member who had acted has acted, and a deadline that is a date stays
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P0, P1, P2"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "GIVEN p IS AN Actor", "GIVETH A NUMBER"
+            , "due p MEANS IF p EQUALS P0 THEN 9 ELSE 6"
             , "GIVETH A DEONTIC Actor Action"
-            , "`group` MEANS EVERY p IN pair MUST x WITHIN 6 ONCE ALL HAVE HENCE FULFILLED"
-            -- run one side after the other in the second call too
+            , "`latest` MEANS EVERY p IN (LIST P0, P1) MUST x WITHIN due p ONCE ALL HAVE HENCE (PARTY P0 MUST y WITHIN 1 OF THE DEADLINE) LEST (BREACH BY P2)"
             , "GIVETH A DEONTIC Actor Action"
-            , "`choice` MEANS ((PARTY Q MUST y PROVIDED unk WITHIN 5) RAND (PARTY P SHANT y WITHIN 5)) ROR (EVERY p IN solo MUST x WITHIN 3 ONCE ALL HAVE HENCE FULFILLED)" ]
-      rs <- runRaw (rule <> Text.unlines
-        [ "#EVAL " <> inCalls "`group`" [["(EVENT P x 1)", "(EVENT Q x 2)"]] [[1, 2]]
-        , "#EVAL " <> inCalls "`choice`" [["(EVENT P y 1)", "(EVENT P x 2)"]] [[1, 2]]
-        , "#EVAL " <> inCalls "`group`" [["(EVENT P x 1)"], ["(EVENT Q x 2)"]] [[1], [2]]
-        , "#EVAL " <> inCalls "`choice`" [["(EVENT P y 1)"], ["(EVENT P x 2)"]] [[1], [2]]
-        , "#EVAL " <> inCalls "`group`" [["(WAITUNTIL 1)"], ["(EVENT P x 2)", "(EVENT Q x 2)"], ["(WAITUNTIL 3)"]] [[1], [2, 2], [3]] ])
-      let (whole, cut) = splitAt 2 (map verdictOf rs)
-      whole `shouldBe` [Fulfilled, Fulfilled]
-      -- a traced run that stops so keeps its trace
-      cfg <- resolveEvalConfig (Just fixedNow) tracedPolicy
-      traced <- case checkWithImports (vfsFromList []) (rule <> "#EVALTRACE " <> inCalls "`group`" [["(EVENT P x 1)"], ["(EVENT Q x 2)"]] [[1], [2]] <> "\n") of
-        Left errs -> [] <$ expectationFailure ("typecheck failed: " <> show errs)
-        Right r -> snd <$> execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
-      [ maybe False (not . traceUnavailable) res.trace | res <- traced ] `shouldBe` [True]
-      [ "still waiting for its members" `Text.isInfixOf` t | Other t <- cut ] `shouldBe` [True, True, True]
+            , "`own` MEANS EVERY p IN (LIST P0, P1) MUST x WITHIN due p ONCE ALL HAVE WITHIN 5 HENCE (PARTY P0 MUST y WITHIN 1 OF THE DEADLINE) LEST (PARTY P2 MUST y WITHIN 2)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`dated` MEANS EVERY p IN (LIST P0, P1) MUST x WITHIN 9 ONCE ALL HAVE WITHIN 0 OF 21 HENCE FULFILLED LEST (PARTY P2 MUST y WITHIN 2)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`choice` MEANS (PARTY P2 SHANT y WITHIN 9) ROR (EVERY p IN (LIST P0) DO x WITHIN 3 ONCE ALL HAVE HENCE FULFILLED LEST (BREACH BY P1))" ]
+          first = "(LIST (EVENT P0 x 1), (WAITUNTIL 3))"
+          asNext g evs = "#EVAL EVALTRACE (PARTY P2 MUST z WITHIN 90 HENCE (EVALTRACE " <> g <> " 0 " <> first <> ")) 0 (LIST (EVENT P2 z 20), " <> evs <> ")"
+          later g evs = "#EVAL EVALTRACE " <> g <> " 17 (LIST (EVENT P0 x 18), (WAITUNTIL 20), " <> evs <> ")"
+          rests = ["(EVENT P1 x 22), (WAITUNTIL 40)", "(WAITUNTIL 40)", "(EVENT P1 x 23), (EVENT P0 y 23), (WAITUNTIL 40)", "(EVENT P1 x 23)"]
+      vs <- map verdictOf <$> runRaw (rule <> Text.unlines (concat [ [asNext g r, later g r] | g <- ["`latest`", "`own`"], r <- rests ]
+                                                              <> [asNext "`dated`" "(EVENT P1 x 22), (WAITUNTIL 40)"
+                                                                 -- reached before the breach beside the group, so the
+                                                                 -- group is all there is: its LEST runs at 1
+                                                                 , "#EVAL EVALTRACE (PARTY P2 MUST z WITHIN 90 HENCE (EVALTRACE `choice` 0 (LIST (EVENT P2 y 2)))) 0 (LIST (EVENT P2 z 0), (WAITUNTIL 2))"]))
+      let (moved, others) = splitAt 16 vs
+          twos = \ case { (a : b : more) -> (a, b) : twos more; _ -> [] }
+      length (twos moved) `shouldBe` 8
+      [ p | p@(a, b) <- twos moved, a /= b ] `shouldBe` []
+      -- the group failed at 21, so the LEST was due by 23, and not by 40
+      map (\ v -> (v.vEffective, map snd v.vDecisive)) (take 1 others) `shouldBe` [(Just 23, [23])]
+      map (\ v -> (isBreach v, v.vEffective)) (drop 1 others) `shouldBe` [(True, Just 1)]
+    it "a rule that asks whether a contract that went on in a second call is fulfilled gets the answer of one run (legalese/l4-ide#1266)" do
+      rs <- runRaw $ Text.unlines
+        [ "DECLARE Actor IS ONE OF P, Q"
+        , "DECLARE Action IS ONE OF x, y"
+        , "GIVETH A DEONTIC Actor Action"
+        , "`both` MEANS EVERY p IN (LIST P, Q) MUST x WITHIN 6 ONCE ALL HAVE HENCE FULFILLED"
+        , "#EVAL " <> inCalls "`both`" [["(EVENT P x 1)"], ["(EVENT Q x 2)"]] [[1], [2]] <> " EQUALS FULFILLED"
+        , "#EVAL " <> inCalls "`both`" [["(EVENT P x 1)", "(EVENT Q x 2)"]] [[1, 2]] <> " EQUALS FULFILLED" ]
+      map verdictOf rs `shouldBe` [Other "TRUE", Other "TRUE"]
     it "what a group leaves beside a breach does not stop a later call, and a failed group is weighed in a choice as one run weighs it" do
       let rule = Text.unlines
             [ "DECLARE Actor IS ONE OF P, Q, R"

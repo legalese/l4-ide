@@ -123,6 +123,9 @@ data ContractFrame
   --   'maybeEvaluate') so it can be keyed and the followup (e.g. a RECORD in a
   --   breach reparation) attributed to the real acting party, not the anonymous
   --   ledger. Mirrors how 'Contract6 PartyWHNF' forces the party on the match path.
+  | ResumeGroup ResumeGroupFrame
+  -- ^ A 'L4.Evaluate.ValueLazy.ValGroup' has met its @[time, events]@; the time
+  -- is being forced.
   | ResumeHeld ResumeHeldFrame
   -- ^ A 'L4.Evaluate.ValueLazy.ValHeld' has met its @[time, events]@; the time
   -- is being forced, before what it holds is applied to them.
@@ -635,6 +638,8 @@ data BarrierStepFrame = BarrierStepFrame
     -- failure rather than the first in roll order; without a @LEST@ the
     -- others run on, so that the verdict can name all that fail (R-T3, spec
     -- §6.1).
+  , before :: Int
+    -- ^ how many events it had taken in earlier calls
   , within :: GroupDeadline
     -- ^ the deadline on the @ONCE@ line
   , lapsed :: Bool
@@ -642,15 +647,6 @@ data BarrierStepFrame = BarrierStepFrame
     -- @LEST@: nothing was owed, so nothing is breached, but the join cannot
     -- fire — the verdict is @FULFILLED@, as it was when this ended the scan.
   }
-  deriving stock Show
-
--- | The deadline a barrier's @ONCE@ line sets for the whole.
-data GroupDeadline
-  = NoGroupDeadline
-    -- ^ none is written, or it decides nothing any more: the barrier is lost
-  | GroupDeadlineUnread
-    -- ^ one is written, and no event has come yet
-  | GroupDeadline Rational
   deriving stock Show
 
 -- | The latest completion a barrier has seen.
@@ -751,6 +747,14 @@ data BarrierFailDueFrame = BarrierFailDueFrame
 data StampBreachFrame = StampBreachFrame
   { reason    :: ReasonForBreach Reference -- ^ the breach as it arrived
   , eventsRef :: Reference                 -- ^ the stream it was handed: a re-offered event at its head revealed it
+  }
+  deriving stock Show
+
+-- | A 'ValGroup' is applied to a time and events, and its time is being forced.
+data ResumeGroupFrame = ResumeGroupFrame
+  { grp    :: Group
+  , start  :: Reference
+  , events :: Reference
   }
   deriving stock Show
 

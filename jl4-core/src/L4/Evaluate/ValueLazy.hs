@@ -130,13 +130,59 @@ data Value a =
     -- nothing that prints, serialises or explores a result meets this
     -- constructor; an error message that prints a value it was given does,
     -- and prints the answer.
+  | ValGroup (Value a) Group
+    -- ^ An @EVERY … ONCE ALL HAVE@ that was still waiting for a member when
+    -- its events ended (legalese/l4-ide#1266): first what it is shown as, the
+    -- members that wait as a @RAND@, and then the group itself, which goes on
+    -- when the value is applied to more events. What it is shown as cannot go
+    -- on: it does not hold the join line, or who has acted. As for a
+    -- 'ValHeld', the normal form keeps the first alone.
   deriving stock (Show, Functor, Foldable, Traversable)
 
--- | The answer a value stands for: itself, unless it is a 'ValHeld'.
+-- | An @EVERY … ONCE ALL HAVE@ between two calls: everything the machine knew
+-- of it when the events of the earlier one ended.
+data Group = MkGroup
+  { rule       :: Deonton Resolved
+  , member     :: Resolved            -- ^ the variable the @EVERY@ binds
+  , env        :: Environment         -- ^ where it was armed
+  , armed      :: Reference           -- ^ when: @THE ARMING@
+  , checkpoint :: Resolved            -- ^ the marker of a member that is done
+  , failpoint  :: Maybe Resolved      -- ^ the marker of one that failed, if there is a @LEST@
+  , roster     :: [WHNF]              -- ^ the members' obligations as they were armed, in roll order
+  , left       :: [WHNF]              -- ^ what each was left as: what it waits on, a breach, or @FULFILLED@
+  , doneBy     :: [(Int, Rational)]   -- ^ who has done it, and when
+  , lastAct    :: Maybe (Rational, Int, Reference)
+    -- ^ the latest completion: when, after how many events, and the events of
+    -- the earlier calls that followed it
+  , latestDue  :: Maybe Rational      -- ^ the latest deadline of those that are done
+  , failed     :: [(Int, ReasonForBreach Reference)]
+    -- ^ who has failed, in a group with no @LEST@
+  , onceWithin :: GroupDeadline
+  , taken      :: Int                 -- ^ how many events it has taken
+  , paused     :: Maybe Reference
+    -- ^ in a group that has since been written as the next step of another
+    -- contract, the clock it was left at: the time it has left runs again from
+    -- where that step is reached (legalese/l4-ide#1273)
+  , dated      :: Bool                -- ^ then: are its members' deadlines dates, which stay?
+  }
+  deriving stock Show
+
+-- | The deadline a barrier's @ONCE@ line sets for the whole.
+data GroupDeadline
+  = NoGroupDeadline
+    -- ^ none is written, or it decides nothing any more: the barrier is lost
+  | GroupDeadlineUnread
+    -- ^ one is written, and no event has come yet
+  | GroupDeadline Rational
+  deriving stock Show
+
+-- | The answer a value stands for: itself, unless it is a 'ValHeld' or a
+-- 'ValGroup'.
 shownValue :: Value a -> Value a
 shownValue = \ case
-  ValHeld shown _ -> shownValue shown
-  v               -> v
+  ValHeld shown _  -> shownValue shown
+  ValGroup shown _ -> shownValue shown
+  v                -> v
 
 -- | A residual without what its compounds hold beside their answers, however
 -- deep: the form it is printed, serialised and explored in.
@@ -610,6 +656,7 @@ instance NFData a => NFData (Value a) where
   rnf (ValEnvironment env)        = env `seq` ()
   rnf (ValBreached ev)            = rnf ev `seq` ()
   rnf (ValHeld answer whole)      = rnf answer `seq` rnf whole
+  rnf (ValGroup shown grp)        = rnf shown `seq` grp `seq` ()
   rnf (ValObligation env p a o t f l) = env `seq` p `deepseq` a `deepseq` o `deepseq` t `deepseq` f `deepseq` l `deepseq` ()
   rnf (ValQuantified env d)       = env `seq` d `deepseq` ()
 

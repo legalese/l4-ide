@@ -969,9 +969,12 @@ The answer of a first call does not show everything the contract still holds, bu
   A second call with a tick at 6 names Q's failure in the breach's list as well, as one run over both ticks does.
   The breach keeps its instant, and its decisive failures too unless the first call marked it as provisional.
   The same goes for an `EVERY … ONCE ALL HAVE` with no `LEST` of its own that has failed while some of its members are still waiting.
+- **What an `EVERY … ONCE ALL HAVE` waits for, and what follows it.**
+  The answer shows the members who have not acted.
+  The second call also has the group's `HENCE` and `LEST`, its own deadline, and who has acted and when, so the join or the `LEST` can come in any call.
 - **The failed side of an `ROR`, while the other side could still fail at the same instant.**
   The first call answers with the side that is still open.
-  If that side turns out to have failed at that same instant, the second call blames both sides (but not when the failed side holds an `EVERY … ONCE ALL HAVE` that is still waiting; see below).
+  If that side turns out to have failed at that same instant, the second call blames both sides.
 - **When a waiting duty is due.**
   A deadline is a date, and does not move because the second call starts late.
   With `PARTY P MUST x WITHIN 5` and a first call that ends at 2, P must act by 5, whether the second call starts at 2 or at 4.
@@ -995,7 +998,6 @@ If the answer is a breach and it is reached before the first call ended, it is o
 The answer does not say which duties are still running behind a breach.
 `l4 explore` does, for a contract explored from its own start ([A breach with a part still waiting](explore.md#a-breach-with-a-part-still-waiting)).
 For a contract that is itself the answer of an earlier call, it names those duties as untried and exits 2, because it cannot tell what they ask.
-It cannot name what a group's lost join would have armed (see below), and can then call the position finished.
 
 An error in the second call replaces a breach that the first call reported, as an error later in one run does (see [A provisional breach](#a-provisional-breach)).
 
@@ -1004,14 +1006,6 @@ These things are known to be lost between two calls ([legalese/l4-ide#1260](http
 - which side of an undecided `ROR` made a record ([RAND and ROR](#rand-and-ror) says what is then not skipped);
 - who acted last: a `RECALL` that names no owner reads the record of the party whose act led there, and a second call has no such party until an act has been taken (the `PROVIDED` of that act is checked before it is);
 - what the check on two sides reading each other's records (below) has seen, so two calls can answer where one run stops;
-- the join of an `EVERY … ONCE ALL HAVE` that is still waiting for its members ([EVERY](EVERY.md)).
-  Once a member has acted, a later call whose answer would show the join stops with an error that says so.
-  These do not stop, and can be wrong ([legalese/l4-ide#1266](https://github.com/legalese/l4-ide/issues/1266)):
-  - A rule that tests such an answer, with `EQUALS FULFILLED` or a `CONSIDER`, finds that the contract is not fulfilled, and a list or a record that holds the answer prints `` `the join` `` for it.
-  - When another part of a `RAND` has failed, that failure is the answer.
-    What the group's `HENCE` or `LEST` would have done is missing, the records it would have made included, and so is the failure of a side that the group is an alternative to.
-    So the list can be short, the breach can name a later failure than the one that came first, and it can stay marked as provisional after its instant has passed.
-  - A group of permissions (`MAY`) that can no longer all act is shown as still waiting, where one run is fulfilled.
 - how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE` or an unknown input.
   If that part is over when the first call ends, the second call runs the two sides in step, so it can meet an error that one run does not reach, or miss one that it does, and a `RECALL` can skip a record that one run sees.
   The second call also leaves a lost side out of an answer that is still open, where one run prints it.

@@ -113,6 +113,26 @@ group MEANS
 #TRACE (EVALTRACE (EVALTRACE group 0 (LIST (WAITUNTIL 4))) 4 (LIST (EVENT R x 5))) AT 5 WITH
     WAITUNTIL 10
 
+-- 6b. A group that is still waiting goes on as the group: when Q acts, all have
+-- acted, and P owes the next step from then. Before, the second call stopped with
+-- an error, because it no longer knew what follows (legalese/l4-ide#1266).
+GIVETH A DEONTIC Party Act
+signing MEANS
+    EVERY p IN everyone MUST x WITHIN 9
+      ONCE ALL HAVE
+      HENCE PARTY P MUST y WITHIN 3
+      LEST  BREACH BY R
+
+#TRACE signing AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES x AT 2
+    PARTY Q DOES x AT 4
+    WAITUNTIL 8
+
+#TRACE (EVALTRACE signing 0 (LIST (EVENT P x 1), (EVENT R x 2))) AT 2 WITH
+    PARTY Q DOES x AT 4
+    WAITUNTIL 8
+
 -- 7. When a waiting duty began. P's duty begins at 0, and Q's is due 12 days
 -- after that, however many calls the run is cut into. Before, the second call
 -- took its own start for the beginning, so Q had until 16 and was in time.
