@@ -69,6 +69,7 @@ module L4.Lts.WhatIf
   , Position (..)
   , Pending (..)
   , position
+  , positionWith
   , obligationsOf
   , carryBreach
   , outsetPosition
@@ -77,6 +78,9 @@ module L4.Lts.WhatIf
   , hypotheticalExpr
   , Candidate (..)
   , CandidateKind (..)
+  , StepRef (..)
+  , stepRefOf
+  , stepRefs
   , BoundAct (..)
   , BoundScope (..)
   , candidatesOf
@@ -169,6 +173,7 @@ import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
 import L4.Lts.Marking
+import L4.Instant (isDatedStart)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
 import L4.Syntax
@@ -492,6 +497,13 @@ data Position = MkPosition
     -- explorer holds accounts for: usually armed after the breach, so no
     -- position before it had them, or left running by an earlier call whose
     -- answer is what is explored ('outsetPosition')
+  , posNamed :: ![Rational]
+    -- ^ the stamps of the trace as written (its start and its events) that the
+    -- file writes as a name or a computation and not as a number, as the
+    -- evaluator gave them ('namedStamps'); a stamp it could not work out is not
+    -- here. They are read once for a trace and carried to every position a
+    -- hypothetical leads to, so that the clock does not wait on the evaluator
+    -- again for each candidate
   , posReplayScope :: !(Set Unique)
     -- ^ the names the replay resolves when it evaluates a hypothetical: the
     -- module's own top-level bindings, as the replay's own pass built them
@@ -761,9 +773,20 @@ retime closed from dest raw
   where
     origin = from.posClock
 
--- | Replay the trace as written.
+-- | Replay the trace as written. A start or a stamp the file writes as a name
+-- is worked out by the evaluator ('namedStamps', with 'closedIn').
 position :: Rig -> Trace -> IO (Maybe Position)
-position rig tr = traverse atItsOwnClock . positionFrom rig tr [] =<< replay rig tr []
+position rig = positionWith (closedIn rig) rig
+
+-- | 'position', with the stamps that are not numbers read by the reader given.
+-- 'literalOnly' works nothing out, so the position's clock is then the
+-- literal stamps and what the log says, as it was before a name was read
+-- ('enabledSet' gives it, for the durable ledger).
+positionWith :: Closed -> Rig -> Trace -> IO (Maybe Position)
+positionWith closed rig tr = do
+  replayed <- replay rig tr []
+  named <- namedStamps closed (tr.trStart : mapMaybe stampExpr tr.trEvents)
+  traverse atItsOwnClock (positionFrom rig tr [] named replayed)
 
 -- | Everything here takes an obligation's countdowns to run from the
 -- position's clock. One does not: a duty that an earlier @EVALTRACE@ left
@@ -820,15 +843,17 @@ atItsOwnClock pos = case pos.posResidual of
 -- | The position a replay of the trace, with these events appended, stands
 -- at. 'position' is this with nothing appended; 'tryCandidateFrom' is this
 -- with the hypothetical appended, read off the same replay that classified
--- it.
-positionFrom :: Rig -> Trace -> [Expr Resolved] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
-positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, allSteps) ->
+-- it. The stamps the file writes as names, worked out already ('namedStamps'),
+-- are handed in: the clock is the largest of them, the literal stamps and the
+-- clocks that the trace's own run logged.
+positionFrom :: Rig -> Trace -> [Expr Resolved] -> [Rational] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
+positionFrom rig tr extra named (topLevel, mres) = flip fmap mres \ (res, allSteps) ->
   let steps = filter (.dsOwn) allSteps
       ctx = contextOf steps
       residual = case res.result of
         Reduction (Reduced (MkNF v)) -> Just v
         _                            -> Nothing
-      literalStamps = mapMaybe literalStamp (tr.trStart : tr.trEvents <> extra)
+      literalStamps = mapMaybe literalStamp (tr.trStart : tr.trEvents <> extra) <> named
       loggedClocks  = mapMaybe (.dsClock) steps
       -- A dated trace (Time Units U4) writes its start and stamps as DATEs,
       -- none of them a literal, and the machine runs it on their serials. So
@@ -852,18 +877,42 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, allSteps) ->
       , posContext  = ctx
       , posMarking  = maybe [] (markingOf ctx) residual
       -- no floor: a trace that starts below 0 has its clock below 0. A trace
-      -- with no stamp the replay can read at all (a start that is not a
-      -- literal, no event yet) is read as 0, which is the one case left where the
-      -- clock is a guess; "L4.Lts.Explore" reads such a start first and hands
-      -- the replay a literal
+      -- with no stamp that can be read at all (a start the evaluator could not
+      -- work out either, no event yet) is read as 0, which is the one case left
+      -- where the clock is a guess; "L4.Lts.Explore" reads such a start first
+      -- and hands the replay a literal
       , posClock    = case fromMaybe (literalStamps <> loggedClocks) datedStamps of
           [] -> 0
           stamps -> maximum stamps
       , posClockKnown = maybe True (not . null) datedStamps
       , posPending  = []
       , posUnread   = []
+      , posNamed    = named
       , posReplayScope = Map.keysSet topLevel <> Map.keysSet rig.rigEnv
       }
+
+-- | What the evaluator says each of these stamps is, for those the file does
+-- not write as a number: an @AT@ or a @WAITUNTIL@ that names a value or
+-- computes one (@`start`@, @`start` PLUS 2@). Each is run as an @#EVAL@ in the
+-- module, beside no other directive ('evalInModule'); one that does not come
+-- to a number is left out, and the clock then goes without it. A stamp that is
+-- a date belongs to a dated trace, whose clock is read from the run
+-- ('positionFrom'), and is not run here. With 'literalOnly' nothing is run.
+namedStamps :: Closed -> [Expr Resolved] -> IO [Rational]
+namedStamps closed stamps = case closed.clEval of
+  Nothing -> pure []
+  Just ev -> fmap catMaybes $ for [ x | x <- stamps, isNothing (literalStamp x), not (isDatedStart x) ] \ x ->
+    ev x >>= pure . \ case
+      Right (ValNumber r) -> Just r
+      _                   -> Nothing
+
+-- | The expression that gives an authored event its stamp: the @AT@ of a
+-- @PARTY … DOES … AT t@, or the argument of a @WAITUNTIL t@.
+stampExpr :: Expr Resolved -> Maybe (Expr Resolved)
+stampExpr = \ case
+  Event _ (MkEvent _ _ _ at _) -> Just at
+  App _ f [at] | getUnique f == TypeCheck.waitUntilUnique -> Just at
+  _ -> Nothing
 
 -- | The stamp an authored event carries, when it is a literal: the @AT@ of
 -- a @PARTY … DOES … AT n@, the argument of a @WAITUNTIL n@, or a bare
@@ -925,6 +974,10 @@ data Candidate = MkCandidate
   , cdBound        :: !(Maybe BoundAct)
     -- ^ when the action pattern binds: what the set is, and the witness the
     -- hypothetical carries. 'Nothing' for every other candidate.
+  , cdStep         :: !(Maybe StepRef)
+    -- ^ for an act, which obligation of the position it was built for, as the
+    -- position's own steps name it ('stepRefs'). 'Nothing' for a tick, and for
+    -- an act whose obligation the steps do not single out
   , cdObligation   :: !(Maybe Int)
     -- ^ for an act, the place of its obligation among the position's live
     -- obligations ('obligationsOf'), which is how the explorer finds the
@@ -938,6 +991,68 @@ data Candidate = MkCandidate
     -- 'LiveNorm' does not tell apart (legalese/l4-ide#1166)
   }
   deriving stock (Eq, Show)
+
+-- | An obligation of the position, as the machine's steps name it: the place its
+-- action is written, and which entry into that place it is ('NormKey.nkSite',
+-- 'NormKey.nkActivation'). It is not its party's name: one rule used for two
+-- obligations writes both at one place, and two parties can print alike and
+-- differ.
+data StepRef = MkStepRef
+  { srSite       :: !(Maybe SrcRange)
+  , srActivation :: !Int
+  }
+  deriving stock (Eq, Ord, Show)
+
+-- | The 'StepRef' a step of the log is for.
+stepRefOf :: NormKey -> StepRef
+stepRefOf k = MkStepRef {srSite = k.nkSite, srActivation = k.nkActivation}
+
+-- | The 'StepRef' of each obligation the position is waiting on, given as the
+-- norms of 'obligationsOf' in its order, read off the position's steps.
+--
+-- Every obligation in force at the end of a trace logged one 'Waiting' step,
+-- when the events ran out, and it carries the obligation's key. The step does
+-- not say which obligation it belongs to beyond its place, so the pairing is
+-- made by order: every operand of an @RAND@ or @ROR@ takes each event, the end
+-- of the events included, left first (Note [Operands in step] in
+-- "L4.EvaluateLazy.Machine"), and an @ROR@ held off the in-step path runs its
+-- left alternative over every event first. Either way the 'Waiting' steps of
+-- the obligations at one place come in the order the residual holds those
+-- obligations in, and the /i/-th obligation at a place is paired with the
+-- /i/-th 'Waiting' step there.
+--
+-- That holds only when the two have the same length. An obligation can have
+-- logged a 'Waiting' step and not be in force at the end: the alternative of an
+-- @ROR@ whose other alternative was fulfilled goes with its compound. Then a
+-- place has more 'Waiting' steps than obligations in force, which of them
+-- belongs to which cannot be told from the steps, and none of the obligations
+-- at that place is paired: they get 'Nothing'. An obligation the position
+-- carried from the one before it ('posPending') is paired by the key it was
+-- carried with, and its step is not among those the others are paired from.
+-- A member of an @EVERY@ is not paired at all: the members of one place differ
+-- in their party, which is how they are told apart ('confirmAct').
+stepRefs :: Position -> [LiveNorm] -> [Maybe StepRef]
+stepRefs pos norms = go Map.empty liveNorms <> [ Just (stepRefOf p.pdKey) | p <- pos.posPending ]
+  where
+    liveNorms = take (length (maybe [] liveObligations pos.posResidual)) norms
+    carried = Set.fromList [ stepRefOf p.pdKey | p <- pos.posPending ]
+    waiting :: Map.Map (Maybe SrcRange) [Int]
+    waiting = Map.fromListWith (flip (<>))
+      [ (k.nkSite, [k.nkActivation])
+      | k <- waitingNorms pos.posSteps, isNothing k.nkMember, not (Set.member (stepRefOf k) carried) ]
+    inForce :: Map.Map (Maybe SrcRange) Int
+    inForce = Map.fromListWith (+) [ (n.lnSite, 1) | n <- liveNorms, isNothing n.lnMember ]
+    go _ [] = []
+    go seen (n : ns)
+      | isJust n.lnMember = Nothing : go seen ns
+      | otherwise =
+          let rank = Map.findWithDefault 0 n.lnSite seen
+              acts = Map.findWithDefault [] n.lnSite waiting
+              ref
+                | length acts == Map.findWithDefault 0 n.lnSite inForce
+                , Just a <- listToMaybe (drop rank acts) = Just (MkStepRef n.lnSite a)
+                | otherwise = Nothing
+          in ref : go (Map.insertWith (+) n.lnSite (1 :: Int) seen) ns
 
 -- | An action pattern that BINDS a variable describes a SET of acts rather
 -- than one act. The what-if answers for the set by replaying ONE act drawn
@@ -1029,8 +1144,9 @@ candidatesWith closed rig tr pos = case pos.posResidual of
   Just _ -> do
     let raws   = obligationsOf pos
         paired = [ (raw, renderLive pos.posContext raw) | raw <- raws ]
+        refs   = stepRefs pos (map snd paired)
         known  = actionReads closed rig
-    acts <- for (zip [0 :: Int ..] paired) \ (ix, (raw, live)) -> do
+    acts <- for (zip3 [0 :: Int ..] paired refs) \ (ix, (raw, live), ref) -> do
       party <- candidateParty closed known pos.posReplayScope raw
       shape <- patternExpr raw.roEnv raw.roAction.action
       bound <- boundActOf rig tr raw.roEnv raw.roAction
@@ -1049,6 +1165,7 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         , cdHypothetical = hyp
         , cdShape = either (const Nothing) Just shape
         , cdBound = bound
+        , cdStep = ref
         , cdObligation = Just ix
         , cdTickOf = [] }
     dues <- for (zip [0 :: Int ..] paired) \ (ix, (raw, live)) -> (ix, live,) <$> deadlineOf closed pos raw
@@ -1062,11 +1179,12 @@ candidatesWith closed rig tr pos = case pos.posResidual of
               , cdHypothetical = Right (Tick (max pos.posClock (tickPast (Map.keys deadlines) d)))
               , cdShape = Nothing
               , cdBound = Nothing
+              , cdStep = Nothing
               , cdObligation = Nothing
               , cdTickOf = reverse (map fst ixns) }
           | (d, ixns) <- Map.toList deadlines ]
         noTicks =
-          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdObligation = Nothing, cdTickOf = [ix]}
+          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdStep = Nothing, cdObligation = Nothing, cdTickOf = [ix]}
           | (ix, live, Left why) <- dues ]
     pure (acts <> ticks <> noTicks)
 
@@ -1870,7 +1988,10 @@ data PassOver
     -- EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X6): a nullity, the obligation
     -- stands; carries the instant the window opens
   | WrongAct       -- ^ not the act awaited
-  | WrongParty     -- ^ not this party's to do
+  | WrongParty
+    -- ^ not this party's to do. An act is built with its own obligation's
+    -- party, so 'confirmAct' gives no 'PassedOver' this reason: a step that says
+    -- so makes the act 'Untried'
   | NoTaker
     -- ^ no step carried a pass-over reason at all: the log records no
     -- obligation matching, expiring or passing over this act. Listed, so
@@ -1931,8 +2052,8 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
     replayed <- replay rig tr extra
     let (verdict, steps) = verdictOf pos (snd replayed)
         verdict' = confirmBound cand.cdBound
-                     (confirmAct cand.cdKind steps (confirmTick cand.cdKind hyp steps verdict))
-    pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra replayed)
+                     (confirmAct cand.cdKind cand.cdStep steps (confirmTick cand.cdKind hyp steps verdict))
+    pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra pos.posNamed replayed)
 
 -- | One event of a history appended to the trace and replayed: the steps it
 -- caused (those after the position's own) and the position it leads to, read
@@ -1942,7 +2063,10 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
 stepEvent :: Rig -> Trace -> Position -> Expr Resolved -> IO ([DeonticStep], Maybe Position)
 stepEvent rig tr pos e = do
   replayed <- replay rig tr [e]
-  pure (snd (verdictOf pos (snd replayed)), positionFrom rig tr [e] replayed)
+  -- an event written with a stamp that is a name is worked out as the trace's
+  -- own are ('position'); the trace's stamps are the position's
+  named <- namedStamps (closedIn rig) (maybeToList (stampExpr e))
+  pure (snd (verdictOf pos (snd replayed)), positionFrom rig tr [e] (pos.posNamed <> named) replayed)
 
 -- | The act's self-check; see 'tryCandidate'. The candidate set is read off
 -- the residual before the guard is asked (spec §1.1b, G9: the shapes are an
@@ -1954,37 +2078,37 @@ stepEvent rig tr pos e = do
 -- terminal — if every one is a pass-over — the verdict is 'PassedOver'
 -- with the reason, read from the machine's steps rather than decided here.
 --
--- Which step's reason: the candidate's own obligation is the one at the
--- candidate's site ('LiveNorm.lnSite' against 'NormKey.nkSite') with the
--- candidate's bearer ('LiveNorm.lnBearer' against 'NormKey.nkBearerName',
--- which the machine records in the same rendering where the party
--- comparison has forced the party's fields). The name is known on the
--- candidate's own pass-over step for a narrower reason than "the
--- comparison ran": the hypothetical act is BY the candidate's bearer, so
--- its own obligation's party comparison MATCHED, and a match forces every
--- field. A mismatch does not: the equality stops at the first field that
--- differs, so another member whose party differs from the actor's in an
--- earlier field is logged with no name on that step (measured,
--- @LtsListSpec@ case 7) — but that step is not the candidate's, and the
--- filter here only needs the candidate's own to be named.
--- Under an @RAND@\/@ROR@ the other side's obligation scrutinises the same
--- event and logs its own pass-over first, in the machine's order, so the
--- first reason in the log is the wrong norm's; the site tells them apart.
--- Under an @EVERY@ the members share a site and differ in bearer; the
--- bearer tells them apart. (Until the name was recorded, the members were
--- told apart by ranking the reasons at the site by specificity — a guard
--- that came out false could only be the candidate's own — which was a
--- heuristic standing in for a comparison the log could not make.)
+-- Which step's reason: the one its own obligation logged for the hypothetical
+-- event. Under an @RAND@\/@ROR@ every obligation scrutinises the same event and
+-- logs its own pass-over, in the machine's order, so the first reason in the log
+-- is not always the candidate's. The step is found by its key: the place the
+-- action is written and the entry into it ('StepRef'), which the candidate
+-- carries ('stepRefs'). The party's name does not tell obligations apart: one
+-- rule used for two obligations writes both at one place, a party the residual
+-- holds unforced has no name to compare, and two parties can print alike and
+-- differ. The steps past the common prefix hold, beside the reason for the
+-- hypothetical event, the reasons the same obligations had for the trace's
+-- earlier events (the replay reads them again once it parts from the
+-- position's log); an obligation's reason is the last of its steps that gives
+-- one, which is the hypothetical's, the last event.
 --
--- A candidate whose party the residual holds unforced ('UnforcedParty')
--- has no rendered name to compare, and every step at its site is taken to
--- be its own: such an obligation is not an @EVERY@ member (the roll call
--- forces every member), so its site has one bearer. No step with the
--- bearer's name at the site falls back to the site's first reason in the
--- machine's order (not expected to happen: the name is recorded before
--- any pass-over that is not a party mismatch); no step at the site at all
--- falls back to the first reason in the log; no reason anywhere is
--- 'NoTaker'.
+-- The act is built with its own obligation's party, so that obligation's step
+-- says the party matched. If it says it did not, the run did not take the act
+-- as that party's though the act was built by it, and the list has no reason to
+-- give for it: the act is 'Untried', with a sentence that says what is known.
+--
+-- A candidate with no key, or whose key no pass-over step has, was not told
+-- from the others by the steps. The reasons its place gives are then read, those
+-- of the steps that name its party first (all of the place's, when the party is
+-- unforced and has no name to compare), then all of the place's, then all of
+-- the log's, and the first of those that gives any decides. The act has that
+-- reason when they agree. When they do not, no one of them is known to be its
+-- own, and it is 'Untried' with a sentence that says so; no reason anywhere is
+-- 'NoTaker'. (The name of a party is recorded on a step where the party
+-- comparison forced its fields: all of them on a match, which the candidate's
+-- own comparison is, and up to the first difference on a mismatch, so a step
+-- with the candidate's name at its place is the candidate's or another's of
+-- the same party.)
 --
 -- A 'Joined' step does not count as the act being taken: it is the
 -- compound reporting where it stands after both sides looked, and under an
@@ -1992,21 +2116,42 @@ stepEvent rig tr pos e = do
 -- pass-over case. The join terminals ('JoinReleased', 'JoinExpired',
 -- 'JoinFailed', 'JoinStalled') do count: they are the @EVERY@ join
 -- concluding.
-confirmAct :: CandidateKind -> [DeonticStep] -> Verdict -> Verdict
-confirmAct kind steps verdict = case (kind, verdict) of
-  (ActBy n, Advancing _) | not (eventTaken steps) -> PassedOver (reasonFor n)
+confirmAct :: CandidateKind -> Maybe StepRef -> [DeonticStep] -> Verdict -> Verdict
+confirmAct kind ref steps verdict = case (kind, verdict) of
+  (ActBy n, Advancing _) | not (eventTaken steps) -> notTaken n
   -- a position that is already breached stays breached whatever it is told
   -- (the obligations it still waits on, 'carryBreach'), so "breached" says
   -- nothing about whether the act was taken
-  (ActBy n, Breaching _) | not (eventTaken steps) -> PassedOver (reasonFor n)
+  (ActBy n, Breaching _) | not (eventTaken steps) -> notTaken n
   _ -> verdict
   where
-    reasonFor n =
-      let atSite = [ (k, s) | s <- steps, Just k <- [s.dsNorm], k.nkSite == n.lnSite ]
+    notTaken n = case ref >>= \ r -> snd <$> Map.lookup r latest of
+      Just WrongParty -> Untried partyNotTaken
+      Just why        -> PassedOver why
+      Nothing         -> chosenReason n
+    -- each obligation's reason, by its key: the last of its steps that gives one
+    latest :: Map.Map StepRef (NormKey, PassOver)
+    latest = Map.fromList [ (stepRefOf k, (k, why)) | s <- steps, Just k <- [s.dsNorm], Just why <- [passOverReason s] ]
+    chosenReason n =
+      let atSite = [ (k, why) | (k, why) <- Map.elems latest, k.nkSite == n.lnSite ]
           own = case n.lnBearer of
-            KnownParty name -> [ s | (k, s) <- atSite, k.nkBearerName == Just name ]
+            KnownParty name -> [ why | (k, why) <- atSite, k.nkBearerName == Just name ]
             UnforcedParty _ -> map snd atSite
-      in fromMaybe NoTaker (listToMaybe (mapMaybe passOverReason own <> mapMaybe passOverReason (map snd atSite) <> mapMaybe passOverReason steps))
+      in case filter (not . null) (map nub [own, map snd atSite, map snd (Map.elems latest)]) of
+           []                 -> PassedOver NoTaker
+           ([WrongParty] : _) -> Untried partyNotTaken
+           ([why] : _)        -> PassedOver why
+           _                  -> Untried cannotTell
+
+-- | What is known of an act that was not taken, when the steps at its rule give
+-- more than one reason and do not say which is its own obligation's.
+cannotTell :: Text
+cannotTell = "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
+
+-- | What is known of an act that its own obligation's step passed over as not
+-- by its party, when the act was built with that party.
+partyNotTaken :: Text
+partyNotTaken = "the act was built with this obligation's own party, and the run did not take it as that party's, so the list has no reason to give"
 
 -- | 'confirmAct' for an act that is not a candidate: one proposed from
 -- outside, whose obligation nobody named in advance (the operational
@@ -2197,9 +2342,12 @@ data EnabledSet = MkEnabledSet
 enabledSet :: Rig -> Trace -> IO (Maybe EnabledSet)
 enabledSet = enabledSetWith literalOnly
 
--- | 'enabledSet', with deadlines read by the reader given ('candidatesWith').
+-- | 'enabledSet', with deadlines read by the reader given ('candidatesWith'),
+-- and the start and the stamps of the events that the file writes as names
+-- ('positionWith'). 'enabledSet' works out neither, as the durable ledger's
+-- reads are ruled to be literal-only ('candidatesOf').
 enabledSetWith :: Closed -> Rig -> Trace -> IO (Maybe EnabledSet)
-enabledSetWith closed rig tr = position rig tr >>= \ case
+enabledSetWith closed rig tr = positionWith closed rig tr >>= \ case
   Nothing -> pure Nothing
   Just pos -> do
     cands <- candidatesWith closed rig tr pos

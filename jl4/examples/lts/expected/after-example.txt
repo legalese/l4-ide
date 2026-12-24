@@ -62,7 +62,7 @@ vested — after 2 events, the clock stands at 1000 (the #TRACE on line 54)
   Steps, in order:
     at 740135: Buyer does pay OF … at 740135; Buyer MUST — done; on to what follows
 
-`by june` — after 1 event, the clock stands at 740132 (the #TRACE on line 67)
+`by june` — after 1 event, the clock stands at 740162 (the #TRACE on line 67)
     PARTY Buyer DOES pay OF 100 AT DATE_SERIAL OF (YMD OF 2026, 7, 1)
   Standing: BREACHED — Buyer is in breach: MUST pay 100 was due by 740161; seen at 740162, when pay OF 100 happened instead.
 

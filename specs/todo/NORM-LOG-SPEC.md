@@ -551,6 +551,7 @@ It refuses from the instant that norm is armed, because from then on the reader 
 A second limit of the same kind, found by the second delta review of P2's first half (X4) and pinned by an example: an `ROR` alternative that is fulfilled only through its own reparation (`pay 1 WITHIN 2 LEST pay 3`, with `pay 3` done at 8) makes a read before 8 refuse where "not cured yet" is knowable, because the reader looks for a fulfilling fate among the alternatives' own norms and not in their continuations; a read at or after 8 answers.
 A fix would look through the continuations, and has not been built.
 A bearer filter refuses on every norm whose party the machine never forced, whoever the filter names, and the party of an ordinary `PARTY name MUST ...` is known only as written while the norm is outstanding, so until N7's rule (3) is built a bearer pattern is usable on norms that have performed or failed and on the members of an `EVERY`, not on the norms still owed.
+A party written as a constructor that takes nothing (`PARTY Alice`) is a value from arming, which the writer reads without forcing it, so it is stored as known and a bearer filter on an owed norm of such a party is answered (`NormLogSpec`, case Q); N7's rule (3) is still unbuilt for every other party.
 
 **N14 — ANSWERED 2026-10-14 (in chat, word HINDSIGHT): black-ink corrections may be written at any valid time.**
 No bench card when ruled; recorded on the bench afterwards, with its mark written from these words.
@@ -832,7 +833,7 @@ Each of these is "not built, because", not a gap nobody saw.
 - `observed` goes backwards in log position under an `ROR` held off the in-step path, whose left side still runs over the whole trace first (§6.1 N3); N17 ended it for every other `ROR` (S2 build PR 3a, PR 3b for one that holds a barrier, and N18's skip), and S1's held refusal ends it for the rest.
 - A parent link made in another evaluation is dropped: a continuation shared from an imported module carries the link of the evaluation that made it, and N11 makes the norm log per evaluation (§6.1 N8).
   (Between the directives of one file this lapsed with smucclaw/l4-ide#1116: each directive makes an imported residual itself, and the link it carries is its own.)
-- A party the machine never forced is stored as written (`WrittenBearer`), and N7's rule (3) waits for N12's instants.
+- A party the machine never forced is stored as written (`WrittenBearer`), and N7's rule (3) waits for N12's instants. A party written as a constructor that takes nothing is the exception: it is a value from arming, read without forcing it, and is stored as known (`NormLogSpec`, case Q).
 
 **What the review of P1 changed (2026-11-23).**
 Kept so that a later editor does not un-change a repair.

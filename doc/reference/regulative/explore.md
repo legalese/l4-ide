@@ -251,7 +251,7 @@ After the buyer's breach and the delivery, the evaluator is waiting on the invoi
 The explorer names that state and says so, and exits 2:
 
 ```text
-UNTRIED 1: (unread) Seller (as written) MUST (at continuation.l4:19:32-44) (it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken, or on a side of an ROR that was lost or dropped, or left running by an earlier call whose answer is the contract explored here, so what it asks and when cannot be read back)
+UNTRIED 1: (unread) Seller MUST (at continuation.l4:19:32-44) (it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken, or on a side of an ROR that was lost or dropped, or left running by an earlier call whose answer is the contract explored here, so what it asks and when cannot be read back)
 ```
 
 The state is listed, is not marked terminal, and has no moves, because none can be built for it.
