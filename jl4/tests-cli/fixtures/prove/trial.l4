@@ -1,0 +1,33 @@
+-- For the tests of what `l4 prove` does where no solver settles an assertion: it tries the
+-- values at which it would have checked a proof. The solver there is a stand-in that says unknown.
+GIVEN pay IS A NUMBER, months IS A NUMBER
+GIVETH A NUMBER
+`pension for whole months` MEANS pay TIMES FLOOR months DIVIDED BY 1200
+
+GIVEN year IS A NUMBER
+GIVETH A NUMBER
+`the fee in` MEANS
+    IF year AT LEAST 2000
+    THEN 100
+    ELSE REFUSE "this schedule is not encoded for years before 2000"
+
+§ `A part of a month counts for nothing`
+    GIVEN pay IS A NUMBER, months IS A NUMBER
+
+-- FALSE at half a month, for any pay but none. Two unknowns are multiplied.
+#ASSERT (pay AT LEAST 0 AND months AT LEAST 0) IMPLIES (`pension for whole months` pay months EQUALS pay TIMES months DIVIDED BY 1200)
+-- it holds
+#ASSERT (pay AT LEAST 0 AND months AT LEAST 0) IMPLIES (`pension for whole months` pay months AT MOST pay TIMES months DIVIDED BY 1200)
+
+§ `A refusal is no failure`
+    GIVEN year IS A NUMBER
+
+-- refused before 2000, and TRUE after
+#ASSERT `the fee in` year EQUALS 100
+-- refused before 2000, and FALSE after
+#ASSERT `the fee in` year EQUALS 99
+
+§ `A raise is one`
+    GIVEN x IS A NUMBER
+
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND x DIVIDED BY 0 EQUALS x

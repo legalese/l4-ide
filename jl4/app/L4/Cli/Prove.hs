@@ -198,6 +198,11 @@ proveBound =
     , "  says what is and is not promised. Where the values given to the"
     , "  evaluator come to a million parts it stops adding points, and the row"
     , "  says so and names any constructor that no point used."
+    , "  Where no solver settles it, the same points are tried without one: if"
+    , "  the assertion fails at one of them it is refuted, and the row says that"
+    , "  the counterexample was found by trying values, not by a solver. The trial"
+    , "  ends at the first point where the evaluator stops at a limit, and after"
+    , "  about --timeout seconds in all."
     , "  Where the evaluator says something else (a counterexample that holds,"
     , "  a proof that fails at a point), the line is an ENCODING DEFECT: a bug"
     , "  in this command, or one of the limits in the documentation, and never"
@@ -250,7 +255,8 @@ proveBound =
     , "  z3 is given 2048 MB of memory. A z3 that crashes, is killed, stops with"
     , "  a status other than 0 and 1, prints nothing or runs out of memory has"
     , "  given no answer, whatever it printed first: the assertion is unknown,"
-    , "  with the reason in the row, unless the second solver (below) answers."
+    , "  with the reason in the row, unless the second solver (below) answers"
+    , "  or a trial of values refutes it."
     , "  cvc5's exit statuses have not been measured, so its output is read"
     , "  whatever its status, and it has given no answer when it prints"
     , "  nothing, prints what cannot be read, says unknown, or runs out of"
@@ -270,7 +276,8 @@ proveBound =
     , "  even if z3 would have answered everything. --solver chooses the"
     , "  solvers and their order; a solver it names must be found. An"
     , "  obligation no solver answers takes up to --timeout per solver asked,"
-    , "  and as long as a solver takes to stop when it is told to."
+    , "  as long again for the trial of values, and as long as a solver takes"
+    , "  to stop when it is told to."
     , ""
     , "  A third solver, axeyum, is experimental and is asked only where"
     , "  --solver names it (AXEYUM_EXE, else l4-axeyum and then axeyum on PATH)."
@@ -290,7 +297,7 @@ proveBound =
     , "  REFUSE, the rule's own answer, on which `l4 run' also exits 0); 1 the"
     , "  file, an option, z3 or a solver --solver names could not be used, or"
     , "  Z3_EXE or CVC5_EXE names a file that does not exist (or AXEYUM_EXE,"
-    , "  where --solver names axeyum), or an evaluation"
+    , "  where --solver names axeyum), or an evaluation other than a trial's"
     , "  went past --eval-timeout or --max-eval-memory-mb (the run stops there,"
     , "  after the report, in which every obligation the solver answered is"
     , "  unknown, those before the stop included, because the evaluator's check"
@@ -325,7 +332,7 @@ proveOptionsParser = ProveOptions
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver this long per obligation (1 to 86400); past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
+       <> help "Give each solver this long per obligation (1 to 86400); past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one and a trial of values does not refute it"
         )
   <*> optional
         ( strOption
