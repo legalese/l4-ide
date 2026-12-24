@@ -6734,9 +6734,20 @@ onBarrier f = withPoppedFrame \ case
 -- barrier's @ONCE@ line passed? The barrier is the nearest compound that is
 -- running.
 pastGroup :: Rational -> Machine Bool
-pastGroup stamp = flip fmap runningCompound \ case
-  Just ls | Just step <- ls.lsGroup, GroupDeadline d <- step.within -> stamp > d
-  _                                                                 -> False
+pastGroup stamp = runningCompound >>= \ case
+  Just ls | Just step <- ls.lsGroup, GroupDeadline d <- step.within -> (stamp >) . fst <$> groupEnds step d
+  _                                                                 -> pure False
+
+-- | A barrier whose own deadline is @d@: the last instant at which something can
+-- still be in time, and when the barrier fails if it is not done by then. Both
+-- are @d@, unless it was entered later. Then it fails when it was entered, as an
+-- obligation does, and nothing is in time; but a prohibition whose window was
+-- over when it was entered is kept then, so for a group of them that instant is
+-- in time.
+groupEnds :: BarrierStepFrame -> Rational -> Eval (Rational, Rational)
+groupEnds step d = do
+  at <- maybe d (max d) <$> peekClock step.ctx.time
+  pure (if step.ctx.deonton.action.modal == DMustNot then at else d, at)
 
 -- | Every member has taken the event: does it decide the barrier?
 --
@@ -6763,31 +6774,29 @@ groupSettle ls step = do
       late <- case (step.within, ls.lsCell) of
         (GroupDeadline d, Just (Just e)) -> do
           (party, act, stamp) <- eventRead e
-          -- a group entered after its own deadline fails when it was entered,
-          -- as an obligation does
-          at <- maybe d (max d) <$> peekClock step.ctx.time
-          pure (if stamp > d then Just (d, at, stamp, party, act, e) else Nothing)
+          (end, at) <- groupEnds step d
+          pure (if stamp > end then Just (d, end, at, stamp, party, act, e) else Nothing)
         _ -> pure Nothing
       case late of
-        Just (d, at, stamp, party, act, e)
+        Just (d, end, at, stamp, party, act, e)
           -- everybody was done in time, although this event is what shows it
-          | null (undone d at) -> decide
+          | null (undone end) -> decide
           -- the members that were not done by then are the ones that failed
           -- (R-Q5: "the blame is the set"), each when its own deadline came if
           -- that was first and otherwise when the group failed
           | isNothing step.ctx.deonton.lest, modal `elem` [DMust, DDo] -> do
               letGo
-              failures <- for (undone d at) \ (i, member) -> case lookup i step.failures of
-                Just f | maybe False (<= at) (failedAt f) -> pure (i, f)
+              failures <- for (undone end) \ (i, member) -> case lookup i step.failures of
+                Just f | byItself d at f -> pure (i, f)
                 _ -> (i,) . BarrierBreached <$> missedBy d at stamp party act member
-              within <- if lostBy at
+              within <- if lostBy d at
                 then pure step.within
                 else NoGroupDeadline <$ tellDeonticStep (plainStep (Just stamp) Nothing NoEvent step.ctx.norm (JoinExpired ToBreach d))
               barrierFinish ls step {failures, within} []
-          | lostBy at -> case step.ctx.deonton.lest of
+          | lostBy d at -> case step.ctx.deonton.lest of
               Nothing -> do
                 letGo
-                barrierFinish ls step {failures = [ f | f <- step.failures, maybe False (<= at) (failedAt (snd f)) ]} []
+                barrierFinish ls step {failures = filter (byItself d at . snd) step.failures} []
               Just _ -> decide
           | otherwise -> do
               letGo
@@ -6797,9 +6806,7 @@ groupSettle ls step = do
   where
     decide = settle step
     modal = step.ctx.deonton.action.modal
-    -- a prohibition whose window was over when it was entered is kept then, and
-    -- not too late for a group that was entered with it
-    undone d at = [ (i, m) | (i, m) <- zip [0 ..] step.roster, maybe True (> if modal == DMustNot then at else d) (lookup i step.doneBy) ]
+    undone end = [ (i, m) | (i, m) <- zip [0 ..] step.roster, maybe True (> end) (lookup i step.doneBy) ]
     missedBy d at stamp evParty evAct = \ case
       ValObligation env party act _ _ _ _ -> do
         partyR <- either (`allocate_` env) allocateValue party
@@ -6824,7 +6831,16 @@ groupSettle ls step = do
       | otherwise = do
           setDyn ls.lsBase
           barrierFinish ls st [ v | SlotDone v <- slotsOf ls ]
-    lostBy at = or [ maybe False (<= at) (failedAt f) | (_, f) <- step.failures ]
+    lostBy d at = any (byItself d at . snd) step.failures
+    -- did this member fail before the group did, or as it did? Two that were both
+    -- past when the group was entered fail together, and there the earlier
+    -- deadline counts
+    byItself d at f = maybe False (<= at) (failedAt f) && (at == d || modal == DMustNot || maybe False (<= d) (deadlineOfFailure f))
+    deadlineOfFailure = \ case
+      BarrierFailedAt {failDue}    -> failDue
+      BarrierBreached {failReason} -> case (breachBlame failReason).anchor of
+        MissedDeadline _ _ due _ -> Just due
+        DeclaredBreach {}        -> Nothing
     failedAt = \ case
       BarrierFailedAt {failAt}     -> Just failAt
       BarrierBreached {failReason} -> breachEffective (breachBlame failReason)

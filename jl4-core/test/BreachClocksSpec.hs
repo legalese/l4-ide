@@ -1076,6 +1076,24 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       -- the group failed at 21, so the LEST was due by 23, and not by 40
       map (\ v -> (v.vEffective, map snd v.vDecisive)) (take 1 others) `shouldBe` [(Just 23, [23])]
       map (\ v -> (isBreach v, v.vEffective)) (drop 1 others) `shouldBe` [(True, Just 1)]
+    it "a group entered after its own deadline fails when it was entered, whatever idle time comes between (legalese/l4-ide#1274)" do
+      -- entered at 11. The group's deadline was 3 and the members' 7: THE
+      -- DEADLINE is the one that passed first. A prohibition whose window is the
+      -- day it is entered on is kept, and its group is joined
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, z"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`lest` MEANS EVERY p IN (LIST P, Q) MUST x WITHIN 7 OF 0 ONCE ALL HAVE WITHIN 3 OF 0 LEST (PARTY R MUST z WITHIN 20 OF THE DEADLINE)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`clock` MEANS EVERY p IN (LIST P, Q) MUST x WITHIN 30 ONCE ALL HAVE WITHIN 3 OF 0 LEST (PARTY R MUST z WITHIN 5)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`ban` MEANS EVERY p IN (LIST P, Q) SHANT x WITHIN 0 ONCE ALL HAVE WITHIN 3 OF 0 HENCE (PARTY R MUST z WITHIN 5) LEST (BREACH BY P)" ]
+          run g evs = "#EVAL EVALTRACE " <> g <> " 11 (LIST " <> evs <> ")"
+      vs <- map verdictOf <$> runRaw (rule <> Text.unlines
+        [ run g evs | g <- ["`lest`", "`clock`", "`ban`"], evs <- ["(WAITUNTIL 60)", "(WAITUNTIL 11), (WAITUNTIL 60)", "(WAITUNTIL 12), (WAITUNTIL 60)"] ])
+      map (\ v -> (v.vEffective, map snd v.vDecisive)) vs
+        `shouldBe` (replicate 3 (Just 23, [23]) <> replicate 6 (Just 16, [16]))
     it "a rule that asks whether a contract that went on in a second call is fulfilled gets the answer of one run (legalese/l4-ide#1266)" do
       rs <- runRaw $ Text.unlines
         [ "DECLARE Actor IS ONE OF P, Q"

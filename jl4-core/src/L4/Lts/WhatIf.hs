@@ -162,7 +162,7 @@ import L4.EvaluateLazy
   , prettyReductionOutcome
   , prettyRefusal
   )
-import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..), MemberOf (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf)
@@ -2104,12 +2104,20 @@ valuesText vs = Text.intercalate ", " [ binderText r <> " = " <> prettyLayout e 
 confirmTick :: CandidateKind -> Hypothetical -> [DeonticStep] -> Verdict -> Verdict
 confirmTick kind hyp steps verdict = case (kind, hyp) of
   (TickPast _ _, Tick _) | Untried _ <- verdict -> verdict   -- the replay already said why
-  (TickPast d _, Tick t)
-    | not (any revealsExpiry steps) -> Untried $
+  (TickPast d lives, Tick t)
+    | not (any revealsExpiry steps || any (isJust . (.lnMember)) lives && any endsGroup steps) -> Untried $
         "the tick to " <> prettyRatio t <> " past the deadline computed as " <> prettyRatio d
         <> " revealed no expiry: deadlineOf's arithmetic did not agree with the machine"
   _ -> verdict
   where
+    -- a barrier that was lost already, or that is only a permission, says of its
+    -- own deadline that it is over, and nobody in it waits after that
+    endsGroup s = case s.dsOutcome of
+      JoinFailed _ -> nobodyWaitsIn (s.dsNorm >>= (.nkSite))
+      JoinStalled  -> nobodyWaitsIn (s.dsNorm >>= (.nkSite))
+      _            -> False
+    nobodyWaitsIn site = null
+      [ () | w <- steps, Waiting <- [w.dsOutcome], Just m <- [w.dsNorm >>= (.nkMember)], m.moJoinSite == site ]
     revealsExpiry s = case s.dsOutcome of
       Expired _ _     -> True
       JoinExpired _ _ -> True

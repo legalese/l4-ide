@@ -118,3 +118,16 @@ GIVETH A DEONTIC Actor Action
 
 #TRACE `quiet too late` AT 0 WITH
     WAITUNTIL 12
+
+-- 10. A permission or a prohibition with no LEST ends on the group's deadline too,
+-- and l4 lts and l4 explore can say what follows it (a review found that they
+-- could not).
+GIVETH A DEONTIC Actor Action
+`quiet for ten days` MEANS
+    EVERY t IN tenants
+        SHANT  smoke
+        WITHIN 14
+        ONCE   ALL HAVE WITHIN 10
+
+#TRACE `quiet for ten days` AT 0 WITH
+    PARTY Alice DOES smoke AT 3
