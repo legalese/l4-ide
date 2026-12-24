@@ -386,6 +386,8 @@ placementLine inst confirmed actions clock place = \ case
       -- that one is worded as the rule wrote it, AFTER n WITHIN d
       (UnforcedDeadline t Nothing, Just d)
         | Just o <- unforcedOpening         -> ["— due by " <> inst d <> " (" <> o <> " WITHIN " <> t <> ")"]
+        -- a member can be due by its group's deadline, and not by its own
+        | isJust n.lnMember                 -> ["— due by " <> inst d <> " (" <> prettyRatio (d - clock) <> " from now)"]
         | otherwise                         -> ["— due by " <> inst d <> " (" <> t <> " from now)"]
       (UnforcedDeadline t (Just a), Just d)  -> ["— due by " <> inst d <> " (WITHIN " <> t <> " OF " <> a <> ")" <> opensClause]
       (UnforcedDeadline t Nothing, Nothing)
@@ -650,7 +652,7 @@ renderStepWith inst s = Text.unwords $ catMaybes
       Breached b       -> "BREACH declared" <> maybe "" (" by " <>) (partyText b.bsBlameName b.bsBlame) <> namedWords b
       Joined op note   -> opWords op <> ": " <> joinResultWords note
       JoinReleased     -> "everyone has acted; the shared next step begins"
-      JoinExpired br d -> "everyone has acted, but after the group's deadline " <> inst d <> "; " <> branchWords br
+      JoinExpired br d -> "the group's deadline " <> inst d <> " has passed, and not everyone was done by then; " <> branchWords br
       JoinFailed br    -> "a member did not come through; " <> branchWords br
       JoinStalled      -> "a member's permission lapsed; the group's next step can never begin"
     branchWords = \ case

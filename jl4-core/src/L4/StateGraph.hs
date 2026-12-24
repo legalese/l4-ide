@@ -1508,8 +1508,8 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
       -- one of them. @jl4\/examples\/bpmn\/modals.l4:57-60@ is the case:
       -- @WITHIN 30@ on the act, @ONCE ALL HAVE WITHIN 10@ on the join, and
       -- @L4.Bpmn.Lower@\'s own P-JOIN-DEADLINE note says of exactly this shape
-      -- that "the rule does enforce it: a barrier whose last act lands after
-      -- it fails" (@jl4-core\/src\/L4\/Bpmn\/Lower.hs:2940-2946@). Naming the
+      -- that "the rule does enforce it: a barrier fails when it has passed and
+      -- not everyone is done" (@L4.Bpmn.Lower@). Naming the
       -- 30 there is a PRECISE claim about which clock fires, and it is the
       -- wrong one half the time; the bare word "timeout" was vague and
       -- therefore not wrong. So the bracket is dropped and the reader is left
@@ -1634,7 +1634,7 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
         -- Under a quantifier's join the same arm goes to Fulfilled and never to
         -- where HENCE goes. Barrier: a lapsed member means the join can never
         -- fire, the HENCE is skipped and the member's own FULFILLED is returned
-        -- as the barrier's (Machine.hs, Barrier1's last arm and the note on
+        -- as the barrier's (Machine.hs, 'groupSettle' and the note on
         -- 'barrierFail'). Fork: the HENCE arises only from a member's ACT; a
         -- member whose permission expires unexercised spawns nothing. Both
         -- measured, 2026-09-15\/16, on the corporate resolution (spec §2.2.1

@@ -220,6 +220,7 @@ valueToJson = \case
   Val.ValQuantified{} -> Aeson.String "<quantified-obligation>"
   Val.ValBreached{} -> Aeson.object ["$type" .= ("Breach" :: Text)]
   Val.ValHeld answer _ -> valueToJson answer
+  Val.ValGroup shown _ -> valueToJson shown
 
 consToList :: Val.NF -> Val.NF -> [Aeson.Value]
 consToList hd tl = nfToJson hd : case tl of

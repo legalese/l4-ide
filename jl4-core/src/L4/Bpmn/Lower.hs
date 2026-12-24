@@ -3127,7 +3127,7 @@ quantifierNotes n l = case l.labelQuantifier of
                      <> ad
                      <> "\8217, which is what expires a member, and this exporter draws \
                         \one timer per obligation. The rule does enforce it: a barrier \
-                        \whose last act lands after it fails."
+                        \fails when it has passed and not everyone is done."
                  Fork ->
                    "The join line's own deadline \8216"
                      <> jd

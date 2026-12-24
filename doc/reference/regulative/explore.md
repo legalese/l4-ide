@@ -863,7 +863,8 @@ None of this is an error; the cases below return an answer that reads more firml
   Where an act broke a `SHANT`, it is the `party` of that act edge, which has `SHANT` in its `modals`, and where the state was already breached and the act completed a part still waiting, it is on the edge that first breached it.
   When one breach names a party and another names nobody, `breach` holds only the named one, so a non-empty `breach` can leave an unnamed failure out.
 - **A group's own deadline is not listed.**
-  The `ONCE ALL HAVE ... WITHIN` of an `EVERY` is a deadline of the group, not a duty of one party, so `whose` does not list it, and the breach it causes names nobody.
+  The `ONCE ALL HAVE ... WITHIN` of an `EVERY` is a deadline of the group, not a duty of one party, so `whose` does not list it.
+  A plain `LEST BREACH` that follows it names nobody; with no `LEST`, the breach names the members who were not done by then.
   An edge into a breach that names nobody and has no `whose`, or whose `whose` lists only prohibitions that ran out unbroken, can be a group deadline missed: read the residual's reason.
 - **A lost alternative is not a breach of the state.**
   When one side of an `OR` has been lost to a breach and the other side still stands, the residual starts with the breach but `breached` is false and `breach` is empty, and the lost side's party is in no state field until the other side fails too.

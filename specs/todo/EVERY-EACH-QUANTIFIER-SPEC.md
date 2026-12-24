@@ -1432,7 +1432,7 @@ true. Nothing below describes a planned state as present.
 | A1   | the stalled-chain bound — 1,000 hand-offs in a row that fail to advance the deadline, then a refusal | keep 1,000, hard-coded                                                                                                                                                                                                                                            | **ratified**                                                                                                                                                                                                                              | §5.2.1             |
 | A2   | a `LEST` clock earlier than the failed obligation's own arming                                       | apply the floor: the clock is `max(missed deadline, the failed obligation's arming)`; the barrier path's sentinel anchor takes the same floor                                                                                                                     | **built** 2026-10-09 with SEESAW (§6.1.2): `clockAt`'s successor `clockR` in `Machine.hs`; the barrier sentinel inherits it; and a run-time note whenever the floor engages (Meng, with SEESAW); witness `breach-clocks.l4` §4            | §5.2.1             |
 | A3   | a kept `SHANT`'s `HENCE` clock, and `THE JOIN` under it (= anchor-slot card B8)                      | move to the window's end: a kept `SHANT` (and a lapsed `MAY` routed to `HENCE`) achieves at its deadline; under `LEST` a `SHANT`'s `THE JOIN` is the violating stamp; `MUST`/`DO`/`MAY` under `LEST` keep refusal 2                                               | **built** 2026-10-09 with SEESAW (§6.1.2): the kept `SHANT`'s `HENCE` clock and `THE JOIN` are its window's end; `THE JOIN` under a `SHANT`'s `LEST` is the violating act, and the checker admits it there; witness `breach-clocks.l4` §5 | §5.2.1, §5.1.1.1   |
-| A4   | both `WITHIN`s written and a member never acts: the act layer (19) or the state layer (15)?          | the earliest deadline missed on EITHER layer — 15 in the witness, and a looser act `WITHIN` can no longer delay the reparation                                                                                                                                    | **ruled, not built**: compare the state deadline at each member expiry; `run-lest.l4` gains the probe; lts-diagrams-2's `JoinFailed` clock for that shape moves                                                                           | §5.2.1             |
+| A4   | both `WITHIN`s written and a member never acts: the act layer (19) or the state layer (15)?          | the earliest deadline missed on EITHER layer — 15 in the witness, and a looser act `WITHIN` can no longer delay the reparation                                                                                                                                    | **ruled, built 2026-12-24** (legalese/l4-ide#1274, where Meng ruled it again): the state deadline counts as soon as an event has passed it; `run-group-deadline.l4` has the cases                                                         | §5.2.1             |
 | A5   | an empty cast under an anchored `ONCE`-line deadline already past at the arming                      | keep: it takes the join path and routes to `LEST`                                                                                                                                                                                                                 | **ratified**                                                                                                                                                                                                                              | §5.1.1.1           |
 | A6   | notes are one per distinct sentence per directive — should the note carry a count?                   | keep: the fact, not the count                                                                                                                                                                                                                                     | **ratified**                                                                                                                                                                                                                              | §5.1.2.0           |
 | A7   | the decision service does not carry notes                                                            | add an optional `notes: [string]` to `ResponseWithReason`                                                                                                                                                                                                         | **ruled, not built**: the field, the swagger, the generated TypeScript client, one service golden                                                                                                                                         | §5.1.2.0           |
@@ -1644,7 +1644,9 @@ attaches to, then by the modal**:
   passes first, the `LEST` attaches to the act layer — the deadline actually missed, the member's
   — and this state-layer sentence applies only when every member completed and the last act
   landed after the state deadline (`barrierStateMissed`); the machine compares the state deadline
-  only after the join (`Barrier3`/`Barrier4`, reached from `barrierJoined` alone). The exemplar
+  only after the join (`Barrier3`/`Barrier4`, reached from `barrierJoined` alone). _Since 2026-12-24
+  (legalese/l4-ide#1274) the machine compares it at every event (`groupSettle`), so the earlier of the
+  two deadlines fails the group, whether or not the members act later._ The exemplar
   here has no act `WITHIN`, so the ruling's words did not reach that case; witness
   `run-anchors.l4`'s `the tenancy, a member late` (act 14, `ONCE` 30, Bob late: 14 + 5 = 19, not 35) and §11.0.1 "Stacking B on C", whose "earliest by R-Q5" is the act-layer reading.
 - On the **act layer** — a `LEST` under the fork join, or a barrier with no state `WITHIN` — the modal
@@ -2128,11 +2130,11 @@ it", by construction.
 
 **The join line's own `WITHIN`.** `OF THE ARMING` there is the `EVERY`'s arming, which is also what
 it counts from unanchored (`Barrier3`, `:1868`); `OF e` is an instant (witness: `by instant 105`).
-A join-line `OF e` is evaluated when the join fires — at `barrierFinish`, after the last member has
-acted — not at the `EVERY`'s arming, unlike an act-line anchor (`Contract4`, once, at the first
-event); and when the join-line deadline is demoted to the members (R-T2, no act `WITHIN`), each
-member evaluates it again at its own first event, so a ledger-reading `e` is read once per member
-and once more at the join. Stated as a limit; no witness reads the ledger in an anchor. In the
+A join-line `OF e` is evaluated at the first event, before a member takes it (since 2026-12-24,
+legalese/l4-ide#1274, because the group's deadline ends every member; until then when the join fired,
+after the last member had acted); and when the join-line deadline is demoted to the members (R-T2, no act `WITHIN`), each
+member evaluates it again at its own first event, so a ledger-reading `e` is read once for the group
+and once more per member. Stated as a limit; no witness reads the ledger in an anchor. In the
 demoted case each member's environment binds `THE ARMING` to the `EVERY`'s arming (`memberEnv`,
 `:2273`) so a nested `EVERY` does not read its enclosing obligation's arming there (witness:
 `after delivery`, 5 + 14 = 19). On the ACT line of a nested `EVERY`, by contrast, `OF THE ARMING`
@@ -3165,7 +3167,7 @@ returns. (The brief's path `doc/reference/ledger` does not exist; the ledger's p
   `WITHIN` moves the landlord's reparation later (act 30: 35), and the state deadline is compared
   only after the join (`Barrier3`/`Barrier4`, reached from `barrierJoined` alone; §3.4's as-built
   note). R-Q5's words — "the failure time is the state's deadline, whatever the acts' modals" —
-  read alone give 15 here. Found by round 1 (R1-2): the `README.md` row and the skill's sentence
+  read alone give 15 here. **BUILT 2026-12-24 (legalese/l4-ide#1274): 15, and this bullet is the record of how it was.** Found by round 1 (R1-2): the `README.md` row and the skill's sentence
   had stated the state-layer rule without EVERY.md's "everyone acted, but the last act landed
   after" limit; both now carry it and the README names the 19. **RULED 2026-09-21 (§2.6, A4): the earliest deadline missed on either layer (15 here).** Not built —
   the
@@ -3806,7 +3808,7 @@ Within one run they always ran to the end of the events, and their later failure
 A compound's value now holds the compound beside its answer when something in it still waits (`ValHeld`, `jl4-core/src/L4/Evaluate/ValueLazy.hs`), for a `RAND`, an `EVERY` fork and a barrier with no `LEST`, and for an `ROR` with a failed side while no event later than that failure has come; the next call goes on with it.
 An `ROR` reads a settled verdict as breached, and lets such a side go while another is open, since the third PR (`readLostAlternatives`); N17, option B, rules it, and card S4's condition (3) says when it does not.
 An obligation still waiting when a call ends also keeps the instant it was armed at, so `OF THE ARMING` counts from there in the next call (`leaveResidual`, `Machine.hs`); that is not one of #1260's cases, and was found by the review of this change.
-A side that holds what is left of an `EVERY … ONCE ALL HAVE` whose join was lost between two calls (#1266) is not held beside an open `ROR`: its breach need not be at the instant one run gives.
+An `EVERY … ONCE ALL HAVE` that still waits for a member when a call ends goes on as the group in the next (`ValGroup`, 2026-12-24, legalese/l4-ide#1266): the value holds its join line, its members, who has acted and when, and its own deadline, beside the members as they print.
 An answer that a run starts before the failures it holds is used as it prints, and not as what an earlier call left running (assumed, not ruled).
 What one run answers is unchanged, printed, serialised or explored, and so is the count of open obligations: the obligations kept beside an answer are not counted in the run that is over.
 Not built: an error or refusal beside the breach (condition 2); text that says which duties still run beside a breach, or that a failure in its list came later than the verdict.

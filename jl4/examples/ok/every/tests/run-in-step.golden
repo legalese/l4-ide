@@ -1,0 +1,18 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+run-in-step.l4:35:1-38:29:
+  FULFILLED
+run-in-step.l4:47:1-49:16:
+  PARTY carol MUST pay WITHIN 7 HENCE FULFILLED
+  NOTE: the clock stands at 3
+run-in-step.l4:62:1-65:31:
+  (PARTY alice MUST sign PROVIDED ((RECALL OFFICIAL's "inspected") EQUALS NOTHING) WITHIN 8 HENCE `the join`) RAND FULFILLED
+  NOTE: the clock stands at 1
+  Official record:
+    COMMIT `inspected` IS TRUE   [party=landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
+run-in-step.l4:67:1-70:31:
+  (PARTY alice MUST sign PROVIDED ((RECALL OFFICIAL's "inspected") EQUALS NOTHING) WITHIN 8 HENCE `the join`) RAND FULFILLED
+  NOTE: the clock stands at 1
+  Official record:
+    COMMIT `inspected` IS TRUE   [party=landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
