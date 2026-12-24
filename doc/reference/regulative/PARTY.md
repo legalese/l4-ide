@@ -14,7 +14,7 @@ PARTY party DO action
 
 The rest of the rule (`PROVIDED`, `WITHIN`, `HENCE`, `LEST`) is described in [Deadlines and consequences](consequences.md).
 
-**Example files:** [party-example.l4](party-example.l4), [must-example.l4](must-example.l4), [may-example.l4](may-example.l4), [shant-example.l4](shant-example.l4)
+**Example file:** [party-example.l4](party-example.l4)
 
 ## PARTY
 
