@@ -4033,7 +4033,9 @@ data DeadlinePosition = ActDeadline | JoinLineDeadline
 -- first, so a duration whose type is not yet known is still taken as a
 -- NUMBER; then the PERIOD reading; and when neither holds, the NUMBER reading
 -- once more, so that the mismatch reported is the one reported before
--- periods existed, word for word ('orElse' backtracks the whole state). A
+-- periods existed, word for word ('orElseKeepAll' backtracks the whole state,
+-- and keeps the candidates that failed beside the ones that did not, so that a
+-- name defined twice is reported as that, legalese/l4-ide#1350). A
 -- join line's @WITHIN@ takes a NUMBER only: the barrier's lowering has no
 -- period case.
 checkDeadline :: DeadlinePosition -> Deadline Name -> Check (Deadline Resolved)
@@ -4041,9 +4043,18 @@ checkDeadline pos = onLine . \ case
   MkDeadline dann d ma -> do
     dR <- case pos of
       ActDeadline ->
-        checkExpr (durationCtx ma) d number
-          `orElse` checkExpr (durationCtx ma) d period
-          `orElse` checkExpr (durationCtx ma) d number
+        -- A name with two meanings that both check is ambiguous, in one way,
+        -- whichever of them the rest of the check runs on: the outcomes of
+        -- it that leave the state alike are one outcome, as they are for any
+        -- expression ('softpruneAlike'), whatever the names they resolved
+        -- to, since the deadline is read by nothing that could tell them
+        -- apart. Kept apart, a chain of n obligations with such a deadline
+        -- each ran the rest of the chain three times, and cost 20 GB at ten
+        -- (legalese/l4-ide#1350).
+        softpruneAlike (const ()) $
+          checkExpr (durationCtx ma) d number
+            `orElseKeepAll` checkExpr (durationCtx ma) d period
+            `orElseKeepAll` checkExpr (durationCtx ma) d number
       JoinLineDeadline -> checkExpr (durationCtx ma) d number
     maR <- traverse (checkAnchor EdgeWithin pos) ma
     pure (MkDeadline dann dR maR)

@@ -1,0 +1,20 @@
+-- legalese/l4-ide#1350: `WITHIN d` where `d` is defined twice with one type, here
+-- in two sections of which neither is the rule's own. The duration is tried as a
+-- NUMBER, then as a PERIOD, and the check used to report an "internal ambiguity
+-- error ... should be reported as a bug" at 1:1; it says that `d` is defined twice,
+-- and where, as for any other name.
+
+IMPORT periods
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver
+
+GIVETH A DEONTIC Person Action
+`the duty` MEANS
+  PARTY Seller MUST deliver WITHIN d
+
+§ `Part 1`
+d MEANS 2 weeks
+
+§ `Part 2`
+d MEANS 3 weeks
