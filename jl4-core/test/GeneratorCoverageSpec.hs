@@ -97,7 +97,23 @@
 --     ('batchDirectives'); 'moduleSizes' (L4_GEN_SIZES=1) times larger ones.
 --     On nye on 2026-12-24 the time grew in step with the number of
 --     directives up to 3,000 of them, most of it the type checker.
-module GeneratorCoverageSpec (spec) where
+module GeneratorCoverageSpec
+  ( spec
+    -- * What the exhaustive small run (SmallScopeSpec, phase B) reuses
+    --
+    -- The generator's contracts and how they are written, the events, how the
+    -- log is read into a state, and how C2's cuts are put in a class. Phase B
+    -- classifies its cuts with 'c2ClassOf', so that a known exception has one
+    -- name in both modules.
+  , Node (..), Form (..), GModal (..), GJoin (..), Win (..), Anch (..), Guard (..), Recur (..), Terminal' (..)
+  , Case (..), mkCase, mk, render, selfMark, takesNumber, ruleName, header, nameCount
+  , baseKinds, groupGrid, repeatKinds, wrappedKinds, nestKinds, droppedKinds, pairKindNames, coreKindNames
+  , Ev (..), evText, evTime, actors, descendants
+  , party, action, tshow, dur, openAt, joinDur, instantAt
+  , St (..), Occ (..), classify, barrierWaits, refusalOf
+  , C2Class (..), c2ClassOf, c2ClassNote
+  , answerOf, sidesOf, isRefusal, fixedNow
+  ) where
 
 import Control.Exception (evaluate)
 import Control.Monad (forM_, unless, when)
@@ -1739,10 +1755,7 @@ reduce cs rs = foldMap perCase (zip [0 ..] cs)
           evsOf s = maybe [] snd (listToMaybe' (drop s scs))
           classified = Map.fromList [ ((s, j), (classify (refusalOf res) steps c.root, steps)) | (Cov s j, (res, steps)) <- mine ]
           rawResults = Map.fromList [ ((s, j), (res, steps)) | (Cov s j, (res, steps)) <- mine ]
-          waitingAt = Map.map (any waiting . fst) classified
-          waiting o = case o.occNode.form of
-            FGroup _ j _ _ _ _ _ | j `elem` [Once, OnceWithin] -> o.occState `elem` [Awaiting, PartlyDone]
-            _ -> False
+          waitingAt = Map.map (barrierWaits . fst) classified
           wholes = Map.fromList [ (s, (answerOf res, sidesOf res)) | (Cov s j, (res, _)) <- mine, j == length (evsOf s) ]
           covTally = flip foldMap (Map.toList classified) \ ((sc, j), (occs, steps)) -> mempty
             { cells = Map.fromListWith (+) [ ((rowOf o.occNode.form, o.occState), 1) | o <- occs ]
@@ -1778,19 +1791,8 @@ reduce cs rs = foldMap perCase (zip [0 ..] cs)
                       if first `isPrefixOf` steps then mempty {logPrefix = 1} else mempty {logOther = 1}
                     _ -> mempty
                   put cl d = mempty {cuts' = 1, byClass = Map.singleton cl [d]}
-                  klass
-                    | cutText == one && cutSides == oneSides = if waits then Just (SameWaiting, detail one cutText) else Nothing
-                    | cutText == one = Just (LedgerDiffers, detail oneSides cutSides)
-                    | isLoud cutText = Just (Loud, detail one cutText)
-                    | hasRor, Just stripped <- stripLostSide one, sameModuloParens stripped cutText = Just (LostSide, detail one cutText)
-                    | refusesOwnOr cutText, not (isRefusal one) = Just (RefuseInOr, detail one cutText)
-                    | waits = Just (if hasRor then SilentWithRor else SilentNoRor, detail one cutText)
-                    | otherwise = Just (Unexplained, detail one cutText)
-                  hasRor = any (\ n -> case n.form of FOr {} -> True; _ -> False) (descendants c.root)
-                  -- the refusal is the message of a REFUSE that is an operand of an ROR
-                  refusesOwnOr t = isRefusal t && or
-                    [ ("\"r" <> tshow o.nid <> "\"") `Text.isInfixOf` t
-                    | n <- descendants c.root, FOr x y <- [n.form], o <- [x, y], FTerm RefuseT <- [o.form] ]
+                  klass = (\ cl -> (cl, if cl == LedgerDiffers then detail oneSides cutSides else detail one cutText))
+                    <$> c2ClassOf c.root waits (one, oneSides) (cutText, cutSides)
               in logs <> case klass of
                    Nothing -> mempty {cuts' = 1, same = 1}
                    Just (cl, d) -> put cl d <> (if cl == SameWaiting then mempty {same = 1} else mempty)
@@ -1798,6 +1800,35 @@ reduce cs rs = foldMap perCase (zip [0 ..] cs)
     listToMaybe' = \ case
       (x : _) -> Just x
       []      -> Nothing
+
+-- | Whether a barrier (@ONCE ALL HAVE@) of the contract is still waiting for
+-- its members: armed, or some members done and the join not yet logged.
+barrierWaits :: [Occ] -> Bool
+barrierWaits = any waiting
+  where
+    waiting o = case o.occNode.form of
+      FGroup _ j _ _ _ _ _ | j `elem` [Once, OnceWithin] -> o.occState `elem` [Awaiting, PartlyDone]
+      _ -> False
+
+-- | The class of a cut C2 compares: the answer and the notes and ledger of the
+-- one run, those of the calls, and whether a barrier waited at an end of a call.
+-- 'Nothing' when they are the same and no barrier waited. The order of the
+-- tests is the order of the classes' meaning: the most specific first.
+c2ClassOf :: Node -> Bool -> (Text, Text) -> (Text, Text) -> Maybe C2Class
+c2ClassOf root waits (one, oneSides) (cutText, cutSides)
+  | cutText == one && cutSides == oneSides = if waits then Just SameWaiting else Nothing
+  | cutText == one = Just LedgerDiffers
+  | isLoud cutText = Just Loud
+  | hasRor, Just stripped <- stripLostSide one, sameModuloParens stripped cutText = Just LostSide
+  | refusesOwnOr cutText, not (isRefusal one) = Just RefuseInOr
+  | waits = Just (if hasRor then SilentWithRor else SilentNoRor)
+  | otherwise = Just Unexplained
+  where
+    hasRor = any (\ n -> case n.form of FOr {} -> True; _ -> False) (descendants root)
+    -- the refusal is the message of a REFUSE that is an operand of an ROR
+    refusesOwnOr t = isRefusal t && or
+      [ ("\"r" <> tshow o.nid <> "\"") `Text.isInfixOf` t
+      | n <- descendants root, FOr x y <- [n.form], o <- [x, y], FTerm RefuseT <- [o.form] ]
 
 -- ---------------------------------------------------------------------------
 -- The scope, the corpus, the run

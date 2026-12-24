@@ -359,6 +359,7 @@ test-suite jl4-core-test
     BitemporalRecallSpec
     BreachClocksSpec
     GeneratorCoverageSpec
+    SmallScopeSpec
     DatedTraceSpec
     NumberTraceClockSpec
     SiblingReadsSpec
