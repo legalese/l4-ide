@@ -173,7 +173,7 @@ import L4.Annotation (HasSrcRange (..), emptyAnno, getAnno)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..), skipped)
 import L4.Evaluate.ValueLazy hiding (Blame)
-import L4.EvaluateLazy.Machine (anchorInstant, pattern ValFulfilled)
+import L4.EvaluateLazy.Machine (anchorInstant, lifecycleGroupDeadlineUnique, pattern ValFulfilled)
 import L4.EvaluateLazy
   ( EntityInfo
   , EvalDirectiveResult (..)
@@ -423,7 +423,7 @@ readSitesOf main imported = MkReadSites
       | (Def u n, [], _) <- rules
       , Set.member u readers ]
   , rsDatedDue = Set.fromList
-      [ r | Regulative _ d <- everyExpr, maybe False datedDue d.due, Just r <- [rangeOf d.action] ]
+      [ r | Regulative _ d <- everyExpr, any datedDue (maybeToList d.due <> onceDue d.join), Just r <- [rangeOf d.action] ]
   , rsDatedOpen = Set.fromList
       [ r | Regulative _ d <- everyExpr, maybe False datedOpen d.opens, Just r <- [rangeOf d.action] ]
   , rsAmbiguous = Set.unions [ us | us <- Map.elems spelt, Set.size us > 1 ]
@@ -432,6 +432,10 @@ readSitesOf main imported = MkReadSites
   where
     spelt = Map.fromListWith Set.union
       [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- topTermNames m ]
+    -- a group's own deadline is its members' too ('deadlineOf')
+    onceDue = \ case
+      Just (JoinOnce _ _ (Just d)) -> [d]
+      _                            -> []
     datedDue = \ case
       MkBefore _ _ -> True
       MkDeadline _ _ anchor -> isJust anchor
@@ -1184,7 +1188,8 @@ stateKey ex pos = do
   let verdictParts = [ RootText (verdictKeyText v) | Just v <- [breachVerdictOf pos] ]
                      <> [ RootText ("failure outside the residual, at the clock: " <> l) | l <- lostFailures pos ]
   (held, cut) <- keyMeanings ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
-  pure ( MkStateKey { skResidual = residual <> waitingText waiting, skMeaning = held, skLedger = cells
+  groups <- groupLines pos
+  pure ( MkStateKey { skResidual = residual <> waitingText waiting <> groups, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
        , MkKeyNotes
            { knHeld = [ either (const Nothing) Just =<< x | x <- map snd deadlines <> openings ]
@@ -1309,6 +1314,16 @@ waitingLines withTimes pos dues opens = sort (carried <> unread)
     opening = \ case
       Just (Right o) | o > pos.posClock -> Just ("AFTER " <> prettyRatio (o - pos.posClock))
       _                                 -> Nothing
+
+-- | What the members that still wait know of their group and do not print: what
+-- @THE DEADLINE@ names so far in what follows the join. Two positions that differ
+-- in it go on to different duties.
+groupLines :: Position -> IO Text
+groupLines pos = do
+  known <- for (maybe [] liveObligations pos.posResidual) \ raw -> carriedInstant raw.roEnv lifecycleGroupDeadlineUnique
+  pure case nubOrd (catMaybes known) of
+    [] -> ""
+    ds -> "\n  [THE DEADLINE so far, for what follows the join: in " <> Text.intercalate "; in " [ prettyRatio (d - pos.posClock) | d <- ds ] <> "]"
 
 waitingText :: [Text] -> Text
 waitingText [] = ""

@@ -85,6 +85,10 @@ module L4.EvaluateLazy.Machine
 , isPeriodValue
 , countPeriodFrom
 , lifecycleClockUnique
+, lifecycleArmedUnique
+, lifecycleGroupWithinUnique
+, lifecycleGroupFromUnique
+, lifecycleGroupDeadlineUnique
 , datedClockGuard
 , outOfDateOrder
 , pattern ValEvent
@@ -1318,13 +1322,17 @@ withoutHandoffStamp env = asks (.deonticLog) >>= \ case
 -- evaluation, so nothing that keys on an address can mistake it for another
 -- reference of the same evaluation ('instantCarrierAddress' says why).
 instantCarrier :: WHNF -> Eval Reference
-instantCarrier v = do
+instantCarrier = carrierOf . WHNF
+
+-- | 'instantCarrier', for a value that is not worked out yet.
+carrierOf :: Thunk -> Eval Reference
+carrierOf thunk = do
   uri <- asks (.moduleUri)
   counter <- asks (.instantSupply)
   k <- liftIO (atomicModifyIORef' counter \ c -> (c + 1, c))
   address <- maybe (userException (UserError "an evaluation read THE INSTANT in more guards than it can number")) pure
     (instantCarrierAddress k)
-  pointer <- liftIO (newIORef (WHNF v))
+  pointer <- liftIO (newIORef thunk)
   pure (MkReference (MkAddress uri address) pointer)
 
 -- | The origin a continuation's environment carries, if the writer is on and
@@ -3711,6 +3719,7 @@ lostIn = \ case
   _ -> pure False
   where
     lostFrame ls = case ls.lsOp of
+      _ | Just step <- ls.lsGroup -> anyM (settledBy (lockstepSpan ls)) (groupBreaches step)
       ValROr  -> pure ls.lsAllLost
       ValRAnd -> anyM slotLost ls.lsSlots
       where
@@ -3803,17 +3812,18 @@ settledRandIn = \ case
     -- a barrier with no LEST is lost as a RAND of its members is
     -- ('barrierFinish'); one with a LEST has no member that is breached
     groupBreachIn ls step = do
-      perSlot <- for ls.lsSlots \ case
-        SlotDone (shownValue -> ValBreached r) -> pure (Just [r])
-        SlotDone _ -> pure (Just [])
+      readable <- for ls.lsSlots \ case
+        SlotDone _ -> pure True
         SlotPaused po -> flip fmap (pausedBreachIn po) \ case
-          Just Nothing -> Just []
-          _            -> Nothing
-        _ -> pure Nothing
-      pure $ flip fmap (concat <$> sequence perSlot) \ rs -> flip fmap (nonEmpty rs) \ failed ->
-        let blames  = breachBlame <$> failed
-            verdict = breachOf (combineAll blames)
-        in (verdict, [noteJoin (rangeOf step.ctx.deonton) (toList blames), tellGroupLost step verdict])
+          Just Nothing -> True
+          _            -> False
+        _ -> pure False
+      pure if and readable
+        then Just $ flip fmap (nonEmpty (groupBreaches step)) \ failed ->
+          let blames  = breachBlame <$> failed
+              verdict = breachOf (combineAll blames)
+          in (verdict, [noteJoin (rangeOf step.ctx.deonton) (toList blames), tellGroupLost step verdict])
+        else Nothing
     -- 'Nothing' when it cannot be told; @Just Nothing@ when nothing in the
     -- RAND is breached yet; otherwise its breach so far, with the steps to
     -- log, innermost first, if it is read as settled
@@ -5804,7 +5814,7 @@ backwardContractFrame val = \ case
     let better = case step.tLast of
           Just l | l.actAt > stamp -> step.tLast
           _                        -> Just MkLastAct {actAt = stamp, actRound = seen, actRest = evsRef}
-        step' = step {tLast = better}
+        step' = step {tLast = better, doneBy = (step.current, stamp) : step.doneBy}
     -- the completer's own absolute deadline, when it had one, so the
     -- HENCE can be told the LATEST of them ('dueLatest'); a maximum, so the
     -- roll's order decides nothing here (it does decide the stream, above)
@@ -5822,7 +5832,9 @@ backwardContractFrame val = \ case
   -- nobody had an act deadline, so there is no 'dueLatest'.
   BarrierEmpty BarrierEmptyFrame {..} -> do
     t <- assertTime val
-    barrierJoined ctx t ctx.events Nothing
+    case joinStateDue ctx of
+      Nothing -> barrierJoined ctx t ctx.events Nothing
+      Just d  -> readGroupDeadline ctx (Just t) d
   -- EVERY, the barrier: a failing member's anchor, forced. Kept in roll
   -- order; 'barrierFinish' picks the earliest. The failure's stream position
   -- is forced next ('Barrier5c'): it breaks a tie between two failures at
@@ -5901,39 +5913,11 @@ backwardContractFrame val = \ case
       Left _ | Just ns <- unknownNames val -> stuckOn ns
       Left e -> internalException (RuntimeTypeError e)
     let stateDeadline = origin + stateDue
-    if joinTime > stateDeadline
-      then barrierStateMissed ctx joinTime stateDeadline
-      else do
-        tRef <- allocateValue (ValNumber joinTime)
-        dRef <- allocateValue (ValNumber stateDeadline)
-        fireBarrierHence ctx (Just dRef) tRef joinEvents
-  -- EVERY, the barrier, the state layer's LEST ('barrierStateMissed'): the
-  -- walk from the barrier's arming to the first event stamped after the
-  -- state deadline, one cons cell per step — the cell, then its event, then
-  -- the event's stamp — so the LEST is handed the stream from that event
-  -- on, as the act layer hands its LEST the stream from the revealing
-  -- event on. The walk stops at the FIRST such event and keeps everything
-  -- after it (a trace is stamp-sorted, so that is also every such event).
-  BarrierTrim BarrierTrimFrame {..} -> case val of
-    ValNil -> barrierStateLest ctx lestExpr cutoffRef cell
-    ValCons e es -> do
-      pushCFrame (BarrierTrimEvent BarrierTrimCellFrame {rest = es, ..})
-      continueRef e
-    _ -> internalException $ RuntimeTypeError $
-      "expected LIST EVENT but found: " <> prettyLayout val <> " when trimming a barrier's stream to its state deadline"
-  BarrierTrimEvent BarrierTrimCellFrame {..} -> case val of
-    ValEvent _ _ tR -> do
-      pushCFrame (BarrierTrimStamp BarrierTrimCellFrame {..})
-      continueRef tR
-    _ -> internalException $ RuntimeTypeError $
-      "expected an EVENT but found: " <> prettyLayout val <> " when trimming a barrier's stream to its state deadline"
-  BarrierTrimStamp BarrierTrimCellFrame {..} -> do
-    stamp <- assertTime val
-    if stamp > cutoff
-      then barrierStateLest ctx lestExpr cutoffRef cell
-      else do
-        pushCFrame (BarrierTrim BarrierTrimFrame {cell = rest, ..})
-        continueRef rest
+    case empty of
+      Nothing -> onBarrier \ step -> step {within = GroupDeadline stateDeadline}
+      Just t
+        | t > stateDeadline -> barrierStateMissed ctx t stateDeadline ctx.events
+        | otherwise         -> barrierJoined ctx t ctx.events (Just stateDeadline)
   RBinOp1 MkRBinOp1 {..}
     -- NOTE: this is weirdly asymmetric because
     -- in case of AND we can never abort earlier but have to instead
@@ -6680,7 +6664,20 @@ startBarrier ctx members mdue = do
     fp <- defSentinel (MkName emptyAnno (NormalName joinFailpointName))
     fpRef <- allocateValue (ValUnappliedConstructor fp)
     pure (fp, fpRef)
-  case map (barrierMember ctx cp cpRef mfail mdue) members of
+  -- no address from the supply for these ('instantCarrier')
+  let unread env e = carrierOf (Unevaluated Set.empty e env)
+  ofGroup <- case joinStateDue ctx of
+    Just (MkDeadline _ duration anchor) -> do
+      within <- unread (joinLineEnv ctx) duration
+      from <- case anchor of
+        Just (AnchorAt _ e) -> Just <$> unread (joinLineEnv ctx) e
+        _                   -> pure Nothing
+      pure (Map.insert lifecycleGroupWithinUnique within . maybe id (Map.insert lifecycleGroupFromUnique) from)
+    _ -> pure id
+  let carrying = \ case
+        ValObligation env party act opens due hence lest -> ValObligation (ofGroup env) party act opens due hence lest
+        v -> v
+  case map (carrying . barrierMember ctx cp cpRef mfail mdue) members of
     -- an empty cast is joined at its arming: the join fires there, through
     -- the ONCE line's WITHIN when it has one ('BarrierEmpty', 'barrierJoined')
     []       -> do
@@ -6700,7 +6697,8 @@ startBarrier ctx members mdue = do
         , lsBase = dyn0, lsEvents = ctx.events, lsDropped = [], lsHeld = []
         , lsGroup = Just BarrierStepFrame
             { ctx, checkpoint = cp, failpoint = fmap fst mfail
-            , current = 0, tLast = Nothing, dueLatest = Nothing, failures = [], lapsed = False }
+            , current = 0, tLast = Nothing, roster = armed, doneBy = [], dueLatest = Nothing, failures = [], lapsed = False
+            , within = maybe NoGroupDeadline (const GroupDeadlineUnread) (joinStateDue ctx) }
         , lsRest = Nothing, lsAllLost = False }
 
 -- | A member of a barrier has finished: read its result, which is one of its
@@ -6755,52 +6753,149 @@ memberDone ls step val = case val of
 -- | The instants in a member's sentinel have been read: go on with the round.
 -- The barrier's frame lies under the ones that read them ('memberDone').
 barrierNext :: BarrierStepFrame -> Machine Config
-barrierNext step = withPoppedFrame \ case
-  Just (Lockstep ls) | isJust ls.lsGroup -> lockstepNext ls {lsGroup = Just step}
+barrierNext step = onBarrier (const step)
+
+-- | Go on with the barrier whose frame is the next one on the stack.
+onBarrier :: (BarrierStepFrame -> BarrierStepFrame) -> Machine Config
+onBarrier f = withPoppedFrame \ case
+  Just (Lockstep ls) | Just step <- ls.lsGroup -> lockstepNext ls {lsGroup = Just (f step)}
   _ -> internalException $ RuntimeTypeError "a barrier's member was read outside its barrier"
 
 -- | Every member has taken the event: does it decide the barrier?
 --
--- A failure under a @LEST@ does, and the members that still wait are let go,
--- with whatever they would have met later (assumed, not ruled, 2026-12-24). So
--- does a permission that has lapsed: the join cannot fire. (A barrier has one
--- modal, so the two never meet.) A breach, with no @LEST@, does not end the
--- others: their later failures join its list (card S2, option A). When nobody
--- waits any more, 'barrierFinish' decides.
+-- The barrier fails at the first of its members' failures, or at the deadline
+-- on its @ONCE@ line, whichever took effect first (the member's on a tie). That
+-- deadline counts as soon as an event has passed it, whether or not the
+-- members act later (ruled by Meng, 24 December 2026, legalese/l4-ide#1274).
+--
+-- A failure under a @LEST@ ends the barrier, and the members that still wait
+-- are let go, with whatever they would have met later (assumed, not ruled,
+-- 2026-12-24). So does a permission that has lapsed: the join cannot fire. With
+-- no @LEST@ a member's failure does not end the others, and their later failures
+-- join the barrier's list (card S2, option A). When nobody waits any more,
+-- 'barrierFinish' decides.
+--
+-- The deadline on the @ONCE@ line ends every member, whatever its own window
+-- (assumed, not ruled, 2026-12-24): what is done after it decides nothing. With no
+-- @LEST@ a @MUST@ or @DO@ that was not done by then is a failure at that
+-- deadline; a prohibition that still runs then has not been kept to its end, so
+-- the barrier fails too, but nobody has done what is forbidden, and the breach
+-- names nobody.
 groupSettle :: LockstepFrame -> BarrierStepFrame -> Machine Config
 groupSettle ls step
-  | f : fs <- sortOn fst step.failures
-  , (_, BarrierFailedAt {failTimeRef, failEvsRef, failDueRef}) <- earliestFailure (snd <$> f :| fs) = do
-      -- the LEST is handed the anchor, the residual stream AND the missed
-      -- deadline of the member whose failure anchors it (R-Q7B's THE
-      -- DEADLINE under a barrier's LEST is the earliest failer's, by the
-      -- same choice)
-      letGo
-      barrierFail step.ctx failDueRef failTimeRef failEvsRef
-  | step.lapsed = do
-      letGo
-      -- P2b: a MAY member lapsed under a barrier with no LEST; the join can
-      -- never fire. 'ValFulfilled' carries no time, so no clock.
-      tellDeonticStep $ plainStep Nothing Nothing NoEvent step.ctx.norm JoinStalled
-      continueBackward ValFulfilled
-  | not (null (pausedSlots ls.lsSlots)) = do
-      setDyn ls.lsBase
+  | GroupDeadlineUnread <- step.within
+  , Just (Just _) <- ls.lsCell
+  , Just d <- joinStateDue step.ctx = do
+      setDyn ls.lsBase {dyMuted = ls.lsBase.dyMuted + 1}
       pushFrame (Lockstep ls)
-      continueRef ls.lsStream
+      readGroupDeadline step.ctx Nothing d
   | otherwise = do
-      setDyn ls.lsBase
-      barrierFinish ls.lsTaken step [ v | SlotDone v <- ls.lsSlots ]
+      late <- case (step.within, ls.lsCell) of
+        (GroupDeadline d, Just (Just e)) -> do
+          (party, act, stamp) <- eventRead e
+          pure (if stamp > d then Just (d, stamp, party, act, e) else Nothing)
+        _ -> pure Nothing
+      case late of
+        Just (d, stamp, party, act, e)
+          -- everybody was done in time, although this event is what shows it
+          | null (undone d) -> decide
+          -- the members that were not done by then are the ones that failed
+          -- (R-Q5: "the blame is the set"), each at its own deadline if that
+          -- came first and otherwise at the group's
+          | isNothing step.ctx.deonton.lest, modal `elem` [DMust, DDo] -> do
+              letGo
+              failures <- for (undone d) \ (i, member) -> case lookup i step.failures of
+                Just f | maybe False (<= d) (failedAt f) -> pure (i, f)
+                _ -> (i,) . BarrierBreached <$> missedBy d stamp party act member
+              within <- if lostBy d
+                then pure step.within
+                else NoGroupDeadline <$ tellDeonticStep (plainStep (Just stamp) Nothing NoEvent step.ctx.norm (JoinExpired ToBreach d))
+              barrierFinish ls.lsTaken step {failures, within} []
+          | lostBy d -> case step.ctx.deonton.lest of
+              Nothing -> do
+                letGo
+                barrierFinish ls.lsTaken step {failures = [ f | f <- step.failures, maybe False (<= d) (failedAt (snd f)) ]} []
+              Just _ -> decide
+          | otherwise -> do
+              letGo
+              events <- allocateValue (ValCons e ls.lsStream)
+              barrierStateMissed step.ctx stamp d events
+        Nothing -> decide
   where
+    decide = settle step
+    modal = step.ctx.deonton.action.modal
+    undone d = [ (i, m) | (i, m) <- zip [0 ..] step.roster, maybe True (> d) (lookup i step.doneBy) ]
+    missedBy d stamp evParty evAct = \ case
+      ValObligation env party act _ _ _ _ -> do
+        partyR <- either (`allocate_` env) allocateValue party
+        let timing = Timing {effective = d, observed = stamp, revealedBy = Just (evParty, evAct)}
+        pure (DeadlineMissed evParty evAct stamp (singleBlame (MissedDeadline partyR act d timing)))
+      other -> internalException $ RuntimeTypeError $
+        "expected a barrier member's obligation but got: " <> prettyLayout other
+    settle st
+      | f : fs <- sortOn fst st.failures
+      , (_, BarrierFailedAt {failTimeRef, failEvsRef, failDueRef}) <- earliestFailure (snd <$> f :| fs) = do
+          -- the LEST is handed the anchor, the residual stream AND the missed
+          -- deadline of the member whose failure anchors it (R-Q7B's THE
+          -- DEADLINE under a barrier's LEST is the earliest failer's, by the
+          -- same choice)
+          letGo
+          barrierFail st.ctx failDueRef failTimeRef failEvsRef
+      | st.lapsed = letGo >> barrierStalled st.ctx
+      | not (null (pausedSlots ls.lsSlots)) = do
+          setDyn ls.lsBase
+          pushFrame (Lockstep ls {lsGroup = Just st})
+          continueRef ls.lsStream
+      | otherwise = do
+          setDyn ls.lsBase
+          barrierFinish ls.lsTaken st [ v | SlotDone v <- ls.lsSlots ]
+    lostBy d = or [ maybe False (<= d) (failedAt f) | (_, f) <- step.failures ]
+    failedAt = \ case
+      BarrierFailedAt {failAt}     -> Just failAt
+      BarrierBreached {failReason} -> breachEffective (breachBlame failReason)
     letGo = do
       for_ ls.lsSlots \ case
         SlotPaused po -> dropPaused po
         _             -> pure ()
       -- after the drops, which unwind state-restoring frames of their own
       setDyn ls.lsBase
+    -- a member has taken the event, so its stamp has been read
+    eventRead e = peekWHNF e >>= \ case
+      Just (ValEvent party act t) -> peekClock t >>= maybe unread (pure . (party, act,))
+      _                           -> unread
+    unread = internalException $ RuntimeTypeError "a barrier's members took an event without reading its time"
+
+-- | The breaches a barrier with no @LEST@ has seen, in roll order.
+groupBreaches :: BarrierStepFrame -> [ReasonForBreach Reference]
+groupBreaches step = [ failReason | (_, BarrierBreached {failReason}) <- sortOn fst step.failures ]
+
+-- | Work out the deadline on the @ONCE@ line ('Barrier3', 'Barrier4').
+readGroupDeadline :: QuantCtx -> Maybe Rational -> Deadline Resolved -> Machine Config
+readGroupDeadline ctx empty = \ case
+  MkDeadline _ duration _ -> do
+    pushFrame (ContractFrame (Barrier3 BarrierStateDueFrame {ctx, empty}))
+    continueExpr (joinLineEnv ctx) duration
+  MkBefore{} -> beforeOnJoinLine
+
+-- | P2b: a @MAY@ barrier with no @LEST@ that cannot be joined any more: a
+-- member's permission has lapsed, or the group's deadline has passed. Nothing
+-- was owed. 'ValFulfilled' carries no time, so the step has no clock.
+barrierStalled :: QuantCtx -> Machine Config
+barrierStalled ctx = do
+  tellDeonticStep $ plainStep Nothing Nothing NoEvent ctx.norm JoinStalled
+  continueBackward ValFulfilled
+
+-- | The breach of a barrier whose own deadline passed with nobody to name: a
+-- prohibition's, or one over an empty cast.
+groupLate :: Rational -> Rational -> Machine (ReasonForBreach Reference)
+groupLate deadline stamp = do
+  reason <- allocateValue (ValString "the group's deadline, on the ONCE line, passed before every member was done")
+  let timing = Timing {effective = deadline, observed = max deadline stamp, revealedBy = Nothing}
+  pure (ExplicitBreach (singleBlame (DeclaredBreach Nothing (Just reason) (Just timing))))
 
 -- | What follows a barrier can start from an event before the one just taken:
--- a @LEST@ from the first event past the @ONCE@ line's @WITHIN@, or a @HENCE@
--- from an act that another member's later act did not overtake. The compounds
+-- a @HENCE@ from an act that a later one in the history did not overtake,
+-- because the times of the events go backwards. The compounds
 -- around the barrier have taken those events already, so an access in there
 -- must not be ordered by their event counts ('takenOn'; smucclaw/l4-ide#1069).
 takenBefore :: Machine ()
@@ -6814,11 +6909,15 @@ takenBefore = do
 -- the anchoring failure's revealing stamp — in hand for a missed deadline,
 -- absent only when the anchoring member's own breach was an explicit BREACH.
 -- It is lost along its members' operand tree, as a RAND (SEESAW rule 2), so
--- its entry takes the verdict's two instants.
+-- its entry takes the verdict's two instants. One lost at its own deadline has
+-- said so already ('groupSettle').
 tellGroupLost :: BarrierStepFrame -> ReasonForBreach Reference -> Eval ()
-tellGroupLost step verdict = tellDeonticStep $
+tellGroupLost step verdict = unless saidSo $ tellDeonticStep $
   (plainStep clock Nothing NoEvent step.ctx.norm (JoinFailed ToBreach)) {dsEffective = lostAt, dsObserved = seenAt}
   where
+    saidSo = case step.within of
+      NoGroupDeadline -> isJust (joinStateDue step.ctx)
+      _               -> False
     (lostAt, seenAt) = breachInstants verdict
     clock = case verdict of
       DeadlineMissed _ _ stamp _ -> Just stamp
@@ -6869,15 +6968,15 @@ tellGroupLost step verdict = tellDeonticStep $
 -- The first is for 'groupSettle', in the round that shows the failure; what is
 -- left for here is the second, the members still waiting, and the join.
 barrierFinish :: Int -> BarrierStepFrame -> [WHNF] -> Machine Config
-barrierFinish taken step members = case sortOn fst step.failures of
-  f : fs -> do
+barrierFinish taken step members = case step.failures of
+  _ : _ -> do
     noteDropped pending
     -- Every failed member's own failure, in roll order, combined as a RAND
     -- (SEESAW, spec §6.1.2): the barrier is lost at the earliest effective
     -- instant among them, and the members that failed at that instant are its
     -- decisive entries. A member listed twice on the roll fails twice (no
     -- dedup, RULED 2026-09-15).
-    case nonEmpty [ breachBlame r | (_, BarrierBreached {failReason = r}) <- f : fs ] of
+    case nonEmpty (breachBlame <$> groupBreaches step) of
       Nothing -> internalException $ RuntimeTypeError
         "a barrier with no LEST recorded a failure that is not a breach"
       Just blames -> do
@@ -6907,7 +7006,9 @@ barrierFinish taken step members = case sortOn fst step.failures of
     -- @`the join`@ and @`the join fails`@. Phase-2 limit: the residual does NOT
     -- carry the JOIN LINE, so re-applying it to more events would run the
     -- members and not the join.
-    o : os -> continueBackward (randFoldWHNF step.ctx.env o os)
+    o : os -> do
+      o' <- dueInGroup step o
+      continueBackward . randFoldWHNF step.ctx.env o' =<< traverse (dueInGroup step) os
     [] -> case step.tLast of
       -- every member ran, none is pending, none failed and no MAY lapsed,
       -- so every one of them passed through 'Barrier2', which records a
@@ -6916,9 +7017,46 @@ barrierFinish taken step members = case sortOn fst step.failures of
         "the barrier finished with every member complete but no completion recorded"
       Just l -> do
         when (l.actRound < taken) takenBefore
-        barrierJoined step.ctx l.actAt l.actRest step.dueLatest
+        barrierJoined step.ctx l.actAt l.actRest case step.within of
+          GroupDeadline d -> Just d
+          _               -> step.dueLatest
   where
     pending = filter stillOpen members
+
+-- | What a member still waits on, as it is shown when the events end: due by
+-- the group's deadline where that comes before its own, which is when it ends
+-- ('groupSettle'). It carries what THE DEADLINE names so far in what follows the
+-- join, where that mentions it: two positions that differ in it go on to
+-- different duties, and do not otherwise show it.
+dueInGroup :: BarrierStepFrame -> WHNF -> Eval WHNF
+dueInGroup step = \ case
+  ValObligation env party act opens due hence lest -> do
+    clock <- maybe (pure Nothing) peekClock (Map.lookup lifecycleClockUnique env)
+    let toOpen = case opens of
+          Right (Just (ValNumber o)) -> o
+          _                          -> 0
+        due' = case (step.within, clock, due) of
+          (GroupDeadline d, Just now, Right (ValNumber left)) -> Right (ValNumber (min left (d - now - toOpen)))
+          _                                                   -> due
+        soFar = case step.within of
+          GroupDeadline d -> Just d
+          _               -> step.dueLatest
+    deadline <- if any namesTheDeadline step.ctx.deonton.hence
+      then traverse (instantCarrier . ValNumber) soFar
+      else pure Nothing
+    pure (ValObligation (maybe id (Map.insert lifecycleGroupDeadlineUnique) deadline env) party act opens due' hence lest)
+  v -> pure v
+  where
+    namesTheDeadline e =
+      not (null [ () | Lifecycle _ LifecycleDeadline <- parts e ]) || not (null [ () | Regulative _ d <- parts e, any onIt (closing d <> opening d) ])
+    parts = Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved)))
+    onIt = (== Just LifecycleDeadline) . lifecyclePointOfAnchor
+    closing d = [ a | Just (MkDeadline _ _ (Just a)) <- [d.due, joinDeadlineOf d] ]
+    opening d = [ a | Just (MkOpening _ _ (Just a)) <- [d.opens] ]
+    joinDeadlineOf d = case d.join of
+      Just (JoinOnce _ _ w) -> w
+      Just (JoinUpon _ _ w) -> w
+      Nothing               -> Nothing
 
 -- | The earliest of a barrier's failures, with its position in the order
 -- they were recorded (roll order): a later one replaces the best so far only
@@ -6953,25 +7091,18 @@ earliestFailure (f :| fs) = foldl' pick (0, f) (zip [1 ..] fs)
       BarrierBreached {failReason} -> breachEffective (breachBlame failReason)
 
 -- | The join has fired at @t@ (the last completion, or the arming for an
--- empty cast), with the stream that followed it: run the HENCE through the
--- @ONCE@ line's @WITHIN@ when it has one ('Barrier3'), else at once.
+-- empty cast), with the stream that followed it: run the HENCE.
 --
--- What THE DEADLINE names in that HENCE when the @ONCE@ line has no
--- @WITHIN@: the latest of the members' act deadlines — the instant by which
--- all performance fell due (spec §5.1.1: "the cure period runs from the date
--- performance fell due"), which no roll order can change — and nothing for
--- an empty cast, where nobody had one ('lifecycleRefusal' names that case).
+-- What THE DEADLINE names in that HENCE is the @ONCE@ line's @WITHIN@ when it
+-- has one, and otherwise the latest of the members' act deadlines — the instant
+-- by which all performance fell due (spec §5.1.1: "the cure period runs from
+-- the date performance fell due"), which no roll order can change — and nothing
+-- for an empty cast, where nobody had one ('lifecycleRefusal' names that case).
 barrierJoined :: QuantCtx -> Rational -> Reference -> Maybe Rational -> Machine Config
-barrierJoined ctx t evs dueLatest = case joinStateDue ctx of
-  Nothing -> do
-    tRef <- allocateValue (ValNumber t)
-    dRef <- traverse (allocateValue . ValNumber) dueLatest
-    fireBarrierHence ctx dRef tRef evs
-  Just (MkDeadline _ duration _) -> do
-    pushFrame (ContractFrame
-      (Barrier3 BarrierStateDueFrame {ctx, joinTime = t, joinEvents = evs}))
-    continueExpr (joinLineEnv ctx) duration
-  Just MkBefore{} -> beforeOnJoinLine
+barrierJoined ctx t evs deadline = do
+  tRef <- allocateValue (ValNumber t)
+  dRef <- traverse (allocateValue . ValNumber) deadline
+  fireBarrierHence ctx dRef tRef evs
 
 -- | A @BEFORE@ on a join line is refused by the checker
 -- ('L4.TypeCheck.checkDeadline', @BeforeOnJoinLine@); the machine never
@@ -7062,68 +7193,42 @@ barrierFail ctx deadlineRef timeRef eventsRef = case ctx.deonton.lest of
     pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
     continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
 
--- | Everyone acted, but the last of them acted after the @ONCE … WITHIN@
--- deadline, which bounds the whole (R-T2).
+-- | The @ONCE … WITHIN@ deadline, which bounds the whole (R-T2), has passed,
+-- and the event stamped @seenAt@, the first of @events@, shows it.
 --
--- The LEST is anchored at the state deadline, which is also what THE
--- DEADLINE names in it (R-Q5's state layer, R-Q7B), and it is handed the
--- events AFTER that deadline — the same shape the act layer gives its LEST
--- (from the revealing event on), found here by walking the barrier's stream
--- from its arming to the first event stamped past the deadline
--- ('BarrierTrim'). Until 2026-09-16 the LEST was handed the WHOLE stream
--- from the arming, so a reparation performed before the deadline was
--- missed, even before anyone had acted, discharged it (spec §11.0.1,
--- "Stacking B on C" round 1, R1-5); the join's own residual — what followed
--- the LAST completion — is wrong the other way, since that completion is
--- what landed after the deadline.
+-- The LEST is anchored at that deadline, which is also what THE DEADLINE
+-- names in it (R-Q5's state layer, R-Q7B), and it is handed the events after
+-- it, from the revealing event on — the same shape the act layer gives its
+-- LEST. With no LEST a permission's barrier is simply never joined; any other
+-- is in breach (here only for an empty cast: 'groupSettle' keeps the members of
+-- another running).
 --
 -- P2b logs the 'JoinExpired' step here, in each arm beside the routing it
 -- records, so the log cannot classify the routing differently from the
--- machine. @joinTime@ is the last completion, the step's clock.
-barrierStateMissed :: QuantCtx -> Rational -> Rational -> Machine Config
-barrierStateMissed ctx joinTime deadline = case ctx.deonton.lest of
+-- machine.
+barrierStateMissed :: QuantCtx -> Rational -> Rational -> Reference -> Machine Config
+barrierStateMissed ctx seenAt deadline events = case ctx.deonton.lest of
   Just lestExpr -> do
-    tellDeonticStep $ plainStep (Just joinTime) Nothing NoEvent ctx.norm (JoinExpired ToLest deadline)
+    tellDeonticStep $ plainStep (Just seenAt) Nothing NoEvent ctx.norm (JoinExpired ToLest deadline)
     tRef <- allocateValue (ValNumber deadline)
-    pushFrame (ContractFrame (BarrierTrim BarrierTrimFrame
-      {ctx, lestExpr, cutoff = deadline, cutoffRef = tRef, cell = ctx.events}))
-    continueRef ctx.events
+    barrierStateLest ctx lestExpr tRef events seenAt
+  Nothing | ctx.deonton.action.modal == DMay -> barrierStalled ctx
   Nothing -> do
-    tellDeonticStep $ plainStep (Just joinTime) Nothing NoEvent ctx.norm (JoinExpired ToBreach deadline)
-    reason <- allocateValue (ValString
-      "every member acted, but the last of them acted after the ONCE line's WITHIN deadline")
-    -- SEESAW: the state layer was lost at its deadline, and the late last
-    -- completion is what showed it
-    let timing = Timing {effective = deadline, observed = max deadline joinTime, revealedBy = Nothing}
-    continueBackward (ValBreached (ExplicitBreach (singleBlame (DeclaredBreach Nothing (Just reason) (Just timing)))))
+    tellDeonticStep $ plainStep (Just seenAt) Nothing NoEvent ctx.norm (JoinExpired ToBreach deadline)
+    continueBackward . ValBreached =<< groupLate deadline seenAt
 
--- | The state-layer LEST, applied to the trimmed stream ('BarrierTrim'):
--- @cellRef@ is the first cell of the barrier's stream whose event is
--- stamped after the state deadline (or the empty list).
---
--- P2b (R6\/S3, 2026-09-19): those cells are the members' own, not copies,
--- and the members had looked at every one of them up to the last
--- completion. The log marks that second look as 'Reoffered' — the act
--- layer's mark is on a copy ('markReoffered'), which cannot be borrowed
--- here without the machine reading it at 'Contract5' — by entering the
--- join into the log's re-look scope for the continuation's extent
--- ('enterRelookScope'; the 'RestoreCurrentParty' frame leaves it), inside
--- which 'Contract1' reads a look at a member-looked-at cell as a re-look
--- ('relookAt'). With the log off none of this runs and the frame is the
--- one this function always pushed.
-barrierStateLest :: QuantCtx -> RExpr -> Reference -> Reference -> Machine Config
-barrierStateLest ctx lestExpr tRef cellRef = do
-  takenBefore
+-- | The state-layer LEST. A member has looked at the first of its events
+-- already, and the step log marks a second look at one ('enterRelookScope';
+-- the 'RestoreCurrentParty' frame leaves it).
+barrierStateLest :: QuantCtx -> RExpr -> Reference -> Reference -> Rational -> Machine Config
+barrierStateLest ctx lestExpr tRef cellRef seenAt = do
   mOriginal <- getCurrentParty
   putCurrentParty Nothing
   noteClock tRef -- smucclaw/l4-ide#1069: the state deadline's clock
   scoped <- enterRelookScope (joinSiteOf ctx.deonton)
   pushFrame (RestoreCurrentParty mOriginal scoped)
   pushFrame (App1 [tRef, cellRef] Nothing)
-  -- the stamp the state-layer LEST is seen at is not in hand here (the last
-  -- completion is two frames back): 'Nothing', so its norms are seen at the
-  -- state deadline (NORM-LOG-SPEC 6.2, N8: not built)
-  origin <- handoffOriginJoin ctx.norm ViaLest Nothing
+  origin <- handoffOriginJoin ctx.norm ViaLest (Just seenAt)
   let lifecycle = MkLifecycle {join = Nothing, deadline = Just tRef, armed = ctx.time, origin}
   pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
   continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
@@ -7155,7 +7260,7 @@ barrierStateLest ctx lestExpr tRef cellRef = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -7187,6 +7292,14 @@ lifecycleHandedUnique   = MkUnique 'l' 10 lifecycleUri
 -- | The edges of a waiting obligation's window that are dates ('Fixed').
 lifecycleFixedDueUnique  = MkUnique 'l' 11 lifecycleUri
 lifecycleFixedOpenUnique = MkUnique 'l' 12 lifecycleUri
+-- | What a member of an @EVERY … ONCE ALL HAVE@ carries of its group, for the
+-- readers of a residual, which does not print the join line: the duration of the
+-- @ONCE@ line's @WITHIN@ and the instant it counts from, if one is written, both
+-- as they were written; and, once an event has come, what THE DEADLINE names so
+-- far in what follows the join, if that mentions it ('dueInGroup').
+lifecycleGroupWithinUnique   = MkUnique 'l' 13 lifecycleUri
+lifecycleGroupFromUnique     = MkUnique 'l' 14 lifecycleUri
+lifecycleGroupDeadlineUnique = MkUnique 'l' 15 lifecycleUri
 -- | When an obligation still waiting at the end of its events was armed, and,
 -- with the step log on, the activation that log gave it ('leaveResidual').
 -- Read, and taken out again, when the obligation is applied to more events.

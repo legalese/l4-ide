@@ -1,0 +1,91 @@
+-- The WITHIN on a ONCE line is the group's own deadline. It counts as soon as
+-- it has passed, whether or not the members act later (ruled by Meng on 21
+-- September 2026, EVERY-EACH-QUANTIFIER-SPEC A4, and again on 24 December 2026,
+-- legalese/l4-ide#1274). It used to be looked at only when the last member acted.
+DECLARE Actor  IS ONE OF Landlord, Alice, Bob
+DECLARE Action IS ONE OF sign, refund, smoke
+
+tenants MEANS LIST Alice, Bob
+
+GIVETH A DEONTIC Actor Action
+lease MEANS
+    EVERY t IN tenants
+        MUST   sign
+        WITHIN 14
+        ONCE   ALL HAVE WITHIN 10
+        HENCE  FULFILLED
+        LEST   (PARTY Landlord MUST refund WITHIN 5)
+
+-- 1. Bob signs late, at 12: the group failed on day 10, and the refund was due
+-- by 15.
+#TRACE lease AT 0 WITH
+    PARTY Alice DOES sign AT 3
+    PARTY Bob DOES sign AT 12
+    WAITUNTIL 30
+
+-- 2. Bob never signs: the same. (It used to be 19, five days after Bob's own
+-- deadline.)
+#TRACE lease AT 0 WITH
+    PARTY Alice DOES sign AT 3
+    WAITUNTIL 30
+
+-- 3. It is day 12, and Bob has not signed: the refund is owed already.
+#TRACE lease AT 0 WITH
+    PARTY Alice DOES sign AT 3
+    WAITUNTIL 12
+
+-- 4. A last signature on day 10 itself is in time.
+#TRACE lease AT 0 WITH
+    PARTY Alice DOES sign AT 3
+    PARTY Bob DOES sign AT 10
+    WAITUNTIL 30
+
+-- 5. A member whose own deadline comes first still fails the group on that day:
+-- Alice had until day 4, so the refund was due by 9.
+GIVEN t IS AN Actor
+GIVETH A NUMBER
+`days for` t MEANS IF t EQUALS Alice THEN 4 ELSE 14
+
+GIVETH A DEONTIC Actor Action
+`lease, Alice first` MEANS
+    EVERY t IN tenants
+        MUST   sign
+        WITHIN `days for` t
+        ONCE   ALL HAVE WITHIN 10
+        HENCE  FULFILLED
+        LEST   (PARTY Landlord MUST refund WITHIN 5)
+
+#TRACE `lease, Alice first` AT 0 WITH
+    PARTY Bob DOES sign AT 3
+    WAITUNTIL 30
+
+-- 6. With no LEST the breach is on day 10 too, and names whoever was not done by
+-- then, whether they sign later or not. (Assumed, not ruled.)
+GIVETH A DEONTIC Actor Action
+`lease, no refund` MEANS
+    EVERY t IN tenants
+        MUST   sign
+        WITHIN 14
+        ONCE   ALL HAVE WITHIN 10
+
+#TRACE `lease, no refund` AT 0 WITH
+    PARTY Alice DOES sign AT 3
+    PARTY Bob DOES sign AT 12
+
+#TRACE `lease, no refund` AT 0 WITH
+    WAITUNTIL 30
+
+-- 7. A permission that not everybody has used by day 10 is never joined, and
+-- nothing is breached, as when it lapses. (Assumed, not ruled.)
+GIVETH A DEONTIC Actor Action
+`may sign` MEANS
+    EVERY t IN tenants
+        MAY    sign
+        WITHIN 14
+        ONCE   ALL HAVE WITHIN 10
+        HENCE  (PARTY Landlord MUST refund WITHIN 5)
+
+#TRACE `may sign` AT 0 WITH
+    PARTY Alice DOES sign AT 3
+    PARTY Bob DOES sign AT 12
+    WAITUNTIL 30

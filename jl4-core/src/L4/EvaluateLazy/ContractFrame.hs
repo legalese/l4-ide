@@ -90,24 +90,11 @@ data ContractFrame
   -- is when "all zero of them" have acted, so the join fires there — through
   -- the @ONCE@ line's @WITHIN@ when it has one, like any other join.
   | Barrier3 BarrierStateDueFrame
-  -- ^ EVERY, the barrier: the @WITHIN@ on the @ONCE@ line (R-T2), evaluated
-  -- after every member has completed, to bound the whole (spec §2.2.7.5 pt 3).
+  -- ^ EVERY, the barrier: the @WITHIN@ on the @ONCE@ line (R-T2), which bounds
+  -- the whole (spec §2.2.7.5 pt 3), evaluated once the first event has come.
   | Barrier4 BarrierArmingFrame
   -- ^ EVERY, the barrier: the arming time, forced, to compare against the
   -- state deadline computed by 'Barrier3'.
-  | BarrierTrim BarrierTrimFrame
-  -- ^ EVERY, the barrier, the state layer's @LEST@: one cons cell of the
-  -- barrier's stream, forced, on the walk to the first event stamped after
-  -- the @ONCE@ line's deadline ('L4.EvaluateLazy.Machine.barrierStateMissed',
-  -- spec §5.2 / R-Q5's state layer, built 2026-09-16). @ValNil@ ends the walk
-  -- with the empty stream; @ValCons@ goes on to the event.
-  | BarrierTrimEvent BarrierTrimCellFrame
-  -- ^ EVERY, the barrier, the same walk: the cell's event, forced, so its
-  -- stamp can be read.
-  | BarrierTrimStamp BarrierTrimCellFrame
-  -- ^ EVERY, the barrier, the same walk: the event's stamp, forced. Past the
-  -- deadline, the @LEST@ is applied to the stream from THIS cell on; not
-  -- yet, the walk moves to the next cell.
   | Barrier5 BarrierFailStampFrame
   -- ^ EVERY, the barrier: a FAILING member's anchor, forced, so the earliest
   -- failure can be picked out once every member has run (R-T3, spec §6.1).
@@ -630,6 +617,10 @@ data BarrierStepFrame = BarrierStepFrame
     -- never holds another member's completing event, and the roll's order
     -- decides nothing. The tie decides the STREAM only: the deadline the
     -- @HENCE@ may anchor to is 'dueLatest'.
+  , roster :: [WHNF]
+    -- ^ the members' obligations as they were armed, in roll order
+  , doneBy :: [(Int, Rational)]
+    -- ^ the members that have completed, and when
   , dueLatest :: Maybe Rational
     -- ^ the latest of the completed members' absolute act deadlines so far —
     -- the instant by which all performance fell due, and what @OF THE
@@ -644,11 +635,22 @@ data BarrierStepFrame = BarrierStepFrame
     -- failure rather than the first in roll order; without a @LEST@ the
     -- others run on, so that the verdict can name all that fail (R-T3, spec
     -- §6.1).
+  , within :: GroupDeadline
+    -- ^ the deadline on the @ONCE@ line
   , lapsed :: Bool
     -- ^ some @MAY@ member's permission expired under a barrier with no
     -- @LEST@: nothing was owed, so nothing is breached, but the join cannot
     -- fire — the verdict is @FULFILLED@, as it was when this ended the scan.
   }
+  deriving stock Show
+
+-- | The deadline a barrier's @ONCE@ line sets for the whole.
+data GroupDeadline
+  = NoGroupDeadline
+    -- ^ none is written, or it decides nothing any more: the barrier is lost
+  | GroupDeadlineUnread
+    -- ^ one is written, and no event has come yet
+  | GroupDeadline Rational
   deriving stock Show
 
 -- | The latest completion a barrier has seen.
@@ -794,40 +796,17 @@ newtype BarrierEmptyFrame = BarrierEmptyFrame
   deriving stock Show
 
 data BarrierStateDueFrame = BarrierStateDueFrame
-  { ctx        :: QuantCtx
-  , joinTime   :: Rational      -- ^ when the last member completed (the arming, for an empty cast)
-  , joinEvents :: Reference     -- ^ the stream that followed it
+  { ctx    :: QuantCtx
+  , empty  :: Maybe Rational
+    -- ^ for an empty cast, the arming, at which it is joined; a barrier with
+    -- members keeps the deadline, and its own frame is under this one
   }
   deriving stock Show
 
 data BarrierArmingFrame = BarrierArmingFrame
   { ctx        :: QuantCtx
-  , joinTime   :: Rational
-  , joinEvents :: Reference
+  , empty      :: Maybe Rational  -- ^ as in 'BarrierStateDueFrame'
   , stateDue   :: Rational      -- ^ the ONCE line's WITHIN, evaluated
-  }
-  deriving stock Show
-
--- | The walk that trims the barrier's stream to the events after its state
--- deadline, before the state-layer @LEST@ is applied ('BarrierTrim').
-data BarrierTrimFrame = BarrierTrimFrame
-  { ctx       :: QuantCtx
-  , lestExpr  :: RExpr          -- ^ the barrier's @LEST@, run once the walk ends
-  , cutoff    :: Rational       -- ^ the state deadline: events stamped at or before it are dropped
-  , cutoffRef :: Reference      -- ^ …and as the reference the @LEST@ is anchored at
-  , cell      :: Reference      -- ^ the cons cell under scrutiny (handed on whole when it is the first past the deadline)
-  }
-  deriving stock Show
-
--- | The same walk, one cell opened: its event and then its stamp are being
--- forced ('BarrierTrimEvent', 'BarrierTrimStamp').
-data BarrierTrimCellFrame = BarrierTrimCellFrame
-  { ctx       :: QuantCtx
-  , lestExpr  :: RExpr
-  , cutoff    :: Rational
-  , cutoffRef :: Reference
-  , cell      :: Reference      -- ^ the cell whose event is under scrutiny
-  , rest      :: Reference      -- ^ the cells after it
   }
   deriving stock Show
 

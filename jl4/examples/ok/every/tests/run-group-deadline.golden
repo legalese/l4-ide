@@ -1,0 +1,97 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+run-group-deadline.l4:21:1-24:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      30
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST refund
+    before their deadline, which was at
+      15
+run-group-deadline.l4:28:1-30:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      30
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST refund
+    before their deadline, which was at
+      15
+run-group-deadline.l4:33:1-35:17:
+  PARTY Landlord MUST refund WITHIN 3 HENCE FULFILLED
+  NOTE: the clock stands at 12
+run-group-deadline.l4:38:1-41:17:
+  FULFILLED
+run-group-deadline.l4:58:1-60:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      30
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST refund
+    before their deadline, which was at
+      9
+run-group-deadline.l4:71:1-73:30:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      sign
+    at
+      12
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST sign
+    before their deadline, which was at
+      10
+run-group-deadline.l4:75:1-76:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      30
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST sign
+    before their deadline, which was at
+      10
+    and at the same instant
+      Bob
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          10
+    and the breach names, in order
+      Alice
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          10
+      Bob
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          10
+run-group-deadline.l4:88:1-91:17:
+  FULFILLED

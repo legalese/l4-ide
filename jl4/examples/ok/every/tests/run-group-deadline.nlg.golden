@@ -1,0 +1,8 @@
+executing contract `lease` at 0 with the following events: party `Alice` did `sign` at 3 party `Bob` did `sign` at 12 `WAITUNTIL` with 30
+executing contract `lease` at 0 with the following events: party `Alice` did `sign` at 3 `WAITUNTIL` with 30
+executing contract `lease` at 0 with the following events: party `Alice` did `sign` at 3 `WAITUNTIL` with 12
+executing contract `lease` at 0 with the following events: party `Alice` did `sign` at 3 party `Bob` did `sign` at 10 `WAITUNTIL` with 30
+executing contract `lease, Alice first` at 0 with the following events: party `Bob` did `sign` at 3 `WAITUNTIL` with 30
+executing contract `lease, no refund` at 0 with the following events: party `Alice` did `sign` at 3 party `Bob` did `sign` at 12
+executing contract `lease, no refund` at 0 with the following events: `WAITUNTIL` with 30
+executing contract `may sign` at 0 with the following events: party `Alice` did `sign` at 3 party `Bob` did `sign` at 12 `WAITUNTIL` with 30

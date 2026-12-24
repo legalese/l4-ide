@@ -83,6 +83,7 @@ module L4.Lts.WhatIf
   , candidatesWith
   , tickPast
   , deadlineOf
+  , carriedInstant
   , openingOf
     -- * A deadline written as a name or an expression
   , Closed (..)
@@ -164,7 +165,7 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
-import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleClockUnique, lifecycleOf)
+import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf)
 import L4.Lts.Marking
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
@@ -790,12 +791,7 @@ atItsOwnClock pos = case pos.posResidual of
           _ -> ValObligation env party act opens due hence lest
       ValROp env op l r -> ValROp env op <$> traverse go l <*> traverse go r
       v -> pure v
-    keptClock env = case Map.lookup lifecycleClockUnique env of
-      Nothing -> pure Nothing
-      Just rf -> readIORef rf.pointer >>= pure . \ case
-        WHNF v           -> either (const Nothing) Just (anchorInstant v)
-        WHNFWhen _ v _ _ -> either (const Nothing) Just (anchorInstant v)
-        Unevaluated{}    -> Nothing
+    keptClock env = carriedInstant env lifecycleClockUnique
     from at opens due =
       ( case opens of
           Right (Just (ValNumber o)) -> Right (if o > gap then Just (ValNumber (o - gap)) else Nothing)
@@ -1067,7 +1063,46 @@ candidatesWith closed rig tr pos = case pos.posResidual of
           | (ix, live, Left why) <- dues ]
     pure (acts <> ticks <> noTicks)
 
--- | The absolute deadline of an obligation in force, on the contract clock.
+-- | The absolute deadline of an obligation in force, on the contract clock: its
+-- own, or, for a member of an @EVERY … ONCE ALL HAVE@, the group's, if that comes
+-- first and no event has come yet. Once one has, the residual holds the earlier
+-- of the two ('L4.EvaluateLazy.Machine.dueInGroup').
+deadlineOf :: Closed -> Position -> RawObligation NF -> IO (Either Text Rational)
+deadlineOf closed pos raw = do
+  own <- ownDeadlineOf closed pos raw
+  case (raw.roDue, Map.lookup lifecycleGroupWithinUnique raw.roEnv) of
+    (Left (Just _), Just within) -> do
+      duration <- unread "the WITHIN on the ONCE line" within
+      from <- case Map.lookup lifecycleGroupFromUnique raw.roEnv of
+        Just rf -> unread "the anchor of the WITHIN on the ONCE line" rf
+        Nothing -> Right . fromMaybe pos.posClock <$> carriedInstant raw.roEnv lifecycleArmedUnique
+      pure (min <$> own <*> ((+) <$> from <*> duration))
+    _ -> pure own
+  where
+    unread what rf = readIORef rf.pointer >>= \ case
+      WHNF v             -> pure (known what v)
+      WHNFWhen _ v _ _   -> pure (known what v)
+      Unevaluated _ e env -> case closed.clEval of
+        Nothing -> reifyExpr env e >>= pure . \ case
+          Lit _ (NumericLit _ r) -> Right r
+          _ -> Left (what <> " was never evaluated and is not a literal, so the deadline is not known here")
+        Just ev -> closedDeadline ev closed.clReads pos raw {roEnv = env} what e >>= pure . \ case
+          Right (ValNumber r) -> Right r
+          Right (ValDate d)   -> anchorInstant (ValDate d)
+          Right other         -> Left (what <> " is " <> notANumber other <> ", so the deadline is not known here")
+          Left why            -> Left why
+    known what v = first (const (what <> " is not a number, so the deadline is not known here")) (anchorInstant v)
+
+-- | An instant the machine left in an obligation's environment.
+carriedInstant :: Environment -> Unique -> IO (Maybe Rational)
+carriedInstant env u = case Map.lookup u env of
+  Nothing -> pure Nothing
+  Just rf -> readIORef rf.pointer >>= pure . \ case
+    WHNF v           -> either (const Nothing) Just (anchorInstant v)
+    WHNFWhen _ v _ _ -> either (const Nothing) Just (anchorInstant v)
+    Unevaluated{}    -> Nothing
+
+-- | The absolute deadline an obligation in force has of its own, on the contract clock.
 --
 -- A residual @WITHIN@ is a number once the obligation has scrutinised an
 -- event (@Contract5@ rewrites it as @deadline - stamp@, relative to that
@@ -1114,8 +1149,8 @@ candidatesWith closed rig tr pos = case pos.posResidual of
 -- reads them: from what the residual forced, and never worked out by the
 -- evaluator. An @AFTER@ whose offset is not a literal (a date, a name)
 -- leaves the deadline unknown, as an unforced @BEFORE@ does.
-deadlineOf :: Closed -> Position -> RawObligation NF -> IO (Either Text Rational)
-deadlineOf closed pos raw = case raw.roDue of
+ownDeadlineOf :: Closed -> Position -> RawObligation NF -> IO (Either Text Rational)
+ownDeadlineOf closed pos raw = case raw.roDue of
   Right (ValNumber r) -> pure $ case raw.roOpens of
     Right (Just (ValNumber untilOpen)) -> Right (clock + untilOpen + r)
     Right (Just other) -> Left ("the residual opening is not a number: " <> Text.pack (show other))

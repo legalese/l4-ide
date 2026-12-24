@@ -650,7 +650,7 @@ renderStepWith inst s = Text.unwords $ catMaybes
       Breached b       -> "BREACH declared" <> maybe "" (" by " <>) (partyText b.bsBlameName b.bsBlame) <> namedWords b
       Joined op note   -> opWords op <> ": " <> joinResultWords note
       JoinReleased     -> "everyone has acted; the shared next step begins"
-      JoinExpired br d -> "everyone has acted, but after the group's deadline " <> inst d <> "; " <> branchWords br
+      JoinExpired br d -> "the group's deadline " <> inst d <> " has passed, and not everyone was done by then; " <> branchWords br
       JoinFailed br    -> "a member did not come through; " <> branchWords br
       JoinStalled      -> "a member's permission lapsed; the group's next step can never begin"
     branchWords = \ case

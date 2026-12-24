@@ -3491,7 +3491,7 @@ spec = describe "l4 explore" do
       end `shouldSatisfy` isJust
       concat unread `shouldSatisfy` (not . null)
     it "a side lost by its barrier's join deadline is let go with the fork beside it, and names it unread where an ROR runs one side after the other" do
-      let lost = ["PARTY dave DOES stop AT 0", "PARTY fay DOES stop AT 20"]
+      let lost = ["PARTY dave DOES stop AT 0", "WAITUNTIL OF 6"]
       (end, unread, g) <- unreadAfter "lost by join" lost
       end `shouldSatisfy` isJust
       concat unread `shouldBe` []

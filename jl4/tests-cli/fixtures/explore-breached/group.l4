@@ -1,8 +1,9 @@
 IMPORT prelude
 
 -- The group's own deadline (ONCE ALL HAVE WITHIN 5) is not a duty of one
--- party: when the last member signs after it, the breach names nobody and the
--- edge into it carries no `whose` (doc/reference/regulative/explore.md).
+-- party: when it passes and not everyone has signed, the plain LEST BREACH names
+-- nobody and the edge into it says that nobody's own deadline lapsed
+-- (doc/reference/regulative/explore.md).
 
 DECLARE Actor IS ONE OF
     Tenant HAS name IS A STRING

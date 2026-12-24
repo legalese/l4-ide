@@ -638,7 +638,7 @@ spec bin = describe "l4 explore" $ do
             `shouldBe` [[(Just "Tenant OF \8230", Just (Bool False)), (Just "Tenant OF \8230", Just (Bool False))]]
         other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
 
-    it "group.l4 with --json: a group's own deadline missed breaches with nobody named, and the act edge into it has no whose" $ do
+    it "group.l4 with --json: a group's own deadline missed breaches with nobody named, and the edges into it are the tick past that deadline, with an empty whose" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "group.l4", "--json"]
       code `shouldBe` ExitSuccess
       let key = Key.fromString
@@ -647,9 +647,9 @@ spec bin = describe "l4 explore" $ do
       case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
         Right [graph] -> do
           let bare = [ s | s <- objects "states" graph, KeyMap.lookup (key "breached") s == Just (Bool True), KeyMap.lookup (key "breach") s == Just (Array mempty) ]
-              into = [ e | s <- bare, e <- objects "transitions" graph, text "kind" e == Just "act", KeyMap.lookup (key "to") e == KeyMap.lookup (key "id") s ]
+              into = [ e | s <- bare, e <- objects "transitions" graph, text "kind" e /= Just "terminal", KeyMap.lookup (key "to") e == KeyMap.lookup (key "id") s ]
           into `shouldSatisfy` (not . null)
-          [ e | e <- into, KeyMap.member (key "whose") e ] `shouldBe` []
+          [ e | e <- into, text "kind" e /= Just "tick" || KeyMap.lookup (key "deadline") e /= Just (Number 5) || KeyMap.lookup (key "whose") e /= Just (Array mempty) ] `shouldBe` []
         other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
 
     it "sale.l4: the breach with the seller still waiting and the breach with nothing waiting are two states, and the second is terminal" $ do
