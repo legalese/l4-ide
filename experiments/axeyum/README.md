@@ -114,18 +114,20 @@ Axeyum runs in a separate worker, so the page stays usable while it searches, an
 
 ## Checking it
 
-| Command                                           | What it checks                                                                                             |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `bin/check-page.mjs [FILE.l4 ...]`                | The page, in a headless Chrome, gives the same records as the command line.                                |
-| `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.                       |
-| `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.                        |
-| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 29 ways, one at a time, and reports which check notices each.                    |
-| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limit. |
+| Command                                           | What it checks                                                                                                                                                       |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bin/check-page.mjs [FILE.l4 ...]`                | The page, in a headless Chrome, gives the same records as the command line.                                                                                          |
+| `bin/check-verdicts.mjs --l4 L4 [FILE.l4 ...]`    | `l4 prove` with z3 and with Axeyum, on every file under `jl4/tests-cli/fixtures/prove`: no opposite verdicts, and how many questions each settles, and in what time. |
+| `compare.py DIR --solver NAME=CMD ...`            | Several solvers on the same scripts: exit status 1 if any two give opposite answers.                                                                                 |
+| `bin/check-wasm.mjs`                              | What L4's module does with each kind of answer a page can give it; needs no Axeyum.                                                                                  |
+| `faults/faults.py --z3 Z3 --work DIR SCRIPTS ...` | Breaks the restatement in 29 ways, one at a time, and reports which check notices each.                                                                              |
+| `cargo test --release`, in `driver`               | What the driver says of a proof, that a rejected certificate is no answer, and that it stops at its limit.                                                           |
 
 `l4 prove FILE.l4 --emit-smt DIR` writes the scripts the last two read.
 With `--solver axeyum` as well, it also writes what Axeyum is sent, in files ending `-axeyum-whole.smt2`, `-axeyum-everyday.smt2` and `-axeyum-wider.smt2`; give `faults.py` a folder without those.
 The restatement also has unit tests, in `jl4-core/test/ProveRestateSpec.hs`, and `jl4/tests-cli/CliTest/Prove.hs` tests the command with stand-ins for Axeyum, and has z3 compare some questions with their restated forms.
-Nothing in CI runs Axeyum itself.
+In CI, a pull request that changes how `l4 prove` asks or reads a solver, or the files under `jl4/tests-cli/fixtures/prove`, runs `check-verdicts.mjs` with Axeyum itself, built at the commit above, on Linux (`.github/workflows/pr-checks.yml`, the `axeyum` job).
+The WebAssembly job of the same workflow runs `check-wasm.mjs`.
 
 ## What was measured
 
