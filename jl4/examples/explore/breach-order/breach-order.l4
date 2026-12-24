@@ -107,9 +107,8 @@ GIVETH A DEONTIC Person Step
   ROR  ((duty erin) RAND (duty erin) RAND (PARTY alice MAY go WITHIN 10 HENCE BREACH BY alice))
 
 -- #1225 (review): the lost side is lost by its barrier's own join deadline, not by a member's missed deadline. dave acts
--- on day 0 and fay on day 20, after the `ONCE ALL HAVE WITHIN 5`, so the left barrier breaches and the left side is
--- lost; the fork beside it (alice and bob owe a payment) keeps running, and `l4 run` records `paid` when alice pays
--- on day 20
+-- on day 0 and fay not by day 5, the `ONCE ALL HAVE WITHIN 5`, so the left barrier breaches and the left side is
+-- lost, and the fork beside it (alice and bob owe a payment) is let go with it, because erin's side is still open
 crew MEANS LIST alice, bob
 
 GIVETH A DEONTIC Person Step

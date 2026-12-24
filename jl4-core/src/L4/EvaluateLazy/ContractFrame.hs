@@ -78,9 +78,6 @@ data ContractFrame
   -- evaluates the filter or moves on.
   | QuantFilter QuantFilterFrame
   -- ^ EVERY: the @WHO@ filter's BOOLEAN for one candidate.
-  | Barrier1 BarrierStepFrame
-  -- ^ EVERY, the barrier (@ONCE ALL HAVE@): the result of running ONE member
-  -- of the cast over the event stream. See the @Barrier1@ NOTE in Machine.hs.
   | Barrier2 BarrierStampFrame
   -- ^ EVERY, the barrier: a completing member's timestamp, forced, so the
   -- last completion (@t_last@, spec §3.4) can be picked out.
@@ -93,24 +90,11 @@ data ContractFrame
   -- is when "all zero of them" have acted, so the join fires there — through
   -- the @ONCE@ line's @WITHIN@ when it has one, like any other join.
   | Barrier3 BarrierStateDueFrame
-  -- ^ EVERY, the barrier: the @WITHIN@ on the @ONCE@ line (R-T2), evaluated
-  -- after every member has completed, to bound the whole (spec §2.2.7.5 pt 3).
+  -- ^ EVERY, the barrier: the @WITHIN@ on the @ONCE@ line (R-T2), which bounds
+  -- the whole (spec §2.2.7.5 pt 3), evaluated once the first event has come.
   | Barrier4 BarrierArmingFrame
   -- ^ EVERY, the barrier: the arming time, forced, to compare against the
   -- state deadline computed by 'Barrier3'.
-  | BarrierTrim BarrierTrimFrame
-  -- ^ EVERY, the barrier, the state layer's @LEST@: one cons cell of the
-  -- barrier's stream, forced, on the walk to the first event stamped after
-  -- the @ONCE@ line's deadline ('L4.EvaluateLazy.Machine.barrierStateMissed',
-  -- spec §5.2 / R-Q5's state layer, built 2026-09-16). @ValNil@ ends the walk
-  -- with the empty stream; @ValCons@ goes on to the event.
-  | BarrierTrimEvent BarrierTrimCellFrame
-  -- ^ EVERY, the barrier, the same walk: the cell's event, forced, so its
-  -- stamp can be read.
-  | BarrierTrimStamp BarrierTrimCellFrame
-  -- ^ EVERY, the barrier, the same walk: the event's stamp, forced. Past the
-  -- deadline, the @LEST@ is applied to the stream from THIS cell on; not
-  -- yet, the walk moves to the next cell.
   | Barrier5 BarrierFailStampFrame
   -- ^ EVERY, the barrier: a FAILING member's anchor, forced, so the earliest
   -- failure can be picked out once every member has run (R-T3, spec §6.1).
@@ -139,6 +123,9 @@ data ContractFrame
   --   'maybeEvaluate') so it can be keyed and the followup (e.g. a RECORD in a
   --   breach reparation) attributed to the real acting party, not the anonymous
   --   ledger. Mirrors how 'Contract6 PartyWHNF' forces the party on the match path.
+  | ResumeGroup ResumeGroupFrame
+  -- ^ A 'L4.Evaluate.ValueLazy.ValGroup' has met its @[time, events]@; the time
+  -- is being forced.
   | ResumeHeld ResumeHeldFrame
   -- ^ A 'L4.Evaluate.ValueLazy.ValHeld' has met its @[time, events]@; the time
   -- is being forced, before what it holds is applied to them.
@@ -195,6 +182,17 @@ data PeriodLastDay = PeriodLastDay
 -- @Right (Just _)@ is EARLY: a nullity, reported (R-X6, @Contract10@).
 type MaybeOpened = Either (Maybe (Opening Resolved)) (Maybe WHNF)
 
+-- | The edges of an obligation's window that are dates, once an event has
+-- measured them: the instants themselves. What is left waiting holds the time
+-- left and no longer the date, and a duty reused as the next step of another
+-- contract keeps a date, where a number of days begins again
+-- ('L4.EvaluateLazy.Machine.rearmed', legalese/l4-ide#1279).
+data Fixed = MkFixed
+  { fixedDue  :: Maybe Rational
+  , fixedOpen :: Maybe Rational
+  }
+  deriving stock Show
+
 data ScrutinizeEvents = ScrutinizeEvents
   { party :: MaybeEvaluated, act :: RAction Resolved, opens :: MaybeOpened, due :: MaybeEvaluated' (Maybe (Deadline Resolved)), followup :: RExpr, lest :: Maybe RExpr
   , time :: Reference
@@ -204,6 +202,7 @@ data ScrutinizeEvents = ScrutinizeEvents
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -256,6 +255,7 @@ data ScrutinizeEvent = ScrutinizeEvent
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -271,6 +271,7 @@ data CurrentTimeWHNF = CurrentTimeWHNF
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -286,6 +287,7 @@ data ScrutinizeDue = ScrutinizeDue
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -302,6 +304,7 @@ data ScrutinizeAnchor = ScrutinizeAnchor
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
   , duration :: RExpr        -- ^ the @d@ of @WITHIN d OF …@, evaluated once the anchor is known
   , norm :: NormKey  -- ^ the step log's key for this obligation (P2b); lazy, and never forced when the log is off
@@ -322,6 +325,7 @@ data ScrutinizeOpeningAnchor = ScrutinizeOpeningAnchor
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
   , offset :: RExpr          -- ^ the @d@ of @AFTER d OF …@, evaluated once the anchor is known
   }
@@ -338,6 +342,7 @@ data ScrutinizeOpening = ScrutinizeOpening
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
   , openAnchorT :: Maybe Rational
     -- ^ the opening's anchor on the trace's clock, when the @AFTER@ names
@@ -356,6 +361,7 @@ data CheckTiming = CheckTiming
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   , origin :: Maybe Rational
@@ -394,6 +400,7 @@ data PartyWHNF = PartyWHNF
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -409,6 +416,7 @@ data PartyEqual = PartyEqual
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -424,6 +432,7 @@ data ScrutinizeParty = ScrutinizeParty
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -439,6 +448,7 @@ data ScrutinizeEnvironment = ScrutinizeEnvironment
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -454,6 +464,7 @@ data ScrutinizeActions = ScrutinizeActions
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
   }
   deriving stock Show
@@ -468,6 +479,7 @@ data ActionDoesn'tmatch = ActionDoesn'tmatch
     -- ^ how many events this scan has taken from its stream: the position
     -- of the event under scrutiny, counted from the stream the obligation
     -- was armed on (R-T3 on R-Q7B, spec §11.0.1 "Stacking B on C" round 1)
+  , fixed :: Fixed
   , armed :: Reference
     -- ^ when this obligation was entered: what @THE ARMING@ names in its continuation (R-Q7B)
   }
@@ -573,9 +585,9 @@ data QuantFilterFrame = QuantFilterFrame
   }
   deriving stock Show
 
--- | The barrier's state. Members are run one at a time over the SAME event
--- stream (CSP interleaving: each member's obligation scans the whole stream
--- independently). Each member's result is unambiguous: the 'checkpoint'
+-- | The barrier's state. Its members take the events together, each event by
+-- every member before any takes the next ('L4.EvaluateLazy.Machine.LockstepFrame',
+-- whose operands they are). Each member's result is unambiguous: the 'checkpoint'
 -- sentinel (it completed), the 'failpoint' sentinel (it definitively did
 -- not), or a residual 'ValObligation' (still waiting). That is why the
 -- barrier's own @LEST@ is never handed to a member as an expression — a
@@ -597,21 +609,21 @@ data BarrierStepFrame = BarrierStepFrame
     -- it a member had to be applied to the stream twice, which repeated every
     -- side effect of the first application and could even change the verdict
     -- when a deadline expression wrote to the ledger.
-  , current :: WHNF                -- ^ the member obligation just applied
-  , queue   :: [WHNF]              -- ^ members not yet run
-  , tLast   :: Maybe (Rational, Reference)
+  , current :: Int
+    -- ^ the member whose result is being read: its place on the roll
+  , tLast   :: Maybe LastAct
     -- ^ the latest completion so far and the event stream that followed it:
     -- the anchor and residual the @HENCE@ is handed (spec §3.4, §5.1).
     --
-    -- The TIE is decided by roll order — the first member to reach a given
-    -- stamp keeps its stream. That is deterministic but not exact: when two
-    -- members complete at the same instant, the stream kept may still contain
-    -- the other's completing event, so an act stamped at the join can reach
-    -- the continuation. Getting it exactly right means trimming the stream to
-    -- events strictly after the join, which needs frames of its own; the
-    -- limit is written into spec §11.0.1 and onto the doc page. The tie
-    -- decides the STREAM only: the deadline the @HENCE@ may anchor to is
-    -- 'dueLatest', which no ordering can change.
+    -- Of two completions at one instant, the one whose event comes later in
+    -- the history is the last (legalese/l4-ide#1181), so the stream kept
+    -- never holds another member's completing event, and the roll's order
+    -- decides nothing. The tie decides the STREAM only: the deadline the
+    -- @HENCE@ may anchor to is 'dueLatest'.
+  , roster :: [WHNF]
+    -- ^ the members' obligations as they were armed, in roll order
+  , doneBy :: [(Int, Rational)]
+    -- ^ the members that have completed, and when
   , dueLatest :: Maybe Rational
     -- ^ the latest of the completed members' absolute act deadlines so far —
     -- the instant by which all performance fell due, and what @OF THE
@@ -619,21 +631,29 @@ data BarrierStepFrame = BarrierStepFrame
     -- of its own (R-Q7B). A maximum, so the roll's order cannot move it;
     -- absent while no completed member had a deadline (the members either
     -- all have one or none does, since they share one act @WITHIN@).
-  , pending :: [WHNF]              -- ^ members still awaiting an event, reversed
-  , failures :: [BarrierFailure]
-    -- ^ members that definitively did not complete, reversed (so roll order
-    -- once reversed back). EVERY member runs before the barrier decides —
-    -- the first failure does not end the scan — so that the verdict can name
-    -- all of them (R-T3, spec §6.1) and the @LEST@ can be anchored at the
-    -- EARLIEST failure rather than the first in roll order.
-  , members :: [WHNF]
-    -- ^ what each member run so far was left as, reversed: a breach, the
-    -- obligation it still waits on, or @FULFILLED@. What a barrier that has
-    -- failed holds beside its breach ('barrierFinish')
+  , failures :: [(Int, BarrierFailure)]
+    -- ^ members that definitively did not complete, each with its place on
+    -- the roll. Every member takes the event that shows a failure before the
+    -- barrier decides, so that the @LEST@ can be anchored at the EARLIEST
+    -- failure rather than the first in roll order; without a @LEST@ the
+    -- others run on, so that the verdict can name all that fail (R-T3, spec
+    -- §6.1).
+  , before :: Int
+    -- ^ how many events it had taken in earlier calls
+  , within :: GroupDeadline
+    -- ^ the deadline on the @ONCE@ line
   , lapsed :: Bool
     -- ^ some @MAY@ member's permission expired under a barrier with no
     -- @LEST@: nothing was owed, so nothing is breached, but the join cannot
     -- fire — the verdict is @FULFILLED@, as it was when this ended the scan.
+  }
+  deriving stock Show
+
+-- | The latest completion a barrier has seen.
+data LastAct = MkLastAct
+  { actAt     :: Rational   -- ^ when it took effect
+  , actRound  :: Int        -- ^ how many events the barrier had taken by then
+  , actRest   :: Reference  -- ^ the stream that followed it
   }
   deriving stock Show
 
@@ -683,6 +703,7 @@ data BarrierFailure
 
 data BarrierStampFrame = BarrierStampFrame
   { step   :: BarrierStepFrame
+  , seen   :: Int                  -- ^ how many events the barrier has taken
   , evsRef :: Reference            -- ^ the stream after the completing event
   , dueRef :: Maybe Reference      -- ^ the completing member's absolute deadline, if it had one
   }
@@ -729,6 +750,14 @@ data StampBreachFrame = StampBreachFrame
   }
   deriving stock Show
 
+-- | A 'ValGroup' is applied to a time and events, and its time is being forced.
+data ResumeGroupFrame = ResumeGroupFrame
+  { grp    :: Group
+  , start  :: Reference
+  , events :: Reference
+  }
+  deriving stock Show
+
 -- | A 'ValHeld' is applied to a time and events: its time is being forced,
 -- and then the compound it holds is applied to them, or, when that time is
 -- before the failures the compound has seen, its answer.
@@ -771,40 +800,17 @@ newtype BarrierEmptyFrame = BarrierEmptyFrame
   deriving stock Show
 
 data BarrierStateDueFrame = BarrierStateDueFrame
-  { ctx        :: QuantCtx
-  , joinTime   :: Rational      -- ^ when the last member completed (the arming, for an empty cast)
-  , joinEvents :: Reference     -- ^ the stream that followed it
+  { ctx    :: QuantCtx
+  , empty  :: Maybe Rational
+    -- ^ for an empty cast, the arming, at which it is joined; a barrier with
+    -- members keeps the deadline, and its own frame is under this one
   }
   deriving stock Show
 
 data BarrierArmingFrame = BarrierArmingFrame
   { ctx        :: QuantCtx
-  , joinTime   :: Rational
-  , joinEvents :: Reference
+  , empty      :: Maybe Rational  -- ^ as in 'BarrierStateDueFrame'
   , stateDue   :: Rational      -- ^ the ONCE line's WITHIN, evaluated
-  }
-  deriving stock Show
-
--- | The walk that trims the barrier's stream to the events after its state
--- deadline, before the state-layer @LEST@ is applied ('BarrierTrim').
-data BarrierTrimFrame = BarrierTrimFrame
-  { ctx       :: QuantCtx
-  , lestExpr  :: RExpr          -- ^ the barrier's @LEST@, run once the walk ends
-  , cutoff    :: Rational       -- ^ the state deadline: events stamped at or before it are dropped
-  , cutoffRef :: Reference      -- ^ …and as the reference the @LEST@ is anchored at
-  , cell      :: Reference      -- ^ the cons cell under scrutiny (handed on whole when it is the first past the deadline)
-  }
-  deriving stock Show
-
--- | The same walk, one cell opened: its event and then its stamp are being
--- forced ('BarrierTrimEvent', 'BarrierTrimStamp').
-data BarrierTrimCellFrame = BarrierTrimCellFrame
-  { ctx       :: QuantCtx
-  , lestExpr  :: RExpr
-  , cutoff    :: Rational
-  , cutoffRef :: Reference
-  , cell      :: Reference      -- ^ the cell whose event is under scrutiny
-  , rest      :: Reference      -- ^ the cells after it
   }
   deriving stock Show
 

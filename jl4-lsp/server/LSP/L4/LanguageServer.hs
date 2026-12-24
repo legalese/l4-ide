@@ -122,8 +122,9 @@ runLanguageServer
                (LanguageContextEnv config, a) -> m config <~> IO))
     -> IO ()
 runLanguageServer recorder options comm defaultConfig parseConfig onConfigChange setup = do
-    -- This MVar becomes full when the server thread exits or we receive exit message from client.
-    -- LSP server will be canceled when it's full.
+    -- This MVar becomes full when the server thread exits, when we receive an exit message from the
+    -- client, or when its connection has ended. LSP server will be canceled when it's full, and so
+    -- are the requests at work, with the solvers they wait for ('setupLSP').
     clientMsgVar <- newEmptyMVar
 
     (doInitialize, staticHandlers, interpretHandler) <- setup clientMsgVar
@@ -143,7 +144,10 @@ runLanguageServer recorder options comm defaultConfig parseConfig onConfigChange
     let lspCologAction :: MonadIO m2 => Colog.LogAction m2 (Colog.WithSeverity LspServerLog)
         lspCologAction = toCologActionWithPrio (cmapWithPrio LogLspServer recorder)
 
-    void $ untilMVar clientMsgVar $
+    -- A web page that is closed ends this from outside, by an exception, and the server goes on for
+    -- the other pages (legalese/l4-ide#1290).
+    flip finally (tryPutMVar clientMsgVar ()) $
+      void $ untilMVar clientMsgVar $
           void $ LSP.runServerWith
             lspCologAction
             lspCologAction
@@ -195,10 +199,12 @@ setupLSP recorder defaultRoot userHandlers getIdeState clientMsgVar = do
           modifyTVar pendingRequests (Set.delete reqId)
           modifyTVar cancelledRequests (Set.delete reqId)
       -- We implement request cancellation by racing waitForCancel against
-      -- the actual request handler.
-  let waitForCancel reqId = atomically $ do
-          cancelled <- readTVar cancelledRequests
-          unless (reqId `Set.member` cancelled) retry
+      -- the actual request handler. It is stopped too when the server has
+      -- done with its client, though nobody asks for that.
+  let waitForCancel reqId = fmap (either (const ClientDone) (const Cancelled)) $
+          race (readMVar clientMsgVar) $ atomically $ do
+            cancelled <- readTVar cancelledRequests
+            unless (reqId `Set.member` cancelled) retry
 
   let asyncHandlers = mconcat
         [ userHandlers
@@ -219,6 +225,12 @@ setupLSP recorder defaultRoot userHandlers getIdeState clientMsgVar = do
   pure (doInitialize, asyncHandlers, interpretHandler)
 
 
+-- | Why a request is stopped before it has its answer: the client asked for
+-- that, and is told, or the server has done with this client and says nothing
+-- more to it. Its connection has ended, or it sent @exit@, or the reactor failed.
+data Stopped = Cancelled | ClientDone
+  deriving stock Eq
+
 handleInit
     :: Recorder (WithPriority Log)
     -> FilePath -- ^ root directory, see Note [Root Directory]
@@ -226,7 +238,7 @@ handleInit
     -> MVar ()
     -> IO ()
     -> (SomeLspId -> IO ())
-    -> (SomeLspId -> IO ())
+    -> (SomeLspId -> IO Stopped)
     -> Chan ReactorMessage
     -> LSP.LanguageContextEnv config -> TRequestMessage Method_Initialize -> IO (Either err (LSP.LanguageContextEnv config, IdeState))
 handleInit recorder defaultRoot getIdeState lifetime exitClientMsg clearReqId waitForCancel clientMsgChan env (TRequestMessage _ _ _ params) = do
@@ -260,9 +272,10 @@ handleInit recorder defaultRoot getIdeState lifetime exitClientMsg clearReqId wa
                     -- issues with async exceptions that need to be fixed.
                     cancelOrRes <- race (waitForCancel sid) act
                     case cancelOrRes of
-                        Left () -> do
+                        Left why -> do
                             logWith recorder Debug $ LogCancelledRequest sid
-                            k $ TResponseError (InL LSPErrorCodes_RequestCancelled) "" Nothing
+                            when (why == Cancelled) $
+                              k $ TResponseError (InL LSPErrorCodes_RequestCancelled) "" Nothing
                         Right res -> pure res
                 ) $ \(e :: SomeException) -> do
                     exceptionInHandler e

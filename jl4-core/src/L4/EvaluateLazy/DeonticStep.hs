@@ -37,8 +37,7 @@
 --   times, EVERY-EACH-QUANTIFIER-SPEC §5.2.1). The animator must not draw
 --   that as several events. A barrier's STATE-layer @LEST@ (@ONCE ALL HAVE
 --   WITHIN d@ missed, 'JoinExpired') is handed the members' own stream
---   from the first event past the state deadline on (@BarrierTrim@,
---   2026-09-16), and since 2026-09-19 (R6\/S3) its second looks are marked
+--   from the event past the state deadline on, and since 2026-09-19 (R6\/S3) its second looks are marked
 --   too: a look, anywhere under that hand-off, at an event one of the
 --   barrier's members had already looked at — the completion that landed
 --   after the deadline, and whatever the members passed over on the way to
@@ -50,10 +49,7 @@
 --   events counts every 'Reoffered' step as zero, whichever layer handed
 --   the event on (pinned by DeonticStepSpec case 18). What is NOT marked:
 --   a look by a sibling operand of an @AND@\/@OR@ at an event the other
---   operand also looked at (two obligations, one stream, no hand-off), and
---   the barrier's HENCE, whose stream starts after the FIRST completion in
---   roll order at the latest stamp — a later-roll member's same-stamp
---   completion can sit in it, and is looked at again unmarked.
+--   operand also looked at (two obligations, one stream, no hand-off).
 --
 -- == Loud and silent
 --
@@ -376,9 +372,9 @@ data StepOutcome
     -- (if any) met; the shared @HENCE@ runs. Also logged for an empty cast,
     -- which is vacuously satisfied.
   | JoinExpired !Branch !Rational
-    -- ^ the @EVERY@ barrier: every arm satisfied, but the last of them after
-    -- the @ONCE … WITHIN@ deadline (carried); the shared @LEST@ runs, or
-    -- the compound breaches
+    -- ^ the @EVERY@ barrier: its @ONCE … WITHIN@ deadline (carried) has passed
+    -- before every arm was satisfied, whether or not one was satisfied since;
+    -- the shared @LEST@ runs, or the compound breaches
   | JoinFailed !Branch
     -- ^ the @EVERY@ barrier: a member definitively did not complete. To
     -- @LEST@ when the barrier has one; to a breach when the member's own
@@ -414,7 +410,8 @@ data Branch
 -- whether the barrier fires is decided after it, by the @ONCE … WITHIN@
 -- check ('JoinExpired' is the other answer). So a barrier's log reads
 -- @MemberSatisfied 1 3@, @MemberSatisfied 2 3@, @MemberSatisfied 3 3@, and
--- then either 'JoinReleased' or 'JoinExpired'.
+-- then either 'JoinReleased' or 'JoinExpired'; the second can also come before
+-- every arm is satisfied.
 data JoinProgress
   = MemberSatisfied { done :: !Int, total :: !Int }
     -- ^ barrier: this member's arm is now satisfied, @done@ of @total@.

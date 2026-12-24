@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+run-tie.l4:23:1-26:31:
+  PARTY alice MUST audit WITHIN 5 HENCE FULFILLED
+  NOTE: the clock stands at 0
+run-tie.l4:28:1-31:31:
+  PARTY alice MUST audit WITHIN 5 HENCE FULFILLED
+  NOTE: the clock stands at 0
+run-tie.l4:34:1-37:32:
+  FULFILLED

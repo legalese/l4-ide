@@ -32,7 +32,7 @@ import qualified System.Info as Info
 import System.Process (callProcess, getPid, getProcessExitCode)
 import System.Timeout (timeout)
 
-import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing)
+import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing, withPageUsing)
 import HangupHeard (withHangupHeard)
 
 import Test.Hspec
@@ -76,16 +76,18 @@ withAnsweringSolver = withStubSolver "Says \"unsat\" 0" []
 -- (a @StubReply@, the type that @l4-solver-stub@ reads, written as 'show'
 -- writes it).
 withStubSolver :: String -> [String] -> (Server -> IO a) -> IO a
-withStubSolver reply args = withClientUsing prepare (object [])
- where
-  prepare dir = do
-    stub <- solverStub
-    let bin = dir </> "bin"
-        exe = bin </> "z3" <.> exeExtension
-    createDirectoryIfMissing True bin
-    copyFile stub exe
-    writeFile (dir </> "z3.reply") reply
-    pure (args, [("Z3_EXE", exe)])
+withStubSolver reply args = withClientUsing (stubSolver reply args) (object [])
+
+-- | What a server needs to have that z3, in its directory.
+stubSolver :: String -> [String] -> FilePath -> IO ([String], [(String, String)])
+stubSolver reply args dir = do
+  stub <- solverStub
+  let bin = dir </> "bin"
+      exe = bin </> "z3" <.> exeExtension
+  createDirectoryIfMissing True bin
+  copyFile stub exe
+  writeFile (dir </> "z3.reply") reply
+  pure (args, [("Z3_EXE", exe)])
 
 solverStub :: IO FilePath
 solverStub = findExecutable "l4-solver-stub" >>= maybe (fail "l4-solver-stub is not on the PATH: run this with cabal test") pure
@@ -327,6 +329,17 @@ spec = describe "the analysis requests" do
     bySignal "SIGTERM" "TERM"
     around_ withHangupHeard $ bySignal "SIGHUP" "HUP"
     bySignal "SIGINT" "INT"
+
+  -- legalese/l4-ide#1290: the server goes on, for other pages, so its end does
+  -- not end the solver, and nobody is left to cancel the request.
+  it "stops the solver that a request waits for, when the web page that asked is closed" do
+    let inPage server = do
+          open server "rules" 1 rules
+          request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
+          solverStartsWithin server 30 `shouldReturn` True
+    withPageUsing (stubSolver "Hangs" []) inPage \server -> do
+      solverEnds server `shouldReturn` True
+      getProcessExitCode server.program `shouldReturn` Nothing
 
   -- For SIGKILL, which the server cannot catch: the solver's own limit, two
   -- seconds past the server's.

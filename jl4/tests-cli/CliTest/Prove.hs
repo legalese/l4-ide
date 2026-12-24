@@ -50,7 +50,7 @@ import CliTest.HangupHeard (withHangupHeard)
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, roundingFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
-  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture,
+  fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, recursiveTypeFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
@@ -165,6 +165,7 @@ strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
 circularLocalsFixture = fixtureDir </> "prove" </> "circular-locals.l4"
 roundsFixture        = fixtureDir </> "prove" </> "rounds.l4"
 bandsFixture         = fixtureDir </> "prove" </> "bands.l4"
+recursiveTypeFixture = fixtureDir </> "prove" </> "recursive-type.l4"
 localsChainFixture   = fixtureDir </> "prove" </> "locals-chain.l4"
 localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
@@ -204,7 +205,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
-           , roundsFixture, bandsFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, recursiveTypeFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
@@ -1355,14 +1356,14 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
       jsonAt ["solver_notes"] (recordAt 6 (jsonRecords json))
         `shouldBe` Aeson.toJSON ["certificate (stub) accepted", "asked in an equivalent form" :: T.Text]
 
-  -- bands.l4's two assertions are too large to restate, so they are sent as
-  -- written. Such a script may hold a term whose value SMT-LIB leaves open, and
-  -- a solver that has settled on one would say unsat where another value would
-  -- do: no proof may come of it.
+  -- recursive-type.l4's two assertions are about a type that holds itself, which
+  -- cannot be restated, so they are sent as written. Such a script may hold a
+  -- term whose value SMT-LIB leaves open, and a solver that has settled on one
+  -- would say unsat where another value would do: no proof may come of it.
   it "never counts unsat to a question it could not restate as a proof" $
     withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
-      out@(Output _ sout _) <- run env [bandsFixture]
-      forM_ [38, 40] \n -> do
+      out@(Output _ sout _) <- run env [recursiveTypeFixture]
+      forM_ [20, 22] \n -> do
         unknownAt n out
         unwords (rowFor n sout) `shouldSatisfy` ("it said unsat, which is not counted as a proof here" `isInfixOf`)
       sout `shouldSatisfy` ("2 obligations: 0 proved, 0 refuted, 2 unknown" `isInfixOf`)
@@ -1371,15 +1372,15 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
 
   it "asks the next solver where the first said unsat to a question it could not restate" $
     withStubSolvers [("l4-axeyum", Says noted 0), ("z3", stubUnsat)] \dir env -> do
-      Output _ sout _ <- run env [bandsFixture, "--solver", "z3"]
+      Output _ sout _ <- run env [recursiveTypeFixture, "--solver", "z3"]
       timesAsked dir "z3" `shouldReturn` 2
-      unwords (rowFor 38 sout) `shouldSatisfy` ("proved by z3 after axeyum gave no answer" `isInfixOf`)
+      unwords (rowFor 20 sout) `shouldSatisfy` ("proved by z3 after axeyum gave no answer" `isInfixOf`)
 
   -- a sat without its values was an ENCODING DEFECT, which told a rule's author
   -- that a right encoding was wrong
   it "reports a sat without its values as unknown, whether or not the question was restated" $
     withStubSolvers [("l4-axeyum", Says "sat\nunsupported ; get-value: no spelling" 0)] \_ env ->
-      forM_ [(bandsFixture, 38), (secondFailsFixture, 6)] \(fixture, n) -> do
+      forM_ [(recursiveTypeFixture, 20), (secondFailsFixture, 6)] \(fixture, n) -> do
         out@(Output _ sout _) <- run env [fixture]
         unknownAt n out
         unwords (rowFor n sout) `shouldSatisfy` ("it said sat, but would not give the values" `isInfixOf`)

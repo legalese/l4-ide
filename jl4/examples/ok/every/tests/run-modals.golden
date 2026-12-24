@@ -31,9 +31,18 @@ run-modals.l4:78:1-80:30:
   FULFILLED
 run-modals.l4:82:1-84:31:
   DEONTIC BREACHED:
-    BREACH
-    BECAUSE "every member acted, but the last of them acted after the ONCE line's WITHIN deadline"
-    AT 10
+    party
+      Director OF "B"
+    who did action
+      Approve OF (Director OF "B")
+    at
+      20
+    surpassed the deadline of party
+      Director OF "B"
+    who had to do obligatory action
+      MUST Approve d
+    before their deadline, which was at
+      10
 run-modals.l4:95:1-97:30:
   FULFILLED
 run-modals.l4:99:1-101:46:

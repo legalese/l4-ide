@@ -456,13 +456,13 @@ The ruling on card F1 also keeps the first sentence of **What is refused**, the 
 
 **When the next clock starts.** An obligation written under a `LEST` with a plain `WITHIN d` counts its `d` from the moment the failure happened, not from the later event that brought it to light:
 
-| The obligation that failed                                                                    | Its `LEST` counts from                                                    |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `MUST`, `DO` or `MAY` whose deadline passed                                                   | that deadline                                                             |
-| `SHANT` whose forbidden act was done                                                          | the act's own timestamp                                                   |
-| `EVERY … ONCE ALL HAVE WITHIN d` where everyone acted, but the last act landed after that `d` | the group's deadline (`d` after the `EVERY` was entered, unless anchored) |
+| The obligation that failed                                                          | Its `LEST` counts from                                                    |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `MUST`, `DO` or `MAY` whose deadline passed                                         | that deadline                                                             |
+| `SHANT` whose forbidden act was done                                                | the act's own timestamp                                                   |
+| `EVERY … ONCE ALL HAVE WITHIN d`, when that `d` has passed and not everyone is done | the group's deadline (`d` after the `EVERY` was entered, unless anchored) |
 
-The last row applies only when the group did act. A member who never acts at all fails on the first row — its own `WITHIN`, when it has one — even if the `ONCE … WITHIN` deadline was the earlier of the two: with `EVERY Tenant t … WITHIN 14 … ONCE ALL HAVE WITHIN 10 … LEST … WITHIN 5`, one tenant who never signs puts the reparation at 14 + 5 = 19, not 10 + 5 = 15, and it would be 15 only if the members carried no `WITHIN` of their own. (Whether the group deadline should win there is an open question, recorded in the design spec.)
+Where a member's own `WITHIN` and the `ONCE` line's are both written, whichever passes first counts, and it makes no difference whether the member acts later: with `EVERY Tenant t … WITHIN 14 … ONCE ALL HAVE WITHIN 10 … LEST … WITHIN 5`, one tenant who signs on day 12, or never, puts the reparation at 10 + 5 = 15. (Ruled 24 December 2026; before it, a tenant who never signed put it at 14 + 5 = 19.)
 
 So in the penalty clause below, Alice's 60 days to pay the larger sum run from day 30, whether the miss came to light on day 31 or on day 90 — a party who misses a deadline and then goes quiet does not push back the start of its own cure period. The same instant can be named outright as `WITHIN 60 OF THE DEADLINE` (see [WITHIN](#within)); for a missed `MUST`, `DO` or `MAY` the two spellings mean the same thing. They differ for a `SHANT`: there `THE DEADLINE` is the end of the prohibition's window, while the plain `WITHIN` counts from the violation. L4 still only _learns_ of a missed deadline when a later event arrives, and that event is offered to the `LEST` obligation, so a late payment that is the first thing recorded can still discharge the reparation it was written for — if it falls within the reparation's own window, counted from the deadline. When one event is past several windows in a chain of `LEST`s — a first chance, a second, a third — it is offered to each in turn until it reaches the first whose window is still open, and that is the obligation it performs or fails; how many other events the trace carries makes no difference to the verdict, and neither does a layer in the chain whose deadline is no later than the one before it (`WITHIN 0`, or anchored at an instant already past). The one chain that walk cannot finish is a `LEST` that names itself with a window that is never open — `WITHIN 0`, a negative `WITHIN`, or an anchored deadline that never moves — so that every incarnation is already past when it is entered; L4 refuses such a contract by name after a thousand hand-offs in a row rather than walking it forever. A breach, when one is finally reported, is dated at the event that revealed it and carries the deadline that was missed; see [When a breach happened](#when-a-breach-happened) for the two instants every failure carries. (Before 2026-09-16 the `LEST` clock started at the revealing event instead. The tutorial [What Follows](../../tutorials/obligations/what-follows.md) works the rule through a late fee and a guarantor.)
 
@@ -767,7 +767,7 @@ Where the rule starts itself again under a `HENCE` as well as a `LEST`, the limi
 Every side of an `ROR` is started, so a rule that starts itself again in a `LEST` on its first side, beside a second side the same event will lose, keeps that second side's duties open at every level until the event reaches them; one event that passes many of the first side's deadlines can then reach the same limit.
 Write the side that starts itself again second, and the other side is lost and let go at each level first.
 
-An `ROR` with a side that can refuse, read an input that is not known, or hold an `EVERY … ONCE ALL HAVE`, still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains; its breach names the same sides as one run in step.
+An `ROR` with a side that can refuse or read an input that is not known still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains; its breach names the same sides as one run in step.
 This rule for an `ROR` is NORM-LOG-SPEC's N17 (ruled 2026-10-26); merging two sides that are the same obligation is not built.
 Which failures a lost `ROR` names is card S4 of the Semantics Rulings bench (option C, CSL's answer, 2026-12-16), recorded in NORM-LOG-SPEC §6.1; before it, the breach named every side's failures, left first, as a `RAND`'s does.
 
@@ -969,9 +969,12 @@ The answer of a first call does not show everything the contract still holds, bu
   A second call with a tick at 6 names Q's failure in the breach's list as well, as one run over both ticks does.
   The breach keeps its instant, and its decisive failures too unless the first call marked it as provisional.
   The same goes for an `EVERY … ONCE ALL HAVE` with no `LEST` of its own that has failed while some of its members are still waiting.
+- **What an `EVERY … ONCE ALL HAVE` waits for, and what follows it.**
+  The answer shows the members who have not acted.
+  The second call also has the group's `HENCE` and `LEST`, its own deadline, and who has acted and when, so the join or the `LEST` can come in any call.
 - **The failed side of an `ROR`, while the other side could still fail at the same instant.**
   The first call answers with the side that is still open.
-  If that side turns out to have failed at that same instant, the second call blames both sides (but not when the failed side holds an `EVERY … ONCE ALL HAVE` that is still waiting; see below).
+  If that side turns out to have failed at that same instant, the second call blames both sides.
 - **When a waiting duty is due.**
   A deadline is a date, and does not move because the second call starts late.
   With `PARTY P MUST x WITHIN 5` and a first call that ends at 2, P must act by 5, whether the second call starts at 2 or at 4.
@@ -985,13 +988,16 @@ So does a side of a `RAND` or an `ROR` that was left by a call which ended after
 The first call's answer can instead be written as the `HENCE` or `LEST` of another rule.
 Its duties then begin when they are reached there: a duty with 3 days left has 3 days from that instant.
 The `HENCE` of a `RECORD` or a `COMMIT` counts as such a next step too.
-A deadline written as a date (`BEFORE`) keeps its date only if the first call had no events; after an event L4 holds the days that are left, and they too count from where the duty is reached.
+A date in its window stays that date: `BEFORE (DATE_FROM_DMY 30 6 2026)`, an `AFTER` with a date, and a `WITHIN 10 OF` a date or an instant.
+A date worked out from `THE ARMING` is not one, and begins again.
+While a window that opens on a date is still closed, days counted `OF THE ARMING` stay with the date; once it has opened, they begin again, and the opening is not kept.
+If the date has passed when the duty is reached, a `MUST` fails there (a `SHANT` is kept, a `MAY` lapses), and a note says why, as for any duty that is entered too late.
+`jl4/examples/ok/rand-final/reused-date.l4` shows both.
 If the answer is a breach and it is reached before the first call ended, it is only what it prints, and has none of the running duties or failed sides above.
 
 The answer does not say which duties are still running behind a breach.
 `l4 explore` does, for a contract explored from its own start ([A breach with a part still waiting](explore.md#a-breach-with-a-part-still-waiting)).
 For a contract that is itself the answer of an earlier call, it names those duties as untried and exits 2, because it cannot tell what they ask.
-It cannot name what a group's lost join would have armed (see below), and can then call the position finished.
 
 An error in the second call replaces a breach that the first call reported, as an error later in one run does (see [A provisional breach](#a-provisional-breach)).
 
@@ -1000,15 +1006,7 @@ These things are known to be lost between two calls ([legalese/l4-ide#1260](http
 - which side of an undecided `ROR` made a record ([RAND and ROR](#rand-and-ror) says what is then not skipped);
 - who acted last: a `RECALL` that names no owner reads the record of the party whose act led there, and a second call has no such party until an act has been taken (the `PROVIDED` of that act is checked before it is);
 - what the check on two sides reading each other's records (below) has seen, so two calls can answer where one run stops;
-- the join of an `EVERY … ONCE ALL HAVE` that is still waiting for its members ([EVERY](EVERY.md)).
-  Once a member has acted, a later call whose answer would show the join stops with an error that says so.
-  These do not stop, and can be wrong ([legalese/l4-ide#1266](https://github.com/legalese/l4-ide/issues/1266)):
-  - A rule that tests such an answer, with `EQUALS FULFILLED` or a `CONSIDER`, finds that the contract is not fulfilled, and a list or a record that holds the answer prints `` `the join` `` for it.
-  - When another part of a `RAND` has failed, that failure is the answer.
-    What the group's `HENCE` or `LEST` would have done is missing, the records it would have made included, and so is the failure of a side that the group is an alternative to.
-    So the list can be short, the breach can name a later failure than the one that came first, and it can stay marked as provisional after its instant has passed.
-  - A group of permissions (`MAY`) that can no longer all act is shown as still waiting, where one run is fulfilled.
-- how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE`, an unknown input or an `EVERY … ONCE ALL HAVE`.
+- how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE` or an unknown input.
   If that part is over when the first call ends, the second call runs the two sides in step, so it can meet an error that one run does not reach, or miss one that it does, and a `RECALL` can skip a record that one run sees.
   The second call also leaves a lost side out of an answer that is still open, where one run prints it.
 
@@ -1023,7 +1021,7 @@ What this does **not** promise:
   The verdict does not depend on the order of the operands when they only make and miss deadlines, or when the only records they read are ones made before the `RAND` started or on their own side.
   When one side of a `RAND` reads a record the other side makes (a `RECALL` of a `RECORD` or `COMMIT` made in the other side's `HENCE`), L4 runs the two sides in step, against one shared ledger: each event of the trace is offered to the left side and then to the right before the next event is offered to either.
   So a read sees every record the other side made at an earlier event, and none it made at a later one, whichever side is written first.
-  The members of an `EVERY` with `UPON EACH`, or with no join line, are run the same way, as the sides of a `RAND`.
+  The members of an `EVERY` are run the same way, as the sides of a `RAND`.
   Three cases are still refused: evaluation stops with an error instead of answering, and the error names the record, both sides and the instant of each.
   The first is a read and a record made while the two sides take one event, when the left side's turn, which comes first, is not the earlier instant: one event can reveal a deadline missed some time before it, and a `LEST` that records the miss records it at that deadline.
   The second is a read and a record made at one instant while the two sides take one event, because nothing says which of the two happened first.
@@ -1035,7 +1033,7 @@ What this does **not** promise:
   A `RECALL ALL` made at a later event over two such records is still refused, and the message says what to do: a plain `RECALL` gives the last record, and numbering the copies of a rule that records twice at one event makes each copy take only its own.
   Two sides that would record different values at one event cannot get round the error by each reading the cell first and recording it only when it is empty, because that read and that record are made at one event, which is the second case above.
   Record the value on one side only, or make the two sides record the same value.
-  An `ROR` run one side after the other (see [RAND and ROR](#rand-and-ror)), or an `EVERY … ONCE ALL HAVE`, on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side, and the group's members after the first), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
+  An `ROR` run one side after the other (see [RAND and ROR](#rand-and-ror)) on one side of a `RAND` goes over events the other side has already taken (the `ROR`'s right side), so a read and a record between it and the other side are ordered by their instants alone, and refused at one instant.
   A read made there before the settle, of a cell that the settle changes, passes only if it is dated before the `ROR` that settles started.
   A `RAND` is run in step under `#EVALTRACE`, in the REPL and in a decision-service request for a full trace too, so they give the answers `l4 run` gives; the trace then shows the `RAND`'s stream and its value but not its sides' own steps, and a part of an event that only the sides looked at prints as `(...)`.
   An `ROR` run one side after the other runs its left side over the whole trace before it starts the right one, so a read on one side could see a record from its future or miss one from its past; evaluation stops with the same error when what a read saw depended on that order.

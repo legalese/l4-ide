@@ -525,25 +525,29 @@ joinLestSrc = Text.unlines $ everyPrologue <>
   , "  PARTY theLandlord DOES Deliver theLandlord AT 12"
   ]
 
--- 18b. as 18, but the landlord's Deliver lands AT the last completion's
---      stamp, after it in the trace: no member reached it, so the LEST's
---      look at it is a first look. This is the corner a stamp watermark
---      ("re-offered up to the last completion") would get wrong, and why the
---      mark is by the cell the member looked at rather than by stamp.
+-- 18b. a member looks at the event that ends its own window, and the LEST
+--      looks at it again; the landlord's Deliver, at the same stamp but after
+--      it in the trace, no member reached, so the LEST's look at it is a first
+--      look. This is the corner a stamp watermark ("re-offered up to the last
+--      completion") would get wrong, and why the mark is by the cell the
+--      member looked at rather than by stamp.
 joinLestTieSrc :: Text.Text
 joinLestTieSrc = Text.unlines $ everyPrologue <>
-  [ "GIVETH A DEONTIC Actor Action"
+  [ "GIVEN t IS AN Actor"
+  , "GIVETH A NUMBER"
+  , "`quiet until` t MEANS IF t EQUALS alice THEN 3 ELSE 14"
+  , ""
+  , "GIVETH A DEONTIC Actor Action"
   , "`sign by day 5` MEANS"
   , "    EVERY Tenant t IN tenants"
-  , "        MUST   Sign t"
-  , "        WITHIN 14"
+  , "        SHANT  Sign t"
+  , "        WITHIN (`quiet until` t)"
   , "        ONCE   ALL HAVE WITHIN 5"
   , "        HENCE  FULFILLED"
   , "        LEST   (PARTY theLandlord MUST Deliver theLandlord WITHIN 10)"
   , ""
   , "#TRACE `sign by day 5` AT 0 WITH"
-  , "  PARTY alice DOES Sign alice AT 1"
-  , "  PARTY bob   DOES Sign bob   AT 9"
+  , "  PARTY bob   DOES Deliver bob AT 9"
   , "  PARTY theLandlord DOES Deliver theLandlord AT 9"
   ]
 
@@ -717,17 +721,16 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
     -- a fork has no join step: nothing carries the join's site
     [ s | s <- ss, s.dsOutcome `elem` [JoinReleased, JoinFailed ToLest, JoinStalled] ] `shouldBe` []
 
-  it "8. a join-line deadline: every arm satisfied, the last too late; JoinExpired to LEST, whose BREACH is logged" $ do
+  it "8. a join-line deadline that passes before every arm is satisfied; JoinExpired to LEST, whose BREACH is logged" $ do
     rs <- runLogged joinDeadlineSrc
     let ss = stepsOf 0 rs
-    -- Bob's step says MemberSatisfied 2 2 and NOT released: the release is
-    -- the join's decision, and here the join decides the other way. The
+    -- Bob signs at 9, after the group's deadline at 5: his member does not
+    -- look at it (legalese/l4-ide#1274), and the join decides. The
     -- LEST is an explicit BREACH, and the log says so: without the last
     -- row, "JoinExpired ToLest" could as well have been a reparation.
     map row ss `shouldBe`
       [ Row (Just "Tenant OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 1) (Just 1) (Just (MemberSatisfied 1 2))
       , Row (Just "Tenant OF ") 2 (Just DMust) PartyMismatch WitnessedOnly (Just 1) (Just 1) Nothing
-      , Row (Just "Tenant OF ") 2 (Just DMust) (Matched ToHence) Consumed (Just 9) (Just 9) (Just (MemberSatisfied 2 2))
       , Row Nothing 1 (Just DMust) (JoinExpired ToLest 5) NoEvent Nothing (Just 9) Nothing
       , bareBreach
       ]
@@ -833,46 +836,34 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
       , Row Nothing 1 (Just DMust) (JoinFailed ToBreach) NoEvent Nothing (Just 20) Nothing
       ]
 
-  it "18. a join-line deadline whose LEST is an obligation: the LEST looks at the last completion again, marked Reoffered (the state layer's mark, R6/S3), then takes its own event" $ do
+  it "18. a join-line deadline whose LEST is an obligation: the LEST is the first to look at the event that showed it, and then takes its own" $ do
     rs <- runLogged joinLestSrc
     let ss = stepsOf 0 rs
-    -- Bob's Sign at 9 is Consumed by member 2 and then, being the first
-    -- event past the state deadline 5, is the head of the stream the LEST
-    -- is handed (BarrierTrim): the landlord's obligation logs its look at
-    -- it as a PartyMismatch, and since 2026-09-19 (R6/S3) as Reoffered —
-    -- the same cell a member had looked at, seen again under the barrier's
-    -- state-layer LEST. Two rows for one event, the second marked, as the
-    -- act layer's re-offer is. The landlord's own Deliver at 12 no member
-    -- reached, and it is a fresh Consumed. Row 5 re-pinned from the
-    -- runtime on 2026-09-19; it read WitnessedOnly from 2026-09-17 (S3),
-    -- when the pairing was a consumer contract rather than a mark.
+    -- Bob's Sign at 9 is the first event past the state deadline 5, so it
+    -- is the head of the stream the LEST is handed. His member does not
+    -- look at it (legalese/l4-ide#1274; until then he was the second to
+    -- sign, and this was a second look at one event).
     map row ss `shouldBe`
       [ Row (Just "Tenant OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 1) (Just 1) (Just (MemberSatisfied 1 2))
       , Row (Just "Tenant OF ") 2 (Just DMust) PartyMismatch WitnessedOnly (Just 1) (Just 1) Nothing
-      , Row (Just "Tenant OF ") 2 (Just DMust) (Matched ToHence) Consumed (Just 9) (Just 9) (Just (MemberSatisfied 2 2))
       , Row Nothing 1 (Just DMust) (JoinExpired ToLest 5) NoEvent Nothing (Just 9) Nothing
-      , Row (Just "Landlord OF ") 1 (Just DMust) PartyMismatch Reoffered (Just 9) (Just 9) Nothing
+      , Row (Just "Landlord OF ") 1 (Just DMust) PartyMismatch WitnessedOnly (Just 9) (Just 9) Nothing
       , Row (Just "Landlord OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 12) (Just 12) Nothing
       ]
-    -- the same event, twice, and exactly the second look carries the mark
-    length [ s | s <- ss, Just e <- [s.dsEvent], e.ekStamp == 9 ] `shouldBe` 2
-    [ (.ekStamp) <$> s.dsEvent | s <- ss, s.dsScrutiny == Reoffered ] `shouldBe` [Just 9]
 
-  it "18b. a fresh event at the last completion's own stamp, after it in the trace, is not marked: the mark is the cell a member looked at, not the stamp" $ do
+  it "18b. an event a member did look at, because it ends that member's own window, is looked at again by the LEST, marked Reoffered (the state layer's mark, R6/S3); a fresh one at the same stamp is not: the mark is the cell, not the stamp" $ do
     rs <- runLogged joinLestTieSrc
     let ss = stepsOf 0 rs
-    -- Bob's Sign at 9 is looked at again under the LEST (Reoffered); the
-    -- landlord's Deliver, also at 9 but after it, no member reached, and
-    -- the LEST's look at it is its first: Consumed, unmarked.
+    -- Alice was not to sign before day 3 was over, nor Bob before day 14,
+    -- and the group's deadline is 5. The event at 9 ends Alice's window and
+    -- shows that day 5 has passed. The landlord's Deliver, also at 9 but
+    -- after it, no member reached: a first look.
     map row ss `shouldBe`
-      [ Row (Just "Tenant OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 1) (Just 1) (Just (MemberSatisfied 1 2))
-      , Row (Just "Tenant OF ") 2 (Just DMust) PartyMismatch WitnessedOnly (Just 1) (Just 1) Nothing
-      , Row (Just "Tenant OF ") 2 (Just DMust) (Matched ToHence) Consumed (Just 9) (Just 9) (Just (MemberSatisfied 2 2))
-      , Row Nothing 1 (Just DMust) (JoinExpired ToLest 5) NoEvent Nothing (Just 9) Nothing
+      [ Row (Just "Tenant OF ") 1 (Just DMustNot) (Expired ToHence 3) WitnessedOnly (Just 9) (Just 0) (Just (MemberSatisfied 1 2))
+      , Row Nothing 1 (Just DMustNot) (JoinExpired ToLest 5) NoEvent Nothing (Just 9) Nothing
       , Row (Just "Landlord OF ") 1 (Just DMust) PartyMismatch Reoffered (Just 9) (Just 9) Nothing
       , Row (Just "Landlord OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 9) (Just 9) Nothing
       ]
-    [ keyPrefix <$> ((.ekParty) =<< s.dsEvent) | s <- ss, s.dsScrutiny == Reoffered ] `shouldBe` [Just "Tenant OF "]
 
   it "19. an act before the window opens is EarlyAct, WitnessedOnly, carrying the opening; the obligation stands, and the act in the window matches" $ do
     rs <- runLogged earlyActSrc

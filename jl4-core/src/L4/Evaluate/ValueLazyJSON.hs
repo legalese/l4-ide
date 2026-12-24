@@ -140,6 +140,7 @@ instance ToJSON a => ToJSON (Value a) where
   toJSON (ValEnvironment{})       = toJSON ("<environment>" :: Text)
   toJSON (ValBreached reason)     = object ["breached" .= toJSON reason]
   toJSON (ValHeld answer _)       = toJSON answer
+  toJSON (ValGroup shown _)       = toJSON shown
 
 -- | A value as JSON, as the 'ToJSON' instance writes it, except that a
 -- constructor whose fields have names (in the map, by the constructor's
@@ -172,6 +173,7 @@ nfToJsonWithFieldNames fields = go
            _ -> object [ cname .= map go vs ]
     ValBreached reason -> object [ "breached" .= reasonToJson go reason ]
     ValHeld answer _ -> value answer
+    ValGroup shown _ -> value shown
     other -> toJSON other
   -- the rest of a list, flattened; an improper tail is written as an element
   rest = \case
