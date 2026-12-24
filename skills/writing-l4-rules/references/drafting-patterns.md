@@ -697,7 +697,7 @@ Reading that gate as step 0's target rule is decided by Claude 2026-12-02, pendi
 Which binaries read it (to diagnose an error, not to decide whether to use it):
 
 - Prerelease binaries on `legalese/prereleases` have it from `unstable-20260926-c76e6b0` onwards.
-- The VS Code extension and its bundled `l4` and `jl4-lsp` are cut from `main` and do not have it.
+- The VS Code extension and its bundled `l4` are cut from `main` and do not have it.
   There, a file that uses it fails to check, and no message mentions field opening: a bare field name is read as whatever else it names, usually the field's selector function.
   Which message you get depends on where the bare name sits.
   With the `l4` bundled in extension 1.6.90 (measured 2026-10-12), the five-line probe below fails with "The type of this definition must match its type signature", and a small inert-style rule written this way gave six errors.

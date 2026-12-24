@@ -238,7 +238,10 @@ if [ "$QUICK" != 1 ]; then
     SUITES+=("jl4-test, slice prettyLayout round-trip|jl4-test:prettylayout|3" "jl4-test, slice everything else|jl4-test:rest|3")
   fi
 fi
-SUITES+=("l4-cli-test|l4-cli-test|2" "jl4-core-test|jl4-core-test|2" "jl4-service-test|jl4-service-test|2")
+# l4-lsp-test starts `l4 lsp` and talks to it (jl4/tests-lsp); its examples were jl4-lsp-test's
+# until main's #1242, when the language server became a command of `l4`, so they are here as
+# the three that start the server were not. jl4-lsp-test, which does not start it, is still not run here.
+SUITES+=("l4-cli-test|l4-cli-test|2" "jl4-core-test|jl4-core-test|2" "jl4-service-test|jl4-service-test|2" "l4-lsp-test|l4-lsp-test|2")
 
 # The build passes or fails on cabal's exit code. Until 2026-11-23 it failed on
 # any output line containing "error" in any case and ignored the exit code, so

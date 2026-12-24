@@ -14,7 +14,7 @@
  * — the competitive thesis is single-sourcing, and a figure a human transcribed
  * is a second source.
  *
- * The transport (spawn `jl4-lsp` in ws mode, codeLens -> `l4.visualize` ->
+ * The transport (spawn `l4 lsp ws`, codeLens -> `l4.visualize` ->
  * `RenderAsLadderInfo.funDecl` -> `fromVizFunDecl`) is lifted from
  * `spike/corpus-sizes.ts`, which is lifted from `standalone/serve.mjs`. Do not
  * write a fourth copy.
@@ -42,11 +42,12 @@
  *
  * Run (from ts-shared/ladder-svg):  npx tsx demo/regcf.ts
  * Env: JL4_LSP_PORT (default 5019). Writes jl4/examples/legal/regcf/figures/.
- *      Set JL4_LSP_CMD to point at a prebuilt jl4-lsp instead of `cabal run`.
+ *      Set JL4_LSP_CMD to point at a prebuilt `l4` (started as `l4 lsp ws`), or at a
+ *      link or copy of it named `jl4-lsp…` (started as `ws`), instead of `cabal run`.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import { resolve, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import net from "node:net";
 import {
@@ -135,6 +136,12 @@ const portOpen = (port: number) =>
       .on("error", () => res(false));
   });
 
+/** The arguments that start the server in `program`. `l4` has it as the command
+ * `lsp`; a program named `jl4-lsp…` (a link or a copy of `l4`) is the server
+ * already, and takes no command. */
+const serverArgs = (program: string, wsArgs: string[]): string[] =>
+  basename(program).startsWith("jl4-lsp") ? wsArgs : ["lsp", ...wsArgs];
+
 let lspChild: ChildProcess | null = null;
 async function ensureLsp() {
   if (await portOpen(LSP_PORT)) {
@@ -142,15 +149,17 @@ async function ensureLsp() {
     return;
   }
   const custom = process.env.JL4_LSP_CMD;
+  const wsArgs = ["ws", "--host", "127.0.0.1", "--port", String(LSP_PORT)];
   const [cmd, args] = custom
-    ? [custom, ["ws", "--host", "127.0.0.1", "--port", String(LSP_PORT)]]
+    ? [custom, serverArgs(custom, wsArgs)]
     : [
         "cabal",
         [
           "run",
           "-v0",
-          "exe:jl4-lsp",
+          "exe:l4",
           "--",
+          "lsp",
           "ws",
           "--host",
           "127.0.0.1",

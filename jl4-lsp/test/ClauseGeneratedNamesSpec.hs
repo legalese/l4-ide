@@ -5,7 +5,7 @@
 -- bindings that hold the clauses not yet tried (@the result of clause 2@).
 -- Neither can be written in source ('L4.Parser.generatedName'), so the outline
 -- and the completion list leave them out. The outline is built in the
--- document-symbol handler (@jl4-lsp\/app@), out of the tests' reach, from the
+-- document-symbol handler (@jl4-lsp\/server@), out of the tests' reach, from the
 -- lists 'outlineGivenParams' and 'outlineLocals' filter; completion is
 -- 'completions'.
 --

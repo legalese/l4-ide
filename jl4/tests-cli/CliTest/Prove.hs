@@ -45,6 +45,7 @@ import System.Process
 import Test.Hspec
 
 import CliTest.Common
+import CliTest.HangupHeard (withHangupHeard)
 
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
@@ -619,9 +620,8 @@ spec bin = describe "l4 prove" $ do
       code' `shouldNotBe` ExitFailure 1
       timesStarted dir "z3" `shouldReturn` 1
 
-  -- The VS Code extension ships the pinned z3 beside l4 and jl4-lsp, and links
-  -- l4 onto PATH: the shipped z3 is the one asked, before any on PATH (from
-  -- main's #978).
+  -- The VS Code extension ships the pinned z3 beside l4, and links l4 onto PATH:
+  -- the shipped z3 is the one asked, before any on PATH (from main's #978).
   it "uses the z3 beside l4 before one on PATH, also through a link to l4" $
     withStubSolvers [("z3", stubUnsat)] \dir env -> do
       let shipped = dir </> "shipped"
@@ -1752,7 +1752,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
     endedBy "by Ctrl-C" plainly True "80" (signalled "INT") (`shouldBe` ExitFailure (-2))
     endedBy "by Ctrl-C twice" plainly True "80" (signalled "INT $p; kill -INT") (`shouldBe` ExitFailure (-2))
     -- l4 ends as the signal would have ended it
-    forM_ [("SIGTERM", "TERM", 15), ("SIGHUP", "HUP", 1)] \(name, sig, number) -> do
+    forM_ [("SIGTERM", "TERM", 15), ("SIGHUP", "HUP", 1)] \(name, sig, number) -> around_ withHangupHeard do
       endedBy ("by " <> name) plainly True "80" (signalled sig) (`shouldBe` ExitFailure (-number))
       endedBy ("by " <> name <> ", with a solver that stops when it is asked") plainly False "80" (signalled sig) (`shouldBe` ExitFailure (-number))
     endedBy "by its time limit, and not by a SIGHUP it was told to ignore" ignoringHup True "2" (signalled "HUP") (`shouldBe` ExitFailure 3)
