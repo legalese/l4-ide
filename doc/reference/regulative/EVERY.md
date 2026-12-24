@@ -393,7 +393,7 @@ A `WHERE` name for `THE ARMING` written in the enclosing `HENCE` is not on the j
 The `IN` roll and the `WHO` or `WHOSE` filter are read before any member's obligation is entered, so `THE ARMING` written there names the arming of the obligation whose `HENCE` or `LEST` the `EVERY` sits in, and at the top level, where there is none, it is refused (`jl4/examples/not-ok/tc/lifecycle-arming-in-every-roll.l4`).
 In a barrier's `HENCE`, `THE JOIN PLUS 3` is three after the last member acted (the same file, §6).
 
-Note that the same words mean different instants on the two lines of a **nested** `EVERY`. On the act line, `WITHIN 14 OF THE ARMING` counts from the arming of the obligation the `EVERY` sits under, which is _earlier_ than the `EVERY`'s own arming — so naming the anchor there moves the deadline earlier than leaving it off; on the join line, `ONCE ALL HAVE WITHIN 14 OF THE ARMING` counts from the `EVERY`'s own arming, exactly as it would unanchored. Leave the act line unanchored if the `EVERY`'s arming is what you mean. A join line's `OF expression` is read when the join fires, after the last member has acted, not when the `EVERY` is armed; when the join line's `WITHIN` also serves as each member's deadline (no act `WITHIN`), each member reads it again at that member's first event.
+Note that the same words mean different instants on the two lines of a **nested** `EVERY`. On the act line, `WITHIN 14 OF THE ARMING` counts from the arming of the obligation the `EVERY` sits under, which is _earlier_ than the `EVERY`'s own arming — so naming the anchor there moves the deadline earlier than leaving it off; on the join line, `ONCE ALL HAVE WITHIN 14 OF THE ARMING` counts from the `EVERY`'s own arming, exactly as it would unanchored. Leave the act line unanchored if the `EVERY`'s arming is what you mean. A join line's `WITHIN`, and its `OF expression`, are read at the first event after the `EVERY` is armed, before any member takes it, so a record that changes later does not move the group's deadline; when the join line's `WITHIN` also serves as each member's deadline (no act `WITHIN`), each member reads it again at that member's first event.
 
 ```l4
 GIVETH A DEONTIC Actor Action
@@ -409,12 +409,12 @@ GIVETH A DEONTIC Actor Action
 
 At a glance, for a **barrier** — the case with a choice to make, because a group has many deadlines and the continuation needs one:
 
-| where the anchor is written                   | `THE DEADLINE` is                                                                                     |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| under `HENCE`, the `ONCE` line has a `WITHIN` | that `WITHIN` — the deadline on the group as a whole                                                  |
-| under `HENCE`, no `WITHIN` on the `ONCE` line | the **latest** of the members' own deadlines                                                          |
-| under `LEST`                                  | the deadline actually missed: the **earliest** member to fail, or the `ONCE` line's if all acted late |
-| over an empty group                           | the `ONCE` line's `WITHIN` if one is written; with none, there is no deadline, and the run refuses    |
+| where the anchor is written                   | `THE DEADLINE` is                                                                                      |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| under `HENCE`, the `ONCE` line has a `WITHIN` | that `WITHIN` — the deadline on the group as a whole                                                   |
+| under `HENCE`, no `WITHIN` on the `ONCE` line | the **latest** of the members' own deadlines                                                           |
+| under `LEST`                                  | the deadline actually missed: the **earliest** member to fail, or the `ONCE` line's if it passed first |
+| over an empty group                           | the `ONCE` line's `WITHIN` if one is written; with none, there is no deadline, and the run refuses     |
 
 The second row is the one that surprises people, and it is deliberate (ruled 21 September 2026). "Cure within five days of the deadline" means five days from when **all** performance had fallen due. Taking the deadline of whoever happened to act last, or of the first member on the list, would make the landlord's cure period move when the tenants sign in a different order, or when the list is written in a different order — and neither of those changes what the lease says. The latest of the members' deadlines does not move for either.
 

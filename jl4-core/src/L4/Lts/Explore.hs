@@ -432,10 +432,12 @@ readSitesOf main imported = MkReadSites
   where
     spelt = Map.fromListWith Set.union
       [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- topTermNames m ]
-    -- a group's own deadline is its members' too ('deadlineOf')
+    -- a group's own deadline is its members' too ('deadlineOf'). OF THE ARMING
+    -- there is the EVERY's own arming, which is what no anchor means
     onceDue = \ case
-      Just (JoinOnce _ _ (Just d)) -> [d]
-      _                            -> []
+      Just (JoinOnce _ _ (Just (MkDeadline _ _ (Just (AnchorArming _))))) -> []
+      Just (JoinOnce _ _ (Just d))                                        -> [d]
+      _                                                                   -> []
     datedDue = \ case
       MkBefore _ _ -> True
       MkDeadline _ _ anchor -> isJust anchor

@@ -109,13 +109,13 @@ spec bin = describe "a history event no obligation took, under l4 run (legalese/
     ec `shouldBe` ExitSuccess
     let results = [ drop 2 l | l <- map (filter (/= '\r')) (lines sout), "  FULFILLED" == l || "  DEONTIC BREACHED:" == l ]
     results `shouldBe` ["FULFILLED", "DEONTIC BREACHED:", "FULFILLED", "FULFILLED"]
-    -- the first trace's refund fulfils it; the third names the wrong-valued refund only; the fourth names the later of two identical ones
-    occurrences passedOver sout `shouldBe` 2
-    sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 2, `PARTY theLandlord DOES Refund OF alice AT 11` (no obligation took it)" `isInfixOf`)
-    sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 3, `PARTY theLandlord DOES Refund OF theLandlord AT 11` (no obligation took it)" `isInfixOf`)
+    -- the first trace's refund fulfils it; the third names the wrong-valued refund only; the fourth is over with the first of two identical ones
+    occurrences passedOver sout `shouldBe` 1
+    sout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 2, `PARTY theLandlord DOES Refund OF alice AT 11` (no obligation took it" `isInfixOf`)
     Output eec eout _ <- runL4 bin ["explore", handoff, "--from-trace", "--max-depth", "0"]
     eec `shouldBe` ExitSuccess
-    occurrences "no history event passed over" eout `shouldBe` 2
-    occurrences passedOver eout `shouldBe` 2
-    eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 2, `PARTY theLandlord DOES Refund OF alice AT 11` (no obligation took it)" `isInfixOf`)
-    eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 3, `PARTY theLandlord DOES Refund OF theLandlord AT 11` (no obligation took it)" `isInfixOf`)
+    -- the explorer lists bob's late signature too, which is after the end in three of them
+    occurrences passedOver eout `shouldBe` 4
+    eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 3, `PARTY bob DOES Sign OF bob AT 12` (the contract was already fulfilled)" `isInfixOf`)
+    eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 2: event 2, `PARTY theLandlord DOES Refund OF alice AT 11` (no obligation took it" `isInfixOf`)
+    eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 2: event 3, `PARTY theLandlord DOES Refund OF theLandlord AT 11` (the contract was already fulfilled)" `isInfixOf`)

@@ -142,6 +142,8 @@ import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Data.IntMap.Strict as IntMap
 import qualified Data.IntSet as IntSet
+import Data.Sequence (Seq)
+import qualified Data.Sequence as Seq
 import Data.IntMap.Strict (IntMap)
 import Control.Concurrent
 import System.Environment (lookupEnv)
@@ -423,8 +425,9 @@ data LockstepFrame = MkLockstepFrame
   , lsType    :: Maybe (Type' Resolved)
   , lsStream  :: Reference
     -- ^ the part of the compound's stream no operand has been handed yet
-  , lsSlots   :: [OperandSlot]
-    -- ^ the operands, left first
+  , lsSlots   :: Seq OperandSlot
+    -- ^ the operands, left first; a sequence, because a barrier has as many as it
+    -- has members and changes one of them at a time ('slotsOf')
   , lsRunning :: Maybe Int
     -- ^ the operand running above this frame; 'Nothing' while the frame is
     -- forcing 'lsStream'
@@ -1800,27 +1803,34 @@ scrutinyOf :: Maybe mark -> Bool -> Scrutiny -> Scrutiny
 scrutinyOf reoffered relooked s = if isJust reoffered || relooked then Reoffered else s
 
 -- | The state layer's re-offer mark, read at 'Contract1' for the event just
--- taken off the stream (R6\/S3, 2026-09-19; 'DeonticLog.dlMemberLooks').
--- Two things, both only with the log on: if the looking obligation is a
--- barrier member, the look is recorded under its join, so the barrier's
--- state-layer @LEST@ can recognise the cell later; and the look is a
--- re-look iff the cell was recorded under a join whose @LEST@ hand-off the
--- machine is inside ('dlRelookScope'). The lookup comes first: a member's
--- own look at a cell an earlier member looked at is not a re-look (no
--- hand-off), and the scope is empty then anyway. Peeks nothing; the
--- address is the reference's own.
-relookAt :: NormKey -> Reference -> Eval Bool
-relookAt norm e = asks (.deonticLog) >>= \ case
+-- taken off the stream (R6\/S3, 2026-09-19; 'DeonticLog.dlMemberLooks'), with the
+-- log on: a look is a re-look iff a barrier's member has looked at the cell
+-- ('memberLooked') and the machine is inside the hand-off to that barrier's
+-- state-layer @LEST@ ('dlRelookScope'). Peeks nothing; the address is the
+-- reference's own.
+relookAt :: Reference -> Eval Bool
+relookAt e = asks (.deonticLog) >>= \ case
   Nothing -> pure False
   Just l  -> liftIO do
     scope <- readIORef l.dlRelookScope
     looks <- readIORef l.dlMemberLooks
-    let relooked = any (\ j -> Set.member (j, e.address) looks) scope
-    case norm.nkMember of
-      Just m | isBarrier m.moJoin ->
-        modifyIORef' l.dlMemberLooks (Set.insert (m.moJoinSite, e.address))
-      _ -> pure ()
-    pure relooked
+    pure (any (\ j -> Set.member (j, e.address) looks) scope)
+
+-- | A member of a barrier looks at the event its barrier has handed out: say so
+-- under its join, for 'relookAt'. One that does not look, because the event comes
+-- after the group's deadline ('lookAt'), says nothing.
+memberLooked :: NormKey -> Machine ()
+memberLooked norm = asks (.deonticLog) >>= traverse_ \ l -> case norm.nkMember of
+  Just m | isBarrier m.moJoin -> runningCompound >>= traverse_ \ ls ->
+    for_ (join ls.lsCell) \ e -> liftIO (modifyIORef' l.dlMemberLooks (Set.insert (m.moJoinSite, e.address)))
+  _ -> pure ()
+
+-- | The nearest compound on the stack that runs its operands in step: a barrier,
+-- when one of its members asks.
+runningCompound :: Machine (Maybe LockstepFrame)
+runningCompound = do
+  stack <- liftIO . readIORef =<< asks (.stack)
+  pure (listToMaybe [ ls | Lockstep ls <- stack.frames ])
 
 -- | Enter a join's state-layer @LEST@ hand-off, for the log: push the join
 -- onto the re-look scope. Returns whether it did (only with the log on), so
@@ -3190,7 +3200,7 @@ startCompound env op rexpr1 rexpr2 rs appType = do
       dyn0 <- captureDyn
       lockstepNext MkLockstepFrame
         { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
-        , lsStream = events, lsSlots = [SlotPending rexpr1, SlotPending rexpr2]
+        , lsStream = events, lsSlots = Seq.fromList [SlotPending rexpr1, SlotPending rexpr2]
         , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
         , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsGroup = Nothing, lsRest = Nothing, lsAllLost = False }
     _ -> do
@@ -3352,18 +3362,18 @@ lockstepNext ls = case ls.lsRound of
   _ : _
     | ValROr <- ls.lsOp
     , Nothing <- ls.lsCell
-    , any (\ case { SlotDone ValFulfilled -> True; _ -> False }) ls.lsSlots ->
+    , any (\ case { SlotDone ValFulfilled -> True; _ -> False }) (slotsOf ls) ->
         lockstepNext ls {lsRound = []}
   i : is -> do
     let running = ls {lsRound = is, lsRunning = Just i, lsSlots = setSlot i SlotRunning ls.lsSlots}
-    case drop i ls.lsSlots of
-      SlotPending (Right member) : _ | isJust ls.lsGroup -> do
+    case Seq.lookup i ls.lsSlots of
+      Just (SlotPending (Right member)) | isJust ls.lsGroup -> do
         setDyn ls.lsBase {dyMuted = ls.lsBase.dyMuted + 1}
         gate <- mintGate ls.lsGate
         pushFrame (Lockstep running {lsRest = Just gate})
         pushFrame (App1 [ls.lsTime, gate] Nothing)
         continueBackward member
-      SlotPending rexpr : _ -> do
+      Just (SlotPending rexpr) -> do
         -- the compound's own time is the operand's first clock, as it was for
         -- the right operand before ('RBinOp1'); an earlier operand may have
         -- forced it by now
@@ -3379,7 +3389,7 @@ lockstepNext ls = case ls.lsRound of
         -- is ('operandHandoff')
         operandHandoff ls.lsEnv rexpr
         maybeEvaluate (operandEnv ls.lsEnv) rexpr
-      SlotPaused po : _ -> do
+      Just (SlotPaused po) -> do
         setDyn po.poDyn
         (cell, rest) <- case ls.lsCell of
           Just (Just e) -> do
@@ -3402,8 +3412,8 @@ lockstepSettle ls = case () of
     -- NORM-LOG-SPEC N17, checked when every alternative has taken the event
     -- (card S1, condition 1): a fulfilled alternative settles the ROR
     | ValROr <- ls.lsOp
-    , fulfilled@(_ : _) <- [ i | (i, SlotDone ValFulfilled) <- zip [0 ..] ls.lsSlots ] -> do
-        let others = [ (i, sl) | (i, sl) <- zip [0 ..] ls.lsSlots, i `notElem` fulfilled, i `notElem` map fst ls.lsDropped ]
+    , fulfilled@(_ : _) <- [ i | (i, SlotDone ValFulfilled) <- zip [0 ..] (slotsOf ls) ] -> do
+        let others = [ (i, sl) | (i, sl) <- zip [0 ..] (slotsOf ls), i `notElem` fulfilled, i `notElem` map fst ls.lsDropped ]
         for_ others \ case
           (_, SlotPaused po) -> dropPaused po
           (_, SlotDone v)    -> noteDropped [v]
@@ -3427,7 +3437,7 @@ lockstepSettle ls = case () of
     -- a breached alternative, while another is still waiting, is dropped
     | ValROr <- ls.lsOp
     , not (null (pausedSlots ls.lsSlots))
-    , i : _ <- [ i | (i, SlotDone (shownValue -> ValBreached _)) <- zip [0 ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ] ->
+    , i : _ <- [ i | (i, SlotDone (shownValue -> ValBreached _)) <- zip [0 ..] (slotsOf ls), i `notElem` map fst ls.lsDropped ] ->
         lockstepNext ls {lsDropped = (i, ls.lsTaken) : ls.lsDropped}
     -- every alternative done, one of them dropped: the survivor is the
     -- answer, unless it is a breach that took effect no later than the
@@ -3440,8 +3450,8 @@ lockstepSettle ls = case () of
     | ValROr <- ls.lsOp
     , null (pausedSlots ls.lsSlots)
     , not (null ls.lsDropped)
-    , [(k, SlotDone v)] <- [ (i, sl) | (i, sl) <- zip [0 :: Int ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ]
-    , survivorDecides v [ r | (i, SlotDone (shownValue -> ValBreached r)) <- zip [0 ..] ls.lsSlots, i `elem` map fst ls.lsDropped ] -> do
+    , [(k, SlotDone v)] <- [ (i, sl) | (i, sl) <- zip [0 :: Int ..] (slotsOf ls), i `notElem` map fst ls.lsDropped ]
+    , survivorDecides v [ r | (i, SlotDone (shownValue -> ValBreached r)) <- zip [0 ..] (slotsOf ls), i `elem` map fst ls.lsDropped ] -> do
         setDyn ls.lsBase
         -- the ROR is lost with its survivor: logged as the 'RBinOp2' arms
         -- log a compound breach, decided by the survivor alone
@@ -3460,7 +3470,7 @@ lockstepSettle ls = case () of
     -- nothing has won, so no settle is recorded (RAINDELAY)
     | ValROr <- ls.lsOp
     , null ls.lsDropped
-    , [SlotDone v1, SlotDone v2] <- ls.lsSlots
+    , [SlotDone v1, SlotDone v2] <- slotsOf ls
     , Just survivor <- case (shownValue v1, shownValue v2) of
         (ValBreached _, _) | stillOpen v2 -> Just v2
         (_, ValBreached _) | stillOpen v1 -> Just v1
@@ -3472,7 +3482,7 @@ lockstepSettle ls = case () of
         setDyn ls.lsBase
         pushFrame (Lockstep ls {lsRunning = Nothing})
         continueRef ls.lsStream
-    | [SlotDone v1, SlotDone v2] <- ls.lsSlots -> do
+    | [SlotDone v1, SlotDone v2] <- slotsOf ls -> do
         setDyn ls.lsBase
         pushFrame (ContractFrame (RBinOp2 MkRBinOp2 {op = ls.lsOp, rval1 = v1, env = ls.lsEnv, scope = ls.lsScope, rsite = ls.lsSite, appliedTo = lockstepSpan ls}))
         continueBackward v2
@@ -3489,7 +3499,7 @@ lockstepSettle ls = case () of
 rorSurvivor :: LockstepFrame -> WHNF -> Eval WHNF
 rorSurvivor ls v
   | stillOpen v
-  , [SlotDone v1, SlotDone v2] <- ls.lsSlots
+  , [SlotDone v1, SlotDone v2] <- slotsOf ls
   , let lost = [ r | ValBreached r <- [shownValue v1, shownValue v2] ] = do
       settled <- for lost (settledBy (standingAt [v] (lockstepSpan ls)))
       pure (if and settled then v else heldBeside v (ValROp ls.lsEnv ls.lsOp (Right v1) (Right v2)))
@@ -3521,6 +3531,15 @@ lockstepReturn ls val = case ls.lsRunning of
     _ -> internalException $ RuntimeTypeError $
       "expected a list of events but found: " <> prettyLayout val
   where
+    -- a barrier's own deadline is worked out before its members see the first
+    -- event, because none of them takes one that comes after it ('pastGroup')
+    handOut _ _
+      | Just step <- ls.lsGroup
+      , GroupDeadlineUnread <- step.within
+      , Just d <- joinStateDue step.ctx = do
+          setDyn ls.lsBase {dyMuted = ls.lsBase.dyMuted + 1}
+          pushFrame (Lockstep ls {lsHead = Nothing})
+          readGroupDeadline step.ctx Nothing d
     handOut e rest = do
       let n = ls.lsTaken + 1
       sref <- asks (.siblings)
@@ -3552,9 +3571,9 @@ lockstepPause g = do
           -- many deadlines would otherwise hold one more of them open per
           -- level (BudgetSpec, "a residual thrown away is no longer open")
           let maybeOpen j = j /= i && j `notElem` map fst ls.lsDropped && j `notElem` map fst ls.lsHeld
-                && case drop j ls.lsSlots of { SlotDone (shownValue -> ValBreached _) : _ -> False; _ -> True }
+                && case Seq.lookup j ls.lsSlots of { Just (SlotDone (shownValue -> ValBreached _)) -> False; _ -> True }
           held <- case ls.lsOp of
-            ValROr | any maybeOpen [0 .. length ls.lsSlots - 1] -> lostIn segment >>= \ case
+            ValROr | any maybeOpen [0 .. Seq.length ls.lsSlots - 1] -> lostIn segment >>= \ case
               True -> do
                 let n = waitingIn segment
                 closedRef <- asks (.closes)
@@ -3576,7 +3595,7 @@ lockstepPause g = do
 -- if they were on the stack, and their gates are made forcible again.
 unwindLockstep :: LockstepFrame -> Eval ()
 unwindLockstep ls = do
-  for_ ls.lsSlots \ case
+  for_ (slotsOf ls) \ case
     SlotPaused po -> do
       traverse_ unwindFrame po.poFrames
       restoreThunkOnUnwind po.poGate Nothing
@@ -3598,11 +3617,11 @@ unwindLockstep ls = do
 readLostAlternatives :: LockstepFrame -> Machine LockstepFrame
 readLostAlternatives ls
   | ValROr <- ls.lsOp = do
-      let waiting = [ (i, po) | (i, SlotPaused po) <- zip [0 :: Int ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ]
+      let waiting = [ (i, po) | (i, SlotPaused po) <- zip [0 :: Int ..] (slotsOf ls), i `notElem` map fst ls.lsDropped ]
       flags <- for waiting \ (i, po) -> (i, po,) <$> lostIn po.poFrames
       let open = [ i | (i, _, False) <- flags ]
-          settles = or [ True | SlotDone ValFulfilled <- ls.lsSlots ]
-          done = [ v | (i, SlotDone v) <- zip [0 :: Int ..] ls.lsSlots, i `notElem` map fst ls.lsDropped ]
+          settles = or [ True | SlotDone ValFulfilled <- slotsOf ls ]
+          done = [ v | (i, SlotDone v) <- zip [0 :: Int ..] (slotsOf ls), i `notElem` map fst ls.lsDropped ]
       doneLost <- for done \ v -> case shownValue v of
         ValBreached r -> settledBy (lockstepSpan ls) r
         _             -> pure False
@@ -3641,14 +3660,14 @@ readLostAlternatives ls
 -- is read as not lost (assumed, not ruled). It says only whether the
 -- alternative can still be fulfilled; 'settledRandIn' reads the breach.
 lostIn :: [Frame] -> Eval Bool
-lostIn = \ case
+lostIn frames = case dropWhile passesOnFrame frames of
   Lockstep top : under | all passesOnFrame under -> lostFrame top
   _ -> pure False
   where
     lostFrame ls = case ls.lsOp of
       _ | Just step <- ls.lsGroup -> anyM (settledBy (lockstepSpan ls)) (groupBreaches step)
       ValROr  -> pure ls.lsAllLost
-      ValRAnd -> anyM slotLost ls.lsSlots
+      ValRAnd -> anyM slotLost (slotsOf ls)
       where
         slotLost = \ case
           SlotDone (shownValue -> ValBreached r) -> settledBy (lockstepSpan ls) r
@@ -3721,7 +3740,7 @@ unwindPaused po = do
 -- ('UpdateThunk', 'RestoreSibling', 'RestoreBehind', 'RestoreCurrentParty';
 -- unwound by 'dropPaused').
 settledRandIn :: [Frame] -> Eval (Maybe (ReasonForBreach Reference, Eval ()))
-settledRandIn = \ case
+settledRandIn frames = case dropWhile passesOnFrame frames of
   Lockstep top : under
     | all passesOn under -> breachIn top >>= \ case
         Just (Just (r, logs)) -> do
@@ -3739,7 +3758,7 @@ settledRandIn = \ case
     -- a barrier with no LEST is lost as a RAND of its members is
     -- ('barrierFinish'); one with a LEST has no member that is breached
     groupBreachIn ls step = do
-      readable <- for ls.lsSlots \ case
+      readable <- for (slotsOf ls) \ case
         SlotDone _ -> pure True
         SlotPaused po -> flip fmap (pausedBreachIn po) \ case
           Just Nothing -> True
@@ -3756,7 +3775,7 @@ settledRandIn = \ case
     -- log, innermost first, if it is read as settled
     randBreachIn :: LockstepFrame -> Eval (Maybe (Maybe (ReasonForBreach Reference, [Eval ()])))
     randBreachIn ls = do
-      perSlot <- for ls.lsSlots \ case
+      perSlot <- for (slotsOf ls) \ case
         SlotDone (shownValue -> ValBreached r) -> pure (Just (Just (r, [])))
         SlotDone _ -> pure (Just Nothing)
         SlotPaused po -> pausedBreachIn po
@@ -3776,7 +3795,7 @@ settledRandIn = \ case
         _ -> pure Nothing
     -- what a waiting operand holds, read as 'randBreachIn' reads a RAND
     pausedBreachIn :: PausedOperand -> Eval (Maybe (Maybe (ReasonForBreach Reference, [Eval ()])))
-    pausedBreachIn po = case po.poFrames of
+    pausedBreachIn po = case dropWhile passesOnFrame po.poFrames of
       Lockstep inner : under
         | all passesOn under -> case inner.lsOp of
             ValRAnd -> breachIn inner
@@ -3796,7 +3815,7 @@ settledRandIn = \ case
     -- (every alternative lost, or one that cannot be read) cannot be told
     rorOpenIn :: LockstepFrame -> Eval (Maybe (Maybe (ReasonForBreach Reference, [Eval ()])))
     rorOpenIn inner = do
-      open <- for [ sl | (j, sl) <- zip [0 :: Int ..] inner.lsSlots, j `notElem` map fst inner.lsDropped ] \ case
+      open <- for [ sl | (j, sl) <- zip [0 :: Int ..] (slotsOf inner), j `notElem` map fst inner.lsDropped ] \ case
         SlotDone v | stillOpen v -> pure True
         SlotPaused po -> flip fmap (pausedBreachIn po) \ case
           Just Nothing -> True
@@ -3813,7 +3832,7 @@ settledRandIn = \ case
     -- open, as an ROR of three would drop it; anything else cannot be told
     rorBreachIn :: LockstepFrame -> Eval (Maybe (Maybe (ReasonForBreach Reference, [Eval ()])))
     rorBreachIn ls = do
-      perSlot <- for ls.lsSlots \ case
+      perSlot <- for (slotsOf ls) \ case
         SlotDone (shownValue -> ValBreached r) -> pure (Just (r, []))
         SlotPaused po -> flip fmap (pausedBreachIn po) \ case
           Just (Just x) -> Just x
@@ -3839,7 +3858,9 @@ settledRandIn = \ case
       f                           -> passesOn f
 
 -- | A frame that passes a value on unchanged, restoring state as it goes
--- ('settledRandIn', 'lostIn'; unwound by 'dropPaused').
+-- ('settledRandIn', 'lostIn'; unwound by 'dropPaused'). One is on top where what
+-- follows a barrier waits: the gate its members waited at, which now stands for
+-- the events that follow ('linkGate').
 passesOnFrame :: Frame -> Bool
 passesOnFrame = \ case
   UpdateThunk {}         -> True
@@ -3854,7 +3875,7 @@ passesOnFrame = \ case
 waitingIn :: [Frame] -> Int
 waitingIn = sum . map \ case
   ContractFrame (Contract1 _) -> 1
-  Lockstep inner -> sum [ waitingIn po.poFrames | SlotPaused po <- inner.lsSlots ]
+  Lockstep inner -> sum [ waitingIn po.poFrames | SlotPaused po <- slotsOf inner ]
   _ -> 0
 
 -- | Where an @ROR@ run in step settles (NORM-LOG-SPEC N17): its scope, the
@@ -3904,11 +3925,15 @@ rorSettled scope cell alternatives = do
 viewKey :: Maybe Text -> Path -> (LedgerKey, Text)
 viewKey party path = (maybe OfficialKey OwnKey party, Text.intercalate "'s " path)
 
-setSlot :: Int -> OperandSlot -> [OperandSlot] -> [OperandSlot]
-setSlot i x xs = [ if j == i then x else y | (j, y) <- zip [0 ..] xs ]
+setSlot :: Int -> OperandSlot -> Seq OperandSlot -> Seq OperandSlot
+setSlot = Seq.update
 
-pausedSlots :: [OperandSlot] -> [Int]
-pausedSlots xs = [ i | (i, SlotPaused _) <- zip [0 ..] xs ]
+-- | The operands of a compound run in step, left first.
+slotsOf :: LockstepFrame -> [OperandSlot]
+slotsOf ls = toList ls.lsSlots
+
+pausedSlots :: Seq OperandSlot -> [Int]
+pausedSlots xs = [ i | (i, SlotPaused _) <- zip [0 ..] (toList xs) ]
 
 -- ----------------------------------------------------------------------------
 -- Per-force context-read tracking (T6).
@@ -5045,9 +5070,9 @@ backwardContractFrame val = \ case
     case val of
       ValCons e es -> do
         ev'reoffered <- isReoffered e
-        -- P2b: the state layer's mark, read (and, for a barrier member,
-        -- written) beside the act layer's; 'False' with the log off
-        ev'relooked <- relookAt norm e
+        -- P2b: the state layer's mark, read beside the act layer's; 'False'
+        -- with the log off
+        ev'relooked <- relookAt e
         -- one more event taken: 'seen' is now this event's position in the
         -- stream, which is what a barrier orders same-stamp failures by
         pushCFrame (Contract2 ScrutinizeEvent {events = es, seen = seen + 1, ..})
@@ -5335,6 +5360,7 @@ backwardContractFrame val = \ case
       -- re-offered) event stream and anchored time are carried in the frame and
       -- handed to 'continueWithFollowup' once the party has been keyed.
       then do
+        memberLooked norm
         -- What the continuation may anchor to (R-Q7B): the deadline that
         -- just passed, this obligation's arming, and — only when the
         -- continuation is the HENCE, i.e. the join fired — the hand-off
@@ -5441,8 +5467,7 @@ backwardContractFrame val = \ case
         -- until the window opens — 'relOpening')
         let fixedOpen = if opensOnDate then openT <|> fixed.fixedOpen else Nothing
             fixedDue  = if closesOnDate then Just deadline else fixed.fixedDue
-        pushCFrame (Contract6 PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, due = Right $ ValNumber newDue, fixed = MkFixed {fixedDue, fixedOpen}, ..})
-        maybeEvaluate env party
+        lookAt stamp party PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, due = Right $ ValNumber newDue, fixed = MkFixed {fixedDue, fixedOpen}, ..}
   Contract6 PartyWHNF {..} -> do
     -- P2b: the party is forced now; every later frame's key knows the bearer.
     pushCFrame (Contract7 PartyEqual {party = val, norm = bearing val norm, ..})
@@ -5852,7 +5877,7 @@ backwardContractFrame val = \ case
     case empty of
       Nothing -> onBarrier \ step -> step {within = GroupDeadline stateDeadline}
       Just t
-        | t > stateDeadline -> barrierStateMissed ctx t stateDeadline ctx.events
+        | t > stateDeadline -> barrierStateMissed ctx t stateDeadline t ctx.events
         | otherwise         -> barrierJoined ctx t ctx.events (Just stateDeadline)
   RBinOp1 MkRBinOp1 {..}
     -- NOTE: this is weirdly asymmetric because
@@ -6066,8 +6091,24 @@ backwardContractFrame val = \ case
       Left Nothing -> do
         stamp <- assertTime ev'time
         let fixedOpen = if opensOnDateOf openAbsolute fixed opens then openT <|> fixed.fixedOpen else Nothing
-        pushCFrame (Contract6 PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, fixed = fixed {fixedOpen}, ..})
-        maybeEvaluate env party
+        lookAt stamp party PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, fixed = fixed {fixedOpen}, ..}
+
+    -- An event in the obligation's window: is it the act? A member of a barrier
+    -- does not ask once the group's own deadline has passed: what is done after
+    -- it decides nothing, and its PROVIDED is not worked out ('groupSettle').
+    lookAt :: Rational -> MaybeEvaluated -> PartyWHNF -> Machine Config
+    lookAt stamp party frame@PartyWHNF {..} = do
+      tooLate <- case followup of
+        App _ r [] | isSentinel r -> pastGroup stamp
+        _                         -> pure False
+      if tooLate
+        then do
+          newTime <- allocateValue time
+          tryNextEvent ScrutinizeEvents {time = newTime, ..} events
+        else do
+          memberLooked frame.norm
+          pushCFrame (Contract6 frame)
+          maybeEvaluate env party
 
     -- An anchor, put to the machine: an expression is evaluated in the
     -- obligation's environment (a NUMBER on the trace's clock, or a DATE);
@@ -6620,7 +6661,7 @@ startBarrier ctx members mdue = do
       lockstepNext MkLockstepFrame
         { lsGate = gate, lsScope = gate, lsOp = ValRAnd, lsEnv = ctx.env, lsSite = rangeOf ctx.deonton
         , lsTime = ctx.time, lsClocks = [ctx.time], lsType = Nothing
-        , lsStream = ctx.events, lsSlots = map (SlotPending . Right) armed
+        , lsStream = ctx.events, lsSlots = Seq.fromList (map (SlotPending . Right) armed)
         , lsRunning = Nothing, lsRound = [0 .. length armed - 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
         , lsBase = dyn0, lsEvents = ctx.events, lsDropped = [], lsHeld = []
         , lsGroup = Just BarrierStepFrame
@@ -6689,6 +6730,14 @@ onBarrier f = withPoppedFrame \ case
   Just (Lockstep ls) | Just step <- ls.lsGroup -> lockstepNext ls {lsGroup = Just (f step)}
   _ -> internalException $ RuntimeTypeError "a barrier's member was read outside its barrier"
 
+-- | Asked by a member that is taking an event: has the deadline on its
+-- barrier's @ONCE@ line passed? The barrier is the nearest compound that is
+-- running.
+pastGroup :: Rational -> Machine Bool
+pastGroup stamp = flip fmap runningCompound \ case
+  Just ls | Just step <- ls.lsGroup, GroupDeadline d <- step.within -> stamp > d
+  _                                                                 -> False
+
 -- | Every member has taken the event: does it decide the barrier?
 --
 -- The barrier fails at the first of its members' failures, or at the deadline
@@ -6710,53 +6759,51 @@ onBarrier f = withPoppedFrame \ case
 -- the barrier fails too, but nobody has done what is forbidden, and the breach
 -- names nobody.
 groupSettle :: LockstepFrame -> BarrierStepFrame -> Machine Config
-groupSettle ls step
-  | GroupDeadlineUnread <- step.within
-  , Just (Just _) <- ls.lsCell
-  , Just d <- joinStateDue step.ctx = do
-      setDyn ls.lsBase {dyMuted = ls.lsBase.dyMuted + 1}
-      pushFrame (Lockstep ls)
-      readGroupDeadline step.ctx Nothing d
-  | otherwise = do
+groupSettle ls step = do
       late <- case (step.within, ls.lsCell) of
         (GroupDeadline d, Just (Just e)) -> do
           (party, act, stamp) <- eventRead e
-          pure (if stamp > d then Just (d, stamp, party, act, e) else Nothing)
+          -- a group entered after its own deadline fails when it was entered,
+          -- as an obligation does
+          at <- maybe d (max d) <$> peekClock step.ctx.time
+          pure (if stamp > d then Just (d, at, stamp, party, act, e) else Nothing)
         _ -> pure Nothing
       case late of
-        Just (d, stamp, party, act, e)
+        Just (d, at, stamp, party, act, e)
           -- everybody was done in time, although this event is what shows it
-          | null (undone d) -> decide
+          | null (undone d at) -> decide
           -- the members that were not done by then are the ones that failed
-          -- (R-Q5: "the blame is the set"), each at its own deadline if that
-          -- came first and otherwise at the group's
+          -- (R-Q5: "the blame is the set"), each when its own deadline came if
+          -- that was first and otherwise when the group failed
           | isNothing step.ctx.deonton.lest, modal `elem` [DMust, DDo] -> do
               letGo
-              failures <- for (undone d) \ (i, member) -> case lookup i step.failures of
-                Just f | maybe False (<= d) (failedAt f) -> pure (i, f)
-                _ -> (i,) . BarrierBreached <$> missedBy d stamp party act member
-              within <- if lostBy d
+              failures <- for (undone d at) \ (i, member) -> case lookup i step.failures of
+                Just f | maybe False (<= at) (failedAt f) -> pure (i, f)
+                _ -> (i,) . BarrierBreached <$> missedBy d at stamp party act member
+              within <- if lostBy at
                 then pure step.within
                 else NoGroupDeadline <$ tellDeonticStep (plainStep (Just stamp) Nothing NoEvent step.ctx.norm (JoinExpired ToBreach d))
               barrierFinish ls step {failures, within} []
-          | lostBy d -> case step.ctx.deonton.lest of
+          | lostBy at -> case step.ctx.deonton.lest of
               Nothing -> do
                 letGo
-                barrierFinish ls step {failures = [ f | f <- step.failures, maybe False (<= d) (failedAt (snd f)) ]} []
+                barrierFinish ls step {failures = [ f | f <- step.failures, maybe False (<= at) (failedAt (snd f)) ]} []
               Just _ -> decide
           | otherwise -> do
               letGo
               events <- allocateValue (ValCons e ls.lsStream)
-              barrierStateMissed step.ctx stamp d events
+              barrierStateMissed step.ctx stamp d at events
         Nothing -> decide
   where
     decide = settle step
     modal = step.ctx.deonton.action.modal
-    undone d = [ (i, m) | (i, m) <- zip [0 ..] step.roster, maybe True (> d) (lookup i step.doneBy) ]
-    missedBy d stamp evParty evAct = \ case
+    -- a prohibition whose window was over when it was entered is kept then, and
+    -- not too late for a group that was entered with it
+    undone d at = [ (i, m) | (i, m) <- zip [0 ..] step.roster, maybe True (> if modal == DMustNot then at else d) (lookup i step.doneBy) ]
+    missedBy d at stamp evParty evAct = \ case
       ValObligation env party act _ _ _ _ -> do
         partyR <- either (`allocate_` env) allocateValue party
-        let timing = Timing {effective = d, observed = stamp, revealedBy = Just (evParty, evAct)}
+        let timing = Timing {effective = at, observed = stamp, revealedBy = Just (evParty, evAct)}
         pure (DeadlineMissed evParty evAct stamp (singleBlame (MissedDeadline partyR act d timing)))
       other -> internalException $ RuntimeTypeError $
         "expected a barrier member's obligation but got: " <> prettyLayout other
@@ -6776,13 +6823,13 @@ groupSettle ls step
           continueRef ls.lsStream
       | otherwise = do
           setDyn ls.lsBase
-          barrierFinish ls st [ v | SlotDone v <- ls.lsSlots ]
-    lostBy d = or [ maybe False (<= d) (failedAt f) | (_, f) <- step.failures ]
+          barrierFinish ls st [ v | SlotDone v <- slotsOf ls ]
+    lostBy at = or [ maybe False (<= at) (failedAt f) | (_, f) <- step.failures ]
     failedAt = \ case
       BarrierFailedAt {failAt}     -> Just failAt
       BarrierBreached {failReason} -> breachEffective (breachBlame failReason)
     letGo = do
-      for_ ls.lsSlots \ case
+      for_ (slotsOf ls) \ case
         SlotPaused po -> dropPaused po
         _             -> pure ()
       -- after the drops, which unwind state-restoring frames of their own
@@ -6816,9 +6863,9 @@ barrierStalled ctx = do
 -- | The breach of a barrier whose own deadline passed with nobody to name: a
 -- prohibition's, or one over an empty cast.
 groupLate :: Rational -> Rational -> Machine (ReasonForBreach Reference)
-groupLate deadline stamp = do
+groupLate at stamp = do
   reason <- allocateValue (ValString "the group's deadline, on the ONCE line, passed before every member was done")
-  let timing = Timing {effective = deadline, observed = max deadline stamp, revealedBy = Nothing}
+  let timing = Timing {effective = at, observed = max at stamp, revealedBy = Nothing}
   pure (ExplicitBreach (singleBlame (DeclaredBreach Nothing (Just reason) (Just timing))))
 
 -- | What follows a barrier can start from an event before the one just taken:
@@ -7005,7 +7052,7 @@ resumeGroup grp start from events = do
   lockstepNext MkLockstepFrame
     { lsGate = gate, lsScope = gate, lsOp = ValRAnd, lsEnv = ctx.env, lsSite = rangeOf grp.rule
     , lsTime = start, lsClocks = startClocks start (Right <$> grp.left), lsType = Nothing
-    , lsStream = events, lsSlots = [ if stillOpen v then SlotPending (Right v) else SlotDone v | v <- grp.left ]
+    , lsStream = events, lsSlots = Seq.fromList [ if stillOpen v then SlotPending (Right v) else SlotDone v | v <- grp.left ]
     , lsRunning = Nothing, lsRound = waiting, lsCell = Nothing, lsTaken = grp.taken, lsHead = Nothing
     , lsBase = dyn0, lsEvents = events, lsDropped = [], lsHeld = []
     , lsGroup = Just BarrierStepFrame
@@ -7202,29 +7249,31 @@ barrierFail ctx deadlineRef timeRef eventsRef = case ctx.deonton.lest of
 -- The LEST is anchored at that deadline, which is also what THE DEADLINE
 -- names in it (R-Q5's state layer, R-Q7B), and it is handed the events after
 -- it, from the revealing event on — the same shape the act layer gives its
--- LEST. With no LEST a permission's barrier is simply never joined; any other
--- is in breach (here only for an empty cast: 'groupSettle' keeps the members of
--- another running).
+-- LEST. A group that was entered after that deadline fails when it was entered,
+-- @failedAt@, as an obligation does, and THE DEADLINE still names the deadline.
+-- With no LEST a permission's barrier is simply never joined; any other
+-- is in breach.
 --
 -- P2b logs the 'JoinExpired' step here, in each arm beside the routing it
 -- records, so the log cannot classify the routing differently from the
 -- machine.
-barrierStateMissed :: QuantCtx -> Rational -> Rational -> Reference -> Machine Config
-barrierStateMissed ctx seenAt deadline events = case ctx.deonton.lest of
+barrierStateMissed :: QuantCtx -> Rational -> Rational -> Rational -> Reference -> Machine Config
+barrierStateMissed ctx seenAt deadline failedAt events = case ctx.deonton.lest of
   Just lestExpr -> do
     tellDeonticStep $ plainStep (Just seenAt) Nothing NoEvent ctx.norm (JoinExpired ToLest deadline)
-    tRef <- allocateValue (ValNumber deadline)
-    barrierStateLest ctx lestExpr tRef events seenAt
+    dueRef <- allocateValue (ValNumber deadline)
+    tRef <- if failedAt == deadline then pure dueRef else allocateValue (ValNumber failedAt)
+    barrierStateLest ctx lestExpr dueRef tRef events seenAt
   Nothing | ctx.deonton.action.modal == DMay -> barrierStalled ctx
   Nothing -> do
     tellDeonticStep $ plainStep (Just seenAt) Nothing NoEvent ctx.norm (JoinExpired ToBreach deadline)
-    continueBackward . ValBreached =<< groupLate deadline seenAt
+    continueBackward . ValBreached =<< groupLate failedAt seenAt
 
 -- | The state-layer LEST. A member has looked at the first of its events
 -- already, and the step log marks a second look at one ('enterRelookScope';
 -- the 'RestoreCurrentParty' frame leaves it).
-barrierStateLest :: QuantCtx -> RExpr -> Reference -> Reference -> Rational -> Machine Config
-barrierStateLest ctx lestExpr tRef cellRef seenAt = do
+barrierStateLest :: QuantCtx -> RExpr -> Reference -> Reference -> Reference -> Rational -> Machine Config
+barrierStateLest ctx lestExpr dueRef tRef cellRef seenAt = do
   mOriginal <- getCurrentParty
   putCurrentParty Nothing
   noteClock tRef -- smucclaw/l4-ide#1069: the state deadline's clock
@@ -7232,7 +7281,7 @@ barrierStateLest ctx lestExpr tRef cellRef seenAt = do
   pushFrame (RestoreCurrentParty mOriginal scoped)
   pushFrame (App1 [tRef, cellRef] Nothing)
   origin <- handoffOriginJoin ctx.norm ViaLest (Just seenAt)
-  let lifecycle = MkLifecycle {join = Nothing, deadline = Just tRef, armed = ctx.time, origin}
+  let lifecycle = MkLifecycle {join = Nothing, deadline = Just dueRef, armed = ctx.time, origin}
   pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
   continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
 

@@ -3,7 +3,7 @@
 -- September 2026, EVERY-EACH-QUANTIFIER-SPEC A4, and again on 24 December 2026,
 -- legalese/l4-ide#1274). It used to be looked at only when the last member acted.
 DECLARE Actor  IS ONE OF Landlord, Alice, Bob
-DECLARE Action IS ONE OF sign, refund, smoke
+DECLARE Action IS ONE OF sign, refund, repair, smoke
 
 tenants MEANS LIST Alice, Bob
 
@@ -89,3 +89,32 @@ GIVETH A DEONTIC Actor Action
     PARTY Alice DOES sign AT 3
     PARTY Bob DOES sign AT 12
     WAITUNTIL 30
+
+-- 8. A group that is entered after its own deadline fails when it is entered, as
+-- one party's duty does: the landlord does not repair by day 11, the deposits
+-- were to be claimed by day 7, and the refund is due by 16.
+GIVETH A DEONTIC Actor Action
+`claim too late` MEANS
+    PARTY Landlord MUST repair WITHIN 11
+        LEST EVERY t IN tenants
+                 MUST   sign
+                 ONCE   ALL HAVE WITHIN 7 OF 0
+                 HENCE  FULFILLED
+                 LEST   (PARTY Landlord MUST refund WITHIN 5)
+
+#TRACE `claim too late` AT 0 WITH
+    WAITUNTIL 12
+    PARTY Landlord DOES refund AT 16
+
+-- 9. A prohibition that was over before it was entered is kept, for a group too.
+GIVETH A DEONTIC Actor Action
+`quiet too late` MEANS
+    PARTY Landlord MUST repair WITHIN 11
+        LEST EVERY t IN tenants
+                 SHANT  smoke
+                 ONCE   ALL HAVE WITHIN 7 OF 0
+                 HENCE  FULFILLED
+                 LEST   BREACH
+
+#TRACE `quiet too late` AT 0 WITH
+    WAITUNTIL 12

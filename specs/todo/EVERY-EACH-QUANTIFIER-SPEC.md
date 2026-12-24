@@ -2130,11 +2130,11 @@ it", by construction.
 
 **The join line's own `WITHIN`.** `OF THE ARMING` there is the `EVERY`'s arming, which is also what
 it counts from unanchored (`Barrier3`, `:1868`); `OF e` is an instant (witness: `by instant 105`).
-A join-line `OF e` is evaluated when the join fires — at `barrierFinish`, after the last member has
-acted — not at the `EVERY`'s arming, unlike an act-line anchor (`Contract4`, once, at the first
-event); and when the join-line deadline is demoted to the members (R-T2, no act `WITHIN`), each
-member evaluates it again at its own first event, so a ledger-reading `e` is read once per member
-and once more at the join. Stated as a limit; no witness reads the ledger in an anchor. In the
+A join-line `OF e` is evaluated at the first event, before a member takes it (since 2026-12-24,
+legalese/l4-ide#1274, because the group's deadline ends every member; until then when the join fired,
+after the last member had acted); and when the join-line deadline is demoted to the members (R-T2, no act `WITHIN`), each
+member evaluates it again at its own first event, so a ledger-reading `e` is read once for the group
+and once more per member. Stated as a limit; no witness reads the ledger in an anchor. In the
 demoted case each member's environment binds `THE ARMING` to the `EVERY`'s arming (`memberEnv`,
 `:2273`) so a nested `EVERY` does not read its enclosing obligation's arming there (witness:
 `after delivery`, 5 + 14 = 19). On the ACT line of a nested `EVERY`, by contrast, `OF THE ARMING`

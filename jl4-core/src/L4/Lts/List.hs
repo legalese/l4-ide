@@ -386,6 +386,8 @@ placementLine inst confirmed actions clock place = \ case
       -- that one is worded as the rule wrote it, AFTER n WITHIN d
       (UnforcedDeadline t Nothing, Just d)
         | Just o <- unforcedOpening         -> ["— due by " <> inst d <> " (" <> o <> " WITHIN " <> t <> ")"]
+        -- a member can be due by its group's deadline, and not by its own
+        | isJust n.lnMember                 -> ["— due by " <> inst d <> " (" <> prettyRatio (d - clock) <> " from now)"]
         | otherwise                         -> ["— due by " <> inst d <> " (" <> t <> " from now)"]
       (UnforcedDeadline t (Just a), Just d)  -> ["— due by " <> inst d <> " (WITHIN " <> t <> " OF " <> a <> ")" <> opensClause]
       (UnforcedDeadline t Nothing, Nothing)
