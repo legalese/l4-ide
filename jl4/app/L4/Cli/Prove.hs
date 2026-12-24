@@ -61,6 +61,7 @@ import System.FilePath (takeBaseName, (</>))
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
+import LSP.L4.Analysis.Prove (proveInput)
 import LSP.L4.Analysis.Report (cliSurface)
 import LSP.L4.Analysis.Solver (SolverKind (..), kindName, readSolverKind, resolveChain, twiceNamed)
 import qualified LSP.L4.Analysis.Solver as Solver
@@ -446,17 +447,7 @@ proveWith opts evalConfig = do
   case res of
     (Just tc, Just evals, importEnv) -> do
       refuseUnlessClosureChecks "l4 prove" diags
-      let deps = Rules.transitiveDependencies tc
-          prepared = prepare ProveInput
-            { piModule = tc.module'
-            , piImports = map (.module') deps
-            , piEntityInfo = tc.entityInfo
-            , piAllEntityInfo = tc.entityInfo <> foldMap (.entityInfo) deps
-            , piInfos = tc.infos
-            , piSubstitution = tc.substitution
-            , piEvaluations = evals
-            , piImportEnv = importEnv
-            }
+      let prepared = prepare (proveInput tc evals importEnv)
       case opts.proveEmitSmt of
         Just dir -> do
           let cannotWrite (e :: IOException) = do
@@ -512,7 +503,7 @@ proveWith opts evalConfig = do
               Text.hPutStrLn stderr ("l4 prove: " <> why)
               exitWith (ExitFailure 1)
             Right chain -> pure chain
-          rows <- proveRows (ProveConfig opts.proveTimeout evalConfig sha256) chain prepared
+          rows <- proveRows (ProveConfig opts.proveTimeout Nothing evalConfig sha256) chain prepared
           if opts.proveJson
             then for_ (rowsJson sha256 opts.proveFile prepared rows) \v -> BL.putStrLn (Aeson.encode v)
             else do

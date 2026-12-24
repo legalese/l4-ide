@@ -26,6 +26,7 @@ module L4.Prove.Engine
   , needsSolver
   , undecidedPlaces
   , undecidedAt
+  , undecidedWhere
   , proveRows
   , crossModuleNames
   , obligationScripts
@@ -36,8 +37,14 @@ module L4.Prove.Engine
   , Asked (..)
   , Part (..)
   , Verdict (..)
+  , Outcome (..)
+  , Proof (..)
+  , Premises (..)
+  , Reach (..)
   , render
   , rowNotes
+  , proofNotes
+  , attributionNotes
   , solverFooter
   , rowsJson
   , exitFor
@@ -57,6 +64,7 @@ import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import GHC.Clock (getMonotonicTime)
 import System.Exit (ExitCode (..))
+import System.Timeout (timeout)
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy (Environment, NF (..))
@@ -109,6 +117,11 @@ data ProveInput = ProveInput
 data ProveConfig = ProveConfig
   { pcTimeout    :: Int
     -- ^ seconds for each solver, per obligation
+  , pcTotal      :: Maybe Int
+    -- ^ seconds for all that is done about one obligation, for a reader who waits
+    -- for the answer. Each step then gets at most half of what is left
+    -- ('Clock'), and what there was no time for is named ('askedCut').
+    -- 'Nothing', as for @l4 prove@: each step has 'pcTimeout'.
   , pcEvalConfig :: EvalConfig
     -- ^ safe mode is the caller's to set
   , pcDigest     :: Text -> Text
@@ -151,10 +164,17 @@ data Verdict
     -- ^ the counterexample as printed, its values, and what the evaluator said there
   | Unknown Text
   | Defect Text
-  | Decided Bool Bool Text
-    -- ^ not an obligation: the evaluator's own answer; whether that answer
-    -- fails the file (FALSE, or a raise); and whether it holds only because
-    -- its premises ('premisesOf') evaluate to FALSE
+  | Decided Outcome Bool Text
+    -- ^ not an obligation: the evaluator's own answer; whether it holds only
+    -- because its premises ('premisesOf') evaluate to FALSE; and what is said of it
+
+-- | The evaluator's own answer about an @#ASSERT@.
+data Outcome = OHolds | OFails | OError | ORefused
+  deriving stock (Eq, Show)
+
+-- | Does this answer fail the file? A refusal is a rule's designed answer.
+outcomeFails :: Outcome -> Bool
+outcomeFails = (`elem` [OFails, OError])
 
 -- | A proof, and what the evaluator's spot check of it found.
 data Proof = Proof
@@ -229,7 +249,39 @@ data Asked = Asked
   , askedParts    :: [Part]
     -- ^ where the question was asked in parts ("L4.Prove.Apart"), those that the
     -- verdict rests on
+  , askedCut      :: [Text]
+    -- ^ what there was no time for, or not enough, within 'pcTotal'
   }
+
+-- | The time that is left of 'pcTotal', and what has been cut short by it.
+data Clock = Clock
+  { clEnds :: Maybe Double
+  , clCut  :: IORef [Text]
+  }
+
+startClock :: ProveConfig -> IO Clock
+startClock cfg = do
+  now <- getMonotonicTime
+  Clock (fmap ((now +) . fromIntegral) cfg.pcTotal) <$> newIORef []
+
+-- | Do this in at most this part of the time that is left; 'Nothing' if it was
+-- not done in it.
+within :: Clock -> Double -> IO a -> IO (Maybe a)
+within clock share act = case clock.clEnds of
+  Nothing -> Just <$> act
+  Just ends -> do
+    now <- getMonotonicTime
+    let left = share * (ends - now)
+    if left <= 0 then pure Nothing else timeout (ceiling (left * 1000000)) act
+
+-- | The same, and what is named here is said to have been cut if it was not done.
+orCut :: Clock -> Double -> Text -> IO a -> IO (Maybe a)
+orCut clock share what act = within clock share act >>= \case
+  Nothing -> Nothing <$ cutShort clock what
+  done -> pure done
+
+cutShort :: Clock -> Text -> IO ()
+cutShort clock what = modifyIORef' clock.clCut (<> [what])
 
 -- | One of the questions that an assertion was asked in.
 data Part = Part
@@ -298,8 +350,12 @@ undecidedPlaces p = [ r | (Just r, _, what) <- p.prLowered, undecided what ]
 
 -- | The one of those at this position, and the run cut down to it.
 undecidedAt :: SrcPos -> Prepared -> Maybe (SrcRange, Prepared)
-undecidedAt at p = listToMaybe
-  [ (r, p { prLowered = [one] }) | one@(Just r, _, what) <- p.prLowered, inRange at r, undecided what ]
+undecidedAt at = undecidedWhere (inRange at)
+
+-- | The first of those whose range passes the test, and the run cut down to it.
+undecidedWhere :: (SrcRange -> Bool) -> Prepared -> Maybe (SrcRange, Prepared)
+undecidedWhere test p = listToMaybe
+  [ (r, p { prLowered = [one] }) | one@(Just r, _, what) <- p.prLowered, test r, undecided what ]
 
 undecided :: Either Verdict Obligation -> Bool
 undecided = \case
@@ -354,12 +410,12 @@ proveRows cfg mchain p = newIORef Map.empty >>= \proofs -> for p.prLowered \(r, 
   (v, asked) <- case c of
     -- An assertion the evaluator found TRUE whose premises it finds
     -- FALSE holds vacuously, and says so.
-    Left v@(Decided False False what)
+    Left v@(Decided OHolds False what)
       | Just (Assertion Holds) <- r >>= (`Map.lookup` outcomes)
       , Just g <- premisesOf e -> do
           pg <- evalExprIn cfg.pcEvalConfig p.prInput g []
           pure case pg of
-            EvFalse -> (Decided False True (what <> ", vacuously: its premises are FALSE"), Nothing)
+            EvFalse -> (Decided OHolds True (what <> ", vacuously: its premises are FALSE"), Nothing)
             _ -> (v, Nothing)
     Left v -> pure (v, Nothing)
     Right ob -> case mchain of
@@ -391,11 +447,11 @@ classify
   :: NormalizedUri -> ProveEnv -> Map SrcRange EvalDirectiveValue -> Map Unique [Safety.SafetyIssue]
   -> Set SrcRange -> Maybe SrcRange -> Expr Resolved -> Either Verdict Obligation
 classify entryUri env outcomes safety dateCalls mr e = case outcome of
-  Just (Assertion Holds) -> Left (Decided False False "by evaluation: assertion satisfied")
-  Just (Assertion Fails) -> Left (Decided True False "by evaluation: assertion failed")
-  Just (Assertion a@(FailsBecause _)) -> Left (Decided True False ("by evaluation: " <> oneLine (prettyAssertionOutcome a)))
+  Just (Assertion Holds) -> Left (Decided OHolds False "by evaluation: assertion satisfied")
+  Just (Assertion Fails) -> Left (Decided OFails False "by evaluation: assertion failed")
+  Just (Assertion a@(FailsBecause _)) -> Left (Decided OFails False ("by evaluation: " <> oneLine (prettyAssertionOutcome a)))
   -- a refusal is a designed outcome, exit 0, as under `l4 run`
-  Just (Assertion (Refused r)) -> Left (Decided False False ("by evaluation: refused: " <> oneLine (Text.unlines (prettyRefusal r))))
+  Just (Assertion (Refused r)) -> Left (Decided ORefused False ("by evaluation: refused: " <> oneLine (Text.unlines (prettyRefusal r))))
   -- An error that is not "waiting for an input" is the evaluator's answer
   -- whatever the assertion reads (R-V3: every other way of being stuck stays
   -- Errored), so it is not re-proved.
@@ -406,7 +462,7 @@ classify entryUri env outcomes safety dateCalls mr e = case outcome of
         Left (Unknown ("the evaluator stopped at a limit before it could decide it: "
                        <> oneLine (Text.unlines (prettyEvalException exc))))
   Just (Assertion (Errored exc)) ->
-    Left (Decided True False ("not an obligation: the evaluator reports an error: "
+    Left (Decided OError False ("not an obligation: the evaluator reports an error: "
                    <> oneLine (Text.unlines (prettyEvalException exc))))
   Just (Assertion _)
     | null reads' -> Left (Unknown "the evaluator could not decide it, and it reads no section GIVEN")
@@ -653,20 +709,32 @@ solve
   -> Maybe SrcRange -> Expr Resolved -> Obligation
   -> Maybe (Expr Resolved, Either Text Obligation)
   -> IO (Verdict, Asked)
-solve cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>= \case
+solve cfg proofs tc chain mr e ob premises = do
+  clock <- startClock cfg
+  (v, a) <- solveIn clock cfg proofs tc chain mr e ob premises
+  cut <- readIORef clock.clCut
+  pure (v, a { askedCut = cut })
+
+solveIn
+  :: Clock -> ProveConfig -> Proofs -> ProveInput -> Chain
+  -> Maybe SrcRange -> Expr Resolved -> Obligation
+  -> Maybe (Expr Resolved, Either Text Obligation)
+  -> IO (Verdict, Asked)
+solveIn clock cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>= \case
   -- No solver settled it, so L4 tries values of its own, the ones a proof is
   -- checked at. A point where the evaluator finds the assertion FALSE, or finds
   -- that it raises, is a counterexample whoever proposed it (R-V5). Trying them
   -- first would give another counterexample where a solver has one, and take time
   -- where it has a proof. Not after an `unsat`, whose check has tried them.
-  (Unknown why, a) | fmap snd a.askedBy /= Just "unsat" -> trial sampled >>= \case
+  (Unknown why, a) | fmap snd a.askedBy /= Just "unsat" -> join <$> orCut clock 0.5 "trying values" (trial sampled) >>= \case
     Just refuted -> pure (refuted, a
       { askedUnused = (\(by, said) -> (by, "it said " <> said <> ", but " <> why)) <$> a.askedBy
       , askedBy = Nothing
       , askedNotes = []
       })
     -- (a sat that cannot be used is an answer, and what it says is in the report)
-    Nothing | isNothing a.askedBy, Right parts <- apart ob.obParts -> inParts parts why a
+    Nothing | isNothing a.askedBy, Right parts <- apart ob.obParts ->
+                fromMaybe (Unknown why, a) <$> orCut clock 1 "asking it in parts" (inParts parts why a)
             | otherwise -> pure (Unknown why, a)
   settled -> pure settled
  where
@@ -727,13 +795,29 @@ solve cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>=
   -- whole --timeout. An obligation no solver answers is unknown for the
   -- first solver's reason, and the report adds the others'.
   askSolver isFirst solver gaveUp = do
-    out <- solver.solverRun cfg.pcTimeout (scriptText mr ob)
-    let answered said v = (v, Asked gaveUp (Just (solver.solverName, said)) Nothing (either (const []) answerNotes out) [])
+    out <- putTo solver (scriptText mr ob)
+    let answered said v = (v, Asked gaveUp (Just (solver.solverName, said)) Nothing (either (const []) answerNotes out) [] [])
     case readReply isFirst ob out of
       NoAnswer why -> next isFirst (gaveUp <> [(solver.solverName, why)])
       Unreadable why -> pure (answered "output that could not be read" (Defect why))
       GotUnsat -> answered "unsat" <$> sampleCheck
       GotSat pairs -> answered "sat" <$> replay pairs
+
+  -- The whole --timeout, or half of what is left of the time for everything. (A
+  -- solver that runs out of its half says so in its reason, "timeout after ...".)
+  putTo solver script = case clock.clEnds of
+    Nothing -> solver.solverRun cfg.pcTimeout script
+    Just ends -> do
+      now <- getMonotonicTime
+      let has = min (fromIntegral cfg.pcTimeout) ((ends - now) / 2)
+          late = if has < 0.1 then "timeout: there was no time left to ask it" else "timeout after " <> seconds has
+      fromMaybe (Left late) <$> within clock 0.5 (solver.solverRun (max 1 (ceiling has)) script)
+
+  -- to a tenth
+  seconds :: Double -> Text
+  seconds s = case (max 0 (round (s * 10)) :: Int) `divMod` 10 of
+    (whole, 0) -> tshow whole <> "s"
+    (whole, tenth) -> tshow whole <> "." <> tshow tenth <> "s"
 
   next wasFirst gaveUp = case chain.chSecond of
     Just sc | wasFirst -> sc.scGet >>= \case
@@ -741,7 +825,7 @@ solve cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>=
       Left _ -> pure (noVerdict gaveUp)
     _ -> pure (noVerdict gaveUp)
 
-  noVerdict gaveUp = (Unknown (maybe "no solver gave an answer" snd (listToMaybe gaveUp)), Asked gaveUp Nothing Nothing [] [])
+  noVerdict gaveUp = (Unknown (maybe "no solver gave an answer" snd (listToMaybe gaveUp)), Asked gaveUp Nothing Nothing [] [] [])
 
   replay pairs = do
     let values = modelValues pairs
@@ -831,15 +915,17 @@ solve cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>=
   sampleCheck = do
     let usedCtors = IntSet.unions [ v.svCtors | p <- kept, (_, v) <- p ]
         unused = nubOrd [ n | (no, n) <- usable, not (IntSet.member no usedCtors) ]
-    bad <- firstBad Nothing sampled
+    (checked, bad) <- firstBad 0 Nothing sampled
     case bad of
       -- Decided by Claude 2026-12-04, pending Meng's review: a proof the budget
       -- cut short stays proved, with the row saying so and naming what no point
       -- used, as for a constructor too large to build; the solver's proof
       -- stands, and the check is the spot check it is for every proof.
+      Nothing | checked > 0 ->
+        either id (Proved . Proof checked skipped (if stoppedEarly then Just unused else Nothing))
+          <$> premisesCheck (take checked sampled)
       Nothing | not (null sampled) ->
-        either id (Proved . Proof (length sampled) skipped (if stoppedEarly then Just unused else Nothing))
-          <$> premisesCheck sampled
+        pure (Unknown "the solver proved it, but there was no time left for the evaluator to check the proof at any point")
       _ -> pure case bad of
         -- A proof the evaluator was never asked to check is not a proof: with no
         -- point to ask at, the check would pass with nothing to fail. A type has no
@@ -871,17 +957,21 @@ solve cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>=
   premisesCheck points = case premises of
     Nothing -> pure (Right NoPremises)
     Just (g, question) -> do
-      held <- length . filter isTrue <$> traverse (evalExprAt g) points
-      if held > 0 then pure (Right (PremisesMet held)) else case question of
-        Left why -> pure (Right (PremisesUnmet Nothing (ReachUnsettled ("the question could not be written: " <> why))))
-        Right gob -> do
+      -- (a count that the time for everything cut short would be untrue, so
+      -- then nothing is said of the premises but that)
+      counted <- fmap sequence (for points (\p -> within clock 1 (evalExprIn cfg.pcEvalConfig tc g p)))
+      case (length . filter isTrue <$> counted, question) of
+        (Nothing, _) -> Right NoPremises <$ cutShort clock premisesCut
+        (Just held, _) | held > 0 -> pure (Right (PremisesMet held))
+        (_, Left why) -> pure (Right (PremisesUnmet Nothing (ReachUnsettled ("the question could not be written: " <> why))))
+        (_, Right gob) -> do
           let script = premisesScript mr gob
           fmap (PremisesUnmet (Just (cfg.pcDigest script))) <$> askPremises script g gob True chain.chFirst []
    where
     isTrue = \case EvTrue -> True; _ -> False
 
   askPremises script g gob isFirst solver gaveUp = do
-    out <- solver.solverRun cfg.pcTimeout script
+    out <- putTo solver script
     case readReply False gob out of
       GotUnsat -> pure (Right (Unreachable solver.solverName (either (const []) answerNotes out)))
       GotSat pairs -> replayPremises solver.solverName g gob pairs
@@ -891,10 +981,12 @@ solve cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>=
   nextPremises script g gob wasFirst gaveUp = case chain.chSecond of
     Just sc | wasFirst -> sc.scGet >>= \case
       Right solver -> askPremises script g gob False solver gaveUp
-      Left _ -> pure (Right (unsettled gaveUp))
-    _ -> pure (Right (unsettled gaveUp))
+      Left _ -> unsettled gaveUp
+    _ -> unsettled gaveUp
    where
-    unsettled gu = ReachUnsettled (Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gu ])
+    unsettled gu = Right (openWhy gu) <$
+      when (isJust clock.clEnds && any (("timeout" `Text.isPrefixOf`) . snd) gu) (cutShort clock premisesCut)
+    openWhy gu = ReachUnsettled (Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gu ])
 
   replayPremises by g gob pairs = case liftModel gob (modelValues pairs) of
     Left (ModelNotADate v) -> pure (Left (Defect (by <> "'s model holds a date that is not a date of the calendar: " <> v)))
@@ -936,24 +1028,31 @@ solve cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>=
   -- use, and those a set of points used
   usable = [ c | fv <- ob.obFree, c <- usableConstructorNumbers ob fv.fvSort ]
 
-  -- The first point the evaluator disagrees at. A point it stopped at is
-  -- not a disagreement, so the check goes on past it, and reports the first
-  -- such point only when no later one disagrees.
-  firstBad stop [] = pure (fmap (fmap Left) stop)
-  firstBad stop (p : ps) = do
-    r <- evalAt p
-    let shown = printedValues p
-    case r of
-      EvTrue -> firstBad stop ps
-      EvStopped msg -> firstBad (maybe (Just (shown, msg)) Just stop) ps
-      EvFalse -> pure (Just (shown, Right "says it is FALSE"))
-      EvRaised msg -> pure (Just (shown, Right ("says it raises: " <> msg)))
-      EvRefused msg -> pure (Just (shown, Right ("refuses: " <> msg)))
-      EvOther what -> pure (Just (shown, Right what))
+  -- The first point the evaluator disagrees at, after how many that it was
+  -- asked at. A point it stopped at is not a disagreement, so the check goes on
+  -- past it, and reports the first such point only when no later one disagrees.
+  -- Where the time for everything runs out, the check is of the points before.
+  firstBad :: Int -> Maybe ([(Text, Text)], Text) -> [[(FreeVar, Expr Resolved)]] -> IO (Int, Maybe ([(Text, Text)], Either Text Text))
+  firstBad n stop [] = pure (n, fmap (fmap Left) stop)
+  firstBad n stop (p : ps) = orCut clock 0.5 "checking the proof at every sample point" (evalExprIn cfg.pcEvalConfig tc e p) >>= \case
+    Nothing -> pure (n, fmap (fmap Left) stop)
+    Just r -> do
+      let shown = printedValues p
+          bad what = pure (n + 1, Just (shown, Right what))
+      case r of
+        EvTrue -> firstBad (n + 1) stop ps
+        EvStopped msg -> firstBad (n + 1) (maybe (Just (shown, msg)) Just stop) ps
+        EvFalse -> bad "says it is FALSE"
+        EvRaised msg -> bad ("says it raises: " <> msg)
+        EvRefused msg -> bad ("refuses: " <> msg)
+        EvOther what -> bad what
 
   evalAt = evalExprAt e
 
-  evalExprAt = evalExprIn cfg.pcEvalConfig tc
+  evalExprAt ex p = fromMaybe (EvStopped "there was no time left")
+    <$> orCut clock 1 "checking the solver's answer" (evalExprIn cfg.pcEvalConfig tc ex p)
+
+  premisesCut = "finding whether any input meets its premises"
 
 -- | Bind each ASSUME to its value by replacing it with a definition at its
 -- own address (as @l4 batch@ and the service do), then evaluate an expression
@@ -1269,7 +1368,7 @@ exitFor rows
   | has \case Refuted _ _ _ -> True; _ -> False = ExitFailure 2
   -- an #ASSERT the evaluator itself found FALSE, or that raised, fails the
   -- file as a refutation does, so `l4 prove f && deploy` cannot pass it
-  | has \case Decided True _ _ -> True; _ -> False = ExitFailure 2
+  | has \case Decided o _ _ -> outcomeFails o; _ -> False = ExitFailure 2
   | has \case Unknown _ -> True; _ -> False = ExitFailure 3
   | otherwise = ExitSuccess
  where
@@ -1335,7 +1434,7 @@ rowJson digest file fields givenAt r = Aeson.object $
       _ -> Nothing
   , "reason" .= reason
   , "fails" .= case r.rowResult of
-      Decided fails _ _ -> Just fails
+      Decided o _ _ -> Just (outcomeFails o)
       _ -> Nothing
   , "vacuous" .= holdsVacuously r.rowResult
   , "spot_check" .= case r.rowResult of

@@ -24,6 +24,7 @@ import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser, parseMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import GHC.Clock (getMonotonicTime)
 import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
 import System.Environment (lookupEnv)
 import System.FilePath ((<.>), (</>))
@@ -125,12 +126,7 @@ dateVerdicts :: Text
 dateVerdicts = "\xA7 `the rules`\n    GIVEN y IS A NUMBER\n#ASSERT DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y\n#ASSERT FLOOR y EQUALS y IMPLIES DATE_YEAR (DATE_FROM_DMY 1 1 y) EQUALS y\n"
 
 -- | A rule that refuses on a negative number, with an #ASSERT whose premises
--- keep it from the refusal, and an #ASSERT over a MAYBE input. Since #1123
--- `l4 prove` proves the first (and decides the second by evaluation, so it
--- asks no solver about it: measured on truenas, 2026-12-19); the editor's
--- library proves the second with the solver, through #1123's lowering of a
--- MAYBE, but still refuses the first as out of fragment (D1 of the sync of
--- 2026-12-19).
+-- keep it from the refusal, and one whose premises do not.
 refuseAndMaybe :: Text
 refuseAndMaybe = Text.unlines
   [ "GIVEN n IS A NUMBER"
@@ -141,7 +137,45 @@ refuseAndMaybe = Text.unlines
   , "    GIVEN n IS A NUMBER"
   , "          m IS A MAYBE NUMBER"
   , "#ASSERT (n AT LEAST 0) IMPLIES (`clamped` n) AT LEAST 0"
-  , "#ASSERT (m EQUALS NOTHING) OR (m EQUALS m)"
+  , "#ASSERT (`clamped` n) AT LEAST 0"
+  , "#ASSERT (m EQUALS NOTHING) OR NOT (m EQUALS NOTHING)"
+  ]
+
+-- | What the hover got wrong while the language server had a prover of its own
+-- (legalese/l4-ide#1347): a section GIVEN with a default, which the evaluator
+-- decides at that default, and then an #ASSERT whose premises no input meets.
+defaultAndVacuous :: Text
+defaultAndVacuous = Text.unlines
+  [ "\xA7 `Rates`"
+  , "    GIVEN `the rate` IS A NUMBER TYPICALLY 3"
+  , "GIVETH A NUMBER"
+  , "doubled MEANS `the rate` TIMES 2"
+  , "#ASSERT doubled EQUALS 6"
+  , ""
+  , "\xA7 `Claims`"
+  , "    GIVEN age IS A NUMBER"
+  , "#ASSERT (age GREATER THAN 65 AND age LESS THAN 18) IMPLIES age EQUALS 40"
+  ]
+
+-- | A CONSIDER that misses a case, which raises there, and the same with that case
+-- refused. The solver is sent the same script for the two.
+missedCase, refusedCase :: Text
+missedCase = consideringColours []
+refusedCase = consideringColours ["    WHEN Blue THEN REFUSE \"no fee is set for blue\""]
+
+consideringColours :: [Text] -> Text
+consideringColours more = Text.unlines $
+  [ "DECLARE Colour IS ONE OF Red, Green, Blue"
+  , "GIVEN c IS A Colour"
+  , "GIVETH A NUMBER"
+  , "`the fee` c MEANS"
+  , "  CONSIDER c"
+  , "    WHEN Red THEN 0"
+  , "    WHEN Green THEN 5" ] <> more <>
+  [ ""
+  , "\xA7 `Claims`"
+  , "    GIVEN c IS A Colour"
+  , "#ASSERT (`the fee` c) AT LEAST 0"
   ]
 
 -- | A type of one's own that takes parameters, read at an instance: the
@@ -400,8 +434,8 @@ spec = describe "the analysis requests" do
       fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (3, Just requestCancelled)
       solverEnds server `shouldReturn` True
 
-  -- The library is main's, adapted to this tree's core by the sync of
-  -- 2026-12-19; these run its verdicts end to end with a real solver.
+  -- The verdicts are L4.Prove.Engine's, as the command's are; these run them end
+  -- to end with a real solver.
   describe "with a real z3" do
     it "proves one #ASSERT and refutes another over an ASSUME" do
       withRealSolver \server -> do
@@ -429,16 +463,56 @@ spec = describe "the analysis requests" do
         report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
 
-    -- Pins a D1 difference: on the same file `l4 prove` proves the first.
-    it "proves an #ASSERT over a MAYBE, and still calls one over a REFUSE out of fragment, where l4 prove now decides it" do
+    it "decides an #ASSERT over a rule that can REFUSE, and one over a MAYBE, as l4 prove does" do
       withRealSolver \server -> do
         open server "rules" 1 refuseAndMaybe
         request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
         answer <- nextAnswer server 90
         fmap fst answer `shouldBe` Just 2
         let report = reportText . snd =<< answer
-        report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
-        report `shouldSatisfy` maybe False ("out of fragment" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("2 proved, 1 unknown" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("the assertion is refused, not decided, at n = " `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False (not . ("a bug in l4 prove" `Text.isInfixOf`))
+
+    it "leaves an #ASSERT over a default to the evaluator, and says that one whose premises never hold is vacuous" do
+      withRealSolver \server -> do
+        open server "rules" 1 defaultAndVacuous
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        report <- reportText <$> answerTo server 2
+        report `shouldSatisfy` maybe False ("1 vacuous, 1 decided by the evaluator" `Text.isInfixOf`)
+        hover server 3 4 10
+        overDefault <- answerTo server 3
+        hoverShows overDefault `shouldSatisfy` maybe True (not . ("assertion is" `Text.isInfixOf`))
+        hover server 4 8 10
+        vacuous <- answerTo server 4
+        hoverShows vacuous `shouldSatisfy` maybe False ("```text\n\x26A0\xFE0F assertion is proved, but only because its premises never hold" `Text.isPrefixOf`)
+        proveAssertion server 5 9 1
+        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 5) `shouldReturn` Just ("vacuous", 9)
+
+    it "writes a name of several words in backticks, in the report, its JSON and a hover" do
+      withRealSolver \server -> do
+        open server "rules" 1 givenVerdicts
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+        answer <- answerTo server 2
+        reportText answer `shouldSatisfy` maybe False ("counterexample: `the amount` = " `Text.isInfixOf`)
+        Text.pack (show answer) `shouldSatisfy` ("\"`the amount`\"" `Text.isInfixOf`)
+        hover server 3 3 10
+        shown <- answerTo server 3
+        hoverShows shown `shouldSatisfy` maybe False ("Counterexample: `the amount` = " `Text.isInfixOf`)
+
+    -- What is kept between edits is the solver's answer; the evaluator checks it in
+    -- the file as it is. (The two files have one script: found in review.)
+    it "does not give an old verdict again where an edit changed what the evaluator says" do
+      withRealSolver \server -> do
+        open server "rules" 1 missedCase
+        proveAssertion server 2 11 1
+        first <- answerTo server 2
+        proofOf first `shouldSatisfy` maybe False (\(v, _, t) -> v == "refuted" && "Add a WHEN branch" `Text.isInfixOf` t)
+        change server "rules" 2 refusedCase
+        _ <- awaitChecked server "rules" (ofVersion 2)
+        proveAssertion server 3 12 1
+        second <- answerTo server 3
+        proofOf second `shouldSatisfy` maybe False (\(v, _, t) -> v == "unknown" && "no fee is set for blue" `Text.isInfixOf` t)
 
     it "proves and refutes an #ASSERT over a type that takes parameters" do
       withRealSolver \server -> do
@@ -484,6 +558,31 @@ spec = describe "the analysis requests" do
         length [ () | Just _ <- answers ] `shouldBe` 2
         [ t | Just (_, a) <- answers, Just t <- [hoverShows a], "assertion is" `Text.isInfixOf` t ] `shouldBe` []
         wasAsked server `shouldReturn` False
+
+    -- a solver that never answers has one of the two seconds; then values are
+    -- tried, and the solver is asked in parts in what is left
+    it "is answered in its two seconds where the solver never answers, and says what there was no time for" do
+      withStandInSolver [] \server -> do
+        open server "rules" 1 hoverRules
+        _ <- awaitChecked server "rules" (ofVersion 1)
+        started <- getMonotonicTime
+        hover server 2 2 10
+        shown <- hoverShows <$> answerTo server 2
+        took <- subtract started <$> getMonotonicTime
+        took `shouldSatisfy` (< 8) -- (two, with room for a machine that is busy)
+        shown `shouldSatisfy` maybe False ("```text\n\x2754 assertion is undecided\n\nTimeout after 1s" `Text.isPrefixOf`)
+        shown `shouldSatisfy` maybe False ("There were 2 seconds for all of this" `Text.isInfixOf`)
+        shown `shouldSatisfy` maybe False ("`l4 prove` gives each step 10." `Text.isInfixOf`)
+        solverEnds server `shouldReturn` True
+
+    -- a proof stands without it, and says what it does not know
+    it "says that there was no time to find whether any input meets the premises" do
+      withStubSolver "ByPosition [(\"whether the premises\",Hangs)] (Says \"unsat\" 0)" [] \server -> do
+        open server "rules" 1 defaultAndVacuous
+        hover server 2 8 10
+        shown <- hoverShows <$> answerTo server 2
+        shown `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved" `Text.isPrefixOf`)
+        shown `shouldSatisfy` maybe False ("not enough of them for finding whether any input meets its premises" `Text.isInfixOf`)
 
     it "is answered as cancelled when the pointer moves away, and stops its solver" do
       withStandInSolver [] \server -> do

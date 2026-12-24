@@ -371,9 +371,11 @@ export interface ProveAssertionParams {
 }
 
 /** `l4 prove`'s verdict on that `#ASSERT`. The server answers null when no
- *  `#ASSERT` that reads an ASSUME starts there, or the file has errors. */
+ *  `#ASSERT` that needs a proof starts there, or the file has errors. */
 export interface ProveAssertionResult {
-  /** `proved`, `refuted`, `unknown` or `DEFECT`. */
+  /** `proved`, `vacuous` (proved, but no input meets its premises),
+   *  `refuted`, `unknown` or `DEFECT`. A server newer than its client may say
+   *  another word: show it as neither a pass nor a failure. */
   verdict: string
   /** The verdict and what it rests on, as plain text. */
   text: string
