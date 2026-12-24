@@ -1,0 +1,20 @@
+-- legalese/l4-ide#1339, as the one above: Part 1's own `d` is a PERIOD, and a
+-- later section binds `d` again as a STRING. The NUMBER try of `WITHIN d` used to
+-- succeed through that `d`, which is not inferred yet, and the check then reported
+-- an error at Part 2's `GIVEN`, "must be NUMBER", although Part 1's own `d` fits.
+-- The PERIOD try, with the rule's own `d`, holds now, and the file checks.
+
+IMPORT periods
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver
+
+§ `Part 1`
+    GIVEN d IS A PERIOD
+
+GIVETH A DEONTIC Person Action
+`the duty` MEANS
+  PARTY Seller MUST deliver WITHIN d
+
+§ `Part 2`
+    GIVEN d IS A STRING

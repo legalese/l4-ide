@@ -1,0 +1,5 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+section-scoping-sibling-variadic-rule.l4:18:1-16:
+  Bag OF (LIST 1, 2)
