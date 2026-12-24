@@ -50,7 +50,8 @@ GIVETH A DEONTIC Party Action
   An event very many windows past a deadline can be slow to evaluate, and where the chain passes through a `RAND` or an `ROR` it can stop near a million windows with a [stack overflow error](../errors/README.md#infinite-loop-detected), so choose a unit of time that keeps the count in thousands.
 - A rule that names itself after `LEST`, or a prohibition that names itself after `HENCE`, with a window that is never open, `WITHIN 0` or a negative `WITHIN`, never reaches an open window.
   L4 stops it with an error that begins "A chain of HENCE or LEST continuations has stalled" and gives the time of the event, not the name of the rule.
-- A rule whose `WITHIN` computes below zero was past its deadline when it became active. It fails at that moment, not before it existed, and the rule that follows counts from there.
+- A rule whose `WITHIN` computes below zero was past its deadline when it became active. It fails at that moment, not before it existed, and the rule that follows counts from there, unless an event stamped before it became active, and not after its deadline, comes first: then it fails at its deadline, and the rule that follows counts from there.
+  When nothing follows and the rule ends in a breach, the breach says so: after the deadline it missed, it prints `but was only entered at, and so failed at` and the moment the rule became active.
 
 ## HENCE and LEST
 
@@ -236,11 +237,12 @@ In a few cases the keyword cannot simply be dropped, and the warning says so.
 - `A RAND B` is fulfilled when both are fulfilled, and breached as soon as either is breached.
 - `A ROR B` is fulfilled as soon as either is fulfilled, and breached only when both are breached.
 
-When both sides are breached the result is one breach, dated at the event that revealed it.
-If separate events revealed the two, `RAND` reports the earlier and `ROR` the later.
-If one event revealed both, which is the usual case, they tie, and `RAND` reports its left side and `ROR` its right side, whichever deadline came first.
-A `LEST BREACH` records no time, so a pair with one in it ties in the same way.
-With three or more rules, one of them ending in a `LEST BREACH`, which breach is reported can depend on how you bracket them.
+When both sides are breached the result is one breach, the breach of one side.
+A `RAND` reports the side whose failure took effect first, because the first failure already loses it.
+An `ROR` reports the side whose failure took effect last, because that is when its last alternative missed its chance.
+When the two took effect at the same moment, a `RAND` reports the left side and an `ROR` the right side.
+What counts is when each failure took effect, not which event revealed it, and not how a chain of `RAND`s or of `ROR`s is bracketed; written the other way round, the same rules give the same breach, except on a tie, which a `RAND` gives to the side written first and an `ROR` to the side written last.
+See [When a breach happened](#when-a-breach-happened) for the moment a failure takes effect.
 
 ```l4
 DECLARE Party IS ONE OF Seller
@@ -393,6 +395,85 @@ With the `WITHIN 1` of the examples above, each of these was measured to list Al
 
 For the last three, a function declared once at the top of the file and used in both rules, with its inputs in the same order, listed each duty once.
 For the first, no way of writing it that lists each duty once is known yet.
+
+## When a breach happened
+
+A breach has two instants.
+
+- **When it took effect.** For a missed deadline, the deadline, or, for a rule that was already past its deadline when it became active, the moment it became active, unless an event stamped before it became active, and not after its deadline, comes first, and then the deadline (see [WITHIN](#within)). For a broken prohibition, the act that broke it. For a `BREACH` written in a `HENCE` or `LEST`, the moment that rule counts from: the missed deadline under a `LEST`, the act that broke a prohibition under its `LEST`, and the act (or a kept prohibition's deadline) under a `HENCE`. For a `BREACH` written directly in the rule that is traced, the start of the run.
+- **When it came to light.** The time of the event that showed it. L4 learns that a deadline has passed from an event stamped after it, so a deadline of 5 that nothing shows until an event at 10 took effect at 5 and came to light at 10. An event stamped before the rule became active can show a miss that takes effect only when the rule becomes active, and then the breach came to light before it took effect.
+
+A combination is breached at the moment its parts' failures took effect, worked out the way the operators read: a `RAND` at the earliest, an `ROR` at the latest, and inside out when they are nested.
+With `(P MUST x WITHIN 1 ROR Q MUST y WITHIN 10) RAND R MUST z WITHIN 5` and nobody acting, the `ROR` holds until Q's deadline at 10, so the `RAND` is lost at 5, by R: not at 1, because P's miss lost nothing while Q could still act.
+The breach is the one of the part that fixed that moment, here R's.
+
+A missed deadline's report says when it came to light, as the `at` under the event that showed it.
+Both deadlines of this example are 5, and one event at 10 shows both missed:
+
+```l4
+DECLARE Party IS ONE OF P, Q
+DECLARE Action IS ONE OF x, y
+
+GIVETH A DEONTIC Party Action
+`both due at 5` MEANS (PARTY P MUST x WITHIN 5) RAND (PARTY Q MUST y WITHIN 5)
+
+#TRACE `both due at 5` AT 0 WITH
+  WAITUNTIL 10
+```
+
+It prints:
+
+```text
+DEONTIC BREACHED:
+  party
+    NEVERMATCHESPARTY
+  who did action
+    NEVERMATCHESACT
+  at
+    10
+  surpassed the deadline of party
+    P
+  who had to do obligatory action
+    MUST x
+  before their deadline, which was at
+    5
+```
+
+Both took effect at 5, so the left part's breach is the result.
+Written the other way round, it reports the same moment and Q's failure.
+`NEVERMATCHESPARTY` and `NEVERMATCHESACT` are how a `WAITUNTIL` event prints.
+
+A `BREACH` that a rule declares is reported as it is written, and takes the moment that its `HENCE` or `LEST` counts from.
+Here Alice's deadline is 8 and Bob's is 2, with a `BREACH` after it:
+
+```l4
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF x, y
+
+GIVETH A DEONTIC Person Action
+`alice and bob` MEANS
+  (PARTY Alice MUST x WITHIN 8)
+  RAND
+  (PARTY Bob MUST y WITHIN 2 LEST BREACH BY Bob BECAUSE "late")
+
+#TRACE `alice and bob` AT 0 WITH
+  WAITUNTIL 10
+```
+
+Bob's `BREACH` took effect at 2, when his deadline passed, so it is the result, and Alice's deadline at 8 does not matter:
+
+```text
+DEONTIC BREACHED:
+  BREACH
+  BY Bob
+  BECAUSE "late"
+```
+
+Both examples are in [one file](breach-dating-example.l4).
+
+No command writes when a breach took effect as data today.
+`l4 lts --json` writes when a missed deadline came to light, as `seenAt`, beside its deadline as `due`.
+`l4 run --json` writes the report above as text, `l4 batch` leaves out a `#TRACE`, and the decision service (`jl4-service`) does not run a contract rule.
 
 ## Related pages
 

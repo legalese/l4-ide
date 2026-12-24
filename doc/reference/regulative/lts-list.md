@@ -354,8 +354,8 @@ In that case it lists each rule with the line it is defined on, because two sect
   If the machine shows no expiry, the tick is listed under **What could not be tried**, and no date is printed for it.
 - **When every alternative of an `ROR` is breached, the list shows the one breach the evaluator reduces them to.**
   Take an `ROR` whose alternatives each end in a `BREACH` that the rule declares.
-  Once both deadlines have passed, `l4 run` gives one breach, as [RAND and ROR](consequences.md#rand-and-ror) says: the later of the two, and the right-hand one when they are at the same time.
-  A declared breach carries no time, so two of them count as at the same time, and the `ROR` reports the right-hand one.
+  Once both deadlines have passed, `l4 run` gives one breach, as [RAND and ROR](consequences.md#rand-and-ror) says: the one that took effect later, and the right-hand one when they took effect at the same time.
+  A declared breach that a run reaches takes the moment of the hand-off that reached it, here the deadline of the alternative it ends, so the alternative with the later deadline decides.
   The list shows that breach and no other.
   The example file for [two rules side by side](#two-rules-side-by-side) has this rule as `either, breach each`, and its second trace passes both deadlines.
   Under **Standing** the list says:
