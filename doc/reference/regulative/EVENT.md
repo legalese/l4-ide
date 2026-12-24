@@ -103,10 +103,41 @@ GIVETH A NUMBER
 This gives `2`.
 
 A `WAITUNTIL` is an event too, but nobody acted in it, so it has no real party and no real action.
-A rule that reads events can test them for equality: `party EQUALS Seller` is `FALSE` for a `WAITUNTIL`, and `WHEN EVENT Seller action time` does not match it.
-Using them in arithmetic, an ordering or a text function stops with an internal error, for example `party AT LEAST 100` for a number party, or `STARTSWITH` on a text party.
-Reading a field of a record party stops too, with a message that a `CONSIDER` has no branch for the value.
-So use the party or action of an event that may be a `WAITUNTIL` in any other way only where a test for equality with one of your own values has matched.
+A rule that reads events can test an event's party or action for equality with your own values: `party EQUALS Seller` is `FALSE` for a `WAITUNTIL`.
+A `WHEN EVENT` branch that names a party or an action, such as `WHEN EVENT Seller action time`, does not match a `WAITUNTIL`.
+
+A `WAITUNTIL` matches a `WHEN EVENT` branch only if the branch gives the party and the action new names, such as `party` and `action` in `WHEN EVENT party action time`, instead of naming a value such as `Seller` or `delivery`.
+A `CONSIDER` of an event gives it to the first branch it matches, or else to the `OTHERWISE`.
+If there is neither, the `WAITUNTIL` stops the rule with an error.
+`l4 check` gives no warning of this when the branches cover every value of the party's or the action's type, for example by naming every party, such as `Seller` and `Buyer`, or every action, such as `delivery` and `payment`.
+
+This rule gives `FALSE` for a `WAITUNTIL`, because its `OTHERWISE` takes it:
+
+```l4
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVEN e IS AN EVENT Person Action
+GIVETH A BOOLEAN
+`by the seller` e MEANS
+  CONSIDER e
+  WHEN EVENT Seller action time THEN TRUE
+  OTHERWISE FALSE
+
+#EVAL `by the seller` (WAITUNTIL 2)
+```
+
+Inside a branch that gives them new names, the party and action may be those of a `WAITUNTIL`.
+Uses such as these then stop the rule with an error, again with no warning from `l4 check`:
+
+- arithmetic, an ordering or a text function, such as `party AT LEAST 100` for a number party, or `STARTSWITH` on a text party;
+- `IF` or `NOT` on a `BOOLEAN` party;
+- reading a field of a record party or action;
+- a `CONSIDER` of the party or action itself that names every value and has no `OTHERWISE`.
+
+Use the party or action in such ways only where a test such as `IF party EQUALS Seller THEN` has come out `TRUE`.
 
 A type of your own that is also called `EVENT` and takes two parameters is ambiguous with the built-in one wherever it is named; see [Several definitions with the same name](../errors/README.md#several-definitions-with-the-same-name).
 
