@@ -14,7 +14,7 @@
 -- drops the meaning whose parameters cannot take the arguments, and the lazy
 -- fallback ('L4.TypeCheck.Types.forkWithLazyFallback') skips the ambiguity
 -- branch when exactly one meaning succeeds, so each call is checked once.
-module OverloadScaleSpec (spec) where
+module OverloadScaleSpec (spec, errorsIn, growthLimit, growthRatio, watchdogSeconds) where
 
 import Control.DeepSeq (force)
 import Control.Exception (evaluate)
