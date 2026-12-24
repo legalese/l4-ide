@@ -38,6 +38,7 @@ A start that is neither a number nor a date is refused with exit 1 and says so.
 (Before 2026-11-23 the explorer read only a literal number, and took any other start for 0, and a start below 0 for 0 too: its clock began later than the contract's and every deadline was measured from the wrong place; one file among the 78 in the repository's examples and docs that carry a `#TRACE` explores a different graph for it, `every/run-anchors.l4` at `AT DATE_SERIAL (YMD 2026 7 1)`, from 2 states to 3.)
 (One exploration is made for each distinct contract and starting day among the file's traces.
 To explore a rule no trace names, give `--contract NAME`, with `--at T` for the day it starts, 0 if left out.
+A contract that is what an earlier `EVALTRACE` returned needs an `--at` no earlier than the time that call ended.
 The rule can be at the top level or under a `§` heading, and it is found as [`l4 lts --contract`](lts-list.md) finds it.)
 
 `l4 explore` does not read the time stamps of a trace's events.

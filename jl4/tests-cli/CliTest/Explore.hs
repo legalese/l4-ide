@@ -16,7 +16,7 @@ import Data.Char (isDigit)
 import Data.Aeson (Value (..), eitherDecodeStrict)
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
-import Data.Foldable (toList)
+import Data.Foldable (for_, toList)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, sort, tails)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -101,7 +101,7 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4", "earlier-call.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
@@ -686,6 +686,34 @@ spec bin = describe "l4 explore" $ do
       case [ term | (_, rid, term, _) <- statesOf sout, Just r <- [lookup rid (residualTexts sout)], "(unread)" `isInfixOf` r ] of
         [term] -> term `shouldBe` False
         other -> expectationFailure ("expected one state that waits on an unread norm, got " <> show (length other))
+
+    -- legalese/l4-ide#1273: a duty an earlier call left waiting counts from
+    -- where that call ended, and not from the start of the trace that goes on
+    describe "resumed-late.l4: a contract resumed later than it was left" $ do
+      let late = breached </> "resumed-late.l4"
+      it "explore counts each duty from where it was left, so it finds the act that can only be done before the day it once took for the deadline" $ do
+        for_ ["left", "unread", "beside", "named"] $ \ contract -> do
+          Output code sout _ <- runL4 bin ["explore", late, "--contract", contract, "--at", "4", "--always", "never cured"]
+          (contract, code) `shouldBe` (contract, ExitFailure 4)
+          sout `shouldSatisfy` ("always `never cured`: violated" `isInfixOf`)
+        -- and l4 run agrees
+        Output _ ran _ <- runL4 bin ["run", late]
+        ran `shouldSatisfy` ("COMMIT `cured` IS TRUE" `isInfixOf`)
+      it "lts says when each duty is due, one that is past included, and run says no clock for duties that stand at two" $ do
+        Output _ listed _ <- runL4 bin ["lts", late]
+        [ drop 4 l | l <- lines listed, "    - " `isPrefixOf` l, "due by" `isInfixOf` l, "—" `isInfixOf` l, not ("→" `isInfixOf` l) ] `shouldBe`
+          [ "- P MUST x — due by 5 (1 from now)"
+          , "- P MUST x — due by 7 (WITHIN 5 OF 2)"
+          , "- P MUST x — due by 10 (6 from now; the window opens at 6)"
+          , "- P MUST x — due by 5 (1 from now)"
+          , "- Q MUST y — due by 13 (9 from now)"
+          , "- P MUST x — due by 5 (4 ago)"
+          , "- P MUST x — due by 6 (AFTER one OF 1 WITHIN 4)" ]
+        -- nothing can happen before the start: the event that shows a miss at 5
+        -- comes at 9, when R's day to cure is over too
+        [ dropWhile (== ' ') l | l <- lines listed, "the clock reaches" `isInfixOf` l, "by 5" `isInfixOf` l, "9" `isInfixOf` l ] `shouldSatisfy` any ("R is in breach" `isInfixOf`)
+        Output _ ran _ <- runL4 bin ["run", late]
+        [ dropWhile (== ' ') l | l <- lines ran, "NOTE: the clock stands at" `isInfixOf` l ] `shouldBe` (replicate 4 "NOTE: the clock stands at 2" <> ["NOTE: the clock stands at 1"])
 
     -- legalese/l4-ide#1260: what an earlier call returned can hold more than it says
     describe "earlier-call.l4: the answer of an earlier call, explored" $ do
