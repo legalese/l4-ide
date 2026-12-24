@@ -547,12 +547,12 @@ joinedStep op result winner tieBreak = tellDeonticStep $ terminalStep $
 -- compares bearers by. All peeked, never forced.
 breachSummary :: ReasonForBreach Reference -> Eval BreachSummary
 breachSummary = \ case
-  DeadlineMissed _ _ stamp partyR act deadline -> do
+  DeadlineMissed _ _ stamp partyR act deadline _ -> do
     (party, name) <- blameOf partyR
     pure MkBreachSummary
       { bsBlame = party, bsBlameName = name, bsStamp = Just stamp, bsDeadline = Just deadline
       , bsFailures = [MissedSummary party (prettyLayout act) deadline], bsAnchor = 0 }
-  ExplicitBreach mParty mReason -> do
+  ExplicitBreach mParty mReason _ -> do
     (party, name) <- maybe (pure (Nothing, Nothing)) blameOf mParty
     -- whether BY named anyone is known without forcing; who, only if forced
     let who = maybe NobodyNamed (const (PartyNamed party)) mParty
@@ -605,6 +605,50 @@ isReoffered :: Reference -> Eval (Maybe Reoffered)
 isReoffered rf = do
   r <- asks (.reofferedEvents)
   liftIO (Map.lookup rf.address <$> readIORef r)
+
+-- | Allocate an EVENT copy re-offered to a HENCE\/LEST continuation, whether
+-- or not the hand-off stalled, so that a declared breach the continuation
+-- reaches can name it as the event that revealed the miss
+-- ('revealingEvent'). Such a copy, and only such a copy, is given a NEGATIVE
+-- address: 'newAddress' counts up from 0, and this takes the same count
+-- below zero, so addresses stay distinct and 'isRevealing' reads the fact
+-- off the address.
+--
+-- NOTE [Revealing events are not part of the memo key]
+--
+-- Whether an event is a revealing copy is not recorded anywhere: there is no
+-- registry to keep, and nothing to drop when a copy can no longer be read. A
+-- registry of every copy, each entry dropped by a weak pointer when its copy
+-- died, took the walk of an event a million windows late from 0.26 s and
+-- 45 MB to 0.69 s and 63 MB; with negative addresses it takes 0.27 s and
+-- 45 MB (2026-11-19, best of three, @l4 run@ of
+-- @MUST tick WITHIN 1 LEST x@ with the event at 1000000.5).
+--
+-- The memo of NOTE [Applying RAND and ROR operands once] keys an operand's
+-- events by what can be seen of them ('eventListKey''), and that includes a
+-- STALLED copy's 'Reoffered' mark but not the address of the event itself.
+-- That is sound because nothing a keyed application returns depends on
+-- whether the head of its incoming events is a revealing copy. The one reader
+-- is the @App1@ frame's 'ValBreached' arm, reached by a breach VALUE applied
+-- to events, and a breach is never keyed: only a rule written as a
+-- 'Regulative' is ('memoKey'). An obligation never hands its incoming head on
+-- unchanged: it performs it, passes over it to the rest of the stream, or
+-- re-offers a FRESH copy of it, allocated here. And a copy only ever sits at
+-- the head of the fresh list made for it, so the rest of any stream holds no
+-- revealing copy. Keeping it out of the key keeps two applications that
+-- differ only in it sharing one result.
+allocateRevealing :: WHNF -> Eval Reference
+allocateRevealing whnf = do
+  i <- nextSupply
+  u <- asks (.moduleUri)
+  pointer <- liftIO (newIORef (WHNF whnf))
+  pure (MkReference (MkAddress u (-1 - i)) pointer)
+
+-- | Is this EVENT value a copy re-offered to a continuation? (see
+-- 'allocateRevealing')
+isRevealing :: Reference -> Bool
+isRevealing rf = case rf.address of
+  MkAddress _ i -> i < 0
 
 -- | The memo behind 'applyOperand': applications of RAND and ROR operands
 -- already evaluated, and the names each rule's syntax uses. Each map is keyed
@@ -1627,11 +1671,11 @@ eventListKey' memoR reofferedR rf = do
 -- leaves is one rule, and 'internResidual' cuts one of its appearances out
 -- where it stood ('pruneLeaves'): a compound that loses an operand is
 -- replaced by the other, and every other compound keeps its place and its
--- nesting. The rest is not rebuilt as a chain, because the nesting is part of
--- the answer: a breach with no instant (a declared BREACH) is picked by its
--- position, the pick depends on how the operands are nested, and a residual
--- that is stepped on with one call of EVALTRACE folds its compounds as they are
--- nested, as one run folds the contract as it was written.
+-- nesting. The rest is not rebuilt as a chain, because a residual that is
+-- stepped on with one call of EVALTRACE folds its compounds as they are nested,
+-- as one run folds the contract as it was written, and the nesting was part of
+-- the answer when a breach with no instant (a declared BREACH) was picked by its
+-- position.
 --
 -- Which appearance is cut out ('cutOutRepeats'): that of the right operand
 -- for a RAND and of the left for an ROR, so that the first copy stays under a
@@ -1658,6 +1702,17 @@ eventListKey' memoR reofferedR rf = do
 -- chain answered as one run does. This is kept in place of the chain because,
 -- in the nestings measured, it differs far less often. The generators of the
 -- random contracts are not in the repository.
+--
+-- All of this was measured when a lost RAND or ROR was dated by the event that
+-- revealed each failure. A lost RAND or ROR is now the breach of the operand
+-- whose failure took effect first or last ('datingOperand'), with a tie going
+-- to the left operand for a RAND and the right for an ROR as before, and a
+-- declared BREACH reached in a run has an instant. The figures above were not
+-- measured again, and the reason for the exception was not looked at again.
+-- LateEventScaleSpec's contracts under "a residual that has dropped a copy of a
+-- rule" were run: each is stepped on to the breach of one run, which includes
+-- the three that were stepped on to another breach before, and contracts in
+-- which the failure of the repeated rule ties with another failure.
 --
 -- In a model of the combination clauses of 'RBinOp1' and 'RBinOp2' that is not
 -- in the repository either, over every nesting of every list of leaves under
@@ -1856,6 +1911,26 @@ stalledChainRefusal highWater stamp = Text.unwords
   , "negative WITHIN, or a WITHIN 0 - is such a chain. Give it a positive WITHIN,"
   , "or end the chain with BREACH."
   ]
+
+-- | The event at the head of a stream, when it is a copy RE-OFFERED to a
+-- continuation (Contract5's expiry: the event that revealed a missed
+-- deadline, or a kept SHANT's discharge) — its party, action and stamp.
+-- Peeked, never forced: a re-offered copy is allocated as a value, so a head
+-- that is still a thunk is not one.
+--
+-- NOTE [A declared breach in a RAND is observed at the revealing event]
+--
+-- A declared BREACH reached by a hand-off is observed at the event that revealed the miss, when the events it was handed start with one ('StampBreach'), and that holds when the BREACH is an operand of a RAND or ROR under the hand-off too.
+-- With @PARTY Alice MUST deliver WITHIN 5 LEST (FULFILLED RAND (BREACH BY Alice))@ and one event, at 20, the breach takes effect at 5 and is observed at 20, as it is under a bare @LEST BREACH BY Alice@.
+-- Which instant a compound is breached at does not depend on the observation (only the instants its failures took effect at decide that), but a result reports it, so the same breach is observed at the same instant whether or not a RAND or ROR holds it.
+-- @BreachJsonSpec@ pins both ("when a declared breach was observed, as JSON").
+revealingEvent :: Reference -> Eval (Maybe (Reference, Reference, Rational))
+revealingEvent evs = peekWHNF evs >>= \ case
+  Just (ValCons hd _)
+    | isRevealing hd -> peekWHNF hd >>= \ case
+        Just (ValEvent p a tR) -> fmap (p, a,) <$> peekClock tR
+        _                      -> pure Nothing
+  _ -> pure Nothing
 
 -- | Atomically inspect-and-update a thunk. The update function additionally
 -- receives the current thread id (for blackhole bookkeeping).
@@ -2103,7 +2178,7 @@ forwardExpr env = \ case
     -- Explicit breach terminal clause - immediately produces a breach value
     mPartyRef <- traverse (\p -> allocate_ p env) mParty
     mReasonRef <- traverse (\r -> allocate_ r env) mReason
-    let reason = ExplicitBreach mPartyRef mReasonRef
+    let reason = ExplicitBreach mPartyRef mReasonRef Nothing
     -- the step log: a terminal, not an obligation; the blame is peeked, never forced
     whenDeonticLog \ _ -> do
       summary <- breachSummary reason
@@ -2204,7 +2279,20 @@ backward val = withPoppedFrame $ \ case
         pushFrame (TernaryBuiltin1 fn arg2 z)
         continueRef arg1
       ValFulfilled -> continueBackward ValFulfilled
-      ValBreached r -> continueBackward (ValBreached r)
+      -- A declared breach takes its effective instant from the clock of the
+      -- hand-off that reached it: the deadline (no earlier than the clock the
+      -- failed obligation counts from) under a LEST or a kept SHANT's HENCE, the
+      -- violating stamp under a SHANT's LEST, the act's stamp under a HENCE,
+      -- the start of a run at the top. Here, where every contract value meets
+      -- its @[time, events]@, is the one place every route to a BREACH passes.
+      -- The clock is forced, and the stamp goes on a FRESH value: a @BREACH@
+      -- shared by two continuations is one cached thunk, reached at two
+      -- clocks.
+      ValBreached r
+        | isUntimed r, [t, evs] <- rs -> do
+            pushFrame (ContractFrame (StampBreach StampBreachFrame {reason = r, eventsRef = evs}))
+            continueRef t
+        | otherwise -> continueBackward (ValBreached r)
       ValAssumed r ->
         stuckOnAssumed r -- TODO: we can do better here
       res -> internalException (RuntimeTypeError $ "expected a function but found: " <> prettyLayout res)
@@ -2513,11 +2601,12 @@ backwardContractFrame val = \ case
       -- discharged at the end of its window. Counting from the event would let
       -- a payment thousands of days late discharge a 14-day grace period.
       --
-      -- The clock is floored at the obligation's arming: one that was already
-      -- past its deadline when it was entered (a computed negative WITHIN) fails
-      -- when it is entered, not before it existed. 'time'' is the arming here,
-      -- because such an obligation expires at its first event; for any other,
-      -- 'time'' is an event no later than the deadline, and the floor is idle.
+      -- The clock is floored at the clock the obligation counts from, 'time'':
+      -- one that was already past its deadline when it was entered (a computed
+      -- negative WITHIN) and is shown missed by its first event fails when it
+      -- is entered, not before it existed, and its breach says so ("but was only
+      -- entered at, and so failed at"). An event stamped before the entry moves
+      -- 'time'' back to its own stamp, and then the floor is idle.
       --
       -- Termination. Because a continuation counts from the missed deadline,
       -- its own deadline can lie BEFORE the re-offered event's stamp, so the
@@ -2538,7 +2627,11 @@ backwardContractFrame val = \ case
       -- Only a STALLED hand-off is marked. An unmarked event takes this layer's
       -- clock as its high-water mark: for a copy handed on by a layer whose
       -- deadline advanced, that clock is the deadline it revealed, or later.
-      -- So a walk whose deadlines keep advancing, however long, records nothing.
+      -- So a walk whose deadlines keep advancing, however long, records no
+      -- mark. Every copy, stalled or not, is allocated as a REVEALING event
+      -- instead ('allocateRevealing'), which only a declared breach reached at
+      -- the hand-off reads, to name the event that revealed the miss; that
+      -- costs nothing to keep, and is not part of the memo's key.
       then do
         -- the step log: the event revealed the expiry. The obligation does
         -- not take it: it is re-offered to what follows (see 'reoffer'), so
@@ -2549,7 +2642,8 @@ backwardContractFrame val = \ case
               ev <- eventKeyAt stamp mParty ev'act
               norm' <- either (const (pure norm)) (`naming` norm) party
               tellDeonticStep (plainStep (Just time') (Just ev) WitnessedOnly norm' (Expired branch deadline))
-        let reoffer followup' = do
+        let floored = max deadline time'
+            reoffer followup' = do
               let highWater = maybe time' (.highWater) ev'reoffered
                   stalled = maybe 0 (.stalled) ev'reoffered
               mark <-
@@ -2558,9 +2652,9 @@ backwardContractFrame val = \ case
                   else if stalled >= maximumStalledReoffers
                     then userException (UserError (stalledChainRefusal highWater stamp))
                     else pure (Just MkReoffered {highWater, stalled = stalled + 1})
-              clock <- allocateValue (ValNumber (max deadline time'))
+              clock <- allocateValue (ValNumber floored)
               ev'timeR <- allocateValue ev'time
-              evR <- allocateValue (ValEvent ev'party ev'act ev'timeR)
+              evR <- allocateRevealing (ValEvent ev'party ev'act ev'timeR)
               traverse_ (markReoffered evR) mark
               eventsR <- allocateValue (ValCons evR events)
               continueWithFollowup env followup' eventsR clock
@@ -2580,9 +2674,12 @@ backwardContractFrame val = \ case
             case lest of
               Nothing -> do
                 -- NOTE: this is not too nice, but not wanting this would require to change `App1` to take MaybeEvaluated's
+                -- The breach is observed at the revealing event ('stamp') and
+                -- carries the deadline it missed. It took effect at that
+                -- deadline, floored as the clock above is.
                 partyR <- either (`allocate_` env) allocateValue party
                 expiredStep ToBreach
-                continueBackward (ValBreached (DeadlineMissed ev'party ev'act stamp partyR act deadline))
+                continueBackward (ValBreached (DeadlineMissed ev'party ev'act stamp partyR act deadline floored))
               Just lestFollowup -> do
                 expiredStep ToLest
                 reoffer lestFollowup
@@ -2664,8 +2761,10 @@ backwardContractFrame val = \ case
               -- ToJSON instance in L4.Evaluate.ValueLazyJSON). The table in
               -- consequences.md only mandates SHANT+action => LEST/breach and
               -- does not prescribe the breach record's deadline field, so this
-              -- does not contradict it.
-              continueBackward (ValBreached (DeadlineMissed ev'partyRef ev'act stamp partyRef act stamp))
+              -- does not contradict it. A violation takes effect when it
+              -- happens, and is seen then, so the effective instant is the
+              -- stamp as well.
+              continueBackward (ValBreached (DeadlineMissed ev'partyRef ev'act stamp partyRef act stamp stamp))
           -- MUST, MAY, DO: action done = success
           _ -> do
             matchedStep ToHence
@@ -2705,6 +2804,20 @@ backwardContractFrame val = \ case
 
   ROperand args -> applyOperand val args
 
+  -- The hand-off clock a declared breach takes ('StampBreach'). The breach is
+  -- observed at that clock too, unless the stream it was handed starts with a
+  -- re-offered event, the one that revealed the miss its LEST (or a kept
+  -- SHANT's HENCE) answers, which is then the observation, also for an operand
+  -- of a RAND (NOTE [A declared breach in a RAND is observed at the revealing
+  -- event]). A clock that is not a number leaves the breach untimed.
+  StampBreach StampBreachFrame {..} -> case val of
+    ValNumber clock -> do
+      revealed <- revealingEvent eventsRef
+      let timing = case revealed of
+            Just (_, _, stamp) -> Timing {effective = clock, observed = max clock stamp}
+            Nothing            -> Timing {effective = clock, observed = clock}
+      continueBackward (ValBreached (stampDeclared timing reason))
+    _ -> continueBackward (ValBreached reason)
 
   RBinOp2 MkRBinOp2 {..}
     -- if both obligations have been breached — with ANY mix of breach kinds
@@ -2714,29 +2827,24 @@ backwardContractFrame val = \ case
     | ValBreached r1 <- rval1
     , ValBreached r2 <- val
     -> do
-      -- NOTE: depending on the operation, we return
-      -- the first breach, if the operation was and,
-      -- because they're already the reason
-      -- the second breach, if the operation was or,
-      -- because they "missed their chance"
-      -- If both happen at the same time, we return
-      -- an arbitrary one (consistently with CSL):
-      -- the left operand for RAND, the right for ROR.
-      -- ExplicitBreach carries no timestamp (adding one would ripple through
-      -- the constructor arity and the jl4-service wire — known limitation),
-      -- so a pair involving one is treated as simultaneous and resolved by
-      -- the same tie-break.
-      let (reason, side, tieBreak) = case (breachTime r1, breachTime r2) of
-            (Just vt, Just vt')
-              | vt <= vt' -> case op of
-                  ValRAnd -> (r1, LeftSide, vt == vt')
-                  ValROr -> (r2, RightSide, vt == vt')
-              | otherwise -> case op of
-                  ValROr -> (r1, LeftSide, False)
-                  ValRAnd -> (r2, RightSide, False)
-            _ -> case op of
-              ValRAnd -> (r1, LeftSide, True)
-              ValROr -> (r2, RightSide, True)
+      -- NOTE: the compound is breached when its operands' failures took
+      -- effect, not when the events that revealed them arrived: a RAND at
+      -- the EARLIER of the two, because the first failure already loses the
+      -- conjunction, and an ROR at the LATER, because that is when the last
+      -- alternative missed its chance. The breach is that of the operand that
+      -- fixes the instant. If both took effect together we return an
+      -- arbitrary one (consistently with CSL): the left operand for RAND, the
+      -- right for ROR. A breach with no instant (a declared BREACH whose
+      -- hand-off clock was not a number) comes before every instant
+      -- ('datingOperand'), as if it were in effect from the start. Nothing
+      -- else decides it, so a chain of RANDs or of RORs gives the same breach
+      -- however it is bracketed. Before this, the stamps of the revealing
+      -- events decided, so one event that revealed two misses reported
+      -- deadline 5 one way round and 10 the other.
+      let (operand, tieBreak) = datingOperand op r1 r2
+          (reason, side) = case operand of
+            LeftOperand  -> (r1, LeftSide)
+            RightOperand -> (r2, RightSide)
       whenDeonticLog \ _ -> do
         summary <- breachSummary reason
         joinedStep op (JoinBreached summary) (Just side) tieBreak
@@ -2762,6 +2870,10 @@ backwardContractFrame val = \ case
     -- more specifically, with this assumption, there's no
     -- possibility for future events to advance a possible
     -- remaining obligation while changing the blame assignment
+    -- (the exception is a miss revealed by an event stamped before the
+    -- obligation was entered, whose effective instant is floored to the entry:
+    -- another operand with a deadline between the two is dated earlier when a
+    -- later event reveals it, and is then the blame; see 'datingOperand')
     -> do
       whenDeonticLog \ _ -> do
         summary <- breachSummary reason
@@ -2807,12 +2919,6 @@ backwardContractFrame val = \ case
       continueRef events
 
     pushCFrame = pushFrame . ContractFrame
-
-    -- | The time at which a breach materialized, if it carries one.
-    -- ExplicitBreach is untimestamped (see NOTE at the both-breached clause).
-    breachTime :: ReasonForBreach a -> Maybe Rational
-    breachTime (DeadlineMissed _ _ stamp _ _ _) = Just stamp
-    breachTime (ExplicitBreach _ _) = Nothing
 
     continueWithFollowup :: Environment -> RExpr -> Reference -> Reference -> Machine Config
     continueWithFollowup env followup events time = do

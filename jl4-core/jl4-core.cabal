@@ -223,6 +223,7 @@ test-suite jl4-core-test
     LateEventScaleSpec
     OperandMemoSpec
     OperandKeySpec
+    BreachClocksSpec
     StateGraphLapseSpec
     OverloadScaleSpec
     YmdOwnDefinitionSpec

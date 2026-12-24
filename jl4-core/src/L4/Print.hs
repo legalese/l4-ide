@@ -1508,7 +1508,7 @@ instance LayoutPrinter BinOp where
 
 instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
   printWithLayout = \ case
-    DeadlineMissed ev'party ev'action ev'time party action deadline -> vcatHard
+    DeadlineMissed ev'party ev'action ev'time party action deadline effective -> vcatHard $
       [ "party"
       , i2 $ printWithLayout ev'party
       , "who did action"
@@ -1522,8 +1522,14 @@ instance LayoutPrinter a => LayoutPrinter (ReasonForBreach a) where
       , "before their deadline, which was at"
       , i2 $ pretty (prettyRatio deadline)
       ]
+      -- an obligation entered after its own deadline failed when it was
+      -- entered, not before it existed
+      <> if effective > deadline
+           then [ "but was only entered at, and so failed at"
+                , i2 $ pretty (prettyRatio effective) ]
+           else []
       where i2 = indent 2
-    ExplicitBreach mParty mReason -> vcatHard $
+    ExplicitBreach mParty mReason _ -> vcatHard $
       [ "BREACH" ]
       <> maybe [] (\p -> [ "BY" <+> printWithLayout p ]) mParty
       <> maybe [] (\r -> [ "BECAUSE" <+> printWithLayout r ]) mReason

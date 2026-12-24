@@ -823,13 +823,16 @@ spec = describe "a #TRACE whose event is many windows late" $ do
       (alice, bob, carol) `shouldSatisfy` \ (x, y, z) -> x < y && y < z
 
   -- A residual that has dropped a copy of a rule is the contract with that copy
-  -- cut out where it stood, and stepping it on with one call of EVALTRACE gave
-  -- the same verdict and the same breach as one run in the contracts below,
-  -- which is not so of every contract (NOTE [One residual for the same operand
-  -- twice]). Rebuilt as a chain nested to the right, the first of them gave
-  -- Carol's deadline at 6 when stepped on and Alice's deadline at 4 in one run,
-  -- because a tie between breaches with no instant (a declared BREACH) is
-  -- decided by position.
+  -- cut out where it stood (NOTE [One residual for the same operand twice]),
+  -- and stepping it on with one call of EVALTRACE gives the same breach as one
+  -- run in every contract below. A lost RAND or ROR is the breach of the operand
+  -- whose failure took effect first or last and, when they took effect
+  -- together, of the left one for a RAND and the right one for an ROR, as the
+  -- copy that stays is (the first under a RAND, the last under an ROR); a
+  -- declared BREACH reached in a run takes the clock of the hand-off that
+  -- reached it, so it has an instant like a missed deadline. Some contracts
+  -- have failures that tie, with a copy of themselves and with a failure of
+  -- another rule, a missed deadline or a declared BREACH.
   describe "a residual that has dropped a copy of a rule" $
     for_ steppedAgainstOneRun $ \ (contract, why) ->
       it ("is stepped on to the answer of one run: " <> Text.unpack contract <> ", " <> why) $ do
@@ -838,23 +841,8 @@ spec = describe "a #TRACE whose event is many windows late" $ do
           [_, stepped, oneRun] -> stepped `shouldBe` oneRun
           _ -> expectationFailure ("expected three directive results, got " <> show (length results))
 
-  -- Known differences: these three are stepped on to Alice's deadline at 4 and
-  -- run to Carol's at 6, and a residual rebuilt as a chain gave Carol's in both.
-  -- The examples pin today's two answers for these three contracts, so that a
-  -- change to what any of them gives shows here.
-  describe "a residual that has dropped a copy of a rule, known to differ from one run" $
-    for_ steppedDiffersFromOneRun $ \ contract ->
-      it ("is stepped on to Alice's deadline at 4 and run to Carol's at 6: " <> Text.unpack contract) $ do
-        results <- directiveResults (steppedSource contract)
-        case results of
-          [_, stepped, oneRun] -> (blame stepped, blame oneRun) `shouldBe` (("Alice", "4"), ("Carol", "6"))
-          _ -> expectationFailure ("expected three directive results, got " <> show (length results))
-
 -- | Contracts on the rules of 'steppedSource' that name a rule twice, each with
--- where the repeated rule stands. Stepped on after the rest was rebuilt as a
--- chain nested to the right, every one but the last gave a different breach from
--- one run. The last is answered by that chain and not by cutting out the right
--- copy of every RAND.
+-- where the repeated rule stands.
 steppedAgainstOneRun :: [(Text, String)]
 steppedAgainstOneRun =
   [ ("((h RAND e) RAND a) RAND a", "a rule ends the left operand and is the right operand")
@@ -864,25 +852,23 @@ steppedAgainstOneRun =
   , ("((z RAND t) RAND y) RAND z", "a RAND where a rule starts the left operand and is the right operand")
   , ("(z RAND t) RAND (z RAND y)", "a RAND where a rule starts both operands")
   , ("((x ROR z) RAND x) RAND (x RAND y)", "a RAND where a rule ends the left operand and starts the right, and is also inside an ROR on the left")
+  , ("(h ROR (e ROR a)) ROR (y ROR a)", "an ROR where a rule ends both operands")
+  , ("(h RAND (e RAND a)) RAND (e RAND a)", "a RAND whose right operand ends the left")
+  , ("(h ROR a) ROR ((h ROR e) ROR a)", "an ROR where two rules of the left operand are in the right")
+  , ("((z ROR a) ROR h) ROR a", "an ROR whose deciding failures tie, where a rule is in the middle of the left operand and is the right operand")
+  , ("((a RAND y) RAND h) RAND y", "a RAND whose deciding failures tie, where a rule ends the left operand's left operand and is the right operand")
+  , ("((h RAND a) RAND z) RAND a", "a RAND where a rule ends the left operand's left operand and is the right operand, and the deciding failure ties with its copy")
+  , ("(h ROR q) ROR h", "an ROR where a rule starts the left operand and is the right operand, and its failure ties with another rule's missed deadline")
+  , ("(q ROR h) ROR q", "an ROR where a rule starts the left operand and is the right operand, and its failure ties with another rule's missed deadline, written the other way round")
+  , ("(h RAND q) RAND h", "a RAND where a rule starts the left operand and is the right operand, and its failure ties with another rule's missed deadline")
+  , ("(h ROR t) ROR h", "an ROR where a rule starts the left operand and is the right operand, and its failure ties with a declared BREACH")
+  , ("h ROR (t ROR h)", "an ROR where a rule is the left operand and ends the right, and its failure ties with a declared BREACH")
+  , ("(t ROR h) ROR t", "an ROR where a rule starts the left operand and is the right operand, and its failure ties with a declared BREACH, written the other way round")
+  , ("(h RAND t) RAND h", "a RAND where a rule starts the left operand and is the right operand, and its failure ties with a declared BREACH")
+  , ("h RAND (t RAND h)", "a RAND where a rule is the left operand and ends the right, and its failure ties with a declared BREACH")
   ]
 
--- | Contracts on the rules of 'steppedSource' that are stepped on to a different
--- breach from the one that one run gives, which a residual rebuilt as a chain
--- nested to the right answered as one run does. In each, the breach that is
--- reported is picked by position among a declared BREACH and deadlines missed
--- at 4 and at 6, and cutting out a copy of the repeated rule where it stood
--- leaves the others in positions that the contract as written does not give
--- them. For the first, no cut is exact for every assignment of outcomes to its
--- leaves; for the other two a cut that is, exists, and it is not the one the
--- machine makes (NOTE [One residual for the same operand twice]).
-steppedDiffersFromOneRun :: [Text]
-steppedDiffersFromOneRun =
-  [ "(h ROR (e ROR a)) ROR (y ROR a)"
-  , "(h RAND (e RAND a)) RAND (e RAND a)"
-  , "(h ROR a) ROR ((h ROR e) ROR a)"
-  ]
-
--- | A module of rules @a@, @e@, @h@, @t@, @x@, @y@ and @z@, of which @e@, @t@
+-- | A module of rules @a@, @e@, @h@, @q@, @t@, @x@, @y@ and @z@, of which @e@, @t@
 -- and @x@ end in a declared breach, and a contract on them that is stepped
 -- after one tick by one call of @EVALTRACE@ with two events, and run once with
 -- the same events: the directives are the residual, the stepped answer and the
@@ -900,6 +886,7 @@ steppedSource contract = Text.unlines $
   , ("t", "PARTY Alice MUST act WITHIN 6 LEST BREACH BY Alice")
   , ("y", "PARTY Alice MUST act WITHIN 4")
   , ("z", "PARTY Carol MUST act WITHIN 6")
+  , ("q", "PARTY Erin MUST act WITHIN 6")
   ] <>
   [ "GIVETH A DEONTIC Person Action"
   , "`after one tick` MEANS EVALTRACE (" <> contract <> ") 0 (LIST WAITUNTIL 1)"
@@ -919,16 +906,6 @@ steppedSource contract = Text.unlines $
       , name <> " MEANS " <> body
       , ""
       ]
-
--- | Whom a printed breach blames and the deadline it names: the words after
--- "surpassed the deadline of party" and after "which was at".
-blame :: Text -> (Text, Text)
-blame printed = (wordAfter "surpassed the deadline of party", wordAfter "which was at")
-  where
-    wordAfter marker =
-      case drop (length (Text.words marker)) (Text.words (snd (Text.breakOn marker printed))) of
-        w : _ -> w
-        [] -> "(none)"
 
 -- | The printed result of each directive of a module.
 directiveResults :: Text -> IO [Text]

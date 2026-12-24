@@ -1,0 +1,26 @@
+-- A chain of RANDs grouped to the left and to the right. Alice's lease is due
+-- at 8 and Bob's deposit at 5, and one event at 40 shows both missed. The
+-- breach is the one that took effect first, Bob's, however the chain is
+-- grouped and however many times `signs` is written.
+-- `l4 batch` leaves out a `#TRACE`, so only `l4 run` reads this file; the
+-- `batch` in its name is from when `l4 batch` read it as well.
+DECLARE Person IS ONE OF Alice, Bob, Carol
+DECLARE Action IS ONE OF `sign the lease`, `pay the deposit`, notify
+
+GIVETH A DEONTIC Person Action
+`signs` MEANS PARTY Alice MUST `sign the lease` WITHIN 8
+
+GIVETH A DEONTIC Person Action
+`pays` MEANS PARTY Bob MUST `pay the deposit` WITHIN 5
+
+GIVETH A DEONTIC Person Action
+`grouped to the left` MEANS (`signs` RAND `signs`) RAND `pays`
+
+GIVETH A DEONTIC Person Action
+`grouped to the right` MEANS `signs` RAND (`signs` RAND `pays`)
+
+#TRACE `grouped to the left` AT 0 WITH
+  PARTY Carol DOES notify AT 40
+
+#TRACE `grouped to the right` AT 0 WITH
+  PARTY Carol DOES notify AT 40

@@ -559,10 +559,10 @@ nfFromTrace m = \ case
     MkNF (ValAssumed n)
   ValEnvironment env ->
     MkNF (ValEnvironment env)
-  ValBreached (DeadlineMissed ev'party ev'act ev'timestamp party act deadline) ->
-    MkNF (ValBreached (DeadlineMissed (rec ev'party) (rec ev'act) ev'timestamp (rec party) act deadline))
-  ValBreached (ExplicitBreach mParty mReason) ->
-    MkNF (ValBreached (ExplicitBreach (fmap rec mParty) (fmap rec mReason)))
+  ValBreached (DeadlineMissed ev'party ev'act ev'timestamp party act deadline effective) ->
+    MkNF (ValBreached (DeadlineMissed (rec ev'party) (rec ev'act) ev'timestamp (rec party) act deadline effective))
+  ValBreached (ExplicitBreach mParty mReason timing) ->
+    MkNF (ValBreached (ExplicitBreach (fmap rec mParty) (fmap rec mReason) timing))
   ValROp env op l r ->
     MkNF (ValROp env op (fmap (fmap rec) l) (fmap (fmap rec) r))
   where

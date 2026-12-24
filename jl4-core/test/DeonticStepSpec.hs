@@ -233,6 +233,67 @@ spec = describe "the deontic step log" do
           note.jnWinner == Just LeftSide && note.jnTieBreak && isBreached note.jnResult
         _ -> False
 
+  describe "5a. two sides that breach at different instants" do
+    -- The side that fixes the instant decides it, whichever side it is written
+    -- on, so a rule that went by position would fail one of these four: an
+    -- ROR is lost at the later instant and a RAND at the earlier.
+    it "an ROR whose later side is the right one is decided by the right side" do
+      steps <- stepsOf 0 <$> runLogged (module'
+        [ "c MEANS"
+        , "  (PARTY Alice MUST deliver WITHIN 3)"
+        , "  ROR"
+        , "  (PARTY Bob MUST deliver WITHIN 4)"
+        ]
+        [ "#TRACE c AT 0 WITH"
+        , "  WAITUNTIL 5"
+        ])
+      map (.dsOutcome) steps `shouldSatisfy` \ os -> case os of
+        [Expired ToBreach 3, Expired ToBreach 4, Joined ConnOr note] ->
+          note.jnWinner == Just RightSide && not note.jnTieBreak && namesParty "Bob" note.jnResult
+        _ -> False
+    it "an ROR whose later side is the left one is decided by the left side" do
+      steps <- stepsOf 0 <$> runLogged (module'
+        [ "c MEANS"
+        , "  (PARTY Alice MUST deliver WITHIN 4)"
+        , "  ROR"
+        , "  (PARTY Bob MUST deliver WITHIN 3)"
+        ]
+        [ "#TRACE c AT 0 WITH"
+        , "  WAITUNTIL 5"
+        ])
+      map (.dsOutcome) steps `shouldSatisfy` \ os -> case os of
+        [Expired ToBreach 4, Expired ToBreach 3, Joined ConnOr note] ->
+          note.jnWinner == Just LeftSide && not note.jnTieBreak && namesParty "Alice" note.jnResult
+        _ -> False
+    it "a RAND whose earlier side is the left one is decided by the left side" do
+      steps <- stepsOf 0 <$> runLogged (module'
+        [ "c MEANS"
+        , "  (PARTY Alice MUST deliver WITHIN 3)"
+        , "  RAND"
+        , "  (PARTY Bob MUST deliver WITHIN 4)"
+        ]
+        [ "#TRACE c AT 0 WITH"
+        , "  WAITUNTIL 5"
+        ])
+      map (.dsOutcome) steps `shouldSatisfy` \ os -> case os of
+        [Expired ToBreach 3, Expired ToBreach 4, Joined ConnAnd note] ->
+          note.jnWinner == Just LeftSide && not note.jnTieBreak && namesParty "Alice" note.jnResult
+        _ -> False
+    it "a RAND whose earlier side is the right one is decided by the right side" do
+      steps <- stepsOf 0 <$> runLogged (module'
+        [ "c MEANS"
+        , "  (PARTY Alice MUST deliver WITHIN 4)"
+        , "  RAND"
+        , "  (PARTY Bob MUST deliver WITHIN 3)"
+        ]
+        [ "#TRACE c AT 0 WITH"
+        , "  WAITUNTIL 5"
+        ])
+      map (.dsOutcome) steps `shouldSatisfy` \ os -> case os of
+        [Expired ToBreach 4, Expired ToBreach 3, Joined ConnAnd note] ->
+          note.jnWinner == Just RightSide && not note.jnTieBreak && namesParty "Bob" note.jnResult
+        _ -> False
+
   describe "6. an obligation still pending when the events run out" do
     it "with no event, logs Waiting with no clock: the time is still a thunk" do
       steps <- stepsOf 0 <$> runLogged (module'
@@ -434,4 +495,10 @@ spec = describe "the deontic step log" do
 isBreached :: JoinResult -> Bool
 isBreached = \ case
   JoinBreached _ -> True
+  _              -> False
+
+-- | A breach whose summary names exactly this one party.
+namesParty :: Text.Text -> JoinResult -> Bool
+namesParty party = \ case
+  JoinBreached b -> [ p | MissedSummary (Just p) _ _ <- b.bsFailures ] == [party]
   _              -> False

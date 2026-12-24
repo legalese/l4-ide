@@ -1,0 +1,54 @@
+-- A declared BREACH whose hand-off clock is not a number, as when a run starts
+-- at an ASSUMEd clock, has no instant. It comes before every instant, as if it
+-- were in effect from the start: a RAND takes it when it meets a breach that
+-- has an instant, and an ROR takes the one that has an instant.
+-- A chain of three therefore gives the same breach however it is bracketed,
+-- for both operators, as it does at a numeric clock.
+--
+-- `at 2` is Alice's miss, which took effect at 2, `at 1` is Bob's, which took
+-- effect at 1, and `declared` is a BREACH BY Carol.
+
+DECLARE Person IS ONE OF Alice, Bob, Carol
+DECLARE Action IS ONE OF x
+
+ASSUME start IS A NUMBER
+
+GIVETH A DEONTIC Person Action
+`at 2` MEANS EVALTRACE (PARTY Alice MUST x WITHIN 2) 0 (LIST WAITUNTIL 10)
+
+GIVETH A DEONTIC Person Action
+`at 1` MEANS EVALTRACE (PARTY Bob MUST x WITHIN 1) 0 (LIST WAITUNTIL 10)
+
+GIVETH A DEONTIC Person Action
+declared MEANS BREACH BY Carol
+
+-- RAND, the clock an assumed number: the declared breach, both ways.
+#EVAL EVALTRACE ((`at 2` RAND declared) RAND `at 1`) start (LIST)
+#EVAL EVALTRACE (`at 2` RAND (declared RAND `at 1`)) start (LIST)
+
+-- RAND, the clock 0: the declared breach, which now takes effect at 0, both ways.
+#EVAL EVALTRACE ((`at 2` RAND declared) RAND `at 1`) 0 (LIST)
+#EVAL EVALTRACE (`at 2` RAND (declared RAND `at 1`)) 0 (LIST)
+
+-- ROR, the clock an assumed number: Alice's miss at 2, the latest that has an
+-- instant, both ways.
+#EVAL EVALTRACE ((`at 2` ROR declared) ROR `at 1`) start (LIST)
+#EVAL EVALTRACE (`at 2` ROR (declared ROR `at 1`)) start (LIST)
+
+-- ROR, the clock 0: Alice's miss at 2, both ways.
+#EVAL EVALTRACE ((`at 2` ROR declared) ROR `at 1`) 0 (LIST)
+#EVAL EVALTRACE (`at 2` ROR (declared ROR `at 1`)) 0 (LIST)
+
+-- only declared breaches, run from an assumed start: the leftmost under a RAND
+-- and the rightmost under an ROR, both ways.
+#TRACE ((declared RAND (BREACH BY Alice)) RAND (BREACH BY Bob)) AT start WITH
+  WAITUNTIL 10
+
+#TRACE (declared RAND ((BREACH BY Alice) RAND (BREACH BY Bob))) AT start WITH
+  WAITUNTIL 10
+
+#TRACE ((declared ROR (BREACH BY Alice)) ROR (BREACH BY Bob)) AT start WITH
+  WAITUNTIL 10
+
+#TRACE (declared ROR ((BREACH BY Alice) ROR (BREACH BY Bob))) AT start WITH
+  WAITUNTIL 10

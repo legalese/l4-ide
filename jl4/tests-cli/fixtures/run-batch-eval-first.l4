@@ -1,0 +1,56 @@
+-- The same #TRACEs before and after an #EVAL that works out an argument of
+-- them: what an earlier directive evaluated does not change the breach.
+-- `c` puts Alice's rule on both sides, so it names Alice whichever operand is
+-- taken. `cb` and `eb` put Alice's rule and Bob's, both due at 5, on the two
+-- sides, so the breach shows which operand a tie takes: a RAND takes the left
+-- one, Alice's, and an ROR the right one, Bob's.
+-- `k` is 5, with thirty `+ 0`, each nested in the last, so that the memo that
+-- applies the operands of a RAND once keys it by where it is until it has been
+-- evaluated, and by its value after.
+-- `l4 batch` leaves out a `#TRACE`, so only `l4 run` reads this file; the
+-- `batch` in its name is from when `l4 batch` read it as well.
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF deliver
+
+GIVEN d IS A NUMBER
+GIVETH A DEONTIC Person Action
+r d MEANS PARTY Alice MUST deliver WITHIN d
+
+GIVEN d IS A NUMBER
+GIVETH A DEONTIC Person Action
+s d MEANS PARTY Bob MUST deliver WITHIN d
+
+GIVEN x IS A DEONTIC Person Action
+      y IS A DEONTIC Person Action
+GIVETH A DEONTIC Person Action
+both x y MEANS x RAND y
+
+GIVEN x IS A DEONTIC Person Action
+      y IS A DEONTIC Person Action
+GIVETH A DEONTIC Person Action
+anyOf x y MEANS x ROR y
+
+k MEANS ((((((((((((((((((((((((((((((5 + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0) + 0)
+c MEANS both (r 5) (r k)
+cb MEANS both (r 5) (s k)
+eb MEANS anyOf (r 5) (s k)
+
+#TRACE c AT 0 WITH
+  WAITUNTIL 20
+
+#TRACE cb AT 0 WITH
+  WAITUNTIL 20
+
+#TRACE eb AT 0 WITH
+  WAITUNTIL 20
+
+#EVAL k
+
+#TRACE c AT 0 WITH
+  WAITUNTIL 20
+
+#TRACE cb AT 0 WITH
+  WAITUNTIL 20
+
+#TRACE eb AT 0 WITH
+  WAITUNTIL 20

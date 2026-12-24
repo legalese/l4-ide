@@ -1,0 +1,12 @@
+`EVALTRACE` with `at 2` and `declared` and `at 1`, `start` and list of 
+`EVALTRACE` with `at 2` and `declared` and `at 1`, `start` and list of 
+`EVALTRACE` with `at 2` and `declared` and `at 1`, 0 and list of 
+`EVALTRACE` with `at 2` and `declared` and `at 1`, 0 and list of 
+`EVALTRACE` with `at 2` or `declared` or `at 1`, `start` and list of 
+`EVALTRACE` with `at 2` or `declared` or `at 1`, `start` and list of 
+`EVALTRACE` with `at 2` or `declared` or `at 1`, 0 and list of 
+`EVALTRACE` with `at 2` or `declared` or `at 1`, 0 and list of 
+executing contract `declared` and breach by `Alice` and breach by `Bob` at `start` with the following events: `WAITUNTIL` with 10
+executing contract `declared` and breach by `Alice` and breach by `Bob` at `start` with the following events: `WAITUNTIL` with 10
+executing contract `declared` or breach by `Alice` or breach by `Bob` at `start` with the following events: `WAITUNTIL` with 10
+executing contract `declared` or breach by `Alice` or breach by `Bob` at `start` with the following events: `WAITUNTIL` with 10

@@ -1,0 +1,290 @@
+-- When a compound breach happened, and which failure it names.
+--
+-- A breach names one failure, and has two instants: when that failure took
+-- EFFECT (a missed deadline, floored at the clock the obligation counts from; a
+-- violating act's stamp; a declared BREACH's hand-off clock) and when it was
+-- OBSERVED (the stamp of the event that revealed it). A RAND is breached at the
+-- earliest effective instant of its operands and an ROR at the latest, worked
+-- out along the operand tree, and the breach is that of the operand that fixes
+-- that instant. Of two that took effect together, a RAND names the left one and
+-- an ROR the right one.
+-- Most pairs below are written both ways round, so each answer shows the same
+-- instant either way, and a different failure only where two took effect at one
+-- instant.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF P, Q, R
+DECLARE Action IS ONE OF x, y, z, w
+
+-- Nesting. (P by 1 ROR Q by 10) RAND R by 5: the ROR holds until 10 and is
+-- lost by Q's miss, so the RAND is lost at 5, by R. Not at 1: P's miss broke
+-- nothing while Q was still open. One event at 11 reveals all three misses at
+-- once.
+
+GIVETH A DEONTIC Actor Action
+`p or q` MEANS (PARTY P MUST x WITHIN 1) ROR (PARTY Q MUST y WITHIN 10)
+
+GIVETH A DEONTIC Actor Action
+`q or p` MEANS (PARTY Q MUST y WITHIN 10) ROR (PARTY P MUST x WITHIN 1)
+
+GIVETH A DEONTIC Actor Action
+`r by 5` MEANS PARTY R MUST z WITHIN 5
+
+GIVETH A DEONTIC Actor Action
+`or, then and` MEANS `p or q` RAND `r by 5`
+
+GIVETH A DEONTIC Actor Action
+`and, then or` MEANS `r by 5` RAND `q or p`
+
+#TRACE `or, then and` AT 0 WITH
+  (WAITUNTIL 11)
+
+#TRACE `and, then or` AT 0 WITH
+  (WAITUNTIL 11)
+
+-- Three events instead of one: the same answer.
+#TRACE `or, then and` AT 0 WITH
+  (WAITUNTIL 2)
+  (WAITUNTIL 6)
+  (WAITUNTIL 11)
+
+#TRACE `and, then or` AT 0 WITH
+  (WAITUNTIL 2)
+  (WAITUNTIL 6)
+  (WAITUNTIL 11)
+
+-- Two misses at one instant. Both due at 5, one event at 10: the breach is the
+-- left operand's, and written the other way round it is the other's.
+
+GIVETH A DEONTIC Actor Action
+`both due at 5` MEANS (PARTY P MUST x WITHIN 5) RAND (PARTY Q MUST y WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+`both due at 5, swapped` MEANS (PARTY Q MUST y WITHIN 5) RAND (PARTY P MUST x WITHIN 5)
+
+#TRACE `both due at 5` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `both due at 5, swapped` AT 0 WITH
+  (WAITUNTIL 10)
+
+-- A missed deadline beside a declared BREACH at the same instant. Q's
+-- LEST BREACH takes effect at Q's deadline, 5, the instant P misses too.
+-- Neither kind wins: the breach is the left operand's.
+
+GIVETH A DEONTIC Actor Action
+`miss` MEANS PARTY P MUST x WITHIN 5
+
+GIVETH A DEONTIC Actor Action
+`declared` MEANS PARTY Q MUST y WITHIN 5 LEST BREACH BY Q BECAUSE "late"
+
+GIVETH A DEONTIC Actor Action
+`miss and declared` MEANS `miss` RAND `declared`
+
+GIVETH A DEONTIC Actor Action
+`declared and miss` MEANS `declared` RAND `miss`
+
+#TRACE `miss and declared` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `declared and miss` AT 0 WITH
+  (WAITUNTIL 10)
+
+-- A kept prohibition hands its HENCE the end of its window (5), however many
+-- idle events the trace carries before the next one. R is due at 6 in both
+-- traces.
+
+GIVETH A DEONTIC Actor Action
+`kept, then R` MEANS PARTY P SHANT x WITHIN 5 HENCE (PARTY R MUST z WITHIN 1)
+
+#TRACE `kept, then R` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `kept, then R` AT 0 WITH
+  (WAITUNTIL 6)
+  (WAITUNTIL 10)
+
+-- A declared BREACH in that HENCE takes effect at 5 too, so beside Q's miss at
+-- 7 it decides the RAND, whichever side it is on and however many events came
+-- between.
+
+GIVETH A DEONTIC Actor Action
+`kept, then breach` MEANS PARTY P SHANT x WITHIN 5 HENCE BREACH BY P BECAUSE "kept"
+
+GIVETH A DEONTIC Actor Action
+`q by 7` MEANS PARTY Q MUST y WITHIN 7
+
+GIVETH A DEONTIC Actor Action
+`kept breach and q` MEANS `kept, then breach` RAND `q by 7`
+
+GIVETH A DEONTIC Actor Action
+`q and kept breach` MEANS `q by 7` RAND `kept, then breach`
+
+#TRACE `kept breach and q` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `q and kept breach` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `kept breach and q` AT 0 WITH
+  (WAITUNTIL 6)
+  (WAITUNTIL 10)
+
+-- ROR: breached only when the last alternative fails. A lapsed MAY's bare
+-- LEST BREACH takes effect at the MAY's deadline (5), Q's miss at 7: the ROR
+-- is lost at 7, by Q; the RAND at 5, by the BREACH.
+
+GIVETH A DEONTIC Actor Action
+`may lapses` MEANS PARTY P MAY x WITHIN 5 LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`may or q` MEANS `may lapses` ROR `q by 7`
+
+GIVETH A DEONTIC Actor Action
+`q or may` MEANS `q by 7` ROR `may lapses`
+
+GIVETH A DEONTIC Actor Action
+`may and q` MEANS `may lapses` RAND `q by 7`
+
+GIVETH A DEONTIC Actor Action
+`q and may` MEANS `q by 7` RAND `may lapses`
+
+#TRACE `may or q` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `q or may` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `may and q` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `q and may` AT 0 WITH
+  (WAITUNTIL 10)
+
+-- One BREACH reached twice. `oops` is shared; reached at 5 on the left and at 9
+-- on the right, each reach takes its own instant: the left RAND is lost at 5,
+-- the right at 7 (Q's miss beats the reach at 9), so the ROR is lost at 7, by
+-- Q, and is the right RAND's breach.
+
+GIVETH A DEONTIC Actor Action
+`oops` MEANS BREACH BY P BECAUSE "shared"
+
+GIVETH A DEONTIC Actor Action
+`left half` MEANS (PARTY P MUST x WITHIN 5 LEST `oops`) RAND (PARTY Q MUST w WITHIN 100)
+
+GIVETH A DEONTIC Actor Action
+`right half` MEANS (PARTY R MUST z WITHIN 9 LEST `oops`) RAND (PARTY Q MUST y WITHIN 7)
+
+GIVETH A DEONTIC Actor Action
+`whole` MEANS `left half` ROR `right half`
+
+#TRACE `whole` AT 0 WITH
+  (WAITUNTIL 200)
+
+-- What a lost ROR names: the alternative that fixes its instant, the one whose
+-- failure took effect last, judged by when each failure took effect and not by
+-- which event revealed it. P by 5 ROR Q by 10 names Q, both on one tick at 11
+-- and on ticks at 6 and 11; P by 5 ROR Q by 5 names the right one, Q.
+
+GIVETH A DEONTIC Actor Action
+`p or q later` MEANS (PARTY P MUST x WITHIN 5) ROR (PARTY Q MUST y WITHIN 10)
+
+GIVETH A DEONTIC Actor Action
+`q later or p` MEANS (PARTY Q MUST y WITHIN 10) ROR (PARTY P MUST x WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+`p or q at once` MEANS (PARTY P MUST x WITHIN 5) ROR (PARTY Q MUST y WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+`q or p at once` MEANS (PARTY Q MUST y WITHIN 5) ROR (PARTY P MUST x WITHIN 5)
+
+#TRACE `p or q later` AT 0 WITH
+  (WAITUNTIL 11)
+
+#TRACE `q later or p` AT 0 WITH
+  (WAITUNTIL 11)
+
+#TRACE `p or q later` AT 0 WITH
+  PARTY R DOES z AT 6
+  PARTY R DOES z AT 11
+
+#TRACE `q later or p` AT 0 WITH
+  PARTY R DOES z AT 6
+  PARTY R DOES z AT 11
+
+#TRACE `p or q at once` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `q or p at once` AT 0 WITH
+  (WAITUNTIL 10)
+
+-- The same with a declared BREACH on a side. Alice by 8 ROR Bob by 5: the ROR
+-- is lost at 8 and is Alice's miss. Carol by 9 LEST BREACH BY Carol ROR Bob by
+-- 2 LEST BREACH BY Bob BECAUSE "late": each BREACH takes effect at its rule's
+-- deadline, so the ROR is lost at 9 and is BREACH BY Carol. Each is written
+-- both ways round.
+
+DECLARE Person IS ONE OF Alice, Bob, Carol
+
+GIVETH A DEONTIC Person Action
+`alice by 8` MEANS PARTY Alice MUST x WITHIN 8
+
+GIVETH A DEONTIC Person Action
+`bob by 5` MEANS PARTY Bob MUST y WITHIN 5
+
+GIVETH A DEONTIC Person Action
+`bob by 2, then a breach` MEANS PARTY Bob MUST y WITHIN 2 LEST BREACH BY Bob BECAUSE "late"
+
+GIVETH A DEONTIC Person Action
+`carol by 9, then a breach` MEANS PARTY Carol MUST z WITHIN 9 LEST BREACH BY Carol
+
+#TRACE `alice by 8` ROR `bob by 5` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `bob by 5` ROR `alice by 8` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `carol by 9, then a breach` ROR `bob by 2, then a breach` AT 0 WITH
+  (WAITUNTIL 20)
+
+#TRACE `bob by 2, then a breach` ROR `carol by 9, then a breach` AT 0 WITH
+  (WAITUNTIL 20)
+
+-- A BREACH written directly in the traced rule, not after a HENCE or a LEST,
+-- takes effect at the start of the run, so it beats a miss at 5 under a RAND,
+-- and a miss at 5 beats it under an ROR.
+
+GIVETH A DEONTIC Person Action
+`top` MEANS (PARTY Bob MUST y WITHIN 5) RAND (BREACH BY Alice BECAUSE "top")
+
+GIVETH A DEONTIC Person Action
+`top or` MEANS (BREACH BY Alice BECAUSE "top") ROR (PARTY Bob MUST y WITHIN 5)
+
+#TRACE `top` AT 0 WITH
+  (WAITUNTIL 10)
+
+#TRACE `top or` AT 0 WITH
+  (WAITUNTIL 10)
+
+-- A BREACH under a prohibition's LEST takes effect at the act that broke the
+-- prohibition. Alice acting at 4 breaks it before Bob's deadline at 5, so under
+-- a RAND her BREACH is the breach; acting at 6 breaks it after, so Bob's miss
+-- at 5 is.
+
+GIVETH A DEONTIC Person Action
+`broken prohibition` MEANS (PARTY Alice SHANT x WITHIN 8 LEST BREACH BY Alice BECAUSE "did") RAND (PARTY Bob MUST y WITHIN 5)
+
+#TRACE `broken prohibition` AT 0 WITH
+  PARTY Alice DOES x AT 4
+  (WAITUNTIL 10)
+
+#TRACE `broken prohibition` AT 0 WITH
+  PARTY Alice DOES x AT 6
+  (WAITUNTIL 10)
+
+-- Alice by 8 RAND Bob by 2 with a BREACH after it: the RAND is lost at 2, when
+-- Bob's deadline passes, and the breach is Bob's BREACH, not Alice's miss at 8.
+
+#TRACE `alice by 8` RAND `bob by 2, then a breach` AT 0 WITH
+  (WAITUNTIL 10)

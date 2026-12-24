@@ -71,11 +71,112 @@ instance NFData RBinOp where
   rnf ValROr = ()
   rnf ValRAnd = ()
 
+-- | When a failure took effect, and when it came to light.
+--
+-- The two differ whenever a miss comes to light late: a deadline of 5 that an
+-- event at 10 reveals took effect at 5 and came to light at 10. A compound
+-- breach is dated by when its operands' failures took effect, never by when
+-- they came to light ('datingOperand').
+data Timing = Timing
+  { effective :: Rational
+    -- ^ for a declared breach, the clock of the hand-off that reached it
+  , observed  :: Rational
+    -- ^ the stamp of the event on which the machine saw the failure; for a
+    -- declared breach with no such event, its hand-off clock
+  }
+  deriving stock (Generic, Show)
+  deriving anyclass NFData
+
+-- | Why a contract is in breach. A breach names one failure.
+--
+-- A missed deadline names the event that revealed it (its party, action and
+-- stamp), the party that owed the action, the action, and the deadline; and it
+-- carries the instant it took effect. A declared breach names whom @BREACH BY@
+-- named, if anyone, and its @BECAUSE@, if any, and carries its 'Timing' once
+-- a run has reached it, which is when it is applied to the clock and events of
+-- the hand-off that led to it; one evaluated outside any run, or whose hand-off
+-- clock was not a number, has none.
 data ReasonForBreach a
-  = DeadlineMissed a a Rational a (RAction Resolved) Rational
-  | ExplicitBreach (Maybe a) (Maybe a)  -- optional party, optional reason
+  = DeadlineMissed a a Rational a (RAction Resolved) Rational Rational
+    -- ^ revealing event's party, action and stamp (when the miss came to
+    -- light); the party that owed the action, the action, and the deadline
+    -- missed (a violated prohibition's own stamp); and when it took effect:
+    -- the deadline, floored at the clock the obligation counts from (one
+    -- entered after its deadline, and shown missed by its first event, fails
+    -- when it is entered), and a violating act's stamp
+  | ExplicitBreach (Maybe a) (Maybe a) (Maybe Timing)
+    -- ^ optional party, optional reason, and its timing once a run has given
+    -- it one
   deriving stock (Generic, Show, Functor, Foldable, Traversable)
   deriving anyclass NFData
+
+-- | When the breach took effect, if it has an instant.
+breachEffective :: ReasonForBreach a -> Maybe Rational
+breachEffective = \ case
+  DeadlineMissed _ _ _ _ _ _ effective -> Just effective
+  ExplicitBreach _ _ mt                -> (.effective) <$> mt
+
+-- | When the breach came to light, if it has an instant: the stamp of the
+-- event that revealed it.
+breachObserved :: ReasonForBreach a -> Maybe Rational
+breachObserved = \ case
+  DeadlineMissed _ _ stamp _ _ _ _ -> Just stamp
+  ExplicitBreach _ _ mt            -> (.observed) <$> mt
+
+-- | Is this a declared breach that no run has given an instant yet?
+isUntimed :: ReasonForBreach a -> Bool
+isUntimed = \ case
+  ExplicitBreach _ _ Nothing -> True
+  _                          -> False
+
+-- | A declared breach's timing, where it has none. A timing already given is
+-- kept, so the instant a breach was first reached is not overwritten by an
+-- enclosing hand-off.
+stampDeclared :: Timing -> ReasonForBreach a -> ReasonForBreach a
+stampDeclared t = \ case
+  ExplicitBreach mp mr Nothing -> ExplicitBreach mp mr (Just t)
+  reason                       -> reason
+
+-- | The operands of a compound.
+data Operand = LeftOperand | RightOperand
+  deriving stock (Eq, Show)
+
+-- | Which operand's breach a @RAND@ or @ROR@ is, once both operands are
+-- breached, and whether the two took effect at the same instant.
+--
+-- A @RAND@ is lost at the EARLIER of its operands' effective instants, because
+-- the first failure already loses the conjunction. An @ROR@ is lost at the
+-- LATER, because that is when its last alternative missed its chance. The
+-- compound's breach is the breach of the operand that fixes that instant, so
+-- it names one failure and is dated by it. When the two took effect together,
+-- the left operand's is a @RAND@'s and the right operand's an @ROR@'s.
+--
+-- A declared breach whose hand-off clock was not a number has no instant. It
+-- comes before every instant, and ties only with another that has none; as if
+-- it were in effect from the start, as a @BREACH@ at the top of a run is.
+--
+-- The instants are totally ordered, so a @RAND@ takes the leftmost operand that
+-- took effect earliest and an @ROR@ the rightmost that took effect latest, and
+-- a chain of one operator gives the same breach however it is bracketed:
+-- @(a OP b) OP c@ and @a OP (b OP c)@ are the same operand. @BreachClocksSpec@
+-- checks it over both bracketings of three operands, ties included, through
+-- @l4@'s evaluator and with the instants given directly.
+datingOperand :: RBinOp -> ReasonForBreach a -> ReasonForBreach a -> (Operand, Bool)
+datingOperand op l r = case compare (breachEffective l) (breachEffective r) of
+  LT -> (whenLeftIsEarlier, False)
+  GT -> (whenLeftIsLater, False)
+  EQ -> (tied, True)
+  where
+    whenLeftIsEarlier = case op of ValRAnd -> LeftOperand;  ValROr -> RightOperand
+    whenLeftIsLater   = case op of ValRAnd -> RightOperand; ValROr -> LeftOperand
+    tied              = case op of ValRAnd -> LeftOperand;  ValROr -> RightOperand
+
+-- | The breach of a compound whose operands are both breached
+-- ('datingOperand').
+combineBreach :: RBinOp -> ReasonForBreach a -> ReasonForBreach a -> ReasonForBreach a
+combineBreach op l r = case fst (datingOperand op l r) of
+  LeftOperand  -> l
+  RightOperand -> r
 
 data NullaryBuiltinFun
   = NullaryTodaySerial

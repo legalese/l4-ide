@@ -861,8 +861,11 @@ function deonticBreachToWire(b) {
   // Bare BREACH (no BY / BECAUSE) wires as the literal string sentinel.
   if (b == null || (b.by == null && b.because == null)) return "BREACH";
   // jl4-service wraps explicit @BREACH BY p BECAUSE r@ as a tagged
-  // record { detail, party, reason: "explicit" }. The BECAUSE clause
-  // is an L4 string literal that pretty-prints with surrounding
+  // record { detail, party, reason: "explicit" }, with 'effective' and
+  // 'observed' beside them when a run dated the breach
+  // (serializeBreachReason). This runtime writes neither: no export
+  // reaches it with a contract rule (jl4-mlir/README.md). The BECAUSE
+  // clause is an L4 string literal that pretty-prints with surrounding
   // double quotes; strip them so the wire 'detail' is the bare text.
   return {
     BREACH: {

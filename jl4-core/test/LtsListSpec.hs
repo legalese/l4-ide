@@ -227,8 +227,10 @@ spec = describe "the list" do
 
   describe "9. every alternative of an ROR breached" do
     -- The evaluator reduces a pair of breaches of any kind to one: for an ROR
-    -- the later, and the right one when both are declared or they tie. The list
-    -- shows that breach and does not say the contract stands.
+    -- the one that failed later, and the right one when they failed together (a
+    -- declared breach in a run takes the instant of the hand-off that reached
+    -- it, here the deadline of its rule). The list shows that breach and does
+    -- not say the contract stands.
     let eitherLest =
           [ "c MEANS"
           , "  (PARTY Alice MUST deliver WITHIN 7 LEST BREACH BY Alice BECAUSE \"no delivery\")"
@@ -245,7 +247,7 @@ spec = describe "the list" do
       txt `shouldNotSatisfy` has "the contract stands"
       txt `shouldSatisfy` has "Standing: BREACHED"
       txt `shouldNotSatisfy` has "every alternative is breached"
-    it "names the breach the evaluator reduced the pair to: the right-hand one, when both are declared" do
+    it "names the breach the evaluator reduced the pair to: the one that failed later, here the right-hand one" do
       txt <- textAt False 0 (module' eitherLest
         [ "#TRACE c AT 0 WITH"
         , "  WAITUNTIL 8"
@@ -311,14 +313,15 @@ spec = describe "the list" do
       txt `shouldSatisfy` has "Standing: BREACHED — Bob is in breach"
       -- nothing is offered: no act or tick changes it
       txt `shouldNotSatisfy` has "What would"
-    it "is worded in the step log as the breach it reduced to, and by the tie-break rule when both are declared" do
+    it "is worded in the step log as the breach it reduced to, decided by the one that failed later" do
       txt <- textAt True 0 (module' eitherLest
         [ "#TRACE c AT 0 WITH"
         , "  WAITUNTIL 8"
         , "  WAITUNTIL 11"
         ])
       txt `shouldNotSatisfy` has "still open"
-      txt `shouldSatisfy` has "either part: breached by Bob (decided by the second part, by the tie-break rule)"
+      txt `shouldSatisfy` has "either part: breached by Bob (decided by the second part)"
+      txt `shouldNotSatisfy` has "tie-break"
     it "is worded in the step log as kept as two parts, not as still open, while neither part can be reduced" do
       txt <- textAt True 0 (module'
         [ "c MEANS"
