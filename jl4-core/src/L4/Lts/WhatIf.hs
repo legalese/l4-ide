@@ -2292,22 +2292,26 @@ valuesText vs = Text.intercalate ", " [ binderText r <> " = " <> prettyLayout e 
 -- for a group that was lost before the tick, and what shows the tick ended the
 -- group is that none of its members still waits at the end of the log. Read
 -- from the steps the tick caused, that depended on the order the machine logs
--- a group's verdict and its members' last looks in.
+-- a group's verdict and its members' last looks in. Only the groups of the
+-- norms the tick is computed from count: the verdict of another group, over
+-- before the tick, says nothing of the tick.
 confirmTick :: CandidateKind -> Hypothetical -> [DeonticStep] -> [DeonticStep] -> Verdict -> Verdict
 confirmTick kind hyp steps replayed verdict = case (kind, hyp) of
   (TickPast _ _, Tick _) | Untried _ <- verdict -> verdict   -- the replay already said why
   (TickPast d lives, Tick t)
-    | not (any revealsExpiry steps || any (isJust . (.lnMember)) lives && any endsGroup replayed) -> Untried $
+    | not (any revealsExpiry steps || any (endsGroup [ f.faJoinSite | l <- lives, Just f <- [l.lnMember] ]) replayed) -> Untried $
         "the tick to " <> prettyRatio t <> " past the deadline computed as " <> prettyRatio d
         <> " revealed no expiry: deadlineOf's arithmetic did not agree with the machine"
   _ -> verdict
   where
     -- a barrier that was lost already, or that is only a permission, says of its
-    -- own deadline that it is over, and nobody in it waits after that
-    endsGroup s = case s.dsOutcome of
-      JoinFailed _ -> nobodyWaitsIn (s.dsNorm >>= (.nkSite))
-      JoinStalled  -> nobodyWaitsIn (s.dsNorm >>= (.nkSite))
+    -- own deadline that it is over, and nobody in it waits after that; 'sites'
+    -- are those of the groups the tick's own norms are members of
+    endsGroup sites s = case s.dsOutcome of
+      JoinFailed _ -> endsOwn sites s
+      JoinStalled  -> endsOwn sites s
       _            -> False
+    endsOwn sites s = let site = s.dsNorm >>= (.nkSite) in site `elem` sites && nobodyWaitsIn site
     nobodyWaitsIn site = null
       [ () | w <- replayed, Waiting <- [w.dsOutcome], Just m <- [w.dsNorm >>= (.nkMember)], m.moJoinSite == site ]
     revealsExpiry s = case s.dsOutcome of

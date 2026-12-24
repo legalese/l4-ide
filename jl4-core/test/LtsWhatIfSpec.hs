@@ -525,6 +525,27 @@ sharedRuleEventSrc = Text.unlines $ prologue <>
   , "  PARTY Alice DOES pay 1 AT 1"
   ]
 
+-- 8'. two groups, one of them over already with no member waiting, the other still waiting: the
+--     smokers' permission lapsed at 5 and their group's next step can never begin, and Carol and Dave
+--     still owe a signature by 6. A tick onto 6 does nothing to the signers' group, and the verdict
+--     the smokers' group gave is not the signers' end
+twoGroupsSrc :: Text.Text
+twoGroupsSrc = Text.unlines
+  [ "DECLARE Actor  IS ONE OF Alice, Bob, Carol, Dave"
+  , "DECLARE Action IS ONE OF smoke, sign"
+  , ""
+  , "smokers MEANS LIST Alice, Bob"
+  , "signers MEANS LIST Carol, Dave"
+  , ""
+  , "GIVETH A DEONTIC Actor Action"
+  , "`two groups` MEANS"
+  , "        (EVERY t IN smokers MAY smoke WITHIN 6 ONCE ALL HAVE WITHIN 4)"
+  , "  RAND  (EVERY s IN signers MUST sign WITHIN 6 ONCE ALL HAVE WITHIN 9)"
+  , ""
+  , "#TRACE `two groups` AT 0 WITH"
+  , "    WAITUNTIL 5"
+  ]
+
 -- 17. a breach that leaves a duty running: bob's deadline passes and breaches the RAND at once, and alice's
 --     duty is carried past the breach
 carriedSrc :: Text.Text
@@ -780,6 +801,29 @@ spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
     case raw of
       Advancing m -> map placementText m `shouldBe` ["in effect: Alice MUST deliver WITHIN 0"]
       other -> expectationFailure ("expected Advancing, got " <> show other)
+
+  it "8'. a tick that does nothing to a group is Untried although another group was lost before it: a group's end is read for the tick's own groups" $ do
+    mr <- rigOf twoGroupsSrc
+    (rig, tr) <- case mr of
+      Just (rig, tr : _) -> pure (rig, tr)
+      _ -> fail "no rig"
+    pos <- position rig tr >>= maybe (fail "no position") pure
+    -- the smokers' group is over and none of its members waits; Carol and Dave still wait
+    cands <- candidatesOf rig tr pos
+    tick <- case [ c | c@MkCandidate {cdKind = TickPast 6 _} <- cands ] of
+      (c : _) -> pure c
+      []      -> fail "no tick candidate at 6"
+    -- as computed: one past the deadline, and the machine expires it
+    good <- tryCandidate rig tr pos tick
+    case good.ocVerdict of
+      Untried why -> expectationFailure ("expected a verdict, got Untried: " <> Text.unpack why)
+      _           -> pure ()
+    -- forced onto the deadline, where nothing expires: the verdict of the smokers' group is in the
+    -- log, and none of its members waits, but it is not the signers' group
+    bad <- tryCandidate rig tr pos tick {cdHypothetical = Right (Tick 6)}
+    case bad.ocVerdict of
+      Untried why -> why `shouldBe` "the tick to 6 past the deadline computed as 6 revealed no expiry: deadlineOf's arithmetic did not agree with the machine"
+      other -> expectationFailure ("expected Untried, got " <> show other)
 
   it "9. AFTER: the act now is passed over as too early, and the tick past opening + WITHIN breaches — before any event and after an early act" $ do
     -- Pinned from the runtime on 2026-09-17 (adversarial round 1 of the
