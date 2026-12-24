@@ -33,6 +33,7 @@ import qualified Data.ByteString as BS
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Maybe (fromMaybe)
+import Data.Time.Clock (diffUTCTime, getCurrentTime)
 import System.Directory
   ( copyFile, createDirectory, createDirectoryIfMissing, createFileLink, doesFileExist, findExecutable
   , getPermissions, listDirectory, makeAbsolute, setOwnerExecutable, setPermissions )
@@ -49,7 +50,7 @@ import CliTest.HangupHeard (withHangupHeard)
 
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
-  secondHoldsFixture, roundingFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
+  secondHoldsFixture, roundingFixture, secondFailsFixture, trialFixture, trialLimitFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, recursiveTypeFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
@@ -148,6 +149,8 @@ assumedFixture       = fixtureDir </> "assert-assumed.l4"
 secondHoldsFixture   = fixtureDir </> "prove" </> "second-holds.l4"
 roundingFixture      = fixtureDir </> "prove" </> "rounding.l4"
 secondFailsFixture   = fixtureDir </> "prove" </> "second-fails.l4"
+trialFixture         = fixtureDir </> "prove" </> "trial.l4"
+trialLimitFixture    = fixtureDir </> "prove" </> "trial-limit.l4"
 floorMonotoneFixture = fixtureDir </> "prove" </> "floor-monotone.l4"
 secondMixedFixture   = fixtureDir </> "prove" </> "second-mixed.l4"
 twinModelFixture     = fixtureDir </> "prove" </> "twin-model.l4"
@@ -203,7 +206,7 @@ rebateNoFloorFixture = fixtureDir </> "prove" </> "rates-rebate-no-floor.l4"
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
-           , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
+           , secondHoldsFixture, secondFailsFixture, trialFixture, trialLimitFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
            , roundsFixture, bandsFixture, recursiveTypeFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
@@ -1161,8 +1164,12 @@ spec bin = describe "l4 prove" $ do
     it "stops an evaluation that uses too much memory though no limit was given, and answers the other assertions" $
       withStubSolvers [("z3", ByPosition [("eval-limit-after.l4:12:", Says "unknown" 0)] stubUnsat)] \_ env -> do
         Output code sout serr <- runL4WithEnv (Just env) bin ["prove", evalLimitAfterFixture]
-        code `shouldBe` ExitFailure 3
+        -- 2, for the assertion on line 12, which fails at 0: the solver says
+        -- nothing of it, and a trial of values, which is evaluation too, finds
+        -- that after the stop
+        code `shouldBe` ExitFailure 2
         verdictOf 11 sout `shouldBe` "proved"
+        verdictOf 12 sout `shouldBe` "refuted"
         unwords (rowFor 12 sout) `shouldSatisfy` ("the solver said unknown" `isInfixOf`)
         verdictOf 18 sout `shouldBe` "unknown"
         unwords (words (unwords (rowFor 18 sout))) `shouldSatisfy` ("it used more than 2048 MB of memory." `isInfixOf`)
@@ -1393,11 +1400,12 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
   -- would say unsat where another value would do: no proof may come of it.
   it "never counts unsat to a question it could not restate as a proof" $
     withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
-      out@(Output _ sout _) <- run env [recursiveTypeFixture]
-      forM_ [20, 22] \n -> do
-        unknownAt n out
+      Output _ sout _ <- run env [recursiveTypeFixture]
+      -- (the second fails for a year before 0, which a trial of values finds)
+      map (`verdictOf` sout) [20, 22] `shouldBe` ["unknown", "refuted"]
+      forM_ [20, 22] \n ->
         unwords (rowFor n sout) `shouldSatisfy` ("it said unsat, which is not counted as a proof here" `isInfixOf`)
-      sout `shouldSatisfy` ("2 obligations: 0 proved, 0 refuted, 2 unknown" `isInfixOf`)
+      sout `shouldSatisfy` ("2 obligations: 0 proved, 1 refuted, 1 unknown" `isInfixOf`)
       asked <- readUtf8 (dir </> "l4-axeyum.all")
       asked `shouldNotSatisfy` ("; restated" `isInfixOf`)
 
@@ -1411,9 +1419,9 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
   -- that a right encoding was wrong
   it "reports a sat without its values as unknown, whether or not the question was restated" $
     withStubSolvers [("l4-axeyum", Says "sat\nunsupported ; get-value: no spelling" 0)] \_ env ->
-      forM_ [(recursiveTypeFixture, 20), (secondFailsFixture, 6)] \(fixture, n) -> do
-        out@(Output _ sout _) <- run env [fixture]
-        unknownAt n out
+      forM_ [(recursiveTypeFixture, 20), (secondHoldsFixture, 6)] \(fixture, n) -> do
+        Output _ sout _ <- run env [fixture]
+        verdictOf n sout `shouldBe` "unknown"
         unwords (rowFor n sout) `shouldSatisfy` ("it said sat, but would not give the values" `isInfixOf`)
 
   it "does not believe an unsat from a solver that then crashed" $
@@ -1507,9 +1515,12 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
       verdictOf 28 sout `shouldBe` "proved"
       unwords (rowFor 28 sout) `shouldSatisfy` ("asked in a wider form, which lets a whole number be a fraction" `isInfixOf`)
     answers (Says "sat\n((l4x0 1.0))" 0) \_ env -> do
-      out@(Output _ sout _) <- run env [roundingFixture]
-      unknownAt 28 out
-      sout `shouldSatisfy` ("8 obligations: 0 proved, 0 refuted, 8 unknown" `isInfixOf`)
+      Output _ sout _ <- run env [roundingFixture]
+      verdictOf 28 sout `shouldBe` "unknown"
+      sout `shouldSatisfy` ("8 obligations: 0 proved, " `isInfixOf`)
+      -- what is refuted here is so by a trial of values
+      length (filter ("found by trying values, not by a solver" `isInfixOf`) (lines sout))
+        `shouldBe` length (filter ("  refuted  " `isPrefixOf`) (lines sout))
 
   -- The restatement is an equivalence, and the everyday question a part of it:
   -- z3 must not say sat to one form of a question and unsat to the other. The
@@ -1627,13 +1638,67 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver proved it, but at" `isInfixOf`)
       unwords (rowFor 6 sout) `shouldSatisfy` ("answered by cvc5 after z3 gave no answer" `isInfixOf`)
 
+  -- Where no solver settles it, the sample points are tried without one. The
+  -- evaluator decides at each, so what is refuted is refuted, whoever proposed
+  -- the point; and nothing is ever proved this way.
+  it "tries values of its own where no solver answers, and says that the counterexample came from there" $
+    withStubSolvers [("z3", unknownReply), ("cvc5", Says "" 134)] \_ env -> do
+      Output code sout _ <- run env [trialFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [18, 20, 26, 28, 33] `shouldBe` ["refuted", "unknown", "unknown", "refuted", "refuted"]
+      let row = unwords (rowFor 18 sout)
+      row `shouldSatisfy` ("found by trying values, not by a solver; the evaluator says that the assertion is FALSE there" `isInfixOf`)
+      row `shouldSatisfy` ("z3 gave no answer: the solver said unknown" `isInfixOf`)
+      row `shouldSatisfy` ("cvc5 gave no answer: the solver exited with status 134 and printed nothing" `isInfixOf`)
+      row `shouldNotSatisfy` ("refuted by" `isInfixOf`)
+      unwords (rowFor 33 sout) `shouldSatisfy` ("the evaluator says that the assertion raises there: " `isInfixOf`)
+      Output _ json _ <- run env [trialFixture, "--json"]
+      let r18 = recordAt 18 (jsonRecords json)
+      jsonAt ["solver"] r18 `shouldBe` Aeson.Null
+      jsonAt ["witness"] r18 `shouldNotBe` Aeson.Null
+      jsonAt ["reason"] (recordAt 20 (jsonRecords json)) `shouldBe` Aeson.String "the solver said unknown; likely cause: a product of two non-constant terms"
+
+  it "tries them too where a solver said sat and its values cannot be read" $
+    withStubSolvers [("z3", Says "sat\n((|l4_x| (root-obj (+ (^ x 2) (- 2)) 1)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
+      Output code sout _ <- run env [secondFailsFixture]
+      code `shouldBe` ExitFailure 2
+      unwords (rowFor 6 sout) `shouldSatisfy` ("found by trying values, not by a solver" `isInfixOf`)
+      unwords (rowFor 6 sout) `shouldSatisfy` ("z3 did not settle it: it said sat, but " `isInfixOf`)
+      Output _ json _ <- run env [secondFailsFixture, "--json"]
+      case jsonAt ["no_answer"] (recordAt 6 (jsonRecords json)) of
+        Aeson.Array v | [one] <- toList v -> jsonAt ["solver"] one `shouldBe` Aeson.String "z3"
+        other -> expectationFailure ("no_answer is " <> show other)
+
+  -- (it counted as one that the second solver was asked about)
+  it "does not count an assertion that a solver said sat to among those it gave no answer to" $
+    withStubSolvers [("z3", Says "sat\n((|l4_x| (root-obj (+ (^ x 2) (- 2)) 1)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
+      Output _ sout _ <- run env [secondFailsFixture]
+      sout `shouldSatisfy` (not . ("not retried" `isInfixOf`))
+
+  -- a limit on the evaluator stops the run where an evaluation of the file's own
+  -- goes past it, and a trial is none of those
+  it "ends a trial that goes past a limit of the evaluator, and not the run" $
+    withStubSolvers [("z3", ByPosition [("trial-limit.l4:54:", unknownReply)] unsatReply)] \_ env -> do
+      Output code sout _ <- run env [trialLimitFixture, "--max-eval-memory-mb", "1000"]
+      code `shouldBe` ExitFailure 3
+      map (`verdictOf` sout) [54, 59] `shouldBe` ["unknown", "proved"]
+
+  it "gives a trial no longer than a solver" $
+    withStubSolvers [("z3", unknownReply)] \_ env -> do
+      started <- getCurrentTime
+      Output _ sout _ <- run env [trialLimitFixture, "--timeout", "1"]
+      verdictOf 54 sout `shouldBe` "unknown"
+      ended <- getCurrentTime
+      -- without a limit it tries some thirty values, at three seconds each or so
+      realToFrac (diffUTCTime ended started) `shouldSatisfy` (< (25 :: Double))
+
   -- An answer that still leaves the verdict unknown is not "answered": the
   -- row says what cvc5 said, and the line above it why that is not a verdict.
   it "says what cvc5 answered when its answer still leaves the assertion unknown" $
     withStubSolvers
       [ ("z3", unknownReply)
       , ("cvc5", Says "sat\n((l4_x (root-obj (+ (^ x 2) (- 2)) 1)) (l4.defined true) (l4.goal false))" 0) ] \_ env -> do
-      Output code sout _ <- run env [secondFailsFixture]
+      Output code sout _ <- run env [secondHoldsFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("model value not a rational" `isInfixOf`)

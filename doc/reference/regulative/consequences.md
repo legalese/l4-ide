@@ -981,6 +981,7 @@ The answer of a first call does not show everything the contract still holds, bu
   A late start reveals nothing by itself: a missed deadline shows when an event comes, as in one run.
 - **When a waiting duty began.**
   `WITHIN 12 OF THE ARMING` counts from the start of the duty in the first call, and not from the start of the second call.
+  A duty that began after its own deadline fails when it began, whichever call brings that to light, and its `LEST` counts from then.
 - **Who acted last.**
   A `RECALL` that names no owner reads the record of the party whose act, or whose missed deadline, led to the duty that asks.
   For a duty that was waiting when the first call ended, that is the same party in the second call.
@@ -1031,6 +1032,8 @@ What this does **not** promise:
   Two records of one cell are stopped the same way, even when nothing inside the `RAND` reads the cell, because `l4 run`'s listing and an `l4 explore` property read the cell's last entry afterwards.
   One is two sides recording different values while they take one event; the same value on both sides is fine.
   The other is a side recording a cell for an earlier instant after the other side recorded it for a later one, which is what a `LEST` on the right side does when the event that the left side acts on also shows that the right side's deadline had passed.
+  A side can run another contract with `EVALTRACE`, for a value it records or in a `PROVIDED`: for the other side, what that run reads and records is read and recorded when the side runs it, whatever the times inside the run (assumed, not ruled).
+  A side that goes on with what an earlier `EVALTRACE` left over keeps the times of that earlier run, unless it needed that run's answer for a value or a condition first.
   After two records of the same value, a `RECALL` made at a later event is answered and gives that value, unless one of the other cases here refuses it.
   A `RECALL ALL` made at a later event lists both records when they are made on the two sides of a `RAND` (and by the members of an `EVERY`, which run as its sides: assumed, not ruled): each side's record is a record, so two copies of one rule that take the same event leave two entries, and a count over the list counts both (ruled by Meng on 2026-12-24: two records, one on each side of an "and").
   To count the event once, record it on one side only; to keep two copies of a rule apart, number them (a charge number in the act), so that each takes only its own.

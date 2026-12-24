@@ -121,6 +121,9 @@ So L4 does not take the solver's word for anything:
 
 Both checks apply to every answer, whichever solver gave it.
 
+At the command line, where no solver settles an assertion, `l4 prove` tries the sample points below by itself.
+If the assertion fails at one of them it is refuted, and the report says that the counterexample was found by trying values, not by a solver.
+
 ### The spot check
 
 The sample points are chosen where mistakes are most likely:
@@ -141,13 +144,13 @@ A rule that is wrong only at a value the check did not try can still pass it: th
 
 z3 is asked first.
 cvc5, if you have it, is asked only about an assertion z3 gave no answer to: z3 ran out of time, crashed, ran out of memory, or said itself that it does not know.
-When cvc5 settles one, the verdict says so and gives z3's reason; when neither does, the assertion is undecided, with both reasons.
+When cvc5 settles one, the verdict says so and gives z3's reason; when neither does, and a trial of values does not refute it, the assertion is undecided, with both reasons.
 cvc5 is a second chance, not a second opinion: it is not asked to confirm what z3 proved or refuted.
 
 To use cvc5, install it from [its releases page](https://github.com/cvc5/cvc5/releases), which publishes ready-built programs for Linux, macOS and Windows, and put it on your `PATH` or set `CVC5_EXE` to it.
 
 z3 is given 2048 MB of memory.
-An assertion that needs more is undecided, with "the solver ran out of memory" as the reason, unless cvc5 answers it.
+An assertion that needs more is undecided, with "the solver ran out of memory" as the reason, unless cvc5 answers it or a trial of values refutes it.
 
 ### Time limits
 
@@ -172,7 +175,7 @@ These are stated here because you would otherwise find them out from a wrong con
 - **Only this file's assertions.** The `#ASSERT`s of imported files are not attempted, and neither are `#ASSERT REFUSED` lines.
 - **Rules from other files are followed but not pre-checked.** A safety check that runs before the solver (for side effects, refusals, recursion and the like) sees only the file you are in; when a proof relies on rules from an imported file, the verdict names them.
 - **A counterexample that needs an irrational number** (for `x TIMES x EQUALS 2`, say) cannot be given as an L4 value, so the assertion is undecided ("model value not a rational"), even though it is refutable.
-- **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the assertion is undecided, with that reason.
+- **Arithmetic that multiplies two unknowns together** is harder for any solver; z3 often still decides it, cvc5 sometimes decides what z3 cannot, and when neither does the assertion is usually undecided, with that reason.
   When z3 finds a counterexample that cannot be written as an L4 number (above), cvc5 is not asked for another.
 - **The solver takes a record's definedness as a whole, where L4 reads only the fields it needs.**
   L4 looks only at the parts of a record that an assertion uses.
@@ -247,7 +250,7 @@ The last lines count the assertions and each verdict, say what was not attempted
 - `--solver z3`, `--solver cvc5`, or both in the order you want: which solvers are asked.
 - `--json`: one JSON object a line, one for each `#ASSERT`, with its verdict, the solver's values and the number of sample points at which the evaluator agreed with a proof.
 
-Without cvc5, an assertion z3 gave no answer to is `unknown`, and a last line of the report says how many were not retried, so you know that installing cvc5 might help.
+Without cvc5, an assertion z3 gave no answer to is `unknown`, unless a trial of values refutes it, and a last line of the report says how many were not retried, so you know that installing cvc5 might help.
 `l4 prove --help` lists every option.
 
 ### Exit status
