@@ -8,10 +8,10 @@ module Main (main) where
 -- Import L4.API to ensure its code (including foreign exports) is linked.
 -- We must reference at least one exported function to force linking.
 import L4.API (l4Check)
-import ProveWasm (l4Prove)
+import ProveWasm (l4Prove, l4ProveAt, l4ProvePlaces)
 import QueryPlanWasm (l4QueryPlan)
 
 -- | Entry point for the WASM reactor.
 -- We reference exports to force modules (and their foreign exports) to be linked.
 main :: IO ()
-main = l4Check "" `seq` l4QueryPlan "" "" "" "" `seq` l4Prove `seq` pure ()
+main = l4Check "" `seq` l4QueryPlan "" "" "" "" `seq` l4Prove `seq` l4ProveAt `seq` l4ProvePlaces `seq` pure ()

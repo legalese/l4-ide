@@ -410,6 +410,15 @@ cachedSrc = Text.unlines
   , "          WHEN peek THEN `c`"
   ]
 
+-- 5, with `noted` recording as well as reading (a cell nobody reads, `seen`):
+-- a force that writes is never read again, so the evaluator keeps its first
+-- answer for good, and the explorer must too (legalese/l4-ide#1237).
+cachedRecordingSrc :: Text.Text
+cachedRecordingSrc = Text.replace
+  "`noted` MEANS RECALL OFFICIAL's `x`"
+  "GIVETH A MAYBE BOOLEAN\n`noted` MEANS IF (COMMIT `seen` IS TRUE) EQUALS TRUE THEN (RECALL OFFICIAL's `x`) ELSE NOTHING"
+  cachedSrc
+
 -- 6. `go` is owed by 10; missing it COMMITs `missed`. The properties read
 --    `missed` as its latest entry.
 lateSrc :: Text.Text -> Text.Text
@@ -1749,7 +1758,7 @@ callKeySpellingSrc = Text.unlines
   , "         HENCE `start b`)"
   ]
 
--- | A ledger-reading rule with no inputs, its kept answer a number a double cannot tell apart from another, after the cell it read has been overwritten (#1169). Since legalese/l4-ide#1237 the rule is read again after the overwrite, so the verdict no longer depends on the kept answer; the state still holds it, until the explorer stops keeping it.
+-- | A ledger-reading rule with no inputs, its answer a number a double cannot tell apart from another, after the cell it read has been overwritten (#1169). Since legalese/l4-ide#1237 the rule is read again after the overwrite and the state does not keep its answer: the number is in the ledger cell, which the state holds as a number.
 keptRatioSrc :: Text.Text
 keptRatioSrc = Text.unlines
   [ "DECLARE Person IS ONE OF buyer, seller"
@@ -2290,19 +2299,25 @@ spec = describe "l4 explore" do
       counts g `shouldBe` (8, 16)
       g.gCoverage.cvDropped `shouldBe` []
 
-  describe "5. a ledger-reading rule with no inputs is read again once the ledger has changed, and the state still keeps its first answer" do
-    it "note-then-peek and peek-then-note reach one residual and one ledger, and are two states with the same behaviour" do
+  describe "5. a ledger-reading rule with no inputs is read again once the ledger has changed, and the state keeps its first answer only if the rule records too" do
+    it "note-then-peek and peek-then-note reach one residual and one ledger, and are one state" do
       g <- exploreSrc cachedSrc "c" defaultExploreOptions {eoUntil = Just 10} []
       -- s0 the outset; s1 note (never asked); s2 peek (NOTHING); s3 peek
-      -- then note (NOTHING). Until legalese/l4-ide#1237 the evaluator kept
-      -- the first answer, so from s1 peek was passed over and from s3 it
-      -- was taken: merged, they would have been one state with two
-      -- behaviours. The evaluator now reads the rule again after the note,
-      -- so peek is passed over from both (2 passed over, 6 transitions), and
-      -- the explorer, which still keys the state on the kept answer, has the
-      -- two states, which differ in nothing a run can tell apart: it costs a
-      -- state, not an answer.
-      (counts g, g.gCoverage.cvPassedOver, length [ () | s <- g.gStates, [ c.lcValues | c <- s.snLedger ] == [["TRUE"]] ]) `shouldBe` ((4, 6), 2, 2)
+      -- then note. Until legalese/l4-ide#1237 the evaluator kept the first
+      -- answer, so from s1 peek was passed over and from s3 it was taken:
+      -- merged, they would have been one state with two behaviours. The
+      -- evaluator now reads the rule again after the note, so peek is passed
+      -- over from both, the explorer does not key a state on the answer of a
+      -- rule that only reads, and the states after a note are one (s1 and s3).
+      (counts g, g.gCoverage.cvPassedOver, length [ () | s <- g.gStates, [ c.lcValues | c <- s.snLedger ] == [["TRUE"]] ]) `shouldBe` ((2, 3), 1, 1)
+
+    it "a rule that records too is worked out once, and the state keeps its first answer: note-then-peek and peek-then-note are two states" do
+      g <- exploreSrc cachedRecordingSrc "c" defaultExploreOptions {eoUntil = Just 10} []
+      -- the same graph with `noted` also committing `seen`: its force writes,
+      -- so the evaluator caches its first answer for good (NOTHING after
+      -- peek), peek is allowed again from s3 and passed over from s1, and the
+      -- two have different futures
+      (counts g, g.gCoverage.cvPassedOver, length [ () | s <- g.gStates, [ c.lcValues | c <- s.snLedger ] == [["TRUE"]] ]) `shouldBe` ((4, 7), 1, 2)
 
   describe "6. the in-process checker" do
     let late = lateSrc "FULFILLED"
@@ -3161,7 +3176,7 @@ spec = describe "l4 explore" do
     it "a rule's alias spelled like a rule of another section is told apart from it (#1167)" do
       (_, rs) <- checkSrc akaSrc "the tender" defaultExploreOptions Nothing [ask Always "never second"]
       verdicts rs `shouldBe` ["violated"]
-    it "two numbers a double cannot tell apart are two states, held as the kept answer of a ledger-reading rule (#1169; since #1237 the verdict does not depend on the kept answer)" do
+    it "two numbers a double cannot tell apart are two states, read by a rule with no inputs (#1169; since #1237 the state does not keep the rule's answer, and the cell holds the number)" do
       (_, rs) <- checkSrc keptRatioSrc "the tender" defaultExploreOptions Nothing [ask Always "always an exact third"]
       verdicts rs `shouldBe` ["violated"]
     it "two numbers a double cannot tell apart are two states, read only in the guard of a live obligation (#1169)" do

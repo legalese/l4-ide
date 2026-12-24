@@ -13,6 +13,7 @@
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "format": "prettier --write . --ignore-path ../../.prettierignore",
     "lint": "eslint --max-warnings=0 .",
+    "test": "tsx --test test/*.test.ts",
     "clean": "git clean -fdx build .sveltekit || echo 'git not available'"
   },
   "prettier": "@repo/prettier-config",
@@ -32,6 +33,7 @@
     "svelte-check": "^4.0.0",
     "tailwind-merge": "^3.0.2",
     "tailwindcss": "^4.0.6",
+    "tsx": "^4.22.0",
     "typescript": "^5.0.0",
     "vite": "^6.0.0"
   },

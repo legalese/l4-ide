@@ -358,9 +358,20 @@ data ReadSites = MkReadSites
     -- ^ the modules use @EVAL AS OF SYSTEM TIME@ or @EVAL UNDER VALID
     -- TIME@, through which a read can see past a cell's latest entry
   , rsLedgerCafs :: !(Map Unique Text)
-    -- ^ the rules with no inputs whose answer depends on a ledger read,
-    -- directly or through another rule: the main module's, and those of the
-    -- modules it imports that it reaches by name ('reachableRules')
+    -- ^ the rules with no inputs that read a ledger and also record, or
+    -- read the acting party's own ledger with a bare @RECALL@, directly or
+    -- through another rule: the main module's, and those of the modules it
+    -- imports that it reaches by name ('reachableRules'). The evaluator works
+    -- a rule that records out once, because a force that writes is never read
+    -- again (it would write twice), so its first answer is kept and two
+    -- positions that differ only in it have different futures. A rule that
+    -- only reads is read again once the ledger has changed (N12 option D,
+    -- legalese/l4-ide#1237), so its answer is a function of the ledger the
+    -- state holds, and it is not here, unless it reads the acting party's own
+    -- ledger: the party acting is the hand-off's, which the state does not
+    -- hold, and the answer is the only sign of it (when it has been asked in
+    -- one of the positions; where neither has, they stay one state:
+    -- legalese/l4-ide#1288).
   , rsDatedDue   :: !(Set SrcRange)
     -- ^ the obligations (by their action's place in the source) whose deadline
     -- may be fixed in absolute time: @BEFORE date@, or @WITHIN d OF …@
@@ -404,14 +415,16 @@ topTermNames (MkModule _ _ section) = inSection section
       _ -> []
 
 -- | The read sites of the module explored and of the modules it imports.
--- A ledger-reading constant is keyed by its kept answer wherever it is
--- defined: in the module, or in a module it imports and reaches by name,
--- however many imports away. Since review of smucclaw/l4-ide#1107 the
--- imported rules count when 'readers' follows a call. Until a later round of
--- that review, on unstable too, an imported constant was not keyed at all, so
--- two positions that differed only in its kept answer were one state. That
--- each replay forces its own copy of an imported constant is the
--- evaluator's own since smucclaw/l4-ide#1116
+-- A constant that reads a ledger and also records is keyed by its kept answer
+-- wherever it is defined: in the module, or in a module it imports and
+-- reaches by name, however many imports away. Since review of
+-- smucclaw/l4-ide#1107 the imported rules count when 'readers' follows a
+-- call. Until legalese/l4-ide#1237 every constant that reads a ledger was
+-- keyed: the evaluator kept the first answer of all of them. It now reads
+-- one that only reads again once the ledger has changed, so only one that
+-- records too is kept ('recorders'), and one that reads the acting party's own
+-- ledger ('ownLedger'). That each replay forces its own copy of
+-- an imported constant is the evaluator's own since smucclaw/l4-ide#1116
 -- ('L4.EvaluateLazy.freshImportsHeap'), and not this module's.
 readSitesOf :: Module Resolved -> [Module Resolved] -> ReadSites
 readSitesOf main imported = MkReadSites
@@ -421,7 +434,7 @@ readSitesOf main imported = MkReadSites
   , rsLedgerCafs = Map.fromList
       [ (u, nameToText n)
       | (Def u n, [], _) <- rules
-      , Set.member u readers ]
+      , Set.member u readers, Set.member u recorders || Set.member u ownLedger ]
   , rsDatedDue = Set.fromList
       [ r | Regulative _ d <- everyExpr, any datedDue (maybeToList d.due <> onceDue d.join), Just r <- [rangeOf d.action] ]
   , rsDatedOpen = Set.fromList
@@ -463,6 +476,18 @@ readSitesOf main imported = MkReadSites
     -- in its kept answer were one state.
     readers = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, readsDirectly body ])
     readsDirectly body = not (null [ () | ReadCell {} <- subExprsOf body ])
+    -- the same for the rules that record (@RECORD@, @COMMIT@, @ATTEST@,
+    -- @ADVISE@): a force that does is cached as it first was
+    recorders = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, recordsDirectly body ])
+    recordsDirectly body = not (null [ () | Record {} <- subExprsOf body ])
+    -- and for the rules that read the acting party's own ledger, a bare
+    -- @RECALL@: which party is acting is the party of the hand-off that armed
+    -- the obligation reading it, which the state does not hold (the residual
+    -- prints no such party), so two positions that differ only in it have
+    -- different answers and no sign of the difference but the answer the rule
+    -- gave
+    ownLedger = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, readsOwn body ])
+    readsOwn body = not (null [ () | ReadCell _ Nothing False _ _ <- subExprsOf body ])
     refsOf body = Set.fromList (map getUnique (namesIn body))
     fixpoint s =
       let s' = s <> Set.fromList [ getUnique name | (name, _, refs) <- allDecides, not (Set.disjoint refs s) ]
@@ -796,8 +821,8 @@ data Coverage = MkCoverage
   , cvUnspellable  :: !Int
     -- ^ ledger values with no literal form, compared by their printed form
   , cvAnswersByForm :: ![Text]
-    -- ^ ledger-reading rules with no inputs whose answer has no literal
-    -- form, compared by its printed form
+    -- ^ the rules of 'rsLedgerCafs' whose answer has no literal form,
+    -- compared by its printed form
   , cvInstants     :: !InstantStats
     -- ^ how many acts were tried at how many instants, and why those
   , cvFrom         :: !(Maybe FromNote)
@@ -1063,8 +1088,8 @@ data KeyNotes = MkKeyNotes
   , knDropped       :: ![(Text, Text)]
   , knUnspellable   :: !Int
   , knAnswersByForm :: ![Text]
-    -- ^ ledger-reading rules with no inputs whose answer has no literal
-    -- form (a function, say), compared by its printed form
+    -- ^ the rules of 'rsLedgerCafs' whose answer has no literal form (a
+    -- function, say), compared by its printed form
   , knHeld          :: ![Maybe Rational]
     -- ^ the instants of the live deadlines, then of the openings, obligation by
     -- obligation in the residual's order, so that two positions with one key

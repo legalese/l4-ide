@@ -146,10 +146,12 @@ Two positions are **the same state** when five things agree:
    Where an `ROR` has settled, that is the latest entry a `RECALL` does not skip ([RAND and ROR](consequences.md#rand-and-ror)), and where a `RECALL` skips every entry of the cell, the latest is kept all the same.
    A kept entry that a `RECALL` skips is printed with `(dropped)`, in the text and in `--json`.
    A cell nothing reads is dropped from the state and named on the coverage line.
-3. **The answer of any rule with no inputs that reads a ledger**, if it has been asked.
-   L4 reads such a rule again once the ledger has changed (NORM-LOG-SPEC N12, option D), so its first answer is no longer part of where the run stands.
-   The explorer still keeps it, and two positions that differ only in it stay two states, which costs states and never an answer.
-   A rule counts wherever it is defined, in the file or in a file it imports, however many imports away, and however it reaches the `RECALL`: itself, or by calling a rule that does, of the file or of a file it imports, with its inputs in order, with `WITH`, as a genitive (``Bob's `taken by` ``), or through another rule that does any of these.
+3. **The answer of a rule with no inputs that reads a ledger and also records, or that reads the acting party's own ledger**, if it has been asked.
+   A rule that only reads is read again once the ledger has changed (NORM-LOG-SPEC N12, option D), so its answer is a function of the ledger the state already holds, and it is not kept.
+   A rule that records as well is worked out once, because working it out again would record twice, so its first answer stays and two positions that differ only in it are two states.
+   A bare `RECALL` reads the ledger of the party who is acting, the party of the hand-off that armed the obligation, which the state does not hold, so the answer of a rule that reads one is kept too.
+   That tells two positions apart only if the rule has been asked in one of them: where neither has asked it, the two stay one state although a run tells them apart, and the graph can offer an act that a run passes over (legalese/l4-ide#1288, which puts the hand-off party in the state).
+   A rule counts wherever it is defined, in the file or in a file it imports, however many imports away, and however it reaches the `RECALL` and the record: itself, or by calling a rule that does, of the file or of a file it imports, with its inputs in order, with `WITH`, as a genitive (``Bob's `taken by` ``), or through another rule that does any of these.
    Each path asks such a rule afresh, an imported one too, as a run of that path alone asks it.
 4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
    The order of the deadlines and openings is kept because the printed contract does not always say it: a deadline anchored to another (`WITHIN 3 OF THE DEADLINE`) prints the same wherever it falls.

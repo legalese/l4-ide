@@ -1,8 +1,8 @@
 -- explore-kept-answers/positional.l4 with the ledger reader `is taken` in an
--- imported file (readers.l4). `taken now` still reads a ledger, so l4 explore
--- keys a state on its kept answer: 5 states, as positional.l4 explores to
--- (smucclaw/l4-ide#1107, after review: on unstable the imported reader was
--- not followed, and the two states merged into one).
+-- imported file (readers.l4): 4 states, as positional.l4 explores to. (Review
+-- of smucclaw/l4-ide#1107 had l4 explore key a state on the kept answer of
+-- such a constant, imported or not; since legalese/l4-ide#1237 it keys only
+-- the answer of a rule that records as well.)
 
 IMPORT prelude
 IMPORT readers

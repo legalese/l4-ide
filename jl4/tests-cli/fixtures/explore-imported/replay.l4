@@ -4,7 +4,8 @@
 -- it is asked by `go`, before, and is FALSE. Until legalese/l4-ide#1237 the
 -- evaluator kept that first answer, so both properties had a counterexample;
 -- it now reads the constant again once the ledger has changed, so
--- `never seen false` holds and only `nothing seen` is violated. Each
+-- `never seen false` holds and only `nothing seen` is violated (5 states; l4
+-- explore no longer keys a state on the answer of a rule that only reads). Each
 -- counterexample is replayed before it is printed, and each replay has its
 -- own copy of the constant, as the exploration's do. On a build whose
 -- counterexample replay shared one copy, with the clock fixed, the second
