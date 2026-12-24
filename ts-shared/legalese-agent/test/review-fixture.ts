@@ -160,17 +160,17 @@ const DOC_RELS =
   '</Relationships>'
 
 /** A metadata part in UTF-16, as document-management systems write
- *  it: folio can't read it as it is. */
-export function utf16Part(): Uint8Array {
+ *  it; with a byte order mark unless `mark` is false. */
+export function utf16Part(order: 'le' | 'be' = 'le', mark = true): Uint8Array {
   const text =
+    (mark ? '\ufeff' : '') +
     '<?xml version="1.0" encoding="utf-16"?><metadata><matter>42</matter></metadata>'
-  const out = new Uint8Array(2 + text.length * 2)
-  out[0] = 0xff
-  out[1] = 0xfe
+  const out = new Uint8Array(text.length * 2)
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i)
-    out[2 + i * 2] = c & 0xff
-    out[3 + i * 2] = c >> 8
+    const [lo, hi] = order === 'le' ? [0, 1] : [1, 0]
+    out[i * 2 + lo] = c & 0xff
+    out[i * 2 + hi] = c >> 8
   }
   return out
 }

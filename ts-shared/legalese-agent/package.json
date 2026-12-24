@@ -48,8 +48,8 @@
     "typescript": "^5.7.3"
   },
   "dependencies": {
-    "@stll/folio-agents": "0.20.0",
-    "@stll/folio-core": "0.94.4",
+    "@stll/folio-agents": "0.21.0",
+    "@stll/folio-core": "0.95.0",
     "jl4-client-rpc": "*"
   },
   "sideEffects": false
