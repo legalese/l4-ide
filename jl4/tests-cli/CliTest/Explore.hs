@@ -101,13 +101,13 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "group-ends.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ sameNorm </> "sized.l4" ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
-  <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4", "recording.l4", "bare.l4"] ]
+  <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4", "recording.l4", "bare.l4", "who-acted-last.l4", "not-asked.l4", "guard-records.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4", "section-party-lib.l4", "section-party-main.l4", "section-party-supplied-lib.l4", "section-party-supplied-main.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
   <> [ actions </> f | f <- ["section-given.l4", "section-party.l4", "section-party-in-place.l4", "local-function.l4", "section-default.l4", "section-siblings.l4"] ]
@@ -651,6 +651,36 @@ spec bin = describe "l4 explore" $ do
           into `shouldSatisfy` (not . null)
           [ e | e <- into, text "kind" e /= Just "tick" || KeyMap.lookup (key "deadline") e /= Just (Number 5) || KeyMap.lookup (key "whose") e /= Just (Array mempty) ] `shouldBe` []
         other -> expectationFailure ("expected one graph object, got " <> show (fmap length other))
+
+    -- legalese/l4-ide#1311: due on one day, and not one position
+    it "group-window.l4: a prohibition that is not over at its group's deadline is told apart from one that is" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "group-window.l4", "--contract", "c", "--always", "never late"]
+      code `shouldBe` ExitFailure 4
+      sout `shouldSatisfy` ("always `never late`: violated" `isInfixOf`)
+      Output _ listed _ <- runL4 bin ["explore", breached </> "group-window.l4", "--contract", "c"]
+      length [ () | l <- lines listed, "[not over at the group's deadline: P SHANT x" `isInfixOf` l ] `shouldBe` 1
+
+    -- legalese/l4-ide#1314: a run that this one needs, in a PROVIDED or as what
+    -- the next step goes on from, does not move this one's clock
+    it "explore-inner-run.l4: the clock is that of the contract asked for, whatever other runs it needs" $ do
+      let file = "tests-cli" </> "fixtures" </> "explore-inner-run.l4"
+      Output code sout _ <- runL4 bin ["explore", file, "--contract", "guarded", "--always", "never in time"]
+      code `shouldBe` ExitFailure 4
+      sout `shouldSatisfy` ("always `never in time`: violated" `isInfixOf`)
+      Output _ listed _ <- runL4 bin ["lts", file, "--steps"]
+      [ l | l <- lines listed, "the clock stands at" `isInfixOf` l ] `shouldBe`
+        [ "guarded — after 2 events, the clock stands at 2 (the #TRACE on line 48)"
+        , "guarded — after 1 event, the clock stands at 1 (the #TRACE on line 52)"
+        , "`goes on` — after 1 event, the clock stands at 1 (the #TRACE on line 55)"
+        , "named — after 1 event, the clock stands at 6 (the #TRACE on line 83)"
+        , "carried — after 1 event, the clock stands at 3 (the #TRACE on line 86)" ]
+      length [ () | l <- lines listed, "Q MUST x — due by 3 (2 from now)" `isInfixOf` l ] `shouldBe` 2
+      -- a BREACH of the rule's own, after a record and reached by name, and an
+      -- act that holds what another run left at 40, which only the answer's
+      -- printing works out (both found by the review of this change)
+      [ l | l <- lines listed, "BREACH declared" `isInfixOf` l ] `shouldBe` [ "    at —: BREACH declared by P" ]
+      -- the steps of the other run stay in the list, marked
+      listed `shouldSatisfy` ("    at 7, in another run: P does y at 7; P MUST — done; on to what follows" `isInfixOf`)
 
     it "group-ends.l4: the deadline of a group ends its members' duties also where nothing else says so, and the tick past it is explored" $
       forM_ ["ban", "permission", "lost already"] \ contract -> do
@@ -1611,12 +1641,12 @@ spec bin = describe "l4 explore" $ do
       rout `shouldSatisfy` ("PARTY Bob MAY buy PROVIDED (NOT `taken now`) WITHIN 10 HENCE" `isInfixOf`)
       rout `shouldSatisfy` ("PARTY Bob MAY buy PROVIDED (NOT `taken now`) WITHIN 9 HENCE" `isInfixOf`)
 
-    -- a bare RECALL reads the ledger of the party who is acting, which the
-    -- state does not hold: `mine` is TRUE where the obligation was armed under
-    -- Carol's hand-off and FALSE where it is re-armed under Bob's, with one
-    -- residual and one ledger, so the explorer keys on its answer (a review of
-    -- legalese/l4-ide#1237, part 2, found this by running both builds)
-    it "bare.l4: a rule that reads the acting party's own ledger with a bare RECALL keeps its answer, and l4 explore keys on it" $ do
+    -- a bare RECALL reads the ledger of the party who is acting: `mine` is
+    -- TRUE where the obligation was armed under Carol's hand-off and FALSE where
+    -- it is re-armed under Bob's, with one residual and one ledger, so the state
+    -- says who that was (legalese/l4-ide#1288; a review of legalese/l4-ide#1237,
+    -- part 2, found this by running both builds)
+    it "bare.l4: where a rule reads the acting party's own ledger with a bare RECALL, the state says who is acting" $ do
       Output code out _ <- runL4 bin ["explore", keptAnswers </> "bare.l4", "--contract", "start"]
       code `shouldBe` ExitSuccess
       out `shouldSatisfy` ("start, explored from its outset at 0: 5 states" `isInfixOf`)
@@ -1624,6 +1654,40 @@ spec bin = describe "l4 explore" $ do
       Output rcode rout _ <- runL4 bin ["run", keptAnswers </> "bare.l4"]
       rcode `shouldBe` ExitSuccess
       rout `shouldSatisfy` ("PARTY Bob MAY go m PROVIDED mine WITHIN 9 HENCE" `isInfixOf`)
+
+    -- by another door: the guard writes to that record, and nothing reads one
+    -- with a bare RECALL (found by the review of this change)
+    it "guard-records.l4: a PROVIDED that records, too" $ do
+      Output code out _ <- runL4 bin ["explore", keptAnswers </> "guard-records.l4", "--contract", "c", "--always", "never closed"]
+      code `shouldBe` ExitFailure 4
+      out `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
+
+    -- and where the rule has not been asked in either position, the issue's own
+    -- contract: Bob's confirm and Alice's lead to two states, and only Alice's
+    -- offers Carol the read
+    it "not-asked.l4: a rule that nobody has asked yet, too" $ do
+      Output code out _ <- runL4 bin ["explore", keptAnswers </> "not-asked.l4", "--contract", "start"]
+      code `shouldBe` ExitSuccess
+      let into act = [ last (words arrow) | l <- lines out, act `isInfixOf` l, let arrow = takeWhile (/= 'P') l, "->" `isInfixOf` arrow ]
+          from s = [ l | l <- lines out, ("  " <> s <> " -> ") `isPrefixOf` l, "Carol DOES read" `isInfixOf` l ]
+      case (into "PARTY Alice DOES confirm", into "PARTY Bob DOES confirm") of
+        ([alice], [bob]) -> do
+          alice `shouldNotBe` bob
+          (length (from alice), from bob) `shouldBe` (1, [])
+        other -> expectationFailure ("expected one arrow for each confirm, got " <> show other)
+
+    -- the same in the guard itself, where no rule's answer can tell the two
+    -- positions apart (legalese/l4-ide#1288)
+    it "who-acted-last.l4: two positions that differ only in who acted last are two states, and a property that a run breaks is not said to hold" $ do
+      Output code out _ <- runL4 bin ["explore", keptAnswers </> "who-acted-last.l4", "--contract", "task", "--always", "never closed"]
+      code `shouldBe` ExitFailure 4
+      out `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
+      Output _ listed _ <- runL4 bin ["explore", keptAnswers </> "who-acted-last.l4", "--contract", "task"]
+      listed `shouldSatisfy` ("[RECALL and RECORD with no owner mean the record of Q]" `isInfixOf`)
+      listed `shouldSatisfy` ("[RECALL and RECORD with no owner mean the record of P]" `isInfixOf`)
+      Output rcode rout _ <- runL4 bin ["run", keptAnswers </> "who-acted-last.l4"]
+      rcode `shouldBe` ExitSuccess
+      rout `shouldSatisfy` ("COMMIT `closed` IS TRUE" `isInfixOf`)
 
     let readsItself = "--always never taken: `never taken` reads a ledger itself (a RECALL in it, or in a rule it names); a property is evaluated outside any run"
     forM_ ([ (propertyReaders </> f, "explore-property-readers/" <> f) | f <- ["positional.l4", "with.l4", "genitive.l4"] ]

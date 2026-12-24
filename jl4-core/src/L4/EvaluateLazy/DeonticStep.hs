@@ -139,6 +139,13 @@ data DeonticStep = MkDeonticStep
     -- step's fate, where it is not 'dsClock'. Set on a barrier's 'JoinFailed'
     -- step only: the member failure's revealing event. 'Nothing' everywhere
     -- else, and the step log's consumers never read it
+  , dsOwn :: !Bool
+    -- ^ the step was taken by the run that the directive asks for. 'False'
+    -- where that run needed the value of another one: an @EVALTRACE@ in a
+    -- @PROVIDED@ or a @HENCE@, or the earlier call that this one goes on from.
+    -- Such a run has a clock and events of its own, which say nothing of where
+    -- the directive's run stands (legalese/l4-ide#1314). Set in
+    -- 'L4.EvaluateLazy.Machine.logStepAt'
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -548,6 +555,9 @@ data DeonticLog = MkDeonticLog
     -- the machine never reads. Keyed by the join too, so that a sibling
     -- barrier's members, or an @AND@ operand that scanned the same cells
     -- earlier, do not make a fresh look read as a second one.
+  , dlAnswered    :: !(IORef Bool)
+    -- ^ the directive's answer is known, and only being worked out for printing
+    -- ('dsOwn')
   , dlKeepSteps   :: !Bool
     -- ^ keep the steps in 'dlSteps'. 'True' for the step log
     -- ('L4.EvaluateLazy.captureDeonticSteps'); 'False' when the log is here
@@ -611,6 +621,6 @@ newDeonticLog = newDeonticLogWith True False
 newDeonticLogWith :: Bool -> Bool -> IO DeonticLog
 newDeonticLogWith keep write =
   MkDeonticLog <$> newIORef mempty <*> newIORef Map.empty <*> newIORef Map.empty <*> newIORef Map.empty
-    <*> newIORef Set.empty <*> pure keep <*> pure write <*> newIORef Map.empty
+    <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
     <*> newIORef Nothing <*> newIORef []

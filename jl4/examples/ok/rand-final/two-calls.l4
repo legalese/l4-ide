@@ -147,3 +147,19 @@ sale MEANS PARTY P MUST x WITHIN 10 HENCE (PARTY Q MUST y WITHIN 12 OF THE ARMIN
 #TRACE (EVALTRACE sale 0 (LIST (WAITUNTIL 4))) AT 4 WITH
     PARTY P DOES x AT 5
     PARTY Q DOES y AT 14
+
+-- 8. Who acted last. P notes something and may then act if P has noted it: a
+-- RECALL that names no owner reads the record of the party whose act led there.
+-- Before, the second call had no such party, and passed P's act over.
+GIVETH A DEONTIC Party Act
+`note, then act` MEANS
+    PARTY P MUST x WITHIN 5
+      HENCE RECORD `mine` IS TRUE HENCE
+        PARTY P MUST y PROVIDED (RECALL `mine`) EQUALS (JUST TRUE) WITHIN 5
+
+#TRACE `note, then act` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY P DOES y AT 2
+
+#TRACE (EVALTRACE `note, then act` 0 (LIST (EVENT P x 1))) AT 1 WITH
+    PARTY P DOES y AT 2

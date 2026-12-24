@@ -551,10 +551,10 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
         then second Just <$> withTracedWorkLimit do
           captureTrace $ tryEval $ do
             whnf <- runConfig $ ForwardMachine env expr
-            nfAnswer whnf
+            answered *> nfAnswer whnf
         else fmap (, Nothing) $ tryEval $ do
           whnf <- runConfig $ ForwardMachine env expr
-          nfAnswer whnf
+          answered *> nfAnswer whnf
   -- smucclaw/l4-ide#1075, ruling L2: going over the opt-in time or memory
   -- limit stops the run, so every directive after this one is refused
   case v of
@@ -805,6 +805,8 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
     ShowLedger     -> Just <$> showStore directiveLedger
   pure (MkEvalDirectiveResult r v'' finalTrace' directiveLedger (directiveNotes <> startNote) directivePresumed shownLedger datedPart, steps)
   where
+    -- no step is the run's own from here on ('dsOwn')
+    answered = asks (.deonticLog) >>= traverse_ \ l -> liftIO (writeIORef l.dlAnswered True)
     showStore :: LedgerStore -> Eval (LedgerStore' ShownValue)
     showStore store =
       MkLedgerStore

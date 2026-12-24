@@ -87,7 +87,9 @@ module L4.Lts.WhatIf
   , candidatesWith
   , tickPast
   , deadlineOf
+  , outlastsGroup
   , carriedInstant
+  , carriedText
   , openingOf
     -- * A deadline written as a name or an expression
   , Closed (..)
@@ -169,7 +171,7 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..), MemberOf (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
-import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf)
+import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
 import L4.Lts.Marking
 import L4.Instant (isDatedStart)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -467,6 +469,9 @@ withoutDirectives (MkModule a uri section) = MkModule a uri (go section)
 data Position = MkPosition
   { posResult   :: !EvalDirectiveResult
   , posSteps    :: ![DeonticStep]
+    -- ^ the steps of the trace's own run ('dsOwn'), which say where it stands
+  , posAllSteps :: ![DeonticStep]
+    -- ^ and of every other run it needed too, in the order they were taken
   , posResidual :: !(Maybe (Value NF))
     -- ^ 'Nothing' when the directive errored or refused
   , posContext  :: !MarkingContext
@@ -840,10 +845,11 @@ atItsOwnClock pos = case pos.posResidual of
 -- with the hypothetical appended, read off the same replay that classified
 -- it. The stamps the file writes as names, worked out already ('namedStamps'),
 -- are handed in: the clock is the largest of them, the literal stamps and the
--- clocks the log carries.
+-- clocks that the trace's own run logged.
 positionFrom :: Rig -> Trace -> [Expr Resolved] -> [Rational] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
-positionFrom rig tr extra named (topLevel, mres) = flip fmap mres \ (res, steps) ->
-  let ctx = contextOf steps
+positionFrom rig tr extra named (topLevel, mres) = flip fmap mres \ (res, allSteps) ->
+  let steps = filter (.dsOwn) allSteps
+      ctx = contextOf steps
       residual = case res.result of
         Reduction (Reduced (MkNF v)) -> Just v
         _                            -> Nothing
@@ -866,6 +872,7 @@ positionFrom rig tr extra named (topLevel, mres) = flip fmap mres \ (res, steps)
   in MkPosition
       { posResult   = res
       , posSteps    = steps
+      , posAllSteps = allSteps
       , posResidual = residual
       , posContext  = ctx
       , posMarking  = maybe [] (markingOf ctx) residual
@@ -1188,14 +1195,33 @@ candidatesWith closed rig tr pos = case pos.posResidual of
 deadlineOf :: Closed -> Position -> RawObligation NF -> IO (Either Text Rational)
 deadlineOf closed pos raw = do
   own <- ownDeadlineOf closed pos raw
+  maybe own (min <$> own <*>) <$> groupDeadlineOf closed pos raw
+
+-- | Is this a prohibition in a group with a deadline of its own, and does its own
+-- window end after that? 'deadlineOf' is the group's deadline then, as it is when
+-- both end together. But a prohibition that is over by then has been kept, and
+-- one that is not makes the group fail, so the two positions are not one
+-- (legalese/l4-ide#1311).
+outlastsGroup :: Closed -> Position -> RawObligation NF -> IO Bool
+outlastsGroup closed pos raw
+  | raw.roAction.modal /= DMustNot = pure False
+  | Map.member lifecycleOutlastsGroupUnique raw.roEnv = pure True
+  | otherwise = groupDeadlineOf closed pos raw >>= \ case
+      Just (Right d) -> either (const False) (> d) <$> ownDeadlineOf closed pos raw
+      _              -> pure False
+
+-- | The deadline of the group that this is a member of, if it has one and no
+-- event has come yet.
+groupDeadlineOf :: Closed -> Position -> RawObligation NF -> IO (Maybe (Either Text Rational))
+groupDeadlineOf closed pos raw =
   case (raw.roDue, Map.lookup lifecycleGroupWithinUnique raw.roEnv) of
     (Left (Just _), Just within) -> do
       duration <- unread "the WITHIN on the ONCE line" within
       from <- case Map.lookup lifecycleGroupFromUnique raw.roEnv of
         Just rf -> unread "the anchor of the WITHIN on the ONCE line" rf
         Nothing -> Right . fromMaybe pos.posClock <$> carriedInstant raw.roEnv lifecycleArmedUnique
-      pure (min <$> own <*> ((+) <$> from <*> duration))
-    _ -> pure own
+      pure (Just ((+) <$> from <*> duration))
+    _ -> pure Nothing
   where
     unread what rf = readIORef rf.pointer >>= \ case
       WHNF v             -> pure (known what v)
@@ -1219,6 +1245,14 @@ carriedInstant env u = case Map.lookup u env of
     WHNF v           -> either (const Nothing) Just (anchorInstant v)
     WHNFWhen _ v _ _ -> either (const Nothing) Just (anchorInstant v)
     Unevaluated{}    -> Nothing
+
+-- | A text the machine left in an obligation's environment.
+carriedText :: Environment -> Unique -> IO (Maybe Text)
+carriedText env u = case Map.lookup u env of
+  Nothing -> pure Nothing
+  Just rf -> readIORef rf.pointer >>= pure . \ case
+    WHNF (ValString t) -> Just t
+    _                  -> Nothing
 
 -- | The absolute deadline an obligation in force has of its own, on the contract clock.
 --
@@ -1981,7 +2015,8 @@ whatIf rig tr pos hyp = verdictOf pos . snd <$> replay rig tr [hypotheticalExpr 
 verdictOf :: Position -> Maybe (EvalDirectiveResult, [DeonticStep]) -> (Verdict, [DeonticStep])
 verdictOf pos = \ case
   Nothing -> (Untried "the replay produced no result", [])
-  Just (res, steps) -> (classify (contextOf steps) res, afterCommonPrefix pos.posSteps steps)
+  Just (res, allSteps) -> (classify (contextOf steps) res, afterCommonPrefix pos.posSteps steps)
+    where steps = filter (.dsOwn) allSteps
 
 -- | One candidate, tried: 'whatIf' on its hypothetical, with the tick's
 -- stamp checked against what the machine did with it.

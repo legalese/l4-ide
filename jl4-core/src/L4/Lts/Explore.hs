@@ -173,7 +173,7 @@ import L4.Annotation (HasSrcRange (..), emptyAnno, getAnno)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..), skipped)
 import L4.Evaluate.ValueLazy hiding (Blame)
-import L4.EvaluateLazy.Machine (anchorInstant, lifecycleGroupDeadlineUnique, pattern ValFulfilled)
+import L4.EvaluateLazy.Machine (anchorInstant, lifecycleActorUnique, lifecycleGroupDeadlineUnique, pattern ValFulfilled)
 import L4.EvaluateLazy
   ( EntityInfo
   , EvalDirectiveResult (..)
@@ -358,20 +358,23 @@ data ReadSites = MkReadSites
     -- ^ the modules use @EVAL AS OF SYSTEM TIME@ or @EVAL UNDER VALID
     -- TIME@, through which a read can see past a cell's latest entry
   , rsLedgerCafs :: !(Map Unique Text)
-    -- ^ the rules with no inputs that read a ledger and also record, or
-    -- read the acting party's own ledger with a bare @RECALL@, directly or
-    -- through another rule: the main module's, and those of the modules it
+    -- ^ the rules with no inputs that read a ledger and also record, directly
+    -- or through another rule: the main module's, and those of the modules it
     -- imports that it reaches by name ('reachableRules'). The evaluator works
     -- a rule that records out once, because a force that writes is never read
     -- again (it would write twice), so its first answer is kept and two
     -- positions that differ only in it have different futures. A rule that
     -- only reads is read again once the ledger has changed (N12 option D,
     -- legalese/l4-ide#1237), so its answer is a function of the ledger the
-    -- state holds, and it is not here, unless it reads the acting party's own
-    -- ledger: the party acting is the hand-off's, which the state does not
-    -- hold, and the answer is the only sign of it (when it has been asked in
-    -- one of the positions; where neither has, they stay one state:
-    -- legalese/l4-ide#1288).
+    -- state holds, and of who is acting where it reads the acting party's own
+    -- ledger, which the state holds too ('rsOwnLedger'), and it is not here.
+  , rsOwnLedger  :: !Bool
+    -- ^ the modules read the acting party's own ledger somewhere, with a bare
+    -- @RECALL@, or write to it in a @PROVIDED@ or a deadline, with a @RECORD@
+    -- that names no recipient. Whose ledger that is depends on the hand-off that
+    -- armed the obligation asking, so the state then says who that was
+    -- ('actorLines', legalese/l4-ide#1288). A @RECORD@ in a @HENCE@ or @LEST@ is
+    -- made as the party of that hand-off, which the residual does say
   , rsDatedDue   :: !(Set SrcRange)
     -- ^ the obligations (by their action's place in the source) whose deadline
     -- may be fixed in absolute time: @BEFORE date@, or @WITHIN d OF …@
@@ -422,8 +425,7 @@ topTermNames (MkModule _ _ section) = inSection section
 -- call. Until legalese/l4-ide#1237 every constant that reads a ledger was
 -- keyed: the evaluator kept the first answer of all of them. It now reads
 -- one that only reads again once the ledger has changed, so only one that
--- records too is kept ('recorders'), and one that reads the acting party's own
--- ledger ('ownLedger'). That each replay forces its own copy of
+-- records too is kept ('recorders'). That each replay forces its own copy of
 -- an imported constant is the evaluator's own since smucclaw/l4-ide#1116
 -- ('L4.EvaluateLazy.freshImportsHeap'), and not this module's.
 readSitesOf :: Module Resolved -> [Module Resolved] -> ReadSites
@@ -434,7 +436,8 @@ readSitesOf main imported = MkReadSites
   , rsLedgerCafs = Map.fromList
       [ (u, nameToText n)
       | (Def u n, [], _) <- rules
-      , Set.member u readers, Set.member u recorders || Set.member u ownLedger ]
+      , Set.member u readers, Set.member u recorders ]
+  , rsOwnLedger = not (null [ () | ReadCell _ Nothing False _ _ <- everyExpr ]) || any writesOwn askedOfActs
   , rsDatedDue = Set.fromList
       [ r | Regulative _ d <- everyExpr, any datedDue (maybeToList d.due <> onceDue d.join), Just r <- [rangeOf d.action] ]
   , rsDatedOpen = Set.fromList
@@ -480,14 +483,14 @@ readSitesOf main imported = MkReadSites
     -- @ADVISE@): a force that does is cached as it first was
     recorders = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, recordsDirectly body ])
     recordsDirectly body = not (null [ () | Record {} <- subExprsOf body ])
-    -- and for the rules that read the acting party's own ledger, a bare
-    -- @RECALL@: which party is acting is the party of the hand-off that armed
-    -- the obligation reading it, which the state does not hold (the residual
-    -- prints no such party), so two positions that differ only in it have
-    -- different answers and no sign of the difference but the answer the rule
-    -- gave
-    ownLedger = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, readsOwn body ])
-    readsOwn body = not (null [ () | ReadCell _ Nothing False _ _ <- subExprsOf body ])
+    -- the rules that record in the acting party's own ledger, and what an
+    -- obligation works out before its own hand-off
+    ownWriters = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, recordsOwn body ])
+    recordsOwn body = not (null [ () | Record _ Nothing _ _ False _ <- subExprsOf body ])
+    writesOwn e = recordsOwn e || not (Set.disjoint (refsOf e) ownWriters)
+    askedOfActs = concat [ maybeToList d.action.provided <> edge d.due <> edge d.opens | Regulative _ d <- everyExpr ]
+    edge :: Optics.GPlate (Expr Resolved) x => x -> [Expr Resolved]
+    edge = Optics.toListOf (Optics.gplate @(Expr Resolved))
     refsOf body = Set.fromList (map getUnique (namesIn body))
     fixpoint s =
       let s' = s <> Set.fromList [ getUnique name | (name, _, refs) <- allDecides, not (Set.disjoint refs s) ]
@@ -1215,8 +1218,9 @@ stateKey ex pos = do
   let verdictParts = [ RootText (verdictKeyText v) | Just v <- [breachVerdictOf pos] ]
                      <> [ RootText ("failure outside the residual, at the clock: " <> l) | l <- lostFailures pos ]
   (held, cut) <- keyMeanings ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
-  groups <- groupLines pos
-  pure ( MkStateKey { skResidual = residual <> waitingText waiting <> groups, skMeaning = held, skLedger = cells
+  groups <- groupLines ex pos
+  actors <- if ex.exSites.rsOwnLedger then actorLines pos else pure ""
+  pure ( MkStateKey { skResidual = residual <> waitingText waiting <> groups <> actors, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
        , MkKeyNotes
            { knHeld = [ either (const Nothing) Just =<< x | x <- map snd deadlines <> openings ]
@@ -1344,13 +1348,31 @@ waitingLines withTimes pos dues opens = sort (carried <> unread)
 
 -- | What the members that still wait know of their group and do not print: what
 -- @THE DEADLINE@ names so far in what follows the join. Two positions that differ
--- in it go on to different duties.
-groupLines :: Position -> IO Text
-groupLines pos = do
-  known <- for (maybe [] liveObligations pos.posResidual) \ raw -> carriedInstant raw.roEnv lifecycleGroupDeadlineUnique
-  pure case nubOrd (catMaybes known) of
+-- in it go on to different duties. And which of its prohibitions are not over at the
+-- group's deadline, by which they are all shown as due ('outlastsGroup').
+groupLines :: Explorer -> Position -> IO Text
+groupLines ex pos = do
+  let live = maybe [] liveObligations pos.posResidual
+  outlast <- filterM (outlastsGroup ex.exClosed pos) live
+  known <- for live \ raw -> carriedInstant raw.roEnv lifecycleGroupDeadlineUnique
+  let running = case outlast of
+        [] -> ""
+        _  -> "\n  [not over at the group's deadline: " <> Text.intercalate "; " [ bearerWord n.lnBearer <> " " <> modalWord n.lnModal <> " " <> n.lnAction | raw <- outlast, let n = renderLive pos.posContext raw ] <> "]"
+  pure $ (<> running) case nubOrd (catMaybes known) of
     [] -> ""
     ds -> "\n  [THE DEADLINE so far, for what follows the join: in " <> Text.intercalate "; in " [ prettyRatio (d - pos.posClock) | d <- ds ] <> "]"
+
+-- | Whose ledger a @RECALL@ or a @RECORD@ that names no owner means in each
+-- obligation that waits: that of the party whose act, or whose missed deadline,
+-- led to it. The residual does not print it, and two positions that differ in
+-- nothing else can go on differently (legalese/l4-ide#1288).
+actorLines :: Position -> IO Text
+actorLines pos = do
+  actors <- for (maybe [] liveObligations pos.posResidual <> [ p.pdRaw | p <- pos.posPending ]) \ raw ->
+    fromMaybe "nobody" <$> carriedText raw.roEnv lifecycleActorUnique
+  pure case actors of
+    [] -> ""
+    _  -> "\n  [RECALL and RECORD with no owner mean the record of " <> Text.intercalate "; " (if length (nubOrd actors) == 1 then take 1 actors else actors) <> "]"
 
 waitingText :: [Text] -> Text
 waitingText [] = ""

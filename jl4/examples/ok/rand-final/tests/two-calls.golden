@@ -362,3 +362,11 @@ two-calls.l4:147:1-149:25:
       MUST y
     before their deadline, which was at
       12
+two-calls.l4:160:1-162:24:
+  FULFILLED
+  Ledger (P):
+    RECORD `mine` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]
+two-calls.l4:164:1-165:24:
+  FULFILLED
+  Ledger (P):
+    RECORD `mine` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]

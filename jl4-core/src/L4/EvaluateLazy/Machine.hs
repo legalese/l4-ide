@@ -84,9 +84,11 @@ module L4.EvaluateLazy.Machine
 , countPeriodFrom
 , lifecycleClockUnique
 , lifecycleArmedUnique
+, lifecycleActorUnique
 , lifecycleGroupWithinUnique
 , lifecycleGroupFromUnique
 , lifecycleGroupDeadlineUnique
+, lifecycleOutlastsGroupUnique
 , datedClockGuard
 , outOfDateOrder
 , pattern ValEvent
@@ -1149,7 +1151,9 @@ logStep = logStepAt currentOperand
 -- written.
 logStepAt :: Eval OperandPath -> DeonticLog -> DeonticStep -> Eval ()
 logStepAt askPath l step = do
-  when l.dlKeepSteps (liftIO (modifyIORef' l.dlSteps (`DList.snoc` step)))
+  when l.dlKeepSteps do
+    own <- inOwnRun step.dsOutcome
+    liftIO (modifyIORef' l.dlSteps (`DList.snoc` step {dsOwn = own}))
   when l.dlWriteFates do
     -- a step that writes no fate (a look, such as the Waiting step a norm logs
     -- when its events run out) has nothing to put the waiting 'Armed' rows
@@ -1161,6 +1165,41 @@ logStepAt askPath l step = do
         flushArmed l
         path <- askPath
         for_ fates (tellFate . writtenOn path)
+
+-- | Was this step taken by the run that the directive asks for, and not by one
+-- whose answer that run needs ('dsOwn')? Then nothing on the stack waits for a
+-- value: there are only the compounds the run is in, what is put back after
+-- them, and the 'Contract11' that an act taken leaves behind.
+--
+-- A declared @BREACH@ is a value, and its step is logged where it is evaluated,
+-- which is before it is given the time and the events. So there the wait for the
+-- contract itself comes first on the stack.
+--
+-- Once the answer is known, what is still worked out is worked out to print it,
+-- and no step of that is the run's own ('dlAnswered').
+inOwnRun :: StepOutcome -> Eval Bool
+inOwnRun outcome = do
+  stack <- liftIO . readIORef =<< asks (.stack)
+  answered <- maybe (pure False) (liftIO . readIORef . (.dlAnswered)) =<< asks (.deonticLog)
+  pure $ not answered && all goesOn case outcome of
+    Breached _ -> asContract (dropWhile goesOn stack.frames)
+    _          -> stack.frames
+  where
+    goesOn f = passesOnFrame f || case f of
+      Lockstep {}                   -> True
+      ContractFrame Contract11 {}   -> True
+      ContractFrame RBinOp1 {}      -> True
+      ContractFrame RBinOp2 {}      -> True
+      EvalAsOfSystemTime2 {}        -> True
+      EvalUnderValidTime2 {}        -> True
+      EvalUnderRulesEffectiveAt2 {} -> True
+      EvalUnderRulesEncodedAt2 {}   -> True
+      _                             -> False
+    asContract = \ case
+      ContractFrame Handoff {} : fs -> asContract (dropWhile goesOn fs)
+      App1 {} : fs                  -> fs
+      App1Operand {} : fs           -> fs
+      fs                            -> fs
 
 -- | NORM-LOG-SPEC N1/N13: a norm met its event stream, and nothing has
 -- happened to it yet. If its arming clock has been forced the entry is
@@ -1598,7 +1637,7 @@ armObligation time clock events = \ case
     -- what an earlier run that left this obligation waiting said about it
     -- ('leaveResidual') is this obligation's alone: its HENCE and LEST
     -- are evaluated in 'env', and must not take it for their own
-    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique]
+    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleActorUnique]
         armed = Map.findWithDefault time lifecycleArmedUnique env0
     -- P2b: this is the ENTRY into the obligation's site — the activation
     -- the step log's key counts. Lazy when the log is off.
@@ -1651,7 +1690,7 @@ joinedStep scope env op result (effective, observed) winner tieBreak = whenDeont
   -- the one it started on, because the join of a compound whose operands run
   -- one after the other is logged while the machine is still on an operand
   logStepAt (maybe currentOperand (\ (_, _, started) -> pure started) entry) l MkDeonticStep
-    { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
+    { dsOwn = True, dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
     , dsOutcome = Joined op MkJoinNote
         { jnResult = result, jnRef = site, jnOrigin = origin, jnEnclosing = enclosing
         , jnEffective = if l.dlWriteFates then effective else Nothing
@@ -1933,9 +1972,28 @@ leaveResidual norm armedAt fixed env = do
   resumed <- asks (.deonticLog) >>= traverse \ l -> instantCarrier (ValNumber (originKey l norm.nkActivation))
   due  <- traverse (instantCarrier . ValNumber) fixed.fixedDue
   open <- traverse (instantCarrier . ValNumber) fixed.fixedOpen
+  actor <- getCurrentParty >>= traverse (instantCarrier . ValString)
   let keep u = maybe id (Map.insert u)
-  pure ( keep lifecycleResumedUnique resumed . keep lifecycleFixedDueUnique due . keep lifecycleFixedOpenUnique open
+  pure ( keep lifecycleResumedUnique resumed . keep lifecycleFixedDueUnique due . keep lifecycleFixedOpenUnique open . keep lifecycleActorUnique actor
        $ Map.insert lifecycleArmedUnique armedAt env )
+
+-- | The acting party 'leaveResidual' kept.
+actorLeft :: Environment -> Eval (Maybe Text)
+actorLeft env = case Map.lookup lifecycleActorUnique env of
+  Nothing -> pure Nothing
+  Just rf -> peekWHNF rf >>= \ case
+    Just (ValString party) -> pure (Just party)
+    _                      -> pure Nothing
+
+-- | Go on as this party: a call that goes on from an earlier one is where that
+-- one was, and a bare @RECALL@ in what still waits reads the ledger it would
+-- have read then (legalese/l4-ide#1260, case 4). The party of whoever called is
+-- put back when the value is there.
+actingAs :: Maybe Text -> Machine ()
+actingAs party = do
+  mOriginal <- getCurrentParty
+  putCurrentParty party
+  pushFrame (RestoreCurrentParty mOriginal False)
 
 -- | The dates 'leaveResidual' kept.
 fixedLeft :: Environment -> Eval Fixed
@@ -2082,7 +2140,7 @@ declareBreach reason = do
   whenDeonticLog \ l -> do
     summary <- breachSummary reason
     logStep l MkDeonticStep
-      { dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
+      { dsOwn = True, dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
       , dsOutcome = Breached summary, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
   continueBackward (ValBreached reason)
 
@@ -2090,7 +2148,7 @@ declareBreach reason = do
 -- neither.
 plainStep :: Maybe Rational -> Maybe EventKey -> Scrutiny -> NormKey -> StepOutcome -> DeonticStep
 plainStep clock ev scrutiny norm outcome = MkDeonticStep
-  { dsClock = clock, dsEvent = ev, dsScrutiny = scrutiny
+  { dsOwn = True, dsClock = clock, dsEvent = ev, dsScrutiny = scrutiny
   , dsNorm = Just norm, dsOutcome = outcome, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
 
 -- | Throw an evaluation exception: unwind the stack frame by frame (so an
@@ -5742,6 +5800,9 @@ backwardContractFrame val = \ case
     continueRef frame.kept
   ResumeDuty ResumeDutyFrame {startSeen = Just from, ..} -> do
     checkResumption from val
+    case duty of
+      ValObligation env _ _ _ _ _ _ -> actingAs =<< actorLeft env
+      _                             -> pure ()
     armObligation start kept events duty
   -- EVERY, the roll call. One cons cell of the roll per step. A roll, or the
   -- rest of one, that is not known is Stuck on it: nobody can say who the
@@ -6801,10 +6862,11 @@ groupSettle ls step = do
         (GroupDeadline d, Just (Just e)) -> do
           (party, act, stamp) <- eventRead e
           (end, at) <- groupEnds step d
-          pure (if stamp > end then Just (d, end, at, stamp, party, act, e) else Nothing)
+          let atEntry = modal == DMustNot && at > d && outlastsEntry at
+          pure (if stamp > end || atEntry then Just (d, end, at, atEntry, stamp, party, act, e) else Nothing)
         _ -> pure Nothing
       case late of
-        Just (d, end, at, stamp, party, act, e)
+        Just (d, end, at, atEntry, stamp, party, act, e)
           -- everybody was done in time, although this event is what shows it
           | null (undone end) -> decide
           -- the members that were not done by then are the ones that failed
@@ -6819,7 +6881,7 @@ groupSettle ls step = do
                 then pure step.within
                 else NoGroupDeadline <$ tellDeonticStep (plainStep (Just stamp) Nothing NoEvent step.ctx.norm (JoinExpired ToBreach d))
               barrierFinish ls step {failures, within} []
-          | lostBy d at -> case step.ctx.deonton.lest of
+          | not atEntry, lostBy d at -> case step.ctx.deonton.lest of
               Nothing -> do
                 letGo
                 barrierFinish ls step {failures = filter (byItself d at . snd) step.failures} []
@@ -6832,6 +6894,21 @@ groupSettle ls step = do
   where
     decide = settle step
     modal = step.ctx.deonton.action.modal
+    -- A group of prohibitions entered after its own deadline can still be joined
+    -- only if every member's window is over on the day it is entered
+    -- ('groupEnds'). Once the members have taken an event they know when theirs
+    -- are over. If one is not, the group failed when it was entered: what a member
+    -- does that day comes after that, and what follows is given this event.
+    outlastsEntry at = or
+      [ case dropWhile passesOnFrame po.poFrames of
+          ContractFrame (Contract1 s) : _ -> case (s.opens, s.due) of
+            -- what is left counts from the opening while the window is closed
+            (Right (Just (ValNumber toOpen)), Right (ValNumber left)) -> max 0 toOpen + left > 0
+            (_, Right (ValNumber left))                               -> left > 0
+            _                                                         -> True
+          _ -> False
+      | SlotPaused po <- slotsOf ls ]
+      || any (maybe False (> at) . deadlineOfFailure . snd) step.failures
     undone end = [ (i, m) | (i, m) <- zip [0 ..] step.roster, maybe True (> end) (lookup i step.doneBy) ]
     missedBy d at stamp evParty evAct = \ case
       ValObligation env party act _ _ _ _ -> do
@@ -7051,7 +7128,7 @@ leaveGroup ls step left = do
     , checkpoint = step.checkpoint, failpoint = step.failpoint, roster = step.roster, left
     , doneBy = step.doneBy, lastAct, latestDue = step.dueLatest
     , failed = [ (i, failReason) | (i, BarrierBreached {failReason}) <- step.failures ]
-    , onceWithin = step.within, taken = ls.lsTaken, paused = Nothing, dated = False }
+    , onceWithin = step.within, taken = ls.lsTaken, actor = ls.lsBase.dyParty, paused = Nothing, dated = False }
   where
     -- the call's own list of events, which has been read to its end
     after :: Int -> Reference -> Eval Reference
@@ -7082,6 +7159,9 @@ resumeGroup grp start from events = do
         { deonton = grp.rule, var = grp.member, cast = Nothing, roll = Nothing, filt = Nothing, env = grp.env
         , time = if moved then start else grp.armed, events, norm }
       waiting = [ i | (i, v) <- zip [0 ..] grp.left, stillOpen v ]
+  -- as the next step of another contract it is there because of whoever acted
+  -- in that one
+  unless moved (actingAs grp.actor)
   whenDeonticLog \ l -> do
     registerCast ctx (Barrier (AllHave emptyAnno)) [ (start, party) | ValObligation _ (Right party) _ _ _ _ _ <- grp.roster ]
     liftIO (modifyIORef' l.dlJoinDone (Map.insert (joinSiteOf grp.rule) (length grp.doneBy)))
@@ -7127,16 +7207,20 @@ dueInGroup step = \ case
     let toOpen = case opens of
           Right (Just (ValNumber o)) -> o
           _                          -> 0
-        due' = case (step.within, clock, due) of
-          (GroupDeadline d, Just now, Right (ValNumber left)) -> Right (ValNumber (min left (d - now - toOpen)))
-          _                                                   -> due
+        (due', outlasts) = case (step.within, clock, due) of
+          (GroupDeadline d, Just now, Right (ValNumber left)) ->
+            let ofGroup = d - now - toOpen
+            in (Right (ValNumber (min left ofGroup)), step.ctx.deonton.action.modal == DMustNot && left > ofGroup)
+          _ -> (due, False)
         soFar = case step.within of
           GroupDeadline d -> Just d
           _               -> step.dueLatest
     deadline <- if any namesTheDeadline step.ctx.deonton.hence
       then traverse (instantCarrier . ValNumber) soFar
       else pure Nothing
-    pure (ValObligation (maybe id (Map.insert lifecycleGroupDeadlineUnique) deadline env) party act opens due' hence lest)
+    mark <- if outlasts then traverse (instantCarrier . ValNumber) clock else pure Nothing
+    let carrying = maybe id (Map.insert lifecycleGroupDeadlineUnique) deadline . maybe id (Map.insert lifecycleOutlastsGroupUnique) mark
+    pure (ValObligation (carrying env) party act opens due' hence lest)
   v -> pure v
   where
     namesTheDeadline e =
@@ -7354,7 +7438,7 @@ barrierStateLest ctx lestExpr dueRef tRef cellRef seenAt = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique :: Unique
+lifecycleOutlastsGroupUnique, lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique, lifecycleActorUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -7394,6 +7478,10 @@ lifecycleFixedOpenUnique = MkUnique 'l' 12 lifecycleUri
 lifecycleGroupWithinUnique   = MkUnique 'l' 13 lifecycleUri
 lifecycleGroupFromUnique     = MkUnique 'l' 14 lifecycleUri
 lifecycleGroupDeadlineUnique = MkUnique 'l' 15 lifecycleUri
+-- | Bound in what is shown of a prohibition in such a group whose own window ends
+-- after the group's deadline ('dueInGroup'). It is shown as due by the group's
+-- deadline either way, and only one that is over by then is kept.
+lifecycleOutlastsGroupUnique = MkUnique 'l' 17 lifecycleUri
 -- | When an obligation still waiting at the end of its events was armed, and,
 -- with the step log on, the activation that log gave it ('leaveResidual').
 -- Read, and taken out again, when the obligation is applied to more events.
@@ -7402,6 +7490,10 @@ lifecycleGroupDeadlineUnique = MkUnique 'l' 15 lifecycleUri
 -- read them.
 lifecycleArmedUnique    = MkUnique 'l' 7 lifecycleUri
 lifecycleResumedUnique  = MkUnique 'l' 8 lifecycleUri
+-- | The party who was acting when a waiting obligation was armed: the one whose
+-- act, or whose missed deadline, led to it, and whose ledger a bare @RECALL@ in
+-- it reads. Not there if nobody was ('leaveResidual', 'actingAs').
+lifecycleActorUnique    = MkUnique 'l' 16 lifecycleUri
 
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
@@ -7445,7 +7537,7 @@ rearmed = \ case
           (Right Nothing, Right _) -> isJust fixed.fixedDue
           _                        -> True
         env' = maybe id (Map.insert lifecyclePausedUnique) (Map.lookup lifecycleClockUnique env)
-             $ foldr Map.delete env [lifecycleClockUnique, lifecycleArmedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique]
+             $ foldr Map.delete env [lifecycleClockUnique, lifecycleArmedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleActorUnique]
     pure (ValObligation env' party act opens' due' followup lest)
   -- a group that has taken no event is as it was written; one that has goes on
   -- with the time that it and its members have left ('resumeGroup')

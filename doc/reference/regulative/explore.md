@@ -133,7 +133,7 @@ The graph is a picture waiting to be drawn.
 
 ## What a state is
 
-Two positions are **the same state** when five things agree:
+Two positions are **the same state** when six things agree:
 
 1. **The contract as it now stands**, called the _residual_: what is still owed, by whom, by when.
    In the sale above every state has its own residual.
@@ -146,15 +146,14 @@ Two positions are **the same state** when five things agree:
    Where an `ROR` has settled, that is the latest entry a `RECALL` does not skip ([RAND and ROR](consequences.md#rand-and-ror)), and where a `RECALL` skips every entry of the cell, the latest is kept all the same.
    A kept entry that a `RECALL` skips is printed with `(dropped)`, in the text and in `--json`.
    A cell nothing reads is dropped from the state and named on the coverage line.
-3. **The answer of a rule with no inputs that reads a ledger and also records, or that reads the acting party's own ledger**, if it has been asked.
+3. **The answer of a rule with no inputs that reads a ledger and also records**, if it has been asked.
    A rule that only reads is read again once the ledger has changed (NORM-LOG-SPEC N12, option D), so its answer is a function of the ledger the state already holds, and it is not kept.
    A rule that records as well is worked out once, because working it out again would record twice, so its first answer stays and two positions that differ only in it are two states.
-   A bare `RECALL` reads the ledger of the party who is acting, the party of the hand-off that armed the obligation, which the state does not hold, so the answer of a rule that reads one is kept too.
-   That tells two positions apart only if the rule has been asked in one of them: where neither has asked it, the two stay one state although a run tells them apart, and the graph can offer an act that a run passes over (legalese/l4-ide#1288, which puts the hand-off party in the state).
    A rule counts wherever it is defined, in the file or in a file it imports, however many imports away, and however it reaches the `RECALL` and the record: itself, or by calling a rule that does, of the file or of a file it imports, with its inputs in order, with `WITH`, as a genitive (``Bob's `taken by` ``), or through another rule that does any of these.
    Each path asks such a rule afresh, an imported one too, as a run of that path alone asks it.
 4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
    The order of the deadlines and openings is kept because the printed contract does not always say it: a deadline anchored to another (`WITHIN 3 OF THE DEADLINE`) prints the same wherever it falls.
+   A prohibition in a group with a deadline of its own is due by the earlier of the two, and only one that is over by the group's deadline is kept, so the state also says which are not: `[not over at the group's deadline: Alice SHANT smoke]`.
 5. **Which failure decides a breach, in a state that is in breach, and who lost a side of an `ROR` that was lost.**
    When a contract is breached by several failures, the earliest breach decides who is blamed, and failures that happened together are all blamed ([RAND and ROR](consequences.md#rand-and-ror) says how an `ROR` differs).
    A declared breach (`LEST BREACH BY …`) prints the same whichever failure came first: `BREACH BY alice BY bob` is what a contract prints whether alice's duty lapsed first, bob's did, or both lapsed together.
@@ -162,8 +161,12 @@ Two positions are **the same state** when five things agree:
    `decisive` in `--json` says which ([A breached state says which failure decides it](#a-breached-state-says-which-failure-decides-it)).
    When one side of an `ROR` is lost, the contract that is left does not say who lost it, and the failures that did are named later if the `ROR` is breached at that same instant: in `(carol RAND dave) ROR erin` what is left after carol's act and after dave's is erin's duty alone.
    A state keeps those failures that fell at the clock, in full (who, what and why, and each as many times as it happened), because only they can tie with a later failure, and the duties of the lost side that are still running, as it keeps the verdict of a breach; it did not until #1217, and the graph then blamed a party who never acted.
+6. **Whose act, or whose missed deadline, led to each duty that waits**, in a file that has a `RECALL` with no owner, or a `RECORD` with none in a `PROVIDED` or a deadline.
+   Those read and write the record of that party, so two positions with one residual and the same ledgers can go on differently.
+   The state says so under its residual: `[RECALL and RECORD with no owner mean the record of Alice]`.
+   Until 24 December 2026 the two were one state, and `--always` could say that a property holds when a run breaks it (legalese/l4-ide#1288; `jl4/tests-cli/fixtures/explore-kept-answers/who-acted-last.l4`).
 
-Two positions that agree on all five are merged into one, and that is what makes the exploration stop.
+Two positions that agree on all six are merged into one, and that is what makes the exploration stop.
 A contract that renews itself would otherwise never finish: each lap would be a new position.
 The merge is also the one place the graph can quietly be wrong, and [the failures below](#loud-and-silent-failures) are mostly about it.
 

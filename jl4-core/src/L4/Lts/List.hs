@@ -196,7 +196,7 @@ reportFrom tr es =
         _          -> []
     , rpDeadlines = [ (ix, d) | (d, _, ixs) <- confirmedTicks, ix <- ixs ]
     , rpActions  = [ (ix, prettyLayout a) | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind], Just ix <- [o.ocCandidate.cdObligation], Just a <- [o.ocCandidate.cdShape] ]
-    , rpSteps    = pos.posSteps
+    , rpSteps    = pos.posAllSteps
     }
   where
     pos = es.esPosition
@@ -626,7 +626,7 @@ renderStep = renderStepWith prettyRatio
 -- report's ('L4.Instant.renderInstant'), so a dated trace's steps are dated.
 renderStepWith :: (Rational -> Text) -> DeonticStep -> Text
 renderStepWith inst s = Text.unwords $ catMaybes
-  [ Just (maybe "at —:" (\ c -> "at " <> inst c <> ":") s.dsClock)
+  [ Just (maybe "at —" (\ c -> "at " <> inst c) s.dsClock <> (if s.dsOwn then "" else ", in another run") <> ":")
   , eventWords <$> s.dsEvent
   , if isJoinStep then Just "the group —" else normWords <$> s.dsNorm
   , Just (outcomeWords s.dsOutcome)
@@ -920,6 +920,7 @@ stepJson s = Aeson.object $ catMaybes
   , Just ("outcome" .= outcomeJson s.dsOutcome)
   , ("join" .=) . joinJson <$> s.dsJoin
   , Just ("scrutiny" .= scrutinyText s.dsScrutiny)
+  , if s.dsOwn then Nothing else Just ("anotherRun" .= True)
   ]
   where
     eventJson e
