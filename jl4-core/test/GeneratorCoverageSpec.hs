@@ -2178,7 +2178,7 @@ c2ClassNote = \ case
   RefuseInOr    -> "known gap (NORM-LOG-SPEC §6.1 card S1 condition 3, not built): the calls refuse with the message of a REFUSE beside an open ROR side, one run does not"
   SilentNoRor   -> "a barrier waited at an end of a call, the calls answer without an error, and differ; no ROR in the contract (#1266, silent, fixed by #1315: must be 0)"
   SilentWithRor -> "the same, with an ROR in the contract (#1266, silent, and holds a lost side across a call where a group waited: fixed by #1315, must be 0)"
-  LedgerDiffers -> "known, legalese/l4-ide#1260 case 3, in a contract with a RECORD, COMMIT or ATTEST on a side of an ROR: the answers are the same, the ledger or the notes differ (which side of an open ROR made a record: the dropped side's record is not marked in the second call, and a RECALL there reads it)"
+  LedgerDiffers -> "known, legalese/l4-ide#1260 case 3, in a contract with a RECORD, COMMIT or ATTEST on a side of an ROR: the answers are the same, the ledger or the notes differ (which side of an open ROR made a record: until #1342 the dropped side's record was not marked in the second call, and a RECALL there read it: must be 0)"
   NoteOnly      -> "harmless, counted apart: the answers are the same and only the note that an obligation was entered after its own deadline differs, in a contract with an ROR with a REFUSE operand (Strategy's ruling)"
   Unexplained   -> "none of the above: must be 0 (the same answers with other notes or ledger, or a difference with a barrier armed at the cut that nothing happened to, are here)"
 
@@ -2190,18 +2190,20 @@ c2ClassNote = \ case
 -- side while the other side can still fail at that instant), which nothing reaches
 -- at the @ci@ or the @full@ scope now that the call keeps the group. A pin that
 -- fails is a fault that has come back, or a case of the listed exception.
--- 'LedgerDiffers' is legalese/l4-ide#1260 case 3, and 'NoteOnly' is harmless.
+-- 'LedgerDiffers' is legalese/l4-ide#1260 case 3, at zero since
+-- legalese/l4-ide#1342, and 'NoteOnly' is harmless.
 -- 'RefuseInOr' is not #1315's: it is NORM-LOG-SPEC
 -- §6.1 card S1 condition (3), "if the trace ends with the refusal held and
 -- another alternative still owed, the answer is the residual, which keeps the
 -- held refusal as an alternative", answered 2026-12-15 and not built (only
 -- condition (1) is), and whoever builds it will see this pin fail.
 -- The counts are from a run on the head of unstable at bf4c95cf1b (the merge of
--- #1315) with this module's commits, on 2026-12-24.
+-- #1315) with this module's commits, on 2026-12-24, and for 'SameWaiting' and
+-- 'LedgerDiffers' from #1342, on 2026-12-25.
 c2Pins :: Scope -> [(C2Class, Int)]
 c2Pins = \ case
-  Ci   -> zip [minBound .. maxBound] [943, 0, 0, 27, 0, 0, 27, 0, 0]
-  Full -> zip [minBound .. maxBound] [6071, 0, 0, 67, 0, 0, 130, 0, 0]
+  Ci   -> zip [minBound .. maxBound] [953, 0, 0, 27, 0, 0, 0, 0, 0]
+  Full -> zip [minBound .. maxBound] [6100, 0, 0, 67, 0, 0, 0, 0, 0]
 
 -- | The golden file of C2's cases at the @ci@ scope: one case a line, sorted,
 -- with its class: @class TAB contract TAB events TAB calls@. When it is missing
