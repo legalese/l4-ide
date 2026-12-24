@@ -49,6 +49,9 @@ Name anything deliberately left out, and why.⟩
 2. A tests module that asserts, for each scenario, what the SOURCE says the answer is.
    ⟨Name any scenario set the tests must cover: worked examples printed in the source, a regulator's published examples, a table of cases.⟩
 3. `NOTES.md`: what is encoded, what is not, a **coverage table** (every provision in scope, with its disposition, and under it a row for each condition, exception, limit and time limit that says what reads it, what it takes away or changes, what sets it off, whether it must have caused the loss, and what it hangs on), the rows that no rule reads with their reasons, a **fork register** (every ambiguity you met, the readings you saw, the one you took and why), and ⟨any answer table the reader will want — e.g. the fee for each service in each vintage, with the regulation cited per cell⟩.
+   `ODDITIES.md` beside it: before writing any L4, read the source once for places where it disagrees with itself or would surprise those it binds.
+   For each one that no other provision removes, write a plain sentence, the provisions, the exact words, how it follows, a concrete case, and the best ordinary reading that would remove it, the most striking first.
+   Do not edit these entries later: when the encoding runs, add beside each what the rules show, and after them what the encoding itself brought out.
 4. `check.sh`, with `fetch-main-l4.sh` beside it, that runs every module and prints per-module error counts and assertion tallies and, for target `main`, the same counts from a main build.
    Paste its output, main columns included, into `NOTES.md`.
 
