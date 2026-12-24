@@ -74,7 +74,7 @@
 -- mattered, smucclaw/l4-ide#1069, pinned in "SiblingReadsSpec"), and an
 -- @ROR@'s right operand after the left is fulfilled (§6.1.2, "What it does
 -- not promise").
-module BreachClocksSpec (spec) where
+module BreachClocksSpec (spec, Verdict (..), verdictOf) where
 
 import Data.Foldable (for_)
 import Data.List (nub, sort, sortOn)
