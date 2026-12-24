@@ -3110,23 +3110,24 @@ getCurrentParty = readEvalRef (.currentParty)
 putCurrentParty :: Maybe WHNF -> Eval ()
 putCurrentParty = writeEvalRef (.currentParty)
 
--- | The key of the acting party's own ledger, if the party has been evaluated; until
--- then a text that is no ledger's key, for it holds the addresses of its fields.
+-- | The key of the acting party's own ledger, if it has been worked out; until then
+-- a text that is no ledger's key, for it holds the addresses of the party's fields.
 actingKey :: Eval Text
-actingKey = getCurrentParty >>= \ case
-  Nothing            -> pure anonymousParty
-  Just (ValString t) -> pure t
-  Just v             -> liftIO (readWhole v) >>= \ case
-    Nothing    -> pure (partyKeyWHNF v)
-    Just whole -> do
-      key <- registerParty whole
-      putCurrentParty (Just (ValString key))
-      pure key
+actingKey = maybe anonymousParty partyKeyWHNF <$> getCurrentParty
+
+-- | Work out the acting party's key if all of it has been evaluated, so that a value
+-- which holds a bare @RECALL@ is known to be this party's ('ledgerNow').
+keyActing :: Eval ()
+keyActing = getCurrentParty >>= \ case
+  Nothing             -> pure ()
+  Just (ValString _)  -> pure ()
+  Just party          -> liftIO (readWhole party) >>= traverse_ \ whole -> unless (hasNoEquality whole) $
+    putCurrentParty . Just . ValString =<< registerParty whole
 
 -- | The key of a party that has been evaluated, which is known from here on.
 registerParty :: Value NF -> Eval Text
 registerParty whole = do
-  let key = partyKey whole
+  key <- (`partyKeyIn` whole) <$> readEvalRef (.parties)
   known <- asks (.parties)
   liftIO (modifyIORef' known (knownParty key whole))
   pure key
@@ -10786,6 +10787,7 @@ evalRef rf = do
       -- the atomic path. Serving records the fingerprint into the current
       -- span, so a consuming thunk INHERITS the dependency.
       tc <- getTemporalContext
+      when (fp.crLedgerParty /= NotRead) keyActing
       now <- ledgerNow
       if validFor tc now fp
         then replayReads fp.crLedgerReads >> noteCtxRead fp >> noteReach rf >> whnfConfig val

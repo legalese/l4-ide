@@ -367,6 +367,51 @@ spec = describe "STATE-AS-LEDGER M4: per-party ledgers + official record (R1)" $
         , "#EVAL EVALTRACE c 0 (LIST (WAITUNTIL 6))" ])
       verdict res `shouldBe` "FULFILLED"
 
+    it "a kept answer of one party is not another's whose number prints alike" $ do
+      [res] <- runDirectives (recordPartyHead <> Text.unlines
+        [ "GIVETH A MAYBE NUMBER"
+        , "mine MEANS RECALL `c`"
+        , "GIVETH A DEONTIC NUMBER Act"
+        , "shares MEANS PARTY 0.3333333333333333 MUST sign WITHIN 9 HENCE (RECORD `c` IS 7 HENCE (IF mine EQUALS (JUST 7) THEN next ELSE BREACH))"
+        , "GIVETH A DEONTIC NUMBER Act"
+        , "next MEANS PARTY (1 DIVIDED BY 3) MUST pay WITHIN 9 HENCE (COMMIT `other` IS mine HENCE FULFILLED)"
+        , "#EVAL LIST (EVALTRACE shares 0 (LIST (EVENT 0.3333333333333333 sign 1), (EVENT (1 DIVIDED BY 3) pay 2)))" ])
+      verdict res `shouldBe` "LIST FULFILLED"
+      Text.unwords (Text.words (prettyEvalDirectiveResult res)) `shouldSatisfy` Text.isInfixOf "COMMIT `other` IS NOTHING"
+
+    it "unsupplied parts of one name from two sections are two values, and the read waits" $ do
+      [res] <- runDirectives (recordPartyHead <> Text.unlines
+        [ "§ `Lease`"
+        , "  GIVEN `the age` IS A NUMBER"
+        , "GIVETH A Person"
+        , "lessee MEANS Person \"Ann\" `the age` EMPTY"
+        , "§ `Sublease`"
+        , "  GIVEN `the age` IS A NUMBER"
+        , "GIVETH A Person"
+        , "sublessee MEANS Person \"Ann\" `the age` EMPTY"
+        , "§ `Use`"
+        , "#EVAL LIST (JUST (RECORD lessee's `c` IS 1)), (RECALL sublessee's `c`)" ])
+      verdict res `shouldSatisfy` Text.isInfixOf "I needed to know the value of `the age`"
+
+    it "a party that holds a function has no ledger, also when all of it has been used" $ do
+      [res] <- runDirectives (recordPartyHead <> Text.unlines
+        [ "DECLARE Fn HAS nm IS A STRING"
+        , "               f IS A FUNCTION FROM NUMBER TO NUMBER"
+        , "GIVEN k IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "inc k MEANS k PLUS 1"
+        , "GIVETH A Fn"
+        , "pa MEANS Fn \"Ann\" inc"
+        , "GIVEN g IS A FUNCTION FROM NUMBER TO NUMBER"
+        , "GIVETH A NUMBER"
+        , "`at one` g MEANS g 1"
+        , "GIVETH A BOOLEAN"
+        , "used MEANS (pa's nm) EQUALS \"Ann\" AND (`at one` (pa's f)) EQUALS 2 AND (RECALL `n`) EQUALS NOTHING"
+        , "GIVETH A DEONTIC Fn Act"
+        , "duty MEANS PARTY pa MUST sign WITHIN 2 LEST (IF used AND used THEN (RECORD `n` IS 1 HENCE FULFILLED) ELSE BREACH)"
+        , "#EVAL EVALTRACE duty 0 (LIST (WAITUNTIL 5))" ])
+      verdict res `shouldSatisfy` Text.isPrefixOf "I cannot tell whose record this is"
+
     it "two parties whose numbers or times print alike are told apart" $ do
       [same, res] <- runDirectives (recordPartyHead <> Text.unlines
         [ "DECLARE Share HAS held IS A NUMBER"

@@ -11,6 +11,7 @@ module L4.EvaluateLazy.PartyKey
   , knownParty
   , formOf
   , partyKey
+  , partyKeyIn
   , hasNoEquality
   , mightBeSame
   , readWhole
@@ -48,7 +49,16 @@ knownParty key form ps
 formOf :: Text -> Parties -> Value NF
 formOf key ps = Map.findWithDefault (ValString key) key ps.forms
 
--- | The text a party's ledger is filed under and printed with.
+-- | The text a party's ledger is filed under, among the parties known: its 'partyKey',
+-- with a number after it if that is the text of another. That takes a part nobody
+-- supplied: two sections may each have an input of one name.
+partyKeyIn :: Parties -> Value NF -> Text
+partyKeyIn ps whole = fromMaybe key (find free (key : [ key <> " (" <> Text.textShow n <> ")" | n <- [2 :: Int ..] ]))
+  where
+    key    = partyKey whole
+    free k = not (hasUnknownPart whole) || maybe True (maybe False null . mightBeSame whole) (Map.lookup k ps.forms)
+
+-- | The text of a party.
 partyKey :: Value NF -> Text
 partyKey = \ case
   ValString t -> t
