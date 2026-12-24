@@ -203,17 +203,29 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
         (compound, entries "m" o) `shouldBe` (compound, [("COMMIT `m` IS 1", False)])
 
 
-  -- not built: what the first call returns is a new value, and an ROR still
-  -- undecided in it is a new one, so what its sides recorded in the first call
-  -- is never skipped, whether or not a side had failed by then (§6.2)
-  it "skips nothing that an ROR still undecided after a first call recorded in it" $
+  -- an ROR still undecided after a first call is the same ROR in the second
+  -- (legalese/l4-ide#1260, case 3)
+  it "skips what the losing side recorded in an earlier call, whether or not it had failed by then" $
     -- at 5 the first side has failed; at 1 both are still open
     for_ ["5", "1"] \ at -> do
-      let twoCalls = Text.unlines $
-            rules [ writer "2", winner, ("whole", "`writer` ROR `winner`") ]
-            <> [ "#EVAL EVALTRACE (EVALTRACE `whole` 0 (LIST EVENT R x " <> at <> ")) " <> at <> " (LIST EVENT Q y 7)" ]
-      o <- run twoCalls
-      (at, entries "m" o) `shouldBe` (at, [("COMMIT `m` IS 1", False)])
+      let calls = "EVALTRACE (EVALTRACE `whole` 0 (LIST EVENT R x " <> at <> ")) " <> at
+          program' = rules [ writer "2", winner, ("whole", "`writer` ROR `winner`") ]
+      o <- run (Text.unlines (program' <> [ "#EVAL " <> calls <> " (LIST EVENT Q y 7)" ]))
+      (at, entries "m" o) `shouldBe` (at, [("COMMIT `m` IS 1", True)])
+      -- through a call with no events, and while nobody has won
+      three <- run (Text.unlines (program' <> [ "#EVAL EVALTRACE (" <> calls <> " EMPTY) " <> at <> " (LIST EVENT Q y 7)" ]))
+      (at, entries "m" three) `shouldBe` (at, [("COMMIT `m` IS 1", True)])
+      open <- run (Text.unlines (program' <> [ "#EVAL " <> calls <> " (LIST EVENT Q z 6)" ]))
+      (at, entries "m" open) `shouldBe` (at, [("COMMIT `m` IS 1", False)])
+
+  -- assumed, not ruled: the ROR of a second use is a new one, which did not make
+  -- the record, so it stays visible
+  it "does not skip it where the leftover of the earlier call is used twice" do
+    let twice = Text.unlines $
+          rules [ writer "10", winner, ("whole", "`writer` ROR `winner`"), ("left", "EVALTRACE `whole` 0 (LIST EVENT R x 1)") ]
+          <> [ "#EVAL EVALTRACE (`left` RAND `left`) 1 (LIST EVENT Q y 7)" ]
+    o <- run twice
+    entries "m" o `shouldBe` [("COMMIT `m` IS 1", False)]
 
   it "keeps skipping, in a second call, what a side dropped in the first one recorded" $ do
     let twoCalls = Text.unlines $

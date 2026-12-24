@@ -133,6 +133,9 @@ module L4.EvaluateLazy.SiblingReads
   , emptySiblingState
   , inCompound
   , openScope
+  , reopenScope
+  , leaveScope
+  , tracedIn
   , startKnown
   , setTaken
   , beginInnerRun
@@ -155,6 +158,7 @@ import qualified Data.IntMap.Strict as IntMap
 import Data.IntMap.Strict (IntMap)
 import Data.Sequence (Seq, (|>))
 import qualified Data.Sequence as Seq
+import L4.Evaluate.ValueLazy (Address, Reference (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 
 -- | Which ledger a cell lives in: the shared official record (@COMMIT@,
@@ -279,6 +283,10 @@ data SiblingState = MkSiblingState
   , ssHosts  :: ![Host]
     -- ^ the runs of other contracts the evaluation is in, innermost first
     -- ('acHosts'); empty but for a side that needs one
+  , ssLeft   :: !(Map Address (Reference, Int))
+    -- ^ the compounds that stood open when their events ran out, each with the
+    -- mark its value carries and its scope ('leaveScope'), for a run that
+    -- applies that value to more events ('reopenScope')
   }
   deriving stock Show
 
@@ -309,7 +317,7 @@ data Unrun = MkUnrun
   deriving stock Show
 
 emptySiblingState :: SiblingState
-emptySiblingState = MkSiblingState [] Unclocked IntMap.empty IntMap.empty Map.empty 0 IntMap.empty 0 [] []
+emptySiblingState = MkSiblingState [] Unclocked IntMap.empty IntMap.empty Map.empty 0 IntMap.empty 0 [] [] Map.empty
 
 -- | The in-step compound with this scope has handed its operands @n@ events.
 setTaken :: Int -> Int -> SiblingState -> SiblingState
@@ -362,6 +370,43 @@ openScope sc clock st =
        , ssScopes = IntMap.insert st.ssNext sc st.ssScopes
        , ssNext = st.ssNext + 1
        } )
+
+-- | A compound's events ran out while it was open: the value it leaves carries
+-- this mark.
+leaveScope :: Reference -> Int -> SiblingState -> SiblingState
+leaveScope mark s st = st {ssLeft = Map.insert mark.address (mark, s) st.ssLeft}
+
+-- | A compound that an earlier run left open meets more events, and is the same
+-- compound: what its sides read and recorded then, and which side did, still
+-- counts (legalese/l4-ide#1260, cases 3 and 5). So it takes its old scope, and
+-- its count of events goes on from there; and one whose sides ran one after the
+-- other goes on so, also when what held it off the in-step path is over. The
+-- number that is new names only this start, for a clock that is not worked out yet
+-- ('StartOf'), and the gates.
+--
+-- 'Nothing' when it cannot be the same compound, and has to be opened as a new
+-- one: the value was left in another evaluation, or has been gone on with
+-- already, since what one run does then says nothing of the other; or it stands
+-- now inside a compound, or a run of another contract, that began after it, and
+-- a path's numbers have to fall from the innermost out.
+reopenScope :: Reference -> Bool -> Maybe Rational -> SiblingState -> Maybe ((Int, Int, Int), SiblingState)
+reopenScope mark inStep clock st = case Map.lookup mark.address st.ssLeft of
+  Just (kept, s)
+    | kept.pointer == mark.pointer
+    , all ((< s) . fst) (take 1 st.ssPath)
+    , all ((<= s) . (.hoFrom)) (take 1 st.ssHosts) ->
+        Just ( (st.ssNext, s, IntMap.findWithDefault 0 s st.ssTaken)
+             , st { ssPath = (s, 0) : st.ssPath
+                  , ssClock = maybe (StartOf st.ssNext) At clock
+                  , ssScopes = IntMap.adjust (\ sc -> sc {scLockstep = sc.scLockstep && inStep}) s st.ssScopes
+                  , ssNext = st.ssNext + 1
+                  , ssLeft = Map.delete mark.address st.ssLeft
+                  } )
+  _ -> Nothing
+
+-- | Did this side of this compound read a cell that is logged?
+tracedIn :: Int -> Int -> SiblingState -> Bool
+tracedIn s side st = or [ True | cl <- Map.elems st.ssCells, r <- cl.clReads, lookup s r.acPath == Just side ]
 
 -- | The start time of the compound with this scope, now that it is known.
 startKnown :: Int -> Rational -> SiblingState -> SiblingState
