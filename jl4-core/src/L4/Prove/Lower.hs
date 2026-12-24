@@ -160,6 +160,12 @@ module L4.Prove.Lower
   , tooLargeConstructors
   , goalSymbol
   , definedSymbol
+  , civilFn
+  , dayPart
+  , monthPart
+  , yearPart
+  , dateDeclarations
+  , dayNumberDeclarations
   , sameSymbol
   , normalisedText
   , proveDecides
@@ -1030,13 +1036,17 @@ datatypeSort env r (MkDeclare _ (MkTypeSig _ (MkGivenSig _ tparams) _) _ td) = d
 -- | The symbols the script declares for dates. They start @l4.@, which no
 -- symbol made from an L4 name does ('userSymbol' puts @l4_@ or a longer prefix
 -- first).
-dateSort, dateCtor, dateMake, dayField, monthField, yearField, validFn, wfDateFn, dateLtFn, dateLeFn :: Text
+dateSort, dateCtor, dateMake, dayField, monthField, yearField, validFn, wfDateFn, dateLtFn, dateLeFn, dayPart, monthPart, yearPart :: Text
 dateSort   = "|l4.Date|"
 -- the constructor, which a model value is read by; a date is BUILT by 'dateMake',
 -- which takes three Reals (it says nothing of a day that is no whole number:
 -- 'validFn' does, where the lowering builds one)
 dateCtor   = "|l4.mk|"
 dateMake   = "|l4.mkdate|"
+-- its fields, by name: "L4.Prove.Restate" finds them by these
+dayPart    = "|l4.dayI|"
+monthPart  = "|l4.monthI|"
+yearPart   = "|l4.yearI|"
 dayField   = "|l4.day|"
 monthField = "|l4.month|"
 yearField  = "|l4.year|"
@@ -1067,7 +1077,7 @@ useDates = do
 dateDeclarations :: [SExpr]
 dateDeclarations =
   case parseSExprs (Text.unlines
-    [ "(declare-datatypes ((" <> dateSort <> " 0)) (((" <> dateCtor <> " (|l4.dayI| Int) (|l4.monthI| Int) (|l4.yearI| Int)))))"
+    [ "(declare-datatypes ((" <> dateSort <> " 0)) (((" <> dateCtor <> " (" <> dayPart <> " Int) (" <> monthPart <> " Int) (" <> yearPart <> " Int)))))"
     , "(define-fun " <> dateMake <> " ((d Real) (m Real) (y Real)) " <> dateSort <> " (" <> dateCtor <> " (to_int d) (to_int m) (to_int y)))"
     , "(define-fun " <> dayField <> " ((x " <> dateSort <> ")) Real (to_real (|l4.dayI| x)))"
     , "(define-fun " <> monthField <> " ((x " <> dateSort <> ")) Real (to_real (|l4.monthI| x)))"
