@@ -3490,10 +3490,20 @@ spec = describe "l4 explore" do
       (end, unread, _) <- unreadAfter "twins" ["PARTY carol DOES go AT 0"]
       end `shouldSatisfy` isJust
       concat unread `shouldSatisfy` (not . null)
-    it "a side lost by its barrier's join deadline names the fork beside it unread" do
-      (end, unread, _) <- unreadAfter "lost by join" ["PARTY dave DOES stop AT 0", "PARTY fay DOES stop AT 20"]
+    it "a side lost by its barrier's join deadline is let go with the fork beside it, and names it unread where an ROR runs one side after the other" do
+      let lost = ["PARTY dave DOES stop AT 0", "PARTY fay DOES stop AT 20"]
+      (end, unread, g) <- unreadAfter "lost by join" lost
       end `shouldSatisfy` isJust
-      concat unread `shouldSatisfy` (not . null)
+      concat unread `shouldBe` []
+      coverageComplete g.gCoverage `shouldBe` True
+      -- a side that could refuse keeps the ROR off the in-step path (NORM-LOG-SPEC N17)
+      let held = Text.replace "ONCE ALL HAVE WITHIN 5 HENCE FULFILLED)" "ONCE ALL HAVE WITHIN 5 HENCE (IF FALSE THEN REFUSE \"never\" ELSE FULFILLED))" src
+      held `shouldSatisfy` (/= src)
+      heldGraph <- exploreSrc held "lost by join" defaultExploreOptions []
+      rig <- rigOfSource held
+      (_, _, heldEnd) <- walkSays rig heldGraph lost
+      heldEnd `shouldSatisfy` isJust
+      concat [ st.snUnread | st <- heldGraph.gStates, Just st.snId == heldEnd ] `shouldSatisfy` (not . null)
     it "the other side of an ROR that was fulfilled names the fork it still runs unread, with no failure in the log" do
       (end, unread, _) <- unreadAfter "sibling fork" ["PARTY bob DOES go AT 0", "PARTY alice DOES go AT 1"]
       end `shouldSatisfy` isJust

@@ -78,9 +78,6 @@ data ContractFrame
   -- evaluates the filter or moves on.
   | QuantFilter QuantFilterFrame
   -- ^ EVERY: the @WHO@ filter's BOOLEAN for one candidate.
-  | Barrier1 BarrierStepFrame
-  -- ^ EVERY, the barrier (@ONCE ALL HAVE@): the result of running ONE member
-  -- of the cast over the event stream. See the @Barrier1@ NOTE in Machine.hs.
   | Barrier2 BarrierStampFrame
   -- ^ EVERY, the barrier: a completing member's timestamp, forced, so the
   -- last completion (@t_last@, spec §3.4) can be picked out.
@@ -598,9 +595,9 @@ data QuantFilterFrame = QuantFilterFrame
   }
   deriving stock Show
 
--- | The barrier's state. Members are run one at a time over the SAME event
--- stream (CSP interleaving: each member's obligation scans the whole stream
--- independently). Each member's result is unambiguous: the 'checkpoint'
+-- | The barrier's state. Its members take the events together, each event by
+-- every member before any takes the next ('L4.EvaluateLazy.Machine.LockstepFrame',
+-- whose operands they are). Each member's result is unambiguous: the 'checkpoint'
 -- sentinel (it completed), the 'failpoint' sentinel (it definitively did
 -- not), or a residual 'ValObligation' (still waiting). That is why the
 -- barrier's own @LEST@ is never handed to a member as an expression — a
@@ -622,9 +619,9 @@ data BarrierStepFrame = BarrierStepFrame
     -- it a member had to be applied to the stream twice, which repeated every
     -- side effect of the first application and could even change the verdict
     -- when a deadline expression wrote to the ledger.
-  , current :: WHNF                -- ^ the member obligation just applied
-  , queue   :: [WHNF]              -- ^ members not yet run
-  , tLast   :: Maybe (Rational, Reference)
+  , current :: Int
+    -- ^ the member whose result is being read: its place on the roll
+  , tLast   :: Maybe LastAct
     -- ^ the latest completion so far and the event stream that followed it:
     -- the anchor and residual the @HENCE@ is handed (spec §3.4, §5.1).
     --
@@ -644,21 +641,26 @@ data BarrierStepFrame = BarrierStepFrame
     -- of its own (R-Q7B). A maximum, so the roll's order cannot move it;
     -- absent while no completed member had a deadline (the members either
     -- all have one or none does, since they share one act @WITHIN@).
-  , pending :: [WHNF]              -- ^ members still awaiting an event, reversed
-  , failures :: [BarrierFailure]
-    -- ^ members that definitively did not complete, reversed (so roll order
-    -- once reversed back). EVERY member runs before the barrier decides —
-    -- the first failure does not end the scan — so that the verdict can name
-    -- all of them (R-T3, spec §6.1) and the @LEST@ can be anchored at the
-    -- EARLIEST failure rather than the first in roll order.
-  , members :: [WHNF]
-    -- ^ what each member run so far was left as, reversed: a breach, the
-    -- obligation it still waits on, or @FULFILLED@. What a barrier that has
-    -- failed holds beside its breach ('barrierFinish')
+  , failures :: [(Int, BarrierFailure)]
+    -- ^ members that definitively did not complete, each with its place on
+    -- the roll. Every member takes the event that shows a failure before the
+    -- barrier decides, so that the @LEST@ can be anchored at the EARLIEST
+    -- failure rather than the first in roll order; without a @LEST@ the
+    -- others run on, so that the verdict can name all that fail (R-T3, spec
+    -- §6.1).
   , lapsed :: Bool
     -- ^ some @MAY@ member's permission expired under a barrier with no
     -- @LEST@: nothing was owed, so nothing is breached, but the join cannot
     -- fire — the verdict is @FULFILLED@, as it was when this ended the scan.
+  }
+  deriving stock Show
+
+-- | The latest completion a barrier has seen.
+data LastAct = MkLastAct
+  { actAt     :: Rational   -- ^ when it took effect
+  , actMember :: Int        -- ^ whose: the place on the roll
+  , actRound  :: Int        -- ^ how many events the barrier had taken by then
+  , actRest   :: Reference  -- ^ the stream that followed it
   }
   deriving stock Show
 
@@ -708,6 +710,7 @@ data BarrierFailure
 
 data BarrierStampFrame = BarrierStampFrame
   { step   :: BarrierStepFrame
+  , seen   :: Int                  -- ^ how many events the barrier has taken
   , evsRef :: Reference            -- ^ the stream after the completing event
   , dueRef :: Maybe Reference      -- ^ the completing member's absolute deadline, if it had one
   }

@@ -1,0 +1,4 @@
+executing contract `let go` at 0 with the following events: `WAITUNTIL` with 3 party `landlord` did `refund` at 4 party `bob` did `sign` at 5
+executing contract `sign or pay` at 0 with the following events: party `alice` did `sign` at 1 `WAITUNTIL` with 3
+executing contract `before the inspection` with `tenants` at 0 with the following events: party `bob` did `sign` at 1 party `landlord` did `inspect` at 1 party `alice` did `sign` at 1
+executing contract `before the inspection` with `tenants` in reverse order at 0 with the following events: party `bob` did `sign` at 1 party `landlord` did `inspect` at 1 party `alice` did `sign` at 1

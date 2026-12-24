@@ -1634,7 +1634,7 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
         -- Under a quantifier's join the same arm goes to Fulfilled and never to
         -- where HENCE goes. Barrier: a lapsed member means the join can never
         -- fire, the HENCE is skipped and the member's own FULFILLED is returned
-        -- as the barrier's (Machine.hs, Barrier1's last arm and the note on
+        -- as the barrier's (Machine.hs, 'groupSettle' and the note on
         -- 'barrierFail'). Fork: the HENCE arises only from a member's ACT; a
         -- member whose permission expires unexercised spawns nothing. Both
         -- measured, 2026-09-15\/16, on the corporate resolution (spec §2.2.1
