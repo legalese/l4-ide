@@ -356,6 +356,9 @@ l4 run --max-steps 1000000 --max-open none myfile.l4
 - `--max-steps N` sets the number of steps, for a line that collects a trace too, and `--max-steps none` removes the limit.
 - `--max-open N` sets the number of obligations open at once, and of failures one join may gather, and `--max-open none` removes the limit.
 
+`l4 prove` has a limit on memory as well, 2048 MB for any one line: `--max-memory-mb N` changes it, and `--max-memory-mb none` removes it.
+Like the counts, it stops only the line that went over.
+
 Two more limits are off unless you ask for them:
 
 ```bash

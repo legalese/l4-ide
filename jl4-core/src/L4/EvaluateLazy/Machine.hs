@@ -37,6 +37,7 @@ module L4.EvaluateLazy.Machine
 , tickLimits
 , DirectiveLimits (..)
 , LimitClock (..)
+, Kept (..)
 , tickDisplaySteps
 , startDisplayBudget
 , stopDisplayBudget
@@ -229,6 +230,9 @@ import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
 import Control.Exception (SomeException, catch, fromException, throwIO, uninterruptibleMask_)
 import Data.Int (Int64)
+import Data.Word (Word64)
+import GHC.Stats (GCDetails (..), RTSStats (..), getRTSStats, getRTSStatsEnabled)
+import System.Mem (performMajorGC)
 import GHC.Clock (getMonotonicTime)
 import GHC.Conc (getAllocationCounter, setAllocationCounter)
 import qualified Control.Exception
@@ -680,9 +684,9 @@ data EvalState =
       -- ('EvalConfig.runStop') where it gives one, so that it spans every
       -- module of the run, imports included; otherwise this module's own.
     , directiveLimits :: !(Maybe DirectiveLimits)
-      -- ^ the opt-in time and allocation limits on each directive
-      -- (@--eval-timeout@, @--max-eval-memory-mb@); 'Nothing' when neither
-      -- is set, and then 'tickLimits' costs one field read per step
+      -- ^ the time and memory limits on each directive (@--eval-timeout@,
+      -- @--max-eval-memory-mb@, and @--max-memory-mb@ of @l4 prove@); 'Nothing'
+      -- when none is set, and then 'tickLimits' costs one field read per step
     , limitClock :: !(IORef LimitClock)
       -- ^ where this directive's time and allocation started, and how many
       -- steps until 'tickLimits' next reads them. Reset per directive.
@@ -2712,23 +2716,49 @@ resetBudget = do
     counter <- asks field
     liftIO (writeIORef counter 0)
   clockRef <- asks (.limitClock)
+  limitInUse <- asks ((>>= (.megabytesInUse)) . (.directiveLimits))
   liftIO do
     now <- getMonotonicTime
     allocation <- getAllocationCounter
-    writeIORef clockRef (MkLimitClock limitCheckInterval now allocation)
+    kept <- case limitInUse of
+      Nothing -> pure (MkKept 0 maxBound)
+      Just limit -> do
+        held <- memoryHeld
+        pure (MkKept held (held + halfOf limit))
+    writeIORef clockRef (MkLimitClock limitCheckInterval now allocation kept)
 
--- | The opt-in limits on one directive: wall-clock seconds and megabytes
--- allocated. Unlike the counted budgets, neither falls at the same place on
--- every run: the time depends on the machine and its load, and the
--- allocation on the compiler.
+-- | The limits on one directive: wall-clock seconds, megabytes allocated, and
+-- megabytes in use. Unlike the counted budgets, none falls at the same place on
+-- every run: the time depends on the machine and its load, the allocation and
+-- the memory in use on the compiler, and the last also on when it is looked at.
 data DirectiveLimits = MkDirectiveLimits
   { seconds :: !(Maybe Int)
   , megabytes :: !(Maybe Int)
+  , megabytesInUse :: !(Maybe Int)
   }
 
--- | Steps left until the next check, and the monotonic time and the
--- thread's allocation counter when the directive started.
-data LimitClock = MkLimitClock !Int !Double !Int64
+-- | Steps left until the next check, the monotonic time and the thread's
+-- allocation counter when the directive started, and what is known of the
+-- memory it keeps.
+data LimitClock = MkLimitClock !Int !Double !Int64 !Kept
+
+-- | For 'InUse', in bytes: what the program held when the directive started, and
+-- how much it may seem to hold before it is worth finding out exactly.
+data Kept = MkKept { atStart :: !Word64, lookAt :: !Word64 }
+
+-- | What the program held at its last garbage collection, in bytes. After a minor
+-- one that includes garbage among the older data, which only a major one finds.
+-- 0 in a program that keeps no such statistics (one not started with @+RTS -T@,
+-- which @l4@ is): there this limit is not kept.
+memoryHeld :: IO Word64
+memoryHeld = getRTSStatsEnabled >>= \ case
+  True -> (.gcdetails_live_bytes) . gc <$> getRTSStats
+  False -> pure 0
+
+-- | What may be held under a limit of this many megabytes in use: half of it,
+-- in bytes, since the garbage collector copies what it keeps.
+halfOf :: Int -> Word64
+halfOf limit = fromIntegral limit * 524_288
 
 -- | How many machine steps pass between two readings of the clock and the
 -- allocation counter: a step takes about a microsecond, so a few
@@ -2736,11 +2766,13 @@ data LimitClock = MkLimitClock !Int !Double !Int64
 limitCheckInterval :: Int
 limitCheckInterval = 4_096
 
--- | One machine step under the opt-in limits: every 'limitCheckInterval'
+-- | One machine step under these limits: every 'limitCheckInterval'
 -- steps, stop the directive if it has run longer or allocated more than
 -- its limit. The stop is an ordinary evaluation exception, so the stack
--- unwinds as for any other; the directive boundary then stops the run, and
--- no directive after it is evaluated (ruling L2). The allocation is
+-- unwinds as for any other; for the opt-in limits the directive boundary then
+-- stops the run, and no directive after it is evaluated (ruling L2). What is
+-- kept is found out exactly, by a major collection, only when it may be too
+-- much, and after that not before it has grown by as much again. The allocation is
 -- read from the counter of the thread that runs the machine, which is the
 -- thread doing the work, whichever thread the caller is on (#1018). A step
 -- that runs one long Haskell computation (a huge power of a number) is not
@@ -2748,11 +2780,12 @@ limitCheckInterval = 4_096
 tickLimits :: Eval ()
 tickLimits = asks (.directiveLimits) >>= traverse_ \ lims -> do
   clockRef <- asks (.limitClock)
-  MkLimitClock left started allocation <- liftIO (readIORef clockRef)
+  MkLimitClock left started allocation kept <- liftIO (readIORef clockRef)
   if left > 0
-    then liftIO (writeIORef clockRef (MkLimitClock (left - 1) started allocation))
+    then liftIO (writeIORef clockRef (MkLimitClock (left - 1) started allocation kept))
     else do
-      liftIO (writeIORef clockRef (MkLimitClock limitCheckInterval started allocation))
+      let resumeWith = liftIO . writeIORef clockRef . MkLimitClock limitCheckInterval started allocation
+      resumeWith kept
       for_ lims.seconds \ limit -> do
         now <- liftIO getMonotonicTime
         when (now - started > fromIntegral limit) $
@@ -2760,7 +2793,14 @@ tickLimits = asks (.directiveLimits) >>= traverse_ \ lims -> do
       for_ lims.megabytes \ limit -> do
         remaining <- liftIO getAllocationCounter
         when (allocation - remaining > fromIntegral limit * 1_048_576) $
-          userException (OverBudget (MemoryLimit limit))
+          userException (OverBudget (MemoryLimit Allocated limit))
+      for_ lims.megabytesInUse \ limit -> do
+        seems <- liftIO memoryHeld
+        when (seems > kept.lookAt) do
+          held <- liftIO (performMajorGC *> memoryHeld)
+          if held > kept.atStart + halfOf limit
+            then userException (OverBudget (MemoryLimit InUse limit))
+            else resumeWith kept {lookAt = held + halfOf limit}
 {-# INLINE tickLimits #-}
 
 -- | What this directive has spent so far: obligations armed, obligations

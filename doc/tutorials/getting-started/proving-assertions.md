@@ -244,6 +244,8 @@ The last lines count the assertions and each verdict, say what was not attempted
 ### Options
 
 - `--timeout N`: the seconds each solver gets for each assertion: a whole number from 1 to 86400, 10 if you leave it out.
+- `--max-memory-mb MB`: the memory the evaluator may use for one `#EVAL`, `#ASSERT` or sample point, 2048 if you leave it out, or `none` for no limit.
+  An `#ASSERT` that needs more, as one can whose rule calls itself without end, is `unknown`, and its row says how to allow more; the other assertions are answered.
 - `--eval-timeout SECONDS` and `--max-eval-memory-mb MB`: limits on each run of the evaluator, none unless you give them; a run that goes past either stops there, with status 1.
 - `--solver z3`, `--solver cvc5`, or both in the order you want: which solvers are asked.
 - `--json`: one JSON object a line, one for each `#ASSERT`, with its verdict, the solver's values and the number of sample points at which the evaluator agreed with a proof.
