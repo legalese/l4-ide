@@ -2691,13 +2691,26 @@ scanAnd = scanOp \case
   And _ e1 e2 -> \t -> snd t e1 e2
   _ -> fst
 
+-- | The operands of a chain of @RAND@ or @ROR@, which the parser groups to the
+-- right. Only the right operand is flattened: a left operand that is a chain of
+-- the same connective stays one operand, so it keeps its brackets.
+--
+-- The brackets keep the tree, which is what printed text has to do: it must
+-- parse back to the tree it was printed from, whatever an evaluator makes of
+-- the two groupings. @(rent ROR repairs) ROR inspection@ is
+-- @ROr (ROr rent repairs) inspection@. Without its brackets the same words,
+-- @rent ROR repairs ROR inspection@, parse as @ROr rent (ROr repairs inspection)@,
+-- a different tree.
+scanRegulative :: HasName a => (forall r. Expr a -> (r, Expr a -> Expr a -> r) -> r) -> Expr a -> [Expr a]
+scanRegulative match e = match (carameliseNode e) ([e], \e1 e2 -> e1 : scanRegulative match e2)
+
 scanROr :: HasName a => Expr a -> [Expr a]
-scanROr = scanOp \case
+scanROr = scanRegulative \case
   ROr _ e1 e2 -> \t -> snd t e1 e2
   _ -> fst
 
 scanRAnd :: HasName a => Expr a -> [Expr a]
-scanRAnd = scanOp \case
+scanRAnd = scanRegulative \case
   RAnd _ e1 e2 -> \t -> snd t e1 e2
   _ -> fst
 

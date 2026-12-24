@@ -9,7 +9,7 @@ import qualified L4.IgnoredAnnotation as IA
 import Backend.Jl4 (ModuleContext, buildCompiledFromShared, isOutOfScope, typecheckAndEvalBundle)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import Backend.Api (EvalBackend (..), FunctionDeclaration (..))
-import Shared (sanitizePropertyName, validateNoSanitizationCollisions)
+import Shared (sanitizeFunctionName, validateNoSanitizationCollisions)
 import L4.FunctionSchema (Parameters (..), Parameter (..), typeToParameter, uncheckedParameter, declaresFromModule, typicallyToJson)
 import L4.TypeCheck.Types (CheckErrorWithContext (..), CheckError (..), CheckWarning (..), Severity (..))
 import L4.TypeCheck (prettyCheckErrorWithContext, severity)
@@ -203,9 +203,9 @@ compileBundle logger deployId sources = do
           -- name cannot be called" when a call by it is served. Matched as
           -- 'DataPlane.requireFunction' matches a call: the exact name, or
           -- the same sanitized name.
-          servedNames = Set.fromList [sanitizePropertyName fn.fnImpl.name | fn <- allFunctions]
+          servedNames = Set.fromList [sanitizeFunctionName fn.fnImpl.name | fn <- allFunctions]
           refused =
-            [ r { reNameServed = sanitizePropertyName r.reName `Set.member` servedNames }
+            [ r { reNameServed = sanitizeFunctionName r.reName `Set.member` servedNames }
             | (_, Right (_, rs, _)) <- results
             , r <- rs
             ]

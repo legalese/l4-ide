@@ -172,8 +172,8 @@ locateSolver k = do
 
 -- | The executable of this name in the folder that holds this program, with
 -- links followed: the VS Code extension ships the z3 that l4-ide pins
--- (@etc/z3.pin@) beside @l4@ and @jl4-lsp@, so that the l4 a link on @PATH@
--- points to finds it too. That folder is the installer's, not the user's,
+-- (@etc/z3.pin@) beside @l4@, which is also the language server (@l4 lsp@), so
+-- that the l4 a link on @PATH@ points to finds it too. That folder is the installer's, not the user's,
 -- unlike the current directory.
 besideProgram :: String -> IO (Maybe FilePath)
 besideProgram name =

@@ -985,7 +985,11 @@ So does a side of a `RAND` or an `ROR` that was left by a call which ended after
 The first call's answer can instead be written as the `HENCE` or `LEST` of another rule.
 Its duties then begin when they are reached there: a duty with 3 days left has 3 days from that instant.
 The `HENCE` of a `RECORD` or a `COMMIT` counts as such a next step too.
-A deadline written as a date (`BEFORE`) keeps its date only if the first call had no events; after an event L4 holds the days that are left, and they too count from where the duty is reached.
+A date in its window stays that date: `BEFORE (DATE_FROM_DMY 30 6 2026)`, an `AFTER` with a date, and a `WITHIN 10 OF` a date or an instant.
+A date worked out from `THE ARMING` is not one, and begins again.
+While a window that opens on a date is still closed, days counted `OF THE ARMING` stay with the date; once it has opened, they begin again, and the opening is not kept.
+If the date has passed when the duty is reached, a `MUST` fails there (a `SHANT` is kept, a `MAY` lapses), and a note says why, as for any duty that is entered too late.
+`jl4/examples/ok/rand-final/reused-date.l4` shows both.
 If the answer is a breach and it is reached before the first call ended, it is only what it prints, and has none of the running duties or failed sides above.
 
 The answer does not say which duties are still running behind a breach.

@@ -1631,11 +1631,12 @@ armObligation time clock events = \ case
     -- what an earlier run that left this obligation waiting said about it
     -- ('leaveResidual') is this obligation's alone: its HENCE and LEST
     -- are evaluated in 'env', and must not take it for their own
-    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique]
+    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique]
         armed = Map.findWithDefault time lifecycleArmedUnique env0
     -- P2b: this is the ENTRY into the obligation's site — the activation
     -- the step log's key counts. Lazy when the log is off.
     norm <- armNormKey env0 party act
+    fixed <- fixedLeft env0
     noteHandoff (rangeOf act)
     noteArming act
     -- NORM-LOG-SPEC N1/N13: the norm has met its stream and nothing has
@@ -1942,10 +1943,22 @@ armNormKey env party act = do
 -- missed deadline are what one run over all the events gives; and, with the
 -- step log on, its own activation there, so that a reader of the log can tell
 -- that its 'Waiting' step is not where the contract now stands ('nkResumes').
-leaveResidual :: NormKey -> Reference -> Environment -> Eval Environment
-leaveResidual norm armedAt env = do
+-- And the edges of its window that are dates ('Fixed'), for a contract that
+-- reuses it.
+leaveResidual :: NormKey -> Reference -> Fixed -> Environment -> Eval Environment
+leaveResidual norm armedAt fixed env = do
   resumed <- asks (.deonticLog) >>= traverse \ l -> instantCarrier (ValNumber (originKey l norm.nkActivation))
-  pure (maybe id (Map.insert lifecycleResumedUnique) resumed (Map.insert lifecycleArmedUnique armedAt env))
+  due  <- traverse (instantCarrier . ValNumber) fixed.fixedDue
+  open <- traverse (instantCarrier . ValNumber) fixed.fixedOpen
+  let keep u = maybe id (Map.insert u)
+  pure ( keep lifecycleResumedUnique resumed . keep lifecycleFixedDueUnique due . keep lifecycleFixedOpenUnique open
+       $ Map.insert lifecycleArmedUnique armedAt env )
+
+-- | The dates 'leaveResidual' kept.
+fixedLeft :: Environment -> Eval Fixed
+fixedLeft env = MkFixed <$> at lifecycleFixedDueUnique <*> at lifecycleFixedOpenUnique
+  where
+    at u = maybe (pure Nothing) peekClock (Map.lookup u env)
 
 -- | The activation 'leaveResidual' kept, if this evaluation's own log counted
 -- it: a residual shared from another evaluation carries another epoch.
@@ -5069,7 +5082,7 @@ backwardContractFrame val = \ case
         -- beside it: its @WITHIN 9@ counts from there, and without it the
         -- text does not say from where. Under a key no program can name. The
         -- machine reads it when the obligation goes on ('ResumeDuty').
-        residualEnv' <- leaveResidual norm armed (Map.insert lifecycleClockUnique time residualEnv)
+        residualEnv' <- leaveResidual norm armed fixed (Map.insert lifecycleClockUnique time residualEnv)
         continueBackward (ValObligation residualEnv' party act opens due followup lest)
       _ -> internalException $ RuntimeTypeError $
         "expected LIST EVENT but found: " <> prettyLayout val <> " when scrutinizing regulative events"
@@ -5201,8 +5214,23 @@ backwardContractFrame val = \ case
       (Left (Just opening), Left (Just closing)) -> forM_ openT \ open ->
         when (open > deadline) $
           do { inst <- instantRenderer; tellNote (emptyWindowNote inst opening closing openAbsolute (origin == Just time') open deadline) }
+      -- a duty reused from another contract, whose closing date stayed while
+      -- the days left to its opening began again ('rearmed')
+      (Right (Just _), Left (Just closing)) -> forM_ openT \ open ->
+        when (open > deadline) $
+          do { inst <- instantRenderer; tellNote (emptyWindowNote inst (MkOpening emptyAnno (Lit emptyAnno (NumericLit emptyAnno 0)) Nothing) closing False False open deadline) }
       _ -> pure ()
     let
+      -- which edges are dates (legalese/l4-ide#1279): as they are written, at
+      -- the first event, and as that event found them afterwards. A bare
+      -- WITHIN beside an AFTER counts from the opening, so it is one when the
+      -- opening is
+      opensOnDate = opensOnDateOf openAbsolute fixed opens
+      closesOnDate = case due of
+        Left (Just (MkBefore _ date))              -> namesNoLifecycle date
+        Left (Just (MkDeadline _ _ (Just anchor))) -> namesInstant anchor
+        Left (Just (MkDeadline _ _ Nothing))       -> isJust openT && opensOnDate
+        _                                         -> False
       -- NOTE: the new due is the current due minus the time that has passed
       -- by observing the current event e.g. if the thing
       -- was due within 3, then if the last current time
@@ -5425,7 +5453,9 @@ backwardContractFrame val = \ case
         -- drop the ev'time, set our time to ev'time and set our due to the new due
         -- (and the opening edge, when there is one, to what is still to run
         -- until the window opens — 'relOpening')
-        pushCFrame (Contract6 PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, due = Right $ ValNumber newDue, ..})
+        let fixedOpen = if opensOnDate then openT <|> fixed.fixedOpen else Nothing
+            fixedDue  = if closesOnDate then Just deadline else fixed.fixedDue
+        pushCFrame (Contract6 PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, due = Right $ ValNumber newDue, fixed = MkFixed {fixedDue, fixedOpen}, ..})
         maybeEvaluate env party
   Contract6 PartyWHNF {..} -> do
     -- P2b: the party is forced now; every later frame's key knows the bearer.
@@ -5625,7 +5655,7 @@ backwardContractFrame val = \ case
     -- the mark takes no address from the evaluation's supply, which printed
     -- output shows ('instantCarrier')
     mark <- maybe (instantCarrier ValNil) (pure . (.armed)) mlifecycle
-    continueBackward (rebindLifecycle kind mark mlifecycle val)
+    continueBackward =<< rebindLifecycle kind mark mlifecycle val
   -- SEESAW: the hand-off clock a declared breach takes ('StampBreach'). It
   -- is observed at that clock too, unless the stream it was handed starts
   -- with a re-offered event — the event that revealed the miss its LEST (or
@@ -6116,7 +6146,8 @@ backwardContractFrame val = \ case
         continueExpr env instant
       Left Nothing -> do
         stamp <- assertTime ev'time
-        pushCFrame (Contract6 PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, ..})
+        let fixedOpen = if opensOnDateOf openAbsolute fixed opens then openT <|> fixed.fixedOpen else Nothing
+        pushCFrame (Contract6 PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, fixed = fixed {fixedOpen}, ..})
         maybeEvaluate env party
 
     -- An anchor, put to the machine: an expression is evaluated in the
@@ -6131,6 +6162,23 @@ backwardContractFrame val = \ case
       AnchorJoin _     -> continueRef =<< lifecycleRef env anchor lifecycleJoinUnique Nothing
       AnchorDeadline _ -> continueRef =<< lifecycleRef env anchor lifecycleDeadlineUnique Nothing
       AnchorArming _   -> continueRef =<< lifecycleRef env anchor lifecycleArmingUnique (Just armed)
+
+    -- Is the opening edge a date, or counted from one?
+    opensOnDateOf :: Bool -> Fixed -> MaybeOpened -> Bool
+    opensOnDateOf openAbsolute fixed = \ case
+      Left (Just (MkOpening _ offset anchor)) -> maybe openAbsolute namesInstant anchor && namesNoLifecycle offset
+      _                                  -> isJust fixed.fixedOpen
+
+    -- Does this anchor name an instant of the calendar or the trace, and not
+    -- a position in the life of an obligation?
+    namesInstant :: Anchor Resolved -> Bool
+    namesInstant = \ case
+      AnchorAt _ e -> namesNoLifecycle e
+      _            -> False
+
+    -- a date worked out from THE ARMING is no date of its own
+    namesNoLifecycle :: Expr Resolved -> Bool
+    namesNoLifecycle e = null [ () | Lifecycle {} <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) e ]
 
     -- The opening edge re-relativised to an event's stamp, for the frames
     -- after 'Contract5' and for the residual: what is still to run until the
@@ -7017,7 +7065,7 @@ barrierStateLest ctx lestExpr tRef cellRef = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique :: Unique
+lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -7046,6 +7094,9 @@ lifecyclePausedUnique   = MkUnique 'l' 9 lifecycleUri
 -- step of a contract ('rebindLifecycle'), and read by 'operandHandoff'. What it
 -- is bound to means nothing.
 lifecycleHandedUnique   = MkUnique 'l' 10 lifecycleUri
+-- | The edges of a waiting obligation's window that are dates ('Fixed').
+lifecycleFixedDueUnique  = MkUnique 'l' 11 lifecycleUri
+lifecycleFixedOpenUnique = MkUnique 'l' 12 lifecycleUri
 -- | When an obligation still waiting at the end of its events was armed, and,
 -- with the step log on, the activation that log gave it ('leaveResidual').
 -- Read, and taken out again, when the obligation is applied to more events.
@@ -7075,9 +7126,31 @@ bindLifecycle lc =
 -- of another contract, begins when that step is reached: it is armed there, and
 -- what is left of its deadline counts from there (ruled by Meng 2026-12-24,
 -- legalese/l4-ide#1273).
-rearmed :: Environment -> Environment
-rearmed env = maybe id (Map.insert lifecyclePausedUnique) (Map.lookup lifecycleClockUnique env)
-  (Map.delete lifecycleClockUnique (Map.delete lifecycleArmedUnique env))
+--
+-- An edge that is a date stays that date (legalese/l4-ide#1279; assumed, not
+-- ruled, GM, 24 December 2026): it is written again as an instant, which is
+-- what the duty would have said had it never been run.
+rearmed :: WHNF -> Eval WHNF
+rearmed = \ case
+  ValObligation env party act opens due followup lest | Map.member lifecycleClockUnique env -> do
+    fixed <- fixedLeft env
+    let onDate at = AnchorAt emptyAnno (literal at)
+        literal = Lit emptyAnno . NumericLit emptyAnno
+        due' = maybe due (\ at -> Left (Just (MkDeadline emptyAnno (literal 0) (Just (onDate at))))) fixed.fixedDue
+        opens' = case (opens, fixed.fixedOpen) of
+          (Right _, Just at) | keepsOpening -> Left (Just (MkOpening emptyAnno (literal 0) (Just (onDate at))))
+          _                                 -> opens
+        -- an opening that is a date is written again also when the earlier run
+        -- went past it, because the step can be reached before it. Not beside a
+        -- number of days that counts from the clock: written beside an
+        -- opening, those would count from the opening
+        keepsOpening = case (opens, due) of
+          (Right Nothing, Right _) -> isJust fixed.fixedDue
+          _                        -> True
+        env' = maybe id (Map.insert lifecyclePausedUnique) (Map.lookup lifecycleClockUnique env)
+             $ foldr Map.delete env [lifecycleClockUnique, lifecycleArmedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique]
+    pure (ValObligation env' party act opens' due' followup lest)
+  v -> pure v
 
 -- | Rebind a hand-off's lifecycle into the continuation VALUE it is about to
 -- apply, so the anchors inside name this hand-off's obligation whatever the
@@ -7100,33 +7173,31 @@ rearmed env = maybe id (Map.insert lifecyclePausedUnique) (Map.lookup lifecycleC
 -- a continuation or a guard, and run there by an @EVALTRACE@ of its own
 -- ('SamePlace'), it goes on as the contract it is, anchors included. With no
 -- lifecycle ('runRecord') there are no anchors to bind.
-rebindLifecycle :: HandoffKind -> Reference -> Maybe Lifecycle -> WHNF -> WHNF
+rebindLifecycle :: HandoffKind -> Reference -> Maybe Lifecycle -> WHNF -> Eval WHNF
 rebindLifecycle kind mark mlc value = case (kind, clockLeft value) of
-  (SamePlace, Just (Right _)) -> value
+  (SamePlace, Just (Right _)) -> pure value
   _                           -> go value
   where
     go = \ case
       ValObligation env party act opens due followup lest ->
-        ValObligation (anew (bound env)) party act opens due followup lest
-      ValQuantified env deonton -> ValQuantified (bound env) deonton
+        anew (ValObligation (bound env) party act opens due followup lest)
+      ValQuantified env deonton -> pure (ValQuantified (bound env) deonton)
       ValROp env op r1 r2 -> case kind of
         -- the mark tells the compound's operands that they are handed off
         -- with it ('operandHandoff')
-        NextStep  -> ValROp (Map.insert lifecycleHandedUnique mark (bound env)) op (armedAnew <$> r1) (armedAnew <$> r2)
-        SamePlace -> ValROp (bound env) op r1 r2
-      ValHeld answer whole      -> ValHeld (go answer) (go whole)
-      v                         -> v
+        NextStep  -> ValROp (Map.insert lifecycleHandedUnique mark (bound env)) op <$> traverse armedAnew r1 <*> traverse armedAnew r2
+        SamePlace -> pure (ValROp (bound env) op r1 r2)
+      ValHeld answer whole      -> ValHeld <$> go answer <*> go whole
+      v                         -> pure v
     bound = maybe id bindLifecycle mlc
-    anew = case kind of { NextStep -> rearmed; SamePlace -> id }
+    anew = case kind of { NextStep -> rearmed; SamePlace -> pure }
     -- an operand that is a value keeps its own bindings ('operandHandoff'),
     -- but one that an earlier run left waiting is armed here and not there
     -- ('leaveResidual'), as 'bindLifecycle' has it for a single obligation
     armedAnew = \ case
-      ValObligation env party act opens due followup lest ->
-        ValObligation (rearmed env) party act opens due followup lest
-      ValROp env op r1 r2  -> ValROp env op (armedAnew <$> r1) (armedAnew <$> r2)
-      ValHeld answer whole -> ValHeld (armedAnew answer) (armedAnew whole)
-      v                    -> v
+      ValROp env op r1 r2  -> ValROp env op <$> traverse armedAnew r1 <*> traverse armedAnew r2
+      ValHeld answer whole -> ValHeld <$> armedAnew answer <*> armedAnew whole
+      v                    -> rearmed v
 
 -- | The lifecycle a compound's environment carries, read back under the
 -- three uniques. Exact, because 'bindLifecycle' deletes the positions a
@@ -11076,6 +11147,9 @@ armedAfterDeadlineNote inst modal actPat due entered deadline = Text.unwords $
         | lifecyclePointOfAnchor a == Just LifecycleArming ->
         [ "Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when"
         , "the obligation it continues was entered, not when this one was." ]
+      -- a date that a duty reused from another contract kept ('rearmed')
+      Left (Just (MkDeadline _ (Lit _ (NumericLit _ 0)) (Just (AnchorAt ann Lit {})))) | isNothing (rangeOf ann) ->
+        [ "The date it was due by had already passed." ]
       Left (Just (MkDeadline _ _ (Just anchor))) ->
         [ "Its WITHIN counts from " <> Text.strip (prettyLayout anchor) <> ", which came before it was entered." ]
       Left (Just (MkBefore _ _)) ->
@@ -11139,6 +11213,9 @@ emptyWindowNote inst (MkOpening _ _ moa) closing openAbsolute anchorIsClock open
   <> [ "so no act can be performed in time. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.2.)" ]
   where
     shape = case (closing, moa) of
+      -- a date that a duty reused from another contract kept ('rearmed')
+      (MkDeadline _ (Lit _ (NumericLit _ 0)) (Just (AnchorAt ann Lit {})), _) | isEmptyAnno ann ->
+        [ "its closing date stayed when the duty was reused, and the instant the AFTER opens the window is later," ]
       -- the absolute closing edge: a date, before the instant the AFTER reaches
       (MkBefore _ _, _) ->
         [ "the BEFORE date is earlier than the instant the AFTER opens the window," ]

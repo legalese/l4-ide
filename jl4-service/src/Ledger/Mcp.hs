@@ -277,7 +277,9 @@ stringAt k v = case at k v of
 
 -- | The prefix of every write tool's name: with the sanitized act name,
 -- which is at most 60 characters, it stays within the 64 the tool-name
--- rule allows.
+-- rule allows. An act whose name has no plain letters (Hebrew, Chinese) is
+-- named @act-input-@ and a code made from the whole name, because @input@ is
+-- the word 'sanitizePropertyName' puts where there is nothing else to keep.
 writeToolPrefix :: Text
 writeToolPrefix = "act-"
 

@@ -106,6 +106,8 @@ Available commands:
                            check: that the "subject to" and "notwithstanding"
                            phrases a decision cites are honoured by the
                            decisions it calls
+  lsp                      Run the language server, which editors start and talk
+                           to
 ```
 
 Run `l4 <command> --help` for the options of any subcommand. The notations L4 can export to are
@@ -127,7 +129,7 @@ The line is the release, then in brackets the branch it was built from, the comm
 
 A build that someone made from a working copy of the source is not a release, and says just `dev`.
 
-`jl4-lsp --version`, the language server that the editor runs, prints the same line. The server also sends it to the editor as its `serverInfo` when the editor connects, and writes it to its log when it starts.
+The language server, which the editor runs as `l4 lsp`, prints the same line when it is started under the name `jl4-lsp` and asked for its version: `jl4-lsp --version`. The server also sends it to the editor as its `serverInfo` when the editor connects, and writes it to its log when it starts.
 
 ---
 

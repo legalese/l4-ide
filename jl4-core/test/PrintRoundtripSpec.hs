@@ -225,6 +225,23 @@ spec = do
     keepsMeaning "a field named LIST" listFieldSrc
     -- The one place where it stays bare, as every corpus type spells it.
     roundtrips "a type headed by LIST, bare" ["LIST OF NUMBER"] listTypeSrc
+  -- A chain of RAND or ROR is grouped to the right, so a left operand that is a
+  -- chain of the same connective is one operand and has to keep its brackets:
+  -- `(a ROR b) ROR c` and `a ROR b ROR c` parse as two different trees, and
+  -- printed text has to parse back to the tree it was printed from.
+  describe "prettyLayout output keeps the brackets of a left operand that is an RAND or an ROR" $
+    for_ ["ROR", "RAND"] \ op -> it ("(a " <> T.unpack op <> " b) " <> T.unpack op <> " c") $ do
+      let operand who n = "(PARTY " <> who <> " MUST deliver WITHIN " <> n <> ")"
+          source expr = T.unlines ["GIVETH DEONTIC Person Action", "c MEANS", "  " <> expr]
+          printedOf src = case execProgramParser (toNormalizedUri (Uri "file:///print-roundtrip-spec")) src of
+            Left errs -> expectationFailure ("fixture source failed to parse: " <> show errs) >> pure ""
+            Right (modul, _warnings) -> pure (prettyLayout modul)
+          bracketed = source ("(" <> operand "Alice" "1" <> " " <> op <> " " <> operand "Bob" "2" <> ") " <> op <> " " <> operand "Alice" "3")
+          plain = source (operand "Alice" "1" <> " " <> op <> " " <> operand "Bob" "2" <> " " <> op <> " " <> operand "Alice" "3")
+      printedBracketed <- printedOf bracketed
+      printedPlain <- printedOf plain
+      printedBracketed `shouldNotBe` printedPlain
+      printedOf printedBracketed `shouldReturn` printedBracketed
   describe "prettyLayout names" $ do
     -- An inference variable is a generated name, so its seed is quoted for every
     -- reason but being a keyword.
