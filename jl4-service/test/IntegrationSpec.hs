@@ -5345,6 +5345,25 @@ spec = describe "integration" do
           fmap snd . (mcpPayloadText =<<) <$> mcpRpc baseUrl mgr "mcp-same-name" "tools/call"
             (Aeson.object ["name" Aeson..= tool, "arguments" Aeson..= Aeson.object []])
         List.sort [v | (_, v) <- named, any (maybe False (Text.isInfixOf ("\"value\":" <> v))) answers] `shouldBe` ["1", "2", "3", "4"]
+        -- The OpenAPI document lists them side by side too, at addresses that
+        -- each reach their own rule.
+        doc <- httpGet mgr (baseUrl <> "/deployments/mcp-same-name/openapi.json")
+        let paths = case wireAt doc ["paths"] of
+              Right (Aeson.Object o) -> [p | p <- map Aeson.Key.toText (Aeson.KeyMap.keys o), "/evaluation" `Text.isSuffixOf` p]
+              _ -> []
+            evaluate path = do
+              resp <- (`httpLbs` mgr) =<< buildJsonPost (baseUrl <> Text.unpack path) (Aeson.object ["arguments" Aeson..= Aeson.object []])
+              pure (answerOrError resp)
+        length paths `shouldBe` 4
+        List.sortOn show <$> mapM evaluate paths `shouldReturn` [(200, Right (FnLitInt n)) | n <- [1 .. 4]]
+        -- By the name that two of them share, neither.
+        shared <- evalFunction baseUrl mgr "mcp-same-name" "section-33D-1" (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        statusCode' shared `shouldBe` 404
+        wireAt shared ["error"] `shouldBe` Right (Aeson.String
+          "Function not found: `section-33D-1` is short for more than one function. Use section-33D-1-78b80a (`section 33D(1)`) or section-33D-1-6a7560 (`section 33D-1`)")
+        hiddenReq <- buildJsonPost (baseUrl <> "/deployments/mcp-same-name/functions/section-33D-1/evaluation") (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        hidden <- httpLbs hiddenReq { requestHeaders = ("X-Include-Functions", "false") : requestHeaders hiddenReq } mgr
+        wireAt hidden ["error"] `shouldBe` Right (Aeson.String "Function not found")
 
     it "MCP server is stateless: tools/list works without prior initialize" do
       -- Two cold POSTs back-to-back, no initialize between them. The new

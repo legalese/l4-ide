@@ -10,7 +10,7 @@ The examples use the `insurance-premium` deployment from [Deploy your rules](../
 
 ## Names in the API
 
-In addresses and arguments, spaces in names become hyphens: the rule `` `qualifies for discount` `` is called as `qualifies-for-discount`, and the field `` `risk score` `` is passed as `"risk-score"`.
+In addresses and arguments, spaces in names become hyphens: the rule `` `qualifies for discount` `` is called as `qualifies-for-discount`, and the field `` `risk score` `` is passed as `"risk-score"`. If two rule names differ only in punctuation, such as `` `section 33D(1)` `` and `` `section 33D-1` ``, each address ends in a short code. Copy it from the document.
 
 ## List the rules
 

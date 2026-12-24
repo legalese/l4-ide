@@ -6,7 +6,7 @@ import Test.Hspec
 
 import Backend.Api (FnLiteral (..), EvaluatorError (..), ParameterMismatch (..), prettyEvaluatorError)
 import L4.FunctionSchema (Parameters (..), Parameter (..))
-import Shared (sanitizeFunctionName, sanitizeParameters, sanitizePropertyName, sanitizePropertyNames, buildPropertyReverseMap, remapFnLiteralKeys, remapArguments, validateNoSanitizationCollisions, sanitizeFieldNamesInText)
+import Shared (functionUrlNames, resolveFunctionName, sanitizeFunctionName, sanitizeParameters, sanitizePropertyName, sanitizePropertyNames, buildPropertyReverseMap, remapFnLiteralKeys, remapArguments, validateNoSanitizationCollisions, sanitizeFieldNamesInText)
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
@@ -115,6 +115,28 @@ spec = describe "Sanitization" $ do
       descriptionAt ["properties", "Grosse", "description"] `shouldBe` Just "Größe: in m²"
       descriptionAt ["properties", "the-year", "description"] `shouldBe` Just "of the lease"
       descriptionAt ["properties", "home", "properties", nameOf "עיר", "description"] `shouldBe` Just "עיר"
+
+  describe "functions that share a sanitized name" $ do
+    let long = "the employee is treated as having broken the contract of service by "
+        sharing =
+          [ ("section 33D(1)", "section-33D-1-78b80a")
+          , ("section 33D-1", "section-33D-1-6a7560")
+          , (long <> "absence", "the-employee-is-treated-as-having-broken-the-contract-64acf8")
+          , (long <> "leaving", "the-employee-is-treated-as-having-broken-the-contract-6ad737")
+          ]
+        names = "levy owed" : map fst sharing
+
+    it "have a URL name each, and the others keep theirs" $
+      functionUrlNames names `shouldBe` Map.fromList (("levy owed", "levy-owed") : sharing)
+
+    it "are reached by that name and by the L4 name" $
+      for_ (("levy owed", "levy-owed") : sharing) $ \(name, url) -> do
+        resolveFunctionName url names `shouldBe` [name]
+        resolveFunctionName name names `shouldBe` [name]
+
+    it "are all meant by the name they share" $ do
+      resolveFunctionName "section-33D-1" names `shouldBe` ["section 33D(1)", "section 33D-1"]
+      resolveFunctionName "no-such-rule" names `shouldBe` []
 
   describe "sanitizePropertyNames (dedup)" $ do
     it "returns identity-ish map when no collisions" $ do
