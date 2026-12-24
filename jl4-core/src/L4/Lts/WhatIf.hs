@@ -116,7 +116,7 @@ module L4.Lts.WhatIf
   , confirmProposed
   , eventTaken
   , classify
-  , afterCommonPrefix
+  , newSteps
   , Verdict (..)
   , PassOver (..)
   , Outcome (..)
@@ -168,7 +168,7 @@ import L4.EvaluateLazy
   , prettyReductionOutcome
   , prettyRefusal
   )
-import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), EventKey (..), NormKey (..), StepOutcome (..), MemberOf (..))
+import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), JoinNote (..), JoinResult (..), MemberOf (..), NamedParty (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
@@ -2002,8 +2002,8 @@ data Outcome = MkOutcome
   { ocCandidate :: !Candidate
   , ocVerdict   :: !Verdict
   , ocSteps     :: ![DeonticStep]
-    -- ^ the steps the hypothetical caused: those past the longest prefix
-    -- the replay shares with the position's log ('afterCommonPrefix')
+    -- ^ the steps the hypothetical caused: the replay's, less one occurrence
+    -- of each step the position's log already had ('newSteps')
   }
 
 -- | Endpoint 22 \/ 24: append the hypothetical and run.
@@ -2015,7 +2015,7 @@ whatIf rig tr pos hyp = verdictOf pos . snd <$> replay rig tr [hypotheticalExpr 
 verdictOf :: Position -> Maybe (EvalDirectiveResult, [DeonticStep]) -> (Verdict, [DeonticStep])
 verdictOf pos = \ case
   Nothing -> (Untried "the replay produced no result", [])
-  Just (res, allSteps) -> (classify (contextOf steps) res, afterCommonPrefix pos.posSteps steps)
+  Just (res, allSteps) -> (classify (contextOf steps) res, newSteps pos.posSteps steps)
     where steps = filter (.dsOwn) allSteps
 
 -- | One candidate, tried: 'whatIf' on its hypothetical, with the tick's
@@ -2051,8 +2051,9 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
     let extra = [hypotheticalExpr hyp]
     replayed <- replay rig tr extra
     let (verdict, steps) = verdictOf pos (snd replayed)
+        whole = maybe [] (filter (.dsOwn) . snd) (snd replayed)
         verdict' = confirmBound cand.cdBound
-                     (confirmAct cand.cdKind cand.cdStep steps (confirmTick cand.cdKind hyp steps verdict))
+                     (confirmAct cand.cdKind cand.cdStep steps (confirmTick cand.cdKind hyp steps whole verdict))
     pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra pos.posNamed replayed)
 
 -- | One event of a history appended to the trace and replayed: the steps it
@@ -2086,11 +2087,13 @@ stepEvent rig tr pos e = do
 -- carries ('stepRefs'). The party's name does not tell obligations apart: one
 -- rule used for two obligations writes both at one place, a party the residual
 -- holds unforced has no name to compare, and two parties can print alike and
--- differ. The steps past the common prefix hold, beside the reason for the
--- hypothetical event, the reasons the same obligations had for the trace's
--- earlier events (the replay reads them again once it parts from the
--- position's log); an obligation's reason is the last of its steps that gives
--- one, which is the hypothetical's, the last event.
+-- differ. The steps read here are the replay's less those the position's log
+-- already had ('newSteps'), so they hold the reason for the hypothetical event
+-- and not the reasons the same obligations had for the trace's earlier events,
+-- which the replay reads again once it parts from the position's log (and,
+-- under an @ROR@ held apart from its other alternative, reads again further on
+-- than the point where the logs part); an obligation's reason is the last of
+-- its steps that gives one, which is the hypothetical's, the last event.
 --
 -- The act is built with its own obligation's party, so that obligation's step
 -- says the party matched. If it says it did not, the run did not take the act
@@ -2281,23 +2284,36 @@ valuesText vs = Text.intercalate ", " [ binderText r <> " = " <> prettyLayout e 
 
 -- | The tick's self-check; see 'tryCandidate'. Only a 'TickPast' is held to
 -- it; an act is the machine's to route however it likes.
-confirmTick :: CandidateKind -> Hypothetical -> [DeonticStep] -> Verdict -> Verdict
-confirmTick kind hyp steps verdict = case (kind, hyp) of
+--
+-- It is given the steps the tick caused, and the replay's own steps, all of
+-- them. An expiry is read from the steps the tick caused. The end of a group is
+-- read from the whole log: the group's verdict (@JoinFailed@, @JoinStalled@) is
+-- there whether the tick gave it or the position had it already, as it does
+-- for a group that was lost before the tick, and what shows the tick ended the
+-- group is that none of its members still waits at the end of the log. Read
+-- from the steps the tick caused, that depended on the order the machine logs
+-- a group's verdict and its members' last looks in. Only the groups of the
+-- norms the tick is computed from count: the verdict of another group, over
+-- before the tick, says nothing of the tick.
+confirmTick :: CandidateKind -> Hypothetical -> [DeonticStep] -> [DeonticStep] -> Verdict -> Verdict
+confirmTick kind hyp steps replayed verdict = case (kind, hyp) of
   (TickPast _ _, Tick _) | Untried _ <- verdict -> verdict   -- the replay already said why
   (TickPast d lives, Tick t)
-    | not (any revealsExpiry steps || any (isJust . (.lnMember)) lives && any endsGroup steps) -> Untried $
+    | not (any revealsExpiry steps || any (endsGroup [ f.faJoinSite | l <- lives, Just f <- [l.lnMember] ]) replayed) -> Untried $
         "the tick to " <> prettyRatio t <> " past the deadline computed as " <> prettyRatio d
         <> " revealed no expiry: deadlineOf's arithmetic did not agree with the machine"
   _ -> verdict
   where
     -- a barrier that was lost already, or that is only a permission, says of its
-    -- own deadline that it is over, and nobody in it waits after that
-    endsGroup s = case s.dsOutcome of
-      JoinFailed _ -> nobodyWaitsIn (s.dsNorm >>= (.nkSite))
-      JoinStalled  -> nobodyWaitsIn (s.dsNorm >>= (.nkSite))
+    -- own deadline that it is over, and nobody in it waits after that; 'sites'
+    -- are those of the groups the tick's own norms are members of
+    endsGroup sites s = case s.dsOutcome of
+      JoinFailed _ -> endsOwn sites s
+      JoinStalled  -> endsOwn sites s
       _            -> False
+    endsOwn sites s = let site = s.dsNorm >>= (.nkSite) in site `elem` sites && nobodyWaitsIn site
     nobodyWaitsIn site = null
-      [ () | w <- steps, Waiting <- [w.dsOutcome], Just m <- [w.dsNorm >>= (.nkMember)], m.moJoinSite == site ]
+      [ () | w <- replayed, Waiting <- [w.dsOutcome], Just m <- [w.dsNorm >>= (.nkMember)], m.moJoinSite == site ]
     revealsExpiry s = case s.dsOutcome of
       Expired _ _     -> True
       JoinExpired _ _ -> True
@@ -2313,12 +2329,68 @@ confirmTick kind hyp steps verdict = case (kind, hyp) of
       JoinFailed _    -> False
       JoinStalled     -> False
 
--- | The replay's steps past the position's: the two logs agree up to the
--- point where the hypothetical changes what the machine sees, and diverge
--- there (a @Waiting@ in the position becomes a match in the replay, say).
--- The replay is deterministic, so a prefix comparison finds that point.
-afterCommonPrefix :: [DeonticStep] -> [DeonticStep] -> [DeonticStep]
-afterCommonPrefix before after = drop (length (takeWhile id (zipWith (==) before after))) after
+-- | The steps a hypothetical caused: the replay's log, less one occurrence of
+-- each step the position's log already had.
+--
+-- This is a multiset difference and not a comparison of prefixes, because the
+-- two logs do not stay in step. The machine runs the left operand of an @RAND@
+-- or @ROR@ over every event, and only then the right one, when the @ROR@ is
+-- held apart from its other alternative (one alternative can reach a
+-- @REFUSE@, or reads an input that is not known), so a hypothetical that
+-- changes what the left operand does changes the middle of the log, and
+-- everything the right operand did before is still there, further on. A
+-- prefix comparison would count that history as the hypothetical's, and read
+-- an earlier event's step as the act being taken. A step carries its norm, its
+-- activation and its clock, so two steps that agree in those are the same
+-- thing happening, and a hypothetical that repeats an earlier event still
+-- leaves its own step standing, because only one occurrence is removed. The
+-- replay's order is kept.
+--
+-- The steps the two logs start with in common are dropped first, which is the
+-- same answer and does not compare each of a long log's steps with every one
+-- of the other's; what is left is compared as multisets ('sameStep').
+newSteps :: [DeonticStep] -> [DeonticStep] -> [DeonticStep]
+newSteps before after = go (map sameStep hadMore) [ (sameStep s, s) | s <- afterMore ]
+  where
+    shared = length (takeWhile id (zipWith (\ b a -> sameStep b == sameStep a) before after))
+    hadMore = drop shared before
+    afterMore = drop shared after
+    go _ [] = []
+    go had ((k, s) : rest) = case removeFirst k had of
+      Just had' -> go had' rest
+      Nothing   -> s : go had rest
+    removeFirst k = \ case
+      []                 -> Nothing
+      h : hs | h == k    -> Just hs
+             | otherwise -> (h :) <$> removeFirst k hs
+
+-- | A step without the texts the log peeks at: the event's action and party,
+-- the norm's bearer, and the party and the reason that a breach in the outcome
+-- names (blamed, missed by, or declared). The log never forces what it
+-- prints, so each says how much had been evaluated when the step was logged,
+-- which differs between a run and a longer run of the same trace, so the same
+-- look at an event can be logged with different texts in the replay and in the
+-- position's run (an act that holds a value is such an event: the third trace
+-- of @jl4/examples/lts/guarded-ror.l4@ is listed as moving things along when
+-- steps are compared as they are logged). The place of the obligation, its
+-- activation, its modal, the stamp, the clock and the rest of the outcome
+-- stay: that a declared breach named a party stays too, as 'PartyNamed'
+-- against 'NobodyNamed'.
+sameStep :: DeonticStep -> DeonticStep
+sameStep s = s
+  { dsEvent = (\ e -> e {ekParty = Nothing, ekPartyName = Nothing, ekAction = Nothing}) <$> s.dsEvent
+  , dsNorm = (\ k -> k {nkBearer = Nothing, nkBearerName = Nothing}) <$> s.dsNorm
+  , dsOutcome = case s.dsOutcome of
+      Breached b -> Breached (unnamed b)
+      Joined c n -> Joined c (n {jnResult = case n.jnResult of { JoinBreached b -> JoinBreached (unnamed b); r -> r }})
+      o          -> o
+  }
+  where
+    unnamed b = b {bsBlame = Nothing, bsBlameName = Nothing, bsFailures = map failure b.bsFailures}
+    failure = \ case
+      MissedSummary _ what deadline -> MissedSummary Nothing what deadline
+      DeclaredSummary (PartyNamed _) _ -> DeclaredSummary (PartyNamed Nothing) Nothing
+      DeclaredSummary NobodyNamed _ -> DeclaredSummary NobodyNamed Nothing
 
 classify :: MarkingContext -> EvalDirectiveResult -> Verdict
 classify ctx res = case res.result of
