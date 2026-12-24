@@ -1,6 +1,6 @@
 #!/bin/sh
 # Print the four build-identity variables that LSP.L4.BuildInfo bakes into
-# `l4` and `jl4-lsp`, one VAR=value per line, for a CI job to append to
+# `l4`, one VAR=value per line, for a CI job to append to
 # $GITHUB_ENV before it builds:
 #
 #   bash etc/build-identity.sh >> "$GITHUB_ENV"

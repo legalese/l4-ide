@@ -1,0 +1,43 @@
+-- two-ledgers.l4 with the rules of taken.l4 written in the file: the control, which
+-- must give the same TRUE and then FALSE.
+
+IMPORT prelude
+
+GIVEN dflt IS A BOOLEAN
+GIVETH A BOOLEAN
+`is taken` dflt MEANS fromMaybe dflt (RECALL OFFICIAL's `taken`)
+
+GIVETH A BOOLEAN
+`taken now` MEANS `is taken` WITH dflt IS FALSE
+
+DECLARE Actor IS ONE OF Bob
+DECLARE Act IS ONE OF `say yes`, `say no`, look
+
+GIVETH A DEONTIC Actor Act
+`ask` MEANS
+    PARTY Bob
+    MAY look
+    WITHIN 10
+    HENCE COMMIT `seen` IS `taken now` HENCE FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`yes then look` MEANS
+    PARTY Bob
+    MAY `say yes`
+    WITHIN 10
+    HENCE COMMIT `taken` IS TRUE HENCE `ask`
+
+GIVETH A DEONTIC Actor Act
+`no then look` MEANS
+    PARTY Bob
+    MAY `say no`
+    WITHIN 10
+    HENCE COMMIT `taken` IS FALSE HENCE `ask`
+
+#TRACE `yes then look` AT 0 WITH
+    PARTY Bob DOES `say yes` AT 1
+    PARTY Bob DOES look AT 2
+
+#TRACE `no then look` AT 0 WITH
+    PARTY Bob DOES `say no` AT 1
+    PARTY Bob DOES look AT 2

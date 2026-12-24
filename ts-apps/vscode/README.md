@@ -40,7 +40,7 @@ Deployed rules show up as MCP tools that Claude, Cursor, Copilot, and other agen
 
 ### Rich language support
 
-Syntax highlighting, IntelliSense, error diagnostics, go-to-definition, symbol search, hover docs — everything you expect from a modern language extension, powered by the bundled `jl4-lsp` language server.
+Syntax highlighting, IntelliSense, error diagnostics, go-to-definition, symbol search, hover docs — everything you expect from a modern language extension, powered by the bundled L4 language server.
 
 ### Docs in the sidebar
 
@@ -194,13 +194,13 @@ Run `l4 --help` for available subcommands.
 ### Requirements
 
 - VS Code 1.94.0 or higher
-- `jl4-lsp` language server (bundled in platform-specific builds)
+- `l4`, which is also the language server (bundled in platform-specific builds)
 
 ### Configuration
 
 | Setting                    | Purpose                                                                        |
 | -------------------------- | ------------------------------------------------------------------------------ |
-| `jl4.serverExecutablePath` | Path to the jl4-lsp executable                                                 |
+| `jl4.serverExecutablePath` | Path to the `l4` to run as the language server (an older `jl4-lsp` works too)  |
 | `jl4.trace.server`         | Enable server communication tracing (`off`/`messages`/`verbose`)               |
 | `jl4.serviceUrl`           | URL of the jl4-service for deploying rules (leave empty for Legalese Cloud)    |
 | `jl4.serviceApiKey`        | API key for authenticating with a self-hosted jl4-service                      |
@@ -209,17 +209,17 @@ Run `l4 --help` for available subcommands.
 
 ### Custom language server setup
 
-Platform-specific extension builds (macOS ARM64, Windows x64, etc.) bundle `jl4-lsp` and need no setup. On the universal build, install the language server manually:
+Platform-specific extension builds (macOS ARM64, Windows x64, etc.) bundle `l4` and need no setup. On the universal build, install it from a checkout of this repository:
 
 ```bash
-cabal install exe:jl4-lsp --overwrite-policy=always
+cabal install exe:l4 --overwrite-policy=always
 ```
 
 Or specify the path manually in your user settings. Workspace settings are ignored here, so that opening a repository can't choose which program runs:
 
 ```json
 {
-  "jl4.serverExecutablePath": "/path/to/jl4-lsp"
+  "jl4.serverExecutablePath": "/path/to/l4"
 }
 ```
 

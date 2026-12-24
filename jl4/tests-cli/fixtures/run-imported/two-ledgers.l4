@@ -1,0 +1,49 @@
+-- legalese/l4-ide#1262: the one-hop witness that tells a copy of an imported rule
+-- that one directive left behind from a fresh one. Two traces whose ledgers hold
+-- different things at the same version: each commits `taken` once (version 1),
+-- the first as TRUE and the second as FALSE, and then reads `taken now`, a rule
+-- of taken.l4 with no inputs that reads the ledger, and records what it read as
+-- `seen`. Each trace has a ledger of its own and must read the imported rule
+-- afresh: TRUE, then FALSE. A copy left over from the first trace would be
+-- valid at version 1 in the second as well (the ledger's version counts writes,
+-- and each trace made one), and would give TRUE twice. Since
+-- legalese/l4-ide#1237 the pair of traces of two-traces.l4 no longer tells the
+-- two apart, because the evaluator reads `taken now` again once the ledger has
+-- changed. two-ledgers-guard.l4, -hop.l4 and -fn.l4 are the same pair acting on
+-- what is read (one import away, two imports away, and through an imported rule
+-- with an input); this file is the one that records the value.
+
+IMPORT prelude
+IMPORT taken
+
+DECLARE Actor IS ONE OF Bob
+DECLARE Act IS ONE OF `say yes`, `say no`, look
+
+GIVETH A DEONTIC Actor Act
+`ask` MEANS
+    PARTY Bob
+    MAY look
+    WITHIN 10
+    HENCE COMMIT `seen` IS `taken now` HENCE FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`yes then look` MEANS
+    PARTY Bob
+    MAY `say yes`
+    WITHIN 10
+    HENCE COMMIT `taken` IS TRUE HENCE `ask`
+
+GIVETH A DEONTIC Actor Act
+`no then look` MEANS
+    PARTY Bob
+    MAY `say no`
+    WITHIN 10
+    HENCE COMMIT `taken` IS FALSE HENCE `ask`
+
+#TRACE `yes then look` AT 0 WITH
+    PARTY Bob DOES `say yes` AT 1
+    PARTY Bob DOES look AT 2
+
+#TRACE `no then look` AT 0 WITH
+    PARTY Bob DOES `say no` AT 1
+    PARTY Bob DOES look AT 2
