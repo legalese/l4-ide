@@ -4,7 +4,11 @@
 --    The Club may charge a member for each court hire, and the member must pay each charge in full within 14 days."
 -- The same tally with UNNUMBERED hires: the two copies of `a hire and its payment` joined by RAND are each
 -- offered the first charge, both take it, and both record 120. Run it with `l4 run`; the ledger is on `unstable` only.
--- The first two traces stop with the error "The two sides of a RAND read each other's records ..." and `l4 run` exits 1.
+-- Until 2026-12-24 the first two traces stopped with the error "The two sides of a RAND read each other's records ..."
+-- and `l4 run` exited 1. Meng ruled that day (legalese/l4-ide#1252) that two copies that each record are two records,
+-- so `l4 run` now exits 0, and `l4 check` warns "This RAND has the same rule on both sides". The tally counts both copies:
+-- in the second trace the ledger holds the charge of 120 and its payment twice and the charge of 80 not at all, so the
+-- booking with 80 unpaid is accepted (FULFILLED) where the numbered tally of e5-13-club-tally.l4 leaves it waiting.
 IMPORT prelude
 IMPORT daydate
 

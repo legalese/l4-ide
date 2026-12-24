@@ -39,7 +39,7 @@
 -- in step, that number is the event's position in the trace. The check
 -- refuses a read that saw a sibling's record not 'earlier' than it, a read
 -- that missed one 'earlier' than it, and a @RECALL ALL@ that saw sibling
--- records out of that order. The check changes no read, stores nothing in
+-- records out of that order and not known to be equal. The check changes no read, stores nothing in
 -- the ledger, and forces nothing: a compound's time that is still a thunk is
 -- logged as the compound's start ('StartOf') and filled in once the machine
 -- has evaluated it for its own reasons.
@@ -90,7 +90,9 @@
 --   property) gets the cell's last entry. Different values at one event stop
 --   the run, as N19 rules; a record that lands after a sibling's record from
 --   a later instant is refused, as N10's option B. Equal values pass both,
---   and a plain @RECALL@ made later passes them too (legalese/l4-ide#1252).
+--   and a @RECALL@ or a @RECALL ALL@ made later passes them too
+--   (legalese/l4-ide#1252, ruled by Meng 2026-12-24: two records, one on each
+--   side, are two records, and a @RECALL ALL@ lists both).
 -- * Silent: a read whose evaluation is deferred (a @RECALL@ inside a value
 --   that is stored unevaluated and forced later) is checked where it is
 --   forced, not where it is written.
@@ -105,10 +107,11 @@
 --   read of the cell in the value.
 -- * Over-refusal, by design (assumed, not ruled): @EVAL AS OF SYSTEM TIME@
 --   and @EVAL UNDER VALID TIME@ bounds are not applied, so a write such a
---   bound would hide is still compared; a @RECALL ALL@ that sees two sibling
---   entries of one value out of order is refused even when what the rule does
---   with the list would come out the same; and an access whose instant is
---   never known counts as simultaneous with every other.
+--   bound would hide is still compared; and an access whose instant is never
+--   known counts as simultaneous with every other. Equal as printed is equal
+--   here: a non-whole number prints through @Double@, so two numbers that differ
+--   past its precision pass for equal, and a @RECALL ALL@ then shows which came
+--   first (legalese/l4-ide#1252); two functions print alike too.
 module L4.EvaluateLazy.SiblingReads
   ( LedgerKey (..)
   , OperandPath
@@ -376,16 +379,17 @@ earlier s a b = case (a.acInstant, b.acInstant) of
 --    siblings of each other, stand in the ledger in an order other than the
 --    order of their instants (or at one instant, where no order between them
 --    is the trace's), and the read's answer depends on that order: the last
---    entry for @RECALL@, the whole list for @RECALL ALL@. A @RECALL@ passes
---    when the last entry and the one it is out of order with are known to
---    carry the same value ('knownEqual'): whichever of the two is last, it
---    answers the same (legalese/l4-ide#1252, NORM-LOG-SPEC N19: equal values
---    are not an error). 'checkWrite' (rules 4 and 5) refuses, when the second
---    of two sibling records is made, every pair that is out of order and not
---    known to be equal, so the pairs that reach this rule are the equal ones.
---    A plain @RECALL@ passes them; a @RECALL ALL@ is still refused, although
---    the list it returns is the same whichever of the two is first
---    (legalese/l4-ide#1252 asks for it to answer; that is held).
+--    entry for @RECALL@, the whole list for @RECALL ALL@. A read passes when
+--    the two entries it is out of order with are known to carry the same value
+--    ('knownEqual'; for a @RECALL@ the last entry and the other): whichever of
+--    the two is first, the answer is the same, the last value for a @RECALL@
+--    and the same list for a @RECALL ALL@, which exchanging two equal entries
+--    leaves as it is (legalese/l4-ide#1252, NORM-LOG-SPEC N19: equal values
+--    are not an error, and, ruled 2026-12-24, both records are in the list).
+--    'checkWrite' (rules 4 and 5) refuses, when the second of two sibling
+--    records is made, every pair that is out of order and not known to be
+--    equal, so the pairs that reach this rule are the equal ones, which it
+--    passes: the rule stays as a guard for the day the two checks come apart.
 checkRead :: LedgerKey -> Text -> Bool -> (Int -> OperandPath -> Bool) -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
 checkRead key cell readAll hidden site inst st
   | not (inCompound st) = Right st
@@ -421,7 +425,8 @@ checkRead key cell readAll hidden site inst st
           [ refusal inst st key cell (OutOfOrder a) theRead b s
           | (i, a) <- zip [0 :: Int ..] writes, (j, b) <- zip [0 ..] writes, i < j
           , Just s <- [divergence a.acPath b.acPath]
-          , not (earlier s a b) ]
+          , not (earlier s a b)
+          , not (knownEqual a b) ]
       | otherwise = case reverse writes of
           -- the entry the read returns is the last in the ledger; the trace's
           -- order gives the same one only when it is later than every entry a
@@ -718,7 +723,6 @@ refusal inst st key cell rule r w s = Text.unwords $
         <> [ "To know whether this changes the ROR's answer, L4 would have to keep running the other alternative too, which it does not do yet, so it refuses the read rather than answer from it."
            | op == "ROR" ] )
   <> [ "An EVERY runs its members as the sides of a RAND, so this holds between its members too." | fork ]
-  <> equalRecordsHint
   <>
   [ "Rewrite the rule so that the side that reads the record also makes it,"
   , "or make the record before the " <> op <> " starts."
@@ -752,16 +756,6 @@ refusal inst st key cell rule r w s = Text.unwords $
     describeSide a = case a.acPath of
       (s', _) : _ | s' /= s, not (fork && maybe False (.scFork) (IntMap.lookup s' st.ssScopes)) -> ", inside " <> sideOf a <> ","
       _ -> ""
-    -- The two records of a read out of order carry one value (checkWrite stops
-    -- every other pair when the second is made), so a plain RECALL, which gives
-    -- the last one, would answer: say so, and say what makes a RECALL ALL
-    -- answer (legalese/l4-ide#1252).
-    equalRecordsHint = case rule of
-      OutOfOrder a | knownEqual a w ->
-        [ "The two records carry the same value, so a plain RECALL, which gives the last record, would answer either way."
-        , "If both come from two copies of one rule that take the same event, number the copies (a charge number in the act) so that each takes only its own."
-        ]
-      _ -> []
     middle = case rule of
       FutureSeen _ ->
         [ whoAt r <> " read " <> record <> at r <> site r <> ","

@@ -1030,7 +1030,7 @@ The booking is gated on a balance, everything charged less everything paid, whic
 So the duties write the account and the gate reads it ([state-ledger.md](../state-ledger.md); `unstable` only: `main` 1.7.116 rejects the three `e5-13` probes with a parse error on the line that holds `RECALL ALL`).
 
 **Write** each hire as a permission whose performance records the amount and arms the duty to pay it, the payment as a duty whose performance records what was paid, and the gate as a read of both totals.
-Number the hires: each side of a `RAND` is offered every event, so two copies of one unnumbered hire rule both take the first charge, record it twice, and the run stops with an error.
+Number the hires: each side of a `RAND` is offered every event, so two copies of one unnumbered hire rule both take the first charge and record it twice, and the tally counts both (see "Where this stops" below).
 
 ```l4
 IMPORT prelude
@@ -1093,9 +1093,15 @@ A waiting duty prints as written, `MUST pay n owed`, without the charge's number
 **Where this stops.**
 
 - The number of hires is fixed by the rule.
-  The obvious way to allow any number, an `ROR` of charging, paying and booking that calls itself, stops at run time, because its sides read each other's records (probe `entry-probes/e5-13-tally-ror.l4`: all four traces stop with an error and `l4 run` exits 1).
-  `l4 check` is silent there, as it is for a `RAND`: an `ROR` of this shape runs its sides in step (NORM-LOG-SPEC N18's skip, 2026-12-17), and the check-time warning is for an `ROR` that runs one side after the other.
-- Unnumbered hires on a `RAND` are refused too, but `l4 check` is silent there (no warning) and only the run stops: both copies record the first charge, and `l4 run` exits 1 with the error "The two sides of a RAND read each other's records" (probe `entry-probes/e5-13-tally-unnumbered.l4`).
+  The obvious way to allow any number, an `ROR` of charging, paying and booking that calls itself, gives a wrong tally, and says nothing.
+  Until 2026-12-24 it stopped at run time, because its sides read each other's records; since Meng's ruling of that day that two records are two records (NORM-LOG-SPEC N19, legalese/l4-ide#1252) a `RECALL ALL` lists the records of both sides, and `l4 run` exits 0 (probe `entry-probes/e5-13-tally-ror.l4`).
+  The `ROR` runs more than one copy of itself on every event, so charges and payments are recorded more than once (in the first trace the charge of 80 is recorded three times and its payment five times, the payment of 120 twice) and the sum counts every one.
+  `l4 check` is silent there: the same rule is not an operand of one chain, the recursion reaches it through a `HENCE`, and an `ROR` of this shape runs its sides in step (NORM-LOG-SPEC N18's skip, 2026-12-17), so the check-time warning for an `ROR` that runs one side after the other does not apply.
+  Do not write a tally this way; number the hires and join them with `RAND`, as above.
+- Unnumbered hires on a `RAND` are two copies of one rule, and each copy takes the first charge and records it.
+  Until 2026-12-24 that stopped at run time with the error "The two sides of a RAND read each other's records"; now `l4 run` exits 0 and counts both records (probe `entry-probes/e5-13-tally-unnumbered.l4`), and `l4 check` warns "This RAND has the same rule on both sides" (code `lint/same-rule-on-both-sides`).
+  The tally is then wrong: in the probe's second trace the ledger holds the charge of 120 and its payment twice and the charge of 80 not at all, so the booking with 80 unpaid is accepted, where the numbered tally leaves it waiting.
+  Number the hires (a charge number in the act), so that each copy takes only its own, and the warning goes.
 - A record is stamped with the time the evaluation ran, not the trace's date, so "the balance on 1 June" cannot be read from the stamps; put a date a clause needs into the recorded value.
 - A clause whose answer is a date, such as "the booking takes effect once the account is within the limit", is a different problem: the answer is the later of the booking and the day the balance came down, and that needs dates inside the records.
 - Read the first sentence first (entry [5.12](#e5-12)): "bring each machine back" makes each duty arise at its pickup; "name an operator" does not, and then the booking only times a duty that exists without it.

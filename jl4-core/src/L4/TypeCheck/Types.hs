@@ -11,7 +11,7 @@ import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
 import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..))
 import L4.Lexer (PosToken, FixityDirection)
-import L4.Lint.SiblingReads (SiblingRead (..))
+import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingRead (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
 import L4.TypeCheck.With
@@ -712,6 +712,13 @@ data CheckWarning
     -- ('L4.Lint.SiblingReads'). A warning, as NORM-LOG-SPEC N10 requires of
     -- a static check: the run-time check is the refusal, and a
     -- writer-before-reader order is legitimate.
+  | SameRuleOnBothSides CopiesOfARule
+    -- ^ legalese/l4-ide#1252: the same rule, with the same inputs, appears
+    -- more than once in one chain of @RAND@s or of @ROR@s and makes a record
+    -- ('L4.Lint.SiblingReads.copiesOfARule'). Each copy takes every event and
+    -- makes its own record, so the ledger holds one for each: ruled by Meng
+    -- 2026-12-24 (NORM-LOG-SPEC N19), a @RECALL ALL@ lists them all. A
+    -- warning: two copies may be meant.
   | PercentReachChanged PercentReachChange
     -- ^ A @%@ written after the last input of a call: an application, or a
     -- call of a rule that starts with a word, at the top of a phrase or as an
@@ -1309,6 +1316,7 @@ checkWarningCode = \ case
   OpenedFieldShadowsDefinition {} -> "lint/opened-field-shadows-definition"
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
+  SameRuleOnBothSides {}          -> "lint/same-rule-on-both-sides"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
@@ -1457,6 +1465,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
   rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
+  rangeOf (CheckWarning (SameRuleOnBothSides c)) = c.compound
   rangeOf (CheckWarning (CycleAlarm w)) = w.at
   rangeOf (CheckWarning (OpenedFieldShadowsDefinition s)) = rangeOf s.fieldRead
   rangeOf (SuspiciousBinderPattern b _)     = rangeOf b
