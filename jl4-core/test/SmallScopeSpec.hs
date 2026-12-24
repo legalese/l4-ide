@@ -7,14 +7,19 @@
 --
 -- == The laws
 --
---   * /Law 1/ (legalese/l4-ide#1273 and #1260): a run over @xs ++ ys@ is the run
---     over @ys@ of what @xs@ left, for every contract, every list, every cut,
---     empty calls and later starts included. Equality is everything printed
---     and serialised, and the notes and the ledger (phase A's 'answerOf' and
---     'sidesOf'). It is checked in two passes: a later call starts at the
---     instant of the last event before it ('AtLastEvent', what the manual
---     asks for), and as late as it can, at the instant of its own first event
---     ('AtNextEvent').
+--   * /Law 1/ (legalese/l4-ide#1260; #1273 for the later start): a run over
+--     @xs ++ ys@ is the run over @ys@ of what @xs@ left, for every contract,
+--     every list, every cut, empty calls and later starts included. Equality
+--     is everything printed and serialised, and the notes and the ledger
+--     (phase A's 'answerOf' and 'sidesOf'). It is checked in two passes: a
+--     later call starts at the instant of the last event before it
+--     ('AtLastEvent', what the manual asks for), and as late as it can, at the
+--     instant of its own first event ('AtNextEvent'). legalese/l4-ide#1301
+--     fixed #1273 (a deadline does not move when a contract is resumed late),
+--     so the second pass is an ordinary pass: it is classified as the first is,
+--     and a fault that shows only at a later start is in 'Unexplained' or in a
+--     Silent class like any other. (Before #1301 it had a class of its own for
+--     #1273; a rebase onto it emptied that class, and the class went.)
 --   * /Law 2/ (new): the order of a roll, and of the sides of a @RAND@, decide
 --     nothing. The same contract with the roll of every @EVERY@ written
 --     backwards, and, separately, with the sides of every @RAND@ swapped, gives
@@ -22,7 +27,8 @@
 --     same blamed parties and deadlines, compared as law L1 of
 --     "BreachClocksSpec" compares them: a compound still waiting prints its
 --     operands in written order, so two residuals are compared only as
---     "still waiting".
+--     "still waiting". Law 2 makes one call over all the events and never cuts
+--     them, so a roll kept in a group across calls is not tested by it.
 --
 -- == What is enumerated
 --
@@ -33,71 +39,103 @@
 -- one act no obligation takes. (The act no obligation takes is left out of
 -- the lists of three at the scopes where the table says so, to keep their
 -- size down.) Instants: along a grid made of the clock, each deadline the
--- contract's text names, and the instant after each, by order and ties and
--- not by number. Two of the weakly increasing assignments are run
--- ('Tour' and 'Tied'), not every one: all of them is a factor of 10 to 30 more
--- runs than any scope can afford ('Weak'; @L4_SMALL_ALL_TIMES=1
--- L4_SMALL_SIZE_ONLY=1@ counts it). Cuts: into two at every place, the end
--- included (the second call empty) and the start (the first call empty), and
--- into three at every pair of places, empty calls included; for a list of
--- three events a call for every event is among them.
+-- contract's text names, the instant before it (when that is above 0) and the
+-- instant after it, by order and ties and not by number. Three of the weakly
+-- increasing assignments are run ('Tour' from the instant before the first
+-- deadline, 'Late' from the deadline itself, and 'Tied' all on it); one more,
+-- every event at the clock ('Zero'), is in no scope, because it would take the
+-- full scope to 4.6 million runs (@L4_SMALL_PROFILES@ asks for it). Every
+-- assignment ('Weak')
+-- is 9.6 times the runs at ci and 23.4 times at full (@L4_SMALL_ALL_TIMES=1
+-- L4_SMALL_SIZE_ONLY=1@ counts it). 'Tour' reaches the core case of a barrier
+-- that carries its join from one call to the next: a member acts, the call
+-- ends, and the other acts on time at a later instant; a test says that every
+-- barrier of two members at ci has such a list. Cuts: into two at every place,
+-- the end included (the second call empty) and the start (the first call
+-- empty), and into three at every pair of places, empty calls included; for a
+-- list of three events a call for every event is among them.
 --
 -- == How a cut is classified
 --
 -- Phase A's 'c2ClassOf' puts every cut in the class phase A's C2 puts it in,
--- so that a known exception has one name in both modules ('Loud',
--- 'LostSide', 'RefuseInOr', 'SilentNoRor', 'SilentWithRor', 'LedgerDiffers',
--- 'NoteOnly', 'Unexplained', and 'SameWaiting', which is no difference). One class is
--- added for the second pass, 'LateStart': the cut's answer is neither the one
--- run's nor the answer of the same cut with the calls started at the last
--- event, so the start is all that the two runs of the cut differ in. A
--- barrier waiting at an end of a call is told as phase A tells it, from the
--- deontic log of the first events run alone ('barrierWaits', 'classify').
+-- in both passes, so that a known exception has one name in both modules
+-- ('Loud', 'LostSide', 'RefuseInOr', 'SilentNoRor', 'SilentWithRor',
+-- 'LedgerDiffers', 'NoteOnly', 'Unexplained', and 'SameWaiting', which is no
+-- difference). A barrier waits at a cut only when something happens to it after
+-- the cut ('barrierWaits': a later call holds an event of its members' action
+-- or an event stamped past a deadline of theirs), told from the deontic log of
+-- the first events run alone ('classify'). A waiting barrier is tested before
+-- 'LostSide' and 'RefuseInOr', so that a lost side across a call where a group
+-- waited is a Silent class (PR 3b's), and 'LostSide' is a lost side with no
+-- group waiting. 'LedgerDiffers' needs a @RECORD@, @COMMIT@ or @ATTEST@ on a
+-- side of an @ROR@, and 'NoteOnly' an @ROR@ with a @REFUSE@ operand;
+-- the same answers with other notes or another ledger are 'Unexplained'.
 -- Each class is counted loud (the calls stop with an error or a refusal) and
 -- silent (they answer), and a cut that answers @FULFILLED@ where the one run
 -- does not is counted apart, by class and pass.
 --
+-- The notes of a run are compared with its ledger ('sidesOf') and they are
+-- real: the case where one run notes that an obligation was entered after its
+-- own deadline and a cut at the instant of the arming does not (the case of
+-- 'NoteOnly' and of the notes-only cuts of 'LedgerDiffers') gives the same notes
+-- in the CLI as in this harness, whatever the module's size, the trace policy
+-- or the deontic log (a test runs it under the CLI's policy; `l4 run --json` on
+-- a build with #1301 printed the same). The table says, for 'LedgerDiffers', in
+-- how many cuts the ledger differs and in how many only other notes do.
+--
 -- In law 2, a difference of a roll's order in a barrier whose members complete
 -- at one instant is told from any other by what it is ('barrierTie'): two
--- members of one barrier act on time at one instant. Two refusals are equal,
--- whatever they say: that is Strategy's ruling (2026-12-24), and not this
--- module's. No rule says which of two refusals is reported, so law 2 compares a
--- refusal as "refused" and not by its text ('l2Key').
+-- members of one barrier act on time at one instant. That is a property of the
+-- events, not of the difference: a difference elsewhere in a contract with such
+-- a barrier is called #1181 too, which is why every case of it is read (the 12
+-- at full were all #1181). Two refusals are equal, whatever they say: that is
+-- Strategy's ruling (2026-12-24), and not this module's. No rule says which of
+-- two refusals is reported, so law 2 compares a refusal as "refused" and not by
+-- its text ('l2Key').
 --
 -- == Pins and the golden file
 --
 -- Every count of every class is pinned for the @ci@ scope ('pinsFor'), and a
--- cut that answers @FULFILLED@ where the one run does not is pinned at none
--- in the first pass. PR 3b must bring the classes of #1266 ('Loud',
--- 'SilentNoRor', 'SilentWithRor') to zero, and these pins then fail, which is
--- the signal to delete them. 'LostSide' is not one of them (Strategy's ruling,
--- 2026-12-24: the answer of a call that ends there has to show the lost side
--- while the other side can still fail at that instant, and PR 3b does not
--- change it), and 'LedgerDiffers' is legalese/l4-ide#1260 case 3. The golden file ('goldenFile') holds, for each class and pass and contract, the
--- number of cuts and a hash of their identities, so that a change in what a
--- class holds is a visible diff.
+-- cut that answers @FULFILLED@ where the one run does not is pinned at none in
+-- both passes. PR 3b must bring the classes of #1266 ('Loud', 'SilentNoRor',
+-- 'SilentWithRor') to zero, and these pins then fail, which is the signal to
+-- delete them. 'LostSide' is a listed exception (Strategy's ruling,
+-- 2026-12-24: the answer of a call that ends with an open @ROR@ has to show the
+-- lost side while the other side can still fail at that instant; every case
+-- seen so far holds a barrier that was armed and that nothing happened to after
+-- the cut, and a lost side across a call where a group waited is a Silent class),
+-- and
+-- 'LedgerDiffers' is legalese/l4-ide#1260 case 3. The golden file
+-- ('goldenFile') holds, for each class and pass (or law-2 change) and
+-- contract, the number of cuts and the sum of the hashes of their identities,
+-- an identity being the contract, the events, the cut and the answer: so a
+-- cut that moves between classes, or whose answer changes within one, moves a
+-- line. The full scope has no golden file: a merge writes @identities.txt@ in
+-- the directory of the shards, the same lines for the whole run, so that two
+-- runs can be diffed by class and contract.
 --
 -- == Scopes and what they cost
 --
 -- @L4_SMALL_SCOPE@ is @ci@ (the default, a few tens of thousands of runs, in
 -- the gate: the pairs of 5 kinds with lists of up to two events, and one pair
--- with lists of up to three, 'ciRegression'), @full@ (every contract the generator writes of one part, and the
--- pairs of its 13 core kinds) or @nightly@ (three parts of 12 kinds: only its
--- size is stated, and it is not run). The type checker is most of the time.
--- A module holds up to 1,500 directives, the events of a run are given by one
--- named list per run and @take@/@drop@ slices of it, and every run is in
--- process. @L4_SMALL_SIZE_ONLY=1@ states a scope's size and runs nothing, and
+-- with lists of up to three, 'ciRegression'), @full@ (every contract the
+-- generator writes of one part, and the pairs of its 13 core kinds) or
+-- @nightly@ (three parts of 12 kinds: only its size is stated, and it is not
+-- run). The type checker is most of the time. A module holds up to 1,500
+-- directives, the events of a run are given by one named list per run and
+-- @take@/@drop@ slices of it, and every run is in process.
+-- @L4_SMALL_SIZE_ONLY=1@ states a scope's size and runs nothing,
+-- @L4_SMALL_PROFILES=Tour,Late@ takes the assignments from the environment, and
 -- @L4_SMALL_ONLY=a|b@ keeps only the contracts whose label holds @a@ or @b@
--- (labels hold commas, so the separator is a bar)
--- (a way to read a class again, whole).
--- The @full@ scope is meant to run as several processes of the test program,
--- each of them one share (@L4_SMALL_SHARD=i/N@, @L4_SMALL_OUT=file@), and the
--- shares are merged and the table printed with @L4_SMALL_MERGE=dir@. A share
--- writes its file as it goes: after every module one line with its counts and
--- the first three whole cases of what is neither an agreement nor a known class,
--- and at the end its totals. A file with no totals is a share that was stopped;
--- the merge sums what is there, says @PARTIAL: shard i stopped after module m of
--- M@, and does not check the pins.
+-- (labels hold commas, so the separator is a bar; a way to read a class again,
+-- whole). The @full@ scope is meant to run as several processes of the test
+-- program, each of them one share (@L4_SMALL_SHARD=i/N@, @L4_SMALL_OUT=file@),
+-- and the shares are merged and the table printed with @L4_SMALL_MERGE=dir@. A
+-- share writes its file as it goes: after every module one line with its counts
+-- and the first three whole cases of what is neither an agreement nor a known
+-- class, and at the end its totals. A file with no totals is a share that was
+-- stopped; the merge sums what is there, says @PARTIAL: shard i stopped after
+-- module m of M@, and does not check the pins.
 module SmallScopeSpec (spec) where
 
 import Control.Exception (evaluate)
@@ -122,16 +160,16 @@ import Test.Hspec
 import Text.Read (readMaybe)
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
-import L4.EvaluateLazy (EvalDirectiveResult, execEvalModuleWithDeonticLog, execEvalModuleWithEnv, resolveEvalConfig)
+import L4.EvaluateLazy (EvalDirectiveResult (..), execEvalModuleWithDeonticLog, execEvalModuleWithEnv, resolveEvalConfig)
 import L4.EvaluateLazy.DeonticStep (DeonticStep)
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
-import L4.TracePolicy (apiDefaultPolicy)
+import L4.TracePolicy (apiDefaultPolicy, cliDefaultPolicy)
 
 import qualified BreachClocksSpec as BC
 import GeneratorCoverageSpec
   ( Anch (..), C2Class (..), Case (..), Ev (..), Form (..), GJoin (..), Guard (..), Node (..), Win (..)
-  , actors, answerOf, barrierWaits, baseKinds, c2ClassOf, classify, coreKindNames, descendants
+  , actors, answerOf, barrierWaits, baseKinds, c2ClassOf, classify, coreKindNames, descendants, groupDeadlines
   , droppedKinds, dur, evText, fixedNow, groupGrid, header, instantAt, isRefusal, joinDur, mk, mkCase
   , nameCount, nestKinds, openAt, refusalOf, render, repeatKinds, ruleName, selfMark
   , sidesOf, takesNumber, tshow, wrappedKinds )
@@ -179,8 +217,7 @@ deadlinesOf root = sort (nub (concatMap here (descendants root)))
   where
     here (Node i f) = case f of
       FDuty _ w g _ _ -> windowOf i w <> guardOf g
-      FGroup _ j k each _ _ _ ->
-        (if each && k >= 2 then [ num (dur (i + m)) | m <- [0 .. k - 1] ] else [num (dur i)]) <> joinOf i j
+      FGroup _ j k each _ _ _ -> groupDeadlines i k each <> joinOf i j
       FAnd {}    -> []
       FOr {}     -> []
       FTerm {}   -> []
@@ -209,33 +246,48 @@ deadlinesOf root = sort (nub (concatMap here (descendants root)))
       AfterWithin a1 a2 -> edge i (num (openAt i)) a1 <> edge i (num (dur i)) a2
 
 -- | The grid events are placed on: the clock (0), each deadline of the
--- contract, and the instant after it, in order. An act on a grid point is
--- early, on the deadline, or just late.
+-- contract, the instant before it (when that is above 0) and the instant after
+-- it, in order. An act on a grid point is early, on the deadline, or just late;
+-- the instant before is where a second member can act on time at an instant
+-- later than the first's.
 instantsOf :: Node -> [Int]
-instantsOf root = sort (nub (0 : concat [ [d, d + 1] | d <- deadlinesOf root ]))
+instantsOf root = sort (nub (0 : concat [ [ d - 1 | d > 1 ] <> [d, d + 1] | d <- deadlinesOf root ]))
+
+-- | The first deadline of a contract's text (0 when it names none).
+firstDeadline :: Node -> Int
+firstDeadline root = case deadlinesOf root of
+  (d : _) -> d
+  []      -> 0
 
 -- | How a list of @n@ events is given its instants. Each is a weakly
 -- increasing run along the grid ('instantsOf'), by order and ties, not by
--- number.
+-- number. Let @d@ be the contract's first deadline.
 --
 --   * 'Tour': strictly later each time, one grid point further on for each
---     event, starting at the first deadline: an act on the deadline, one just
---     late, one on the next deadline; at the last grid point the run stays
---     there, tied.
---   * 'Tied': every event at the first deadline, one tie across the whole list
---     (and so across every cut, and at every call's start).
+--     event, from the instant before @d@: a first act early, a second on time
+--     at a later instant (or on @d@), a third on or just after it; at the last
+--     grid point the run stays there, tied.
+--   * 'Late': the same from @d@ itself: an act on the deadline, one just late.
+--   * 'Tied': every event at @d@, one tie across the whole list (and so across
+--     every cut, and at every call's start).
+--   * 'Zero': every event at the clock, 0, at the instant a contract is armed.
 --   * 'Weak': every weakly increasing assignment from the grid. No scope runs
---     it (it is a factor of 10 to 30 more runs than any scope allows);
+--     it (it is a factor of 9 or more the runs of the scope that has it);
 --     @L4_SMALL_ALL_TIMES=1 L4_SMALL_SIZE_ONLY=1@ counts it.
-data Profile = Tour | Tied | Weak
+data Profile = Tour | Late | Tied | Zero | Weak
   deriving stock (Eq, Show)
 
-timesFor :: Profile -> Int -> [Int] -> [[Int]]
-timesFor p n is = case p of
-  Tour -> [[ at (1 + k) | k <- [0 .. n - 1] ]]
-  Tied -> [replicate n (at 1)]
+timesFor :: Profile -> Int -> Node -> [[Int]]
+timesFor p n root = case p of
+  Tour -> [[ at (ixOf (d - 1) + k) | k <- [0 .. n - 1] ]]
+  Late -> [[ at (ixOf d + k) | k <- [0 .. n - 1] ]]
+  Tied -> [replicate n d]
+  Zero -> [replicate n 0]
   Weak -> weakly n is
   where
+    is = instantsOf root
+    d = firstDeadline root
+    ixOf t = length (takeWhile (< t) is)
     at i = case drop (min i (length is - 1)) is of
       (t : _) -> t
       []      -> 0
@@ -355,9 +407,8 @@ jobsOf :: Block -> [Job]
 jobsOf b =
   [ Job c syms ts prof (length (runsFor c.root ts))
   | c <- b.blockCases
-  , let is = instantsOf c.root
   , syms <- symLists b.blockMaxLen b.blockWrongTo (symbolsOf c.root)
-  , (prof, ts) <- nubBy (\ x y -> snd x == snd y) [ (p, t) | p <- b.blockProfiles, t <- timesFor p (length syms) is ] ]
+  , (prof, ts) <- nubBy (\ x y -> snd x == snd y) [ (p, t) | p <- b.blockProfiles, t <- timesFor p (length syms) c.root ] ]
 
 -- | Cases, once for each way of writing them.
 dedupe :: [Case] -> [Case]
@@ -404,12 +455,13 @@ ciKinds =
 -- | The pair that the first commit of legalese/l4-ide#1278 (83af1e8d72) got
 -- wrong: a prohibition group beside a barrier, in a choice. There, in three
 -- calls with an empty one among them, the calls answered @FULFILLED@ where the
--- one run is in breach. The full scope finds it (it is one contract of the
--- barriers beside a choice, 112 cuts of 4,180 in the first pass), and the
--- pairs of 'ciKinds' with lists of up to two events do not; it is here, with
--- lists of up to three events, so that the scope that is in the gate is one
--- that sees it. Chosen after the fact, from what the full scope found at that
--- commit; assumed, not ruled.
+-- one run is in breach. The whole full scope finds it at that commit (it is
+-- one contract, 112 cuts in the first pass); the pairs of 'ciKinds' do not
+-- hold it, because they hold no prohibition group of @UPON EACH@. It is here so
+-- that the scope that is in the gate is one that sees it, with lists of up to
+-- three events (the fault's own cases are lists of two, in three calls).
+-- Chosen after the fact, from what the full scope found at that commit;
+-- assumed, not ruled.
 ciRegression :: [Case]
 ciRegression = [ c | c <- pairsOf [fork, barrier], c.label == fork <> " ROR " <> barrier ]
   where
@@ -420,13 +472,13 @@ ciRegression = [ c | c <- pairsOf [fork, barrier], c.label == fork <> " ROR " <>
 blocksOf :: Scope -> [Block]
 blocksOf = \ case
   Ci ->
-    [ Block "pairs of the 5 kinds of ci" (pairsOf ciKinds) 2 2 [Tour, Tied]
-    , Block "the pair that 83af1e8d72 got wrong" ciRegression 3 2 [Tour, Tied] ]
+    [ Block "pairs of the 5 kinds of ci" (pairsOf ciKinds) 2 2 [Tour, Late, Tied]
+    , Block "the pair that 83af1e8d72 got wrong" ciRegression 3 2 [Tour, Late, Tied] ]
   Full ->
-    [ Block "every contract of one part" singlesAll 3 2 [Tour, Tied]
-    , Block "pairs of the 13 core kinds, by RAND and ROR" (pairsOf coreKindNames) 3 2 [Tour, Tied] ]
+    [ Block "every contract of one part" singlesAll 3 2 [Tour, Late, Tied]
+    , Block "pairs of the 13 core kinds, by RAND and ROR" (pairsOf coreKindNames) 3 2 [Tour, Late, Tied] ]
   Nightly ->
-    [ Block "three parts of 12 kinds, by RAND and ROR" (triplesOf (take 12 coreKindNames)) 3 2 [Tour, Tied] ]
+    [ Block "three parts of 12 kinds, by RAND and ROR" (triplesOf (take 12 coreKindNames)) 3 2 [Tour, Late, Tied] ]
 
 blockText :: Block -> Text
 blockText b = "  " <> b.blockName <> ": lists of up to " <> tshow b.blockMaxLen <> " events (the act no obligation takes only in lists of up to "
@@ -631,23 +683,21 @@ type Answer = (Text, Text)
 answerPair :: EvalDirectiveResult -> Answer
 answerPair res = (answerOf res, sidesOf res)
 
--- | What a cut of law 1 came to: phase A's classes, and one more for the
--- second pass.
+-- | What a cut of law 1 came to: phase A's classes (and nothing else: the
+-- second pass is classified as the first is).
 data Class1
   = Agree                -- ^ the same answer, ledger and notes, and no barrier waited at an end of a call
   | Known C2Class        -- ^ phase A's class: 'SameWaiting' is an agreement, the others are not
-  | LateStart            -- ^ the second pass only: the answer depends on when a later call starts
   deriving stock (Eq, Show)
 
 -- | The classes in the order of the table.
 class1s :: [Class1]
-class1s = [Agree] <> [ Known k | k <- [minBound .. maxBound], k /= Unexplained ] <> [LateStart, Known Unexplained]
+class1s = Agree : map Known [minBound .. maxBound]
 
 className :: Class1 -> Text
 className = \ case
-  Agree     -> "Agree"
-  Known k   -> tshow k
-  LateStart -> "LateStart"
+  Agree   -> "Agree"
+  Known k -> tshow k
 
 -- | Whether a cut is a difference at all.
 differs :: Class1 -> Bool
@@ -655,38 +705,33 @@ differs = \ case
   Agree             -> False
   Known SameWaiting -> False
   Known _           -> True
-  LateStart         -> True
 
 -- | What a class is, and where its exception ends.
 class1Note :: Class1 -> Text
 class1Note = \ case
   Agree     -> ""
-  LateStart -> "#1273, open, not in unstable: a later call that starts later than the earlier one ended counts its deadlines from the wrong clock"
   Known k   -> case k of
-    SameWaiting   -> "not a difference: a barrier waited at an end of a call, and the answers are the same"
+    SameWaiting   -> "not a difference: a barrier waited at an end of a call (something happened to it after the cut), and the answers are the same"
     Loud          -> "known, #1266, loud (PR 3b must bring it to 0)"
-    LostSide      -> "listed exception (Strategy's ruling): the answer of a call that ends there has to show the lost side while the other side can still fail at that instant; PR 3b does not change it, and it is not a pin for PR 3b to bring to 0"
+    LostSide      -> "listed exception (Strategy's ruling): the answer of a call that ends with an open ROR has to show the lost side while the other side can still fail at that instant; with no barrier waiting. Every case seen so far holds a barrier that was armed and that nothing happened to after the cut; a lost side across a call where a group waited is a Silent class, which PR 3b brings to 0"
     RefuseInOr    -> "known gap, NORM-LOG-SPEC 6.1 card S1 condition (3), not built"
     SilentNoRor   -> "known, #1266, silent, no ROR in the contract (PR 3b must bring it to 0)"
-    SilentWithRor -> "known, #1266, silent, an ROR in the contract (PR 3b must bring it to 0)"
-    LedgerDiffers -> "known, #1260 case 3: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: the first call files it under its own number for the ROR, the second takes a new one, so when a side wins the dropped side's record is not marked, and a RECALL in the second call reads it)"
-    NoteOnly      -> "harmless, counted apart (Strategy's ruling): the answer is the same and only the note that an obligation was entered after its own deadline differs"
-    Unexplained   -> "none of the above: a finding"
+    SilentWithRor -> "known, #1266, silent, an ROR in the contract; holds a lost side across a call where a group waited (PR 3b must bring it to 0)"
+    LedgerDiffers -> "known, #1260 case 3, a RECORD, COMMIT or ATTEST on a side of an ROR in the contract: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: the first call files it under its own number for the ROR, the second takes a new one, so when a side wins the dropped side's record is not marked, and a RECALL in the second call reads it)"
+    NoteOnly      -> "harmless, counted apart (Strategy's ruling): the answer is the same and only the note that an obligation was entered after its own deadline differs, an ROR with a REFUSE operand in the contract"
+    Unexplained   -> "none of the above: a finding (the same answers with other notes or ledger, or a difference with a barrier armed that nothing happened to, are here)"
+
+-- | A run's notes and ledger without the notes: the lines of the notes begin @NOTE: @.
+withoutNotes :: Text -> Text
+withoutNotes = Text.intercalate "\n" . filter (not . ("NOTE: " `Text.isPrefixOf`)) . Text.splitOn "\n"
 
 -- | A call answered with an error or a refusal: the user is told.
 isLoudAnswer :: Text -> Bool
 isLoudAnswer t = "error: " `Text.isPrefixOf` t || isRefusal t
 
--- | The class of a cut. Phase A's 'c2ClassOf' decides it, except that in the
--- second pass a cut whose answer is neither the one run's nor the answer of
--- the same cut when the calls start at the last event differs by the start
--- alone: the start is all that the two runs of the cut differ in. (Two answers
--- that both stop with an error are one class, whatever the error says.)
-law1Class :: Pass -> Node -> Bool -> Answer -> Maybe Answer -> Answer -> Class1
-law1Class pass root waits one pass1 cut
-  | pass == AtNextEvent, Just p1 <- pass1, cut /= p1, cut /= one
-  , not (isLoudAnswer (fst cut) && isLoudAnswer (fst p1)) = LateStart
-  | otherwise = maybe Agree Known (c2ClassOf root waits one cut)
+-- | The class of a cut: phase A's 'c2ClassOf', in both passes.
+law1Class :: Node -> Bool -> Answer -> Answer -> Class1
+law1Class root waits one cut = maybe Agree Known (c2ClassOf root waits one cut)
 
 -- | How a changed contract compares with the contract.
 data L2Class
@@ -824,33 +869,36 @@ l2Snippet note job v wholeRes res =
 reduceJob :: Job -> [(Run, (EvalDirectiveResult, [DeonticStep]))] -> Tally
 reduceJob job rs = case [ x | (RWhole, x) <- rs ] of
   [] -> bump "jobs without a whole run"
-  ((wholeRes, wholeSteps) : _) ->
+  ((wholeRes, _) : _) ->
     let one = answerPair wholeRes
-        waitMap = Map.fromList ([ (b, waitsIn res steps) | (RPrefix b, (res, steps)) <- rs ] <> [ (n, waitsIn wholeRes wholeSteps) ])
-        pass1 = Map.fromList [ (e, answerPair res) | (RCut AtLastEvent e, (res, _)) <- rs ]
+        -- a barrier waits at the end of the first b events if something happens to it after them
+        waitMap = Map.fromList [ (b, waitsIn b res steps) | (RPrefix b, (res, steps)) <- rs ]
     in mconcat [ bump ("runs: " <> runKind r) | (r, _) <- rs ]
          <> bump "jobs"
-         <> mconcat [ cutOne one waitMap pass1 p e res | (RCut p e, (res, _)) <- rs ]
+         <> mconcat [ cutOne one waitMap p e res | (RCut p e, (res, _)) <- rs ]
          <> mconcat [ variantOne wholeRes v res | (RVariant v, (res, _)) <- rs ]
   where
     c = job.jobCase
     root = c.root
-    n = length job.jobSyms
     evs = jobEvents job
-    waitsIn res steps = hasBarrier root && barrierWaits (classify (refusalOf res) steps root)
-    cutOne one waitMap pass1 p e res =
+    waitsIn b res steps = hasBarrier root && barrierWaits (classify (refusalOf res) steps root) (drop b evs)
+    cutOne one waitMap p e res =
       let cut = answerPair res
           boundaries = nub (take (length e - 1) e)
           waits = or [ Map.findWithDefault False b waitMap | b <- boundaries ]
-          cls = law1Class p root waits one (Map.lookup e pass1) cut
+          cls = law1Class root waits one cut
           name = className cls
           key = "L1 " <> tshow p <> " " <> name
           loud = isLoudAnswer (fst cut)
           starts = startsAt p job.jobTimes e
           text = Text.unlines (l1Snippet ("law 1, " <> tshow p <> ", " <> name <> " (contract " <> c.label <> ", instants " <> tshow job.jobProfile <> ")") job e starts one cut)
-          identity = c.label <> "|" <> Text.intercalate "," (map evText evs) <> "|" <> tshow p <> "|" <> tshow e
+          -- the identity of a cut holds its answer too, so that a cut whose answer changes within a class moves a line
+          identity = c.label <> "|" <> Text.intercalate "," (map evText evs) <> "|" <> tshow p <> "|" <> tshow e <> "|" <> fst cut <> "\0" <> snd cut
           wrongFulfilled = fst cut == "FULFILLED" && fst one /= "FULFILLED"
+          -- of the cuts that answer alike, those whose ledger differs, and those where only notes do
+          ledgerDiffers = withoutNotes (snd one) /= withoutNotes (snd cut)
       in bump key
+           <> (if cls == Known LedgerDiffers then bump (key <> if ledgerDiffers then " ledger" else " notes only") else mempty)
            <> (if differs cls then bump (key <> if loud then " loud" else " silent") else mempty)
            <> (if cls /= Agree
                  then bump ("G|" <> tshow p <> "|" <> name <> "|" <> c.label) <> bumpBy ("H|" <> tshow p <> "|" <> name <> "|" <> c.label) (fnv identity)
@@ -870,6 +918,10 @@ reduceJob job rs = case [ x | (RWhole, x) <- rs ] of
       in bump key
            <> (if cls /= L2Agree then bump (key <> if loud then " loud" else " silent") else mempty)
            <> (if cls /= L2Agree then addExample key text else mempty)
+           <> (if cls /= L2Agree
+                 then bump ("G|" <> tshow v <> "|" <> l2Name cls <> "|" <> c.label)
+                        <> bumpBy ("H|" <> tshow v <> "|" <> l2Name cls <> "|" <> c.label) (fnv (c.label <> "|" <> Text.intercalate "," (map evText evs) <> "|" <> tshow v <> "|" <> answerOf res))
+                 else mempty)
 
 -- ---------------------------------------------------------------------------
 -- 5. Running a scope
@@ -934,10 +986,9 @@ runScope bs shard out = do
 -- 5b. Shard files, written as the run goes, and merged
 
 -- | A kind of case that a run is held to: what is neither an agreement nor a
--- known class, and the cuts that answer @FULFILLED@ where the one run does not
--- in the first pass.
+-- known class, and the cuts that answer @FULFILLED@ where the one run does not.
 isFindingKey :: Text -> Bool
-isFindingKey k = any (`Text.isInfixOf` k) ["Unexplained", " other"] || "FULFILLED AtLastEvent" `Text.isPrefixOf` k
+isFindingKey k = any (`Text.isInfixOf` k) ["Unexplained", " other"] || "FULFILLED " `Text.isPrefixOf` k
 
 runsOf :: Tally -> Int
 runsOf t = sum [ n | (k, n) <- Map.toList t.counts, "runs: " `Text.isPrefixOf` k ]
@@ -1029,7 +1080,7 @@ tableText t =
   [ "LAW 1: a run over xs ++ ys is the run over ys of what xs left (every cut; empty calls included)"
   , pad 24 "" <> Text.concat [ padL 34 (tshow p) | p <- passes ] <> "  what it is"
   , pad 24 "  runs of this law" <> Text.concat [ padL 34 (tshow (count t ("runs: law 1, " <> tshow p))) | p <- passes ] ]
-    <> [ pad 24 ("  " <> className c) <> Text.concat [ padL 34 (cell p c) | p <- passes ] <> "  " <> class1Note c | c <- class1s ]
+    <> [ pad 24 ("  " <> className c) <> Text.concat [ padL 34 (cell p c) | p <- passes ] <> "  " <> class1Note c <> ledgerNote c | c <- class1s ]
     <> [ pad 24 "  FULFILLED, one run not" <> Text.concat [ padL 34 (tshow (count t ("FULFILLED " <> tshow p))) | p <- passes ] <> "  a cut answers FULFILLED where the one run answers otherwise"
        , ""
        , "LAW 2: the order of a roll, and of the sides of a RAND, decide nothing"
@@ -1037,6 +1088,11 @@ tableText t =
        , pad 24 "  runs of this law" <> Text.concat [ padL 34 (tshow (count t ("runs: law 2, " <> tshow v))) | v <- variants ] ]
     <> [ pad 24 ("  " <> l2Name c) <> Text.concat [ padL 34 (cell2 v c) | v <- variants ] <> "  " <> l2Note c | c <- l2Classes ]
   where
+    ledgerNote c = case c of
+      Known LedgerDiffers ->
+        "; the ledger differs in " <> Text.intercalate " and " [ tshow (count t ("L1 " <> tshow p <> " LedgerDiffers ledger")) | p <- passes ]
+          <> " cuts, only other notes in " <> Text.intercalate " and " [ tshow (count t ("L1 " <> tshow p <> " LedgerDiffers notes only")) | p <- passes ]
+      _ -> ""
     cell p c =
       let k = "L1 " <> tshow p <> " " <> className c
           total = count t k
@@ -1062,24 +1118,23 @@ pinKeys =
 pinsFor :: Scope -> Maybe [Int]
 pinsFor = \ case
   Ci      -> Just
-    -- law 1, AtLastEvent: Agree, SameWaiting, Loud, LostSide, RefuseInOr, SilentNoRor, SilentWithRor, LedgerDiffers, NoteOnly, LateStart, Unexplained
-    [ 12364, 3878, 5489, 1605, 138, 0, 0, 266, 0, 0, 0
+    -- law 1, AtLastEvent: Agree, SameWaiting, Loud, LostSide, RefuseInOr, SilentNoRor, SilentWithRor, LedgerDiffers, NoteOnly, Unexplained
+    [ 24154, 778, 8571, 1889, 210, 0, 68, 398, 0, 0
     -- law 1, AtNextEvent, in the same order
-    , 3693, 454, 3949, 0, 120, 0, 0, 200, 0, 5947, 0
+    , 14187, 622, 7785, 721, 192, 0, 12, 374, 0, 0
     -- a cut that answers FULFILLED where the one run does not, in each pass
-    , 0, 164
+    , 0, 0
     -- law 2, RollReversed then SidesSwapped: agree, known1181, other
-    , 1399, 0, 0, 1690, 0, 0 ]
-  -- from a run of the six shares of the full scope on 2026-12-24 (674 s, with the code of this
-  -- file), merged and checked against these with @L4_SMALL_MERGE@. An earlier run (810 s, before
-  -- Strategy's rulings of the same day) had LedgerDiffers 5,083 and 3,415, which the rulings split
-  -- into 4,405 and 678 and 3,067 and 348 (NoteOnly), and 8 refusals in law 2 that are now
-  -- agreements; the whole scope has been run once with the rulings, and not twice.
+    , 2138, 0, 0, 2592, 0, 0 ]
+  -- from one run of the six shares of the full scope on 2026-12-24 (862 s), merged and checked
+  -- against these with @L4_SMALL_MERGE@. Unexplained is a finding, five contracts of an @ROR@
+  -- beside @UPON EACH HENCE MUST OF THE ARMING@ and no @REFUSE@, where one run notes that an
+  -- obligation was entered after its own deadline and the calls do not (290 cuts in each pass)
   Full    -> Just
-    [ 978984, 176911, 128052, 18175, 1936, 3880, 0, 4405, 678, 0, 0
-    , 263141, 38552, 89057, 6, 1593, 2413, 0, 3067, 348, 387146, 0
-    , 0, 12794
-    , 82529, 12, 0, 41411, 0, 0 ]
+    [ 1594420, 141156, 195894, 22599, 2995, 5480, 4450, 6697, 288, 290
+    , 1018862, 127580, 162779, 10732, 2652, 5474, 3627, 6011, 288, 290
+    , 0, 0
+    , 124534, 12, 0, 62464, 0, 0 ]
   Nightly -> Nothing
 
 -- | The golden file of the @ci@ scope: for each class of a cut (and each pass)
@@ -1137,8 +1192,33 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
   sizeOnly <- runIO (isJust <$> lookupEnv "L4_SMALL_SIZE_ONLY")
   allTimes <- runIO (isJust <$> lookupEnv "L4_SMALL_ALL_TIMES")
   only <- runIO (lookupEnv "L4_SMALL_ONLY")
-  let keep c = maybe True (\ names -> any (`Text.isInfixOf` c.label) (filter (not . Text.null) (Text.splitOn "|" (Text.pack names)))) only
-      blocks = [ (if allTimes then b {blockProfiles = [Weak]} else b) {blockCases = filter keep b.blockCases} | b <- blocksOf scope ]
+  profiles <- runIO (lookupEnv "L4_SMALL_PROFILES")
+  let named = [("Tour", Tour), ("Late", Late), ("Tied", Tied), ("Zero", Zero), ("Weak", Weak)]
+      override b = case profiles of
+        Just ns -> b {blockProfiles = [ pr | n <- Text.splitOn "," (Text.pack ns), Just pr <- [lookup (Text.unpack n) named] ]}
+        Nothing -> b
+      keep c = maybe True (\ names -> any (`Text.isInfixOf` c.label) (filter (not . Text.null) (Text.splitOn "|" (Text.pack names)))) only
+      blocks = [ (if allTimes then b {blockProfiles = [Weak]} else override b) {blockCases = filter keep b.blockCases} | b <- blocksOf scope ]
+  it "has the notes the CLI prints on the case where a cut ends at the instant of an arming: the one run's, and none in the cut" do
+    -- The notes of a run are real, not the harness's: this is the case where the one run notes that an
+    -- obligation was entered after its own deadline (MUST a7, armed at 3 by the second member) and the
+    -- cut after the two members, at 3, does not. The cut after one member does. `l4 run --json` on the
+    -- same file (a build with #1301) printed the same three answers, notes included; it is run here
+    -- under the CLI's trace policy and without the deontic log, as the CLI runs it.
+    let arm = "EVERY MUST UPON EACH (2) HENCE MUST OF THE ARMING LEST BREACH BY"
+        c = case [ x | x <- pairsOf [arm], x.label == arm <> " ROR " <> arm ] of { (x : _) -> x; [] -> error "no such pair" }
+        times = [2, 3, 4]
+        job = Job c [SAct 5 5, SAct 6 5, SAct 1 1] times Tour (length (runsFor c.root times))
+        runsOfJob = runsFor c.root times
+        wanted = [ (what, k) | (k, r) <- zip [0 :: Int ..] runsOfJob, Just what <- [case r of { RWhole -> Just ("one run" :: String); RCut AtLastEvent [1, 3] -> Just "cut after one event"; RCut AtLastEvent [2, 3] -> Just "cut after two"; _ -> Nothing }] ]
+    cfg <- resolveEvalConfig (Just fixedNow) cliDefaultPolicy
+    let (src, _) = moduleOf [job]
+    case checkWithImports (vfsFromList []) src of
+      Left errs -> expectationFailure (show (take 2 errs))
+      Right r -> do
+        (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+        [ (what, length (results !! k).notes) | (what, k) <- wanted ] `shouldBe` [("one run", 1), ("cut after one event", 1), ("cut after two", 0)]
+        all ("MUST a7, was entered at 3, after its own deadline of 2" `Text.isInfixOf`) (concat [ (results !! k).notes | (what, k) <- wanted, what /= "cut after two" ]) `shouldBe` True
   it "writes the changed contracts of law 2 differently, and undoes each change" do
     let cs = singlesAll <> pairsOf coreKindNames
         rolled = [ c | c <- cs, hasRoll c.root ]
@@ -1152,8 +1232,31 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
     [ c.label | c <- randed, render (swapRand c.root) == render c.root, not (symmetric c.root) ] `shouldBe` []
   it "names no party or action the module does not declare" do
     [ c.label | c <- concatMap (.blockCases) (blocksOf Ci <> blocksOf Full), not (fitsHeader c) ] `shouldBe` []
-  it "has the pair 83af1e8d72 got wrong in the ci scope" do
-    map (.label) ciRegression `shouldBe` ["EVERY SHANT UPON EACH (2) LEST BREACH BY ROR EVERY MUST ONCE ALL HAVE (2) LEST BREACH BY"]
+  it "has the pair 83af1e8d72 got wrong in the ci scope, with a list of three events and a call for each event" do
+    -- the whole text, so that a rename cannot make this vacuous
+    map (render . (.root)) ciRegression `shouldBe`
+      [ "((EVERY p IN (LIST P1, P2) SHANT a1 WITHIN 5 UPON EACH HENCE FULFILLED LEST (BREACH BY P4)) ROR (EVERY p IN (LIST P5, P6) MUST a5 WITHIN 3 ONCE ALL HAVE HENCE FULFILLED LEST (BREACH BY P8)))" ]
+    let blk = [ b | b <- blocksOf Ci, not (null b.blockCases), all (\ c -> c.label `elem` map (.label) ciRegression) b.blockCases ]
+        isCallPerEvent = \ case
+          RCut AtLastEvent [1, 2, 3] -> True
+          _                          -> False
+    length blk `shouldBe` 1
+    [ () | b <- blk, j <- jobsOf b, length j.jobSyms == 3, any isCallPerEvent (runsFor j.jobCase.root j.jobTimes) ] `shouldSatisfy` (not . null)
+  it "has, for every barrier of two members in the ci scope, a list in which they act on time at two instants, in two calls" do
+    -- the core case of a barrier that carries its join from one call to the next: a member
+    -- acts, the call ends, and the other acts on time at a later instant
+    let barriers = [ (c, i, each) | b <- blocksOf Ci, c <- b.blockCases, Node i (FGroup _ j 2 each _ _ _) <- descendants c.root, j `elem` [Once, OnceWithin] ]
+        core i each j = or
+          [ t1 < t2 && t1 <= deadline p1 && t2 <= deadline p2
+          | k <- [1 .. length evs - 1]
+          , Act p1 a1 t1 <- take k evs, a1 == i
+          , Act p2 a2 t2 <- drop k evs, a2 == i, p2 /= p1 ]
+          where
+            evs = jobEvents j
+            deadline p = if each then num (dur p) else num (dur i)
+        missing = [ c.label | (c, i, each) <- barriers, not (any (core i each) [ j | b <- blocksOf Ci, j <- jobsOf b {blockCases = [c]} ]) ]
+    length barriers `shouldSatisfy` (> 0)
+    missing `shouldBe` []
   it "merges shard files that are whole, and one that was cut off, and one that is missing" do
     let c k n = Tally (Map.fromList [(k, n)]) Map.empty
         m1 = c "runs: x" 3 <> c "L1 AtLastEvent Loud" 2
@@ -1176,6 +1279,11 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
     wholeMerged.mgTally.examples `shouldBe` s1m1.examples
     (mergeShards [(0, whole0)]).mgPartial `shouldBe` ["PARTIAL: 1 of the 2 shards have no file"]
     (mergeShards [(0, whole0), (1, "")]).mgPartial `shouldBe` ["PARTIAL: shard 1 stopped before its first module"]
+    -- a totals line cut short is no totals line: the shard stopped as it was writing them
+    let shortTotals = moduleLine (1, 2) 1 1 s1m1 <> take 25 (totalLine (1, 2) s1m1)
+        shortMerged = mergeShards [(0, whole0), (1, shortTotals)]
+    shortMerged.mgPartial `shouldBe` ["PARTIAL: shard 1 stopped after module 1 of 1"]
+    count shortMerged.mgTally "runs: x" `shouldBe` 15
   case (merge, scope) of
     (Just dir, _) -> it "merges the shards of a run and prints the table" do
       names <- sort . filter ("shard-" `isPrefixOf`) <$> listDirectory dir
@@ -1183,6 +1291,9 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
       let merged = mergeShards files
       for_ merged.mgPartial Text.putStrLn
       report scope blocks merged.mgTally Nothing
+      -- the identities of the run by class and contract, to be diffed with another run's (not every identity:
+      -- a count and the sum of the hashes of each class and contract)
+      Text.writeFile (dir <> "/identities.txt") (Text.unlines (goldenLines merged.mgTally))
       if null merged.mgPartial
         -- the merged shares are the whole scope: pinned as a whole run is
         then forM_ (pinsFor scope) \ pins -> do
@@ -1201,25 +1312,32 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
       it "sees #1266 without being told: a barrier waiting at an end of a call" \ r ->
         unless (isJust shard) $
           count r.tally "L1 AtLastEvent Loud" `shouldSatisfy` (> 0)
-      it "sees the later start (#1273) in its second pass" \ r ->
-        unless (isJust shard) $
-          count r.tally "L1 AtNextEvent LateStart" `shouldSatisfy` (> 0)
-      it "(the control: law 2's comparison tells a breach from a fulfilment, and one blamed party from another)" \ _ -> do
-        let rule name party' = [ "GIVETH A DEONTIC Actor Action", name <> " MEANS (PARTY " <> party' <> " MUST a" <> Text.drop 1 party' <> " WITHIN 2)" ]
+      it "(the control: law 2's comparison tells a breach from a fulfilment, one blamed party from another, a refusal from a verdict and from an error, and takes two refusals as equal)" \ _ -> do
+        let rule name body = [ "GIVETH A DEONTIC Actor Action", name <> " MEANS " <> body ]
             src = Text.unlines $
               [ "DECLARE Actor IS ONE OF P0, P1", "DECLARE Action IS ONE OF a0, a1", "" ]
-                <> rule "x" "P0" <> rule "y" "P1"
-                <> [ "#EVAL (EVALTRACE x 0 (LIST (WAITUNTIL 5)))", "#EVAL (EVALTRACE x 0 (LIST (EVENT P0 a0 1)))", "#EVAL (EVALTRACE y 0 (LIST (WAITUNTIL 5)))" ]
+                <> rule "x" "(PARTY P0 MUST a0 WITHIN 2)" <> rule "y" "(PARTY P1 MUST a1 WITHIN 2)"
+                <> rule "r1" "REFUSE \"one\"" <> rule "r2" "REFUSE \"two\""
+                <> rule "e" "(PARTY P0 MUST a0 PROVIDED (1 DIVIDED BY 0) GREATER THAN 0 WITHIN 2)"
+                <> [ "#EVAL (EVALTRACE x 0 (LIST (WAITUNTIL 5)))", "#EVAL (EVALTRACE x 0 (LIST (EVENT P0 a0 1)))", "#EVAL (EVALTRACE y 0 (LIST (WAITUNTIL 5)))"
+                   , "#EVAL (EVALTRACE r1 0 EMPTY)", "#EVAL (EVALTRACE r2 0 EMPTY)", "#EVAL (EVALTRACE e 0 (LIST (EVENT P0 a0 1)))" ]
         cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
         case checkWithImports (vfsFromList []) src of
           Left errs -> expectationFailure (show errs)
           Right c -> do
             (_, results) <- execEvalModuleWithEnv cfg c.tcdEntityInfo emptyEnvironment c.tcdModule
-            case map l2Key results of
-              [breachByP0, fulfilled, breachByP1] -> do
-                breachByP0 `shouldNotBe` fulfilled
-                breachByP0 `shouldNotBe` breachByP1
-              keys -> expectationFailure ("expected three answers, got " <> show (length keys))
+            case results of
+              [breachByP0, fulfilled, breachByP1, refused1, refused2, errored] -> do
+                ("error: " `Text.isPrefixOf` answerOf errored) `shouldBe` True
+                isRefusal (answerOf refused1) `shouldBe` True
+                l2Key breachByP0 `shouldNotBe` l2Key fulfilled
+                l2Key breachByP0 `shouldNotBe` l2Key breachByP1
+                -- a refusal is no verdict, and no error; any two refusals are equal
+                l2Key refused1 `shouldNotBe` l2Key fulfilled
+                l2Key refused1 `shouldNotBe` l2Key breachByP0
+                l2Key refused1 `shouldNotBe` l2Key errored
+                l2Key refused1 `shouldBe` l2Key refused2
+              keys -> expectationFailure ("expected six answers, got " <> show (length keys))
       it "holds every class to its count, and a cut that answers FULFILLED where one run does not to none in the first pass" \ r ->
         unless (isJust shard) $
           forM_ (pinsFor scope) \ pins -> do
@@ -1246,8 +1364,8 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
       forM_ passes \ p -> do
         let rows = sortOn (negate . fst) [ (n, label) | (k, n) <- Map.toList t.counts, Just label <- [Text.stripPrefix ("F|" <> tshow p <> "|") k] ]
         unless (null rows) $ do
-          Text.putStrLn ("FULFILLED where the one run does not, " <> tshow p <> ", by contract (" <> tshow (length rows) <> " contracts)" <> (if p == AtNextEvent then ", the first 10" else ""))
-          for_ (if p == AtNextEvent then take 10 rows else rows) \ (n, label) -> Text.putStrLn ("  " <> padL 8 (tshow n) <> "  " <> label)
+          Text.putStrLn ("FULFILLED where the one run does not, " <> tshow p <> ", by contract (" <> tshow (length rows) <> " contracts), the first 20")
+          for_ (take 20 rows) \ (n, label) -> Text.putStrLn ("  " <> padL 8 (tshow n) <> "  " <> label)
       Text.putStrLn ("rate: " <> tshow ran <> " runs in " <> tshow cpuS <> " CPU s, of which " <> tshow ckS <> " type-checking: "
         <> tshow (fromIntegral ran / max 0.001 cpuS :: Double) <> " runs per CPU second" <> maybe "" (\ r -> "; " <> tshow r.wall <> " s wall") (mr :: Maybe Result))
       Text.putStrLn ""

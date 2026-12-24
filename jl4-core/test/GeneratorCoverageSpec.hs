@@ -110,7 +110,7 @@ module GeneratorCoverageSpec
   , baseKinds, groupGrid, repeatKinds, wrappedKinds, nestKinds, droppedKinds, pairKindNames, coreKindNames
   , Ev (..), evText, evTime, actors, descendants
   , party, action, tshow, dur, openAt, joinDur, instantAt
-  , St (..), Occ (..), classify, barrierWaits, refusalOf
+  , St (..), Occ (..), classify, barrierWaits, groupDeadlines, refusalOf
   , C2Class (..), c2ClassOf, c2ClassNote
   , answerOf, sidesOf, isRefusal, fixedNow
   ) where
@@ -122,7 +122,8 @@ import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.Char (isAlphaNum, isUpper)
 import Data.List (isPrefixOf, nub, sort, (\\))
 import qualified Data.Map.Strict as Map
-import Data.Maybe (isJust)
+import Data.Maybe (fromMaybe, isJust)
+import Text.Read (readMaybe)
 import Data.Proxy (Proxy (..))
 import qualified Data.Set as Set
 import Data.Text (Text)
@@ -1570,27 +1571,34 @@ data C2Class
   | Loud
     -- ^ the calls stop with the error of legalese/l4-ide#1266 where one run answers
   | LostSide
-    -- ^ the calls' answer is the one run's with the lost side an open ROR prints removed. Strategy's
-    -- ruling (2026-12-24): the answer of a call that ends there has to show the lost side, while
-    -- the other side can still fail at that instant, and PR 3b does not change that; it is a listed
-    -- exception, not a pin for PR 3b to bring to 0
+    -- ^ the calls' answer is the one run's with the lost side an open ROR prints removed, and no
+    -- barrier waited at the cut. Strategy's ruling (2026-12-24): the answer of a call that ends
+    -- with an open ROR has to show the lost side while the other side can still fail at that
+    -- instant, so this is a listed exception. Every case seen so far holds a barrier that was armed
+    -- and that nothing happened to after the cut; a lost side across a call where a group waited
+    -- (something happened to it after the cut) is a Silent class, which PR 3b brings to 0
   | RefuseInOr
     -- ^ the calls refuse with the message of a REFUSE that is an ROR's operand, where one run does not:
     -- a known gap, NORM-LOG-SPEC §6.1 card S1 condition (3), not built
   | SilentNoRor
-    -- ^ a barrier waited at an end of a call, no error, and the answers differ, with no ROR in the contract
+    -- ^ a barrier waited at an end of a call (something happened to it after the cut), no error, and
+    -- the answers differ, with no ROR in the contract
   | SilentWithRor
-    -- ^ the same, with an ROR in the contract
+    -- ^ the same, with an ROR in the contract (a lost side across a call where a group waited is one)
   | LedgerDiffers
-    -- ^ the answers are the same and the ledger or the notes differ: legalese/l4-ide#1260 case 3
-    -- (which side of an open ROR made a record: the first call files the record under its own
-    -- number for the ROR, the second takes a new number, so when a side wins the dropped side's
-    -- record is not marked, and a RECALL in the second call reads it)
+    -- ^ the answers are the same and the ledger or the notes differ, in a contract with a RECORD,
+    -- COMMIT or ATTEST on a side of an ROR: legalese/l4-ide#1260 case 3 (which side of an open ROR made a
+    -- record: the first call files the record under its own number for the ROR, the second takes a
+    -- new number, so when a side wins the dropped side's record is not marked, and a RECALL in the
+    -- second call reads it)
   | NoteOnly
     -- ^ the answers are the same, and the notes differ only by the note that an obligation was
-    -- entered after its own deadline: harmless, counted apart (Strategy's ruling, 2026-12-24)
+    -- entered after its own deadline, in a contract with an ROR with a REFUSE operand: harmless,
+    -- counted apart (Strategy's ruling, 2026-12-24)
   | Unexplained
-    -- ^ none of those: must stay empty
+    -- ^ none of those: must stay empty. The same answers with other notes or another ledger than
+    -- the two classes above name are here, and so is a difference with a barrier armed at the cut
+    -- that nothing happened to afterwards
   deriving stock (Eq, Ord, Show, Enum, Bounded)
 
 -- | The count of C2's cuts, by what they came to.
@@ -1768,7 +1776,8 @@ reduce cs rs = foldMap perCase (zip [0 ..] cs)
           evsOf s = maybe [] snd (listToMaybe' (drop s scs))
           classified = Map.fromList [ ((s, j), (classify (refusalOf res) steps c.root, steps)) | (Cov s j, (res, steps)) <- mine ]
           rawResults = Map.fromList [ ((s, j), (res, steps)) | (Cov s j, (res, steps)) <- mine ]
-          waitingAt = Map.map (barrierWaits . fst) classified
+          -- a barrier waits at a boundary b if something happens to it in the events after b
+          waitingAt = Map.mapWithKey (\ (sc, b) (occs, _) -> barrierWaits occs (drop b (evsOf sc))) classified
           wholes = Map.fromList [ (s, (answerOf res, sidesOf res)) | (Cov s j, (res, _)) <- mine, j == length (evsOf s) ]
           covTally = flip foldMap (Map.toList classified) \ ((sc, j), (occs, steps)) -> mempty
             { cells = Map.fromListWith (+) [ ((rowOf o.occNode.form, o.occState), 1) | o <- occs ]
@@ -1814,14 +1823,37 @@ reduce cs rs = foldMap perCase (zip [0 ..] cs)
       (x : _) -> Just x
       []      -> Nothing
 
--- | Whether a barrier (@ONCE ALL HAVE@) of the contract is still waiting for
--- its members: armed, or some members done and the join not yet logged.
-barrierWaits :: [Occ] -> Bool
-barrierWaits = any waiting
+-- | The deadlines the text of a group gives its members, as numbers: one for all,
+-- or one for each member. (A deadline counts from when the group is armed; a
+-- group armed by a @HENCE@ is armed later than the clock's 0, so these are the
+-- least its deadlines can be.)
+groupDeadlines :: Int -> Int -> Bool -> [Int]
+groupDeadlines i k each
+  | each && k >= 2 = [ numOf (dur (i + m)) | m <- [0 .. k - 1] ]
+  | otherwise = [numOf (dur i)]
   where
-    waiting o = case o.occNode.form of
-      FGroup _ j _ _ _ _ _ | j `elem` [Once, OnceWithin] -> o.occState `elem` [Awaiting, PartlyDone]
+    numOf t = fromMaybe 0 (readMaybe (Text.unpack t))
+
+-- | Whether a barrier (@ONCE ALL HAVE@) of the contract is waiting at a cut: it
+-- is armed or has some members done and its join is not logged, AND something
+-- happens to it after the cut. Something happens to it when a later call holds
+-- an event of its members' action, or an event stamped past one of its members'
+-- deadlines (a failure shown, by an act, an idle @WAITUNTIL@ or any other event).
+-- A barrier that is armed and that the later calls leave alone is not waiting for
+-- anything: a difference there is not legalese/l4-ide#1266, which needs a member
+-- to act or fail after the cut, and the class of such a difference says so
+-- (it is 'Unexplained'). The events are those after the cut.
+barrierWaits :: [Occ] -> [Ev] -> Bool
+barrierWaits occs later = any waiting occs
+  where
+    waiting o = case o.occNode of
+      Node i (FGroup _ j k each _ _ _)
+        | j `elem` [Once, OnceWithin], o.occState `elem` [Awaiting, PartlyDone] -> any (touches i (minimum (groupDeadlines i k each))) later
       _ -> False
+    touches i firstDeadline = \ case
+      Act _ a t   -> a == i || t > firstDeadline
+      Tick t      -> t > firstDeadline
+      Wrong _ t   -> t > firstDeadline
 
 -- | A run's notes and ledger without the notes that an obligation was entered
 -- after its own deadline ('armedAfterDeadlineNote': a line that begins @NOTE: @,
@@ -1833,25 +1865,41 @@ dropDeadlineNotes = Text.intercalate "\n" . filter (not . isDeadlineNote) . Text
       && "(EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)" `Text.isSuffixOf` l
 
 -- | The class of a cut C2 compares: the answer and the notes and ledger of the
--- one run, those of the calls, and whether a barrier waited at an end of a call.
--- 'Nothing' when they are the same and no barrier waited. The order of the
--- tests is the order of the classes' meaning: the most specific first.
+-- one run, those of the calls, and whether a barrier waited at an end of a call
+-- ('barrierWaits'). 'Nothing' when they are the same and no barrier waited. The
+-- order of the tests is the order of the classes' meaning, the most specific
+-- first, with these conditions on the contract (a class holds only what it names):
+--
+--   * 'NoteOnly' needs an @ROR@ with a @REFUSE@ operand, 'LedgerDiffers' a
+--     @RECORD@, @COMMIT@ or @ATTEST@ on a side of an @ROR@ (legalese/l4-ide#1260
+--     case 3), and
+--     'RefuseInOr' an @ROR@ with a @REFUSE@ operand whose message is the refusal.
+--     The same answers with other notes or another ledger are 'Unexplained'.
+--   * A waiting barrier comes before 'LostSide' and 'RefuseInOr': a difference
+--     across a call where a group waited is a #1266 class ('SilentNoRor',
+--     'SilentWithRor'), which PR 3b must bring to 0. 'LostSide' is a lost side
+--     with no group waiting.
 c2ClassOf :: Node -> Bool -> (Text, Text) -> (Text, Text) -> Maybe C2Class
 c2ClassOf root waits (one, oneSides) (cutText, cutSides)
   | cutText == one && cutSides == oneSides = if waits then Just SameWaiting else Nothing
-  | cutText == one, dropDeadlineNotes oneSides == dropDeadlineNotes cutSides = Just NoteOnly
-  | cutText == one = Just LedgerDiffers
+  | cutText == one, hasRorRefuse, dropDeadlineNotes oneSides == dropDeadlineNotes cutSides = Just NoteOnly
+  | cutText == one, recordOnRorSide = Just LedgerDiffers
+  | cutText == one = Just Unexplained
   | isLoud cutText = Just Loud
+  | waits = Just (if hasRor then SilentWithRor else SilentNoRor)
   | hasRor, Just stripped <- stripLostSide one, sameModuloParens stripped cutText = Just LostSide
   | refusesOwnOr cutText, not (isRefusal one) = Just RefuseInOr
-  | waits = Just (if hasRor then SilentWithRor else SilentNoRor)
   | otherwise = Just Unexplained
   where
     hasRor = any (\ n -> case n.form of FOr {} -> True; _ -> False) (descendants root)
+    -- a RECORD, COMMIT or ATTEST on a side of an ROR (below one of its two operands)
+    recordOnRorSide = or
+      [ True | n <- descendants root, FOr x y <- [n.form], side <- [x, y], m <- descendants side, FRecord {} <- [m.form] ]
+    -- an ROR with a REFUSE for an operand
+    hasRorRefuse = not (null refuses)
+    refuses = [ o | n <- descendants root, FOr x y <- [n.form], o <- [x, y], FTerm RefuseT <- [o.form] ]
     -- the refusal is the message of a REFUSE that is an operand of an ROR
-    refusesOwnOr t = isRefusal t && or
-      [ ("\"r" <> tshow o.nid <> "\"") `Text.isInfixOf` t
-      | n <- descendants root, FOr x y <- [n.form], o <- [x, y], FTerm RefuseT <- [o.form] ]
+    refusesOwnOr t = isRefusal t && or [ ("\"r" <> tshow o.nid <> "\"") `Text.isInfixOf` t | o <- refuses ]
 
 -- ---------------------------------------------------------------------------
 -- The scope, the corpus, the run
@@ -2118,22 +2166,24 @@ classCounts c = [ (k, length (inClass k c)) | k <- [minBound .. maxBound] ]
 
 c2ClassNote :: C2Class -> Text
 c2ClassNote = \ case
-  SameWaiting   -> "a barrier waited at an end of a call, and the answers are the same (not a difference)"
+  SameWaiting   -> "a barrier waited at an end of a call (something happened to it after the cut), and the answers are the same (not a difference)"
   Loud          -> "the calls stop with the error of #1266 (known: PR 3b must bring it to 0)"
-  LostSide      -> "the calls' answer is the one run's without the lost side an open ROR prints (Strategy's ruling: the answer of a call that ends there has to show the lost side, while the other side can still fail at that instant; PR 3b does not change it, and it is not a pin for PR 3b to bring to 0)"
+  LostSide      -> "the calls' answer is the one run's without the lost side an open ROR prints, and no barrier waited (Strategy's ruling: the answer of a call that ends with an open ROR has to show the lost side while the other side can still fail at that instant; every case seen so far holds a barrier that was armed and that nothing happened to after the cut, and a lost side across a call where a group waited is a Silent class, which PR 3b brings to 0)"
   RefuseInOr    -> "known gap (NORM-LOG-SPEC §6.1 card S1 condition 3, not built): the calls refuse with the message of a REFUSE beside an open ROR side, one run does not"
   SilentNoRor   -> "a barrier waited at an end of a call, the calls answer without an error, and differ; no ROR in the contract (known #1266, silent: PR 3b must bring it to 0)"
-  SilentWithRor -> "the same, with an ROR in the contract (known #1266, silent, and may hide a lost side: PR 3b must bring it to 0)"
-  LedgerDiffers -> "known, legalese/l4-ide#1260 case 3: the answers are the same, the ledger or the notes differ (which side of an open ROR made a record: the dropped side's record is not marked in the second call, and a RECALL there reads it)"
-  NoteOnly      -> "harmless, counted apart: the answers are the same and only the note that an obligation was entered after its own deadline differs (Strategy's ruling)"
-  Unexplained   -> "none of the above: must be 0"
+  SilentWithRor -> "the same, with an ROR in the contract (known #1266, silent, and holds a lost side across a call where a group waited: PR 3b must bring it to 0)"
+  LedgerDiffers -> "known, legalese/l4-ide#1260 case 3, in a contract with a RECORD, COMMIT or ATTEST on a side of an ROR: the answers are the same, the ledger or the notes differ (which side of an open ROR made a record: the dropped side's record is not marked in the second call, and a RECALL there reads it)"
+  NoteOnly      -> "harmless, counted apart: the answers are the same and only the note that an obligation was entered after its own deadline differs, in a contract with an ROR with a REFUSE operand (Strategy's ruling)"
+  Unexplained   -> "none of the above: must be 0 (the same answers with other notes or ledger, or a difference with a barrier armed at the cut that nothing happened to, are here)"
 
 -- | C2's cuts by class, pinned by scope. The cases of each class at @ci@ are
 -- in the golden file ('goldenFile'). PR 3b must bring 'Loud', 'SilentNoRor' and
 -- 'SilentWithRor' to zero, and these pins then fail, which is the signal to
--- delete them. 'LostSide' is not PR 3b's (Strategy's ruling, 2026-12-24: the
--- answer of a call that ends there has to show the lost side, and PR 3b does not
--- change it); 'LedgerDiffers' is legalese/l4-ide#1260 case 3, and 'NoteOnly'
+-- delete them. 'LostSide' is a listed exception (Strategy's ruling, 2026-12-24:
+-- the answer of a call that ends with an open ROR has to show the lost side while
+-- the other side can still fail at that instant); it holds a lost side with no
+-- barrier waiting, and a lost side across a call where a group waited is a
+-- Silent class. 'LedgerDiffers' is legalese/l4-ide#1260 case 3, and 'NoteOnly'
 -- is harmless. 'RefuseInOr' is not PR 3b's: it is NORM-LOG-SPEC
 -- §6.1 card S1 condition (3), "if the trace ends with the refusal held and
 -- another alternative still owed, the answer is the residual, which keeps the
@@ -2141,8 +2191,8 @@ c2ClassNote = \ case
 -- condition (1) is), and whoever builds it will see this pin fail.
 c2Pins :: Scope -> [(C2Class, Int)]
 c2Pins = \ case
-  Ci   -> zip [minBound .. maxBound] [540, 464, 20, 27, 57, 0, 26, 0, 0]
-  Full -> zip [minBound .. maxBound] [3447, 3168, 287, 64, 507, 0, 120, 0, 0]
+  Ci   -> zip [minBound .. maxBound] [425, 464, 20, 27, 57, 0, 26, 0, 0]
+  Full -> zip [minBound .. maxBound] [2868, 3168, 200, 64, 507, 87, 120, 0, 0]
 
 -- | The golden file of C2's cases at the @ci@ scope: one case a line, sorted,
 -- with its class: @class TAB contract TAB events TAB calls@. When it is missing
