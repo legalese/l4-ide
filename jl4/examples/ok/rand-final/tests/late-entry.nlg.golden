@@ -1,0 +1,8 @@
+executing contract `contract` at 10 with the following events: party `Bob` did `deliver` at -5 party `Bob` did `deliver` at 12
+executing contract `EVALTRACE` with `contract`, 10 and list of `EVENT` with `Bob`, `deliver` and -5 at -5 with the following events: party `Bob` did `deliver` at 12
+executing contract `contract` at 10 with the following events: party `Bob` did `deliver` at -5 party `Bob` did `deliver` at 14
+executing contract `EVALTRACE` with `contract`, 10 and list of `EVENT` with `Bob`, `deliver` and -5 at -5 with the following events: party `Bob` did `deliver` at 14
+executing contract `all of them` at 10 with the following events: party `Alice` did `pay` at 1 party `Bob` did `deliver` at 12
+executing contract `EVALTRACE` with `all of them`, 10 and list of `EVENT` with `Alice`, `pay` and 1 at 1 with the following events: party `Bob` did `deliver` at 12
+executing contract `pay by day 5` at 10 with the following events: `WAITUNTIL` with 1 `WAITUNTIL` with 12
+executing contract `EVALTRACE` with `pay by day 5`, 10 and list of `WAITUNTIL` with 1 at 1 with the following events: `WAITUNTIL` with 12
