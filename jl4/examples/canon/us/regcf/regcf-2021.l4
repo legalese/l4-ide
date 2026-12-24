@@ -1,0 +1,1261 @@
+IMPORT prelude
+IMPORT daydate
+IMPORT regcf
+
+-- TIMEZONE is per-document, not inherited through IMPORT (see regcf-wizard.l4).
+-- The SEC's clock: Reg CF effective dates are Washington, D.C. dates.
+TIMEZONE IS "America/New_York"
+
+§ `SEC Regulation Crowdfunding — the 2021 amendments and the temporary COVID-19 relief (17 CFR Part 227), dated`
+
+-- ===========================================================================
+-- WHAT THIS MODULE IS. An extension of regcf.l4, which it imports and does not
+-- change. regcf.l4 dates the offering limit, the investor limit and the
+-- dollar thresholds back to commencement; it leaves out most of what the SEC's
+-- 2021 release changed, and at `financial statements required` it refuses
+-- inside the COVID-19 relief window. This module adds the rest, each rule
+-- selected on `RULES EFFECTIVE DATE`, newest regime first, as regcf.l4 does.
+--
+-- TWO EFFECTIVE DATES. The release (Rel. 33-10884, 86 FR 3496, Jan. 14, 2021) is
+-- not one change on one day. Its DATES paragraph gives a general effective date
+-- of 2021-03-15 and, for the temporary-relief provisions, 2021-01-14
+-- (instrs. 2, 4, 5, 10, 11, 12), so every test of this module sits around both
+-- 2021-01-13/14 and 2021-03-14/15.
+--
+-- WHERE THE LAW CAME FROM. The text of Part 227 as the eCFR shows it on
+-- 2021-01-01 and on 2021-06-01 (eCFR versioner API), the release's "Text of
+-- Rule Amendments" (86 FR 3590-3593 for Part 227; 86 FR 3602-3603 for
+-- 17 CFR 270.3a-9), the metadata of FR Doc. 2022-21290 (the 2022 CFR
+-- correction, 87 FR 58957, that adds paragraph (z) to 227.201), and the eCFR
+-- effective-date notes to 227.100, 227.201 and 227.301 for the 2020 relief
+-- (85 FR 27131-27132, 85 FR 54490). Every passage quoted below is
+-- regulatory text. NOTE ON HOW THE TEXT REACHED THE ENCODER: through a
+-- page-reading tool that returns a model's summary with short exact quotes,
+-- not the pages themselves; every quoted fragment below was returned as an
+-- exact quote, and every paragraph the tool only paraphrased is carried as a
+-- plain name, not as a quotation. No one has compared the quoted words with a
+-- page, word for word. See NOTES.md section 5 and registers/2021-forks.md.
+--
+-- THE CLOCKS. Two clocks are in play and they are NOT the same:
+--   * the RULE-VERSION date, `RULES EFFECTIVE DATE`: which text of Part 227 is
+--     being read; and
+--   * facts of the offering, which the temporary relief keys on: "initiated
+--     between May 4, 2020, and February 28, 2021" is a fact about the offering,
+--     carried in `TemporaryReliefFacts`, not a rule date.
+-- An answer to "may this issuer follow (t)(1)?" needs both: the relief must be
+-- in force on the rule date AND the offering must have been initiated inside
+-- its window. See fork F-RELIEF-CLOCKS in registers/2021-forks.md.
+--
+-- OLD LAW OR REFUSAL, NEVER SILENCE. A rule date before a provision's first
+-- effective date gets the old law where the old text answers (a limit that did
+-- not exist is not applied) and a stated REFUSE where the old text does not
+-- answer. A rule date before Regulation Crowdfunding began (2016-05-16) is a
+-- REFUSE in every definition of this module but fourteen, as in regcf.l4 (see the
+-- section `Rule dates before Regulation Crowdfunding existed`). The fourteen do
+-- NOT refuse and are listed there: nine constants, which read nothing, and five
+-- lookups, which read only the kind of event, a person's role, or both (what each
+-- takes is stated there). Each is called only from definitions that do refuse
+-- (tests sections I3 and K).
+-- Target `unstable`: REFUSE and #ASSERT REFUSED are unstable-only.
+--
+-- NOT ENCODED here (and why) is listed in NOTES.md section 5.
+-- ===========================================================================
+
+§§ `Parties and acts added by the 2021 amendments`
+
+DECLARE Rule2021Action IS ONE OF
+    `solicit or accept money or other consideration, or any commitment`
+    `communicate to determine whether there is any interest in a contemplated offering`
+    `initiate an offering that follows Rule 201(t)(1) in place of Rule 201(t)(2)`
+
+§§ `Dates — the rule versions of the temporary relief and of the 2021 amendments`
+
+-- 85 FR 27131-27132 (May 7, 2020), as the eCFR effective-date notes to
+-- 227.100, 227.201 and 227.301 state it: added 227.100(b)(7), 227.201(z),
+-- 227.301(d), 227.303(g), 227.304(e), "effective May 4, 2020". The release
+-- itself begins at 85 FR 27116 (the existing module cites it so); its text was
+-- not read, only the eCFR notes.
+@ref 85 FR 27131-27132 (temporary Reg CF rules), effective 2020-05-04 per the eCFR effective-date notes
+GIVETH A DATE
+`the original COVID-19 temporary rules` MEANS Date 4 5 2020
+
+-- 85 FR 54490 (Sept. 2, 2020) replaced "August 31, 2020" by "February 28, 2021",
+-- "effective Aug. 31, 2020" (eCFR notes to 227.100, 227.201, 227.301).
+@ref 85 FR 54490 (extension of the temporary rules), effective 2020-08-31 per the eCFR effective-date notes
+GIVETH A DATE
+`the first relief window was extended` MEANS Date 31 8 2020
+
+-- Rel. 33-10884 DATES paragraph, 86 FR 3496: instr. 2 (227.100(b)(7)), instr. 4
+-- (227.201(aa), (z) reserved), instr. 5 (227.201(bb)), instr. 10 (227.301(e)),
+-- instrs. 11-12 (227.303, 227.304 cross-references): "January 14, 2021".
+@ref 86 FR 3496 (Rel. 33-10884), DATES paragraph; instrs. 2, 4, 5, 10, 11, 12 — effective 2021-01-14
+GIVETH A DATE
+`the 2021 temporary relief amendments` MEANS Date 14 1 2021
+
+-- The first relief and its cross-references lapse on this date: instrs. 4, 11
+-- and 12 read "Effective January 14, 2021, to September 1, 2021" (and "until"),
+-- the eCFR notes "through Sept. 1, 2021". Taken as the first day the text is NOT
+-- in force (fork F-SUNSET-ENDPOINT).
+@ref 86 FR 3590-3591 (instr. 4), 227.201(aa) etc. — "to September 1, 2021"
+GIVETH A DATE
+`the first relief sunset` MEANS Date 1 9 2021
+
+-- instrs. 2, 5, 10 read "Effective January 14, 2021, to March 1, 2023".
+@ref 86 FR 3590-3592 (instrs. 2, 5, 10), 227.100(b)(7), 227.201(bb), 227.301(e) — "to March 1, 2023"
+GIVETH A DATE
+`the extended relief sunset` MEANS Date 1 3 2023
+
+-- "Between March 1, 2021, and August 28, 2022" is read as including both days
+-- (fork F-BETWEEN-ENDPOINTS), as is "between May 4, 2020, and February 28, 2021".
+@ref 17 CFR 227.201(bb) — "Between March 1, 2021, and August 28, 2022"
+GIVETH A DATE
+`the extended relief opens for offerings initiated on` MEANS Date 1 3 2021
+
+@ref 17 CFR 227.201(bb) — "Between March 1, 2021, and August 28, 2022"
+GIVETH A DATE
+`the extended relief closes for offerings initiated after` MEANS Date 28 8 2022
+
+-- The dollar band of (aa)(3) and (bb): "more than $107,000, but not more than
+-- $250,000". These are the figures of the text of the temporary rules, not the
+-- dated `tier 1 ceiling` of regcf.l4 (which moved to $124,000 on 2022-09-20);
+-- whether the 2022 inflation release touched the relief paragraphs was not
+-- checked (NOTES.md section 5).
+@ref 17 CFR 227.201(aa)(3), 227.201(bb)
+GIVETH A NUMBER
+`the temporary relief band floor` MEANS 107000
+
+@ref 17 CFR 227.201(aa)(3), 227.201(bb)
+GIVETH A NUMBER
+`the temporary relief band ceiling` MEANS 250000
+
+§§ `Rule dates before Regulation Crowdfunding existed`
+
+-- Ruling R2 of regcf.l4 (CORPUS-TRACK §8): below commencement there is no Reg CF
+-- to answer for, so a rule date before 2016-05-16 is a refusal, not an answer.
+-- regcf.l4 keeps it as an unresolved assumed term that its dated figures fall
+-- through to. The functions below that answer without reading a dated figure (a
+-- predicate, a flag, a day count) would otherwise answer from their old-law arm
+-- for any rule date at all, so each reads this guard, directly, or through
+-- `the 2021 amendments are in force`, or through the three in-force predicates
+-- of the next section. Read FIRST in a chain of AND or OR: a conjunct that comes
+-- before the guard can decide the answer and skip it (the third round found
+-- twelve functions that answered at 2015-01-01 for that reason or for want of a
+-- guard). A REFUSE and not the assumed term, because `#ASSERT REFUSED` sees a
+-- REFUSE and does not see an unresolved assumed term.
+--
+-- WHAT DOES NOT REFUSE (fourteen definitions, asserted to answer on 2015-01-01 in
+-- tests section K2 so that this list cannot drift): nine constants (`the original COVID-19 temporary rules`, `the first relief window was extended`, `the 2021 temporary relief amendments`, `the first relief sunset`, `the extended relief sunset`, `the extended relief opens for offerings initiated on`, `the extended relief closes for offerings initiated after`, `the temporary relief band floor`, `the temporary relief band ceiling`) and five lookups (`the basis has a look-back`, `the basis requires the event to be in effect at the test time`, `the basis is met by a look-back limb or by an in-effect limb`, `the look-back in years`, `the role is a 20 percent holder`).
+-- What the five lookups take, from their definitions below: `the basis has a
+-- look-back`, `the basis requires the event to be in effect at the test time` and
+-- `the basis is met by a look-back limb or by an in-effect limb` each take a bare
+-- Rule503Basis, the kind of event; `the role is a 20 percent holder` takes a bare
+-- Rule503Role, a person's role; `the look-back in years` takes the whole
+-- Rule503Case but reads two of its fields, the basis of the event and, for a
+-- conviction under (a)(1), the role of the person, and reads none of its dates or
+-- flags. A person's role is a fact about the person, so two of the five do read
+-- one; no date, amount, flag, offering, communication or transaction is read by
+-- any of the fourteen. The nine constants read nothing. Each of the fourteen is
+-- called only from definitions that refuse a rule date before 2016-05-16
+-- (checked by a scan of every call site on 2026-12-22, not by a test).
+-- `the number of days within which the Commission must act on a request for a
+-- waiver under Rule 503(b)(2)` refuses on every date, for another reason.
+@ref 80 FR 71388 (Rel. 33-9974), effective 2016-05-16, via `Reg CF commenced` in regcf.l4
+GIVETH A BOOLEAN
+`Regulation Crowdfunding is in force on the rule date` MEANS
+    IF   `the rules in force include` `Reg CF commenced`
+    THEN TRUE
+    ELSE REFUSE "Regulation Crowdfunding commenced on 2016-05-16: a rule date before it has no Part 227 to answer for (ruling R2 of regcf.l4)"
+
+-- From commencement on: whether the 2021 amendments (effective 2021-03-15,
+-- instr. 3 and the instructions after it) are the text.
+@ref 86 FR 3496 (Rel. 33-10884), effective 2021-03-15, via `the 2021 amendments` in regcf.l4
+GIVETH A BOOLEAN
+`the 2021 amendments are in force` MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `the rules in force include` `the 2021 amendments`
+
+§§ `Which temporary rules are in force on the rule date`
+
+-- 227.201(z), as added by 85 FR 27131 and renumbered (aa) by 86 FR 3590 on
+-- 2021-01-14, with 227.301(d), 303(g), 304(e): in force from 2020-05-04 until
+-- the first relief sunset. The renumbering is read as a renumbering and nothing
+-- else: whether the 2021 "revising" of the paragraph changed any word beyond the
+-- cross-references was not checked against the text of the 2020 paragraph, which
+-- was not read (fork F-Z-RENUMBER).
+@ref 17 CFR 227.201(z) (2020); 227.201(aa) (instr. 4, 86 FR 3590)
+GIVETH A BOOLEAN
+`the first temporary relief is in force` MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `the rules in force include` `the original COVID-19 temporary rules`
+    AND `RULES EFFECTIVE DATE` LESS THAN `the first relief sunset`
+
+-- 227.201(bb), 227.301(e): new on 2021-01-14, until the extended sunset.
+@ref 17 CFR 227.201(bb) (instr. 5, 86 FR 3591); 227.301(e) (instr. 10, 86 FR 3592)
+GIVETH A BOOLEAN
+`the extended temporary relief is in force` MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `the rules in force include` `the 2021 temporary relief amendments`
+    AND `RULES EFFECTIVE DATE` LESS THAN `the extended relief sunset`
+
+-- 227.100(b)(7): added 2020-05-04 (until 2021-09-01), revised 2021-01-14 to run
+-- to 2023-03-01 (instr. 2, 86 FR 3590). So it is in force from 2020-05-04 through
+-- 2023-02-28 (2023-03-01 the first day it is not) with one text before 2021-01-14
+-- and another from then.
+@ref 17 CFR 227.100(b)(7) (instr. 2, 86 FR 3590)
+GIVETH A BOOLEAN
+`Rule 100(b)(7) is in force` MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `the rules in force include` `the original COVID-19 temporary rules`
+    AND `RULES EFFECTIVE DATE` LESS THAN `the extended relief sunset`
+
+-- "initiated between May 4, 2020, and February 28, 2021". The closing date was
+-- August 31, 2020 until 85 FR 54490 took effect on 2020-08-31.
+@ref 17 CFR 227.201(z) and (aa) lead-in; 227.100(b)(7) lead-in — closing date of the first window
+GIVETH A DATE
+`the last day on which an offering may be initiated under the first relief` MEANS
+    BRANCH IF `the rules in force include` `the first relief window was extended` THEN Date 28 2 2021
+           IF `the rules in force include` `the original COVID-19 temporary rules` THEN Date 31 8 2020
+           OTHERWISE REFUSE "there was no temporary relief window before 2020-05-04"
+
+§§ `The facts of the offering that the temporary relief turns on`
+
+@ref 17 CFR 227.100(b)(7); 227.201(aa), (bb); 227.301(d), (e)
+DECLARE TemporaryReliefFacts HAS
+    `the date the offering was initiated`                                                                                  IS A DATE
+    `the offering is intended to be conducted on an expedited basis due to circumstances relating to COVID-19`             IS A BOOLEAN
+    `reviewed or audited financial statements of the issuer are not available at the time of filing`                       IS A BOOLEAN
+    `the issuer seeks to rely on the temporary relief`                                                                     IS A BOOLEAN
+    `the date the issuer was organized`                                                                                    IS A DATE
+    `the date the issuer began operations`                                                                                 IS A DATE
+    `the issuer sold securities in reliance on section 4(a)(6) and has not complied with the requirements in section 4A(b) and the related requirements in this part` IS A BOOLEAN
+    `the issuer states prominently that financial information certified by the principal executive officer has been provided` IS A BOOLEAN
+    `the intermediary has a reasonable basis for believing that the issuer complied with section 4A(b) and the related requirements in this part`                  IS A BOOLEAN
+
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`the offering was initiated inside the first relief window` facts MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `the original COVID-19 temporary rules` AT MOST facts's `the date the offering was initiated`
+    AND facts's `the date the offering was initiated` AT MOST `the last day on which an offering may be initiated under the first relief`
+
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`the offering was initiated inside the extended relief window` facts MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `the extended relief opens for offerings initiated on` AT MOST facts's `the date the offering was initiated`
+    AND facts's `the date the offering was initiated` AT MOST `the extended relief closes for offerings initiated after`
+
+-- (bb), as returned: "have, in the aggregate, a target offering amount of more
+-- than $107,000, but not more than $250,000" (fragment), with all other 12-month
+-- sales; the fragment returned for (aa)(3) is "more than $107,000, but not more
+-- than $250,000" without those words. The text of (bb) says TARGET; Instruction 1
+-- to paragraph (t) says to include the MAXIMUM the issuer will accept in the
+-- aggregate it measures. The band reads the same
+-- `aggregate offering amount` as the tiers of (t): the maximum (fork
+-- F-RELIEF-BAND-AMOUNT). An offering with a $200,000 target and a $300,000
+-- maximum is outside the band on this reading and inside it on the other.
+GIVEN offering IS AN Offering
+GIVETH A BOOLEAN
+`the offering is inside the relief band` offering MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `aggregate offering amount` offering GREATER THAN `the temporary relief band floor`
+    AND `aggregate offering amount` offering AT MOST `the temporary relief band ceiling`
+
+§§ `Financial statements — Rule 201(t) with the temporary relief (z)/(aa)(3) and (bb)`
+
+-- regcf.l4's `financial statements required` refuses inside the relief window and
+-- band because the relief turns on facts it does not carry. It cannot be reused
+-- for the ordinary answer inside the window: its relief arm comes before the
+-- tiers. So the three tiers of Rule 201(t)(1)-(3) are restated here, reading the
+-- same dated constants, as the answer "setting the temporary relief aside".
+-- Agreement with regcf.l4 outside the window is asserted in the tests file.
+@ref 17 CFR 227.201(t)(1)-(3)
+GIVEN offering IS AN Offering
+GIVETH A FinancialStatementRequirement
+`the Rule 201(t) tier, setting the temporary relief aside` offering MEANS
+    BRANCH IF NOT `Regulation Crowdfunding is in force on the rule date` THEN REFUSE "Regulation Crowdfunding commenced on 2016-05-16: a rule date before it has no Rule 201(t) to answer for"
+           IF `aggregate` AT MOST `tier 1 ceiling`                     THEN `financial statements certified by the principal executive officer, with tax return information`
+           IF `aggregate` AT MOST `tier 2 ceiling`                     THEN `financial statements reviewed by an independent public accountant`
+           IF `first-time issuer relief applies`                       THEN `financial statements reviewed by an independent public accountant`
+           OTHERWISE `financial statements audited by an independent public accountant`
+    WHERE
+        `aggregate` MEANS `aggregate offering amount` offering
+        `first-time issuer relief applies` MEANS
+                NOT offering's `the issuer has previously sold securities in reliance on section 4(a)(6)`
+            AND `aggregate` AT MOST `first-time issuer review ceiling`
+
+-- (z)(3) as added on 2020-05-04 and (aa)(3) from 2021-01-14: an issuer "may
+-- comply with (t)(1) instead of (t)(2)" for an offering that, with other
+-- 12-month sales, totals more than $107,000 but not more than $250,000, when
+-- reviewed or audited statements are unavailable at filing; the offering must
+-- have been initiated inside the first window AND be "intended to be conducted
+-- on an expedited basis due to circumstances relating to COVID-19".
+@ref 17 CFR 227.201(z)(3) (85 FR 27131); 227.201(aa)(3) (instr. 4, 86 FR 3590-3591)
+GIVEN offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`the first relief permits following (t)(1) instead of (t)(2)` offering facts MEANS
+        `the first temporary relief is in force`
+    AND `the offering was initiated inside the first relief window` facts
+    AND facts's `the offering is intended to be conducted on an expedited basis due to circumstances relating to COVID-19`
+    AND `the offering is inside the relief band` offering
+    AND facts's `reviewed or audited financial statements of the issuer are not available at the time of filing`
+    AND facts's `the issuer seeks to rely on the temporary relief`
+
+-- (bb), new on 2021-01-14: "Between March 1, 2021, and August 28, 2022, an issuer
+-- may comply with the requirements of paragraph (t)(1)" in the same band and
+-- on the same unavailability. Its text has none of the lead-in words of (aa)
+-- ("intended to be conducted on an expedited basis due to circumstances relating
+-- to COVID-19"), so it carries no COVID-19 condition, and none of the 48-hour
+-- cancellation or omission of (t) information (see also the release, 86 FR 3574;
+-- locator only). The band is measured on the same aggregate as the tiers of (t),
+-- the maximum the issuer will accept (fork F-RELIEF-BAND-AMOUNT).
+@ref 17 CFR 227.201(bb) (instr. 5, 86 FR 3591)
+GIVEN offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`Rule 201(bb) permits following (t)(1) instead of (t)(2)` offering facts MEANS
+        `the extended temporary relief is in force`
+    AND `the offering was initiated inside the extended relief window` facts
+    AND `the offering is inside the relief band` offering
+    AND facts's `reviewed or audited financial statements of the issuer are not available at the time of filing`
+    AND facts's `the issuer seeks to rely on the temporary relief`
+
+-- A rule date after a relief lapsed, for an offering that was initiated inside
+-- that relief's window and whose issuer seeks to rely on it. The sunset notes
+-- ("to September 1, 2021", "to March 1, 2023") end the TEXT; they do not say
+-- whether an offering already initiated under it keeps the relief, so the
+-- encoding does not guess (fork F-RELIEF-LAPSE).
+@ref 86 FR 3590-3592 (instrs. 4, 5), 227.201(aa), 227.201(bb)
+GIVEN offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`the relief has lapsed for an offering initiated inside its window` offering facts MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND facts's `the issuer seeks to rely on the temporary relief`
+    AND `the offering is inside the relief band` offering
+    AND facts's `reviewed or audited financial statements of the issuer are not available at the time of filing`
+    AND (       `the first relief sunset` AT MOST `RULES EFFECTIVE DATE`
+            AND `the offering was initiated inside the first relief window` facts
+            AND facts's `the offering is intended to be conducted on an expedited basis due to circumstances relating to COVID-19`
+          OR    `the extended relief sunset` AT MOST `RULES EFFECTIVE DATE`
+            AND `the offering was initiated inside the extended relief window` facts )
+
+-- The answer the existing module refuses. Outside the relief the ordinary tier
+-- stands; inside it (t)(1) may be followed; after it lapsed, for an offering
+-- initiated inside its window, the sources do not answer.
+@ref 17 CFR 227.201(t); 227.201(z)/(aa)(3); 227.201(bb)
+GIVEN offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A FinancialStatementRequirement
+`financial statements required, with the temporary relief` offering facts MEANS
+    BRANCH IF   `the first relief permits following (t)(1) instead of (t)(2)` offering facts
+              OR  `Rule 201(bb) permits following (t)(1) instead of (t)(2)` offering facts
+           THEN `financial statements certified by the principal executive officer, with tax return information`
+           IF   `the relief has lapsed for an offering initiated inside its window` offering facts
+           THEN REFUSE "the temporary relief lapsed on 2021-09-01 (Rule 201(aa)) or 2023-03-01 (Rule 201(bb)); the sources do not say whether an offering initiated inside its window keeps the relief after that"
+           OTHERWISE `the Rule 201(t) tier, setting the temporary relief aside` offering
+
+-- (bb) says the issuer "must" make a prominent statement that certified
+-- information was provided instead of reviewed statements; (aa)(1)(iii) says the
+-- same for (aa)(3). Whether certified statements suffice does not turn on it, so
+-- `financial statements required, with the temporary relief` does not read it
+-- (fork F-RELIEF-STATEMENT); whether the transaction qualifies for the
+-- exemption does, through Rule 100(a)(4), and the whole transaction reads it.
+@ref 17 CFR 227.201(aa)(1)(iii); 227.201(bb)
+GIVEN offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`the issuer's reliance on the temporary relief carries the prominent statement` offering facts MEANS
+        NOT (       `the first relief permits following (t)(1) instead of (t)(2)` offering facts
+              OR    `Rule 201(bb) permits following (t)(1) instead of (t)(2)` offering facts )
+    OR  facts's `the issuer states prominently that financial information certified by the principal executive officer has been provided`
+
+-- The permission as a regulative rule: "an issuer may comply ... Between
+-- March 1, 2021, and August 28, 2022". The time is the number of days from the
+-- moment the permission is asked about to the last day an offering may be
+-- initiated under it; the caller supplies it, so a trace can put the
+-- initiation on either side of the window's last day.
+@ref 17 CFR 227.201(bb)
+GIVEN `days until the extended relief closes` IS A NUMBER
+GIVETH A DEONTIC Actor Rule2021Action
+`the permission to follow (t)(1) under Rule 201(bb)` `days until the extended relief closes` MEANS
+    IF   `the extended temporary relief is in force`
+    THEN PARTY Issuer MAY `initiate an offering that follows Rule 201(t)(1) in place of Rule 201(t)(2)` WITHIN `days until the extended relief closes`
+    ELSE REFUSE "Rule 201(bb) is not in force on this rule date (in force from 2021-01-14 through 2023-02-28)"
+
+-- The number of days from the rule date to the last day an offering may be
+-- initiated under (bb), 2022-08-28: the time limit to hand to the permission
+-- above. It is a plain number, read under the rule-date pin by an #ASSERT or
+-- #EVAL, and NOT computed inside a deontic's WITHIN clause: that placement gave
+-- a wrong answer silently (exit 0, trace result FULFILLED at every time). The time
+-- limit of a deontic is evaluated when the deontic is traced, after the
+-- rule-date pin of `EVAL UNDER RULES EFFECTIVE AT` has ended, so a
+-- `RULES EFFECTIVE DATE` read there reads today's date; a first version here
+-- gave -1577 for the rule date 2021-06-01 (the day numbers differed by the
+-- distance to today), and neither a WHERE binding nor a function parameter
+-- forced under the pin by a branch condition changed that. So no deontic in this
+-- module reads `RULES EFFECTIVE DATE` in its time limit: every time limit is an
+-- argument the caller supplies.
+-- This is documented L4 behaviour, not a defect found here: legalese/l4-ide
+-- `doc/reference/builtins/README.md`, "The pin is deep", says a regulative value
+-- is not covered by a pin and that its WITHIN deadline is not evaluated at pin
+-- time. A pin written INSIDE the limit, WITHIN (`EVAL UNDER RULES EFFECTIVE AT` d
+-- ...), does work (the blind reviewer's reproducer, re-run by the encoder on
+-- 2026-12-22 on both builds); this module passes the number in instead.
+-- Negative when the last day has passed.
+@ref 17 CFR 227.201(bb)
+GIVETH A NUMBER
+`the days from the rule date to the last day an offering may be initiated under Rule 201(bb)` MEANS
+    IF   `Regulation Crowdfunding is in force on the rule date`
+    THEN (`Date to days` (`the extended relief closes for offerings initiated after`)) MINUS (`Date to days` (`RULES EFFECTIVE DATE`))
+    ELSE REFUSE "Regulation Crowdfunding commenced on 2016-05-16: a rule date before it has no Rule 201(bb) to count days to"
+
+§§ `Issuer eligibility — Rule 100(b)(7)`
+
+-- (b)(7)(i): "Was organized and had operations less than six months prior to the
+-- commencement of the offering". Two clocks, read as either-clock-recent
+-- (fork F-100B7I-SIX-MONTHS); the date the offering was initiated stands in for
+-- the commencement of the offering (fork F-INITIATED-COMMENCEMENT).
+@ref 17 CFR 227.100(b)(7)(i) (instr. 2, 86 FR 3590)
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`(b)(7)(i) — was organized and had operations less than six months prior to the commencement of the offering` facts MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND (       facts's `the date the offering was initiated` LESS THAN `add months` (facts's `the date the issuer was organized`) 6
+          OR    facts's `the date the offering was initiated` LESS THAN `add months` (facts's `the date the issuer began operations`) 6 )
+
+@ref 17 CFR 227.100(b)(7)(ii) (instr. 2, 86 FR 3590)
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`(b)(7)(ii) — sold securities in reliance on section 4(a)(6) and has not complied with section 4A(b) and the related requirements` facts MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND facts's `the issuer sold securities in reliance on section 4(a)(6) and has not complied with the requirements in section 4A(b) and the related requirements in this part`
+
+-- The lead-in: "Seeks to rely on § 227.201(aa) ... where such offering is
+-- initiated between May 4, 2020, and February 28, 2021, or seeks to rely on
+-- § 227.201(bb), where such offering is initiated between March 1, 2021, and
+-- August 28, 2022". Before 2021-01-14 the same limb named paragraph (z) and
+-- only the first window. The lead-in is the same shape each time; which windows
+-- are open is what the rule date selects.
+--
+-- THE FIRST ALTERNATIVE AFTER THE FIRST RELIEF LAPSED. The text of (b)(7) runs through
+-- 2023-02-28 and names (aa) for an offering initiated in the first window, but
+-- (aa) itself lapsed on 2021-09-01. Whether an issuer can still "seek to rely" on
+-- a paragraph that has lapsed is not answered by either text. Read one way the
+-- exclusion goes on binding an issuer whose offering was initiated in the first
+-- window (the paragraph is still in force and names that window); read the other
+-- way nobody can seek to rely on a lapsed paragraph and the exclusion falls away
+-- with it. From 2021-09-01 to 2023-02-28, for an offering initiated in the first
+-- window by an issuer that seeks the relief on the expedited basis, the module
+-- refuses instead of choosing, as it does for the financial statements of the
+-- same offering (forks F-100B7-LAPSED-FIRST-RELIEF and F-RELIEF-LAPSE). Flip: the
+-- middle arm answers TRUE for the first reading and FALSE for the second.
+@ref 17 CFR 227.100(b)(7) lead-in, first alternative: 227.201(z) (85 FR 27131), 227.201(aa) from 2021-01-14 (instr. 2, 86 FR 3590)
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`(b)(7) lead-in, first alternative — seeks to rely on the first relief for an offering initiated in its window` facts MEANS
+    BRANCH IF `the first temporary relief is in force`
+           THEN     facts's `the issuer seeks to rely on the temporary relief`
+                AND `the offering was initiated inside the first relief window` facts
+                AND facts's `the offering is intended to be conducted on an expedited basis due to circumstances relating to COVID-19`
+           IF     `the first relief sunset` AT MOST `RULES EFFECTIVE DATE`
+              AND facts's `the issuer seeks to rely on the temporary relief`
+              AND `the offering was initiated inside the first relief window` facts
+              AND facts's `the offering is intended to be conducted on an expedited basis due to circumstances relating to COVID-19`
+           THEN REFUSE "Rule 100(b)(7), whose text runs through 2023-02-28, names Rule 201(aa) for an offering initiated between 2020-05-04 and 2021-02-28, but 201(aa) lapsed on 2021-09-01, and neither text says whether an issuer can still seek to rely on a lapsed paragraph: if it can, the exclusion still binds this issuer; if it cannot, it does not"
+           OTHERWISE FALSE
+
+@ref 17 CFR 227.100(b)(7) lead-in, second alternative: 227.201(bb) (instr. 2, 86 FR 3590)
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`(b)(7) lead-in, second alternative — seeks to rely on Rule 201(bb) for an offering initiated in its window` facts MEANS
+        `the extended temporary relief is in force`
+    AND facts's `the issuer seeks to rely on the temporary relief`
+    AND `the offering was initiated inside the extended relief window` facts
+
+@ref 17 CFR 227.100(b)(7) lead-in (85 FR 27131; revised by instr. 2, 86 FR 3590)
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`(b)(7) lead-in — seeks to rely on the temporary relief for an offering initiated in its window` facts MEANS
+        `(b)(7) lead-in, first alternative — seeks to rely on the first relief for an offering initiated in its window` facts
+    OR  `(b)(7) lead-in, second alternative — seeks to rely on Rule 201(bb) for an offering initiated in its window` facts
+
+@ref 17 CFR 227.100(b)(7)(i)-(ii)
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`(b)(7)(i)-(ii) — recently organized, or has not complied with section 4A(b)` facts MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND (       `(b)(7)(i) — was organized and had operations less than six months prior to the commencement of the offering` facts
+          OR    `(b)(7)(ii) — sold securities in reliance on section 4(a)(6) and has not complied with section 4A(b) and the related requirements` facts )
+
+@ref 17 CFR 227.100(b)(7), as in force from 2020-05-04 through 2023-02-28
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`(b)(7) — seeks to rely on the temporary relief and was recently organized or has not complied with section 4A(b)` facts MEANS
+        `Rule 100(b)(7) is in force`
+    AND `(b)(7)(i)-(ii) — recently organized, or has not complied with section 4A(b)` facts
+    AND `(b)(7) lead-in — seeks to rely on the temporary relief for an offering initiated in its window` facts
+
+-- Rule 100(b) with the seventh limb. Before 2020-05-04 there is no (b)(7) and the
+-- exclusion is exactly regcf.l4's six limbs.
+@ref 17 CFR 227.100(b)(1)-(7)
+GIVEN issuer IS AN IssuerProfile
+      facts  IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`issuer is excluded by Rule 100(b), including (b)(7)` issuer facts MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND (       `issuer is excluded by Rule 100(b)` issuer
+          OR    `(b)(7) — seeks to rely on the temporary relief and was recently organized or has not complied with section 4A(b)` facts )
+
+@ref 17 CFR 227.100(b)(1)-(7)
+GIVEN issuer IS AN IssuerProfile
+      facts  IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+DECIDE `issuer is eligible, including Rule 100(b)(7)` issuer facts IF
+    NOT `issuer is excluded by Rule 100(b), including (b)(7)` issuer facts
+
+§§ `Intermediary — Rule 301(d) and (e)`
+
+-- (d), added 2020-05-04 and unchanged but for the date by 85 FR 54490: an
+-- intermediary must have a reasonable basis for believing that an issuer that
+-- has previously sold under 4(a)(6) and seeks to start an offering "on an
+-- expedited basis due to circumstances relating to COVID-19" inside the first
+-- window complied with section 4A(b). It lapses with the first relief.
+@ref 17 CFR 227.301(d) (85 FR 27132; 85 FR 54490)
+GIVEN offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`Rule 301(d) applies` offering facts MEANS
+        `the first temporary relief is in force`
+    AND offering's `the issuer has previously sold securities in reliance on section 4(a)(6)`
+    AND `the offering was initiated inside the first relief window` facts
+    AND facts's `the offering is intended to be conducted on an expedited basis due to circumstances relating to COVID-19`
+
+-- (e), new on 2021-01-14 (instr. 10, 86 FR 3592): the same duty for an issuer
+-- that previously sold, seeks to initiate an offering between March 1, 2021 and
+-- August 28, 2022 "that is relying on § 227.201(bb)".
+@ref 17 CFR 227.301(e) (instr. 10, 86 FR 3592)
+GIVEN offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`Rule 301(e) applies` offering facts MEANS
+        `the extended temporary relief is in force`
+    AND offering's `the issuer has previously sold securities in reliance on section 4(a)(6)`
+    AND `the offering was initiated inside the extended relief window` facts
+    AND facts's `the issuer seeks to rely on the temporary relief`
+
+@ref 17 CFR 227.301(d), (e)
+GIVEN offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+DECIDE `the intermediary has the Rule 301(d) or (e) reasonable basis where required` offering facts IF
+    NOT (       `Rule 301(d) applies` offering facts
+          OR    `Rule 301(e) applies` offering facts )
+    OR  facts's `the intermediary has a reasonable basis for believing that the issuer complied with section 4A(b) and the related requirements in this part`
+
+§§ `Intermediary — Rule 303(g), the 21-day period under the first relief`
+
+-- Rule 303(a)(2), as the eCFR shows it on 2021-01-01 and 2021-06-01 (fragments as
+-- returned): the issuer information must be public "for a minimum of 21 days
+-- before any securities are sold" (the later text adds "in the offering").
+-- `regcf.l4` carries this as `the 21-day public availability period has run`,
+-- from a constant of 21 days that has no date.
+--
+-- Rule 303(g)(1), added by 85 FR 27132 (effective 2020-05-04), its closing date
+-- moved from August 31, 2020 to February 28, 2021 by 85 FR 54490 (effective
+-- 2020-08-31), in force "through Sept. 1, 2021" on the eCFR's note and, for the
+-- cross-references changed by instruction 11 of the 2021 release, "until
+-- September 1, 2021" (86 FR 3592). As the eCFR returned it on 2021-06-01
+-- (fragments): "An intermediary in a transaction involving the offer or sale of
+-- securities initiated between May 4, 2020," "and February 28, 2021, in reliance
+-- on section 4(a)(6) of the Securities Act by an issuer that is conducting an
+-- offering" "on an expedited basis due to circumstances relating to COVID-19:"
+-- and, at (g)(1)(ii), "Shall not be required to comply with paragraph (a)(2) of
+-- this section; and". Instruction 11 itself changes only two cross-references,
+-- (z)(1) and (z)(3) to (aa)(1) and (aa)(3), so a dated rule for those alone would
+-- change no answer: the relief is what matters. The window of the transaction is
+-- the window of the first relief, so this reads the same two predicates as
+-- Rule 301(d) above.
+--
+-- What is NOT encoded of 303(g): (g)(1)(i), the prominent posting of the
+-- (aa)(1) information; (g)(1)(iii), posting before any sale and accepting
+-- commitments only if the issuer has provided the (t) or (aa)(3) information;
+-- (g)(2), the funding portal's 21-day limit on directing funds under (e)(3)(i);
+-- and 304(e), the 48-hour cancellation and early closing in place of 304(a) and
+-- (b). The relief from (a)(2) is taken as independent of (i) and (iii) (fork
+-- F-303G-RELIEF-INDEPENDENT).
+--
+-- The offering's own facts decide: unlike (bb) and (b)(7), (g)(1) does not turn
+-- on the issuer "seeking to rely" on anything, only on the transaction being
+-- initiated in the window by an issuer "conducting an offering on an expedited
+-- basis due to circumstances relating to COVID-19".
+--
+-- After the text lapses (2021-09-01) the question for a transaction initiated in
+-- the window is the one of fork F-RELIEF-LAPSE and is refused, as the financial
+-- statements of the same offering are. Before 2020-05-04 there was no (g) and the
+-- 21 days applied.
+@ref 17 CFR 227.303(g)(1)(ii) (85 FR 27132; 85 FR 54490; instr. 11, 86 FR 3592)
+GIVEN facts IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`Rule 303(g)(1)(ii) relieves the intermediary of the 21-day period` facts MEANS
+    BRANCH IF `the first temporary relief is in force`
+           THEN     `the offering was initiated inside the first relief window` facts
+                AND facts's `the offering is intended to be conducted on an expedited basis due to circumstances relating to COVID-19`
+           IF     `the first relief sunset` AT MOST `RULES EFFECTIVE DATE`
+              AND `the offering was initiated inside the first relief window` facts
+              AND facts's `the offering is intended to be conducted on an expedited basis due to circumstances relating to COVID-19`
+           THEN REFUSE "Rule 303(g) lapsed on 2021-09-01; the sources do not say whether a transaction initiated inside its window keeps the relief from the 21-day period of Rule 303(a)(2)"
+           OTHERWISE FALSE
+
+@ref 17 CFR 227.303(a)(2), (g)(1)(ii)
+GIVEN arrangement IS AN IntermediaryArrangement
+      facts       IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`the 21-day public availability requirement is met, with Rule 303(g)` arrangement facts MEANS
+    IF   `Rule 303(g)(1)(ii) relieves the intermediary of the 21-day period` facts
+    THEN TRUE
+    ELSE `the 21-day public availability period has run` arrangement
+
+@ref 17 CFR 227.100(a)(3); 227.302; 227.303
+GIVEN arrangement IS AN IntermediaryArrangement
+      facts       IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+DECIDE `intermediary obligations are met, with Rule 303(g)` arrangement facts IF
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `(a)(3) — conducted through a single complying intermediary` arrangement
+    AND `the 21-day public availability requirement is met, with Rule 303(g)` arrangement facts
+    AND `the intermediary has discharged its investor-facing duties` arrangement
+
+@ref 17 CFR 227.201(t); 227.203(a)(1); 227.201(z)/(aa)(3); 227.201(bb)
+GIVEN filing   IS A FormCFiling
+      offering IS AN Offering
+      facts    IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+`disclosure requirements are met, with the temporary relief` filing offering facts MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND filing's `a Form C offering statement was filed with the Commission and provided to investors and the relevant intermediary prior to the commencement of the offering`
+    AND filing's `the Form C includes the information required by section 227.201`
+    AND     `assurance level` (filing's `the financial statements supplied`)
+        AT LEAST `assurance level` (`financial statements required, with the temporary relief` offering facts)
+
+-- The whole transaction under Rule 100(a), with the dated pieces of this module in
+-- place of the undated ones of `regcf.l4`: eligibility with (b)(7), the
+-- intermediary's duties with the 21-day relief of 303(g) and with the reasonable
+-- basis that 301(d) and (e) ask for, the prominent statement of whoever uses the
+-- relief, and disclosure with the temporary relief.
+-- The 301(d)/(e) test is its own conjunct, after the intermediary's duties: Rule
+-- 100(a)(3) asks for an intermediary that complies with section 4A(a) "and the
+-- related requirements in this part", and 301(d)/(e) is one of them (assumed, not
+-- ruled; the alternative, to leave it to the caller's flag, is in the register,
+-- F-301DE-IN-WHOLE). Of 303(g) it applies only the relief of (g)(1)(ii); (g)(1)(i)
+-- and (iii), the prominent posting of the (aa)(1) information and its posting
+-- before any sale, are not encoded (F-303G-RELIEF-INDEPENDENT), so the 21-day
+-- test is met under the relief whatever days of availability the caller gives.
+-- `regcf.l4`'s own `the transaction qualifies for the section
+-- 4(a)(6) exemption` is left as deposited; inside the first relief's window it
+-- reads the 21 days as always required and so answers FALSE for an expedited
+-- offering that the relief let go ahead sooner, and it has no test of 301(d)/(e)
+-- (a finding about `regcf.l4`, tests section J).
+-- The prominent statement is its own conjunct too: Rule 100(a)(4) makes the
+-- issuer's compliance with section 4A(b) and the related requirements a condition
+-- of the exemption, with Rules 202, 203(a)(3) and 203(b) the only exceptions
+-- (regcf.l4's comment above `the transaction qualifies for the section 4(a)(6)
+-- exemption`), and Rule 201 is not one of them. So an issuer that uses the
+-- relief and does not make the statement does not qualify (assumed, not ruled;
+-- tests section L7). Fork F-RELIEF-STATEMENT keeps the narrower question: whether
+-- certified statements suffice, which `financial statements required, with the
+-- temporary relief` answers without reading the statement.
+@ref 17 CFR 227.100(a)(1)-(4); 227.100(b)(7); 227.201(aa), (bb); 227.301(d), (e); 227.303(g)(1)(ii)
+GIVEN issuer      IS AN IssuerProfile
+      offering    IS AN Offering
+      investor    IS AN InvestorProfile
+      amount      IS A NUMBER
+      arrangement IS AN IntermediaryArrangement
+      filing      IS A FormCFiling
+      facts       IS A TemporaryReliefFacts
+GIVETH A BOOLEAN
+DECIDE `the transaction qualifies for the section 4(a)(6) exemption, with the temporary relief` issuer offering investor amount arrangement filing facts IF
+        `issuer is eligible, including Rule 100(b)(7)` issuer facts
+    AND `offering is within the offering limit` offering
+    AND `investor is within the investment limit` investor amount
+    AND `intermediary obligations are met, with Rule 303(g)` arrangement facts
+    AND `the intermediary has the Rule 301(d) or (e) reasonable basis where required` offering facts
+    AND `the issuer's reliance on the temporary relief carries the prominent statement` offering facts
+    AND `disclosure requirements are met, with the temporary relief` filing offering facts
+
+§§ `Testing the waters — Rule 206 (new on 2021-03-15)`
+
+-- Rule 206(a): "At any time before the filing of an offering statement, an issuer
+-- may communicate orally or in writing"; "No solicitation or acceptance of money
+-- or other consideration" is permitted until the offering statement is filed
+-- (the Federal Register text adds "nor of any commitment, binding or otherwise,
+-- from any person is permitted until the offering statement is filed").
+-- Rule 206(b) lists three statements the communication must make. Rule 206(c)
+-- permits a means of indicating interest and the collection of a name, address,
+-- telephone number and/or email address; it is a permission, not a condition,
+-- and is not encoded as one (fork F-206C-MEANS-OF-INDICATING-INTEREST).
+@ref 17 CFR 227.206(a)-(b) (instr. 9, 86 FR 3592, effective 2021-03-15)
+DECLARE TestingTheWatersCommunication HAS
+    `made at any time before the filing of an offering statement`                                                                                IS A BOOLEAN
+    `solicits or accepts money or other consideration, or any commitment, binding or otherwise`                                                    IS A BOOLEAN
+    `states that no money or other consideration is being solicited, and if sent in response, will not be accepted`                                IS A BOOLEAN
+    `states that no part of the purchase price can be received until the offering statement is filed and only through an intermediary's platform` IS A BOOLEAN
+    `states that a person's indication of interest involves no obligation or commitment of any kind`                                               IS A BOOLEAN
+
+@ref 17 CFR 227.206(a)-(b) (instr. 9, 86 FR 3592)
+GIVEN communication IS A TestingTheWatersCommunication
+GIVETH A BOOLEAN
+`communication complies with Rule 206` communication MEANS
+    IF   `the 2021 amendments are in force`
+    THEN     "(a)" ... communication's `made at any time before the filing of an offering statement`
+         AND NOT communication's `solicits or accepts money or other consideration, or any commitment, binding or otherwise`
+         AND     "(b)(1)" ... communication's `states that no money or other consideration is being solicited, and if sent in response, will not be accepted`
+         AND     "(b)(2)" ... communication's `states that no part of the purchase price can be received until the offering statement is filed and only through an intermediary's platform`
+         AND     "(b)(3)" ... communication's `states that a person's indication of interest involves no obligation or commitment of any kind`
+    ELSE REFUSE "17 CFR 227.206 did not exist before 2021-03-15 (86 FR 3592, instr. 9): the text of Part 227 on that date does not say whether a communication made before the filing of the offering statement was permitted"
+
+-- The prohibition and the permission as regulative rules. `n` is the number of
+-- days from the moment asked about to the filing of the offering statement, which
+-- is where both stop: "until the offering statement is filed".
+@ref 17 CFR 227.206(a) (instr. 9, 86 FR 3592)
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Actor Rule2021Action
+`no solicitation of money before the offering statement is filed` n MEANS
+    IF   `the 2021 amendments are in force`
+    THEN PARTY Issuer SHANT `solicit or accept money or other consideration, or any commitment` WITHIN n
+    ELSE REFUSE "17 CFR 227.206 did not exist before 2021-03-15"
+
+@ref 17 CFR 227.206(a) (instr. 9, 86 FR 3592)
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Actor Rule2021Action
+`the permission to test the waters before the offering statement is filed` n MEANS
+    IF   `the 2021 amendments are in force`
+    THEN PARTY Issuer MAY `communicate to determine whether there is any interest in a contemplated offering` WITHIN n
+    ELSE REFUSE "17 CFR 227.206 did not exist before 2021-03-15"
+
+§§ `Rule 201(z) — the written communications item (new on 2021-03-15; the paragraph letter has three lives)`
+
+-- (z) as it read: 2020-05-04 to 2021-01-13 the first COVID-19 relief
+-- (85 FR 27131); 2021-01-14 to 2021-03-14 "[Reserved]" (instr. 4, 86 FR 3590:
+-- the relief was redesignated (aa) and (z) reserved); from 2021-03-15 the item
+-- below (instr. 6, 86 FR 3591): "Any written communication or broadcast script
+-- provided in accordance with § 227.206 or, if within 30 days of the initial
+-- filing of the offering statement, § 230.241" (joined from fragments the
+-- page-reading tool returned; the join is not confirmed verbatim, and the 2022
+-- correction notice returned only its first line). The eCFR does not print it until
+-- a CFR correction of Sept. 29, 2022 (FR Doc. 2022-21290, 87 FR 58957); the
+-- amending instruction governs from 2021-03-15 (fork F-201Z-CFR-OMISSION).
+@ref 17 CFR 227.201(z) (instr. 6, 86 FR 3591; CFR correction 87 FR 58957)
+DECLARE Rule201zFacts HAS
+    `a written communication or broadcast script was provided in accordance with section 227.206`                                                                      IS A BOOLEAN
+    `a written communication or broadcast script was provided in accordance with section 230.241 within 30 days of the initial filing of the offering statement`          IS A BOOLEAN
+    `the Form C includes each such written communication or broadcast script`                                                                                           IS A BOOLEAN
+
+@ref 17 CFR 227.201(z) (instr. 6, 86 FR 3591)
+GIVEN facts IS A Rule201zFacts
+GIVETH A BOOLEAN
+`the Rule 201(z) item is required` facts MEANS
+    IF   `the 2021 amendments are in force`
+    THEN     facts's `a written communication or broadcast script was provided in accordance with section 227.206`
+         OR  facts's `a written communication or broadcast script was provided in accordance with section 230.241 within 30 days of the initial filing of the offering statement`
+    ELSE FALSE
+
+@ref 17 CFR 227.201(z) (instr. 6, 86 FR 3591)
+GIVEN facts IS A Rule201zFacts
+GIVETH A BOOLEAN
+DECIDE `the Form C satisfies Rule 201(z)` facts IF
+        NOT `the Rule 201(z) item is required` facts
+    OR  facts's `the Form C includes each such written communication or broadcast script`
+
+§§ `Advertising — Rule 204 (a)(1), (b)(1), (d), (e), changed 2021-03-15`
+
+-- The existing `notice complies with Rule 204(b)` and `definition — terms of the
+-- offering` in regcf.l4 quote the AMENDED wording of 204(b)(1) and 204(e) and
+-- carry no date. They are right for rule dates from 2021-03-15 and wrong before.
+-- This section restates them dated.
+--
+-- NOT DERIVED: whether a communication "goes beyond the information permitted by
+-- paragraph (b)". Paragraph (e) lists the terms of the offering that paragraph (b)
+-- permits (`is within the definition of terms of the offering, dated`), but the
+-- field below is supplied by the caller; nothing here computes it from a list of
+-- the communication's items, so an answer from this section is only as good as
+-- that flag (blind review of 2026-12-22, finding 6).
+
+@ref 17 CFR 227.204(b), (d) (instr. 8, 86 FR 3592)
+DECLARE AdvertisingCommunication HAS
+    `is a written communication`                                                                          IS A BOOLEAN
+    `includes a link directing the potential investor to the intermediary's platform`                      IS A BOOLEAN
+    `includes information directing the potential investor to the intermediary's platform`                 IS A BOOLEAN
+    `goes beyond the information permitted by paragraph (b)`                                              IS A BOOLEAN
+
+@ref 17 CFR 227.204(d) (instr. 8, 86 FR 3592)
+DECLARE ConcurrentOfferingFacts HAS
+    `the issuer is conducting an offering in reliance on Regulation Crowdfunding concurrently with another offering`                IS A BOOLEAN
+    `the disclosure document for the other offering discloses the terms of the Regulation Crowdfunding offering`                      IS A BOOLEAN
+    `the disclosure document for the other offering satisfies all the other requirements of this section`                             IS A BOOLEAN
+    `the disclosure document for the other offering is filed on the Commission's Electronic Data Gathering and Retrieval System`      IS A BOOLEAN
+    `the link required by paragraph (b)(1) is a live hyperlink`                                                                       IS A BOOLEAN
+
+-- (d), as returned by the page-reading tool: fragments "an issuer conducting an
+-- offering in reliance on Regulation Crowdfunding concurrently with another
+-- offering that" ... "will not be deemed to have exceeded these disclosure
+-- limitations if the disclosure document" ... "may not be a live hyperlink"; the
+-- words between them are a paraphrase, not a quotation: the issuer's other
+-- offering discloses the terms of the Regulation Crowdfunding offering in its
+-- disclosure document, which satisfies all the other requirements of the
+-- section; and, where that document is filed on EDGAR, the link required by
+-- paragraph (b)(1) may not be a live hyperlink. The EDGAR sentence is read as a
+-- condition of the deeming (fork F-204D-EDGAR-LINK).
+@ref 17 CFR 227.204(d) (instr. 8, 86 FR 3592, effective 2021-03-15)
+GIVEN concurrent IS A ConcurrentOfferingFacts
+GIVETH A BOOLEAN
+`Rule 204(d) deems the issuer not to have exceeded the paragraph (b) limits` concurrent MEANS
+        `the 2021 amendments are in force`
+    AND concurrent's `the issuer is conducting an offering in reliance on Regulation Crowdfunding concurrently with another offering`
+    AND concurrent's `the disclosure document for the other offering discloses the terms of the Regulation Crowdfunding offering`
+    AND concurrent's `the disclosure document for the other offering satisfies all the other requirements of this section`
+    AND (       NOT concurrent's `the disclosure document for the other offering is filed on the Commission's Electronic Data Gathering and Retrieval System`
+          OR    NOT concurrent's `the link required by paragraph (b)(1) is a live hyperlink` )
+
+-- (b)(1) before 2021-03-15: "a link directing the potential investor to the
+-- intermediary's platform"; from 2021-03-15: "information (including a link in
+-- any written communications) directing the potential investor to the
+-- intermediary's platform". So an oral communication needs information only,
+-- and a written one needs the link. Before 2021-03-15 the link was needed in
+-- every notice, oral or written (fork F-204-ORAL-NOTICE).
+@ref 17 CFR 227.204(b)(1) (instr. 8, 86 FR 3592)
+GIVEN communication IS AN AdvertisingCommunication
+GIVETH A BOOLEAN
+`the communication directs the potential investor to the intermediary's platform` communication MEANS
+    IF   `the 2021 amendments are in force`
+    THEN IF   communication's `is a written communication`
+         THEN communication's `includes a link directing the potential investor to the intermediary's platform`
+         ELSE communication's `includes information directing the potential investor to the intermediary's platform`
+    ELSE communication's `includes a link directing the potential investor to the intermediary's platform`
+
+@ref 17 CFR 227.204(b)-(d)
+GIVEN communication IS AN AdvertisingCommunication
+      concurrent    IS A ConcurrentOfferingFacts
+GIVETH A BOOLEAN
+`communication complies with Rule 204(b), dated` communication concurrent MEANS
+        `the communication directs the potential investor to the intermediary's platform` communication
+    AND (       NOT communication's `goes beyond the information permitted by paragraph (b)`
+          OR    `Rule 204(d) deems the issuer not to have exceeded the paragraph (b) limits` concurrent )
+
+-- (a)(1): "except for notices that meet the requirements of paragraph (b)" until
+-- 2021-03-15; "except for oral or written communications that meet the
+-- requirements of paragraph (b) of this section or of § 227.206" from then.
+@ref 17 CFR 227.204(a)(1) (instr. 8, 86 FR 3592)
+GIVEN communication IS AN AdvertisingCommunication
+      concurrent    IS A ConcurrentOfferingFacts
+      waters        IS A TestingTheWatersCommunication
+GIVETH A DEONTIC Actor Action
+`advertising restriction, dated` communication concurrent waters MEANS
+    IF       `communication complies with Rule 204(b), dated` communication concurrent
+        OR   (       `the 2021 amendments are in force`
+               AND   `communication complies with Rule 206` waters )
+    THEN FULFILLED
+    ELSE PARTY Issuer SHANT `advertise the terms of the offering`
+
+-- (e), "terms of the offering": four items until 2021-03-15, six from then.
+DECLARE TermOfTheOffering IS ONE OF
+    `the amount of securities offered`
+    `the nature of the securities`
+    `the price of the securities`
+    `the closing date of the offering period`
+    `the planned use of proceeds`
+    `the issuer's progress toward meeting its funding target`
+
+@ref 17 CFR 227.204(e) (instr. 8, 86 FR 3592; the "Instruction to § 227.204" before)
+GIVEN item IS A TermOfTheOffering
+GIVETH A BOOLEAN
+`is within the definition of terms of the offering, dated` item MEANS
+    CONSIDER item
+    WHEN `the planned use of proceeds`                                  THEN `the 2021 amendments are in force`
+    WHEN `the issuer's progress toward meeting its funding target`      THEN `the 2021 amendments are in force`
+    OTHERWISE `Regulation Crowdfunding is in force on the rule date`
+
+§§ `Investors, co-issuers and crowdfunding vehicles — Rules 100(d), 100(e), 201 lead-in, 203(a)(1); 17 CFR 270.3a-9`
+
+-- 100(d), second sentence (instr. 3, 86 FR 3590, effective 2021-03-15): "A
+-- crowdfunding vehicle (as defined in § 270.3a-9 of this chapter) is not
+-- considered an investor for the purposes of this part." Before then
+-- 17 CFR 270.3a-9 did not exist (eCFR API: 404 on 2021-01-01) and every
+-- purchaser was an investor.
+@ref 17 CFR 227.100(d) (instr. 3, 86 FR 3590)
+DECLARE PurchaserProfile HAS
+    `is a crowdfunding vehicle as defined in section 270.3a-9` IS A BOOLEAN
+
+@ref 17 CFR 227.100(d) (instr. 3, 86 FR 3590)
+GIVEN purchaser IS A PurchaserProfile
+GIVETH A BOOLEAN
+`the purchaser is an investor for the purposes of this part` purchaser MEANS
+    IF   `the 2021 amendments are in force`
+    THEN NOT purchaser's `is a crowdfunding vehicle as defined in section 270.3a-9`
+    ELSE TRUE
+
+-- Whose limit. Rule 100(d), second sentence: a crowdfunding vehicle "is not
+-- considered an investor", so no limit attaches to the vehicle's own purchase from
+-- the issuer (that is `the purchaser is an investor for the purposes of this
+-- part`, above). Rule 100(a)(2), from 2021-03-15, reads "Where the purchaser is not
+-- an accredited investor" and limits
+-- "the aggregate amount of securities sold to such an investor across all issuers"
+-- (fragments as returned), and the persons
+-- who buy the vehicle's securities are investors in an offering under section
+-- 4(a)(6) in which the vehicle is a co-issuer (270.3a-9(a)(3)), so the limit falls
+-- on them. `investor` is therefore the profile of the person whose money it is:
+-- the purchaser itself, or, where the purchaser is a vehicle, the person who
+-- invests through it, and `amount` is THAT person's money, not the vehicle's
+-- pooled purchase (a caller who passes the pooled purchase with one person's
+-- profile gets a wrong FALSE). The limit is tested on that profile in every case,
+-- so the `purchaser` argument selects nothing; it is carried so that a caller who
+-- has a vehicle in hand must also name the person.
+-- The first round of this module returned TRUE for any amount when the purchaser
+-- was a vehicle while its register said the opposite (blind review of 2026-12-22,
+-- finding 1). That the limit reaches the person is a reading of the text by its
+-- consequence, not a sentence of Part 227 (fork F-100D-VEHICLE-INVESTORS). The
+-- release's reason for the second sentence of (d) is at 86 FR 3547 and n.478 at
+-- 3542 (locators only); in the part of the release that was read (partial, and
+-- through a paraphrasing reader) it concerns the transfer from the issuer to the
+-- vehicle and does not say whether the people who invest in the vehicle are limited.
+@ref 17 CFR 227.100(a)(2), (d)
+GIVEN purchaser IS A PurchaserProfile
+      investor  IS AN InvestorProfile
+      amount    IS A NUMBER
+GIVETH A BOOLEAN
+`purchaser is within the investment limit` purchaser investor amount MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `investor is within the investment limit` investor amount
+
+-- 100(e) (instr. 3): "To determine whether offers and sales should be
+-- integrated, see § 230.152 of this chapter." The test itself is in Part 230,
+-- which this encoding does not cover.
+@ref 17 CFR 227.100(e) (instr. 3, 86 FR 3590)
+GIVETH A BOOLEAN
+`offers and sales should be integrated` MEANS
+    IF   `the 2021 amendments are in force`
+    THEN REFUSE "17 CFR 227.100(e) sends the integration question to 17 CFR 230.152, which this encoding does not cover"
+    ELSE REFUSE "before 2021-03-15 Part 227 had no integration paragraph and the rules that then governed integration are not encoded"
+
+-- 227.201 lead-in (instr. 6, 86 FR 3591) adds to the issuer who must file "and
+-- any co-issuer jointly offering or selling securities" (fragment as returned;
+-- the rest of the sentence is a paraphrase: with such an issuer in reliance on
+-- the same section). 227.203(a)(1) (instr. 7, 86 FR 3591-3592): the co-issuer must
+-- file the Form C too, and an issuer that is both offering or selling with a
+-- co-issuer and, in the words returned, "separately offering or selling
+-- securities on its own" must file a separate Form C for the separate offering
+-- (the last clause paraphrased). "Jointly" is read as the co-issuer being named
+-- in the same Form C; whether it means more than that is not answered (fork
+-- F-203A1-JOINT).
+@ref 17 CFR 227.201 lead-in (instr. 6); 227.203(a)(1) (instr. 7)
+DECLARE CoIssuerFacts HAS
+    `the issuer is jointly offering or selling securities with a co-issuer in reliance on section 4(a)(6)`                     IS A BOOLEAN
+    `the co-issuer files with the Commission and provides to investors and the relevant intermediary a Form C that includes the information required by section 227.201` IS A BOOLEAN
+    `the issuer is both offering or selling securities with a co-issuer and separately offering or selling securities on its own` IS A BOOLEAN
+    `a separate Form C was filed and provided for the separate offering`                                                       IS A BOOLEAN
+
+@ref 17 CFR 227.201 lead-in (instr. 6, 86 FR 3591); 227.203(a)(1) (instr. 7, 86 FR 3591-3592)
+GIVEN facts IS A CoIssuerFacts
+GIVETH A BOOLEAN
+`the co-issuer duties of Rules 201 and 203(a)(1) are met` facts MEANS
+    IF   `the 2021 amendments are in force`
+    THEN     (       NOT facts's `the issuer is jointly offering or selling securities with a co-issuer in reliance on section 4(a)(6)`
+               OR    facts's `the co-issuer files with the Commission and provides to investors and the relevant intermediary a Form C that includes the information required by section 227.201` )
+         AND (       NOT facts's `the issuer is both offering or selling securities with a co-issuer and separately offering or selling securities on its own`
+               OR    facts's `a separate Form C was filed and provided for the separate offering` )
+    ELSE IF       facts's `the issuer is jointly offering or selling securities with a co-issuer in reliance on section 4(a)(6)`
+            OR    facts's `the issuer is both offering or selling securities with a co-issuer and separately offering or selling securities on its own`
+         THEN REFUSE "before 2021-03-15 Part 227 did not mention a co-issuer; whether a co-issuer was 'an issuer' for 227.201 and 227.203(a)(1) is not answered by its text"
+         ELSE TRUE
+
+-- 17 CFR 270.3a-9 (instr. 44, 86 FR 3602-3603, effective 2021-03-15): a
+-- crowdfunding vehicle "will be deemed not to be an investment company if the
+-- vehicle" meets nine paragraphs, (a)(1) to (a)(9), paragraph (7) having two
+-- limbs (so ten fields below). What a "crowdfunding vehicle" is, is paragraph
+-- (b)(2): an issuer formed by or on behalf of a crowdfunding issuer to conduct the
+-- offering as its co-issuer under its control. That is the first field below, and
+-- `the vehicle meets Rule 3a-9(a)` requires it: an entity that is not formed so is
+-- not a vehicle the safe harbour is written for (fork F-3A9-DEFINITION). That
+-- matters here because Rule 100(b)(3) excludes an issuer that is an investment
+-- company, and a vehicle is a co-issuer.
+-- The field names below are the encoder's paraphrase of each paragraph, built
+-- from the page-reading tool's paraphrase and its short quotes; they are not the
+-- CFR's words, and a long name here is no evidence of the wording of the CFR.
+@ref 17 CFR 270.3a-9(a)(1)-(9), (b)(2) (instr. 44, 86 FR 3602-3603)
+DECLARE CrowdfundingVehicle HAS
+    `is an issuer formed by or on behalf of a crowdfunding issuer for the purpose of conducting an offering under section 4(a)(6) as a co-issuer with the crowdfunding issuer, which offering is controlled by the crowdfunding issuer` IS A BOOLEAN
+    `would be an investment company apart from Rule 3a-9`                                                                                                                                              IS A BOOLEAN
+    `is organized and operated for the sole purpose of directly acquiring, holding, and disposing of securities issued by a single crowdfunding issuer and raising capital in one or more offerings made in compliance with Regulation Crowdfunding` IS A BOOLEAN
+    `does not borrow money and uses the proceeds from the sale of its securities solely to purchase a single class of securities of a single crowdfunding issuer`                                      IS A BOOLEAN
+    `issues only one class of securities in one or more offerings under Regulation Crowdfunding in which the crowdfunding vehicle and the crowdfunding issuer are deemed to be co-issuers`         IS A BOOLEAN
+    `receives a written undertaking from the crowdfunding issuer to fund or reimburse the expenses associated with its formation, operation, or winding up, receives no other compensation, and any compensation paid to any person operating the vehicle is paid solely by the crowdfunding issuer` IS A BOOLEAN
+    `maintains the same fiscal year-end as the crowdfunding issuer`                                                                                                                                   IS A BOOLEAN
+    `maintains a one-to-one relationship between the number, denomination, type and rights of crowdfunding issuer securities it owns and the number, denomination, type and rights of its securities outstanding` IS A BOOLEAN
+    `seeks instructions from the holders of its securities with regard to the voting of the crowdfunding issuer securities it holds and votes only in accordance with such instructions`           IS A BOOLEAN
+    `seeks instructions from the holders of its securities with regard to participating in tender or exchange offers or similar transactions conducted by the crowdfunding issuer and participates only in accordance with such instructions` IS A BOOLEAN
+    `receives, from the crowdfunding issuer, all disclosures and other information required under Regulation Crowdfunding and promptly provides them to the investors and potential investors in its securities and to the relevant intermediary` IS A BOOLEAN
+    `provides to each investor the right to direct the crowdfunding vehicle to assert the rights under State and Federal law that the investor would have if he or she had invested directly in the crowdfunding issuer, and provides to each investor any information that it receives from the crowdfunding issuer as a shareholder of record of the crowdfunding issuer` IS A BOOLEAN
+
+@ref 17 CFR 270.3a-9(a)(1)-(9) (instr. 44, 86 FR 3602-3603)
+GIVEN vehicle IS A CrowdfundingVehicle
+GIVETH A BOOLEAN
+`the vehicle meets Rule 3a-9(a)` vehicle MEANS
+        `the 2021 amendments are in force`
+    AND vehicle's `is an issuer formed by or on behalf of a crowdfunding issuer for the purpose of conducting an offering under section 4(a)(6) as a co-issuer with the crowdfunding issuer, which offering is controlled by the crowdfunding issuer`
+    AND vehicle's `is organized and operated for the sole purpose of directly acquiring, holding, and disposing of securities issued by a single crowdfunding issuer and raising capital in one or more offerings made in compliance with Regulation Crowdfunding`
+    AND vehicle's `does not borrow money and uses the proceeds from the sale of its securities solely to purchase a single class of securities of a single crowdfunding issuer`
+    AND vehicle's `issues only one class of securities in one or more offerings under Regulation Crowdfunding in which the crowdfunding vehicle and the crowdfunding issuer are deemed to be co-issuers`
+    AND vehicle's `receives a written undertaking from the crowdfunding issuer to fund or reimburse the expenses associated with its formation, operation, or winding up, receives no other compensation, and any compensation paid to any person operating the vehicle is paid solely by the crowdfunding issuer`
+    AND vehicle's `maintains the same fiscal year-end as the crowdfunding issuer`
+    AND vehicle's `maintains a one-to-one relationship between the number, denomination, type and rights of crowdfunding issuer securities it owns and the number, denomination, type and rights of its securities outstanding`
+    AND vehicle's `seeks instructions from the holders of its securities with regard to the voting of the crowdfunding issuer securities it holds and votes only in accordance with such instructions`
+    AND vehicle's `seeks instructions from the holders of its securities with regard to participating in tender or exchange offers or similar transactions conducted by the crowdfunding issuer and participates only in accordance with such instructions`
+    AND vehicle's `receives, from the crowdfunding issuer, all disclosures and other information required under Regulation Crowdfunding and promptly provides them to the investors and potential investors in its securities and to the relevant intermediary`
+    AND vehicle's `provides to each investor the right to direct the crowdfunding vehicle to assert the rights under State and Federal law that the investor would have if he or she had invested directly in the crowdfunding issuer, and provides to each investor any information that it receives from the crowdfunding issuer as a shareholder of record of the crowdfunding issuer`
+
+-- Rule 100(b)(3) applied to the vehicle as a co-issuer: excluded if it is an
+-- investment company; before 2021-03-15 there was no Rule 3a-9 to deem it not one.
+@ref 17 CFR 227.100(b)(3); 17 CFR 270.3a-9(a)
+GIVEN vehicle IS A CrowdfundingVehicle
+GIVETH A BOOLEAN
+`the vehicle is excluded by Rule 100(b)(3)` vehicle MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND vehicle's `would be an investment company apart from Rule 3a-9`
+    AND NOT `the vehicle meets Rule 3a-9(a)` vehicle
+
+§§ `Disqualification — Rule 503 (a), (b)(3): tested at filing AND at sale from 2021-03-15`
+
+-- The look-backs ("within 10 years", "within five years", the order "at the
+-- time of such filing") run from the filing of the offering statement. From
+-- 2021-03-15 they also run from "such sale" (instr. 13, 86 FR 3592-3593) except
+-- for a beneficial owner of 20 percent or more of the voting equity, for whom
+-- the new Instruction to paragraph (a) says the issuer determines whether a
+-- disqualifying event has occurred "only as of the time of filing of the
+-- offering statement and not from the time of such sale". A promoter is a
+-- covered person if connected "at the time of such sale" until 2021-03-15, and
+-- from then "at the time of filing, any offer after filing, or such sale".
+DECLARE Rule503Role IS ONE OF
+    `the issuer`
+    `a predecessor of the issuer`
+    `an affiliated issuer`
+    `a director, officer, general partner or managing member of the issuer`
+    `a beneficial owner of 20 percent or more of the issuer's outstanding voting equity securities`
+    `a promoter connected with the issuer`
+    `a person paid for the solicitation of purchasers, or a general partner, director, officer or managing member of such a solicitor`
+
+DECLARE Rule503Basis IS ONE OF
+    `(a)(1) conviction`
+    `(a)(2) court order, judgment or decree`
+    `(a)(3)(i) final order that bars the person`
+    `(a)(3)(ii) final order based on a violation of a law that prohibits fraudulent, manipulative or deceptive conduct`
+    `(a)(4) Commission order under section 15(b) or 15B(c) of the Exchange Act or section 203(e) or (f) of the Advisers Act`
+    `(a)(5) Commission cease-and-desist order`
+    `(a)(6) suspension or expulsion by a securities exchange or association`
+    `(a)(7) refusal order, stop order or suspension order on a registration or Regulation A statement`
+    `(a)(8) Postal Service false representation order`
+
+@ref 17 CFR 227.503(a)-(b) (instr. 13, 86 FR 3592-3593)
+DECLARE Rule503Case HAS
+    `the role of the person`                                                                                                                           IS A Rule503Role
+    `the basis of the event`                                                                                                                           IS A Rule503Basis
+    `the date the conviction was entered, or the order, judgment, decree, suspension, expulsion or bar was entered or issued`                        IS A DATE
+    `the date of the filing of the information required by section 4A(b)`                                                                              IS A DATE
+    `the date of the sale`                                                                                                                             IS A DATE
+    `the event is in effect at the time of the filing`                                                                                                 IS A BOOLEAN
+    `the event is in effect at the time of the sale`                                                                                                   IS A BOOLEAN
+    `the person is connected with the issuer as a promoter at the time of filing`                                                                      IS A BOOLEAN
+    `the person is connected with the issuer as a promoter at an offer after filing`                                                                   IS A BOOLEAN
+    `the person is connected with the issuer as a promoter at the time of such sale`                                                                   IS A BOOLEAN
+    `the Commission has determined, upon a showing of good cause and without prejudice to any other action by the Commission, that it is not necessary under the circumstances that an exemption be denied` IS A BOOLEAN
+    `the court or regulatory authority that entered the relevant order, judgment or decree has advised in writing that disqualification under paragraph (a) should not arise` IS A BOOLEAN
+    `the date of that written advice`                                                                                                                  IS A DATE
+    `the issuer establishes that it did not know and, in the exercise of reasonable care, could not have known that a disqualification existed`       IS A BOOLEAN
+
+GIVEN basis IS A Rule503Basis
+GIVETH A BOOLEAN
+`the basis has a look-back` basis MEANS
+    CONSIDER basis
+    WHEN `(a)(1) conviction`                                                                                                              THEN TRUE
+    WHEN `(a)(2) court order, judgment or decree`                                                                                         THEN TRUE
+    WHEN `(a)(3)(ii) final order based on a violation of a law that prohibits fraudulent, manipulative or deceptive conduct`              THEN TRUE
+    WHEN `(a)(5) Commission cease-and-desist order`                                                                                       THEN TRUE
+    WHEN `(a)(7) refusal order, stop order or suspension order on a registration or Regulation A statement`                               THEN TRUE
+    WHEN `(a)(8) Postal Service false representation order`                                                                               THEN TRUE
+    OTHERWISE FALSE
+
+-- Paragraphs whose text asks whether the event is in effect "at the time of such
+-- filing" (or, from 2021-03-15, "filing or sale"): (a)(2), (a)(3)(i), (a)(4),
+-- (a)(5), and the second limb of (a)(7) and of (a)(8). (a)(6) is stated in the
+-- present tense with no time clause and is read the same way (fork
+-- F-503A6-NO-WINDOW). (a)(1) and (a)(3)(ii) ask only for the look-back.
+GIVEN basis IS A Rule503Basis
+GIVETH A BOOLEAN
+`the basis requires the event to be in effect at the test time` basis MEANS
+    CONSIDER basis
+    WHEN `(a)(1) conviction`                                                                                                              THEN FALSE
+    WHEN `(a)(3)(ii) final order based on a violation of a law that prohibits fraudulent, manipulative or deceptive conduct`              THEN FALSE
+    OTHERWISE TRUE
+
+-- (a)(7) and (a)(8) are two limbs joined by "or": an order entered "within five
+-- years before" the test date, OR a pending investigation or restraining order
+-- that is in force "at the time of such filing or sale". For these two bases
+-- either limb disqualifies, not both (fork F-503A78-TWO-LIMBS). A first version
+-- of this module required both, which the tests then showed to be wrong for a
+-- refusal order entered inside the five years and no longer in effect.
+GIVEN basis IS A Rule503Basis
+GIVETH A BOOLEAN
+`the basis is met by a look-back limb or by an in-effect limb` basis MEANS
+    CONSIDER basis
+    WHEN `(a)(7) refusal order, stop order or suspension order on a registration or Regulation A statement`                               THEN TRUE
+    WHEN `(a)(8) Postal Service false representation order`                                                                               THEN TRUE
+    OTHERWISE FALSE
+
+-- (a)(1): "within 10 years before the filing ... (or five years, in the case of
+-- issuers, their predecessors and affiliated issuers)"; (a)(3)(ii): "within ten
+-- years"; (a)(2), (a)(5), (a)(7), (a)(8): "within five years".
+GIVEN c IS A Rule503Case
+GIVETH A NUMBER
+`the look-back in years` c MEANS
+    CONSIDER c's `the basis of the event`
+    WHEN `(a)(1) conviction` THEN
+        CONSIDER c's `the role of the person`
+        WHEN `the issuer`                    THEN 5
+        WHEN `a predecessor of the issuer`   THEN 5
+        WHEN `an affiliated issuer`          THEN 5
+        OTHERWISE 10
+    WHEN `(a)(3)(ii) final order based on a violation of a law that prohibits fraudulent, manipulative or deceptive conduct` THEN 10
+    OTHERWISE 5
+
+-- Within N years before a test date means: not after it, and the Nth anniversary of
+-- the event is itself outside the period (the endpoint reading regcf.l4 takes
+-- for Rule 501(a); fork F-503-LOOKBACK-ENDPOINT).
+GIVEN c        IS A Rule503Case
+      testDate IS A DATE
+GIVETH A BOOLEAN
+`the event falls within its look-back before` c testDate MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND IF   `the basis has a look-back` (c's `the basis of the event`)
+        THEN     c's `the date the conviction was entered, or the order, judgment, decree, suspension, expulsion or bar was entered or issued` AT MOST testDate
+             AND testDate LESS THAN `add years` (c's `the date the conviction was entered, or the order, judgment, decree, suspension, expulsion or bar was entered or issued`) (`the look-back in years` c)
+        ELSE TRUE
+
+GIVEN r IS A Rule503Role
+GIVETH A BOOLEAN
+`the role is a 20 percent holder` r MEANS
+    CONSIDER r
+    WHEN `a beneficial owner of 20 percent or more of the issuer's outstanding voting equity securities` THEN TRUE
+    OTHERWISE FALSE
+
+@ref 17 CFR 227.503(a) lead-in (promoter); Instruction to paragraph (a) (instr. 13, 86 FR 3592-3593)
+GIVEN c IS A Rule503Case
+GIVETH A BOOLEAN
+`the person is covered by Rule 503(a)` c MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND CONSIDER c's `the role of the person`
+        WHEN `a promoter connected with the issuer` THEN
+            IF   `the 2021 amendments are in force`
+            THEN     c's `the person is connected with the issuer as a promoter at the time of filing`
+                 OR  c's `the person is connected with the issuer as a promoter at an offer after filing`
+                 OR  c's `the person is connected with the issuer as a promoter at the time of such sale`
+            ELSE c's `the person is connected with the issuer as a promoter at the time of such sale`
+        OTHERWISE TRUE
+
+-- Whether the sale is a test date: from 2021-03-15, and not for a 20 percent
+-- holder (the Instruction to paragraph (a)).
+@ref 17 CFR 227.503(a)(1)-(8) "or such sale"; Instruction to paragraph (a) (instr. 13)
+GIVEN c IS A Rule503Case
+GIVETH A BOOLEAN
+`the event is tested at the time of the sale` c MEANS
+        `the 2021 amendments are in force`
+    AND NOT `the role is a 20 percent holder` (c's `the role of the person`)
+
+@ref 17 CFR 227.503(a)(1)-(8)
+GIVEN c IS A Rule503Case
+GIVETH A BOOLEAN
+`the event disqualifies the person as of the filing` c MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND IF   `the basis is met by a look-back limb or by an in-effect limb` (c's `the basis of the event`)
+        THEN     `the event falls within its look-back before` c (c's `the date of the filing of the information required by section 4A(b)`)
+             OR  c's `the event is in effect at the time of the filing`
+        ELSE     `the event falls within its look-back before` c (c's `the date of the filing of the information required by section 4A(b)`)
+             AND (       NOT `the basis requires the event to be in effect at the test time` (c's `the basis of the event`)
+                   OR    c's `the event is in effect at the time of the filing` )
+
+@ref 17 CFR 227.503(a)(1)-(8) "or such sale" (instr. 13)
+GIVEN c IS A Rule503Case
+GIVETH A BOOLEAN
+`the event disqualifies the person as of the sale` c MEANS
+        `the event is tested at the time of the sale` c
+    AND IF   `the basis is met by a look-back limb or by an in-effect limb` (c's `the basis of the event`)
+        THEN     `the event falls within its look-back before` c (c's `the date of the sale`)
+             OR  c's `the event is in effect at the time of the sale`
+        ELSE     `the event falls within its look-back before` c (c's `the date of the sale`)
+             AND (       NOT `the basis requires the event to be in effect at the test time` (c's `the basis of the event`)
+                   OR    c's `the event is in effect at the time of the sale` )
+
+-- (b)(3): the court's or regulator's written advice must come "before the filing
+-- of the information required by section 4A(b) of the Securities Act (15 U.S.C.
+-- 77d-1(b))" until 2021-03-15, and "before the filing ... or such sale" from then.
+@ref 17 CFR 227.503(b)(3) (instr. 13, 86 FR 3593)
+GIVEN c IS A Rule503Case
+GIVETH A BOOLEAN
+`Rule 503(b)(3) applies` c MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND c's `the court or regulatory authority that entered the relevant order, judgment or decree has advised in writing that disqualification under paragraph (a) should not arise`
+    AND (       c's `the date of that written advice` LESS THAN c's `the date of the filing of the information required by section 4A(b)`
+          OR    (       `the 2021 amendments are in force`
+                  AND   c's `the date of that written advice` LESS THAN c's `the date of the sale` ) )
+
+-- (b)(1): "any conviction, order, judgment, decree, suspension, expulsion or bar
+-- that occurred or was issued before May 16, 2016". (b)(2): the Commission's
+-- waiver. (b)(4): the issuer's showing of reasonable care. (b)(1), (b)(2) and
+-- (b)(4) did not change.
+@ref 17 CFR 227.503(b)(1)-(4)
+GIVEN c IS A Rule503Case
+GIVETH A BOOLEAN
+`Rule 503(a) does not apply under paragraph (b)` c MEANS
+        `Regulation Crowdfunding is in force on the rule date`
+    AND (       c's `the date the conviction was entered, or the order, judgment, decree, suspension, expulsion or bar was entered or issued` LESS THAN `Reg CF commenced`
+          OR    c's `the Commission has determined, upon a showing of good cause and without prejudice to any other action by the Commission, that it is not necessary under the circumstances that an exemption be denied`
+          OR    `Rule 503(b)(3) applies` c
+          OR    c's `the issuer establishes that it did not know and, in the exercise of reasonable care, could not have known that a disqualification existed` )
+
+@ref 17 CFR 227.503(a)-(b) (instr. 13, 86 FR 3592-3593)
+GIVEN c IS A Rule503Case
+GIVETH A BOOLEAN
+DECIDE `the person is disqualified under Rule 503(a)` c IF
+        `Regulation Crowdfunding is in force on the rule date`
+    AND `the person is covered by Rule 503(a)` c
+    AND (       `the event disqualifies the person as of the filing` c
+          OR    `the event disqualifies the person as of the sale` c )
+    AND NOT `Rule 503(a) does not apply under paragraph (b)` c
+
+-- (b)(2), in the two fragments returned: "Upon a showing of good cause and
+-- without prejudice to any other action by the Commission," ... "if the
+-- Commission determines that it is not necessary under the circumstances that an
+-- exemption be denied;". Neither text (2021-01-01, 2021-06-01) names a
+-- procedure, an official or a period (the tool reported none; this was not
+-- checked against the whole page).
+@ref 17 CFR 227.503(b)(2)
+GIVETH A NUMBER
+`the number of days within which the Commission must act on a request for a waiver under Rule 503(b)(2)` MEANS
+    REFUSE "17 CFR 227.503(b)(2) states no procedure, official or period for a waiver, on either 2021-01-01 or 2021-06-01"
+
+§§ `Qualified purchaser — Rule 504 (new on 2021-03-15)`
+
+@ref 17 CFR 227.504 (instr. 14, 86 FR 3593)
+DECLARE PersonOffered HAS
+    `securities are offered or sold to the person pursuant to an offering under §§ 227.100 through 227.504 (Regulation Crowdfunding)` IS A BOOLEAN
+
+-- "For purposes of section 18(b)(3) of the Securities Act [15 U.S.C. 77r(b)(3)],
+-- a “qualified purchaser” means any person to whom securities are offered or
+-- sold pursuant to an offering under §§ 227.100 through 227.504 (Regulation
+-- Crowdfunding)." (three consecutive segments, each returned as an exact quote)
+@ref 17 CFR 227.504 (instr. 14, 86 FR 3593)
+GIVEN person IS A PersonOffered
+GIVETH A BOOLEAN
+`the person is a qualified purchaser for purposes of section 18(b)(3)` person MEANS
+    IF   `the 2021 amendments are in force`
+    THEN person's `securities are offered or sold to the person pursuant to an offering under §§ 227.100 through 227.504 (Regulation Crowdfunding)`
+    ELSE REFUSE "17 CFR 227.504 did not exist before 2021-03-15 (the eCFR API returns no such section on 2021-01-01): Part 227 then defined no qualified purchaser"

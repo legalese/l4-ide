@@ -15,7 +15,18 @@
   "modules": [
     "regcf-denovo.l4"
   ],
+  "cases": [],
+  "checks": {
+    "command": "check.sh",
+    "release": "l4-ide-build-121",
+    "date": "2026-12-23",
+    "assertions": 0,
+    "result": "0 satisfied, 0 failed, 0 refused; 2 errors, 0 warnings",
+    "note": "This encoding needs a pre-release l4 (its target is unstable), so build 121 does not read all of it."
+  },
   "scope": "A SECOND, INDEPENDENT encoding of this subject, written de novo from ../../source/ without reading the 'legalese' row, so that registers/surface-map.json can drive a differential between two encodings rather than one encoding against itself. Addresses all 22 sections of the part (§§ 227.100, 201-206, 300-305, 400-404, 501-504); where a section is encoded at reduced surface the reduction is stated at the site. Every quoted string is verbatim from source/part227.txt. registers/ carries the source bundle (retrieved 2026-08-05), the sweep register (no binding modification found), 26 interpretive forks and the surface map. 39 assertions, none failing, with four goldens.",
+  "seat": "the company raising money through Regulation Crowdfunding",
+  "edition_encoded": "Part 227 as in force from 2023-03-01 (its latest_amendment_date per the eCFR versioner), read as of 2026-08-03. One `RULES EFFECTIVE DATE` site only (regcf-denovo.l4:223); the module does not answer about earlier versions of the part.",
   "assertions": 39,
   "not_reviewed": {
     "gate": "HG1",
