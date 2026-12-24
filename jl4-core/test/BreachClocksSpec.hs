@@ -46,8 +46,8 @@
 --     cut falls and with a call for every event. Checked on the two
 --     generators' trees, on EVERY, and on chains of HENCE and LEST whose
 --     deadlines count from THE ARMING, THE DEADLINE and THE JOIN. None of
---     them makes a record: what a second call loses about records is #1260's
---     cases 3 to 5. Groups still waiting for their members at a cut
+--     them makes a record: #1260's cases 3 to 5, about records, are in
+--     RorSkipSpec and in jl4/examples/ok/rand-final/two-calls.l4. Groups still waiting for their members at a cut
 --     (legalese/l4-ide#1266) have a list of their own.
 --
 --   * C1 — Hvitved's composition, with the ledger in use: the same trees,

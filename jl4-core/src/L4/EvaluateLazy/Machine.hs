@@ -419,7 +419,8 @@ data LockstepFrame = MkLockstepFrame
     -- ^ the number every gate of this compound carries ('mintGate'), so a
     -- forced gate finds this frame on the stack
   , lsScope   :: !Int
-    -- ^ the sibling-read check's scope for this application of the compound
+    -- ^ the sibling-read check's scope for this application of the compound: the
+    -- same number, unless an earlier run left the compound open ('reopenScope')
   , lsOp      :: RBinOp
   , lsEnv     :: Environment
   , lsSite    :: Maybe SrcRange
@@ -981,6 +982,8 @@ noteReach rf = do
       store <- asks (.envLedger)
       before <- liftIO (readIORef store)
       liftIO (modifyIORef' store (storeReach path writes))
+      siblings <- asks (.siblings)
+      liftIO (modifyIORef' siblings traceHere)
       -- N18 (CURTAINCALL): a reach from a side that was not dropped brings a
       -- hidden record back
       st <- readEvalRef (.siblings)
@@ -3185,8 +3188,12 @@ walkReachable enough env0 alt onExpr onVal = do
           ValQuantified env d -> traverse_ (goExpr env) (Lint.deontonExprs d)
           _ -> pure ()
         -- the references a value holds (list cells, constructor fields,
-        -- partial applications, an obligation's evaluated parts)
-        unlessFound (traverse_ goRef (toList v))
+        -- partial applications, an obligation's evaluated parts). A compound's
+        -- are its sides', which have been walked
+        case v of
+          ValROp {}  -> pure ()
+          ValHeld {} -> pure ()
+          _          -> unlessFound (traverse_ goRef (toList v))
   either (goExpr env0) goVal alt
 
 -- | Every record an @ROR@ alternative the machine did not run could have
@@ -3294,19 +3301,27 @@ operandLabel side = \ case
 -- (NORM-LOG-SPEC N17), unless an alternative holds it back
 -- ('heldBackFromStep').
 startCompound :: Environment -> RBinOp -> MaybeEvaluated -> MaybeEvaluated -> [Reference] -> Maybe (Type' Resolved) -> Machine Config
-startCompound env op rexpr1 rexpr2 rs appType = do
+startCompound env0 op rexpr1 rexpr2 rs appType = do
   clock <- case rs of
     t : _ -> peekClock t
     []    -> pure Nothing
   stepOn <- asks (.operandsInStep)
+  sref <- asks (.siblings)
+  outer <- liftIO (readIORef sref)
+  -- a compound an earlier run left open, which goes on as it ran then
+  let known = do
+        mark <- Map.lookup lifecycleScopeUnique env0
+        (s, sc) <- knownScope mark outer
+        pure (mark, s, sc.scLockstep)
   -- NORM-LOG-SPEC N17: an ROR runs in step too, unless an alternative could
   -- refuse or read an unknown input ('heldBackFromStep')
   rorInStep <- case (op, rs) of
+    _ | Just (_, _, stepped) <- known -> pure stepped
     (ValROr, [_, _]) | stepOn -> asks (.rorInStep) >>= \ case
       False -> pure False
-      True  -> heldBackFromStep env rexpr2 >>= \ case
+      True  -> heldBackFromStep env0 rexpr2 >>= \ case
         True  -> pure False
-        False -> not <$> heldBackFromStep env rexpr1
+        False -> not <$> heldBackFromStep env0 rexpr1
     _                         -> pure False
   let opText = case op of
         ValRAnd -> "RAND"
@@ -3315,12 +3330,15 @@ startCompound env op rexpr1 rexpr2 rs appType = do
         (ValRAnd, [_, _]) -> stepOn
         (ValROr, [_, _])  -> rorInStep
         _                 -> False
-  sref <- asks (.siblings)
-  outer <- liftIO (readIORef sref)
-  let fork = case rexpr1 of
+      fork = case rexpr1 of
         Right ValObligation {} -> True
         _                      -> False
-      (scope, opened) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
+      ((begun, scope, taken), opened) = case known of
+        Just (mark, s, _) -> reopenScope mark s clock outer
+        Nothing ->
+          let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
+          in ((s, s, 0), st)
+      env = Map.delete lifecycleScopeUnique env0
       outerPath = outer.ssPath
       rsite = operandsSite rexpr1 rexpr2
   liftIO (writeIORef sref opened)
@@ -3339,17 +3357,17 @@ startCompound env op rexpr1 rexpr2 rs appType = do
   case (clock, rs) of
     (Nothing, t : _) -> do
       tref <- asks (.siblingStarts)
-      liftIO (modifyIORef' tref (IntMap.insert scope t))
+      liftIO (modifyIORef' tref (IntMap.insert begun t))
     _ -> pure ()
   pushFrame (RestoreSibling outerPath outer.ssClock outer.ssHosts)
   case rs of
     [time, events] | inStep -> do
-      liftIO (modifyIORef' sref (setTaken scope 0))
+      liftIO (modifyIORef' sref (setTaken scope taken))
       dyn0 <- captureDyn
       lockstepNext MkLockstepFrame
-        { lsGate = scope, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
+        { lsGate = begun, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
         , lsStream = events, lsSlots = Seq.fromList [SlotPending rexpr1, SlotPending rexpr2]
-        , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
+        , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = taken, lsHead = Nothing
         , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsGroup = Nothing, lsRest = Nothing, lsAllLost = False }
     _ -> do
       -- make sure to reassemble the operation after returning
@@ -3529,7 +3547,7 @@ lockstepNext ls = case ls.lsRound of
         let start = ls.lsBase
         -- the operand's dynamic state goes in first, so that the trace is
         -- muted for everything the operand does, its gate and frames included
-        setDyn start {dyPath = (ls.lsScope, i) : start.dyPath, dyClock = maybe (StartOf ls.lsScope) At clock, dyMuted = start.dyMuted + 1}
+        setDyn start {dyPath = (ls.lsScope, i) : start.dyPath, dyClock = maybe (StartOf ls.lsGate) At clock, dyMuted = start.dyMuted + 1}
         gate <- mintGate ls.lsGate
         pushFrame (Lockstep running)
         pushFrame (App1Operand [ls.lsTime, gate] ls.lsType)
@@ -3576,7 +3594,7 @@ lockstepSettle ls = case () of
           unless (null writes) do
             start <- peekClock ls.lsTime
             restoreSibling ((ls.lsScope, 0) : ls.lsBase.dyPath) ls.lsBase.dyClock ls.lsBase.dyHosts
-            siblingCheck (registerUnrun ls.lsScope ls.lsBase.dyPath (maybe (StartOf ls.lsScope) At start) writes)
+            siblingCheck (registerUnrun ls.lsScope ls.lsBase.dyPath (maybe (StartOf ls.lsGate) At start) writes)
             setDyn ls.lsBase
         rorSettled ls.lsScope ls.lsCell (map (\ (i, _) -> (i, ls.lsTaken)) others <> ls.lsDropped)
         joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinFulfilled noInstants
@@ -3643,15 +3661,40 @@ lockstepSettle ls = case () of
 -- yet. Only then can the lost side matter again: if @v@ is lost at that same
 -- instant, both are blamed (card S4, condition (2)), and what the lost side
 -- still waits on may join its list. Once the instant has passed the lost side
--- is let go, as it is within one run ('readLostAlternatives', N17).
+-- is let go, as it is within one run ('readLostAlternatives', N17), unless it has
+-- read or recorded something: what it recorded is skipped once the other side is
+-- fulfilled (N18, RAINDELAY), and that can come in a later call
+-- (legalese/l4-ide#1260).
 rorSurvivor :: LockstepFrame -> WHNF -> Eval WHNF
 rorSurvivor ls v
   | stillOpen v
   , [SlotDone v1, SlotDone v2] <- slotsOf ls
   , let lost = [ r | ValBreached r <- [shownValue v1, shownValue v2] ] = do
-      settled <- for lost (settledBy (standingAt [v] (lockstepSpan ls)))
-      pure (if and settled then v else heldBeside v (ValROp ls.lsEnv ls.lsOp (Right v1) (Right v2)))
+      st <- readEvalRef (.siblings)
+      let traced = or [ (ls.lsScope, i) `Set.member` st.ssTraced | (i, shownValue -> ValBreached _) <- [(0, v1), (1, v2)] ]
+      letGo <- if traced then pure False else and <$> for lost (settledBy (standingAt [v] (lockstepSpan ls)))
+      if letGo
+        then pure v
+        else heldBeside (plain v) <$> leftOpen ls.lsScope ls.lsEnv ls.lsOp v1 v2
   | otherwise = pure v
+  where
+    -- 'v' is in the compound too, with all that is held in it. Holding that
+    -- twice would double what a walk has to look at with every such 'ROR' in
+    -- the next
+    plain = \ case
+      ValHeld answer _  -> answer
+      ValROp env op l r -> ValROp env op (plain <$> l) (plain <$> r)
+      other             -> other
+
+-- | A compound that stands open when its events run out, as a value, with the
+-- mark by which a run that applies it to more events knows it again
+-- ('reopenScope').
+leftOpen :: Int -> Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
+leftOpen scope env op l r = do
+  mark <- instantCarrier (ValNumber (fromIntegral scope))
+  sref <- asks (.siblings)
+  liftIO (modifyIORef' sref (leaveScope mark scope))
+  pure (ValROp (Map.insert lifecycleScopeUnique mark env) op (Right l) (Right r))
 
 -- | The frame of an in-step compound gets a value: the operand that was
 -- running has finished, or the next cell of the stream has arrived.
@@ -3770,9 +3813,12 @@ readLostAlternatives ls
       let open = [ i | (i, _, False) <- flags ]
           settles = or [ True | SlotDone ValFulfilled <- slotsOf ls ]
           done = [ v | (i, SlotDone v) <- zip [0 :: Int ..] (slotsOf ls), i `notElem` map fst ls.lsDropped ]
-      doneLost <- for done \ v -> case shownValue v of
+      -- asked only if no other is open: where the compound stands is worked out
+      -- from everything left waiting in it ('startClocks')
+      doneLost <- if null open then for done \ v -> case shownValue v of
         ValBreached r -> settledBy (lockstepSpan ls) r
         _             -> pure False
+        else pure []
       let allLost = null open && and doneLost
       -- the breaches are read only for the alternatives that are dropped:
       -- reading one walks the whole compound, which would be done again at
@@ -6061,7 +6107,7 @@ backwardContractFrame val = \ case
         _                -> pure clock
       writes <- possibleWrites env rexpr2
       unless (null writes) $
-        siblingCheck (registerUnrun scope outerPath (maybe (StartOf scope) At clock') writes)
+        siblingCheck (registerUnrun scope outerPath (maybe (StartOf begun) At clock') writes)
       continueBackward ValFulfilled
 
   RBinOp1 MkRBinOp1 {..} -> do
@@ -6072,7 +6118,7 @@ backwardContractFrame val = \ case
       (Nothing, t : _) -> peekClock t
       _                -> pure clock
     hosts <- (.ssHosts) <$> readEvalRef (.siblings)
-    restoreSibling ((scope, 1) : outerPath) (maybe (StartOf scope) At clock') hosts
+    restoreSibling ((scope, 1) : outerPath) (maybe (StartOf begun) At clock') hosts
 
     -- push a frame for when the evaluation of the
     -- second argument has completed
@@ -6134,7 +6180,7 @@ backwardContractFrame val = \ case
       let undecided = [ v | (v, r) <- [(rval1, r1), (val, r2)], isProvisional r ]
       chosen' <- provisionalAt (standingAt undecided appliedTo) (not (null undecided)) chosen
       -- card S2 (option A): what either operand still waits on runs on
-      continueBackward (heldBeside (ValBreached chosen') (ValROp env op (Right rval1) (Right val)))
+      continueBackward . heldBeside (ValBreached chosen') =<< leftOpen scope env op rval1 val
 
   RBinOp2 MkRBinOp2 {..}
     | ValFulfilled <- val
@@ -6165,7 +6211,7 @@ backwardContractFrame val = \ case
       -- is provisional until an event later than its instant
       let undecided = [ v | (v, True) <- [(rval1, isProvisional reason), (val, stillOpen val)] ]
       reason' <- provisionalAt (standingAt undecided appliedTo) (not (null undecided)) reason
-      continueBackward (heldBeside (ValBreached reason') (ValROp env op (Right rval1) (Right val)))
+      continueBackward . heldBeside (ValBreached reason') =<< leftOpen scope env op rval1 val
   RBinOp2 MkRBinOp2 {..}
     | ValRAnd <- op
     , ValBreached reason <- shownValue val
@@ -6176,7 +6222,7 @@ backwardContractFrame val = \ case
       noteDropped [rval1] -- Note [What the open count counts]
       let undecided = [ v | (v, True) <- [(val, isProvisional reason), (rval1, stillOpen rval1)] ]
       reason' <- provisionalAt (standingAt undecided appliedTo) (not (null undecided)) reason
-      continueBackward (heldBeside (ValBreached reason') (ValROp env op (Right rval1) (Right val)))
+      continueBackward . heldBeside (ValBreached reason') =<< leftOpen scope env op rval1 val
 
   -- OR
   RBinOp2 MkRBinOp2 {..}
@@ -6206,7 +6252,7 @@ backwardContractFrame val = \ case
     -- an ROR run one side after the other keeps a lost side with all that it
     -- still waits on, because within one run it runs such a side to the end
     -- of the events too, and its later failures join the list it prints
-    continueBackward (ValROp env op (Right rval1) (Right val))
+    continueBackward =<< leftOpen scope env op rval1 val
   where
     tryNextEvent :: ScrutinizeEvents -> Reference -> Machine Config
     tryNextEvent frame events = do
@@ -7514,7 +7560,7 @@ barrierStateLest ctx lestExpr dueRef tRef cellRef seenAt = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleOutlastsGroupUnique, lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique, lifecycleActorUnique :: Unique
+lifecycleScopeUnique, lifecycleOutlastsGroupUnique, lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique, lifecycleActorUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -7570,6 +7616,11 @@ lifecycleResumedUnique  = MkUnique 'l' 8 lifecycleUri
 -- act, or whose missed deadline, led to it, and whose ledger a bare @RECALL@ in
 -- it reads. Not there if nobody was ('leaveResidual', 'actingAs').
 lifecycleActorUnique    = MkUnique 'l' 16 lifecycleUri
+
+-- | Bound in the environment of a compound that stood open when its events ran out
+-- ('leftOpen'), to the mark by which 'startCompound' knows it again. Not there
+-- once it is the next step of another contract, where it begins anew.
+lifecycleScopeUnique    = MkUnique 'l' 19 lifecycleUri
 
 -- | The contract that @EVALTRACE@ was given, in its own body ('evalContractVal'),
 -- so that a run is known for one whatever name @EVALTRACE@ was called by
@@ -7664,7 +7715,7 @@ rebindLifecycle kind mark mlc value = case (kind, clockLeft value) of
       ValROp env op r1 r2 -> case kind of
         -- the mark tells the compound's operands that they are handed off
         -- with it ('operandHandoff')
-        NextStep  -> ValROp (Map.insert lifecycleHandedUnique mark (bound env)) op <$> traverse armedAnew r1 <*> traverse armedAnew r2
+        NextStep  -> ValROp (Map.insert lifecycleHandedUnique mark (Map.delete lifecycleScopeUnique (bound env))) op <$> traverse armedAnew r1 <*> traverse armedAnew r2
         SamePlace -> pure (ValROp (bound env) op r1 r2)
       ValHeld answer whole      -> ValHeld <$> go answer <*> go whole
       grp@ValGroup {}           -> anew grp >>= \ case
@@ -7677,7 +7728,7 @@ rebindLifecycle kind mark mlc value = case (kind, clockLeft value) of
     -- but one that an earlier run left waiting is armed here and not there
     -- ('leaveResidual'), as 'bindLifecycle' has it for a single obligation
     armedAnew = \ case
-      ValROp env op r1 r2  -> ValROp env op <$> traverse armedAnew r1 <*> traverse armedAnew r2
+      ValROp env op r1 r2  -> ValROp (Map.delete lifecycleScopeUnique env) op <$> traverse armedAnew r1 <*> traverse armedAnew r2
       ValHeld answer whole -> ValHeld <$> armedAnew answer <*> armedAnew whole
       v                    -> rearmed v
 

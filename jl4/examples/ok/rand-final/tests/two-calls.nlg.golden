@@ -21,3 +21,9 @@ executing contract `sale` at 0 with the following events: `WAITUNTIL` with 4 par
 executing contract `EVALTRACE` with `sale`, 0 and list of `WAITUNTIL` with 4 at 4 with the following events: party `P` did `x` at 5 party `Q` did `y` at 14
 executing contract `note, then act` at 0 with the following events: party `P` did `x` at 1 party `P` did `y` at 2
 executing contract `EVALTRACE` with `note, then act`, 0 and list of `EVENT` with `P`, `x` and 1 at 1 with the following events: party `P` did `y` at 2
+executing contract `choice` and `R, if the flag is up` at 0 with the following events: party `P` did `x` at 1 party `Q` did `y` at 2 party `R` did `z` at 3
+executing contract `EVALTRACE` with `choice` and `R, if the flag is up`, 0 and list of `EVENT` with `P`, `x` and 1 at 1 with the following events: party `Q` did `y` at 2 party `R` did `z` at 3
+executing contract `choice, P in a hurry` and `R, if the flag is up` at 0 with the following events: party `P` did `x` at 1 `WAITUNTIL` with 4 party `Q` did `y` at 5 party `R` did `z` at 6
+executing contract `EVALTRACE` with `choice, P in a hurry` and `R, if the flag is up`, 0 and list of `EVENT` with `P`, `x` and 1 and `WAITUNTIL` with 4 at 4 with the following events: party `Q` did `y` at 5 party `R` did `z` at 6
+executing contract `checked` at 0 with the following events: `WAITUNTIL` with 1 party `P` did `y` at 2
+executing contract `EVALTRACE` with `checked`, 0 and list of `WAITUNTIL` with 1 at 1 with the following events: party `P` did `y` at 2
