@@ -34,6 +34,7 @@ module M4PartyLedgerSpec (spec) where
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 
+import Base (for_)
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Evaluate.Ledger
@@ -44,6 +45,9 @@ import L4.Evaluate.Ledger
   , anonymousParty
   )
 import L4.Evaluate.ValueLazy (NF (..), Value (..))
+import L4.EvaluateLazy.Exceptions (prettyEvalException)
+import L4.EvaluateLazy.PartyKey (partyKey)
+import L4.Print (prettyLayout)
 import L4.EvaluateLazy
   ( EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
@@ -208,6 +212,55 @@ lestUnwindSrc = Text.unlines
   , "#EVAL RECORD `after` IS 1"
   ]
 
+-- | Parties that are records, one of them written in several ways.
+recordPartyHead :: Text.Text
+recordPartyHead = Text.unlines
+  [ "IMPORT prelude"
+  , "DECLARE Act IS ONE OF sign, pay"
+  , "DECLARE Person HAS name IS A STRING"
+  , "                   age IS A NUMBER"
+  , "                   tags IS A LIST OF STRING"
+  , "GIVEN age IS A NUMBER"
+  , "GIVETH A Person"
+  , "`Ann aged` age MEANS Person \"Ann\" age (LIST \"a\", \"b\")"
+  , "Ann MEANS `Ann aged` 30"
+  , "`Ann again` MEANS Person \"Ann\" 30 (LIST \"a\", \"b\")"
+  , "`Ann worked out` MEANS Person \"Ann\" (15 TIMES 2) (\"a\" FOLLOWED BY (LIST \"b\"))"
+  , "`Ann older` MEANS `Ann aged` 31"
+  , "ASSUME `an age` IS A NUMBER"
+  , "`Ann of some age` MEANS `Ann aged` `an age`"
+  , "`Cho of some age` MEANS Person \"Cho\" `an age` (LIST \"a\", \"b\")"
+  , "`Ann with an error` MEANS `Ann aged` (1 DIVIDED BY 0)"
+  , "Bob MEANS Person \"Bob\" 40 EMPTY"
+  ]
+
+-- | Ann records, whether she signs or lets the day pass, and Bob may pay only if the
+-- record of the party asked about has it.
+recordPartySrc :: Text.Text -> Text.Text -> Text.Text
+recordPartySrc asked event = recordPartyHead <> Text.unlines
+  [ "`the one asked` MEANS " <> asked
+  , "GIVETH A DEONTIC Person Act"
+  , "c MEANS PARTY Ann MUST sign WITHIN 5"
+  , "    HENCE (RECORD `seen` IS TRUE HENCE then)"
+  , "    LEST  (RECORD `seen` IS TRUE HENCE then)"
+  , "    WHERE then MEANS PARTY Bob MUST pay PROVIDED (RECALL `the one asked`'s `seen`) EQUALS (JUST TRUE) WITHIN 9"
+  , "#EVAL EVALTRACE c 0 (LIST (" <> event <> "), (EVENT Bob pay 7))"
+  ]
+
+functionPartySrc :: Text.Text
+functionPartySrc = Text.unlines
+  [ "DECLARE Act IS ONE OF sign"
+  , "DECLARE Person HAS name IS A STRING"
+  , "                   greets IS A FUNCTION FROM STRING TO STRING"
+  , "GIVEN s IS A STRING"
+  , "GIVETH A STRING"
+  , "hello s MEANS s"
+  , "Ann MEANS Person \"Ann\" hello"
+  , "GIVETH A DEONTIC Person Act"
+  , "c MEANS PARTY Ann MUST sign WITHIN 5 LEST (RECORD `late` IS TRUE HENCE FULFILLED)"
+  , "#EVAL EVALTRACE c 0 (LIST (WAITUNTIL 6))"
+  ]
+
 spec :: Spec
 spec = describe "STATE-AS-LEDGER M4: per-party ledgers + official record (R1)" $ do
 
@@ -263,6 +316,72 @@ spec = describe "STATE-AS-LEDGER M4: per-party ledgers + official record (R1)" $
       cellParties (store.ownLedgers Map.! "Alice")
         `shouldBe` [(["penalty recorded"], "Alice")]
 
+  describe "(e) a party that is a record has one ledger, wherever it is written (legalese/l4-ide#1162)" $ do
+    let answered asked who = do
+          [res] <- runDirectives (recordPartySrc asked who)
+          pure (verdict res, Map.keys res.ledger.ownLedgers)
+        verdict res = case res.result of
+          Reduction (Reduced nf)       -> prettyLayout nf
+          Reduction (ReducedErrored e) -> Text.unwords (Text.words (Text.unlines (prettyEvalException e)))
+          _                            -> Text.unwords (Text.words (prettyEvalDirectiveResult res))
+        ann = "Person OF \"Ann\", 30, (LIST \"a\", \"b\")"
+
+    it "RECALL finds what the same party recorded under another spelling, on the HENCE and on the LEST path" $
+      for_ ["`Ann again`", "`Ann worked out`"] \ asked -> do
+        answered asked "EVENT (`Ann aged` 30) sign 1" `shouldReturn` ("FULFILLED", [ann])
+        answered asked "WAITUNTIL 6" `shouldReturn` ("FULFILLED", [ann])
+
+    it "a party that differs in one field is another party" $ do
+      (v, ledgers) <- answered "`Ann older`" "EVENT Ann sign 1"
+      v `shouldSatisfy` Text.isPrefixOf "PARTY Person OF \"Bob\""
+      ledgers `shouldBe` [ann]
+
+    it "a value nobody supplied that decides whose record is read is waited on, and not read as another party" $ do
+      (v, _) <- answered "`Ann of some age`" "EVENT Ann sign 1"
+      v `shouldSatisfy` Text.isInfixOf "I needed to know the value of `an age`"
+      -- what is known of the two differs, so the age decides nothing
+      (w, _) <- answered "`Cho of some age`" "EVENT Ann sign 1"
+      w `shouldSatisfy` Text.isPrefixOf "PARTY Person OF \"Bob\""
+
+    it "two parties that are only names nobody gave a value are two parties" $ do
+      [res] <- runDirectives (recordPartyHead <> Text.unlines
+        [ "§ `The lease`"
+        , "  GIVEN tenant IS A Person"
+        , "        landlord IS A Person"
+        , "GIVETH A DEONTIC Person Act"
+        , "lease MEANS PARTY landlord MUST sign WITHIN 9 HENCE (RECORD `noted` IS 1 HENCE (PARTY tenant MUST pay WITHIN 9 HENCE (RECORD `noted` IS 2"
+        , "  HENCE (PARTY landlord MUST sign PROVIDED (RECALL landlord's `noted`) EQUALS (JUST 1) WITHIN 9))))"
+        , "#EVAL EVALTRACE lease 0 (LIST (EVENT landlord sign 1), (EVENT tenant pay 2), (EVENT landlord sign 3))" ])
+      verdict res `shouldBe` "FULFILLED"
+
+    it "a party that cannot be worked out, or compared, stops the read" $ do
+      (v, _) <- answered "`Ann with an error`" "EVENT Ann sign 1"
+      v `shouldSatisfy` Text.isInfixOf "Division by zero"
+      [res] <- runDirectives functionPartySrc
+      verdict res `shouldSatisfy` Text.isInfixOf "I cannot tell whose record this is"
+
+    it "a party of a contract that records nothing is not worked out" $ do
+      [res] <- runDirectives (recordPartyHead <> Text.unlines
+        [ "GIVETH A DEONTIC Person Act"
+        , "c MEANS PARTY `Ann with an error` MUST sign WITHIN 5 LEST (COMMIT `late` IS TRUE HENCE FULFILLED)"
+        , "#EVAL EVALTRACE c 0 (LIST (WAITUNTIL 6))" ])
+      verdict res `shouldBe` "FULFILLED"
+
+    it "two parties whose numbers or times print alike are told apart" $ do
+      [same, res] <- runDirectives (recordPartyHead <> Text.unlines
+        [ "DECLARE Share HAS held IS A NUMBER"
+        , "                  offered IS A NUMBER"
+        , "one MEANS Share (1 DIVIDED BY 3) 0.3333333333333333"
+        , "other MEANS Share 0.3333333333333333 (1 DIVIDED BY 3)"
+        , "#EVAL one EQUALS other"
+        , "#EVAL LIST (RECALL other's `c`), (JUST (RECORD one's `c` IS 1)), (RECALL other's `c`), (RECALL one's `c`)" ])
+      (verdict same, verdict res) `shouldBe` ("FALSE", "LIST NOTHING, JUST OF 1, NOTHING, JUST OF 1")
+      let at t zone = ValDateTime (UTCTime (fromGregorian 2026 1 1) t) zone
+          keys = map partyKey [at 43200 "UTC", at 43200.0864 "UTC", ValCons (MkNF (at 43200 "UTC")) (MkNF ValNil), ValCons (MkNF (at 43200.0864 "UTC")) (MkNF ValNil)]
+      length (Map.fromList [ (k, ()) | k <- keys ]) `shouldBe` 4
+      -- EQUALS compares the instant, not the zone
+      partyKey (at 43200 "UTC") `shouldBe` partyKey (at 43200 "Asia/Singapore")
+
   describe "(d) exceptional unwind restores the acting party ('unwindFrame' / RestoreCurrentParty)" $ do
     it "after an exception inside a LEST body, currentParty is restored and a later RECORD stays anonymous" $ do
       cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
@@ -293,7 +412,7 @@ spec = describe "STATE-AS-LEDGER M4: per-party ledgers + official record (R1)" $
               -- THE guard: the unwind restored the enclosing party (Nothing).
               -- Pre-fix, 'unwindFrame' skipped the RestoreCurrentParty frame
               -- and this was Just "Alice".
-              partyAfterUnwind `shouldBe` Nothing
+              fmap prettyLayout partyAfterUnwind `shouldBe` Nothing
               -- ... so the later RECORD must land in the ANONYMOUS own
               -- ledger, not Alice's. (Pre-fix it was misattributed to Alice.)
               Map.keys store.ownLedgers `shouldBe` [anonymousParty]

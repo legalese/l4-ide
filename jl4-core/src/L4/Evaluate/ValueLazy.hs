@@ -159,7 +159,7 @@ data Group = MkGroup
     -- ^ who has failed, in a group with no @LEST@
   , onceWithin :: GroupDeadline
   , taken      :: Int                 -- ^ how many events it has taken
-  , actor      :: Maybe Text          -- ^ the party who was acting when it was armed
+  , actor      :: Maybe WHNF          -- ^ the party who was acting when it was armed
   , paused     :: Maybe Reference
     -- ^ in a group that has since been written as the next step of another
     -- contract, the clock it was left at: the time it has left runs again from

@@ -84,6 +84,7 @@ import qualified Base.Set as Set
 import qualified Data.IntMap.Strict as IntMap
 import qualified Base.Text as Text
 import L4.EvaluateLazy.Machine
+import L4.EvaluateLazy.PartyKey (noParties)
 import L4.EvaluateLazy.SiblingReads (emptySiblingState)
 import L4.EvaluateLazy.DeonticStep (DeonticLog (..), DeonticStep, newDeonticLogWith)
 import L4.EvaluateLazy.Trace
@@ -1994,6 +1995,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   reofferedEvents <- newIORef mempty
   envLedger    <- newIORef emptyStore
   currentParty <- newIORef Nothing
+  parties      <- newIORef noParties
   siblings     <- newIORef emptySiblingState
   siblingStarts <- newIORef IntMap.empty
   traceMuted   <- newIORef 0
@@ -2021,7 +2023,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
-    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, siblings, siblingStarts, traceMuted, entityInfo
+    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
     , rorInStep = evalConfig.rorInStep
     , normLog = evalConfig.normLog

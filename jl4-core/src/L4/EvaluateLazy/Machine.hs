@@ -214,6 +214,7 @@ import L4.EvaluateLazy.DeonticStep hiding (Branch)
 import L4.EvaluateLazy.Fates
 import qualified L4.EvaluateLazy.DeonticStep as DS
 import L4.EvaluateLazy.Exceptions
+import L4.EvaluateLazy.PartyKey
 import L4.EvaluateLazy.SiblingReads
 import qualified L4.Lint.SiblingReads as Lint
 import L4.EvaluateLazy.Trace (EvalTrace, EvalTraceAction (..), Presumed (..), PresumedKey, PresumedOrigin (..), presumedKey, renderPresumedPath)
@@ -251,7 +252,7 @@ data Frame =
   -- @RECORD q's <cell> IS <v>@ carries a recipient qualifier, we evaluate the
   -- recipient FIRST (mirroring 'ReadCell2'): 'Record0' holds the still-unevaluated
   -- cell + value exprs, the env, isOfficial, and the M5 HENCE while the recipient
-  -- party expr evaluates; on its WHNF we key via 'partyKeyWHNF' and thread that
+  -- party expr evaluates; on its WHNF we key via 'keyParty' and thread that
   -- recipient key through the rest of the write.
   --
   -- 'Record1' waits for the cell to evaluate (holds the still-unevaluated value
@@ -275,7 +276,7 @@ data Frame =
   --   * isOfficial          -> read the OFFICIAL ledger, finish.
   --   * Just partyExpr       -> push 'ReadCell2' (holding the cell WHNF) and
   --                             forward-eval the party expr; on its value we key
-  --                             via 'partyKeyWHNF' and read that party's ledger.
+  --                             via 'keyParty' and read that party's ledger.
   --   * Nothing (default)    -> read the CURRENT party's own ledger, finish.
   -- The 'RecallMode' (last-write-wins vs collect-all, approach B) is carried
   -- through to 'finishRead' so the read folds the chosen ledger into either a
@@ -287,6 +288,10 @@ data Frame =
   -- too: the cross-party branch pushes 'ReadCell2' before reaching 'finishRead',
   -- so without it @RECALL ALL <party>'s@ would silently fall back to last-write-wins.
   | ReadCell2 WHNF RecallMode {- -} (Maybe SrcRange)
+  -- legalese/l4-ide#1162: a ledger is filed under a party's whole value, so what is
+  -- left of the party is evaluated before the read or the write goes on: the party,
+  -- the parts still to look at, how many more it may have, and what goes on.
+  | WholeParty WHNF [Reference] !Int KeyUse
   -- STATE-AS-LEDGER M4: restore the acting party once a HENCE/LEST body (and its
   -- App1 continuation) has fully evaluated. Pushed by 'continueWithFollowup'
   -- BEFORE the followup runs (so it is processed LAST, after the whole subtree),
@@ -300,7 +305,7 @@ data Frame =
   -- scope's extent is exactly the continuation's. 'False' everywhere else,
   -- and the frame then touches the log not at all; with the log off it is
   -- always 'False'. No extra frame, so the stack is the same in both modes.
-  | RestoreCurrentParty (Maybe Text) Bool
+  | RestoreCurrentParty (Maybe WHNF) Bool
   -- smucclaw/l4-ide#1069: restore the sibling-read check's operand path and
   -- clock once a compound (and the frames it pushed) has evaluated. Pushed
   -- beneath the compound's 'RBinOp1', so it runs after the 'RBinOp2' or the
@@ -496,13 +501,25 @@ data PausedOperand = MkPausedOperand
   }
   deriving stock Show
 
+-- | What waits for a party's ledger to be known ('WholeParty').
+data KeyUse
+  = KeyRecipient (Expr Resolved) (Expr Resolved) Environment Bool (Maybe (Expr Resolved)) (Maybe SrcRange)
+    -- ^ an @ADVISE@ of this party: the cell, the value and the rest of 'Record0'
+  | KeyRead WHNF RecallMode (Maybe SrcRange)
+    -- ^ a @RECALL@ of this party's cell
+  | KeyOwnRead WHNF RecallMode (Maybe SrcRange)
+    -- ^ a @RECALL@ that names nobody, while this party acts
+  | KeyOwnWrite WHNF WHNF Environment (Maybe (Expr Resolved)) (Maybe SrcRange)
+    -- ^ this party's own @RECORD@: the cell, the value and the rest of 'Record2'
+  deriving stock Show
+
 -- | The machine's dynamic state that frames save and restore around a
 -- stretch of evaluation, and so that an operand paused between events takes
 -- with it: the acting party, the temporal context, the deontic log's
 -- re-look scope, and the sibling-read check's operand path, clock and the runs
 -- of other contracts it is in ('Host').
 data DynState = MkDynState
-  { dyParty    :: Maybe Text
+  { dyParty    :: Maybe WHNF
   , dyTemporal :: TemporalContext
   , dyRelook   :: Maybe [Maybe SrcRange]
   , dyPath     :: OperandPath
@@ -561,7 +578,10 @@ data EvalState =
     , envLedger  :: !(IORef LedgerStore) -- append-only event store (M0 substrate, M4
                                          -- per-party + official record); always collected
                                          -- (non-optional, unlike evalTrace)
-    , currentParty :: !(IORef (Maybe Text))
+    , parties :: !(IORef Parties)
+                                     -- ^ the parties whose ledger has been looked up
+                                     -- ('PartyKey')
+    , currentParty :: !(IORef (Maybe WHNF))
                                      -- ^ M4: the party whose deontic HENCE/LEST we are
                                      -- currently inside, so a RECORD fired there routes to
                                      -- that party's own ledger. 'Nothing' = no enclosing
@@ -1972,24 +1992,20 @@ leaveResidual norm armedAt fixed env = do
   resumed <- asks (.deonticLog) >>= traverse \ l -> instantCarrier (ValNumber (originKey l norm.nkActivation))
   due  <- traverse (instantCarrier . ValNumber) fixed.fixedDue
   open <- traverse (instantCarrier . ValNumber) fixed.fixedOpen
-  actor <- getCurrentParty >>= traverse (instantCarrier . ValString)
+  actor <- getCurrentParty >>= traverse instantCarrier
   let keep u = maybe id (Map.insert u)
   pure ( keep lifecycleResumedUnique resumed . keep lifecycleFixedDueUnique due . keep lifecycleFixedOpenUnique open . keep lifecycleActorUnique actor
        $ Map.insert lifecycleArmedUnique armedAt env )
 
 -- | The acting party 'leaveResidual' kept.
-actorLeft :: Environment -> Eval (Maybe Text)
-actorLeft env = case Map.lookup lifecycleActorUnique env of
-  Nothing -> pure Nothing
-  Just rf -> peekWHNF rf >>= \ case
-    Just (ValString party) -> pure (Just party)
-    _                      -> pure Nothing
+actorLeft :: Environment -> Eval (Maybe WHNF)
+actorLeft env = maybe (pure Nothing) peekWHNF (Map.lookup lifecycleActorUnique env)
 
 -- | Go on as this party: a call that goes on from an earlier one is where that
 -- one was, and a bare @RECALL@ in what still waits reads the ledger it would
 -- have read then (legalese/l4-ide#1260, case 4). The party of whoever called is
 -- put back when the value is there.
-actingAs :: Maybe Text -> Machine ()
+actingAs :: Maybe WHNF -> Machine ()
 actingAs party = do
   mOriginal <- getCurrentParty
   putCurrentParty party
@@ -2314,6 +2330,7 @@ unwindFrame = \ case
   Record2 {}                    -> pure ()
   ReadCell1 {}                  -> pure ()
   ReadCell2 {}                  -> pure ()
+  WholeParty {}                 -> pure ()
   App1 {}                       -> pure ()
   App1Operand {}                -> pure ()
   ConnectiveLeft {}             -> pure ()
@@ -3014,11 +3031,11 @@ tellEventRouted route ev = do
     RouteOfficial ->
       liftIO (modifyIORef' store (storeAppendOfficial ev))
     RouteOwn -> do
-      party <- fromMaybe anonymousParty <$> readEvalRef (.currentParty)
+      party <- actingKey
       liftIO (modifyIORef' store (storeAppendOwn party ev))
     -- ADVISE (a recipient-qualified RECORD; first called NOTIFY v1): the acting
     -- party performs the write, but the event lands in the NAMED recipient's
-    -- own ledger (keyed by 'partyKeyWHNF', the same key a cross-party @RECALL@
+    -- own ledger (keyed by 'keyParty', the same key a cross-party @RECALL@
     -- reads). 'storeAppendOwn' already takes a 'Text' key — we simply pass the
     -- recipient key instead of the acting party.
     RouteNotify recipientKey ->
@@ -3028,7 +3045,7 @@ tellEventRouted route ev = do
 currentLedgerEval :: Eval Ledger
 currentLedgerEval = do
   noteLedgerRead -- a RECALL marks the span as a ledger READ: snapshot per scope
-  party <- fromMaybe anonymousParty <$> readEvalRef (.currentParty)
+  party <- actingKey
   noteBareLedgerRead party
   storeOwnLedger party <$> readEvalRef (.envLedger)
 
@@ -3044,13 +3061,114 @@ officialLedgerEval = do
   noteLedgerRead -- see 'currentLedgerEval'
   (.officialLedger) <$> readEvalRef (.envLedger)
 
--- | The party whose HENCE/LEST we are currently inside (M4).
-getCurrentParty :: Eval (Maybe Text)
+-- | The party whose HENCE/LEST we are currently inside (M4): as it was handed over,
+-- or, once a read or a write of its own ledger has needed it, its key ('keyParty').
+getCurrentParty :: Eval (Maybe WHNF)
 getCurrentParty = readEvalRef (.currentParty)
 
 -- | Set the current acting party (M4); restored via a 'RestoreCurrentParty' frame.
-putCurrentParty :: Maybe Text -> Eval ()
+putCurrentParty :: Maybe WHNF -> Eval ()
 putCurrentParty = writeEvalRef (.currentParty)
+
+-- | The key of the acting party's own ledger, if the party has been evaluated; until
+-- then a text that is no ledger's key, for it holds the addresses of its fields.
+actingKey :: Eval Text
+actingKey = getCurrentParty >>= \ case
+  Nothing            -> pure anonymousParty
+  Just (ValString t) -> pure t
+  Just v             -> liftIO (readWhole v) >>= \ case
+    Nothing    -> pure (partyKeyWHNF v)
+    Just whole -> do
+      key <- registerParty whole
+      putCurrentParty (Just (ValString key))
+      pure key
+
+-- | The key of a party that has been evaluated, which is known from here on.
+registerParty :: Value NF -> Eval Text
+registerParty whole = do
+  let key = partyKey whole
+  known <- asks (.parties)
+  liftIO (modifyIORef' known (knownParty key whole))
+  pure key
+
+-- | The acting party as a record's provenance names it, evaluating nothing: a part
+-- that has not been evaluated prints as @…@.
+actingName :: Eval Text
+actingName = getCurrentParty >>= \ case
+  Nothing            -> pure anonymousParty
+  Just (ValString t) -> pure t
+  Just v             -> peekNF v >>= pure . \ case
+    MkNF w  -> partyKey w
+    Omitted -> partyKeyWHNF v
+
+-- ----------------------------------------------------------------------------
+-- Whose ledger (legalese/l4-ide#1162; 'L4.EvaluateLazy.PartyKey')
+-- ----------------------------------------------------------------------------
+
+-- | Work out the key of a party's ledger, and go on. What of the party has not been
+-- evaluated is evaluated first, so a party that cannot be worked out stops the read or
+-- the write, and is not given a ledger of its own that nobody finds again. A party with
+-- no parts, as most are, takes no step.
+keyParty :: WHNF -> KeyUse -> Machine Config
+keyParty party = wholeParty party (toList party) maximumPartyParts
+
+wholeParty :: WHNF -> [Reference] -> Int -> KeyUse -> Machine Config
+wholeParty party todo left next = case todo of
+  _ | left <= 0 -> userException $ UserError
+        ("I cannot tell whose record this is: the party has more than " <> Text.textShow maximumPartyParts <> " parts.")
+  [] -> do
+    whole <- liftIO (readWhole party) >>= maybe (internalException (RuntimeTypeError "a party was not evaluated whole")) pure
+    when (hasNoEquality whole) $ userException $ UserError $ Text.unwords
+      [ "I cannot tell whose record this is: the party,", partyKey whole <> ","
+      , "holds a value that EQUALS cannot compare, such as a function." ]
+    key <- registerParty whole
+    keyKnown key next
+  r : rest -> readThunk r >>= \ case
+    WHNF v -> wholeParty party (toList v <> rest) (left - 1) next
+    _      -> do
+      pushFrame (WholeParty party rest (left - 1) next)
+      continueRef r
+
+-- | Go on with what waited for the key.
+keyKnown :: Text -> KeyUse -> Machine Config
+keyKnown key = \ case
+  KeyRecipient cell valExpr env isOfficial mHence site -> do
+    pushFrame (Record1 valExpr env isOfficial mHence (Just key) site)
+    continueExpr env cell
+  KeyRead cellVal mode site -> do
+    ledger <- partyLedgerEval key
+    finishRead mode cellVal (OwnKey key) site ledger
+  KeyOwnRead cellVal mode site -> do
+    acting
+    ledger <- currentLedgerEval
+    finishRead mode cellVal (OwnKey key) site ledger
+  KeyOwnWrite cellVal val env mHence site -> do
+    acting
+    runRecord cellVal val False env mHence Nothing site
+  where
+    -- the next read or write of this party finds the key
+    acting = putCurrentParty (Just (ValString key))
+
+-- | A read of one party's ledger, where another's might be the same party's: a part
+-- that nobody supplied decides it. The read then waits on that part, as @EQUALS@ does,
+-- and does not answer as if they were two. A party that is only a name nobody gave a
+-- value, such as a section's @GIVEN tenant@, keeps the ledger of its name, and two
+-- names are two parties, as they always were (both: decided by Claude 2026-12-25,
+-- pending Meng's review).
+checkWhoseCell :: Text -> LedgerStore -> Path -> Machine ()
+checkWhoseCell key store cell = do
+  ps <- readEvalRef (.parties)
+  when ps.unsure $
+    for_ (nonEmpty (nubTerms (concat (mapMaybe (alike ps) (Map.toList store.ownLedgers))))) stuckOn
+  where
+    alike ps (other, led)
+      | other == key || Text.null other || Text.null key = Nothing
+      | not (any (\ case { Assign path _ _ -> path == cell; _ -> False }) led) = Nothing
+      | otherwise = concatMap waitsOn <$> mightBeSame (formOf key ps) (formOf other ps)
+    waitsOn = \ case
+      ValAssumed r ty -> [TInput r ty]
+      ValTerm t       -> termNames t
+      _               -> []
 
 -- ----------------------------------------------------------------------------
 -- The sibling-read check (smucclaw/l4-ide#1069; 'L4.EvaluateLazy.SiblingReads').
@@ -4146,7 +4264,7 @@ noteBareLedgerRead party = noteCtxRead noReads { crLedgerParty = ReadEq party }
 ledgerNow :: Eval LedgerNow
 ledgerNow = do
   version <- storeVersion <$> readEvalRef (.envLedger)
-  party <- fromMaybe anonymousParty <$> readEvalRef (.currentParty)
+  party <- actingKey
   pure (MkLedgerNow version party)
 
 -- | Install a new accumulator, returning the previous one. Used to open a
@@ -4525,7 +4643,7 @@ forwardExpr env = \ case
     --
     -- ADVISE: if a recipient qualifier is present (@RECORD q's <cell> IS v@),
     -- evaluate the RECIPIENT first (push 'Record0', mirroring 'ReadCell2'); on its
-    -- WHNF we key it via 'partyKeyWHNF' and route the write to that recipient's
+    -- WHNF we key it via 'keyParty' and route the write to that recipient's
     -- own ledger. A bare @RECORD@ (no qualifier) carries 'Nothing' and routes to
     -- the acting party's own ledger exactly as before.
     case mParty of
@@ -4618,13 +4736,11 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     runPost val1 val2 val
   Just (Record0 cell valExpr env isOfficial mHence site) -> do
     -- ADVISE: the recipient party qualifier has evaluated to 'val' (a WHNF);
-    -- key it the SAME way a cross-party RECALL read does ('partyKeyWHNF'), so the
+    -- key it the SAME way a cross-party RECALL read does ('keyParty'), so the
     -- write-key matches the recipient's read-key by construction. Carry that key
     -- through to 'Record1'/'Record2'/'runRecord', then proceed to evaluate the
     -- cell exactly as a bare RECORD does.
-    let recipientKey = partyKeyWHNF val
-    pushFrame (Record1 valExpr env isOfficial mHence (Just recipientKey) site)
-    continueExpr env cell
+    keyParty val (KeyRecipient cell valExpr env isOfficial mHence site)
   Just (Record1 valExpr env isOfficial mHence mRecipientKey site) -> do
     -- the cell has evaluated to 'val'; now evaluate the value expression. Carry
     -- the env, the M5 HENCE, and the ADVISE recipient key so 'runRecord' can
@@ -4635,7 +4751,10 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     -- both the cell ('cellVal') and the value ('val') are evaluated: append the
     -- Assign event to the ledger (D2 / Rung 3). Then M5: with a HENCE, become the
     -- continuation (forward [time, events] to it); without, return the value (M1).
-    runRecord cellVal val isOfficial env mHence mRecipientKey site
+    getCurrentParty >>= \ case
+      Just party | not isOfficial, isNothing mRecipientKey -> keyParty party (KeyOwnWrite cellVal val env mHence site)
+      _ -> runRecord cellVal val isOfficial env mHence mRecipientKey site
+  Just (WholeParty party todo left next) -> wholeParty party (toList val <> todo) left next
   Just (ReadCell1 mParty isOfficial mode env site) -> do
     -- the cell has evaluated to 'val' (a String path). Route to the right
     -- ledger and finish (M1.5 / M4.5), carrying the 'RecallMode' (approach B):
@@ -4652,17 +4771,16 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
         Just partyExpr -> do
           pushFrame (ReadCell2 val mode site)
           continueExpr env partyExpr
-        Nothing -> do
-          ledger <- currentLedgerEval
-          party <- fromMaybe anonymousParty <$> getCurrentParty
-          finishRead mode val (OwnKey party) site ledger
+        Nothing -> getCurrentParty >>= \ case
+          Just party -> keyParty party (KeyOwnRead val mode site)
+          Nothing -> do
+            ledger <- currentLedgerEval
+            finishRead mode val (OwnKey anonymousParty) site ledger
   Just (ReadCell2 cellVal mode site) -> do
     -- the party qualifier has evaluated to 'val' (a WHNF): key it the SAME way
-    -- a RECORD write does ('partyKeyWHNF'), so a cross-party read matches a
+    -- a RECORD write does ('keyParty'), so a cross-party read matches a
     -- write, then read that party's own ledger and finish (M4.5), in 'mode'.
-    let key = partyKeyWHNF val
-    ledger <- partyLedgerEval key
-    finishRead mode cellVal (OwnKey key) site ledger
+    keyParty val (KeyRead cellVal mode site)
   Just (RestoreSibling path clock hosts) -> do
     restoreSibling path clock hosts
     continueBackward val
@@ -5750,7 +5868,7 @@ backwardContractFrame val = \ case
               datedClockGuard "the instant a hand-off is seen at" time
               origin <- handoffOrigin norm ViaLest seenAt
               let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
-              continueWithFollowup (Just (partyKeyWHNF party)) lifecycle (env `Map.union` henceEnv) lestFollowup events timeR seen
+              continueWithFollowup (Just party) lifecycle (env `Map.union` henceEnv) lestFollowup events timeR seen
             -- No LEST clause: immediate breach
             Nothing -> do
               matchedStep ToBreach
@@ -5784,7 +5902,7 @@ backwardContractFrame val = \ case
             datedClockGuard "the instant a hand-off is seen at" time
             origin <- handoffOrigin norm ViaHence seenAt
             let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
-            continueWithFollowup (Just (partyKeyWHNF party)) lifecycle (env `Map.union` henceEnv) followup events timeR seen
+            continueWithFollowup (Just party) lifecycle (env `Map.union` henceEnv) followup events timeR seen
       ValBool False -> do
         -- P2b: the action matched but the PROVIDED did not hold; next event.
         whenDeonticLog \ l -> do
@@ -5820,7 +5938,7 @@ backwardContractFrame val = \ case
     -- does, so a RECORD in the followup/reparation attributes to the real party.
     -- 'time' is the continuation's clock as 'Contract5' chose it: the
     -- missed deadline under LEST, the revealing event's stamp under HENCE.
-    continueWithFollowup (Just (partyKeyWHNF val)) lifecycle' env followup events time seen
+    continueWithFollowup (Just val) lifecycle' env followup events time seen
   -- R-Q7B: the continuation's value, about to meet its [time, events]: make
   -- the anchors inside it name THIS hand-off's obligation, whatever
   -- environment the value happened to capture ('rebindLifecycle').
@@ -6336,10 +6454,9 @@ backwardContractFrame val = \ case
     -- use the SAME save/restore-FRAME idiom as 'EvalAsOfSystemTime': capture the
     -- enclosing party, set the new one, and push 'RestoreCurrentParty' FIRST (so
     -- it is processed LAST — after the followup and its App1 continuation have
-    -- fully evaluated). The party is rendered to a 'Text' key by 'partyKey…'; an
-    -- unevaluated/unkeyable party yields 'Nothing' (the RECORD then falls back to
-    -- the anonymous own ledger), and a nested obligation's own followup re-sets
-    -- and re-restores the party around its body.
+    -- fully evaluated). The party goes over as it is: whose ledger that is gets
+    -- worked out by the first read or write that needs it ('keyParty'). A nested
+    -- obligation's own followup re-sets and re-restores the party around its body.
     --
     -- The obligation's 'Lifecycle' is bound into the continuation's
     -- environment here ('bindLifecycle'), which is what an anchored
@@ -6374,7 +6491,7 @@ backwardContractFrame val = \ case
     -- same-stamp failures by), and the obligation's absolute deadline when
     -- it had one (what @OF THE DEADLINE@ in the barrier's @LEST@ names).
     -- See 'sentinelArgs'.
-    continueWithFollowup :: Maybe Text -> Lifecycle -> Environment -> RExpr -> Reference -> Reference -> Int -> Machine Config
+    continueWithFollowup :: Maybe WHNF -> Lifecycle -> Environment -> RExpr -> Reference -> Reference -> Int -> Machine Config
     continueWithFollowup mParty lifecycle env followup events time seen = do
       -- smucclaw/l4-ide#1075: every hand-off closes the obligation that
       -- makes it; whatever the continuation arms is counted when it arms
@@ -7831,11 +7948,9 @@ anchorInstant = \ case
 unreachableAnchor :: Anchor Resolved -> Machine Config
 unreachableAnchor a = userException (UserError (lifecycleRefusal a))
 
--- | STATE-AS-LEDGER: render a forced party WHNF to the 'Text' key that names its
--- own ledger. A 'ValString' is its own key; anything else falls back to its
--- pretty layout. This is the SINGLE keying function used both by a RECORD write
--- (via 'continueWithFollowup' / 'currentParty') and a cross-party RECALL read
--- (via 'ReadCell2'), so read-key ≡ write-key by construction.
+-- | A party as a text, without evaluating any more of it: what the step log knows it
+-- by. A field that is not a constant prints as its heap address, evaluated or not, so
+-- this is a ledger's key ('keyParty') only for a party with no fields.
 partyKeyWHNF :: WHNF -> Text
 partyKeyWHNF = \ case
   ValString t -> t
@@ -7894,12 +8009,12 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
   evalNow <- getEvalTime
   mVt     <- readTcValidTime
   ctx     <- getTemporalContext
-  mParty  <- getCurrentParty
+  acting  <- actingName
   path    <- currentOperand
   ledgerRef <- asks (.envLedger)
   serial  <- liftIO (atomicModifyIORef' ledgerRef storeTakeSerial)
   let prov = MkProvenance
-        { party    = fromMaybe "" mParty
+        { party    = acting
         , source   = if isOfficial then "COMMIT"
                      else maybe "RECORD" (const "ADVISE") mRecipientKey
         , txTime   = evalNow
@@ -7911,7 +8026,7 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
       -- ADVISE: a recipient-qualified RECORD routes the write to the named
       -- recipient's own ledger ('RouteNotify recipientKey'); a bare RECORD routes
       -- to the acting party's own ledger ('RouteOwn'); COMMIT/ATTEST stays
-      -- official. The recipient key was computed via 'partyKeyWHNF' (Record0), the
+      -- official. The recipient key was computed via 'keyParty' (Record0), the
       -- same key a cross-party RECALL reads — so write-key ≡ read-key.
       route = if isOfficial
               then RouteOfficial
@@ -7919,7 +8034,8 @@ runRecord cellVal val isOfficial env mHence mRecipientKey site = do
       -- the ledger the write lands in, keyed as 'tellEventRouted' keys it
       key = case route of
         RouteOfficial  -> OfficialKey
-        RouteOwn       -> OwnKey (fromMaybe anonymousParty mParty)
+        -- keyed by now ('KeyOwnWrite'), so its name is its key
+        RouteOwn       -> OwnKey acting
         RouteNotify rk -> OwnKey rk
   -- smucclaw/l4-ide#1069: rules 2, 4 and 5 of the sibling-read check, before
   -- the write. The value is printed only if it is already evaluated through
@@ -7974,6 +8090,9 @@ finishRead mode cellVal key site ledger = do
   -- smucclaw/l4-ide#1069: rules 1 and 3 of the sibling-read check. The
   -- @key@ is the ledger the caller chose, keyed as a write to it is.
   store <- readEvalRef (.envLedger)
+  case key of
+    OwnKey party -> checkWhoseCell party store [cell]
+    OfficialKey  -> pure ()
   siblingCheck (checkRead key cell (mode == RecallAll) (skippedAt store) site)
   noteCtxRead noReads {crLedgerReads = Map.singleton (readKeyOf key cell (mode == RecallAll)) site}
   -- Bitemporal read bounds (smucclaw/l4-ide#914 §2B): RECALL reads THROUGH

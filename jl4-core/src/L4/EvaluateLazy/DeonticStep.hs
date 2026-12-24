@@ -166,9 +166,9 @@ data NormKey = MkNormKey
     -- Under an @EVERY@, each member's obligation is its own entry, in roll
     -- order. Always @0@ when the log is off.
   , nkBearer     :: !(Maybe Text)
-    -- ^ the party, keyed exactly as the ledger keys it
-    -- ('L4.EvaluateLazy.Machine.partyKeyWHNF'; for a constructor party that
-    -- is its pretty layout, unforced fields and all). 'Nothing' when the
+    -- ^ the party, as 'L4.EvaluateLazy.Machine.partyKeyWHNF' prints it: a
+    -- party with fields holds their heap addresses, so this is the key of its
+    -- ledger only for one without. 'Nothing' when the
     -- machine has not forced the party expression yet: a @PARTY p@
     -- obligation evaluates @p@ lazily, on the match path at @Contract6@ and
     -- on the expiry path at @ResolveParty@. The log PEEKS and never forces,
