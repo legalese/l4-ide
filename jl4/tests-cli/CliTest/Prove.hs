@@ -329,6 +329,7 @@ data StubReply
   = Says String Int  -- ^ print this, then exit with this status
   | SaysOnStderr String Int -- ^ print this on standard error and nothing on standard output
   | SaysBoth String String Int -- ^ print the first on standard output, the second on standard error, and exit with this status
+  | Refusing [String] StubReply -- ^ this reply, from a program that stops at each of these flags, saying that it does not know it
   | Hangs            -- ^ never answer, so that the driver's --timeout fires
   | HangsWith Bool   -- ^ never answer, and leave the work to a program of its own; both their process ids are a line of @DIR/NAME.pids@. Do the two take no notice of a request to stop?
   | ByPosition [(String, StubReply)] StubReply
@@ -373,11 +374,15 @@ writeStub dir path name reply = do
   cat <- hostTool "cat"
   sleep <- hostTool "sleep"
   let record ext = "'" <> (dir </> name) <> ext <> "'"
+      refused = case reply of
+        Refusing flags _ -> flags
+        _ -> []
       replyLines = \case
         Says out code -> [cat <> " <<'L4_STUB_END'", out, "L4_STUB_END", "exit " <> show code]
         SaysOnStderr err code -> [cat <> " >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
         SaysBoth out err code ->
           [cat <> " <<'L4_STUB_END'", out, "L4_STUB_END", cat <> " >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
+        Refusing _ r -> replyLines r
         Hangs -> ["exec " <> sleep <> " 60"]
         HangsWith stubborn -> [ "trap '' TERM HUP INT" | stubborn ] <>
           [ sleep <> " 90 &"
@@ -388,8 +393,10 @@ writeStub dir path name reply = do
           <> ["  *)"] <> replyLines fallback <> ["  ;;", "esac"]
   writeFile path $ unlines $
     [ "#!/bin/sh"
-    , "if [ \"$1\" = \"--version\" ]; then echo started >> " <> record ".version"
-        <> "; echo 'stub-" <> name <> " version 0'; exit 0; fi"
+    , "case \" $* \" in" ]
+    <> [ "  *\" " <> flag <> " \"*) echo 'unknown flag " <> flag <> "' >&2; exit 2;;" | flag <- refused ] <>
+    [ "  *' --version '*) echo started >> " <> record ".version" <> "; echo 'stub-" <> name <> " version 0'; exit 0;;"
+    , "esac"
     , "printf '%s\\n' \"$*\" > " <> record ".args"
     , "last=; for a in \"$@\"; do last=$a; done"
     , "if [ -n \"$last\" ] && [ -f \"$last\" ]; then " <> cat <> " \"$last\" > " <> record ".in"
@@ -1350,7 +1357,7 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
       length (filter ("; restated" `isPrefixOf`) (lines asked)) `shouldBe` 2
       timesAsked dir "l4-axeyum" `shouldReturn` 2
       -- the limit is kept here, and it is told a little less
-      readUtf8 (dir </> "l4-axeyum.args") `shouldReturn` "- --timeout-ms 9000\n"
+      readUtf8 (dir </> "l4-axeyum.args") `shouldReturn` "- --timeout-ms 9000 --memory-limit-mb 2048\n"
       Output _ json _ <- run env [secondHoldsFixture, "--json"]
       jsonAt ["solver"] (recordAt 6 (jsonRecords json)) `shouldBe` Aeson.String "axeyum"
       jsonAt ["solver_notes"] (recordAt 6 (jsonRecords json))
@@ -1398,6 +1405,26 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
       Output code sout _ <- run env [secondHoldsFixture]
       code `shouldBe` ExitSuccess
       verdictOf 6 sout `shouldBe` "proved"
+
+  -- ... and it refuses a flag it does not know. So did our driver before it had this one.
+  it "gives no memory limit to an Axeyum that has no flag for it, says so where it runs out, and still has its answers" $
+    forM_ [["--version", "--memory-limit-mb"], ["--memory-limit-mb"]] \flags -> do
+      withStubSolvers [("axeyum", Refusing flags (SaysOnStderr "(error \"out of memory\")" 101))] \dir env -> do
+        out@(Output _ sout _) <- run env [secondHoldsFixture]
+        unknownAt 6 out
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (l4 prove gives it no limit)" `isInfixOf`)
+        readUtf8 (dir </> "axeyum.args") `shouldReturn` "- --timeout-ms 9000\n"
+      withStubSolvers [("axeyum", Refusing flags (Says noted 0))] \_ env -> do
+        Output code sout _ <- run env [secondHoldsFixture]
+        code `shouldBe` ExitSuccess
+        verdictOf 6 sout `shouldBe` "proved"
+        sout `shouldSatisfy` ((if "--version" `elem` flags then "Axeyum, which did not give its version" else "stub-axeyum version 0") `isInfixOf`)
+
+  it "reports its running out of the memory it is given as unknown, naming the limit" $
+    withStubSolvers [("l4-axeyum", SaysOnStderr "(error \"out of memory\")" 101)] \_ env -> do
+      out@(Output _ sout _) <- run env [secondHoldsFixture]
+      unknownAt 6 out
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
 
   it "gives the reason for an unknown that comes on standard error" $
     withStubSolvers [("l4-axeyum", SaysBoth "unknown" "too hard: a reason" 0)] \_ env -> do

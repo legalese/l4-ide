@@ -16,6 +16,7 @@ use axeyum_solver::{
     CheckResult, Evidence, SmtLibResponse, SolverConfig, produce_evidence_smtlib_with_script, solve_smtlib_session,
 };
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use std::{sync::mpsc, thread, time::Instant};
@@ -28,7 +29,11 @@ pub const AXEYUM_REV: &str = match option_env!("AXEYUM_REV") {
 
 /// How the note about a certificate the checker turned down begins. L4 looks for these words
 /// (`restating` in `jl4-core/src/L4/Prove/Restate.hs`).
-const REJECTED: &str = "CERTIFICATE REJECTED";
+pub const REJECTED: &str = "CERTIFICATE REJECTED";
+
+/// Set where Axeyum's checker or its evidence is against an `unsat`, before a word is made of that:
+/// making it takes memory, and a program that had none left would give the `unsat` as a proof.
+pub static AGAINST: AtomicBool = AtomicBool::new(false);
 
 /// `get-value` gives a name with a space without the bars it was written with, so put them back.
 fn quoted(t: &str) -> String {
@@ -38,6 +43,9 @@ fn quoted(t: &str) -> String {
 
 /// The note where there is no certificate because it was not ready in time, or making it stopped short.
 pub const LATE: &str = "no certificate was ready: this rests on Axeyum's search";
+
+/// The note where there is no certificate because making it took more memory than the limit.
+pub const TOO_LARGE: &str = "no certificate: making one took more memory than the limit, so this rests on Axeyum's search";
 
 fn config(timeout: Option<Duration>) -> SolverConfig {
     timeout.map_or_else(SolverConfig::new, |t| SolverConfig::new().with_timeout(t))
@@ -53,16 +61,24 @@ pub fn certify(script: &str, timeout: Option<Duration>) -> Result<String, String
         Ok(r) => r.report,
         Err(e) => return Ok(format!("no certificate ({e}): this rests on Axeyum's search")),
     };
-    let accepted = report.evidence.check_smtlib_outcome(script).ok().map(|c| (c.is_verified(), c.is_failed()));
-    let said = note(&report.evidence, accepted.unwrap_or((false, false)));
+    let accepted = report.evidence.check_smtlib_outcome(script).ok().map(|c| (c.is_verified(), c.is_failed())).unwrap_or((false, false));
+    if against(&report.evidence, accepted) {
+        AGAINST.store(true, Ordering::SeqCst);
+    }
+    let said = note(&report.evidence, accepted);
     if said.starts_with(REJECTED) { Err(said) } else { Ok(said) }
+}
+
+/// Is the evidence for an `unsat` against it? Asking takes no memory.
+fn against(evidence: &Evidence, (_, failed): (bool, bool)) -> bool {
+    // the evidence comes from a second run, so it can contradict the answer
+    failed || matches!(evidence, Evidence::Sat(_))
 }
 
 /// What to say of the evidence for an `unsat`, given whether the checker verified it and whether it turned it down.
 fn note(evidence: &Evidence, (verified, failed): (bool, bool)) -> String {
     let kind = evidence.kind_label();
     match evidence {
-        // the evidence comes from a second run, so it can contradict the answer
         Evidence::Sat(_) => format!("{REJECTED} ({kind}): Axeyum answered unsat, and then gave evidence of sat"),
         _ if failed => format!("{REJECTED} ({kind}) by Axeyum's checker"),
         // The checker decides each arithmetic step of this kind again. One over real numbers must
@@ -77,17 +93,19 @@ fn note(evidence: &Evidence, (verified, failed): (bool, bool)) -> String {
     }
 }
 
-/// [`solve`], and then for an `unsat` [`certify`], both within the limit.
+/// [`solve`], and then for an `unsat` [`certify`], both within the limit. `proved` is told of an
+/// `unsat` before its certificate is asked for, which can fail in ways that end the program.
 ///
 /// # Errors
 /// As those two.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn answer(script: &str, timeout: Option<Duration>) -> Result<String, String> {
+pub fn answer(script: &str, timeout: Option<Duration>, proved: impl FnOnce(&str)) -> Result<String, String> {
     let started = Instant::now();
     let said = solve(script, timeout)?;
     if !said.starts_with("unsat") {
         return Ok(said);
     }
+    proved(&said);
     let left = timeout.map(|t| t.saturating_sub(started.elapsed()));
     let (send, receive) = mpsc::channel();
     let text = script.to_owned();
@@ -171,6 +189,10 @@ mod wasm {
 mod tests {
     use super::*;
 
+    fn answer(script: &str, timeout: Option<Duration>) -> Result<String, String> {
+        super::answer(script, timeout, |_| ())
+    }
+
     const HALF: &str = "(set-logic ALL)(declare-const x Real)(assert (< x 1.0))";
 
     #[test]
@@ -224,5 +246,11 @@ mod tests {
         // evidence of sat, verified or not, contradicts the unsat it was asked about
         let sat = said(&format!("{HALF}(check-sat)"));
         assert!(note(&sat, (true, false)).starts_with(REJECTED));
+        // and that is known before the words for it are made
+        for evidence in [&unsat, &sat] {
+            for seen in [(true, false), (false, true), (false, false)] {
+                assert_eq!(against(evidence, seen), note(evidence, seen).starts_with(REJECTED));
+            }
+        }
     }
 }
