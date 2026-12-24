@@ -76,13 +76,15 @@
 -- does not is counted apart, by class and pass.
 --
 -- The notes of a run are compared with its ledger ('sidesOf') and they are
--- real: the case where one run notes that an obligation was entered after its
--- own deadline and a cut at the instant of the arming does not (the case of
--- 'NoteOnly' and of the notes-only cuts of 'LedgerDiffers') gives the same notes
--- in the CLI as in this harness, whatever the module's size, the trace policy
--- or the deontic log (a test runs it under the CLI's policy; `l4 run --json` on
--- a build with #1301 printed the same). The table says, for 'LedgerDiffers', in
--- how many cuts the ledger differs and in how many only other notes do.
+-- real: a run that notes that an obligation was entered after its own deadline
+-- gives the same notes in the CLI as in this harness, whatever the module's size,
+-- the trace policy or the deontic log (a test runs it under the CLI's policy).
+-- Until legalese/l4-ide#1337 one run gave that note for a duty of a side of an
+-- @ROR@ that was already lost, and a cut at the instant of the arming did not: the
+-- notes-only cuts of 'LedgerDiffers' and all of 'Unexplained', none of which is
+-- left. Those of 'NoteOnly' are: an @ROR@ with a @REFUSE@ operand runs its sides one
+-- after the other. The table says, for 'LedgerDiffers', in how many cuts the ledger
+-- differs and in how many only other notes do.
 --
 -- In law 2, a difference of a roll's order in a barrier whose members complete
 -- at one instant is told from any other by what it is ('barrierTie'): two
@@ -108,8 +110,8 @@
 -- instant); before #1315 every case of it at the @ci@ scope held a barrier on a
 -- side of the @ROR@, and none is left now that the call keeps the group, so its pin
 -- of zero names the next one.
--- 'LedgerDiffers' is legalese/l4-ide#1260 case 3: since legalese/l4-ide#1342 no
--- ledger differs, and at the full scope some notes still do. The golden file
+-- 'LedgerDiffers' is legalese/l4-ide#1260 case 3, at zero since
+-- legalese/l4-ide#1342 (its notes since #1337). The golden file
 -- ('goldenFile') holds, for each class and pass (or law-2 change) and
 -- contract, the number of cuts and the sum of the hashes of their identities,
 -- an identity being the contract, the events, the cut and the answer: so a
@@ -721,7 +723,7 @@ class1Note = \ case
     RefuseInOr    -> "known gap, NORM-LOG-SPEC 6.1 card S1 condition (3), not built"
     SilentNoRor   -> "#1266, silent, no ROR in the contract (fixed by #1315: must be 0)"
     SilentWithRor -> "#1266, silent, an ROR in the contract; holds a lost side across a call where a group waited (fixed by #1315: must be 0)"
-    LedgerDiffers -> "known, #1260 case 3, a RECORD, COMMIT or ATTEST on a side of an ROR in the contract: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: until #1342 the second call took a new number for the ROR, so when a side won the dropped side's record was not marked. The ledger must differ in 0)"
+    LedgerDiffers -> "known, #1260 case 3, a RECORD, COMMIT or ATTEST on a side of an ROR in the contract: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: until #1342 the second call took a new number for the ROR, so when a side won the dropped side's record was not marked. It must be 0)"
     NoteOnly      -> "harmless, counted apart (Strategy's ruling): the answer is the same and only the note that an obligation was entered after its own deadline differs, an ROR with a REFUSE operand in the contract"
     Unexplained   -> "none of the above: a finding (the same answers with other notes or ledger, or a difference with a barrier armed that nothing happened to, are here)"
 
@@ -1119,9 +1121,10 @@ pinKeys =
 -- 2026-12-24), and so is 'LostSide', a listed exception (Strategy's ruling) that
 -- nothing reaches now that the call keeps the group; at the full scope so is the
 -- 1181 class. 'LedgerDiffers' is #1260 case 3, which #1342 mended on 2026-12-25:
--- its cuts are now in 'Agree', or in 'SameWaiting' where a group waited. At the full
--- scope 100 of them are left in each pass, and in none the ledger differs: one run
--- prints a note about a duty of a lost side that the calls do not (#1337).
+-- its cuts are now in 'Agree', or in 'SameWaiting' where a group waited. The 100 cuts
+-- of it that #1342 left in each pass of the full scope, and the 350 of 'Unexplained',
+-- were one run's note about a duty of a lost side, which the calls did not print:
+-- #1337, mended on 2026-12-25 too.
 -- 'RefuseInOr' is NORM-LOG-SPEC §6.1 card S1 condition (3), not built.
 pinsFor :: Scope -> Maybe [Int]
 pinsFor = \ case
@@ -1134,15 +1137,12 @@ pinsFor = \ case
     , 0, 0
     -- law 2, RollReversed then SidesSwapped: agree, known1181, other
     , 2138, 0, 0, 2592, 0, 0 ]
-  -- from one run of the six shares of the full scope on #1342, on 2026-12-25, merged and checked
-  -- against these with @L4_SMALL_MERGE@; the classes other than 'Agree', 'SameWaiting' and
-  -- 'LedgerDiffers' are as on unstable at bf4c95cf1b (the merge of #1315), on 2026-12-24.
-  -- Unexplained is a finding: six contracts of an @ROR@ beside @UPON EACH HENCE MUST OF THE ARMING@ and no @REFUSE@ or @RECORD@, where one run
-  -- notes that an obligation was entered after its own deadline and the calls do not (350 cuts in
-  -- each pass; 290 before #1315, and the 60 more were not traced)
+  -- from one run of the six shares of the full scope on the mend of #1337, on 2026-12-25, merged and checked
+  -- against these with @L4_SMALL_MERGE@; the classes other than 'Agree', 'SameWaiting',
+  -- 'LedgerDiffers' and 'Unexplained' are as on unstable at bf4c95cf1b (the merge of #1315), on 2026-12-24.
   Full    -> Just
-    [ 1623620, 346916, 0, 0, 2995, 0, 0, 100, 288, 350
-    , 1035537, 299368, 0, 0, 2652, 0, 0, 100, 288, 350
+    [ 1624050, 346936, 0, 0, 2995, 0, 0, 0, 288, 0
+    , 1035967, 299388, 0, 0, 2652, 0, 0, 0, 288, 0
     , 0, 0
     , 124546, 0, 0, 62464, 0, 0 ]
   Nightly -> Nothing
@@ -1209,14 +1209,14 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
         Nothing -> b
       keep c = maybe True (\ names -> any (`Text.isInfixOf` c.label) (filter (not . Text.null) (Text.splitOn "|" (Text.pack names)))) only
       blocks = [ (if allTimes then b {blockProfiles = [Weak]} else override b) {blockCases = filter keep b.blockCases} | b <- blocksOf scope ]
-  it "has the notes the CLI prints on the case where a cut ends at the instant of an arming: the one run's, and none in the cut" do
-    -- The notes of a run are real, not the harness's: this is the case where the one run notes that an
-    -- obligation was entered after its own deadline (MUST a7, armed at 3 by the second member) and the
-    -- cut after the two members, at 3, does not. The cut after one member does. `l4 run --json` on the
-    -- same file (a build with #1301) printed the same three answers, notes included; it is run here
-    -- under the CLI's trace policy and without the deontic log, as the CLI runs it.
+  for_ [("RAND", 1), ("ROR", 0)] \ (op, noted) -> it ("has the notes the CLI prints, the same in one run and in its cuts, for a duty entered after its own deadline: " <> show noted <> " on a side of " <> Text.unpack op) do
+    -- The notes of a run are real, not the harness's: MUST a7, armed at 3 by the second member, is entered
+    -- after its own deadline, and beside a RAND every run says so. Beside an ROR that has another side open
+    -- the side it is on is lost, and dropped, and no run says so: until #1337 the one run and the cut after
+    -- one member did, and the cut after the two members, at 3, did not. It is run here under the CLI's trace
+    -- policy and without the deontic log, as the CLI runs it.
     let arm = "EVERY MUST UPON EACH (2) HENCE MUST OF THE ARMING LEST BREACH BY"
-        c = case [ x | x <- pairsOf [arm], x.label == arm <> " ROR " <> arm ] of { (x : _) -> x; [] -> error "no such pair" }
+        c = case [ x | x <- pairsOf [arm], x.label == arm <> " " <> op <> " " <> arm ] of { (x : _) -> x; [] -> error "no such pair" }
         times = [2, 3, 4]
         job = Job c [SAct 5 5, SAct 6 5, SAct 1 1] times Tour (length (runsFor c.root times))
         runsOfJob = runsFor c.root times
@@ -1227,8 +1227,13 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
       Left errs -> expectationFailure (show (take 2 errs))
       Right r -> do
         (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
-        [ (what, length (results !! k).notes) | (what, k) <- wanted ] `shouldBe` [("one run", 1), ("cut after one event", 1), ("cut after two", 0)]
-        all ("MUST a7, was entered at 3, after its own deadline of 2" `Text.isInfixOf`) (concat [ (results !! k).notes | (what, k) <- wanted, what /= "cut after two" ]) `shouldBe` True
+        [ (what, length (results !! k).notes) | (what, k) <- wanted ] `shouldBe` [("one run", noted), ("cut after one event", noted), ("cut after two", noted)]
+        all ("MUST a7, was entered at 3, after its own deadline of 2" `Text.isInfixOf`) (concat [ (results !! k).notes | (_, k) <- wanted ]) `shouldBe` True
+        -- and the same run as 'runChunk' runs its modules, which has to keep them where the classes look
+        cfg' <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+        (_, logged) <- execEvalModuleWithDeonticLog cfg' r.tcdEntityInfo emptyEnvironment r.tcdModule
+        [ res.notes | (res, _) <- logged ] `shouldBe` [ res.notes | res <- results ]
+        [ "NOTE: " `Text.isInfixOf` sidesOf (fst (logged !! k)) | (_, k) <- wanted ] `shouldBe` map (const (noted > 0)) wanted
   it "(the control: a cut that stops with an error, or answers something else across a barrier that waited, is still told from an agreement)" \ _ -> do
     let barrier = "EVERY MUST ONCE ALL HAVE (2) LEST BREACH BY"
         pairOf label = [ c | c <- pairsOf ["MUST", barrier], c.label == label ]

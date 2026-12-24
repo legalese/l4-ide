@@ -1593,9 +1593,8 @@ data C2Class
   | LedgerDiffers
     -- ^ the answers are the same and the ledger or the notes differ, in a contract with a RECORD,
     -- COMMIT or ATTEST on a side of an ROR: legalese/l4-ide#1260 case 3 (which side of an open ROR made a
-    -- record: the first call files the record under its own number for the ROR, the second takes a
-    -- new number, so when a side wins the dropped side's record is not marked, and a RECALL in the
-    -- second call reads it)
+    -- record: until #1342 the second call took a new number for the ROR, so when a side won the dropped
+    -- side's record was not marked, and a RECALL in the second call read it)
   | NoteOnly
     -- ^ the answers are the same, and the notes differ only by the note that an obligation was
     -- entered after its own deadline, in a contract with an ROR with a REFUSE operand: harmless,
