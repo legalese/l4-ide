@@ -1570,7 +1570,10 @@ data C2Class
   | Loud
     -- ^ the calls stop with the error of legalese/l4-ide#1266 where one run answers
   | LostSide
-    -- ^ the calls' answer is the one run's with the lost side an open ROR prints removed
+    -- ^ the calls' answer is the one run's with the lost side an open ROR prints removed. Strategy's
+    -- ruling (2026-12-24): the answer of a call that ends there has to show the lost side, while
+    -- the other side can still fail at that instant, and PR 3b does not change that; it is a listed
+    -- exception, not a pin for PR 3b to bring to 0
   | RefuseInOr
     -- ^ the calls refuse with the message of a REFUSE that is an ROR's operand, where one run does not:
     -- a known gap, NORM-LOG-SPEC §6.1 card S1 condition (3), not built
@@ -1579,7 +1582,13 @@ data C2Class
   | SilentWithRor
     -- ^ the same, with an ROR in the contract
   | LedgerDiffers
-    -- ^ the answers are the same and the ledger or the notes differ
+    -- ^ the answers are the same and the ledger or the notes differ: legalese/l4-ide#1260 case 3
+    -- (which side of an open ROR made a record: the first call files the record under its own
+    -- number for the ROR, the second takes a new number, so when a side wins the dropped side's
+    -- record is not marked, and a RECALL in the second call reads it)
+  | NoteOnly
+    -- ^ the answers are the same, and the notes differ only by the note that an obligation was
+    -- entered after its own deadline: harmless, counted apart (Strategy's ruling, 2026-12-24)
   | Unexplained
     -- ^ none of those: must stay empty
   deriving stock (Eq, Ord, Show, Enum, Bounded)
@@ -1677,9 +1686,11 @@ isRefusal = ("Reduction (ReducedRefused" `Text.isPrefixOf`)
 -- | An answer without the lost side an open @ROR@ prints beside the open one
 -- (@DEONTIC BREACHED: …@, as one run over every event prints it, and the calls do
 -- not). The lost side is the block of indented lines after its header, on
--- either side of the @ROR@; 'Nothing' when the answer prints none.
+-- either side of the @ROR@; 'Nothing' when the answer prints none. A breach that
+-- is still provisional (@DEONTIC BREACHED, PROVISIONALLY: …@) beside an open
+-- @ROR@ is the same lost side, so its header counts as the other one.
 stripLostSide :: Text -> Maybe Text
-stripLostSide t = case Text.breakOn "DEONTIC BREACHED:" t of
+stripLostSide t0 = case Text.breakOn "DEONTIC BREACHED:" t of
   (_, rest) | Text.null rest -> Nothing
   (pre, rest) -> case Text.lines rest of
     [] -> Nothing
@@ -1697,6 +1708,8 @@ stripLostSide t = case Text.breakOn "DEONTIC BREACHED:" t of
                let (_, openSide) = Text.breakOn " ROR " line
                in Just (rejoin [Text.drop 5 openSide, Text.intercalate "\n" more, afterText])
              _ -> Nothing
+  where
+    t = Text.replace "DEONTIC BREACHED, PROVISIONALLY:" "DEONTIC BREACHED:" t0
 
 -- | Equal, or equal but for one pair of brackets round the whole.
 sameModuloParens :: Text -> Text -> Bool
@@ -1791,7 +1804,7 @@ reduce cs rs = foldMap perCase (zip [0 ..] cs)
                       if first `isPrefixOf` steps then mempty {logPrefix = 1} else mempty {logOther = 1}
                     _ -> mempty
                   put cl d = mempty {cuts' = 1, byClass = Map.singleton cl [d]}
-                  klass = (\ cl -> (cl, if cl == LedgerDiffers then detail oneSides cutSides else detail one cutText))
+                  klass = (\ cl -> (cl, if cl `elem` [LedgerDiffers, NoteOnly] then detail oneSides cutSides else detail one cutText))
                     <$> c2ClassOf c.root waits (one, oneSides) (cutText, cutSides)
               in logs <> case klass of
                    Nothing -> mempty {cuts' = 1, same = 1}
@@ -1810,6 +1823,15 @@ barrierWaits = any waiting
       FGroup _ j _ _ _ _ _ | j `elem` [Once, OnceWithin] -> o.occState `elem` [Awaiting, PartlyDone]
       _ -> False
 
+-- | A run's notes and ledger without the notes that an obligation was entered
+-- after its own deadline ('armedAfterDeadlineNote': a line that begins @NOTE: @,
+-- holds @after its own deadline of@ and ends with the section it cites).
+dropDeadlineNotes :: Text -> Text
+dropDeadlineNotes = Text.intercalate "\n" . filter (not . isDeadlineNote) . Text.splitOn "\n"
+  where
+    isDeadlineNote l = "NOTE: " `Text.isPrefixOf` l && " after its own deadline of " `Text.isInfixOf` l
+      && "(EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)" `Text.isSuffixOf` l
+
 -- | The class of a cut C2 compares: the answer and the notes and ledger of the
 -- one run, those of the calls, and whether a barrier waited at an end of a call.
 -- 'Nothing' when they are the same and no barrier waited. The order of the
@@ -1817,6 +1839,7 @@ barrierWaits = any waiting
 c2ClassOf :: Node -> Bool -> (Text, Text) -> (Text, Text) -> Maybe C2Class
 c2ClassOf root waits (one, oneSides) (cutText, cutSides)
   | cutText == one && cutSides == oneSides = if waits then Just SameWaiting else Nothing
+  | cutText == one, dropDeadlineNotes oneSides == dropDeadlineNotes cutSides = Just NoteOnly
   | cutText == one = Just LedgerDiffers
   | isLoud cutText = Just Loud
   | hasRor, Just stripped <- stripLostSide one, sameModuloParens stripped cutText = Just LostSide
@@ -2097,25 +2120,29 @@ c2ClassNote :: C2Class -> Text
 c2ClassNote = \ case
   SameWaiting   -> "a barrier waited at an end of a call, and the answers are the same (not a difference)"
   Loud          -> "the calls stop with the error of #1266 (known: PR 3b must bring it to 0)"
-  LostSide      -> "the calls' answer is the one run's without the lost side an open ROR prints (known: PR 3b must bring it to 0)"
+  LostSide      -> "the calls' answer is the one run's without the lost side an open ROR prints (Strategy's ruling: the answer of a call that ends there has to show the lost side, while the other side can still fail at that instant; PR 3b does not change it, and it is not a pin for PR 3b to bring to 0)"
   RefuseInOr    -> "known gap (NORM-LOG-SPEC §6.1 card S1 condition 3, not built): the calls refuse with the message of a REFUSE beside an open ROR side, one run does not"
   SilentNoRor   -> "a barrier waited at an end of a call, the calls answer without an error, and differ; no ROR in the contract (known #1266, silent: PR 3b must bring it to 0)"
   SilentWithRor -> "the same, with an ROR in the contract (known #1266, silent, and may hide a lost side: PR 3b must bring it to 0)"
-  LedgerDiffers -> "the answers are the same, the ledger or the notes differ"
+  LedgerDiffers -> "known, legalese/l4-ide#1260 case 3: the answers are the same, the ledger or the notes differ (which side of an open ROR made a record: the dropped side's record is not marked in the second call, and a RECALL there reads it)"
+  NoteOnly      -> "harmless, counted apart: the answers are the same and only the note that an obligation was entered after its own deadline differs (Strategy's ruling)"
   Unexplained   -> "none of the above: must be 0"
 
 -- | C2's cuts by class, pinned by scope. The cases of each class at @ci@ are
--- in the golden file ('goldenFile'). PR 3b must bring 'Loud', 'LostSide',
--- 'SilentNoRor' and 'SilentWithRor' to zero, and these pins then fail, which is
--- the signal to delete them. 'RefuseInOr' is not PR 3b's: it is NORM-LOG-SPEC
+-- in the golden file ('goldenFile'). PR 3b must bring 'Loud', 'SilentNoRor' and
+-- 'SilentWithRor' to zero, and these pins then fail, which is the signal to
+-- delete them. 'LostSide' is not PR 3b's (Strategy's ruling, 2026-12-24: the
+-- answer of a call that ends there has to show the lost side, and PR 3b does not
+-- change it); 'LedgerDiffers' is legalese/l4-ide#1260 case 3, and 'NoteOnly'
+-- is harmless. 'RefuseInOr' is not PR 3b's: it is NORM-LOG-SPEC
 -- §6.1 card S1 condition (3), "if the trace ends with the refusal held and
 -- another alternative still owed, the answer is the residual, which keeps the
 -- held refusal as an alternative", answered 2026-12-15 and not built (only
 -- condition (1) is), and whoever builds it will see this pin fail.
 c2Pins :: Scope -> [(C2Class, Int)]
 c2Pins = \ case
-  Ci   -> zip [minBound .. maxBound] [540, 464, 20, 27, 57, 0, 26, 0]
-  Full -> zip [minBound .. maxBound] [3447, 3168, 287, 64, 507, 0, 120, 0]
+  Ci   -> zip [minBound .. maxBound] [540, 464, 20, 27, 57, 0, 26, 0, 0]
+  Full -> zip [minBound .. maxBound] [3447, 3168, 287, 64, 507, 0, 120, 0, 0]
 
 -- | The golden file of C2's cases at the @ci@ scope: one case a line, sorted,
 -- with its class: @class TAB contract TAB events TAB calls@. When it is missing

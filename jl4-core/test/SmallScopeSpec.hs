@@ -47,7 +47,7 @@
 -- Phase A's 'c2ClassOf' puts every cut in the class phase A's C2 puts it in,
 -- so that a known exception has one name in both modules ('Loud',
 -- 'LostSide', 'RefuseInOr', 'SilentNoRor', 'SilentWithRor', 'LedgerDiffers',
--- 'Unexplained', and 'SameWaiting', which is no difference). One class is
+-- 'NoteOnly', 'Unexplained', and 'SameWaiting', which is no difference). One class is
 -- added for the second pass, 'LateStart': the cut's answer is neither the one
 -- run's nor the answer of the same cut with the calls started at the last
 -- event, so the start is all that the two runs of the cut differ in. A
@@ -59,17 +59,21 @@
 --
 -- In law 2, a difference of a roll's order in a barrier whose members complete
 -- at one instant is told from any other by what it is ('barrierTie'): two
--- members of one barrier act on time at one instant. Two refusals are told
--- apart too ('L2RefusalOrder'): a refusal is no verdict, and which of two
--- @REFUSE@s the run is refused with follows the written order of the sides.
+-- members of one barrier act on time at one instant. Two refusals are equal,
+-- whatever they say: that is Strategy's ruling (2026-12-24), and not this
+-- module's. No rule says which of two refusals is reported, so law 2 compares a
+-- refusal as "refused" and not by its text ('l2Key').
 --
 -- == Pins and the golden file
 --
 -- Every count of every class is pinned for the @ci@ scope ('pinsFor'), and a
 -- cut that answers @FULFILLED@ where the one run does not is pinned at none
--- in the first pass. PR 3b must bring the classes of #1266 and the lost side
--- to zero, and these pins then fail, which is the signal to delete them. The
--- golden file ('goldenFile') holds, for each class and pass and contract, the
+-- in the first pass. PR 3b must bring the classes of #1266 ('Loud',
+-- 'SilentNoRor', 'SilentWithRor') to zero, and these pins then fail, which is
+-- the signal to delete them. 'LostSide' is not one of them (Strategy's ruling,
+-- 2026-12-24: the answer of a call that ends there has to show the lost side
+-- while the other side can still fail at that instant, and PR 3b does not
+-- change it), and 'LedgerDiffers' is legalese/l4-ide#1260 case 3. The golden file ('goldenFile') holds, for each class and pass and contract, the
 -- number of cuts and a hash of their identities, so that a change in what a
 -- class holds is a visible diff.
 --
@@ -83,7 +87,8 @@
 -- A module holds up to 1,500 directives, the events of a run are given by one
 -- named list per run and @take@/@drop@ slices of it, and every run is in
 -- process. @L4_SMALL_SIZE_ONLY=1@ states a scope's size and runs nothing, and
--- @L4_SMALL_ONLY=a,b@ keeps only the contracts whose label holds @a@ or @b@
+-- @L4_SMALL_ONLY=a|b@ keeps only the contracts whose label holds @a@ or @b@
+-- (labels hold commas, so the separator is a bar)
 -- (a way to read a class again, whole).
 -- The @full@ scope is meant to run as several processes of the test program,
 -- each of them one share (@L4_SMALL_SHARD=i/N@, @L4_SMALL_OUT=file@), and the
@@ -96,7 +101,7 @@ import Data.Bits (xor)
 import Data.Char (ord)
 import Data.Foldable (for_)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
-import Data.List (isPrefixOf, nub, nubBy, sort, (\\))
+import Data.List (isPrefixOf, nub, nubBy, sort, sortOn, (\\))
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
@@ -120,7 +125,7 @@ import L4.TracePolicy (apiDefaultPolicy)
 
 import qualified BreachClocksSpec as BC
 import GeneratorCoverageSpec
-  ( Anch (..), C2Class (..), Case (..), Ev (..), Form (..), GJoin (..), Guard (..), Node (..), Terminal' (..), Win (..)
+  ( Anch (..), C2Class (..), Case (..), Ev (..), Form (..), GJoin (..), Guard (..), Node (..), Win (..)
   , actors, answerOf, barrierWaits, baseKinds, c2ClassOf, classify, coreKindNames, descendants
   , droppedKinds, dur, evText, fixedNow, groupGrid, header, instantAt, isRefusal, joinDur, mk, mkCase
   , nameCount, nestKinds, openAt, refusalOf, render, repeatKinds, ruleName, selfMark
@@ -655,11 +660,12 @@ class1Note = \ case
   Known k   -> case k of
     SameWaiting   -> "not a difference: a barrier waited at an end of a call, and the answers are the same"
     Loud          -> "known, #1266, loud (PR 3b must bring it to 0)"
-    LostSide      -> "known, an open ROR prints a lost side (PR 3b must bring it to 0)"
+    LostSide      -> "listed exception (Strategy's ruling): the answer of a call that ends there has to show the lost side while the other side can still fail at that instant; PR 3b does not change it, and it is not a pin for PR 3b to bring to 0"
     RefuseInOr    -> "known gap, NORM-LOG-SPEC 6.1 card S1 condition (3), not built"
     SilentNoRor   -> "known, #1266, silent, no ROR in the contract (PR 3b must bring it to 0)"
     SilentWithRor -> "known, #1266, silent, an ROR in the contract (PR 3b must bring it to 0)"
-    LedgerDiffers -> "a finding of phase A: the ledger or the notes differ, the answer does not"
+    LedgerDiffers -> "known, #1260 case 3: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: the first call files it under its own number for the ROR, the second takes a new one, so when a side wins the dropped side's record is not marked, and a RECALL in the second call reads it)"
+    NoteOnly      -> "harmless, counted apart (Strategy's ruling): the answer is the same and only the note that an obligation was entered after its own deadline differs"
     Unexplained   -> "none of the above: a finding"
 
 -- | A call answered with an error or a refusal: the user is told.
@@ -681,18 +687,16 @@ law1Class pass root waits one pass1 cut
 data L2Class
   = L2Agree
   | L2Known1181     -- ^ differs, in a barrier whose members complete at one instant (legalese/l4-ide#1181)
-  | L2RefusalOrder  -- ^ both runs are refused, and each says the message of a different REFUSE of the contract
   | L2Other
   deriving stock (Eq, Show)
 
 l2Classes :: [L2Class]
-l2Classes = [L2Agree, L2Known1181, L2RefusalOrder, L2Other]
+l2Classes = [L2Agree, L2Known1181, L2Other]
 
 l2Name :: L2Class -> Text
 l2Name = \ case
   L2Agree        -> "agree"
   L2Known1181    -> "known1181"
-  L2RefusalOrder -> "refusalOrder"
   L2Other        -> "other"
 
 -- | What a class of law 2 is.
@@ -700,15 +704,17 @@ l2Note :: L2Class -> Text
 l2Note = \ case
   L2Agree        -> ""
   L2Known1181    -> "known, #1181: two members of a barrier complete at one instant, and the roll's order decides which is last"
-  L2RefusalOrder -> "assumed, not ruled: a refusal is no verdict; of two REFUSEs reached the first written is raised (the run is refused either way)"
   L2Other        -> "none of the above: a finding"
 
 -- | What law 2 compares: the verdict, its two instants and its blamed parties
 -- and deadlines, as law L1 of BreachClocksSpec compares them (a compound still
 -- waiting prints its operands in written order, so two of those are only
--- 'still waiting'); an error or a refusal as its text.
+-- 'still waiting'); an error as its text, and a refusal as "refused", not by
+-- its text: no rule says which of two refusals is reported, and any two are
+-- equal (Strategy's ruling, 2026-12-24).
 l2Key :: EvalDirectiveResult -> Either Text BC.Verdict
 l2Key res
+  | isRefusal t = Left "refused"
   | isLoudAnswer t = Left t
   | otherwise = Right (settled (BC.verdictOf res))
   where
@@ -839,28 +845,19 @@ reduceJob job rs = case [ x | (RWhole, x) <- rs ] of
           text = Text.unlines (l1Snippet ("law 1, " <> tshow p <> ", " <> name <> " (contract " <> c.label <> ", instants " <> tshow job.jobProfile <> ")") job e starts one cut)
           identity = c.label <> "|" <> Text.intercalate "," (map evText evs) <> "|" <> tshow p <> "|" <> tshow e
           wrongFulfilled = fst cut == "FULFILLED" && fst one /= "FULFILLED"
-          -- phase A's lost side is told by the header "DEONTIC BREACHED:"; an open ROR beside a
-          -- breach that is still provisional prints "DEONTIC BREACHED, PROVISIONALLY:" and falls
-          -- through to the silent classes (or, with no barrier waiting, to Unexplained). Asked
-          -- again with that header made the other, so as to count them apart, without widening
-          -- phase A's test
-          provisionalLostSide = cls `elem` [Known SilentNoRor, Known SilentWithRor, Known Unexplained]
-            && c2ClassOf root waits (Text.replace "DEONTIC BREACHED, PROVISIONALLY:" "DEONTIC BREACHED:" (fst one), snd one) cut == Just LostSide
       in bump key
            <> (if differs cls then bump (key <> if loud then " loud" else " silent") else mempty)
            <> (if cls /= Agree
                  then bump ("G|" <> tshow p <> "|" <> name <> "|" <> c.label) <> bumpBy ("H|" <> tshow p <> "|" <> name <> "|" <> c.label) (fnv identity)
                  else mempty)
-           <> (if provisionalLostSide then bump (key <> " provisional lost side") else mempty)
            <> (if differs cls then addExample key text else mempty)
            <> (if wrongFulfilled
-                 then bump ("FULFILLED " <> tshow p) <> bump ("FULFILLED " <> tshow p <> " " <> name) <> addExample ("FULFILLED " <> tshow p <> " " <> name) text
+                 then bump ("FULFILLED " <> tshow p) <> bump ("FULFILLED " <> tshow p <> " " <> name) <> bump ("F|" <> tshow p <> "|" <> c.label)
+                        <> addExample ("FULFILLED " <> tshow p <> " " <> name) text
                  else mempty)
     variantOne wholeRes v res =
-      let ownRefusals = [ "r" <> tshow o.nid | o <- descendants root, FTerm RefuseT <- [o.form] ]
-          cls | l2Key wholeRes == l2Key res = L2Agree
+      let cls | l2Key wholeRes == l2Key res = L2Agree
               | v == RollReversed && barrierTie root evs = L2Known1181
-              | Just m1 <- refusalOf wholeRes, Just m2 <- refusalOf res, m1 /= m2, m1 `elem` ownRefusals, m2 `elem` ownRefusals = L2RefusalOrder
               | otherwise = L2Other
           key = "L2 " <> tshow v <> " " <> l2Name cls
           loud = isLoudAnswer (answerOf res)
@@ -956,7 +953,7 @@ tableText t =
   [ "LAW 1: a run over xs ++ ys is the run over ys of what xs left (every cut; empty calls included)"
   , pad 24 "" <> Text.concat [ padL 34 (tshow p) | p <- passes ] <> "  what it is"
   , pad 24 "  runs of this law" <> Text.concat [ padL 34 (tshow (count t ("runs: law 1, " <> tshow p))) | p <- passes ] ]
-    <> [ pad 24 ("  " <> className c) <> Text.concat [ padL 34 (cell p c) | p <- passes ] <> "  " <> class1Note c <> provNote c | c <- class1s ]
+    <> [ pad 24 ("  " <> className c) <> Text.concat [ padL 34 (cell p c) | p <- passes ] <> "  " <> class1Note c | c <- class1s ]
     <> [ pad 24 "  FULFILLED, one run not" <> Text.concat [ padL 34 (tshow (count t ("FULFILLED " <> tshow p))) | p <- passes ] <> "  a cut answers FULFILLED where the one run answers otherwise"
        , ""
        , "LAW 2: the order of a roll, and of the sides of a RAND, decide nothing"
@@ -964,10 +961,6 @@ tableText t =
        , pad 24 "  runs of this law" <> Text.concat [ padL 34 (tshow (count t ("runs: law 2, " <> tshow v))) | v <- variants ] ]
     <> [ pad 24 ("  " <> l2Name c) <> Text.concat [ padL 34 (cell2 v c) | v <- variants ] <> "  " <> l2Note c | c <- l2Classes ]
   where
-    provNote c = case c of
-      Known k | k `elem` [SilentNoRor, SilentWithRor, Unexplained] ->
-        "; of them a lost side that is a provisional breach: " <> Text.intercalate " and " [ tshow (count t ("L1 " <> tshow p <> " " <> className c <> " provisional lost side")) | p <- passes ]
-      _ -> ""
     cell p c =
       let k = "L1 " <> tshow p <> " " <> className c
           total = count t k
@@ -984,31 +977,35 @@ pinKeys =
     <> [ "FULFILLED " <> tshow p | p <- passes ]
     <> [ "L2 " <> tshow v <> " " <> l2Name c | v <- variants, c <- l2Classes ]
 
--- | The counts pinned for each scope. PR 3b must bring the classes of #1266, the
--- lost side and (with it) the 1181 class to zero, and the pins then fail, which
--- is the signal to delete them; the later start (#1273) is fixed in a change of
--- its own, which is not in unstable on 2026-12-24.
+-- | The counts pinned for each scope. PR 3b must bring the classes of #1266
+-- ('Loud', 'SilentNoRor', 'SilentWithRor') and the 1181 class to zero, and the
+-- pins then fail, which is the signal to delete them. 'LostSide' is a listed
+-- exception that PR 3b does not change (Strategy's ruling), 'LedgerDiffers' is
+-- #1260 case 3, and the later start (#1273) is fixed in a change of its own,
+-- which is not in unstable on 2026-12-24.
 pinsFor :: Scope -> Maybe [Int]
 pinsFor = \ case
   Ci      -> Just
-    -- law 1, AtLastEvent: Agree, SameWaiting, Loud, LostSide, RefuseInOr, SilentNoRor, SilentWithRor, LedgerDiffers, LateStart, Unexplained
-    [ 12364, 3878, 5489, 869, 138, 0, 736, 266, 0, 0
+    -- law 1, AtLastEvent: Agree, SameWaiting, Loud, LostSide, RefuseInOr, SilentNoRor, SilentWithRor, LedgerDiffers, NoteOnly, LateStart, Unexplained
+    [ 12364, 3878, 5489, 1605, 138, 0, 0, 266, 0, 0, 0
     -- law 1, AtNextEvent, in the same order
-    , 3693, 454, 3949, 0, 120, 0, 0, 200, 5947, 0
+    , 3693, 454, 3949, 0, 120, 0, 0, 200, 0, 5947, 0
     -- a cut that answers FULFILLED where the one run does not, in each pass
     , 0, 164
-    -- law 2, RollReversed then SidesSwapped: agree, known1181, refusalOrder, other
-    , 1399, 0, 0, 0, 1683, 0, 7, 0 ]
-  -- from one run of the six shares of the full scope, on 2026-12-24 (609 s); the shares are
-  -- merged and checked against these with @L4_SMALL_MERGE@, and the scope has not been run
-  -- a second time. 'Unexplained' is one family of contracts, @MAY ROR EVERY SHANT ONCE ALL
-  -- HAVE@, whose lost side is a provisional breach, which phase A's test of a lost side does
-  -- not know (see 'reduceJob'): all 1,358 are that
+    -- law 2, RollReversed then SidesSwapped: agree, known1181, other
+    , 1399, 0, 0, 1690, 0, 0 ]
+  -- from the second run of the six shares of the full scope, on 2026-12-24 (810 s), made after
+  -- phase A's test of a lost side learnt the provisional header, with Strategy's rulings of the
+  -- same day applied to it by arithmetic and by one more run of the 27 contracts that had
+  -- LedgerDiffers cuts (53 s), which split 678 and 348 NoteOnly cuts off them (288 and 288 loud)
+  -- and agrees with the 5,083 and 3,415 of the run; the 8 refusals of law 2 are agreements. The
+  -- shares are checked against these with @L4_SMALL_MERGE@; the whole scope has not been run
+  -- since the rulings.
   Full    -> Just
-    [ 978984, 176911, 128052, 11895, 1936, 3880, 4922, 5083, 0, 1358
-    , 263141, 38552, 89057, 6, 1593, 2413, 0, 3415, 387146, 0
+    [ 978984, 176911, 128052, 18175, 1936, 3880, 0, 4405, 678, 0, 0
+    , 263141, 38552, 89057, 6, 1593, 2413, 0, 3067, 348, 387146, 0
     , 0, 12794
-    , 82529, 12, 0, 0, 41403, 0, 8, 0 ]
+    , 82529, 12, 0, 41411, 0, 0 ]
   Nightly -> Nothing
 
 -- | The golden file of the @ci@ scope: for each class of a cut (and each pass)
@@ -1066,7 +1063,7 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
   sizeOnly <- runIO (isJust <$> lookupEnv "L4_SMALL_SIZE_ONLY")
   allTimes <- runIO (isJust <$> lookupEnv "L4_SMALL_ALL_TIMES")
   only <- runIO (lookupEnv "L4_SMALL_ONLY")
-  let keep c = maybe True (\ names -> any (`Text.isInfixOf` c.label) (filter (not . Text.null) (Text.splitOn "," (Text.pack names)))) only
+  let keep c = maybe True (\ names -> any (`Text.isInfixOf` c.label) (filter (not . Text.null) (Text.splitOn "|" (Text.pack names)))) only
       blocks = [ (if allTimes then b {blockProfiles = [Weak]} else b) {blockCases = filter keep b.blockCases} | b <- blocksOf scope ]
   it "writes the changed contracts of law 2 differently, and undoes each change" do
     let cs = singlesAll <> pairsOf coreKindNames
@@ -1149,6 +1146,12 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
       for_ (sizesText sizes) Text.putStrLn
       Text.putStrLn ("modules: " <> tshow (count t "modules") <> " of up to " <> tshow batchDirectives <> " directives; runs made: " <> tshow ran)
       for_ (tableText t) Text.putStrLn
+      -- the cuts that answer FULFILLED where the one run does not, by contract
+      forM_ passes \ p -> do
+        let rows = sortOn (negate . fst) [ (n, label) | (k, n) <- Map.toList t.counts, Just label <- [Text.stripPrefix ("F|" <> tshow p <> "|") k] ]
+        unless (null rows) $ do
+          Text.putStrLn ("FULFILLED where the one run does not, " <> tshow p <> ", by contract (" <> tshow (length rows) <> " contracts)" <> (if p == AtNextEvent then ", the first 10" else ""))
+          for_ (if p == AtNextEvent then take 10 rows else rows) \ (n, label) -> Text.putStrLn ("  " <> padL 8 (tshow n) <> "  " <> label)
       Text.putStrLn ("rate: " <> tshow ran <> " runs in " <> tshow cpuS <> " CPU s, of which " <> tshow ckS <> " type-checking: "
         <> tshow (fromIntegral ran / max 0.001 cpuS :: Double) <> " runs per CPU second" <> maybe "" (\ r -> "; " <> tshow r.wall <> " s wall") (mr :: Maybe Result))
       Text.putStrLn ""
