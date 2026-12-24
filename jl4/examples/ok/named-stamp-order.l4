@@ -1,0 +1,67 @@
+-- An event whose time is written as a name is put in its place by what the name
+-- is, as an event whose time is written as a number is: a trace starting at a
+-- number runs its events in time order. The trace below that is written with
+-- both times in place is the one the others are held to; each of the others
+-- writes one time, or both, as a name for the same number, and gives the same
+-- answer (legalese/l4-ide#1325).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping, first, second
+
+GIVETH A NUMBER
+`five` MEANS 5
+
+GIVETH A NUMBER
+`three` MEANS 3
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- both times written in place: the clock stands at 5
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 5
+  PARTY tenant DOES ping AT 3
+
+-- the first written as a name whose value is 5
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT `five`
+  PARTY tenant DOES ping AT 3
+
+-- the second written as a name whose value is 3
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 5
+  PARTY tenant DOES ping AT `three`
+
+-- both written as names
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT `five`
+  PARTY tenant DOES ping AT `three`
+
+GIVETH A DEONTIC Actor Act
+`rent due by 4` MEANS PARTY tenant MUST pay WITHIN 4
+
+-- the order is more than the clock: the payment at 3 is in time only if it is
+-- looked at before the event at 5, which is after the deadline. Written in place
+-- the contract is fulfilled, and written as a name it is too
+#TRACE `rent due by 4` AT 0 WITH
+  PARTY tenant DOES ping AT 5
+  PARTY tenant DOES pay AT 3
+
+#TRACE `rent due by 4` AT 0 WITH
+  PARTY tenant DOES ping AT `five`
+  PARTY tenant DOES pay AT 3
+
+-- events at one time keep the order they are written in, whether the time is a
+-- number or a name: `second` is looked at first, so `first` does not complete
+-- the duty, and the contract still waits for `second`
+GIVETH A DEONTIC Actor Act
+`in turn` MEANS PARTY tenant MUST first WITHIN 10 HENCE (PARTY tenant MUST second WITHIN 10)
+
+#TRACE `in turn` AT 0 WITH
+  PARTY tenant DOES second AT 5
+  PARTY tenant DOES first AT 5
+  PARTY tenant DOES ping AT 3
+
+#TRACE `in turn` AT 0 WITH
+  PARTY tenant DOES second AT 5
+  PARTY tenant DOES first AT `five`
+  PARTY tenant DOES ping AT 3

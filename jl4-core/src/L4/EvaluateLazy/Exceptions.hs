@@ -22,6 +22,7 @@ module L4.EvaluateLazy.Exceptions
 , maximumClosureApplications
 , maximumTracedClosureApplications
 , maximumDisplaySteps
+, maximumTimeSteps
 )
 where
 
@@ -477,6 +478,21 @@ maximumTracedClosureApplications = 100_000
 -- comes near it (a golden would show the budget wording if one did).
 maximumDisplaySteps :: Int
 maximumDisplaySteps = 1_000_000
+
+-- | The step budget for working out ONE time before the events of its trace
+-- run ('L4.EvaluateLazy.inTimeOrder', legalese/l4-ide#1325): the work is not
+-- one the verdict asks for, because the run may never reach the event the time
+-- belongs to, so it is bounded in a budget of its own, as a display row is
+-- ('maximumDisplaySteps'), and a smaller one, because a trace is worked out
+-- again for every candidate that @l4 lts@ and @l4 explore@ try. Measured on
+-- 2026-12-25 on an M-series Mac, one run each, for a trace whose result is a
+-- breach and whose last event is never reached, with the time @spin 0@ and
+-- @spin n MEANS spin (n + 1)@: @l4 run@ took 0.08 s with no time worked out
+-- early, 0.72 s and 430 MB allocated with a budget of one million steps, and
+-- 0.13 s with this one. The size was decided by Claude 2026-12-24, pending
+-- Meng's review.
+maximumTimeSteps :: Int
+maximumTimeSteps = 100_000
 
 -- | Depth cutoff when converting WHNF results to normal form (deeper parts
 -- of the result are 'Omitted').

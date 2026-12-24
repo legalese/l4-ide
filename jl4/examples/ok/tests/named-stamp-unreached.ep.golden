@@ -1,0 +1,34 @@
+-- The time of an event that is written as a name is worked out before the events
+-- of its trace run, so that the events can be put in time order; the run may
+-- never reach the event it belongs to (legalese/l4-ide#1325). A time that never
+-- ends is given up on, under a bound of its own, and its event keeps the place
+-- it is written in; the first trace is FULFILLED, as it is for the same events
+-- given to EVALTRACE, which runs them as written.
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n + 1)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- the payment at 1 ends the contract; the event after it is never reached
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 1
+  PARTY tenant DOES ping AT `spin` 0
+
+#EVAL EVALTRACE `rent` 0 (LIST (EVENT tenant pay 1), (EVENT tenant ping (`spin` 0)))
+
+-- the time a default gives: `grace` takes its default, 3, and the event is at 5.
+-- Reached, the trace says so, as the same events given to EVALTRACE do; the
+-- note is in tests-cli/fixtures/stamp-order/default-note.l4
+GIVEN `grace` IS A NUMBER TYPICALLY 3
+      `base` IS A NUMBER
+GIVETH A NUMBER
+`day` MEANS `base` PLUS `grace`
+
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT (`day` WITH `base` IS 2)
+  PARTY tenant DOES pay AT 6

@@ -40,6 +40,7 @@ module L4.EvaluateLazy.Machine
 , LimitClock (..)
 , tickDisplaySteps
 , startDisplayBudget
+, startDisplayBudgetOf
 , stopDisplayBudget
 , reachedUnknowns
 , unknownNames
@@ -92,6 +93,7 @@ module L4.EvaluateLazy.Machine
 , lifecycleOutlastsGroupUnique
 , datedClockGuard
 , outOfDateOrder
+, sortByStablePinned
 , pattern ValEvent
 , Lifecycle (..)
 , currentLedgerEval
@@ -2462,9 +2464,14 @@ tickDisplaySteps = do
 
 -- | Give the next display force a full budget of 'maximumDisplaySteps'.
 startDisplayBudget :: Eval ()
-startDisplayBudget = do
+startDisplayBudget = startDisplayBudgetOf maximumDisplaySteps
+
+-- | Give the next force a budget of this many steps, counted as the display
+-- budget is: running out raises 'DisplayBudgetExhausted'.
+startDisplayBudgetOf :: Int -> Eval ()
+startDisplayBudgetOf n = do
   stepsRef <- asks (.displaySteps)
-  liftIO (writeIORef stepsRef maximumDisplaySteps)
+  liftIO (writeIORef stepsRef n)
 
 -- | Stop counting against the display budget.
 stopDisplayBudget :: Eval ()
@@ -10888,7 +10895,29 @@ contractToEvalDirective contract t evs = do
   -- an unkeyed element. This is why we use a comparison that only orders when both keys
   -- are present, rather than a plain @sortOn@ (which would float unkeyed entries to one
   -- end and scramble positional markers like WAITUNTIL).
-  evListExpr = List emptyAnno $ map (eventExpr . lowerEvent) (sortByStablePinned eventAtKey evs)
+  --
+  -- A time written as a name (or as any expression that is not a literal) cannot be
+  -- read here, before anything has run. A trace with one of those on a clock that
+  -- counts numbers is therefore handed on as it is written, and the run that
+  -- evaluates the directive puts its events in order by what each time comes to
+  -- ('L4.EvaluateLazy.inTimeOrder'), the literal ones as well, so that a name is
+  -- put where the number it is would be, and events at one time keep the order
+  -- they are written in whichever way their times are written. A dated trace is
+  -- not sorted by value: its events run in the order they are written, and one
+  -- that is out of date order is refused ('Contract4').
+  evListExpr = List emptyAnno $ map (eventExpr . lowerEvent) ordered
+  ordered
+    | not dated, any namedStamp evs = evs
+    | otherwise = sortByStablePinned eventAtKey evs
+  -- an event whose time is not a number written out (an event already
+  -- desugared counts as well)
+  namedStamp = \ case
+    Event _ (MkEvent _ _ _ at _) -> not (isNumberLiteral at)
+    App _ f [_, _, at] | getUnique f == TypeCheck.eventCUnique -> not (isNumberLiteral at)
+    _ -> False
+  isNumberLiteral = \ case
+    Lit _ (NumericLit _ _) -> True
+    _ -> False
 
 -- | Sort key for an authored event: the literal AT timestamp as a 'Rational'.
 -- Non-literal or already-desugared events yield 'Nothing'.

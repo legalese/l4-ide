@@ -55,7 +55,11 @@ A deadline that is not a whole day, say `WITHIN 1.5`, prints its time of day too
 A residual's closing edge prints with `BEFORE` and its opening edge with `AFTER`, the words that mean those instants in L4 source, and both dates count: an act on the `BEFORE` date is in time, and an act on the `AFTER` date is not too early, exactly as for a `BEFORE date` or an `AFTER date` you write yourself.
 
 Events run in the order you write them, so write them in date order.
-A trace that starts at a number sorts the events whose time is a plain number; dated events are not sorted, so an event dated before the one written above it (or before the start) stops the run, naming both dates.
+A trace that starts at a number puts its events in time order, whether a time is written as a number or as a name for one, and events at one time keep the order you wrote them in; a `WAITUNTIL` stays where you wrote it.
+Before its events run, such a trace works out each time that is written as a name, a sum or any other expression, so that a name is put where the number it stands for would be.
+A time that cannot be worked out that way stays where it is written, and the run works it out when it reaches that event: one that fails, one that takes more than 100 000 steps, and one that needs a request to another system, an environment variable, or to read or write a record in a ledger (the run has recorded nothing yet, so it would read something other than what it reads at the event).
+That working out is not counted by `--max-steps`, while `--eval-timeout` and `--max-eval-memory-mb` apply to it and stop the run if they are passed, and they apply to a time whose event the run never reaches as well: a time that allocates more than `--max-eval-memory-mb` before it ends stops the run, though nothing would have read it.
+Dated events are not put in order, so an event dated before the one written above it (or before the start) stops the run, naming both dates.
 
 ## A trace that starts at a number says where its clock stands
 
@@ -68,7 +72,10 @@ FULFILLED RAND PARTY Q MUST y WITHIN 9 HENCE FULFILLED
 NOTE: the clock stands at 1
 ```
 
-`l4 lts` says the same in its own words (`after 1 event, the clock stands at 1`) when the events are written in time order; it reads the latest time written, and the run reads the last event it looked at.
+`l4 lts` says the same in its own words (`after 1 event, the clock stands at 1`); it reads the latest time written, and the run reads the last event it looked at.
+The two are the same time for events written with `AT`, which the run puts in time order whatever way each time is written, with two exceptions.
+A `WAITUNTIL` stays where it is written, and one written after a later event moves the run's clock back.
+A time that cannot be worked out before the events run (above) also stays where it is written, and the run reads it when it reaches that event, while `l4 lts` works it out on its own and reads the largest time: if a name takes more than 100 000 steps to come to 5, the events written at that name and then at 3 leave the run's clock at 3 and the list's at 5.
 The clock is the time of the last event, and a `WAITUNTIL` counts as one.
 It can be a decimal: `NOTE: the clock stands at 1.5`.
 A trace with no event stands at its start: `#TRACE … AT 3 WITH` with nothing under it prints `NOTE: the clock stands at 3`, when the start is a number written out.

@@ -200,9 +200,12 @@ readCell = readCellBitemporal Nothing Nothing
 -- is a pure read-time projection over the same 'Ledger'.
 --
 -- Order: append/evaluation order ('toList' on a 'DList' yields oldest-first).
--- This equals @AT@ order ONLY for literal-AT @#TRACE@ events (those are stably
--- sorted by 'sortByStablePinned'/'eventAtKey' at build time); runtime-AT events
--- such as @WAITUNTIL@ stay pinned in authored order.
+-- This equals @AT@ order for the events a @#TRACE@ writes with @AT@, whether a
+-- time is a literal or a name (they are stably sorted, a literal by
+-- 'sortByStablePinned'/'eventAtKey' at build time and a name by what it is when
+-- the directive runs, 'L4.EvaluateLazy.inTimeOrder'); a @WAITUNTIL@ stays
+-- pinned in authored order, and so does an event whose time does not come to a
+-- number.
 readCellAll :: Path -> Ledger -> [WHNF]
 readCellAll = readCellAllBitemporal Nothing
 
