@@ -160,6 +160,18 @@ spec = describe "restating a prove script over whole numbers" do
       -- any other failure on the wider question takes nothing away
       (byForm (Right "unsat\n") (Left "timeout after 2s") (Right "unsat\n")).solverRun 10 q
         `shouldReturn` Right "unsat\n; note: asked in an equivalent form\n"
+    -- so that it is not believed about the parts of a question of which it said one
+    it "is told where it has no answer to the whole question" do
+      let rejected = Left "status 3: CERTIFICATE REJECTED (unsat-farkas) by the checker"
+      for_ [Right "unknown\n", Left "timeout after 6s"] \none -> do
+        (byForm (Right "sat\nunsupported\n") (Left "no") none).solverRun 10 q
+          `shouldReturn` Left "it said sat to the question asked of everyday values only, but would not give the values"
+        (byForm (Right "unknown\n") rejected none).solverRun 10 q
+          >>= (`shouldSatisfy` either ("it said unsat to a wider form of the question, and its own checker rejected" `Text.isPrefixOf`) (const False))
+    it "is asked for no counterexample to a question that asks for no values" do
+      let noValues = Text.unlines [ l | l <- Text.lines q, not ("(get-value" `Text.isPrefixOf` l) ]
+      (byForm (Right "sat\n") (Left "no") (Right "unsat\n")).solverRun 10 noValues
+        `shouldReturn` Right "unsat\n; note: asked in an equivalent form\n"
   -- SMT-LIB leaves the value of a division by zero open, so a solver that has
   -- settled on one could say unsat where another value would do
   it "says where a divisor may be zero, and leaves the value there open" do

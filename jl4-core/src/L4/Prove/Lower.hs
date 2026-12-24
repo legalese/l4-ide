@@ -142,6 +142,8 @@ module L4.Prove.Lower
   , FreeVar (..)
   , CtorDef (..)
   , Obligation (..)
+  , Parts (..)
+  , noParts
   , lowerObligation
   , lowerSatisfiable
   , AtomSpace (..)
@@ -380,6 +382,8 @@ data CtorDef = CtorDef
 data Obligation = Obligation
   { obCommands  :: ![SExpr]
     -- ^ the whole script, from @set-option@ to @get-value@
+  , obParts     :: !Parts
+    -- ^ what it is made of, for "L4.Prove.Apart"
   , obFree      :: ![FreeVar]
   , obDatatypes :: !(Map Unique [CtorDef])
   , obNonLinear :: !(Maybe Text)
@@ -393,6 +397,28 @@ data Obligation = Obligation
     -- ^ every date written as @DATE_FROM_DMY@ of three whole literals (a day, a
     -- month and a year, whether or not they make a date), for R-V5's sample points
   }
+
+-- | What a script is made of.
+data Parts = Parts
+  { ptHead    :: ![SExpr]
+    -- ^ its declarations and definitions, which 'preamble' writes
+  , ptInputs  :: ![SExpr]
+    -- ^ the assertions that the dates of the inputs are real ones ('wellFormed')
+  , ptFacts   :: ![SExpr]
+    -- ^ what is asserted about the day numbers that the assertion reads ('dayFacts')
+  , ptGoal    :: !SExpr
+  , ptDefined :: !SExpr
+  , ptRules   :: !(Map Text Text)
+    -- ^ the name of each rule it defines, by its symbol
+  , ptReal    :: !(SExpr -> SExpr -> Maybe SExpr)
+    -- ^ what makes a value of this sort, as the script writes it, a real date, or a
+    -- record of real dates; 'Nothing' of a sort that holds none, or that no
+    -- input's type has, for which the script does not say it ('wfDefinitions')
+  }
+
+-- | Of an obligation that is asked of no solver, only for the values of its inputs.
+noParts :: Parts
+noParts = Parts [] [] [] tru tru Map.empty (\_ _ -> Nothing)
 
 -- | The symbols the script defines for the goal and its definedness, so the
 -- caller can read them back from @get-value@. They start @l4.@, which no
@@ -549,10 +575,19 @@ lowerAsking env assertion written = do
   -- themselves: what makes a date a real one is written once for each of them
   _ <- wfPlan st
   let free = reverse st.lsFree
+      parts = Parts
+        { ptHead = preamble st, ptInputs = wellFormed st, ptFacts = dayFacts st
+        , ptGoal = t.val, ptDefined = t.def
+        , ptRules = Map.fromList
+            [ (sym, nameOf r)
+            | ((u, _), Defined sym _ _ _ _) <- Map.toList st.lsFunsDone
+            , Just (MkDecide _ _ (MkAppForm _ r _ _) _) <- [Map.lookup u env.peDecides] ]
+        , ptReal = realOf st
+        }
       commands =
-        preamble st
-        <> wellFormed st
-        <> dayFacts st
+        parts.ptHead
+        <> parts.ptInputs
+        <> parts.ptFacts
         <> [ SList [Atom "define-fun", Atom goalSymbol, SList [], Atom "Bool", t.val]
            , SList [Atom "define-fun", Atom definedSymbol, SList [], Atom "Bool", t.def]
            , SList [Atom "assert", assertion]
@@ -570,6 +605,7 @@ lowerAsking env assertion written = do
     Left "out of fragment: a REFUSE or a NOTHING whose type cannot be told from where it is used"
   pure Obligation
     { obCommands  = commands
+    , obParts     = parts
     , obFree      = free
     , obDatatypes = st.lsTypes
     , obNonLinear = st.lsNonLinear
@@ -794,7 +830,7 @@ lowerAtoms env dates params written = do
            , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
   when (exceedsAtoms (commands True (map (const True) ts))) $ Left tooLarge
   pure AtomSpace
-    { asSpace = Obligation [] free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Set.fromList (map fst (Map.keys st.lsFunsDone))) (Set.toList st.lsDateLits)
+    { asSpace = Obligation [] noParts free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Set.fromList (map fst (Map.keys st.lsFunsDone))) (Set.toList st.lsDateLits)
     , asScript = renderScript . commands True
     , asCautious = st.lsCautious
     , asUnguarded = renderScript . commands False
@@ -1571,6 +1607,15 @@ wfOf st srt' e = case srt' of
   SDate -> Just (SList [Atom wfDateFn, e])
   SData u | Set.member u (datedTypes st.lsTypes) -> Just (SList [Atom (wfName st u), e])
   _ -> Nothing
+
+-- | 'wfOf' by a sort as the script writes it, where the script says it.
+realOf :: LState -> SExpr -> SExpr -> Maybe SExpr
+realOf st = \written e -> case written of
+  Atom s | s == dateSort, st.lsDates -> Just (SList [Atom wfDateFn, e])
+         | Just f <- Map.lookup s said -> Just (SList [Atom f, e])
+  _ -> Nothing
+ where
+  said = Map.fromList [ (s, wfName st u) | Right us <- [wfPlan st], u <- us, Atom s <- [sortExpr st (SData u)] ]
 
 wfName :: LState -> Unique -> Text
 wfName st u = "|l4.wf." <> Text.dropAround (== '|') (Map.findWithDefault "?" u st.lsSymbols) <> "|"

@@ -203,6 +203,12 @@ proveBound =
     , "  the counterexample was found by trying values, not by a solver. The trial"
     , "  ends at the first point where the evaluator stops at a limit, and after"
     , "  about --timeout seconds in all."
+    , "  If it fails at none of them, the question is asked once more in parts:"
+    , "  the claim, as if every value it reads existed; whether each rule it"
+    , "  reads gives a value for every input of its types; and whether anything"
+    , "  else in it can fail. Only where all are proved is it proved, and the"
+    , "  row says so; where only the claim is, it is unknown, and the row names"
+    , "  the rules that are open. --emit-smt writes the parts to DIR/parts."
     , "  Where the evaluator says something else (a counterexample that holds,"
     , "  a proof that fails at a point), the line is an ENCODING DEFECT: a bug"
     , "  in this command, or one of the limits in the documentation, and never"
@@ -276,8 +282,8 @@ proveBound =
     , "  even if z3 would have answered everything. --solver chooses the"
     , "  solvers and their order; a solver it names must be found. An"
     , "  obligation no solver answers takes up to --timeout per solver asked,"
-    , "  as long again for the trial of values, and as long as a solver takes"
-    , "  to stop when it is told to."
+    , "  as long again for the trial of values, as long again where it is asked"
+    , "  in parts, and as long as a solver takes to stop when it is told to."
     , ""
     , "  A third solver, axeyum, is experimental and is asked only where"
     , "  --solver names it (AXEYUM_EXE, else l4-axeyum and then axeyum on PATH)."
@@ -721,16 +727,26 @@ proveWith opts evalConfig = do
                 | Axeyum `elem` opts.proveSolvers
                 , (suffix, scripts) <- [("", obligationScripts prepared), ("-premises", premisesScripts prepared)]
                 , (r, script) <- scripts, (form, restated) <- restatements script ]
-              targets = obligationTargets <> premisesTargets <> restatedTargets
+              -- the questions it is asked in where it is not settled whole, in a
+              -- folder of their own, since there may be many
+              partTargets =
+                [ (dir </> "parts" </> (takeBaseName opts.proveFile <> "-" <> posOf r <> "-" <> twoDigits n <> suffix <> ".smt2"), text)
+                | (r, scripts) <- partScripts prepared, (n, script) <- zip [1 :: Int ..] scripts
+                , (suffix, text) <- ("", script) : [ ("-axeyum-" <> Text.unpack form, restated) | Axeyum `elem` opts.proveSolvers, (form, restated) <- restatements script ] ]
+              twoDigits n = if n < 10 then "0" <> show n else show n
+              targets = obligationTargets <> premisesTargets <> restatedTargets <> partTargets
               clashes = [ f | (f, n) <- Map.toList (Map.fromListWith (+) [ (f, 1 :: Int) | (f, _) <- targets ]), n > 1 ]
           unless (null clashes) $ do
             Text.hPutStrLn stderr ("l4 prove: two obligations would be written to the same file, so neither was written: "
                                    <> Text.intercalate ", " (map Text.pack clashes))
             exitWith (ExitFailure 1)
+          unless (null partTargets) $ either cannotWrite pure =<< try (createDirectoryIfMissing True (dir </> "parts"))
           written <- for targets \(f, script) -> do
             either cannotWrite pure =<< try (Text.writeFile f script)
             pure f
           for_ written \f -> Text.putStrLn ("wrote " <> Text.pack f)
+          unless (null partTargets) $ Text.putStrLn $
+            tshow (length partTargets) <> " script(s) written under parts/, for what is asked in parts where it is not settled whole"
           Text.putStrLn $
             tshow (length obligationTargets) <> " obligation script(s)"
               <> (if null premisesTargets then "" else " and " <> tshow (length premisesTargets) <> " premises script(s)")
@@ -746,7 +762,7 @@ proveWith opts evalConfig = do
             Right chain -> pure chain
           rows <- proveRows (ProveConfig opts.proveTimeout evalConfig sha256) chain prepared
           if opts.proveJson
-            then for_ (rowsJson opts.proveFile prepared rows) \v -> BL.putStrLn (Aeson.encode v)
+            then for_ (rowsJson sha256 opts.proveFile prepared rows) \v -> BL.putStrLn (Aeson.encode v)
             else do
               solverLines <- maybe (pure []) (solverFooter rows) chain
               Text.putStr (render opts.proveFile rows prepared.prRefusedCount (crossModuleNames prepared) solverLines)
