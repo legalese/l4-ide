@@ -1,0 +1,54 @@
+-- An act whose condition (PROVIDED) does not hold is listed as passed over,
+-- and not as moving things along, under an ROR that the machine runs apart
+-- from its other alternative.
+--
+-- A LEST that can REFUSE holds the two alternatives of an ROR apart: the
+-- machine offers every event to the first alternative and only then to the
+-- second, and not event by event to both. The list decides whether an act was
+-- taken from the steps its replay logs that the position's own log does not
+-- have. With the ROR held apart, the replay logs again, further on, the second
+-- alternative's earlier looks at events, which the position's log already has;
+-- counting them as the act's would read an earlier event's step as the act
+-- being taken (legalese/l4-ide#1324).
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF
+  pay HAS amount IS A NUMBER
+  sign
+
+GIVEN who IS AN Actor
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`guarded` who least MEANS
+  PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
+  LEST (IF FALSE THEN REFUSE "never" ELSE BREACH BY who)
+
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`signs` who MEANS
+  PARTY who MUST sign WITHIN 10
+
+GIVETH A DEONTIC Actor Act
+`signs then pays` MEANS
+  PARTY bob MUST sign WITHIN 10
+  HENCE (PARTY bob MUST pay 7 WITHIN 10)
+
+GIVETH A DEONTIC Actor Act
+`pays then signs` MEANS
+  PARTY bob MUST pay 5 WITHIN 10
+  HENCE (PARTY bob MUST sign WITHIN 10)
+
+-- alice's condition does not hold (1 > 9); bob has signed: alice's act is
+-- passed over for its condition
+#TRACE (`guarded` alice 1 ROR `signs then pays`) AT 0 WITH
+  PARTY bob DOES sign AT 1
+
+-- one use of the rule on each side of an RAND around the ROR: carol's
+-- condition does not hold (5 > 9), and her act is passed over for it
+#TRACE ((`guarded` alice 12 ROR `signs` bob) RAND `guarded` carol 5) AT 0 WITH
+  PARTY bob DOES sign AT 1
+
+-- the event bob's duty looked at carries a value, which the log prints as a
+-- reference into the heap, and the reference differs between the position's
+-- run and the replay's: the steps of the two runs are still the same steps
+#TRACE (`guarded` alice 1 ROR `pays then signs`) AT 0 WITH
+  PARTY bob DOES pay 5 AT 1

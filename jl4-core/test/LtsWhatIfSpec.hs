@@ -974,3 +974,26 @@ spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
             Untried why -> why `shouldSatisfy` Text.isInfixOf "did not take it as that party's"
             other -> expectationFailure ("expected Untried, got " <> show other)
         _ -> expectationFailure "no candidate for the second obligation"
+
+  describe "18. the steps a hypothetical caused" $ do
+    let stepsOf src = do
+          mr <- rigOf src
+          (rig, tr) <- case mr of
+            Just (rig, tr : _) -> pure (rig, tr)
+            _ -> fail "no rig"
+          pos <- position rig tr >>= maybe (fail "no position") pure
+          pure pos.posSteps
+    it "are the replay's steps less those the position already had, wherever the logs part" $ do
+      steps <- stepsOf sharedRuleEventSrc
+      length steps `shouldSatisfy` (> 2)
+      -- nothing is new when the replay is the log again, or the log in another order: the logs share
+      -- no prefix, and a comparison of prefixes would count the steps after the first that differs
+      newSteps steps steps `shouldBe` []
+      newSteps (reverse steps) steps `shouldBe` []
+      -- everything is new to an empty log
+      newSteps [] steps `shouldBe` steps
+    it "keep a step the replay repeats beyond the times the position had it" $ do
+      steps <- stepsOf sharedRuleEventSrc
+      -- one occurrence is removed for each the position had, and the order of the replay is kept
+      newSteps steps (steps <> steps) `shouldBe` steps
+      newSteps steps (steps <> take 1 steps) `shouldBe` take 1 steps

@@ -19,7 +19,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "history-note"
 
-wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff :: FilePath
+wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff, heldApart :: FilePath
 wrongParty = dir </> "wrong-party.l4"
 wrongAction = dir </> "wrong-action.l4"
 wrongPartyAndLapse = dir </> "wrong-party-and-lapse.l4"
@@ -29,9 +29,10 @@ afterFulfilled = dir </> "after-fulfilled.l4"
 taken = dir </> "taken.l4"
 twoTraces = dir </> "two-traces.l4"
 handoff = dir </> "handoff.l4"
+heldApart = dir </> "held-apart.l4"
 
 fixtures :: [FilePath]
-fixtures = [wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff]
+fixtures = [wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff, heldApart]
 
 passedOver :: String
 passedOver = "HISTORY EVENTS PASSED OVER"
@@ -119,3 +120,17 @@ spec bin = describe "a history event no obligation took, under l4 run (legalese/
     eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 3, `PARTY bob DOES Sign OF bob AT 12` (the contract was already fulfilled)" `isInfixOf`)
     eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 2: event 2, `PARTY theLandlord DOES Refund OF alice AT 11` (no obligation took it" `isInfixOf`)
     eout `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 2: event 3, `PARTY theLandlord DOES Refund OF theLandlord AT 11` (the contract was already fulfilled)" `isInfixOf`)
+
+  -- legalese/l4-ide#1324: an ROR that the machine runs apart from its other alternative logs the
+  -- second alternative's looks at the earlier events again, further on than the point where the
+  -- log parts from the position's, and those repeats were read as alice's event being taken
+  it "names an event that nothing took under an ROR held apart from its other alternative, as under one run in step" $ do
+    Output ec sout _ <- runL4 bin ["run", heldApart]
+    ec `shouldBe` ExitSuccess
+    occurrences passedOver sout `shouldBe` 2
+    let note = "HISTORY EVENTS PASSED OVER 1: event 2, `PARTY alice DOES pay OF 7 AT 2` (no obligation took it"
+    occurrences note sout `shouldBe` 2
+    Output eec eout _ <- runL4 bin ["explore", heldApart, "--from-trace", "--max-depth", "0"]
+    eec `shouldBe` ExitSuccess
+    occurrences note eout `shouldBe` 2
+    eout `shouldNotSatisfy` ("no history event passed over" `isInfixOf`)

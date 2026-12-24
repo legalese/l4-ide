@@ -105,6 +105,11 @@ cases =
     -- do not say which use is which. The list says so, and gives no reason
     -- (legalese/l4-ide#1291)
   , MkCase "every-same-party" (\ d -> d </> "examples" </> "lts" </> "every-same-party.l4") []
+    -- an ROR that the machine runs apart from its other alternative (a LEST that
+    -- can REFUSE holds it apart): an act whose condition does not hold is passed
+    -- over for it, and its replay's repeats of the other alternative's earlier
+    -- looks at events are not read as the act being taken (legalese/l4-ide#1324)
+  , MkCase "guarded-ror" (\ d -> d </> "examples" </> "lts" </> "guarded-ror.l4") []
   ]
 
 -- | The repository root, from the @jl4@ data dir: one level up. `cabal
@@ -266,6 +271,22 @@ spec = do
           arming `shouldSatisfy` Text.isInfixOf "Next deadline: 13"
           arithmetic `shouldSatisfy` Text.isInfixOf "not known here"
         other -> expectationFailure ("expected four reports, got " <> show (length other))
+
+  describe "guarded-ror: an act whose condition fails, under an ROR held apart from its other alternative" $ do
+    it "is passed over for its condition, and not listed as moving things along" $ do
+      reports <- concat <$> traverse reportsOf [ c | c <- cases, c.csStem == "guarded-ror" ]
+      case map (renderReport False) reports of
+        [oneUse, bothSides, withValue] -> do
+          -- the first trace: alice's act, with bob's earlier sign in the other alternative
+          oneUse `shouldSatisfy` Text.isInfixOf "alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold"
+          oneUse `shouldNotSatisfy` Text.isInfixOf "alice does pay OF 7 now (at 1) → then:"
+          -- the second: carol's act, on the other side of the RAND
+          bothSides `shouldSatisfy` Text.isInfixOf "carol does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold"
+          bothSides `shouldNotSatisfy` Text.isInfixOf "carol does pay OF 7 now (at 1) → then:"
+          -- the third: the earlier event holds a value
+          withValue `shouldSatisfy` Text.isInfixOf "alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold"
+          withValue `shouldNotSatisfy` Text.isInfixOf "alice does pay OF 7 now (at 1) → then:"
+        other -> expectationFailure ("expected three reports, got " <> show (length other))
 
   describe "contracts: a live position" $ do
     it "the first trace owes B a return, lists the tick as breaching and ANY act by B as discharging" $ do

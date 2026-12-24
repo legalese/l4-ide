@@ -18,7 +18,7 @@
 -- no event would ever read as passed over, silently.
 --
 -- The classification is "L4.Lts.WhatIf"'s, not a second one: 'classify' on
--- the replay's result, the act's own steps found by 'afterCommonPrefix',
+-- the replay's result, the act's own steps found by 'newSteps',
 -- pass-over by 'confirmProposed', a tick held to 'confirmTick'. What this
 -- module does NOT do is 'tryCandidate': that replays a candidate's own
 -- hypothetical, with the engine's witness for a binder and the last
@@ -187,7 +187,7 @@ replay cfg bound dep rows mextra =
             mout <- for mextra \ (ev, t) -> position c.rigFull c.fullTrace >>= \ case
               Nothing -> pure (Left (Undecided "the replay with the event produced no result"))
               Just after -> do
-                let caused = afterCommonPrefix pos.posSteps after.posSteps
+                let caused = newSteps pos.posSteps after.posSteps
                     raw = classify (contextOf after.posSteps) after.posResult
                     judged = case ev of
                       TickEvent -> confirmTick (TickPast (tickDeadline deadlines t) []) (Tick t) caused after.posSteps raw
