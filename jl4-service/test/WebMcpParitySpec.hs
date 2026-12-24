@@ -85,6 +85,47 @@ harness = Text.unlines
   , "console.log(ascii(JSON.stringify(tools.map((t) => ({ name: t.name, description: t.description, properties: Object.keys(t.inputSchema.properties) })))));"
   ]
 
+-- | Runs the script against one deployment with a rule @fa@, calls the rule's
+-- tool once for each answer it is given (a status and a body, as the service's
+-- @/evaluation@ would send them), and prints whether each tool result is an
+-- error, in order.
+evalHarness :: Text
+evalHarness = Text.unlines
+  [ "import fs from 'node:fs';"
+  , "import vm from 'node:vm';"
+  , "const [scriptPath, depsPath, answersPath] = process.argv.slice(2);"
+  , "const src = fs.readFileSync(scriptPath, 'utf8');"
+  , "const deployments = JSON.parse(fs.readFileSync(depsPath, 'utf8'));"
+  , "const answers = JSON.parse(fs.readFileSync(answersPath, 'utf8'));"
+  , "const tools = [];"
+  , "let current = null;"
+  , "const doc = {"
+  , "  modelContext: { registerTool(def) { tools.push(def); } },"
+  , "  currentScript: { src: 'http://localhost:1/.webmcp/embed.js', getAttribute: (k) => ({ 'data-tools': 'rules' })[k] ?? null },"
+  , "  createElement: () => ({}), head: { appendChild() {} }, documentElement: { appendChild() {} }, querySelector: () => null,"
+  , "};"
+  , "let done; const ready = new Promise((r) => { done = r; });"
+  , "const win = { location: { origin: 'http://localhost:1' }, dispatchEvent: (e) => { if (e.type === 'webmcp-ready' || e.type === 'webmcp-error') done(e); } };"
+  , "const sandbox = {"
+  , "  document: doc, window: win, navigator: {}, URL, console: { error() {}, log() {} },"
+  , "  CustomEvent: class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } },"
+  , "  encodeURIComponent, setTimeout,"
+  , "  fetch: async (url) => String(url).endsWith('/evaluation')"
+  , "    ? { ok: current.status >= 200 && current.status < 300, status: current.status, json: async () => current.body }"
+  , "    : { ok: true, status: 200, json: async () => deployments },"
+  , "};"
+  , "const guard = setTimeout(() => { console.log('{\"error\":\"timeout\"}'); process.exit(0); }, 20000);"
+  , "guard.unref();"
+  , "vm.createContext(sandbox);"
+  , "vm.runInContext(src, sandbox);"
+  , "const ev = await ready;"
+  , "if (ev.type !== 'webmcp-ready') { console.log(JSON.stringify({ error: String(ev.detail && ev.detail.error) })); process.exit(0); }"
+  , "const tool = tools.find((t) => t.name === 'fa');"
+  , "const results = [];"
+  , "for (const a of answers) { current = a; const r = await tool.execute({}, {}); results.push(r.isError === true); }"
+  , "console.log(JSON.stringify(results));"
+  ]
+
 -- | A rule's inputs, spelt as given: all strings, all optional.
 paramsOf :: [Text] -> Parameters
 paramsOf names = MkParameters
@@ -178,6 +219,66 @@ inputNamesSpec = describe "WebMCP script and MCP endpoint (property names)" do
             -- and each is a whole string: no lone surrogate (which Aeson reads back as U+FFFD)
             filter (Text.any (== '\xFFFD')) got `shouldBe` []
           other -> expectationFailure ("the script registered no single tool: " <> show other <> "\nstderr: " <> err)
+
+  -- A refusal is an answer (ruled 2026-11-02, on #762): the service answers it
+  -- with a 200 tagged Refused, and the script, which marks a tool result as an
+  -- error for a status that is not 2xx or a body tagged Error, hands it back as
+  -- a tool result with no error. An evaluation that stops with an error is a
+  -- 422 tagged Error, and is an error result still.
+  it "returns a refusal as a tool result with no error, and an evaluation that stopped with an error as an error" do
+    mNode <- findExecutable "node"
+    inCI <- ciIsSet
+    case mNode of
+      Nothing
+        | inCI -> expectationFailure
+            "node is not on the PATH, and CI is set: this test runs the generated WebMCP script under node, and a CI run without it would skip the check silently. Install node (actions/setup-node) in the job."
+        | otherwise -> pendingWith "node is not on the PATH"
+      Just node -> withSystemTempDirectory "webmcp-refusal" \dir -> do
+        let RawJs js = renderOrgWebMCPScript Nothing
+            deployments = Aeson.toJSON
+              [ Aeson.object
+                  [ "id" Aeson..= ("d" :: Text)
+                  , "status" Aeson..= ("ready" :: Text)
+                  , "metadata" Aeson..= Aeson.object
+                      [ "functions" Aeson..=
+                          [ Aeson.object
+                              [ "name" Aeson..= ("fa" :: Text)
+                              , "description" Aeson..= ("" :: Text)
+                              , "parameters" Aeson..= paramsOf []
+                              , "returnType" Aeson..= ("BOOLEAN" :: Text)
+                              ]
+                          ]
+                      ]
+                  ]
+              ]
+            answer :: Int -> Aeson.Value -> Aeson.Value
+            answer status body = Aeson.object ["status" Aeson..= status, "body" Aeson..= body]
+            refusal = Aeson.object
+              [ "tag" Aeson..= ("Refused" :: Text)
+              , "contents" Aeson..= Aeson.object
+                  [ "tag" Aeson..= ("EvaluatorRefused" :: Text), "contents" Aeson..= ("not modelled" :: Text), "presumed" Aeson..= ([] :: [Text]) ]
+              , "report" Aeson..= ("default" :: Text)
+              ]
+            stopped = Aeson.object
+              [ "tag" Aeson..= ("Error" :: Text)
+              , "contents" Aeson..= Aeson.object
+                  [ "tag" Aeson..= ("InterpreterError" :: Text), "contents" Aeson..= ("Parameter 'x': missing required parameter" :: Text) ]
+              , "report" Aeson..= ("default" :: Text)
+              ]
+            answered = Aeson.object
+              [ "tag" Aeson..= ("SimpleResponse" :: Text)
+              , "contents" Aeson..= Aeson.object ["result" Aeson..= Aeson.object ["value" Aeson..= True], "presumed" Aeson..= ([] :: [Text])]
+              , "report" Aeson..= ("default" :: Text)
+              ]
+            answers = [answer 200 refusal, answer 422 stopped, answer 200 answered]
+        LBS.writeFile (dir </> "embed.js") js
+        LBS.writeFile (dir </> "deployments.json") (Aeson.encode deployments)
+        LBS.writeFile (dir </> "answers.json") (Aeson.encode answers)
+        LBS.writeFile (dir </> "harness.mjs") (LBS.fromStrict (Text.Encoding.encodeUtf8 evalHarness))
+        (code, out, _) <- readProcessWithExitCode node [dir </> "harness.mjs", dir </> "embed.js", dir </> "deployments.json", dir </> "answers.json"] ""
+        code `shouldBe` ExitSuccess
+        -- isError, for the refusal, the error and the answer in turn
+        (Aeson.decode (LBS8.pack out) :: Maybe [Bool]) `shouldBe` Just [False, True, False]
 
 -- ----------------------------------------------------------------------------
 -- The names of the tools

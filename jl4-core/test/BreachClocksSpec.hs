@@ -38,6 +38,17 @@
 --     instant. The breach carries the mark ('Blame''s @provisional@), and
 --     the mark is CSL's test. The strong form, where a later error must
 --     not replace the breach, waits for the S2 build.
+--   * C2 — a run cut into calls is the run (card S2, option A;
+--     legalese/l4-ide#1260): @EVALTRACE@ over the first events, applied
+--     again to the rest from the last event's time, reports exactly what one
+--     call over all the events reports, the whole list of failures, both
+--     instants, the provisional mark and the residual included, wherever the
+--     cut falls and with a call for every event. Checked on the two
+--     generators' trees, on EVERY, and on chains of HENCE and LEST whose
+--     deadlines count from THE ARMING, THE DEADLINE and THE JOIN. None of
+--     them makes a record, and no group is still waiting for its members at a
+--     cut: what a second call loses about records is #1260's cases 3 to 5,
+--     and about such a group #1266.
 --
 --   * C1 — Hvitved's composition, with the ledger in use: the same trees,
 --     each leaf now reading a record made before the tree (in its
@@ -472,6 +483,56 @@ c3Counterexamples strong runs =
       Just e' -> any (\ ev -> fromInteger (evTime ev) > e') tr
       Nothing -> True
 
+-- | C2's calls: the contract over the events cut into the given parts, each
+-- part a call that starts at the last event of the parts before it.
+inCalls :: Text.Text -> [[Text.Text]] -> [[Integer]] -> Text.Text
+inCalls contract parts times = foldl call contract (zip3 starts parts [0 :: Int ..])
+  where
+    starts = map lastOr0 (scanl (<>) [] times)
+    lastOr0 ts = if null ts then 0 else last ts
+    call c (start, evs, _) = "(EVALTRACE " <> c <> " " <> Text.pack (show start) <> " " <> listOf evs <> ")"
+    listOf evs = if null evs then "EMPTY" else "(LIST " <> Text.intercalate ", " evs <> ")"
+
+eventValue :: Ev -> Text.Text
+eventValue = \ case
+  Tick t  -> "(WAITUNTIL " <> Text.pack (show t) <> ")"
+  Act i t -> "(EVENT P" <> Text.pack (show i) <> " a" <> Text.pack (show i) <> " " <> Text.pack (show t) <> ")"
+
+-- | Every way C2 cuts a trace: in two at every place, the end included (so
+-- that the second call is given nothing), and with a call for every event.
+cuts :: [a] -> [[[a]]]
+cuts evs = [ [take j evs, drop j evs] | j <- [1 .. length evs] ] <> [ map pure evs | length evs > 2 ]
+
+-- | C2 over named rules: each rule's name, its events as (value, time), and
+-- the declarations. The answers of one call and of every cut, printed whole
+-- and serialised, so that nothing a user could read is left out.
+c2Runs :: Text.Text -> [(Text.Text, [(Text.Text, Integer)])] -> IO [(Text.Text, Int, Text.Text, Text.Text)]
+c2Runs decls cases = do
+  let runs = [ (rule, k, cut) | (rule, evs) <- cases, (k, cut) <- zip [0 :: Int ..] ([evs] : cuts evs) ]
+      directives = [ "#EVAL " <> inCalls ("`" <> rule <> "`") (map (map fst) cut) (map (map snd) cut) | (rule, _, cut) <- runs ]
+  results <- runRaw (decls <> Text.unlines directives)
+  length results `shouldBe` length runs
+  let answers = [ (rule, k, report res) | ((rule, k, _), res) <- zip runs results ]
+      whole = [ (rule, a) | (rule, 0, a) <- answers ]
+  pure [ (rule, k, one, a) | (rule, k, a) <- answers, k > 0, Just one <- [lookup rule whole] ]
+  where
+    report res = case res.result of
+      Reduction (Reduced nf@(MkNF v@(ValBreached _))) -> prettyLayout nf <> "\n" <> LText.toStrict (LText.decodeUtf8 (Aeson.encode v))
+      Reduction (Reduced nf) -> prettyLayout nf
+      Reduction (ReducedErrored e) -> "error: " <> Text.unlines (prettyEvalException e)
+      other -> Text.pack (show other)
+
+-- | C2's trees, one rule each.
+c2Trees :: [(Tree, [Ev])] -> IO [(Text.Text, Int, Text.Text, Text.Text)]
+c2Trees cs = c2Runs decls [ (name n, [ (eventValue e, evTime e) | e <- evs ]) | (n, (_, evs)) <- zip [0 :: Int ..] cs ]
+  where
+    name n = "c" <> Text.pack (show n)
+    decls = Text.unlines $
+      [ "DECLARE Actor IS ONE OF P0, P1, P2, P3, P4, P5, P6, P7"
+      , "DECLARE Action IS ONE OF a0, a1, a2, a3, a4, a5, a6, a7"
+      , "" ]
+      <> concat [ [ "GIVETH A DEONTIC Actor Action", "`" <> name n <> "` MEANS " <> render t, "" ] | (n, (t, _)) <- zip [0 :: Int ..] cs ]
+
 -- | An idle tick halfway between two events of the trace (or before the
 -- first), at a time no event has: L3's stutter.
 stutter :: [Ev] -> Maybe [Ev]
@@ -676,6 +737,274 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       (printed r1, printed r2) `shouldBe` (Just True, Just False)
       (serialised r1, serialised r2) `shouldBe` (Just True, Just False)
 
+  describe "C2 (card S2, option A; legalese/l4-ide#1260): a run cut into calls is the run" do
+    let differ runs = [ x | x@(_, _, one, cut) <- runs, one /= cut ]
+        s2 = namedS2 <> generatedS2 400
+    it "on trees of obligations, prohibitions, declared breaches and guards that err" do
+      runs <- c2Trees s2
+      length runs > 800 `shouldBe` True
+      differ runs `shouldBe` []
+    it "on the first generator's trees, which have more leaves and later deadlines" do
+      runs <- c2Trees (filter (not . null . snd) cs)
+      differ runs `shouldBe` []
+    it "on an EVERY, with ONCE ALL HAVE and with UPON EACH, and a compound beside or inside another" do
+      let decls = Text.unlines
+            [ "DECLARE Actor IS ONE OF P0, P1, P2"
+            , "DECLARE Action IS ONE OF x, y"
+            , "members MEANS LIST P0, P1, P2"
+            , "GIVEN p IS AN Actor"
+            , "GIVETH A NUMBER"
+            , "due p MEANS IF p EQUALS P0 THEN 3 ELSE IF p EQUALS P1 THEN 9 ELSE 6"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier` MEANS EVERY p IN members MUST x WITHIN due p ONCE ALL HAVE HENCE FULFILLED"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`kept barrier` MEANS EVERY p IN members SHANT x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`fork` MEANS EVERY p IN members MUST x WITHIN due p UPON EACH HENCE (PARTY p MUST y WITHIN 2)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier in a choice` MEANS `barrier` ROR (PARTY P2 MUST y WITHIN 5)"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier beside` MEANS (PARTY P2 SHANT y WITHIN 20) RAND `barrier`"
+            , "" ]
+          act p a t = ("(EVENT " <> p <> " " <> a <> " " <> Text.pack (show t) <> ")", t :: Integer)
+          tick t = ("(WAITUNTIL " <> Text.pack (show t) <> ")", t)
+          -- `barrier` fails at the first event of each. `kept barrier` is still
+          -- waiting after a first tick, and is kept here because its HENCE is
+          -- FULFILLED: a barrier waiting for its members does not carry its
+          -- join line into the next call ('barrierFinish', legalese/l4-ide#1266),
+          -- and here there is nothing on that line to miss. What must not come
+          -- of a lost join is pinned below
+          failsAtOnce =
+            [ [tick 4, tick 7, tick 10]
+            , [tick 4, act "P1" "x" 5, tick 10]
+            , [act "P0" "x" 5, act "P1" "x" 5, act "P2" "x" 8]
+            , [act "P1" "x" 4, act "P2" "x" 4, tick 5]
+            , [act "P2" "y" 4, tick 5, act "P2" "x" 6, tick 12] ]
+          forkOnly =
+            [ [act "P0" "x" 3, act "P1" "x" 3, act "P2" "x" 4]
+            , [act "P2" "y" 1, tick 5, act "P2" "x" 6, tick 12]
+            , [act "P2" "y" 2, act "P0" "x" 2, act "P0" "y" 3, tick 7, act "P1" "y" 9, tick 30] ]
+          -- one rule per trace, so that every case has a name of its own
+          named = [ (r <> " " <> Text.pack (show n), r, evs)
+                  | (r, traces) <- [ (b, failsAtOnce) | b <- ["barrier", "kept barrier", "barrier in a choice", "barrier beside"] ] <> [("fork", failsAtOnce <> forkOnly)]
+                  , (n, evs) <- zip [1 :: Int ..] traces ]
+          aliases = Text.unlines (concat [ ["GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS `" <> r <> "`"] | (n, r, _) <- named ])
+      runs <- c2Runs (decls <> aliases) [ (n, evs) | (n, _, evs) <- named ]
+      length [ () | (_, _, one, _) <- runs, "BREACHED" `Text.isInfixOf` one ] > 60 `shouldBe` True
+      -- an ROR with a barrier in it runs one side after the other and prints
+      -- a lost side beside the open one; once the barrier has failed what is
+      -- left of it runs in step, and leaves the lost side out. The two open
+      -- answers differ in that print only: what the calls print is a part of
+      -- what the one run prints
+      let printsLostSide (_, _, one, _) = " ROR " `Text.isInfixOf` one
+      differ (filter (not . printsLostSide) runs) `shouldBe` []
+      [ x | x@(_, _, one, cut) <- filter printsLostSide runs, not (cut `Text.isInfixOf` one) ] `shouldBe` []
+    it "on chains of HENCE and LEST whose deadlines count from THE ARMING, THE DEADLINE and THE JOIN" do
+      -- an obligation is armed once: the call it goes on in is not when it
+      -- was armed. `sale`, a tick at 4, paid at 5 and delivered at 14: the
+      -- delivery was due at 12, however the run is cut
+      let decls = Text.unlines $
+            [ "DECLARE Actor IS ONE OF P0, P1, P2"
+            , "DECLARE Action IS ONE OF x, y"
+            , "pair MEANS LIST P0, P1" ]
+            <> concat [ ["GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS " <> c] | (n, c) <- anchored ]
+          anchored =
+            [ ("sale", "PARTY P0 MUST x WITHIN 10 HENCE (PARTY P1 MUST y WITHIN 12 OF THE ARMING)")
+            , ("one down", "PARTY P2 MUST y WITHIN 10 HENCE (PARTY P0 MUST x WITHIN 10 HENCE (PARTY P1 MUST y WITHIN 11 OF THE ARMING))")
+            , ("own", "PARTY P0 MUST x WITHIN 6 OF THE ARMING LEST (PARTY P1 MUST y WITHIN 9 OF THE ARMING)")
+            , ("deadline", "PARTY P0 MUST x WITHIN 4 LEST (PARTY P1 MUST y WITHIN 10 OF THE DEADLINE)")
+            , ("join", "PARTY P0 MUST x WITHIN 10 HENCE (PARTY P1 MUST y WITHIN 9 OF THE JOIN)")
+            , ("each", "EVERY p IN pair MUST x WITHIN 10 UPON EACH HENCE (PARTY p MUST y WITHIN 12 OF THE ARMING)")
+            , ("beside a breach", "(PARTY P2 MUST x WITHIN 1) RAND (PARTY P0 MUST x WITHIN 10 HENCE (PARTY P1 MUST y WITHIN 12 OF THE ARMING))") ]
+          act p a t = ("(EVENT " <> p <> " " <> a <> " " <> Text.pack (show t) <> ")", t :: Integer)
+          tick t = ("(WAITUNTIL " <> Text.pack (show t) <> ")", t)
+          traces =
+            [ [tick 4, act "P0" "x" 5, act "P1" "y" 14]
+            , [act "P2" "y" 1, tick 4, act "P0" "x" 5, act "P1" "x" 5, act "P1" "y" 12, act "P0" "y" 13]
+            , [tick 3, tick 7, act "P1" "y" 13, tick 20] ]
+          named = [ (n <> " " <> Text.pack (show k), n, evs) | (n, _) <- anchored, (k, evs) <- zip [1 :: Int ..] traces ]
+          aliases = Text.unlines (concat [ ["GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS `" <> r <> "`"] | (n, r, _) <- named ])
+      runs <- c2Runs (decls <> aliases) [ (n, evs) | (n, _, evs) <- named ]
+      length [ () | (_, _, one, _) <- runs, "BREACHED" `Text.isInfixOf` one ] > 20 `shouldBe` True
+      differ runs `shouldBe` []
+    it "a group whose join was lost between two calls does not win a choice it is a side of (#1266)" do
+      -- one run is in breach: the group is done at 2 and its HENCE is a
+      -- breach, at the instant the other side is lost. In three calls the
+      -- member's act has no join to report to, and the last call stops with an
+      -- error. It must not answer, least of all that the contract is fulfilled
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "solo MEANS LIST P"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`choice` MEANS (EVERY p IN solo MUST x WITHIN 10 ONCE ALL HAVE HENCE (BREACH BY R)) ROR ((PARTY P SHANT y WITHIN 20) RAND (PARTY Q MUST z WITHIN 30))"
+            -- a lost side with such a group in it is not weighed against the
+            -- open side: its breach need not be at the instant one run gives
+            , "GIVETH A DEONTIC Actor Action"
+            , "`lost` MEANS ((EVERY p IN solo SHANT y WITHIN 2 ONCE ALL HAVE HENCE (PARTY Q MUST z WITHIN 1)) RAND (PARTY P SHANT x WITHIN 5)) ROR (PARTY R MUST z WITHIN 4)" ]
+          evs = [["(WAITUNTIL 1)"], ["(EVENT P y 2)", "(EVENT P x 2)"], ["(WAITUNTIL 3)"]]
+          evs' = [["(WAITUNTIL 1)"], ["(EVENT Q y 1)", "(EVENT P x 4)"], ["(WAITUNTIL 5)"]]
+      rs <- runRaw (rule <> Text.unlines
+        [ "#EVAL " <> inCalls "`choice`" [concat evs] [[1, 2, 2, 3]], "#EVAL " <> inCalls "`choice`" evs [[1], [2, 2], [3]]
+        , "#EVAL " <> inCalls "`lost`" [concat evs'] [[1, 1, 4, 5]], "#EVAL " <> inCalls "`lost`" evs' [[1], [1, 4], [5]] ])
+      case map verdictOf rs of
+        [one, three, one', three'] -> do
+          (isBreach one, refused three) `shouldBe` (True, True)
+          (isBreach one', three') `shouldBe` (True, one')
+        other -> expectationFailure ("expected four answers, got " <> show (length other))
+    it "a call whose answer turns on a lost join stops and says why, and never answers with the join's marker (#1266)" do
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P, Q"
+            , "DECLARE Action IS ONE OF x, y"
+            , "pair MEANS LIST P, Q"
+            , "solo MEANS LIST P"
+            , "ASSUME unk IS A BOOLEAN"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`group` MEANS EVERY p IN pair MUST x WITHIN 6 ONCE ALL HAVE HENCE FULFILLED"
+            -- run one side after the other in the second call too
+            , "GIVETH A DEONTIC Actor Action"
+            , "`choice` MEANS ((PARTY Q MUST y PROVIDED unk WITHIN 5) RAND (PARTY P SHANT y WITHIN 5)) ROR (EVERY p IN solo MUST x WITHIN 3 ONCE ALL HAVE HENCE FULFILLED)" ]
+      rs <- runRaw (rule <> Text.unlines
+        [ "#EVAL " <> inCalls "`group`" [["(EVENT P x 1)", "(EVENT Q x 2)"]] [[1, 2]]
+        , "#EVAL " <> inCalls "`choice`" [["(EVENT P y 1)", "(EVENT P x 2)"]] [[1, 2]]
+        , "#EVAL " <> inCalls "`group`" [["(EVENT P x 1)"], ["(EVENT Q x 2)"]] [[1], [2]]
+        , "#EVAL " <> inCalls "`choice`" [["(EVENT P y 1)"], ["(EVENT P x 2)"]] [[1], [2]]
+        , "#EVAL " <> inCalls "`group`" [["(WAITUNTIL 1)"], ["(EVENT P x 2)", "(EVENT Q x 2)"], ["(WAITUNTIL 3)"]] [[1], [2, 2], [3]] ])
+      let (whole, cut) = splitAt 2 (map verdictOf rs)
+      whole `shouldBe` [Fulfilled, Fulfilled]
+      -- a traced run that stops so keeps its trace
+      cfg <- resolveEvalConfig (Just fixedNow) tracedPolicy
+      traced <- case checkWithImports (vfsFromList []) (rule <> "#EVALTRACE " <> inCalls "`group`" [["(EVENT P x 1)"], ["(EVENT Q x 2)"]] [[1], [2]] <> "\n") of
+        Left errs -> [] <$ expectationFailure ("typecheck failed: " <> show errs)
+        Right r -> snd <$> execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+      [ maybe False (not . traceUnavailable) res.trace | res <- traced ] `shouldBe` [True]
+      [ "still waiting for its members" `Text.isInfixOf` t | Other t <- cut ] `shouldBe` [True, True, True]
+    it "what a group leaves beside a breach does not stop a later call, and a failed group is weighed in a choice as one run weighs it" do
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "solo MEANS LIST P"
+            , "pair MEANS LIST P, Q"
+            -- the group is waiting at the first cut, and its member acts in the
+            -- second call: R's breach stands in the third
+            , "GIVETH A DEONTIC Actor Action"
+            , "`beside` MEANS (PARTY R MUST z WITHIN 0) RAND (EVERY p IN solo MUST x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED)"
+            -- the group has failed at the first cut with Q still bound: its
+            -- join is over, not lost, so its failure at 5 still ties with R's
+            , "GIVETH A DEONTIC Actor Action"
+            , "`tied` MEANS (EVERY p IN pair SHANT x WITHIN 10 ONCE ALL HAVE HENCE FULFILLED) ROR (PARTY R MUST z WITHIN 5)"
+            -- the group is the open side and is waiting at both cuts: until a
+            -- member acts it is what one run holds, so P's failure is kept
+            , "GIVETH A DEONTIC Actor Action"
+            , "`open group` MEANS (PARTY P SHANT x WITHIN 10) ROR (EVERY p IN LIST R MUST z WITHIN 5 ONCE ALL HAVE HENCE FULFILLED)"
+            -- in a choice beside a breach, with a side lost at the instant the
+            -- member acts: the breach stands, and nothing asks for the join
+            , "GIVETH A DEONTIC Actor Action"
+            , "`choice beside` MEANS (PARTY R MUST z WITHIN 0) RAND ((PARTY P SHANT y WITHIN 10) ROR (EVERY p IN solo MUST x WITHIN 5 ONCE ALL HAVE HENCE FULFILLED))"
+            -- P's breach at 3 is provisional while the group's side of the
+            -- choice may still fail at 3, and it stays so when nobody can tell
+            , "GIVETH A DEONTIC Actor Action"
+            , "`marked` MEANS (PARTY P SHANT y WITHIN 7) RAND ((EVERY p IN solo SHANT z WITHIN 2 ONCE ALL HAVE HENCE (BREACH BY R)) ROR (PARTY Q MUST x WITHIN 7))"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`marked alone` MEANS (PARTY R SHANT y WITHIN 20) RAND (EVERY p IN solo MUST x WITHIN 9 ONCE ALL HAVE HENCE (PARTY Q SHANT z WITHIN 5))" ]
+          evs = [["(WAITUNTIL 1)"], ["(EVENT P x 2)"], ["(WAITUNTIL 3)"]]
+          evs' = [["(EVENT P x 5)"], ["(EVENT P y 5)"], ["(WAITUNTIL 6)"]]
+          evs'' = [["(WAITUNTIL 1)"], ["(EVENT P x 5)"], ["(WAITUNTIL 6)"]]
+          beside = [["(WAITUNTIL 1)"], ["(EVENT P y 2)", "(EVENT P x 2)"], ["(WAITUNTIL 3)"]]
+          marked = [["(WAITUNTIL 1)"], ["(EVENT P y 3)"], ["(EVENT R y 3)"]]
+          markedAlone = [["(EVENT Q x 2)"], ["(EVENT R y 4)", "(EVENT P x 4)"], ["(EVENT Q x 4)"]]
+      rs <- map verdictOf <$> runRaw (rule <> Text.unlines
+        [ "#EVAL " <> inCalls "`beside`" [concat evs] [[1, 2, 3]], "#EVAL " <> inCalls "`beside`" evs [[1], [2], [3]]
+        , "#EVAL " <> inCalls "`tied`" [concat evs'] [[5, 5, 6]], "#EVAL " <> inCalls "`tied`" evs' [[5], [5], [6]]
+        , "#EVAL " <> inCalls "`open group`" [concat evs''] [[1, 5, 6]], "#EVAL " <> inCalls "`open group`" evs'' [[1], [5], [6]]
+        , "#EVAL " <> inCalls "`choice beside`" [concat beside] [[1, 2, 2, 3]], "#EVAL " <> inCalls "`choice beside`" beside [[1], [2, 2], [3]]
+        , "#EVAL " <> inCalls "`marked`" [concat marked] [[1, 3, 3]], "#EVAL " <> inCalls "`marked`" marked [[1], [3], [3]]
+        , "#EVAL " <> inCalls "`marked alone`" [concat markedAlone] [[2, 4, 4, 4]], "#EVAL " <> inCalls "`marked alone`" markedAlone [[2], [4, 4], [4]] ])
+      [ (v.vEffective, v.vDecisive, v.vProvisional) | v@Breached {} <- rs ] `shouldBe`
+        concat [ replicate 2 (Just 0, [("R", 0)], False), replicate 4 (Just 5, [("P", 5), ("R", 5)], False)
+               , replicate 2 (Just 0, [("R", 0)], False), replicate 2 (Just 3, [("P", 3)], True)
+               , replicate 2 (Just 4, [("R", 4)], True) ]
+    it "an answer started before the call that gave it ended is what it prints, and not what that call left running" do
+      -- `left of either` prints as Q's duty alone. As the HENCE of a duty done
+      -- at 1 it is that duty, missed at 1, and P's failure at 5, which no event
+      -- of this trace reaches, is nobody's business
+      let src = Text.unlines
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`left of either` MEANS EVALTRACE ((PARTY P SHANT x WITHIN 10) ROR (PARTY Q MUST y WITHIN 5)) 0 (LIST (EVENT P x 5))"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`left of both` MEANS EVALTRACE ((PARTY P SHANT x WITHIN 10) RAND (PARTY Q MUST y WITHIN 5)) 0 (LIST (EVENT P x 5))"
+            -- P failed at 1 and the call ended at 5: a start between the two
+            -- would count what Q has left from too early
+            , "GIVETH A DEONTIC Actor Action"
+            , "`left at 5` MEANS EVALTRACE ((PARTY P MUST x WITHIN 1) RAND (PARTY Q MUST y WITHIN 5)) 0 (LIST (WAITUNTIL 5))"
+            , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left of either`) AT 0 WITH", "  PARTY R DOES z AT 1", "  WAITUNTIL 2"
+            , "#TRACE (PARTY R MUST z WITHIN 10 HENCE `left of both`) AT 0 WITH", "  PARTY R DOES z AT 1", "  WAITUNTIL 2"
+            , "#TRACE `left at 5` AT 1 WITH", "  WAITUNTIL 9"
+            , "#TRACE `left at 5` AT 5 WITH", "  WAITUNTIL 9"
+            -- a call with no events ended where it started, whether or not
+            -- anything looked at that time while it ran
+            , "GIVETH A DEONTIC Actor Action"
+            , "`P alone` MEANS EVALTRACE (PARTY P MUST x WITHIN 1) 0 (LIST (WAITUNTIL 2))"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`from 5` MEANS EVALTRACE (`P alone` RAND (PARTY Q MUST y WITHIN 5)) 5 EMPTY"
+            , "#TRACE `from 5` AT 3 WITH", "  WAITUNTIL 20"
+            , "#TRACE `from 5` AT 5 WITH", "  WAITUNTIL 20" ]
+      results <- runRaw src
+      let vs = map verdictOf results
+          failures res = case res.result of
+            Reduction (Reduced (MkNF (ValBreached r))) -> length (blameList (breachBlame r))
+            _ -> 0
+      [ (v.vEffective, v.vDecisive) | v@Breached {} <- vs ] `shouldBe`
+        [(Just 1, [("Q", 1)]), (Just 5, [("P", 5)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)]), (Just 1, [("P", 1)])]
+      -- how many failures each names: Q's joins the list only in a run that goes on
+      drop 2 (map failures results) `shouldBe` [1, 2, 1, 2]
+    it "a duty an earlier call left waiting, handed to another rule, begins there: alone, in a RAND and in an EVERY" do
+      -- each is handed off at 20, P's x at 22 arms Q's y, due 12 after its
+      -- predecessor began: at 32 and not at 12
+      let src = Text.unlines $
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z"
+            , "solo MEANS LIST P" ]
+            <> concat
+              [ [ "GIVETH A DEONTIC Actor Action", "`" <> n <> "` MEANS EVALTRACE (" <> c <> ") 0 (LIST (WAITUNTIL 1))"
+                , "#TRACE (PARTY R MUST z WITHIN 100 HENCE `" <> n <> "`) AT 0 WITH"
+                , "  PARTY R DOES z AT 20", "  PARTY P DOES x AT 22", "  PARTY Q DOES y AT 25", "  PARTY R DOES y AT 25" ]
+              | (n, c) <-
+                [ ("one", duty)
+                , ("two", "(" <> duty <> ") RAND (PARTY R MUST y WITHIN 30)")
+                , ("nested", "(PARTY R MUST y WITHIN 30) RAND ((PARTY R MUST y WITHIN 30) ROR (" <> duty <> "))")
+                , ("each", "EVERY p IN solo MUST x WITHIN 30 UPON EACH HENCE (PARTY Q MUST y WITHIN 12 OF THE ARMING)") ] ]
+          duty = "PARTY P MUST x WITHIN 30 HENCE (PARTY Q MUST y WITHIN 12 OF THE ARMING)"
+      vs <- map verdictOf <$> runRaw src
+      vs `shouldBe` replicate 4 Fulfilled
+    it "a member that acts after its barrier has failed, in a call of its own, does not stop the next call" do
+      -- its act has no join to report to any more
+      let rule = Text.unlines
+            [ "DECLARE Actor IS ONE OF P0, P1, P2"
+            , "DECLARE Action IS ONE OF x"
+            , "members MEANS LIST P0, P1, P2"
+            , "GIVEN p IS AN Actor"
+            , "GIVETH A NUMBER"
+            , "due p MEANS IF p EQUALS P0 THEN 3 ELSE IF p EQUALS P1 THEN 9 ELSE 6"
+            , "GIVETH A DEONTIC Actor Action"
+            , "`barrier` MEANS EVERY p IN members MUST x WITHIN due p ONCE ALL HAVE HENCE FULFILLED" ]
+          one = inCalls "`barrier`" [["(WAITUNTIL 1)", "(WAITUNTIL 5)", "(EVENT P2 x 6)", "(WAITUNTIL 12)"]] [[1, 5, 6, 12]]
+          each = inCalls "`barrier`" [["(WAITUNTIL 1)"], ["(WAITUNTIL 5)"], ["(EVENT P2 x 6)"], ["(WAITUNTIL 12)"]] [[1], [5], [6], [12]]
+      [a, b] <- map verdictOf <$> runRaw (rule <> "#EVAL " <> one <> "\n#EVAL " <> each <> "\n")
+      isBreach a `shouldBe` True
+      b `shouldBe` a
+    it "(the control: the trees reach a provisional breach, an error, and a first call that ends with an ROR open and a side of it lost)" do
+      runs <- c2Trees s2
+      let firsts p = length [ () | (_, _, one, _) <- runs, p one ]
+          -- what a first call answers for a tree with an ROR at its root: open,
+          -- and without the word, so one side is left out of it
+          choices = [ (t, take k evs) | (t@(Node ValROr _ _), evs) <- s2, k <- [1 .. length evs - 1] ]
+      vs <- runCases choices
+      let sideLost = length [ () | Other v <- vs, not ("error: " `Text.isPrefixOf` v), not (" ROR " `Text.isInfixOf` v) ]
+      (firsts ("PROVISIONALLY" `Text.isInfixOf`) > 10, firsts ("error: " `Text.isPrefixOf`) > 10, sideLost > 10) `shouldBe` (True, True, True)
+
   it "L5: nothing is observed before it took effect" do
     vs <- runCases cs
     for_ (zip [0 :: Int ..] vs) \ (n, v) -> case v of
@@ -695,6 +1024,9 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
     refused = \ case
       Other t -> "error: " `Text.isPrefixOf` t
       _       -> False
+    isBreach = \ case
+      Breached {} -> True
+      _           -> False
     withoutObservation = \ case
       v@Breached {} -> v {vObserved = Nothing}
       v             -> v

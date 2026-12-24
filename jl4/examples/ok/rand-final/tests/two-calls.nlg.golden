@@ -1,0 +1,19 @@
+executing contract `P then Q` at 0 with the following events: `WAITUNTIL` with 2 `WAITUNTIL` with 6
+executing contract `EVALTRACE` with `P then Q`, 0 and list of `WAITUNTIL` with 2 at 2 with the following events: `WAITUNTIL` with 6
+`EVALTRACE` with `P then Q`, 0 and list of `WAITUNTIL` with 2
+`EVALTRACE` with `EVALTRACE` with `P then Q`, 0 and list of `WAITUNTIL` with 2, 2 and `EMPTY`
+executing contract `both` at 0 with the following events: party `P` did `x` at 5 `WAITUNTIL` with 6
+`EVALTRACE` with `both`, 0 and list of `EVENT` with `P`, `x` and 5
+executing contract `EVALTRACE` with `both`, 0 and list of `EVENT` with `P`, `x` and 5 at 5 with the following events: `WAITUNTIL` with 6
+executing contract `either` at 0 with the following events: party `P` did `x` at 5 `WAITUNTIL` with 6
+`EVALTRACE` with `either`, 0 and list of `EVENT` with `P`, `x` and 5
+executing contract `EVALTRACE` with `either`, 0 and list of `EVENT` with `P`, `x` and 5 at 5 with the following events: `WAITUNTIL` with 6
+executing contract `EVALTRACE` with `either`, 0 and list of `EVENT` with `P`, `x` and 5 at 5 with the following events: party `Q` did `y` at 5
+executing contract `lost side` at 0 with the following events: `WAITUNTIL` with 2 `WAITUNTIL` with 6
+executing contract `EVALTRACE` with `lost side`, 0 and list of `WAITUNTIL` with 2 at 2 with the following events: `WAITUNTIL` with 6
+executing contract `errs late` at 0 with the following events: `WAITUNTIL` with 2 party `Q` did `y` at 3
+executing contract `EVALTRACE` with `errs late`, 0 and list of `WAITUNTIL` with 2 at 2 with the following events: party `Q` did `y` at 3
+executing contract `group` at 0 with the following events: `WAITUNTIL` with 4 party `R` did `x` at 5 `WAITUNTIL` with 10
+executing contract `EVALTRACE` with `EVALTRACE` with `group`, 0 and list of `WAITUNTIL` with 4, 4 and list of `EVENT` with `R`, `x` and 5 at 5 with the following events: `WAITUNTIL` with 10
+executing contract `sale` at 0 with the following events: `WAITUNTIL` with 4 party `P` did `x` at 5 party `Q` did `y` at 14
+executing contract `EVALTRACE` with `sale`, 0 and list of `WAITUNTIL` with 4 at 4 with the following events: party `P` did `x` at 5 party `Q` did `y` at 14

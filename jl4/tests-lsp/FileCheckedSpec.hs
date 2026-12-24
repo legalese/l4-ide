@@ -38,7 +38,7 @@ import System.Environment (getEnvironment)
 import System.FilePath ((<.>), (</>))
 import System.IO (Handle, hFlush, hGetContents')
 import System.IO.Temp (withSystemTempDirectory)
-import System.Process (CreateProcess (..), StdStream (..), proc, withCreateProcess)
+import System.Process (CreateProcess (..), ProcessHandle, StdStream (..), proc, withCreateProcess)
 import System.Timeout (timeout)
 
 import Language.LSP.Protocol.Types (Diagnostic (..), Uri (..), filePathToUri, toNormalizedUri, type (|?) (..))
@@ -51,6 +51,7 @@ data Server = Server
   { input :: Handle
   , inbox :: Chan Value
   , root :: FilePath
+  , program :: ProcessHandle
   }
 
 withServer :: (Server -> IO a) -> IO a
@@ -76,12 +77,12 @@ withClientUsing prepare capabilities act = withSystemTempDirectory "l4-lsp-test"
   inherited <- getEnvironment
   let environment = vars <> [v | v@(name, _) <- inherited, name `notElem` map fst vars]
       process = (proc exe ("lsp" : args)) {cwd = Just dir, env = Just environment, std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
-  withCreateProcess process \mIn mOut mErr _ -> case (mIn, mOut, mErr) of
+  withCreateProcess process \mIn mOut mErr program -> case (mIn, mOut, mErr) of
     (Just input, Just output, Just errors) -> do
       inbox <- newChan
       void $ forkIO $ void $ try @IOException $ forever (readMessage output >>= writeChan inbox)
       void $ forkIO $ void $ try @IOException $ void (hGetContents' errors)
-      let server = Server {input, inbox, root = dir}
+      let server = Server {input, inbox, root = dir, program}
       send server $ object
         [ "jsonrpc" .= ("2.0" :: Text)
         , "id" .= (1 :: Int)

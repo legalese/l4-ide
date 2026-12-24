@@ -114,6 +114,9 @@ spec = describe "integration" do
             prettyEvaluatorError e `shouldBe`
               "The model refuses to answer: this schedule is not encoded for years before 2000"
           other -> expectationFailure ("Expected a refusal error, got: " <> show other)
+        -- A refusal is an answer (ruled 2026-11-02, on #762): a 200, tagged
+        -- Refused, and not the 422 of an evaluation that stops with an error.
+        (statusCode' resp, wireAt resp ["tag"]) `shouldBe` (200, Right (Aeson.String "Refused"))
         -- And the distinction is MACHINE-readable on the wire, not merely
         -- legible in the prose: 'EvaluatorError''s derived encoding tags the
         -- constructor, so a consumer separates refused from error by reading
@@ -2521,10 +2524,11 @@ spec = describe "integration" do
           expectBatchOutcomes resp (replicate 40 CaseAnswered)
 
     -- A REFUSE the rule reaches comes back with the reason its author wrote at
-    -- every door: a single request answers 422 with the refusal, a batch case
-    -- carries the reason as @refused, and is counted in casesProcessed and not
-    -- in casesIgnored, and an MCP tool result is an error result whose text is
-    -- the body of the single request.
+    -- every door, and a refusal is an answer at every one (ruled 2026-11-02, on
+    -- #762): a single request answers 200, tagged Refused, with the refusal; a
+    -- batch case carries the reason as @refused, and is counted in
+    -- casesProcessed and not in casesIgnored; and an MCP tool result is no error
+    -- result, its text the body of the single request.
     it "returns a case that refuses as refused and processed, and every door carries the same refusal" do
       let src = Text.unlines
             [ "@export Whether a person qualifies"
@@ -2552,7 +2556,7 @@ spec = describe "integration" do
                , [Just (Aeson.Number 2), Nothing, Nothing, Just (Aeson.Bool True)] ]
         single <- evalFunction baseUrl mgr "refuse-batch" "qualifies"
           (Aeson.object ["arguments" Aeson..= Aeson.object ["age in years" Aeson..= (10 :: Int)]])
-        single `shouldCarry` Refuses reason
+        single `shouldCarry` RefusedWith reason
         wireAt single ["contents", "tag"] `shouldBe` Right (Aeson.String "EvaluatorRefused")
         mcpReq <- buildJsonPost (baseUrl <> "/deployments/refuse-batch/.mcp") $ Aeson.object
           [ "jsonrpc" Aeson..= ("2.0" :: Text)
@@ -2566,15 +2570,59 @@ spec = describe "integration" do
         mcp <- httpLbs mcpReq mgr
         let toolResult = fmap (fmap (Aeson.decodeStrict . Text.Encoding.encodeUtf8)) (mcpToolText (responseBody mcp))
         statusCode' mcp `shouldBe` 200
-        fmap fst toolResult `shouldBe` Just True
+        -- no isError: the call is not a failed call
+        fmap fst toolResult `shouldBe` Just False
         -- the text of the tool result is the body of the single request
         (snd =<< toolResult) `shouldBe` (Aeson.decode (responseBody single) :: Maybe Aeson.Value)
+        -- and it is read as a refusal, as the batch case is
+        mcpAnswer (responseBody mcp) `shouldBe` Left ("refused: " <> reason)
+
+    -- What #1208 leaves alone: the MCP door puts the tool's spelling of an input's
+    -- name into the text of a refusal, as into an error's message, so a reason
+    -- that names the input `age in years` reaches the client as `age-in-years`.
+    -- `main` keeps the reason word for word; whether this tree should is
+    -- decided apart from the ruling that a refusal is an answer.
+    it "still puts the tool's spelling of an input's name into a refusal's reason over MCP, and not over REST" do
+      let src = Text.unlines
+            [ "@export Whether a person qualifies"
+            , "GIVEN `age in years` IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "qualifies `age in years` MEANS"
+            , "  IF `age in years` >= 18 THEN TRUE ELSE REFUSE \"`age in years` is under 18\""
+            ]
+      withServiceFromSources "refuse-name" [("refuse.l4", src)] \baseUrl mgr -> do
+        single <- evalFunction baseUrl mgr "refuse-name" "qualifies"
+          (Aeson.object ["arguments" Aeson..= Aeson.object ["age in years" Aeson..= (10 :: Int)]])
+        single `shouldCarry` RefusedWith "`age in years` is under 18"
+        asked <- askMcpWith baseUrl mgr "refuse-name" "qualifies" (Aeson.object ["age-in-years" Aeson..= (10 :: Int)])
+        asked `shouldBe` Left "refused: `age-in-years` is under 18"
+
+    -- A request that holds a {} takes the generated wrapper, and any other the
+    -- direct path (see "Missing and uncertain inputs" in the README): a refusal
+    -- is answered the same on both, 200, tagged Refused, with the rule's reason.
+    it "answers a refusal on the wrapper path as on the direct path: 200, tagged Refused" do
+      let src = Text.unlines
+            [ "@export Whether a person qualifies"
+            , "GIVEN `age in years` IS A NUMBER, `unused flag` IS A BOOLEAN"
+            , "GIVETH A BOOLEAN"
+            , "qualifies `age in years` `unused flag` MEANS"
+            , "  IF `age in years` >= 18 THEN TRUE ELSE REFUSE \"this schedule does not cover anyone under 18\""
+            ]
+          reason = "this schedule does not cover anyone under 18"
+      withServiceFromSources "refuse-wrapper" [("refuse.l4", src)] \baseUrl mgr -> do
+        let call flag = evalFunction baseUrl mgr "refuse-wrapper" "qualifies"
+              (Aeson.object ["arguments" Aeson..= Aeson.object ["age in years" Aeson..= (10 :: Int), "unused flag" Aeson..= (flag :: Aeson.Value)]])
+        direct <- call (Aeson.Bool False)
+        wrapped <- call (Aeson.object [])
+        forM_ [direct, wrapped] \resp ->
+          (statusCode' resp, wireAt resp ["tag"], wireAt resp ["contents", "contents"])
+            `shouldBe` (200, Right (Aeson.String "Refused"), Right (Aeson.String reason))
 
     -- A tool call that arrives while its deployment is still compiling, from a
     -- client that asked for tasks, is answered with a task, which evaluates the
     -- call once the deployment is compiled. The task's result is what the call
-    -- answers: for a refusal, the error result a call to a refusing rule gets,
-    -- and for an answer, the answer.
+    -- answers: for a refusal, the result with no isError that a call to a
+    -- refusing rule gets, and for an answer, the answer.
     it "answers an MCP tool called as a task, while its deployment compiles, as a call is answered, a refusal among them" do
       let src = Text.unlines
             [ "@export Whether a person qualifies"
@@ -2592,7 +2640,7 @@ spec = describe "integration" do
         ready
         refused <- called 10
         answered <- called 20
-        either (reason `Text.isInfixOf`) (const False) refused `shouldBe` True
+        refused `shouldBe` Left ("refused: " <> reason)
         fmap (Map.lookup "value") answered `shouldBe` Right (Just (FnLitBool True))
         refusedTask <- asTask 10
         answeredTask <- asTask 20
@@ -5508,6 +5556,68 @@ spec = describe "integration" do
         lookupKey "openapi" body `shouldBe` Just (Aeson.String "3.0.0")
         lookupKey "paths" body `shouldSatisfy` Maybe.isJust
 
+    -- A refusal is an answer (ruled 2026-11-02, on #762), so an evaluation's 200
+    -- is an answer or a refusal, told apart by its tag: a client generated from
+    -- the document must know a 200 may carry a reason and no result. Both
+    -- documents, the deployment's and the organisation's, say so, and the
+    -- evaluation's 200 is the one schema that says it.
+    describe "OpenAPI says that an evaluation's 200 may be a refusal, with a reason and no result" do
+      let at k = \case
+            Aeson.Object o -> Aeson.KeyMap.lookup k o
+            _ -> Nothing
+          schemaOf doc n = at "components" doc >>= at "schemas" >>= at n
+          oneOfRefs doc = case schemaOf doc "EvaluationResponse" >>= at "oneOf" of
+            Just (Aeson.Array rs) -> [ r | Just (Aeson.String r) <- map (at "$ref") (toList rs) ]
+            _ -> []
+          check doc = do
+            -- the evaluation's 200 is that schema
+            let evaluatePosts = case at "paths" doc of
+                  Just (Aeson.Object ps) ->
+                    [ op | (k, item) <- Aeson.KeyMap.toList ps
+                         , "/evaluation" `Text.isSuffixOf` Aeson.Key.toText k
+                         , Just op <- [at "post" item] ]
+                  _ -> []
+            let refOfOk op = at "responses" op >>= at "200" >>= at "content" >>= at "application/json" >>= at "schema" >>= at "$ref"
+            evaluatePosts `shouldSatisfy` (not . null)
+            map refOfOk evaluatePosts
+              `shouldBe` map (const (Just (Aeson.String "#/components/schemas/EvaluationResponse"))) evaluatePosts
+            -- it is an answer or a refusal, and the tag says which
+            oneOfRefs doc `shouldBe`
+              ["#/components/schemas/EvaluationAnswer", "#/components/schemas/EvaluationRefusal"]
+            (schemaOf doc "EvaluationResponse" >>= at "discriminator") `shouldBe` Just (Aeson.object
+              [ "propertyName" Aeson..= ("tag" :: Text)
+              , "mapping" Aeson..= Aeson.object
+                  [ "SimpleResponse" Aeson..= ("#/components/schemas/EvaluationAnswer" :: Text)
+                  , "TraceResponse" Aeson..= ("#/components/schemas/EvaluationAnswer" :: Text)
+                  , "GraphVizResponse" Aeson..= ("#/components/schemas/EvaluationAnswer" :: Text)
+                  , "Refused" Aeson..= ("#/components/schemas/EvaluationRefusal" :: Text)
+                  ]
+              ])
+            -- an answer has a result; a refusal has the reason, as the service writes it
+            (schemaOf doc "EvaluationAnswer" >>= at "properties" >>= at "contents" >>= at "required")
+              `shouldBe` Just (Aeson.toJSON (["result"] :: [Text]))
+            (schemaOf doc "EvaluationRefusal" >>= at "properties" >>= at "tag" >>= at "enum")
+              `shouldBe` Just (Aeson.toJSON (["Refused"] :: [Text]))
+            let refusalContents = schemaOf doc "EvaluationRefusal" >>= at "properties" >>= at "contents"
+            (refusalContents >>= at "required") `shouldBe` Just (Aeson.toJSON (["tag", "contents", "presumed"] :: [Text]))
+            (refusalContents >>= at "properties" >>= at "tag" >>= at "enum")
+              `shouldBe` Just (Aeson.toJSON (["EvaluatorRefused"] :: [Text]))
+            (refusalContents >>= at "properties" >>= at "contents" >>= at "type") `shouldBe` Just (Aeson.String "string")
+            (refusalContents >>= at "properties" >>= at "result") `shouldBe` Nothing
+            -- both say which report they state, as an evaluation response always does
+            [ schemaOf doc n >>= at "properties" >>= at "report" >>= at "enum" | n <- ["EvaluationAnswer", "EvaluationRefusal"] ]
+              `shouldBe` replicate 2 (Just (Aeson.toJSON (["default"] :: [Text])))
+      it "in the deployment's document" do
+        withServiceFromSources "openapi-refused" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
+          resp <- httpGet mgr (baseUrl <> "/deployments/openapi-refused/openapi.json")
+          statusCode' resp `shouldBe` 200
+          maybe (expectationFailure "not JSON") check (Aeson.decode (responseBody resp))
+      it "in the organisation's document" do
+        withServiceFromSources "org-openapi-refused" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
+          resp <- httpGet mgr (baseUrl <> "/openapi.json")
+          statusCode' resp `shouldBe` 200
+          maybe (expectationFailure "not JSON") check (Aeson.decode (responseBody resp))
+
     it "filters deployments by scope" do
       withServiceFromSources "scope-test" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         -- With matching scope
@@ -7982,10 +8092,26 @@ data WireOutcome
     -- ^ 200, with this JSON as the answer
   | Refuses Text
     -- ^ 422, with an error message that contains this text
+  | RefusedWith Text
+    -- ^ 200, tagged Refused, with the refusal of this reason in place of an answer
+
+-- | How the service writes a refusal wherever it answers one: in the
+-- @contents@ of an evaluation tagged Refused and in an MCP tool result, with
+-- the defaults it rests on beside the reason; a batch case carries the reason
+-- as @\@refused@.
+refusalOf :: Text -> [Text] -> Aeson.Value
+refusalOf reason presumed = Aeson.object
+  [ "tag" Aeson..= ("EvaluatorRefused" :: Text)
+  , "contents" Aeson..= reason
+  , "presumed" Aeson..= presumed
+  ]
 
 shouldCarry :: Response LBS.ByteString -> WireOutcome -> Expectation
 shouldCarry resp = \case
   Answers v -> (statusCode' resp, wireAt resp ["contents", "result", "value"]) `shouldBe` (200, Right v)
+  RefusedWith reason ->
+    (statusCode' resp, wireAt resp ["tag"], wireAt resp ["contents"])
+      `shouldBe` (200, Right (Aeson.String "Refused"), Right (refusalOf reason []))
   Refuses t -> do
     statusCode' resp `shouldBe` 422
     wireAt resp ["contents", "contents"] `shouldSatisfy` \case
@@ -8938,6 +9064,8 @@ askRest baseUrl mgr deployId fn inputs beside = do
   resp <- evalFunction baseUrl mgr deployId fn (Aeson.object ("arguments" Aeson..= Aeson.object inputs : beside))
   pure $ case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
     Just (SimpleResponse r) | statusCode' resp == 200 -> Right r.fnResult
+    -- a refusal is an answer: a 200, read as a batch case's @refused is
+    Just (SimpleError (EvaluatorRefused reason _)) | statusCode' resp == 200 -> Left ("refused: " <> reason)
     _ -> Left (errorMessageOf (responseBody resp))
 
 -- | An MCP @tools/call@ with the tool's arguments as given.
@@ -8977,17 +9105,20 @@ askMcpFullParams baseUrl mgr deployId fn extraParams toolArguments = do
     Just (True, text) -> Left (errorMessageOf (LBS.fromStrict (Text.Encoding.encodeUtf8 text)))
     Just (False, text) -> case Aeson.decode (LBS.fromStrict (Text.Encoding.encodeUtf8 text)) :: Maybe SimpleResponse of
       Just (SimpleResponse r) -> Right r
+      Just (SimpleError (EvaluatorRefused reason _)) -> Left ("refused: " <> reason)
       _ -> Left ("not an error, and not an answer: " <> text)
     Nothing -> Left ("not a tool result: " <> Text.Encoding.decodeUtf8 (LBS.toStrict body))
 
--- | An MCP tool result as 'SurfaceAnswer': an error result is a refusal, with
--- its message, and anything that is neither an error nor an evaluation's answer
--- is reported as such.
+-- | An MCP tool result as 'SurfaceAnswer': an error result is a failure, with
+-- its message, a result that carries a refusal is that refusal, as a batch
+-- case reads one, and anything that is neither an error nor an evaluation's
+-- answer is reported as such.
 mcpAnswer :: LBS.ByteString -> SurfaceAnswer
 mcpAnswer body = case mcpToolText body of
   Just (True, text) -> Left (errorMessageOf (LBS.fromStrict (Text.Encoding.encodeUtf8 text)))
   Just (False, text) -> case Aeson.decode (LBS.fromStrict (Text.Encoding.encodeUtf8 text)) :: Maybe SimpleResponse of
     Just (SimpleResponse r) -> Right r.fnResult
+    Just (SimpleError (EvaluatorRefused reason _)) -> Left ("refused: " <> reason)
     _ -> Left ("not an error, and not an answer: " <> text)
   Nothing -> Left ("not a tool result: " <> Text.Encoding.decodeUtf8 (LBS.toStrict body))
 

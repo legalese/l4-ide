@@ -23,6 +23,7 @@ import LSP.Core.Types.Monitoring
 import LSP.Core.Types.Options
 import LSP.Core.Types.Shake
 
+import LSP.L4.SolverProcess (endingSolvers)
 import LSP.L4.BuildInfo (buildInfoLine)
 import LSP.L4.Config
 import LSP.L4.Handlers hiding (Log (..))
@@ -79,7 +80,7 @@ lspMain = serveLsp =<< Opa.execParser parserInfo
 
 -- | Run the language server until its client goes away.
 serveLsp :: ServerOptions -> IO ()
-serveLsp options = do
+serveLsp options = endingSolvers do -- the editor can quit while a request waits for a solver
   -- Setup the logger
   recorder <- makeDefaultStderrRecorder Nothing
   let prettyRecorder = cmapWithPrio pretty recorder

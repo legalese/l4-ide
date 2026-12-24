@@ -516,6 +516,15 @@ runConfigStep = \ case
 nfDirective :: LedgerDisplay -> EvalDirective -> Eval EvalDirectiveResult
 nfDirective disp d = fst <$> nfDirectiveWith disp False d
 
+-- | The normal form of a directive's value, or 'Nothing' for a value that
+-- holds the marker of a group's join that was lost between two calls, which is
+-- no answer (legalese/l4-ide#1266). Said in the value and not by an exception,
+-- so that a trace of the run is kept ('nfDirectiveWith').
+nfDirectiveAnswer :: WHNF -> Eval (Maybe NF)
+nfDirectiveAnswer whnf
+  | answersWithCheckpoint whnf = pure Nothing
+  | otherwise                  = Just <$> nfAnswer whnf
+
 -- | 'nfDirective', optionally with the deontic step log captured for the
 -- directive (P2b). The log is switched on around the evaluation only — the
 -- normal-form pass runs inside it too, because forcing the residual can run
@@ -544,17 +553,18 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
   -- evaluated, so nothing is traced either: a trace with no step in it is
   -- one the trace builder cannot read (review of 2026-11-21)
   stopped <- runStoppedAt
-  ((v, mt), steps) <- case stopped of
+  ((v0, mt), steps) <- case stopped of
     Just (b, at) -> pure ((Left (UserEvalException (NotEvaluated b at)), Nothing), [])
     Nothing -> captureSteps $
       if traced
         then second Just <$> withTracedWorkLimit do
           captureTrace $ tryEval $ do
             whnf <- runConfig $ ForwardMachine env expr
-            nfAnswer whnf
+            nfDirectiveAnswer whnf
         else fmap (, Nothing) $ tryEval $ do
           whnf <- runConfig $ ForwardMachine env expr
-          nfAnswer whnf
+          nfDirectiveAnswer whnf
+  let v = v0 >>= maybe (Left (UserEvalException lostJoinError)) Right
   -- smucclaw/l4-ide#1075, ruling L2: going over the opt-in time or memory
   -- limit stops the run, so every directive after this one is refused
   case v of
@@ -1883,9 +1893,13 @@ nfAux d (ValBreached r')             = do
   -- reach all of them.
   r <- traverse (evalAndNF d) r'
   pure (MkNF (ValBreached r))
+-- the answer alone, here and in a compound's operands: what still runs beside
+-- it is for the machine, which goes on with it when the value is applied to
+-- more events ('ValHeld')
+nfAux d (ValHeld answer _)           = nfAux d answer
 nfAux d (ValROp env op l r) = do
-  l' <- traverseAndNF d l
-  r' <- traverseAndNF d r
+  l' <- traverseAndNF d (answerOnly <$> l)
+  r' <- traverseAndNF d (answerOnly <$> r)
   pure (MkNF (ValROp env op l' r'))
 -- An armed-but-unrun EVERY holds only syntax and its arming environment, so
 -- there is nothing under it to force to normal form.

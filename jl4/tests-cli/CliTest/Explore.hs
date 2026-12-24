@@ -101,7 +101,7 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "barrier.l4", "earlier-call.l4"] ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
@@ -686,6 +686,39 @@ spec bin = describe "l4 explore" $ do
       case [ term | (_, rid, term, _) <- statesOf sout, Just r <- [lookup rid (residualTexts sout)], "(unread)" `isInfixOf` r ] of
         [term] -> term `shouldBe` False
         other -> expectationFailure ("expected one state that waits on an unread norm, got " <> show (length other))
+
+    -- legalese/l4-ide#1260: what an earlier call returned can hold more than it says
+    describe "earlier-call.l4: the answer of an earlier call, explored" $ do
+      let earlier = breached </> "earlier-call.l4"
+          unreadOf sout = [ l | l <- lines sout, "  - (unread)" `isPrefixOf` l ]
+      it "a breach with a duty still running is not called finished: the duty is named, the exit is 2, and a property its failure breaks is unknown, not held" $ do
+        Output code sout _ <- runL4 bin ["explore", earlier, "--contract", "rest", "--at", "2", "--always", "never flagged"]
+        code `shouldBe` ExitFailure 2
+        lastLine sout `shouldSatisfy` ("UNTRIED 1: (unread) Q MUST" `isInfixOf`)
+        lastLine sout `shouldSatisfy` ("left running by an earlier call" `isInfixOf`)
+        sout `shouldSatisfy` ("always `never flagged`: unknown" `isInfixOf`)
+        Output _ listed _ <- runL4 bin ["explore", earlier, "--contract", "rest", "--at", "2"]
+        [ term | (_, _, term, _) <- statesOf listed ] `shouldBe` [False]
+        -- and l4 run does break it, on the first #TRACE in the file
+        Output _ ran _ <- runL4 bin ["run", earlier]
+        ran `shouldSatisfy` ("COMMIT `flag` IS TRUE" `isInfixOf`)
+      it "an open choice with a side lost names what still runs on the lost side, and only that" $ do
+        Output code sout _ <- runL4 bin ["explore", earlier, "--contract", "rest of choice", "--at", "5"]
+        code `shouldBe` ExitFailure 2
+        map (take 19) (unreadOf sout) `shouldBe` ["  - (unread) R MUST"]
+      it "a contract that begins in breach beside a duty is not called finished either" $ do
+        Output code sout _ <- runL4 bin ["explore", earlier, "--contract", "born in breach", "--at", "0"]
+        code `shouldBe` ExitFailure 2
+        map (take 14) (unreadOf sout) `shouldBe` ["  - (unread) Q"]
+      it "(the control: an earlier call that hides nothing is explored in full, and the property's violation is found)" $ do
+        Output code sout _ <- runL4 bin ["explore", earlier, "--contract", "rest, all open", "--at", "1", "--always", "never flagged"]
+        code `shouldBe` ExitFailure 4
+        lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      it "--from-trace: once the duty has been missed or done, nothing is said to be running, and neither event is called passed over" $ do
+        Output code sout _ <- runL4 bin ["explore", earlier, "--from-trace"]
+        code `shouldBe` ExitSuccess
+        unreadOf sout `shouldBe` []
+        length [ () | l <- lines sout, "no history event passed over" `isInfixOf` l ] `shouldBe` 2
 
   -- smucclaw/l4-ide#1081: which instants an act is tried at.
   describe "the instants an act is tried at (#1081)" $ do

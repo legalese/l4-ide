@@ -26,6 +26,9 @@ import qualified Data.Text as Text
 import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
 import System.Environment (lookupEnv)
 import System.FilePath ((<.>), (</>))
+import System.IO (hClose)
+import qualified System.Info as Info
+import System.Process (callProcess, getPid, getProcessExitCode)
 import System.Timeout (timeout)
 
 import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing)
@@ -176,19 +179,21 @@ solverStartsWithin server secs = go (secs * 10)
     started <- doesFileExist (server.root </> "z3.alive")
     if started || n <= 0 then pure started else threadDelay 100_000 >> go (n - 1)
 
--- | Whether the stand-in solver has stopped, waiting up to ten seconds for it
--- to: its @z3.alive@ count stays the same for a second.
+-- | Whether the stand-in solver has stopped, waiting up to fifteen seconds for
+-- it to: its @z3.alive@ count stays the same for two seconds. A read between
+-- the stub's emptying the file and writing it finds nothing, and does not count.
 solverEnds :: Server -> IO Bool
-solverEnds server = go (10 :: Int) =<< count
+solverEnds server = go (15 :: Int) (0 :: Int) =<< count
  where
   count = do
     r <- try (readFile (server.root </> "z3.alive") >>= \s -> evaluate (length s) >> pure s)
-    pure (either (const Nothing) Just (r :: Either IOException String))
-  go 0 _ = pure False
-  go n earlier = do
+    pure (either (const Nothing) (\s -> if null s then Nothing else Just s) (r :: Either IOException String))
+  go _ 2 _ = pure True
+  go 0 _ _ = pure False
+  go n still earlier = do
     threadDelay 1_000_000
     now <- count
-    if now == earlier && now /= Nothing then pure True else go (n - 1) now
+    go (n - 1) (if now == earlier && now /= Nothing then still + 1 else 0) now
 
 request :: Server -> Int -> Text -> [(Aeson.Key, Value)] -> IO ()
 request server = requestOn server "rules"
@@ -288,6 +293,46 @@ spec = describe "the analysis requests" do
       fmap fst answer `shouldBe` Just 2
       fmap (Text.isInfixOf "timeout after 2s") (reportText . snd =<< answer) `shouldBe` Just True
       solverEnds server `shouldReturn` True
+
+  -- legalese/l4-ide#1275
+  describe "stops the solver that a request waits for, when the server ends" do
+    let endedBy what end = it ("by " <> what) do
+          withStandInSolver [] \server -> do
+            open server "rules" 1 rules
+            request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
+            solverStartsWithin server 30 `shouldReturn` True
+            () <- end server
+            endsWithin (20 :: Int) server.program `shouldReturn` True
+            solverEnds server `shouldReturn` True
+        -- not 'waitForProcess' under 'timeout': this suite is linked without
+        -- @-threaded@, where the time limit would have to wait for it too
+        endsWithin secs program = go (secs * 20)
+         where
+          go n = getProcessExitCode program >>= \case
+            Just _ -> pure True
+            Nothing | n > 0 -> threadDelay 50_000 >> go (n - 1)
+            Nothing -> pure False
+        bySignal name sig = when (Info.os /= "mingw32") do
+          endedBy name \server -> getPid server.program >>= \case
+            Just pid -> callProcess "kill" ["-" <> sig, show pid]
+            Nothing -> expectationFailure "the server ended before it was sent a signal"
+    endedBy "shutdown and exit, as an editor that quits asks" \server -> do
+      send server $ object ["jsonrpc" .= ("2.0" :: Text), "id" .= (3 :: Int), "method" .= ("shutdown" :: Text)]
+      send server $ object ["jsonrpc" .= ("2.0" :: Text), "method" .= ("exit" :: Text)]
+    endedBy "the end of its input, as when the editor is gone" \server -> hClose server.input
+    bySignal "SIGTERM" "TERM"
+    bySignal "SIGHUP" "HUP"
+    bySignal "SIGINT" "INT"
+
+  -- For SIGKILL, which the server cannot catch: the solver's own limit, two
+  -- seconds past the server's.
+  it "gives the solver a limit of its own" do
+    withStandInSolver [] \server -> do
+      open server "rules" 1 rules
+      request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
+      solverStartsWithin server 30 `shouldReturn` True
+      args <- readFile (server.root </> "z3.args")
+      words args `shouldContain` ["-T:202"]
 
   it "runs no more at once than --max-analyses; the next waits its turn, and can be cancelled while it waits" do
     withStandInSolver ["--max-analyses", "1"] \server -> do

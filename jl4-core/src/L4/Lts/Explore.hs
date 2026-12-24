@@ -1813,18 +1813,13 @@ data Held = MkHeld
 data HeldKind = HeldDeadline | HeldOpening
   deriving stock (Eq)
 
--- | The thresholds a position holds without one obligation's (its place @ix@,
--- its rendering @own@), numbered as its successors number theirs: 'heldNth'
--- counts every live obligation before it that renders alike, and the one left
--- out is no longer among them, so a later one that renders as it does is one
--- lower. Without this the twin of the act's own obligation is @heldNth 1@ here
--- and @heldNth 0@ in every successor, so it is never found to be "left where it
--- was". It is taken from the number 'thresholdsOf' gave and not counted again
--- here, because that counts obligations that hold no threshold too.
-withoutObligation :: Int -> LiveNorm -> [Held] -> [Held]
-withoutObligation ix own held =
-  [ h {heldNth = h.heldNth - (if ix < h.heldIx && sameNorm own h.heldNorm then 1 else 0)}
-  | h <- held, h.heldIx /= ix ]
+-- | The thresholds a position holds without one obligation's, at its place
+-- @ix@: the act discharges it. 'shiftOrStay' pairs what is left with what the
+-- successors hold, each held threshold accounting for at most one, so a second
+-- use of the act's rule that the act arms at the same place and instant is
+-- found to be new (legalese/l4-ide#1194).
+withoutObligation :: Int -> [Held] -> [Held]
+withoutObligation ix held = [ h | h <- held, h.heldIx /= ix ]
 
 sameHeld :: Held -> Held -> Bool
 sameHeld a b = a.heldKind == b.heldKind && a.heldNth == b.heldNth && sameNorm a.heldNorm b.heldNorm
@@ -1877,30 +1872,44 @@ unaccountedFor = go
 -- costs an instant and never a tie. Matching by obligation and not by value
 -- matters: two fixed deadlines a distance apart, seen at two probes that far
 -- apart, look like one deadline that moved.
+--
+-- A deadline the position already held is found again by its kind, its place,
+-- modal, action and bearer ('sameNorm'), and its instant, and each held one
+-- accounts for at most one deadline of the successors. It is not found by
+-- 'heldNth': that numbers the obligations of a position by what they print as,
+-- which changes without the deadline moving when the parties of two uses of one
+-- rule are worked out (they print alike and then apart), and when an obligation
+-- before it is taken away by something other than the act itself
+-- (legalese/l4-ide#1205). 'heldNth' still tells apart the obligations of one
+-- successor across the probes.
 shiftOrStay :: [Held] -> [(Rational, [Held])] -> ([Rational], [Rational])
 shiftOrStay existing seen = (nubOrd (concat offs), nubOrd (concat fixs))
   where
     firsts = dedupe [ th | (_, ths) <- seen, th <- ths ]
     dedupe = foldr (\ x acc -> x : filter (not . sameHeld x) acc) []
-    (offs, fixs) = unzip (map one firsts)
-    one th0 =
+    (offs, fixs) = unzip (snd (mapAccumL one existing firsts))
+    one pool th0 =
       let obs = [ (t, th.heldAt) | (t, ths) <- seen, th <- ths, sameHeld th th0 ]
           values = nubOrd (map snd obs)
           shifts = nubOrd [ v - t | (t, v) <- obs ]
-          unchanged = [ e.heldAt | e <- existing, sameHeld e th0, [e.heldAt] == values ]
+          -- the held threshold this one is, taken out of the pool so that no
+          -- other deadline of the successors is accounted for by it too
+          (unchanged, pool') = case break (\ e -> e.heldKind == th0.heldKind && sameNorm e.heldNorm th0.heldNorm && [e.heldAt] == values) pool of
+            (before, _ : after) -> (True, before <> after)
+            (_, [])             -> (False, pool)
           -- what the residual itself says of a deadline seen at one probe only:
           -- one counting from now moves with the act, one anchored does not
           written = case th0.heldNorm.lnDue of
             UnforcedDeadline _ Nothing  -> Just True
             UnforcedDeadline _ (Just _) -> Just False
             _                           -> Nothing
-      in case (unchanged, length obs >= 2, values, shifts) of
+      in (,) pool' $ case (unchanged, length obs >= 2, values, shifts) of
            -- the act left it where it was. The position already held it (it is in
            -- 'wnFixed' for this act's own ties), and it is not new with the act, so
            -- it is not carried upstream: a deadline an EARLIER act started is held
            -- by every later position and moves with that earlier act, which is not
            -- to be told from a fixed one by looking at the later act's probes alone
-           (_ : _, _, _, _)    -> ([], [])
+           (True, _, _, _)     -> ([], [])
            (_, True, [_], _)   -> ([], values)
            (_, True, _, [_])   -> (shifts, [])
            _ | th0.heldKind == HeldDeadline, written == Just True  -> (shifts, [])
@@ -2293,7 +2302,9 @@ historyPosition ex = do
   let (rig0, tr0) = rigForEvents ex []
   position rig0 tr0 >>= \ case
     Nothing -> pure Nothing
-    Just p0 -> go [] [] p0 (zip [1 ..] ex.exStart.stHistory)
+    Just p0 -> do
+      outset <- outsetPosition ex.exClosed p0
+      go [] [] outset (zip [1 ..] ex.exStart.stHistory)
   where
     go _ steps pos [] = pure (Just (pos, reverse steps))
     go done steps parent ((i, e) : es) = do
@@ -2822,7 +2833,7 @@ expand ex node = do
     -- another) is in no residual the explorer can read; naming it is the least
     -- it owes, because the breached position looks finished and is not
     unreadTried = [ TriedUntried (unreadLine k)
-                      "it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken (a breached value keeps only its blame), or on a side of an ROR that was lost or dropped, so what it asks and when cannot be read back"
+                      "it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken, or on a side of an ROR that was lost or dropped, or left running by an earlier call whose answer is the contract explored here, so what it asks and when cannot be read back"
                   | k <- node.ndPos.posUnread ]
     tickLabel cand d = case cand.cdHypothetical of
       Right (Tick t) -> "time passes the deadline " <> prettyRatio d <> " (WAITUNTIL " <> prettyRatio t <> ")"
@@ -2874,9 +2885,7 @@ windowOf ex node pos label ownIx lives own = do
     -- discharges it, and a second use of its rule that the act arms at the same
     -- place and instant is not the same deadline left where it was
     -- (legalese/l4-ide#1194)
-    , wnHeld = case drop ownIx lives of
-        ((ownNorm, _) : _) -> withoutObligation ownIx ownNorm held
-        [] -> [ h | h <- held, h.heldIx /= ownIx ]
+    , wnHeld = withoutObligation ownIx held
     }
 
 -- | On a grid, a position whose clock, deadline or window opening is not a
