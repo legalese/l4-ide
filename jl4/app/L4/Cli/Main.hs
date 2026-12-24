@@ -50,6 +50,7 @@ import System.IO (hSetEncoding, stdin, stdout, stderr)
 
 import LSP.L4.BuildInfo (buildInfoLine)
 import LSP.L4.Server (ServerOptions, lspMain, serveLsp, serverOptionsParser)
+import LSP.L4.SolverProcess (endingSolvers)
 
 import L4.Cli.Ast (AstOptions, astCmd, astOptionsParser)
 import L4.Cli.Batch (BatchOptions, batchCmd, batchOptionsParser)
@@ -380,14 +381,18 @@ commandLineWith exts = do
     CmdExport     opts -> exportCmd     opts
     CmdOpenFisca  opts -> openFiscaCmd  opts
     CmdBlawx      opts -> blawxCmd      opts
-    CmdCatala     opts -> catalaCmd     opts
+    -- The three commands that ask a solver keep its signal handlers in place
+    -- from start to end ('endingSolvers'). @l4@ is linked with @-threaded@, where
+    -- the runtime can lose a signal that comes just as a handler is put in place
+    -- or taken away, which would otherwise happen around every solver started.
+    CmdCatala     opts -> endingSolvers (catalaCmd opts)
     CmdDocassemble opts -> docassembleCmd opts
     CmdNlg        opts -> nlgCmd        opts
     CmdLts        opts -> ltsCmd        opts
     CmdExplore    opts -> exploreCmd    exts.extEmitTargets opts
     CmdVerify     opts -> verifyCmd     opts
-    CmdProve      opts -> proveCmd      opts
-    CmdCoverage   opts -> coverageCmd   opts
+    CmdProve      opts -> endingSolvers (proveCmd opts)
+    CmdCoverage   opts -> endingSolvers (coverageCmd opts)
     CmdYscript    opts -> yscriptCmd    opts
     CmdDeploy     opts -> deployCmd     opts
     CmdRedeploy   opts -> redeployCmd   opts
