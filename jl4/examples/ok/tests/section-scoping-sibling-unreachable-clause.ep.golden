@@ -1,0 +1,20 @@
+-- legalese/l4-ide#1339: the clause that cannot be reached is checked
+-- speculatively, and sees both `x`, a's and the not-yet-inferred one of `§ b`.
+-- The branch that takes `b`'s `x` used to make the reference ambiguous; it
+-- never does with `§ b` above `§ a`, and it does not now, since a success that
+-- takes such a binding loses to one that does not (spec §12, FIX D).
+
+DECLARE Colour IS ONE OF Red, Green
+
+§ a
+x MEANS 1
+
+GIVEN c IS A Colour
+GIVETH A NUMBER
+DECIDE `pick` c   IS 0
+DECIDE `pick` Red IS x
+
+#EVAL `pick` Red
+
+§ b
+x MEANS 2

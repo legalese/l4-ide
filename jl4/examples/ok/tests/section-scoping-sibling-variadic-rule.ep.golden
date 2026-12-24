@@ -1,0 +1,23 @@
+-- legalese/l4-ide#1339: `Bag OF 1, 2` in Part 1 is the constructor `Bag` called
+-- with its arguments collected into its list (the variadic rescue), or a call
+-- of a rule `Bag a b` with two inputs, which only Part 2 defines, and which is
+-- not inferred yet when Part 1 is checked. The direct application used to
+-- succeed through Part 2's rule, so the call in Part 1 was 3. A success that
+-- takes such a binding loses to one that does not (spec §12, FIX D), so the
+-- rescue holds: `Bag OF (LIST 1, 2)`.
+
+DECLARE Bag HAS items IS A LIST OF NUMBER
+
+§ `Part 1`
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+Bag n MEANS n
+
+`the bag` MEANS Bag OF 1, 2
+
+#EVAL `the bag`
+
+§ `Part 2`
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+Bag a b MEANS a PLUS b

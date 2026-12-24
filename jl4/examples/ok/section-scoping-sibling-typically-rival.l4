@@ -1,9 +1,10 @@
--- legalese/l4-ide#1335: `f WITH b IS x` names one input of an overloaded `f`.
--- The overload that takes `b` as a STRING counts as a rival, so `a` does not
--- take its TYPICALLY default, and the answer is 100, from that overload,
--- through Part 2's `x`, a STRING that is not inferred yet. This is the answer
--- of the whole search, which the check keeps (`speculate` runs as the whole
--- search); a first try without such branches would give 10.
+-- legalese/l4-ide#1352 pins what the check does today, which is not what FIX D
+-- (spec §12) means: `f WITH b IS x` names one input of an overloaded `f`, and the
+-- overload with `b` as a STRING is a rival if it could take what is written, so
+-- that `a` does not take its TYPICALLY default. Part 1's own `x` is a NUMBER, so the
+-- rival does not fit; Part 2's `x`, a STRING not inferred yet when Part 1 is
+-- checked, makes it fit, and the call is 100, from the rival through Part 2's `x`.
+-- With the default taken it would be 3 + 7 = 10, as it is with Part 2 above.
 
 § `Part 1`
 x MEANS 7

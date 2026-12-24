@@ -933,10 +933,46 @@ a defect: writing`base's l`when`l` is a local function of the base's type is a g
   answer through them (`WITHIN d` where a later section binds `d` again, a `TYPICALLY` default
   beside an overloaded rule, an unreachable clause), and the four are fixtures that keep today's
   answer (`section-scoping-sibling-deadline-rebound.l4`, `-deadline-string.l4`,
-  `-typically-rival.l4`, `-unreachable-clause.l4`); the first is not what FIX D means, and is
-  [legalese/l4-ide#1339](https://github.com/legalese/l4-ide/issues/1339). It tries twice only in
+  `-typically-rival.l4`, `-unreachable-clause.l4`); three of the four answered what FIX D does
+  not mean, and are mended as the next paragraph says. It tries twice only in
   a module in which a name bound in a section has another binding of the same spelling in the
   module (`deferralPossible`, found once for the module).
+
+  **A success through a marked branch loses to a success of the next alternative that took none
+  (as built 2026-12-25, [legalese/l4-ide#1339](https://github.com/legalese/l4-ide/issues/1339);
+  a fault against the rule above, mended without a ruling).** `prune` lets an unmarked success
+  beat a marked one, but the sub-searches that choose among alternatives took the first
+  success from wherever it came. `WITHIN d` tries NUMBER, then PERIOD (`orElse`): a `d` of the
+  rule's own section that is a PERIOD lost to a later section's `d`, not inferred yet, which the
+  NUMBER try took, so the rule ran on the later section's deadline (BREACHED where its own `d`
+  gives FULFILLED), or the check reported an error at the later `GIVEN` although the rule's own
+  `d` fits. A variadic call `Bag OF 1, 2` took the direct application through a later section's
+  rule `Bag a b` before the rescue that collects the arguments for the constructor
+  (`orElseKeepAll`), a `#TRACE` whose start is a DATE checked as a NUMBER trace through a later
+  section's NUMBER start (`speculate`, which asks whether anything fits and counted a success
+  through a marked choice), and an unreachable clause (`speculatively`, which restores the state
+  and so the count of marked choices) made a reference ambiguous that is not with the rebinding
+  above. Now `orElse` and `orElseKeepAll` take the second alternative when the first succeeds only
+  through marked choices and the second has a success that took none, `speculatively` keeps each
+  outcome's `deferredChoices`, and the start of a `#TRACE` is asked about first through what its
+  own section binds (`speculateOwn`) and then, if neither a NUMBER nor a DATE fits so, as before.
+  `quietly` reads patterns, whose names are constructors and never marked, and is as it was.
+  `speculate` is as it was where a rival overload fits a named site only through a later section's
+  `x` (`section-scoping-sibling-typically-rival.l4`, `-typically-rival-given.l4`): the rival then
+  takes away the `TYPICALLY` default of the overload that fits through the section's own `x`, so
+  that the call is 100 and not 10, or an error at the later section's `GIVEN`; counting only a
+  success through the section's own bindings there breaks the flat fallback
+  (`-rival-only-later.l4`, where the section's own `x` fits neither overload and both would
+  succeed through the later one), so the case stays, and is
+  [legalese/l4-ide#1352](https://github.com/legalese/l4-ide/issues/1352). The programs that move
+  are the fixtures that kept today's answer and the new `section-scoping-sibling-variadic-rule.l4`
+  and `-trace-start.l4`; no other file of the repository and no file of Commons moves, measured by
+  tracing each of the decisions over every file with a section (the trace fires in none of them).
+  The residue above stays: with the rebinding ABOVE the rule (the
+  other binding concrete, in a type group of its own, §3.3.4 step 4) `WITHIN d` takes it
+  (`section-scoping-sibling-deadline-rebound.l4` with its sections the other way round is
+  BREACHED), and `Bag OF 1, 2` takes a concrete `Bag a b` above it, as the plain case of the
+  residue says.
   `jl4-core/test/SectionBinderScaleSpec.hs` holds the scale, and
   `jl4/examples/ok/section-scoping-sibling-many-conditions.l4` the shape of the report.
 
