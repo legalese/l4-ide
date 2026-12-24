@@ -52,6 +52,12 @@ FAULTS = {
   "constructor-asked-once": ("whether a value holds one constructor is taken for whether it holds another", 'once ("is " <> c, [x])', 'once ("is", [x])'),
   "first-argument-only": ("terms with the same head and first argument are taken for one", "build env f xs = once (f, xs)", "build env f xs = once (f, take 1 xs)"),
   "name-for-another": ("a name in a large script stands for the last part of its term", "Atom (sortIs i), whole' i]", "Atom (sortIs i), out (last (parts i))]"),
+  "second-value-forgotten": ("a floor that is said to be one number, and is another, is just that other", "sdClaims = clash <> claims", "sdClaims = drop (length clash) (clash <> claims)"),
+  "function-value-forgotten": ("what is said of a function at numbers is dropped once it is put in", "if constant t then pure Nothing else", "if constant t || True then pure Nothing else"),
+  "a-day-late": ("the date of a day number is the day after", "addDays (n - dayNumberFromDay start) start", "addDays (n + 1 - dayNumberFromDay start) start"),
+  "day-for-month": ("the day and the month of a day number are exchanged", '(dayPart, \\(_, _, d) -> toInteger d), (monthPart, \\(_, m, _) -> toInteger m)', '(monthPart, \\(_, _, d) -> toInteger d), (dayPart, \\(_, m, _) -> toInteger m)'),
+  "remainder-of-a-negative": ("what a negative number leaves when it is divided is negative", 'int (Known (n `mod` d))', 'int (Known (n `rem` d))'),
+  "floor-towards-zero": ("the floor of a known negative number is the whole number above it", 'v <- int (Known (n `div` d))', 'v <- int (Known (n `quot` d))'),
   "everyday-unsat-kept": ("no answer among everyday values is taken for a proof", 'Right found | says "sat" found -> pure', 'Right found -> pure'),
 }
 

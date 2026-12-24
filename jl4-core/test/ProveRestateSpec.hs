@@ -13,10 +13,14 @@ import Data.Foldable (for_)
 import Data.IORef (modifyIORef, newIORef, readIORef)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import Data.Time.Calendar (fromGregorian, gregorianMonthLength)
 import Test.Hspec
 
+import L4.Instant (dayNumberFromDay)
 import L4.Prove.Engine (Solver (..))
+import L4.Prove.Lower (dateDeclarations, dayNumberDeclarations)
 import L4.Prove.Restate (Restated (..), narrowed, restate, restatements, restating, widened)
+import L4.Prove.Smt (renderScript)
 
 spec :: Spec
 spec = describe "restating a prove script over whole numbers" do
@@ -49,11 +53,11 @@ spec = describe "restating a prove script over whole numbers" do
     replyTo (record <> goal "(< (|day of| |l4_r|) 5.0)") "sat\n((l4x0f0 7) (l4x0f1 0.0) (|l4.defined| true) (|l4.goal| false))\n"
       `shouldBe` Right "sat\n((|l4_r| (|mk r| 7 0.0)) (|l4.defined| true) (|l4.goal| false))\n"
   it "reads which constructor a choice holds, with its field" do
-    let q = choice <> goal "(not (and ((_ is amber) |l4_c|) (< 3.0 (|how long| |l4_c|))))"
+    let q = choice <> goal "(not (or ((_ is green) |l4_c|) (and ((_ is amber) |l4_c|) (< 3.0 (|how long| |l4_c|)))))"
     scriptOf q `shouldSatisfy` lacks ["declare-datatypes", "amber", "how long"]
     -- the flags are first-true: not red, amber
     let asked = Text.takeWhile (/= '\n') (snd (Text.breakOn "(get-value" (scriptOf q)))
-    asked `shouldSatisfy` has "l4x0b0"
+    asked `shouldSatisfy` has "l4x0b1"
   it "leaves unsat and unknown alone" do
     replyTo (whole <> goal "(< |l4_x| 1.0)") "unsat\n(error \"no model\")\n" `shouldBe` Right "unsat\n"
     replyTo (whole <> goal "(< |l4_x| 1.0)") "unknown\n" `shouldBe` Right "unknown\n"
@@ -196,6 +200,51 @@ spec = describe "restating a prove script over whole numbers" do
     scriptOf (whole <> goal "(< (* |l4_x| (ite (< |l4_x| 3.0) 0.5 |l4_x|)) 1.0)") `shouldSatisfy` has "(* l4x0 (ite"
   it "makes a number whole whichever way round the claim says so" do
     scriptOf (whole <> goal "(=> (= (to_real (to_int |l4_x|)) |l4_x|) (< |l4_x| 1.0))") `shouldSatisfy` lacks ["Real"]
+  describe "a number that the claim says is one value" do
+    let on facts g = whole <> "(declare-const |l4_y| Real)\n" <> goal ("(=> " <> facts <> " " <> g <> ")")
+        asserted q = [ l | l <- Text.lines (scriptOf q), "(assert " `Text.isPrefixOf` l ]
+    it "is that value, and what follows from it is worked out" do
+      asserted (on "(= |l4_x| 7.5)" "(= (+ (to_int |l4_x|) (mod (to_int (* 2.0 |l4_x|)) 4)) 10)") `shouldBe` ["(assert false)"]
+      asserted (on "(= 7.5 |l4_x|)" "(= (to_int |l4_x|) 8)") `shouldBe` ["(assert true)"]
+      -- the floor of a negative number is below it, and what it leaves when it is divided is not negative
+      asserted (on "(= |l4_x| (- 6.5))" "(and (= (to_int |l4_x|) (- 7)) (= (mod (to_int |l4_x|) 4) 1) (= (div (to_int |l4_x|) 4) (- 2)))")
+        `shouldBe` ["(assert false)"]
+      scriptOf (on "(= |l4_x| 2.0)" "(< |l4_y| (* |l4_x| 3.0))") `shouldSatisfy` lacks ["l4x0"]
+    it "is read back as that value" do
+      replyTo (on "(= |l4_x| (- 7.5))" "(= (to_int |l4_x|) 8)") "sat\n((|l4.defined| true) (|l4.goal| false))\n"
+        `shouldBe` Right "sat\n((|l4_x| (- 7.5)) (|l4.defined| true) (|l4.goal| false))\n"
+    it "may be one because of another that is" do
+      asserted (on "(and (= |l4_x| 2.0) (= (to_real (to_int (+ |l4_x| 1.5))) |l4_y|))" "(= |l4_y| 3.0)") `shouldBe` ["(assert false)"]
+    it "is not one where only a case says so" do
+      scriptOf (on "(or (= |l4_x| 7.5) (= |l4_x| 8.5))" "(= (to_int |l4_x|) 7)") `shouldSatisfy` has "(declare-const l4x0 Real)"
+    -- with either value forgotten, each of these has a counterexample that is none
+    it "is no number where it is said to be two" do
+      asserted (on "(and (= |l4_x| 7.5) (= |l4_x| 8.5))" "(= |l4_y| 1.0)") `shouldSatisfy` elem "(assert false)"
+      asserted (on "(and (= |l4_x| 7.5) (= (to_int |l4_x|) 5))" "(= |l4_y| 1.0)") `shouldSatisfy` elem "(assert false)"
+      asserted (on "(and (= (to_int |l4_x|) 5) (= (to_int |l4_y|) 5) (= |l4_x| (to_real (to_int |l4_x|))) (= |l4_y| 7.0))" "(= |l4_y| 1.0)")
+        `shouldSatisfy` elem "(assert false)"
+      -- here the floor has its value, and is gone from the claims, before the number has its own
+      asserted (on "(and (= (to_int |l4_x|) 5) (= |l4_y| 7.0) (= |l4_x| |l4_y|))" "(= |l4_y| 1.0)") `shouldSatisfy` elem "(assert false)"
+    it "keeps what is said of a function at that value, since it may be applied to an equal one" do
+      let s = scriptOf ("(declare-fun |f| (Real) Real)\n" <> on "(and (= |l4_x| 2.0) (= (|f| |l4_x|) 5.0))" "(= (+ (|f| |l4_x|) (|f| |l4_y|)) 10.0)")
+      s `shouldSatisfy` has "(assert (= (l4u0 2.0) 5.0))"
+      s `shouldSatisfy` has "(= (+ 5.0 (l4u0 l4x1)) 10.0)"
+  it "knows the date of a day number that is written out" do
+    -- on what a script declares for dates, whose formula gives the day number:
+    -- that formula, the evaluator's day number and the calendar must agree
+    let long y m = gregorianMonthLength y m
+        n k = if k < 0 then "(- " <> Text.pack (show (negate k)) <> ")" else Text.pack (show k)
+        date = (renderScript (dateDeclarations <> dayNumberDeclarations) <>) . goal
+        same (y, m, d) = "(= (|l4.civil| " <> number <> ") (|l4.mk| " <> parts <> ")) (= (|l4.dfcI| " <> parts <> ") " <> number <> ")"
+          where number = n (dayNumberFromDay (fromGregorian y m d)); parts = Text.unwords [n (toInteger d), n (toInteger m), n y]
+        dates = [ (y, m, d) | y <- [-401, -400, -5, -4, -1, 0, 1, 4, 100, 400, 1582, 1752, 1899, 1900, 1970, 2000, 2023, 2024, 2100, 2400, 9999], m <- [1 .. 12], d <- [1, long y m] ]
+    for_ [ take 63 (drop k dates) | k <- [0, 63 .. length dates - 1] ] \some ->
+      scriptOf (date ("(and " <> Text.unwords (map same some) <> ")")) `shouldSatisfy` has "(assert false)"
+    -- and not another one
+    scriptOf (date "(= (|l4.civil| 739309) (|l4.mk| 1 3 2024))") `shouldSatisfy` lacks ["(assert false)"]
+    -- the day, the month and the year are told by the names of their fields, wherever they stand
+    let yearFirst = "(declare-datatypes ((|l4.Date| 0)) (((|l4.mk| (|l4.yearI| Int) (|l4.monthI| Int) (|l4.dayI| Int)))))\n(declare-fun |l4.civil| (Int) |l4.Date|)\n"
+    scriptOf (yearFirst <> goal "(= (|l4.civil| 739310) (|l4.mk| 2024 3 1))") `shouldSatisfy` has "(assert false)"
   it "names what a script says more than once, where it would be too large in full" do
     -- each step says the one before it twice: a million times in all, and 20 with names
     let step n = "(define-fun f" <> n' <> " ((x Real)) Real (ite (< (f" <> p <> " x) " <> n' <> ".0) (+ (f" <> p <> " x) 1.0) x))\n"
