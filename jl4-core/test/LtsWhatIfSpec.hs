@@ -42,7 +42,15 @@
 --      what-if's own wording, never the evaluator's "not in scope"; and one
 --      the residual HAS forced (a GIVEN under a projection) is read through
 --      and tried. A WHERE local under a section is refused the same way and
---      named as the rule wrote it, not section-qualified.
+--      named as the rule wrote it, not section-qualified;
+--  16. a start, or the stamp of an event, that the file writes as a name is
+--      worked out by the evaluator, so the clock stands where the machine
+--      counts from and a deadline is dated on it; the reader that works
+--      nothing out ('literalOnly') still reads the literal stamps alone;
+--  17. an act is held to the step of the obligation it was built for, which
+--      one rule used for two obligations writes at one place: the obligations
+--      of a place are paired with their own steps, and an act has the last
+--      reason its own obligation gave, not the first of the place.
 module LtsWhatIfSpec (spec) where
 
 import Data.Foldable (for_)
@@ -52,7 +60,7 @@ import L4.API.VirtualFS (vfsFromList, checkWithImports)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Evaluate.ValueLazy (NF (..))
 import L4.EvaluateLazy (EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), resolveEvalConfig)
-import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (Branch (..), DeonticStep (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Machine (emptyEnvironment, pattern ValFulfilled)
 import L4.Lts.Marking
 import L4.Lts.WhatIf
@@ -468,6 +476,91 @@ whereSrc = Text.unlines
   , "  PARTY Alice DOES pay OF 42 AT 1"
   ]
 
+-- 16. a start and a stamp written as names
+namedClockSrc :: Text.Text
+namedClockSrc = Text.unlines $ prologue <>
+  [ "GIVETH A NUMBER"
+  , "start MEANS 5"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "c MEANS PARTY Alice MUST deliver WITHIN 7"
+  , ""
+  , "-- the start is a name whose value is 5"
+  , "#TRACE c AT start WITH"
+  , ""
+  , "-- the contract is done at 1, and the last event is stamped by a name whose value is 5"
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Alice DOES deliver AT start"
+  ]
+
+-- 17. one rule, used for two obligations: both are written at one place
+sharedRuleSrc :: Text.Text
+sharedRuleSrc = Text.unlines $ prologue <>
+  [ "GIVEN who IS A Person"
+  , "GIVETH DEONTIC Person Action"
+  , "guarded who MEANS PARTY who MUST pay 5 PROVIDED 1 > 2 WITHIN 7"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "c MEANS (guarded Alice) RAND (guarded Bob)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  ]
+
+-- 17. the same rule, each use with an amount of its own, and an event that
+--     neither takes: the steps hold a reason for that event and, beside it,
+--     the reason each obligation had for the trace's own
+sharedRuleEventSrc :: Text.Text
+sharedRuleEventSrc = Text.unlines $ prologue <>
+  [ "GIVEN who IS A Person"
+  , "      sum IS A NUMBER"
+  , "      least IS A NUMBER"
+  , "GIVETH DEONTIC Person Action"
+  , "sized who sum least MEANS PARTY who MUST pay (EXACTLY sum) PROVIDED least > 9 WITHIN 10"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "c MEANS (sized Alice 7 3) RAND (sized Alice 9 4)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES pay 1 AT 1"
+  ]
+
+-- 17. a breach that leaves a duty running: bob's deadline passes and breaches the RAND at once, and alice's
+--     duty is carried past the breach
+carriedSrc :: Text.Text
+carriedSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF alice, bob"
+  , "DECLARE Step IS ONE OF stop"
+  , ""
+  , "GIVETH A DEONTIC Person Step"
+  , "c MEANS"
+  , "       (PARTY alice MUST stop WITHIN 5 LEST BREACH BY alice)"
+  , "  RAND (PARTY bob MUST stop WITHIN 3 LEST BREACH BECAUSE \"late\")"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  ]
+
+-- 17. a use of a rule beside a lost ROR side: carol's act loses the left side,
+--     where dave's duty goes on running (the position carries it), and erin's
+--     use of the same rule is live on the right. The place of `duty` holds two
+--     waiting steps and one obligation in force
+sharedRuleLostSideSrc :: Text.Text
+sharedRuleLostSideSrc = Text.unlines
+  [ "DECLARE Person IS ONE OF alice, carol, dave, erin"
+  , "DECLARE Step IS ONE OF go, stop"
+  , ""
+  , "GIVEN p IS A Person"
+  , "GIVETH A DEONTIC Person Step"
+  , "duty p MEANS PARTY p MUST stop WITHIN 5 HENCE FULFILLED LEST BREACH BY p"
+  , ""
+  , "GIVETH A DEONTIC Person Step"
+  , "stale MEANS"
+  , "       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (duty dave))"
+  , "  ROR  ((duty erin) RAND (PARTY alice MAY go WITHIN 10 HENCE BREACH BY alice))"
+  , ""
+  , "#TRACE stale AT 0 WITH"
+  ]
+
 spec :: Spec
 spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
 
@@ -776,3 +869,108 @@ spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
   it "the modal is read from the residual, not decided here" $ do
     es <- enabledAt 0 shantSrc
     [ n.lnModal | InEffect n <- es.esPosition.posMarking ] `shouldBe` [DMustNot]
+
+  it "16. a start and an event's stamp written as names are worked out by the evaluator: the clock stands where the machine counts from" $ do
+    mr <- rigOf namedClockSrc
+    (rig, traces) <- maybe (fail "no rig") pure mr
+    let enabledWith closed tr = enabledSetWith closed rig tr >>= maybe (fail "the position did not evaluate") pure
+    -- the start is a name whose value is 5: the clock is 5, the deadline 12, and the tick past it 13
+    es <- enabledWith (closedIn rig) (traces !! 0)
+    es.esPosition.posClock `shouldBe` 5
+    map row es.esOutcomes `shouldBe`
+      [ Row (ActOf "Alice" "deliver" 5) Discharges
+      , Row (TickAt 13 ["Alice"]) (Breaches (Just "Alice")) ]
+    -- the last event is stamped by a name: the clock is its value
+    es' <- enabledWith (closedIn rig) (traces !! 1)
+    es'.esPosition.posClock `shouldBe` 5
+    -- the reader that works nothing out (the durable ledger's, 'enabledSet') reads the literals alone
+    lit <- enabledWith literalOnly (traces !! 0)
+    lit.esPosition.posClock `shouldBe` 0
+    lit' <- enabledWith literalOnly (traces !! 1)
+    lit'.esPosition.posClock `shouldBe` 1
+
+  describe "17. the obligation an act was built for" $ do
+    let refsOf src = do
+          mr <- rigOf src
+          (rig, traces) <- maybe (fail "no rig") pure mr
+          tr <- case traces of
+            (t : _) -> pure t
+            []      -> fail "no trace"
+          pos <- position rig tr >>= maybe (fail "no position") pure
+          pure (stepRefs pos (map (renderLive pos.posContext) (obligationsOf pos)))
+        acts es = [ s | Row (ActOf {}) s <- map row es.esOutcomes ]
+    it "pairs the obligations written at one place with their own steps, in the order the residual holds them" $ do
+      refs <- refsOf sharedRuleSrc
+      map (fmap (.srActivation)) refs `shouldBe` [Just 1, Just 2]
+      case refs of
+        [Just a, Just b] -> a.srSite `shouldBe` b.srSite
+        _ -> expectationFailure ("expected two keys, got " <> show refs)
+    it "pairs none of the obligations of a place that holds a step of an obligation no longer in force" $ do
+      mr <- rigOf sharedRuleLostSideSrc
+      (rig, tr) <- case mr of
+        Just (rig, tr : _) -> pure (rig, tr)
+        _ -> fail "no rig"
+      pos <- position rig tr >>= maybe (fail "no position") pure
+      -- carol's act loses the left side, and dave's duty goes on running beside erin's use of the same rule:
+      -- two steps wait at the place of `duty` and one obligation is in force there
+      cands <- candidatesOf rig tr pos
+      carol <- case [ c | c <- cands, Right Act {hyParty = p} <- [c.cdHypothetical], prettyLayout p == "carol" ] of
+        (c : _) -> pure c
+        []      -> fail "no act of carol"
+      child <- tryCandidateFrom rig tr pos carol >>= maybe (fail "no position after carol") pure . snd
+      let refs = stepRefs child (map (renderLive child.posContext) (obligationsOf child))
+      -- erin's duty is not paired, and alice's, which is alone at its own place, is
+      case refs of
+        [Nothing, Just _] -> pure ()
+        _ -> expectationFailure ("expected [Nothing, Just _], got " <> show refs)
+    it "pairs an obligation the position carried from the one before by the key it was carried with" $ do
+      mr <- rigOf carriedSrc
+      (rig, tr) <- case mr of
+        Just (rig, tr : _) -> pure (rig, tr)
+        _ -> fail "no rig"
+      pos <- position rig tr >>= maybe (fail "no position") pure
+      -- bob's deadline passes, which breaches the RAND at once, and alice's duty goes on running
+      cands <- candidatesOf rig tr pos
+      tick <- case [ c | c@MkCandidate {cdKind = TickPast 3 _} <- cands ] of
+        (c : _) -> pure c
+        []      -> fail "no tick past 3"
+      child <- tryCandidateFrom rig tr pos tick >>= maybe (fail "no position after the tick") pure . snd
+      carried <- carryBreach (closedIn rig) pos child
+      case carried.posPending of
+        [p] -> stepRefs carried (map (renderLive carried.posContext) (obligationsOf carried)) `shouldBe` [Just (stepRefOf p.pdKey)]
+        ps  -> expectationFailure ("expected one obligation carried, got " <> show (length ps))
+    it "gives each act the reason of its own obligation: the second use of the rule is not passed over for the first's" $ do
+      es <- enabledAt 0 sharedRuleSrc
+      acts es `shouldBe` [Passed GuardFalse, Passed GuardFalse]
+    it "gives an act the reason its own obligation had for the hypothetical event, and not one it had for an earlier event" $ do
+      -- `pay 9` is not taken by the first use, and the first use passed over the trace's own event
+      -- (`pay 1`) as not the act awaited; the second use passed `pay 1` over the same way and
+      -- `pay 9` for its condition, which is its own reason
+      es <- enabledAt 0 sharedRuleEventSrc
+      acts es `shouldBe` [Passed GuardFalse, Passed GuardFalse]
+    it "gives the act of an obligation that has no key the reason its place gives when they agree, and none when they differ" $ do
+      es <- enabledAt 0 sharedRuleSrc
+      let candidate = [ o | o <- es.esOutcomes, Just ref <- [o.ocCandidate.cdStep], ref.srActivation == 2 ]
+      case candidate of
+        (o : _) -> do
+          -- the steps of the two obligations at the place: Alice's did not match the party, Bob's did not hold
+          confirmAct o.ocCandidate.cdKind o.ocCandidate.cdStep o.ocSteps (Advancing []) `shouldBe` PassedOver GuardFalse
+          case confirmAct o.ocCandidate.cdKind Nothing o.ocSteps (Advancing []) of
+            Untried why -> why `shouldSatisfy` Text.isInfixOf "cannot tell this act's obligation from another of the same rule"
+            other -> expectationFailure ("expected Untried, got " <> show other)
+        [] -> expectationFailure "no candidate for the second obligation"
+    it "is Untried, and gives no reason, when the step of the obligation the act was built for says the party did not match" $ do
+      es <- enabledAt 0 sharedRuleSrc
+      case [ o | o <- es.esOutcomes, Just ref <- [o.ocCandidate.cdStep], ref.srActivation == 2 ] of
+        (o : _) | Just ref <- o.ocCandidate.cdStep -> do
+          let own :: DeonticStep -> Bool
+              own s = case s.dsNorm of
+                Just k -> k.nkSite == ref.srSite && k.nkActivation == ref.srActivation && s.dsOutcome == GuardFailed
+                Nothing -> False
+              -- the machine's own step for the obligation, said the other way
+              mismatched = [ if own s then s {dsOutcome = PartyMismatch} else s | s <- o.ocSteps ]
+          length (filter own o.ocSteps) `shouldBe` 1
+          case confirmAct o.ocCandidate.cdKind o.ocCandidate.cdStep mismatched (Advancing []) of
+            Untried why -> why `shouldSatisfy` Text.isInfixOf "did not take it as that party's"
+            other -> expectationFailure ("expected Untried, got " <> show other)
+        _ -> expectationFailure "no candidate for the second obligation"
