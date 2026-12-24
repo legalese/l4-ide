@@ -35,6 +35,7 @@ jobs:
       dmn: ${{ steps.filter.outputs.dmn }}
       catala: ${{ steps.filter.outputs.catala }}
       bpmn: ${{ steps.filter.outputs.bpmn }}
+      axeyum: ${{ steps.filter.outputs.axeyum }}
     steps:
       # For merge_group AND push, paths-filter diffs base_sha..head_sha via git,
       # so the repo must be checked out with history. Without this, push events
@@ -50,7 +51,7 @@ jobs:
         id: filter
         with:
           filters: |
-            # `.github/workflows/pr-checks.yml` appears in five filters below,
+            # `.github/workflows/pr-checks.yml` appears in seven filters below,
             # for the reason the mlir one has always given: this file IS the
             # definition of those jobs, so a change to it must re-run them or it
             # merges unmeasured. That was not academic — the merge-queue cache
@@ -88,6 +89,12 @@ jobs:
               # The z3 the tests run against, and the extension ships.
               - 'etc/z3.pin'
               - 'etc/fetch-z3.sh'
+              # The axeyum job runs the `l4` this job builds, so what starts
+              # that one has to start this one too; and the wasm-build job runs
+              # check-wasm.mjs, which loads L4's module with web/l4.mjs.
+              - 'experiments/axeyum/driver/**'
+              - 'experiments/axeyum/bin/*.mjs'
+              - 'experiments/axeyum/web/l4.mjs'
             typescript:
               - '**/*.ts'
               - '**/*.tsx'
@@ -250,6 +257,22 @@ jobs:
               - 'jl4/tests-cli/CliTest/Catala.hs'
               - 'jl4/examples/catala/**'
               - 'etc/validate-catala.mjs'
+              # See the note on the haskell filter.
+              - '.github/workflows/pr-checks.yml'
+            # What `l4 prove` asks a solver, how it reads the answer, and the
+            # files it is tried on. Every entry is also in `haskell`, directly
+            # or as a `.hs` file.
+            axeyum:
+              - 'jl4-core/src/L4/Prove/**'
+              - 'jl4/app/L4/Cli/Prove.hs'
+              - 'jl4-lsp/src/LSP/L4/SolverProcess.hs'
+              # The libraries some of those files import.
+              - 'jl4-core/libraries/**'
+              - 'jl4/tests-cli/fixtures/prove/**'
+              - 'etc/z3.pin'
+              - 'etc/fetch-z3.sh'
+              - 'experiments/axeyum/driver/**'
+              - 'experiments/axeyum/bin/check-verdicts.mjs'
               # See the note on the haskell filter.
               - '.github/workflows/pr-checks.yml'
 
@@ -1348,6 +1371,22 @@ jobs:
             bin/linux-x64/jl4-service.sha256
           retention-days: 14
 
+      # For the axeyum job, which has no GHC.
+      - name: Package l4 for the axeyum job
+        if: needs.changes.outputs.axeyum == 'true' && github.event_name == 'pull_request'
+        run: |
+          mkdir -p bin/axeyum-job
+          cp "$(cabal list-bin exe:l4)" bin/axeyum-job/l4
+          strip bin/axeyum-job/l4
+
+      - name: Upload l4 for the axeyum job
+        if: needs.changes.outputs.axeyum == 'true' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: l4-for-axeyum
+          path: bin/axeyum-job/l4
+          retention-days: 7
+
       # ---- Cache maintenance (base-branch push only) --------------------------
       # PR and merge_group runs are pure cache CONSUMERS: they RESTORE the base
       # cache (steps above) but never SAVE. Only a push to a base branch
@@ -1440,6 +1479,81 @@ jobs:
           name: mq-warmup-haskell
           path: /tmp/mq-warmup/
           retention-days: 7
+
+  # ============================================
+  # Axeyum: the experimental solver of `l4 prove`, beside z3
+  # ============================================
+  # `l4 prove --solver axeyum` puts a question in other forms than the one z3
+  # gets (jl4-core/src/L4/Prove/Restate.hs), and the tests of the haskell job
+  # use stand-ins for Axeyum. This job runs the real one, on every file under
+  # jl4/tests-cli/fixtures/prove, and fails if it proves what z3 refutes or the
+  # other way round, if a run does not come to its end, or if either solver
+  # settles far fewer questions than it does.
+  #
+  # Axeyum is built from its source at the commit named here, the only one
+  # `experiments/axeyum/` has been tried with. That runs the build scripts of
+  # the packages Cargo.lock names, so the job's token can only read, it is not
+  # part of the haskell job, whose token can do more, and it runs on pull
+  # requests alone, and not on one whose branch is `unstable` itself. A token's
+  # permissions do not cover the artifacts of a run, and one of a run on
+  # unstable is what merge groups start their Haskell build from.
+  # Nothing is cached: a cache of a pull request serves that one alone.
+  #
+  # It is not in the merge queue's list of required checks (2026-12-24), so a
+  # failure shows on the pull request and does not stop the queue.
+  axeyum:
+    name: Axeyum Beside z3
+    needs: [changes, haskell]
+    if: needs.changes.outputs.axeyum == 'true' && github.event_name == 'pull_request' && github.head_ref != 'unstable'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 45
+    env:
+      AXEYUM_COMMIT: b7cecdf420ed89c042f07814fd1c1d64d7194c94
+      RUST: "1.100.1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # `cargo test` is of the driver: what it says of a proof, that a
+      # certificate Axeyum's checker rejects is no answer, and that it stops at
+      # its limit.
+      - name: Build the solver and test its driver
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST" --profile minimal
+          mkdir -p experiments/axeyum/vendor/axeyum
+          git -C experiments/axeyum/vendor/axeyum init -q
+          git -C experiments/axeyum/vendor/axeyum fetch -q --depth 1 https://github.com/mjbommar/axeyum.git "$AXEYUM_COMMIT"
+          git -C experiments/axeyum/vendor/axeyum checkout -q FETCH_HEAD
+          cd experiments/axeyum/driver
+          export AXEYUM_REV="${AXEYUM_COMMIT:0:10}"
+          cargo "+$RUST" build --release --locked --bin l4-axeyum
+          cargo "+$RUST" test --release --locked
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: l4-for-axeyum
+          path: bin
+
+      # On 2026-12-24, on a busy Mac, z3 settled 446 and Axeyum 317 of the 537
+      # questions in the files at the top of that folder, with 2 seconds each.
+      # The two numbers below are well under that because a slower machine
+      # settles fewer in the same time. They are there for a solver that stops
+      # answering, and do not notice the loss of a few questions.
+      - name: Do Axeyum and z3 agree?
+        env:
+          JL4_LIBRARY_PATH: ${{ github.workspace }}/jl4-core/libraries
+          Z3_EXE: ${{ github.workspace }}/z3/z3
+          AXEYUM_EXE: ${{ github.workspace }}/experiments/axeyum/driver/target/release/l4-axeyum
+        run: |
+          set -euo pipefail
+          bash etc/fetch-z3.sh linux-x64 z3
+          chmod +x bin/l4
+          "$AXEYUM_EXE" --version
+          node experiments/axeyum/bin/check-verdicts.mjs --l4 bin/l4 --timeout 2 --jobs 4 --z3-at-least 400 --axeyum-at-least 250
 
   # ============================================
   # DMN: both engines, over the committed goldens
@@ -2310,6 +2424,17 @@ jobs:
             
             test().catch(e => { console.error(e); process.exit(1); });
           "
+
+      # `l4 prove` in L4's module, with stand-ins for the solver a page would
+      # bring: what it does with each kind of answer, errors and nonsense too.
+      - name: Test the proofs of the WASM module
+        env:
+          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
+        run: |
+          mkdir -p experiments/axeyum/out/l4
+          cp "$WASM_PATH" experiments/axeyum/out/l4/jl4-core.wasm
+          cp dist-newstyle/jl4-wasm.mjs experiments/axeyum/out/l4/jl4-core.mjs
+          ~/.ghc-wasm/nodejs/bin/node experiments/axeyum/bin/check-wasm.mjs
 
       - name: Build summary
         env:
