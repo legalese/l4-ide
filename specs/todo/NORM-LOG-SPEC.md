@@ -689,10 +689,10 @@ _Options not taken, as the card printed them:_
 **A:** left then right, documented.
 **C:** A plus a loud error when a read and a sibling's write overlap at one event, in either direction.
 
-**N19, equal records — ANSWERED 2026-12-24 (Meng, typed in a session of the programme): two copies that each record are two records.**
+**N19, equal records — ANSWERED 2026-12-24 (Meng, typed in a session of the programme): two records, one on each side of an "and", are two records.**
 The question put to Meng (legalese/l4-ide#1252): the same rule on both sides of an "and", each side making the same record; should L4 count two, with a warning in `l4 check`?
 Meng: _"I agree with counting two records, one on each side of an and."_
-So a `RECALL ALL` made at a later event lists both records when they are made on the two sides of a `RAND` (and by the members of an `EVERY`, which run as its sides), and a count over the list counts both; before this, it stopped with "The two sides of a RAND read each other's records" (`jl4-core/src/L4/EvaluateLazy/SiblingReads.hs`, rule 3).
+So a `RECALL ALL` made at a later event lists both records when they are made on the two sides of a `RAND` (and by the members of an `EVERY`, which run as its sides: assumed, not ruled), and a count over the list counts both; before this, it stopped with "The two sides of a RAND read each other's records" (`jl4-core/src/L4/EvaluateLazy/SiblingReads.hs`, rule 3).
 Meng was asked about an "and" and about nothing else, so across an `ROR` the refusal stays, with a hint that says what to do: assumed, not ruled, still refused (the self-calling `ROR` of source-patterns entry 5.13 is the case: it stops, as it did).
 A plain `RECALL` is unchanged: it gives the last record, and the last of two equal records is the same whichever is last (N19's "Equal values are not an error", built for it in legalese/l4-ide#1258).
 The ruling agrees with L1 of the Recursion Limits card (2026-11-20, option A, `EVERY-EACH-QUANTIFIER-SPEC.md`, "The same rule on both sides"), which counts the same rule twice in a breach report; it extends the count to the ledger.
@@ -700,7 +700,7 @@ The condition on it, built with it: `l4 check` warns (`lint/same-rule-on-both-si
 What this changes in what authors meet: a contract that put the same rule on both sides of a `RAND` and read the cell with `RECALL ALL` used to stop at run time and now answers with both entries (the unnumbered tally of source-patterns entry 5.13 is the example: both copies take the first charge, so the account holds it twice and the second charge not at all, and the warning says so).
 Where the two records are different values the run still stops at the second record (N19), and a read at the instant of the records is still refused (a match does not see what a sibling records while matching the same event).
 Equality is as the check prints the values (`knownEqual`): a number that is not whole is compared through `Double`, so two numbers that differ past its precision pass for equal and a `RECALL ALL` then shows which of them came first, and two functions print alike.
-The warning follows rules defined in the same file, takes operands as written, and counts a record behind a branch that cannot run; it does not see the same rule through a wrapper, through another spelling of an input, from another file, or in two different chains.
+The warning follows rules defined in the same file, takes operands as written, and counts a record behind a branch that cannot run; it does not see the same rule through a wrapper, through another spelling of an input, from another file, or in two different chains, nor a rule that starts itself again through a `HENCE` (a tally written as a `RAND` of charging, paying and booking that calls itself runs and counts every record of every copy: legalese/l4-ide#1304 asks that `l4 check` say so).
 
 **legalese/l4-ide#1273 — ANSWERED 2026-12-24 (Singapore time), in chat and not on a bench: a contract that is resumed later than it was paused keeps its original deadlines.**
 Asked: "Should L4 keep a contract's original deadlines when it's resumed later than it was paused, so that in this example P is in breach at day 5?"

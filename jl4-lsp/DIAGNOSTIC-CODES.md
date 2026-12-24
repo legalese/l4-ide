@@ -184,7 +184,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                             |
 | `lint/percent-reach-changed`           | `check`  | A % after a call's last input, which divided the whole call until now. One release only.   |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
-| `lint/same-rule-on-both-sides`         | `check`  | The same rule twice in one RAND or ROR chain, and it makes a record.                       |
+| `lint/same-rule-on-both-sides`         | `check`  | The same rule twice in one RAND chain, and it makes a record.                              |
 | `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.          |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |
 | `lint/suspicious-clause-pattern`       | `check`  | A clause pattern is a new name close to a value of its input's type. Severity Information. |

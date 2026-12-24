@@ -399,7 +399,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
                   ]
                   ++
                   -- legalese/l4-ide#1252: the same rule twice in one chain
-                  -- of RAND or ROR, and it makes a record
+                  -- of RAND, and it makes a record
                   [ MkCheckErrorWithContext (CheckWarning (SameRuleOnBothSides c)) None
                   | c <- copiesOfARule prettyLayout rprog
                   ]
@@ -11457,8 +11457,8 @@ prettyCheckWarning = \ case
     , "  " <> quoted <> at c.firstAt <> " and " <> quoted <> at c.secondAt <> ","
     , ""
     , "and it makes a record of " <> ledger <> " `" <> c.cell <> "`" <> atWrite <> "."
-    , "Each copy takes every event the RAND takes, so each makes its own record, and the ledger holds one for each copy."
-    , "A RECALL ALL lists every record, and a count over that list counts each; a plain RECALL gives the last, one value."
+    , "Each copy takes every event the RAND takes, so each makes its own record, and the ledger holds at least one for each copy."
+    , "A RECALL ALL over records made on the sides of a RAND lists every record, and a count over that list counts each; a plain RECALL gives the last, one value."
     , "If that is meant, nothing is wrong."
     , "If the copies are one duty, write it once; to keep copies apart, give each its own input (a charge number in the act), so that each takes only its own."
     ]

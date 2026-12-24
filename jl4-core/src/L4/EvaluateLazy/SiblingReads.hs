@@ -39,7 +39,8 @@
 -- in step, that number is the event's position in the trace. The check
 -- refuses a read that saw a sibling's record not 'earlier' than it, a read
 -- that missed one 'earlier' than it, and a @RECALL ALL@ that saw sibling
--- records out of that order and not known to be equal. The check changes no read, stores nothing in
+-- records out of that order, unless they are known to be equal and part at a
+-- @RAND@. The check changes no read, stores nothing in
 -- the ledger, and forces nothing: a compound's time that is still a thunk is
 -- logged as the compound's start ('StartOf') and filled in once the machine
 -- has evaluated it for its own reasons.
