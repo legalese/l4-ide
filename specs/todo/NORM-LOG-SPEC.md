@@ -708,6 +708,8 @@ A side of a `RAND` or an `ROR` can run another contract with `EVALTRACE`, for th
 The check on two sides' records used to compare those times with the other side's, so `l4 run` could stop a contract that is in time order, or let the older of two records stand last without a word.
 Now such a read or record counts at the clock of the side that runs the other contract; between the sides of a `RAND` or an `ROR` inside that run, the run's own times count, as before (`beginInnerRun` in `jl4-core/src/L4/EvaluateLazy/SiblingReads.hs`).
 A side that goes on with what an earlier `EVALTRACE` left over is not such a case: that run is the side's own past, and its records keep their times.
+If the side needed that run's answer for a value or a condition first, as in `HENCE (IF met left THEN FULFILLED ELSE left)`, the run was made then, and counts then.
+A run whose leftover is the next step of a side (`HENCE (EVALTRACE …)`) keeps its times too, although the leftover's duties begin again at that step, so such a run to day 40 in a step reached on day 1 can be stopped as out of order: an error and not a wrong answer, left as it was.
 
 **legalese/l4-ide#1273 — ANSWERED 2026-12-24 (Singapore time), in chat and not on a bench: a contract that is resumed later than it was paused keeps its original deadlines.**
 Asked: "Should L4 keep a contract's original deadlines when it's resumed later than it was paused, so that in this example P is in breach at day 5?"
