@@ -6,6 +6,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
+  CloneCancelled,
   CloneError,
   cloneFolder,
   gitRunner,
@@ -189,15 +190,114 @@ describe('cloneFolder', { skip: !hasGit && 'git is not installed' }, () => {
     assert.ok(has(clone, 'subjects/sg/b/rules.l4'))
   })
 
-  test('says to pull for a folder newer than the clone', async () => {
+  const yes = async () => true
+  const commitIn = (dir: string, files: Record<string, string>) => {
+    for (const [name, text] of Object.entries(files)) {
+      fs.writeFileSync(path.join(dir, name), text)
+    }
+    execFileSync(
+      'git',
+      ['-c', 'user.name=Test', '-c', 'user.email=test@example.com'].concat([
+        'commit',
+        '-qam',
+        'mine',
+      ]),
+      { cwd: dir }
+    )
+  }
+
+  test('pulls a folder newer than the clone when the user says yes', async () => {
     const parent = path.join(tmp, 'older')
     fs.mkdirSync(parent)
-    await cloneFolder(git, parent, { url, folder: 'subjects/sg/a' }, log)
-    commit({ 'subjects/sg/new/rules.l4': 'new' })
-    await assert.rejects(
-      cloneFolder(git, parent, { url, folder: 'subjects/sg/new' }, log),
-      (err) => err instanceof CloneError && /pull/.test(err.message)
+    const clone = await cloneFolder(
+      git,
+      parent,
+      { url, folder: 'subjects/sg/a' },
+      log
     )
+    commit({ 'subjects/sg/new/rules.l4': 'new' })
+
+    let asked = 0
+    await assert.rejects(
+      cloneFolder(git, parent, { url, folder: 'subjects/sg/new' }, log, () => {
+        asked++
+        return Promise.resolve(false)
+      }),
+      (err) => err instanceof CloneCancelled
+    )
+    assert.equal(asked, 1)
+    assert.ok(!has(clone, 'subjects/sg/new'))
+
+    assert.equal(
+      await cloneFolder(
+        git,
+        parent,
+        { url, folder: 'subjects/sg/new' },
+        log,
+        yes
+      ),
+      clone
+    )
+    assert.ok(has(clone, 'subjects/sg/new/rules.l4'))
+    assert.ok(has(clone, 'subjects/sg/a/rules.l4'))
+  })
+
+  test('asks nothing for a folder the upstream lacks too', async () => {
+    const parent = path.join(tmp, 'nowhere')
+    fs.mkdirSync(parent)
+    await cloneFolder(git, parent, { url, folder: 'subjects/sg/a' }, log)
+    await assert.rejects(
+      cloneFolder(git, parent, { url, folder: 'subjects/zz' }, log, () =>
+        assert.fail('asked')
+      ),
+      (err) => err instanceof CloneError && /has no folder/.test(err.message)
+    )
+  })
+
+  test('does not pull over commits of the clone’s own', async () => {
+    const parent = path.join(tmp, 'diverged')
+    fs.mkdirSync(parent)
+    const clone = await cloneFolder(
+      git,
+      parent,
+      { url, folder: 'subjects/sg/a' },
+      log
+    )
+    commitIn(clone, { 'subjects/sg/a/rules.l4': 'mine' })
+    commit({ 'subjects/sg/later/rules.l4': 'later' })
+    await assert.rejects(
+      cloneFolder(git, parent, { url, folder: 'subjects/sg/later' }, log, () =>
+        assert.fail('asked')
+      ),
+      (err) =>
+        err instanceof CloneError && /commits of its own/.test(err.message)
+    )
+    assert.ok(!has(clone, 'subjects/sg/later'))
+  })
+
+  test('does not pull over changes the pull would overwrite', async () => {
+    const parent = path.join(tmp, 'edited')
+    fs.mkdirSync(parent)
+    const clone = await cloneFolder(
+      git,
+      parent,
+      { url, folder: 'subjects/sg/a' },
+      log
+    )
+    fs.writeFileSync(path.join(clone, 'subjects/sg/a/rules.l4'), 'edited')
+    commit({
+      'subjects/sg/a/rules.l4': 'a2',
+      'subjects/sg/newest/rules.l4': 'newest',
+    })
+    await assert.rejects(
+      cloneFolder(git, parent, { url, folder: 'subjects/sg/newest' }, log, yes),
+      (err) => err instanceof CloneError && /Commit or stash/.test(err.message)
+    )
+    assert.equal(
+      fs.readFileSync(path.join(clone, 'subjects/sg/a/rules.l4'), 'utf8'),
+      'edited'
+    )
+    assert.ok(!has(clone, 'subjects/sg/newest'))
   })
 
   test('says so when the repository has no such folder', async () => {

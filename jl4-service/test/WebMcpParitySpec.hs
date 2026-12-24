@@ -16,6 +16,16 @@
 -- skipped (pending) where @node@ is not on the PATH, unless the environment
 -- variable @CI@ is set: a CI run without @node@ would otherwise skip it silently,
 -- so there it fails and says why.
+--
+-- The same goes for the names of the tools themselves: every name is one that
+-- Anthropic's rule @^[a-zA-Z0-9_-]{1,64}$@ accepts, whatever the deployment ids
+-- (the service takes up to 128 characters of them); no two functions whose
+-- names are the same once sanitized share a tool name; and the script and the
+-- endpoint give each function the same one. Not covered (legalese/l4-ide#1296):
+-- a deployment id or a function name that starts with a digit, where the two
+-- do not yet agree; a function whose sanitized name is a fixed tool's, which
+-- only the script gives a suffix; and a suffixed name that is another
+-- function's plain name, which both give to two tools.
 module WebMcpParitySpec (spec) where
 
 import Test.Hspec
@@ -25,7 +35,8 @@ import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
 import qualified Data.ByteString.Lazy as LBS
 import qualified Data.ByteString.Lazy.Char8 as LBS8
-import Data.Char (toLower)
+import Control.Monad (forM_)
+import Data.Char (isAscii, isAlphaNum, toLower)
 import Data.Foldable (toList)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
@@ -40,7 +51,9 @@ import System.Environment (lookupEnv)
 import System.Process (readProcessWithExitCode)
 
 import L4.FunctionSchema (Parameter (..), Parameters (..))
+import McpServer (buildToolNames)
 import Shared (sanitizeParameters)
+import Types (FunctionSummary (..))
 import WebMCPPage (RawJs (..), renderOrgWebMCPScript)
 
 -- | Runs the script against the deployments it is given, and prints, for each tool
@@ -74,7 +87,7 @@ harness = Text.unlines
   , "const ev = await ready;"
   , "const ascii = (s) => s.replace(/[\\u0080-\\uffff]/g, (c) => '\\\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));"
   , "if (ev.type !== 'webmcp-ready') { console.log(ascii(JSON.stringify({ error: String(ev.detail && ev.detail.error) }))); process.exit(0); }"
-  , "console.log(ascii(JSON.stringify(tools.map((t) => ({ name: t.name, properties: Object.keys(t.inputSchema.properties) })))));"
+  , "console.log(ascii(JSON.stringify(tools.map((t) => ({ name: t.name, description: t.description, properties: Object.keys(t.inputSchema.properties) })))));"
   ]
 
 -- | Runs the script against one deployment with a rule @fa@, calls the rule's
@@ -129,7 +142,8 @@ paramsOf names = MkParameters
 
 -- | The names that stress the two sanitisers: a letter outside the BMP (U+20000)
 -- placed where the 60-character cut falls, two names that collide once cut (so that
--- both are given a hash suffix), a non-ASCII BMP letter, a dot, and plain names.
+-- both are given a hash suffix), non-ASCII BMP letters that become plain ones and
+-- that do not, a dot, and plain names.
 trickyNames :: [Text]
 trickyNames =
   [ Text.replicate 58 "a" <> "\x20000" <> "b"     -- 60 characters, 61 UTF-16 units
@@ -140,6 +154,11 @@ trickyNames =
   , "\x03A9mega"
   , "dotted.name."
   , "has capacity"
+  , "Geb\x00FChr f\x00FCr eine \x00C4nderung"   -- accents become plain letters
+  , "Gr\x00F6\x00DF\&e"                         -- the sharp s has no accent to drop: it is ss
+  , "\x05D4\x05D0\x05DD \x05D4\x05E9\x05D5\x05DB\x05E8 \x05D6\x05DB\x05D0\x05D9"   -- Hebrew: a code from the whole name
+  , "VAT \x05DE\x05E1\x05E4\x05E8"            -- a code after the plain part
+  , "\x00BD der Miete"                           -- a character whose decomposition is not a letter
   ]
 
 -- | Whether the environment says this is a CI run: @CI@ set to anything but empty,
@@ -152,7 +171,12 @@ ciIsSet = do
     Nothing -> False
 
 spec :: Spec
-spec = describe "WebMCP script and MCP endpoint (property names)" do
+spec = do
+  inputNamesSpec
+  toolNamesSpec
+
+inputNamesSpec :: Spec
+inputNamesSpec = describe "WebMCP script and MCP endpoint (property names)" do
   it "name a rule's inputs the same way, including letters outside the BMP and hash suffixes" do
     mNode <- findExecutable "node"
     inCI <- ciIsSet
@@ -260,3 +284,163 @@ spec = describe "WebMCP script and MCP endpoint (property names)" do
         code `shouldBe` ExitSuccess
         -- isError, for the refusal, the error and the answer in turn
         (Aeson.decode (LBS8.pack out) :: Maybe [Bool]) `shouldBe` Just [False, True, False]
+
+-- ----------------------------------------------------------------------------
+-- The names of the tools
+-- ----------------------------------------------------------------------------
+
+-- | A function with no inputs: here only its name counts.
+summaryOf :: Text -> FunctionSummary
+summaryOf name = FunctionSummary
+  { fsName = name
+  , fsDescription = ""
+  , fsParameters = MkParameters { parameterMap = Map.empty, required = [] }
+  , fsReturnType = "BOOLEAN"
+  , fsReturnSchema = Nothing
+  , fsSection = Nothing
+  , fsSourceFile = Nothing
+  }
+
+-- | A letter with no plain form: Hebrew.
+hebrew :: Text
+hebrew = "\x05D4\x05D0\x05DD\x05D4\x05E9\x05D5\x05DB\x05E8"
+
+-- | Deployments, each with the names of the functions it exports. The service
+-- takes deployment ids of up to 128 characters of letters, digits, @-@ and @_@
+-- (@ControlPlane.maxDeploymentIdLength@), so these go as far as that. No id
+-- and no function name starts with a digit: the script puts @_@ before a tool
+-- name and before a deployment id that does, and the endpoint does neither, so
+-- the two would name such a tool differently (legalese/l4-ide#1296).
+nameCases :: [(String, [(Text, [Text])])]
+nameCases =
+  [ ( "ids that agree in their first 60 characters"
+    , [ (Text.replicate 70 "a" <> "1", ["pay"])
+      , (Text.replicate 70 "a" <> "2", ["pay"])
+      ] )
+  , ( "ids that agree in all but their last of 128 characters"
+    , [ (Text.replicate 127 "b" <> "1", ["pay", "refund"])
+      , (Text.replicate 127 "b" <> "2", ["pay"])
+      , (Text.replicate 127 "b" <> "3", ["pay"])
+      ] )
+  , ( "a Hebrew name from two deployments whose ids agree in 55 characters"
+    , [ (Text.replicate 55 "c" <> "1", [hebrew])
+      , (Text.replicate 55 "c" <> "2", [hebrew])
+      ] )
+  , ( "a Hebrew name and two names that collide, in deployments whose ids agree in 50 characters"
+    , [ (Text.replicate 50 "d" <> "x", [hebrew, "section 33D(1)", "section 33D-1"])
+      , (Text.replicate 50 "d" <> "y", [hebrew])
+      ] )
+  , ( "two functions of one deployment that collide"
+    , [ ("rules", ["section 33D(1)", "section 33D-1"]) ] )
+  , ( "two functions that collide, and the same name in another deployment"
+    , [ ("alpha", ["section 33D(1)", "section 33D-1"])
+      , ("beta", ["section 33D(1)"])
+      ] )
+  , ( "two functions that collide, in deployments whose ids agree in 100 characters"
+    , [ (Text.replicate 100 "e" <> "1", ["section 33D(1)", "section 33D-1"])
+      , (Text.replicate 100 "e" <> "2", ["section 33D(1)"])
+      ] )
+  , ( "ids in Hebrew"
+    , [ ("\x05D0\x05D1\x05D2", ["pay"])
+      , ("\x05D0\x05D1\x05D3", ["pay"])
+      ] )
+  , ( "ids that are the same once their accents are gone"
+    , [ ("Geb\x00FChr-1", ["pay"])
+      , ("Gebuhr-1", ["pay"])
+      ] )
+  , ( "functions with long names"
+    , [ (Text.replicate 50 "f" <> "1", [Text.replicate 90 "n"])
+      , (Text.replicate 50 "f" <> "2", [Text.replicate 90 "n"])
+      ] )
+  , ( "one id that starts the other"
+    , [ ("contract", ["pay"])
+      , ("contract-v2", ["pay"])
+      ] )
+  ]
+
+-- | The name each function is given by 'buildToolNames', which @tools/list@ uses.
+endpointNames :: [(Text, [Text])] -> Map.Map (Text, Text) Text
+endpointNames deployments = Map.fromList
+  [ ((deployId, fn.fsName), name)
+  | (name, deployId, fn) <- buildToolNames [ (d, summaryOf f) | (d, fs) <- deployments, f <- fs ]
+  ]
+
+-- | Anthropic's rule for a tool name: @^[a-zA-Z0-9_-]{1,64}$@.
+isToolName :: Text -> Bool
+isToolName n =
+  Text.length n >= 1 && Text.length n <= 64
+    && Text.all (\c -> isAscii c && (isAlphaNum c || c == '_' || c == '-')) n
+
+-- | The deployments as the control plane lists them, for the script.
+deploymentsJson :: [(Text, [Text])] -> Aeson.Value
+deploymentsJson deployments = Aeson.toJSON
+  [ Aeson.object
+      [ "id" Aeson..= d
+      , "status" Aeson..= ("ready" :: Text)
+      , "metadata" Aeson..= Aeson.object
+          [ "functions" Aeson..=
+              [ Aeson.object
+                  [ "name" Aeson..= f
+                  , "description" Aeson..= ("" :: Text)
+                  , "parameters" Aeson..= MkParameters { parameterMap = Map.empty, required = [] }
+                  , "returnType" Aeson..= ("BOOLEAN" :: Text)
+                  ]
+              | f <- fs
+              ]
+          ]
+      ]
+  | (d, fs) <- deployments
+  ]
+
+-- | The name the script gives each function, read from the description it
+-- registers the tool with: @L4 Rule: <description> [<deployment>/<function>]@, and
+-- the description is the function's name here.
+scriptNames :: FilePath -> [(Text, [Text])] -> IO (Either String (Map.Map (Text, Text) Text))
+scriptNames node deployments = withSystemTempDirectory "webmcp-names" \dir -> do
+  let RawJs js = renderOrgWebMCPScript Nothing
+  LBS.writeFile (dir </> "embed.js") js
+  LBS.writeFile (dir </> "deployments.json") (Aeson.encode (deploymentsJson deployments))
+  LBS.writeFile (dir </> "harness.mjs") (LBS.fromStrict (Text.Encoding.encodeUtf8 harness))
+  (code, out, err) <- readProcessWithExitCode node [dir </> "harness.mjs", dir </> "embed.js", dir </> "deployments.json"] ""
+  pure $ case (code, Aeson.decode (LBS8.pack out) :: Maybe [Aeson.Value]) of
+    (ExitSuccess, Just tools) ->
+      fmap Map.fromList (mapM toolEntry tools)
+    _ -> Left ("the script did not run: " <> show code <> "\n" <> out <> "\n" <> err)
+ where
+  toolEntry (Aeson.Object tool)
+    | Just (Aeson.String name) <- Aeson.KeyMap.lookup "name" tool
+    , Just (Aeson.String description) <- Aeson.KeyMap.lookup "description" tool
+    , Just key <- originOf description
+    = Right (key, name)
+  toolEntry other = Left ("a tool without a name or an origin: " <> show other)
+  -- "L4 Rule: <name> [<deployment>/<name>]": the deployment ends at the last "/" before the name
+  originOf description =
+    let inner = Text.dropEnd 1 (snd (Text.breakOnEnd " [" description))
+        (deployment, rest) = Text.breakOn "/" inner
+    in if Text.null rest then Nothing else Just (deployment, Text.drop 1 rest)
+
+toolNamesSpec :: Spec
+toolNamesSpec = describe "the names of the tools" do
+  forM_ nameCases \(label, deployments) -> describe label do
+    it "are all names that the rule ^[a-zA-Z0-9_-]{1,64}$ accepts, and no two are the same" do
+      let names = endpointNames deployments
+          functions = Map.fromList [ ((d, f), ()) | (d, fs) <- deployments, f <- fs ]
+      Map.keys names `shouldBe` Map.keys functions
+      filter (not . isToolName) (Map.elems names) `shouldBe` []
+      length (List.nub (Map.elems names)) `shouldBe` Map.size names
+
+    it "are the names the script gives" do
+      mNode <- findExecutable "node"
+      inCI <- ciIsSet
+      case mNode of
+        Nothing
+          | inCI -> expectationFailure
+              "node is not on the PATH, and CI is set: this test runs the generated WebMCP script under node, and a CI run without it would skip the check silently. Install node (actions/setup-node) in the job."
+          | otherwise -> pendingWith "node is not on the PATH"
+        Just node -> do
+          fromScript <- scriptNames node deployments
+          case fromScript of
+            Left e -> expectationFailure e
+            Right names -> do
+              names `shouldBe` endpointNames deployments
+              filter (not . isToolName) (Map.elems names) `shouldBe` []

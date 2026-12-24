@@ -2,7 +2,8 @@
  * Ladder playground bridge — a tiny, IDE-free dev server for prototyping ladder
  * diagrams against REAL L4. It:
  *   1. bundles playground.ts (esbuild) and serves standalone/dist/ over HTTP;
- *   2. connects to a running `jl4-lsp` websocket server (or spawns one), and
+ *   2. connects to a running language server (`l4 lsp ws`) over a websocket (or
+ *      spawns one), and
  *      exposes `POST /render {l4}` that runs the visualize capture
  *      (initialize → didOpen → codeLens → executeCommand "Decision graph")
  *      and returns every decision's RenderAsLadderInfo.funDecl.
@@ -10,16 +11,18 @@
  * No SvelteKit, no Monaco, no webview. Run from ts-shared/ladder-svg:
  *   node standalone/serve.mjs          # → http://localhost:8731
  * Env: JL4_LSP_PORT (default 5007), PORT (default 8731), REPO (auto),
- *      JL4_LSP (a jl4-lsp binary to start), JL4_LSP_SPAWN=cabal (build and start one).
+ *      JL4_LSP (a program to start as the server: `l4`, started as `l4 lsp ws`, or a
+ *      link or copy of it named `jl4-lsp…`, started as `ws`),
+ *      JL4_LSP_SPAWN=cabal (build and start one).
  *
  * Which server it talks to, in order: one already listening on JL4_LSP_PORT; else the
  * binary JL4_LSP names, started on that port; else, only with JL4_LSP_SPAWN=cabal,
- * `cabal run exe:jl4-lsp` in REPO. With none of these it stops and says so. It used to run
+ * `cabal run exe:l4 -- lsp` in REPO. With none of these it stops and says so. It used to run
  * cabal whenever the port was closed, which a caller starting its own server a moment
  * earlier could race: that rebuilt jl4-core in the worktree's dist-newstyle beside another
  * build (2026-10-06), against the one-cabal-per-worktree rule (CLAUDE.md §2.1).
  *
- * Call panels need a jl4-lsp whose "Decision graph" reply carries `expansion` on its
+ * Call panels need a language server whose "Decision graph" reply carries `expansion` on its
  * call leaves, which it does only when asked: `/render` appends `{"expandCalls": true}`
  * to the lens's arguments. Against an older one the page still works and draws each
  * call as one box.
@@ -29,7 +32,7 @@
 import { createServer } from "node:http";
 import { spawn, spawnSync } from "node:child_process";
 import { readFileSync, existsSync, statSync } from "node:fs";
-import { resolve, dirname, extname } from "node:path";
+import { resolve, dirname, extname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import net from "node:net";
 
@@ -61,7 +64,13 @@ if (build.status !== 0) {
   process.exit(1);
 }
 
-/* ---------------------------------------------- 2. ensure a jl4-lsp ws server */
+/* ------------------------------------------ 2. ensure a language server (ws) */
+/** The arguments that start the server in `program`. `l4` has it as the command
+ * `lsp`; a program named `jl4-lsp…` (a link or a copy of `l4`) is the server
+ * already, and takes no command. */
+const serverArgs = (program, wsArgs) =>
+  basename(program).startsWith("jl4-lsp") ? wsArgs : ["lsp", ...wsArgs];
+
 const portOpen = (port) =>
   new Promise((res) => {
     const s = net
@@ -86,21 +95,26 @@ async function ensureLsp() {
     "jl4-core/libraries",
   ];
   if (process.env.JL4_LSP) {
+    const args = serverArgs(process.env.JL4_LSP, wsArgs);
     console.log(
-      `[playground] starting ${process.env.JL4_LSP} ws on :${LSP_PORT} …`,
+      `[playground] starting ${process.env.JL4_LSP} ${args.slice(0, args.indexOf("ws") + 1).join(" ")} on :${LSP_PORT} …`,
     );
-    lspChild = spawn(process.env.JL4_LSP, wsArgs, { cwd: REPO });
+    lspChild = spawn(process.env.JL4_LSP, args, { cwd: REPO });
   } else if (process.env.JL4_LSP_SPAWN === "cabal") {
-    console.log(`[playground] cabal run jl4-lsp ws on :${LSP_PORT} …`);
-    lspChild = spawn("cabal", ["run", "-v0", "exe:jl4-lsp", "--", ...wsArgs], {
-      cwd: REPO,
-      env: { ...process.env, PATH: `${GHCUP}:${process.env.PATH}` },
-    });
+    console.log(`[playground] cabal run l4 lsp ws on :${LSP_PORT} …`);
+    lspChild = spawn(
+      "cabal",
+      ["run", "-v0", "exe:l4", "--", "lsp", ...wsArgs],
+      {
+        cwd: REPO,
+        env: { ...process.env, PATH: `${GHCUP}:${process.env.PATH}` },
+      },
+    );
   } else {
     throw new Error(
-      `nothing is listening on :${LSP_PORT}. Start a jl4-lsp there ` +
-        "(jl4-lsp ws --host 127.0.0.1 --port <port>), or set JL4_LSP to a binary " +
-        "to start, or JL4_LSP_SPAWN=cabal to build and start one with cabal.",
+      `nothing is listening on :${LSP_PORT}. Start a language server there ` +
+        "(l4 lsp ws --host 127.0.0.1 --port <port>), or set JL4_LSP to an l4 " +
+        "(or a jl4-lsp link to it) to start, or JL4_LSP_SPAWN=cabal to build and start one with cabal.",
     );
   }
   lspChild.stderr.on("data", (d) => process.stderr.write(`[lsp] ${d}`));

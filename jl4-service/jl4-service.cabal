@@ -9,10 +9,9 @@ source-repository head
   location: https://github.com/legalese/l4-ide/tree/main/jl4-service
 
 -- Off by default because postgresql-simple links libpq dynamically, and the
--- binaries this repository ships do not carry it: the Dockerfile's runtime
--- stage installs no libpq, and main-tag.yml builds the published Linux
--- jl4-service after installing only pkg-config, liblzma-dev and libgmp-dev,
--- so every machine that runs it would need libpq too. The sqlite default
+-- binaries this repository ships do not carry it: main-tag.yml builds the
+-- published Linux jl4-service after installing only pkg-config, liblzma-dev
+-- and libgmp-dev, so every machine that runs it would need libpq too. The sqlite default
 -- needs nothing: direct-sqlite compiles sqlite in. Without the flag,
 -- `--ledger-store postgres` refuses to start, naming it.
 flag postgres
@@ -136,6 +135,8 @@ library
     text,
     time,
     transformers,
+    -- plain letters for accented ones in tool names
+    unicode-transforms,
     uuid,
 
   if flag(postgres)

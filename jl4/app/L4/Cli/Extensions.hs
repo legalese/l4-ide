@@ -38,6 +38,19 @@
 -- checks over an explored graph can use 'L4.Cli.Explore.statusOf',
 -- 'L4.Cli.Explore.requestsOf' and 'L4.Cli.Explore.importedModules'.
 --
+-- == The language server
+--
+-- @l4 lsp@ runs the language server. So does an @l4@ started under a name that
+-- begins @jl4-lsp@ (a link or a copy): it is then the server alone, with the
+-- server's own options and none of the commands. 'L4.Cli.Main.mainWith' reads
+-- the name first, so an executable that extends @l4@ is the language server in
+-- both ways too. @lsp@ is a built-in name, which no extension can take.
+-- The server wants RTS options that the other commands do not (@-threaded@, no
+-- collection while idle, a nursery of 32M a thread: see @executable l4@ in
+-- @jl4\/jl4.cabal@). They belong to the executable and not to the library, so
+-- an extension that is to run the server as well as @l4@ does asks for them in
+-- its own cabal file.
+--
 -- == How it fails
 --
 -- Loud, before any argument is read, so that @--version@ and @--help@ stop too
