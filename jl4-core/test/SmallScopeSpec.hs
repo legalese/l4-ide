@@ -92,13 +92,18 @@
 -- (a way to read a class again, whole).
 -- The @full@ scope is meant to run as several processes of the test program,
 -- each of them one share (@L4_SMALL_SHARD=i/N@, @L4_SMALL_OUT=file@), and the
--- shares are merged and the table printed with @L4_SMALL_MERGE=dir@.
+-- shares are merged and the table printed with @L4_SMALL_MERGE=dir@. A share
+-- writes its file as it goes: after every module one line with its counts and
+-- the first three whole cases of what is neither an agreement nor a known class,
+-- and at the end its totals. A file with no totals is a share that was stopped;
+-- the merge sums what is there, says @PARTIAL: shard i stopped after module m of
+-- M@, and does not check the pins.
 module SmallScopeSpec (spec) where
 
 import Control.Exception (evaluate)
-import Control.Monad (forM_, unless, when)
+import Control.Monad (forM, forM_, unless, when)
 import Data.Bits (xor)
-import Data.Char (ord)
+import Data.Char (isDigit, ord)
 import Data.Foldable (for_)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.List (isPrefixOf, nub, nubBy, sort, sortOn, (\\))
@@ -903,23 +908,94 @@ data Result = Result
   }
 
 -- | Run the blocks of a scope, or the share of them @(i, N)@ names: the modules whose
--- position in the whole is @i@ modulo @N@.
-runScope :: [Block] -> Maybe (Int, Int) -> IO Result
-runScope bs shard = do
+-- position in the whole is @i@ modulo @N@. With a file, the run writes as it goes
+-- (see "Shard files" below): a line after every module, and the totals at the end.
+runScope :: [Block] -> Maybe (Int, Int) -> Maybe FilePath -> IO Result
+runScope bs shard out = do
   let chunks = chunksOf (concatMap jobsOf bs)
       mine = [ ch | (ix, ch) <- zip [0 :: Int ..] chunks, maybe True (\ (i, m) -> ix `mod` m == i) shard ]
+      who = fromMaybe (0, 1) shard
   t0 <- getCurrentTime
-  c0 <- getCPUTime
   ref <- newIORef mempty
-  for_ mine \ ch -> do
+  for_ out \ file -> writeFile file ""
+  for_ (zip [1 :: Int ..] mine) \ (done, ch) -> do
+    c0 <- getCPUTime
     (t, ck) <- runChunk ch
-    let t' = t <> bumpBy "modules" 1 <> bumpBy "check microseconds" (round (ck * 1e6))
+    c1 <- getCPUTime
+    let t' = t <> bumpBy "modules" 1 <> bumpBy "check microseconds" (round (ck * 1e6)) <> bumpBy "cpu microseconds" (fromIntegral ((c1 - c0) `div` 1000000))
+    for_ out \ file -> appendFile file (moduleLine who done (length mine) t')
     atomicModifyIORef' ref \ acc -> let acc' = forceTally (acc <> t') in acc' `seq` (acc', ())
   acc <- readIORef ref
   t1 <- getCurrentTime
-  c1 <- getCPUTime
-  let cpuS = fromIntegral (c1 - c0) / 1e12 :: Double
-  pure Result {tally = acc <> bumpBy "cpu microseconds" (round (cpuS * 1e6)), wall = realToFrac (diffUTCTime t1 t0)}
+  for_ out \ file -> appendFile file (totalLine who acc)
+  pure Result {tally = acc, wall = realToFrac (diffUTCTime t1 t0)}
+
+-- ---------------------------------------------------------------------------
+-- 5b. Shard files, written as the run goes, and merged
+
+-- | A kind of case that a run is held to: what is neither an agreement nor a
+-- known class, and the cuts that answer @FULFILLED@ where the one run does not
+-- in the first pass.
+isFindingKey :: Text -> Bool
+isFindingKey k = any (`Text.isInfixOf` k) ["Unexplained", " other"] || "FULFILLED AtLastEvent" `Text.isPrefixOf` k
+
+runsOf :: Tally -> Int
+runsOf t = sum [ n | (k, n) <- Map.toList t.counts, "runs: " `Text.isPrefixOf` k ]
+
+-- | The line a shard writes after a module: shard @i@ of @n@, the module (of
+-- those the shard has), its runs, its counts by law, pass and class, and the first
+-- three whole cases of each kind in 'isFindingKey'. One line, as @show@ writes it.
+moduleLine :: (Int, Int) -> Int -> Int -> Tally -> String
+moduleLine (i, n) done total t =
+  show ("M" :: String, i, n, done, total, runsOf t, t.counts, [ (k, take 3 es) | (k, es) <- Map.toList t.examples, isFindingKey k ]) <> "\n"
+
+-- | The last line of a shard's file: its totals. A file without it was stopped.
+totalLine :: (Int, Int) -> Tally -> String
+totalLine (i, n) t = show ("T" :: String, i, n, t.counts, t.examples) <> "\n"
+
+-- | What is read back from one shard's file.
+data ShardRead = ShardRead
+  { srShard    :: Maybe (Int, Int)   -- ^ shard i of n, if any line said
+  , srModules  :: Maybe (Int, Int)   -- ^ modules done, of those the shard has, as the last line said
+  , srComplete :: Bool               -- ^ the totals line is there
+  , srTally    :: Tally              -- ^ the totals, or the sum of the modules' lines
+  }
+
+readShard :: String -> ShardRead
+readShard txt = case totals of
+  ((i, n, c, e) : _) -> ShardRead (Just (i, n)) (Just (length mods, length mods)) True (Tally c e)
+  [] -> ShardRead
+    (case mods of { ((i, n, _, _, _, _) : _) -> Just (i, n); [] -> Nothing })
+    (case reverse mods of { ((_, _, d, tot, _, _) : _) -> Just (d, tot); [] -> Nothing })
+    False
+    (mconcat [ Tally c (Map.fromList f) | (_, _, _, _, c, f) <- mods ])
+  where
+    ls = lines txt
+    mods = [ (i, n, d, tot, c, f)
+           | l <- ls, Just ("M" :: String, i, n, d, tot, _ :: Int, c, f) <- [readMaybe l :: Maybe (String, Int, Int, Int, Int, Int, Map.Map Text Int, [(Text, [Text])])] ]
+    totals = [ (i, n, c, e)
+             | l <- ls, Just ("T" :: String, i, n, c, e) <- [readMaybe l :: Maybe (String, Int, Int, Map.Map Text Int, Map.Map Text [Text])] ]
+
+-- | The shards of a run, merged: what is there, and a line for each shard that
+-- stopped and for each that has no file. A run with any such line is partial.
+data Merged = Merged
+  { mgTally   :: Tally
+  , mgPartial :: [Text]
+  }
+
+mergeShards :: [(Int, String)] -> Merged
+mergeShards files = Merged (mconcat [ r.srTally | (_, r) <- shards ]) (stopped <> missing)
+  where
+    shards = [ (ix, readShard txt) | (ix, txt) <- files ]
+    stopped =
+      [ "PARTIAL: shard " <> tshow ix <> case r.srModules of
+          Just (d, tot) -> " stopped after module " <> tshow d <> " of " <> tshow tot
+          Nothing       -> " stopped before its first module"
+      | (ix, r) <- shards, not r.srComplete ]
+    expected = [ n | (_, r) <- shards, Just (_, n) <- [r.srShard] ]
+    missing = case expected of
+      (n : _) | length files < n -> ["PARTIAL: " <> tshow (n - length files) <> " of the " <> tshow n <> " shards have no file"]
+      _ -> []
 
 scopeFromEnv :: IO Scope
 scopeFromEnv = lookupEnv "L4_SMALL_SCOPE" >>= \ case
@@ -994,13 +1070,11 @@ pinsFor = \ case
     , 0, 164
     -- law 2, RollReversed then SidesSwapped: agree, known1181, other
     , 1399, 0, 0, 1690, 0, 0 ]
-  -- from the second run of the six shares of the full scope, on 2026-12-24 (810 s), made after
-  -- phase A's test of a lost side learnt the provisional header, with Strategy's rulings of the
-  -- same day applied to it by arithmetic and by one more run of the 27 contracts that had
-  -- LedgerDiffers cuts (53 s), which split 678 and 348 NoteOnly cuts off them (288 and 288 loud)
-  -- and agrees with the 5,083 and 3,415 of the run; the 8 refusals of law 2 are agreements. The
-  -- shares are checked against these with @L4_SMALL_MERGE@; the whole scope has not been run
-  -- since the rulings.
+  -- from a run of the six shares of the full scope on 2026-12-24 (674 s, with the code of this
+  -- file), merged and checked against these with @L4_SMALL_MERGE@. An earlier run (810 s, before
+  -- Strategy's rulings of the same day) had LedgerDiffers 5,083 and 3,415, which the rulings split
+  -- into 4,405 and 678 and 3,067 and 348 (NoteOnly), and 8 refusals in law 2 that are now
+  -- agreements; the whole scope has been run once with the rulings, and not twice.
   Full    -> Just
     [ 978984, 176911, 128052, 18175, 1936, 3880, 0, 4405, 678, 0, 0
     , 263141, 38552, 89057, 6, 1593, 2413, 0, 3067, 348, 387146, 0
@@ -1080,27 +1154,49 @@ spec = describe "the exhaustive small run (phase B): law 1 over every short list
     [ c.label | c <- concatMap (.blockCases) (blocksOf Ci <> blocksOf Full), not (fitsHeader c) ] `shouldBe` []
   it "has the pair 83af1e8d72 got wrong in the ci scope" do
     map (.label) ciRegression `shouldBe` ["EVERY SHANT UPON EACH (2) LEST BREACH BY ROR EVERY MUST ONCE ALL HAVE (2) LEST BREACH BY"]
+  it "merges shard files that are whole, and one that was cut off, and one that is missing" do
+    let c k n = Tally (Map.fromList [(k, n)]) Map.empty
+        m1 = c "runs: x" 3 <> c "L1 AtLastEvent Loud" 2
+        m2 = c "runs: x" 5
+        whole0 = moduleLine (0, 2) 1 2 m1 <> moduleLine (0, 2) 2 2 m2 <> totalLine (0, 2) (m1 <> m2)
+        s1m1 = c "runs: x" 7 <> addExample "L1 AtLastEvent Unexplained" "a whole case" <> addExample "L1 AtLastEvent Loud" "not a finding"
+        -- shard 1 stopped after its first module of three, in the middle of writing the next line
+        cut1 = moduleLine (1, 2) 1 3 s1m1 <> "(\"M\",1,2,2,3,"
+        whole1 = moduleLine (1, 2) 1 1 s1m1 <> totalLine (1, 2) s1m1
+        cutMerged = mergeShards [(0, whole0), (1, cut1)]
+    count cutMerged.mgTally "runs: x" `shouldBe` 15
+    count cutMerged.mgTally "L1 AtLastEvent Loud" `shouldBe` 2
+    cutMerged.mgPartial `shouldBe` ["PARTIAL: shard 1 stopped after module 1 of 3"]
+    -- the first three whole cases of a finding come with the line, the other cases do not
+    cutMerged.mgTally.examples `shouldBe` Map.fromList [("L1 AtLastEvent Unexplained", ["a whole case"])]
+    let wholeMerged = mergeShards [(0, whole0), (1, whole1)]
+    wholeMerged.mgPartial `shouldBe` []
+    count wholeMerged.mgTally "runs: x" `shouldBe` 15
+    -- the totals are the file's own: its module lines are not counted twice
+    wholeMerged.mgTally.examples `shouldBe` s1m1.examples
+    (mergeShards [(0, whole0)]).mgPartial `shouldBe` ["PARTIAL: 1 of the 2 shards have no file"]
+    (mergeShards [(0, whole0), (1, "")]).mgPartial `shouldBe` ["PARTIAL: shard 1 stopped before its first module"]
   case (merge, scope) of
     (Just dir, _) -> it "merges the shards of a run and prints the table" do
-      files <- sort . filter ("shard-" `isPrefixOf`) <$> listDirectory dir
-      parts <- mapM (\ f -> readFile (dir <> "/" <> f)) files
-      let tallies = [ Tally c e | s <- parts, Just (c, e) <- [readMaybe s] ]
-      length tallies `shouldBe` length files
-      let merged = mconcat tallies
-      report scope blocks merged Nothing
-      -- the merged shares are the whole scope: pinned as a whole run is
-      forM_ (pinsFor scope) \ pins -> do
-        [ count merged k | k <- pinKeys ] `shouldBe` pins
-        count merged "FULFILLED AtLastEvent" `shouldBe` 0
+      names <- sort . filter ("shard-" `isPrefixOf`) <$> listDirectory dir
+      files <- forM names \ f -> (\ txt -> (fromMaybe 0 (readMaybe (takeWhile isDigit (drop 6 f))), Text.unpack txt)) <$> Text.readFile (dir <> "/" <> f)
+      let merged = mergeShards files
+      for_ merged.mgPartial Text.putStrLn
+      report scope blocks merged.mgTally Nothing
+      if null merged.mgPartial
+        -- the merged shares are the whole scope: pinned as a whole run is
+        then forM_ (pinsFor scope) \ pins -> do
+          [ count merged.mgTally k | k <- pinKeys ] `shouldBe` pins
+          count merged.mgTally "FULFILLED AtLastEvent" `shouldBe` 0
+        else Text.putStrLn "the pins are not checked: a partial run cannot pin"
     (Nothing, _) | scope == Nightly || sizeOnly -> it "states the size of the enumeration, and does not run it" do
       for_ blocks \ b -> do
         Text.putStrLn (blockText b)
         for_ (sizesText (sizesOf [b])) Text.putStrLn
       Text.putStrLn "all:"
       for_ (sizesText (sizesOf blocks)) Text.putStrLn
-    (Nothing, _) -> beforeAll (runScope blocks shard) do
+    (Nothing, _) -> beforeAll (runScope blocks shard out) do
       it "prints the table" \ r -> do
-        for_ out \ file -> writeFile file (show (r.tally.counts, r.tally.examples))
         report scope blocks r.tally (Just r)
       it "sees #1266 without being told: a barrier waiting at an end of a call" \ r ->
         unless (isJust shard) $
