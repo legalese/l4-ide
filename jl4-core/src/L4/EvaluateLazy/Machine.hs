@@ -1192,7 +1192,6 @@ inOwnRun outcome = do
   where
     goesOn f = passesOnFrame f || case f of
       Lockstep {}                   -> True
-      ContractFrame Contract11 {}   -> True
       ContractFrame RBinOp1 {}      -> True
       ContractFrame RBinOp2 {}      -> True
       _                             -> restoresTemporal f
@@ -4014,13 +4013,16 @@ settledRandIn frames = case dropWhile passesOnFrame frames of
 -- | A frame that passes a value on unchanged, restoring state as it goes
 -- ('settledRandIn', 'lostIn'; unwound by 'dropPaused'). One is on top where what
 -- follows a barrier waits: the gate its members waited at, which now stands for
--- the events that follow ('linkGate').
+-- the events that follow ('linkGate'). And the 'Contract11' of an act that was taken
+-- stays below what its @HENCE@ goes on with, where only a match that fails looks at
+-- it: a side that has taken an act is read as any other (legalese/l4-ide#1337).
 passesOnFrame :: Frame -> Bool
 passesOnFrame = \ case
   UpdateThunk {}         -> True
   RestoreSibling {}      -> True
   RestoreBehind {}       -> True
   RestoreCurrentParty {} -> True
+  ContractFrame Contract11 {} -> True
   _                      -> False
 
 -- | A frame that puts back the temporal context after an @EVAL AS OF@ or

@@ -249,6 +249,26 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
     entries "m" o `shouldBe` [("COMMIT `m` IS 1", True)]
     values "saw" o `shouldBe` ["COMMIT `saw` IS NOTHING"]
 
+  -- legalese/l4-ide#1337: the alternative is lost on day 5, and one of its parts
+  -- takes the act of day 8, which shows that, and goes on. What another part would
+  -- record for day 8 is no more made than where nobody in it takes the act.
+  it "lets go of a lost side also where a part of it takes the act that shows the loss" $
+    for_ (both "ROR" "`lost`" "`open`" <> both "ROR" "`begun`" "`open`") \ choice ->
+      for_ (both "RAND" ("(" <> choice <> ")") "`waits`") \ compound -> do
+        let program' = rules
+              [ ("lost", "(PARTY P MUST z WITHIN 5) RAND ((PARTY P MUST y WITHIN 8 LEST COMMIT `m` IS 1 HENCE BREACH) RAND (PARTY P MUST x WITHIN 9 HENCE PARTY Q MAY x WITHIN 3))")
+              , ("begun", "PARTY R MUST go WITHIN 9 HENCE `lost`")
+              , ("open", "PARTY Q MUST y WITHIN 30")
+              , ("waits", "PARTY S MUST z PROVIDED (RECALL OFFICIAL's `m`) EQUALS NOTHING WITHIN 30")
+              , ("whole", compound) ]
+            acts who = [ "(EVENT R go 0)", "(EVENT " <> who <> " x 8)", "(EVENT S z 11)", "(EVENT Q y 12)" ]
+            list es = "(LIST " <> Text.intercalate ", " es <> ")"
+            oneRun who = "#EVAL EVALTRACE `whole` 0 " <> list (acts who)
+            twoCalls who = "#EVAL EVALTRACE (EVALTRACE `whole` 0 " <> list (take 2 (acts who)) <> ") 8 " <> list (drop 2 (acts who))
+        for_ [ oneRun "P", twoCalls "P", oneRun "S" ] \ directive -> do
+          o <- run (Text.unlines (program' <> [directive]))
+          (compound, directive, o) `shouldBe` (compound, directive, Ran "FULFILLED" "")
+
   -- the list an EVALTRACE is handed is taken as written, so its stamps can go
   -- backwards: the read at 10 is on an earlier event than the settle at 5
   it "stops a read dated after the event that settles, though made before it" $
