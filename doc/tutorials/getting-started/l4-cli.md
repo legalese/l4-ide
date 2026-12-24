@@ -583,7 +583,7 @@ See [Find gaps and contradictions](checking-rules.md). [Prove an assertion for e
 `l4 lts myfile.l4` reads every `#TRACE` in the file and prints, for each one, where the contract stands after the events so far, what is owed now and by when, which act would discharge it, which would put someone in breach, and the next deadline.
 Every answer comes from running the contract with the event appended.
 `--steps` adds what the contract did with each event, `--json` prints the same answers as JSON, and `--contract NAME` lists a rule at its outset when the file has no `#TRACE` for it.
-See [What is owed now](../../reference/regulative/lts-list.md).
+See [Tracking regulative state](../../reference/regulative/lts-list.md).
 
 ### `l4 ast` — the parsed syntax tree
 

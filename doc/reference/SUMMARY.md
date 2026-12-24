@@ -34,7 +34,7 @@
   - [BECAUSE](regulative/BECAUSE.md)
   - [DEONTIC](regulative/DEONTIC.md)
   - [EVENT](regulative/EVENT.md)
-  - [What is owed now: `l4 lts`](regulative/lts-list.md)
+  - [Tracking regulative state](regulative/lts-list.md)
 - [Syntax and directives](syntax/README.md)
   - [@nlg](syntax/nlg.md)
 
