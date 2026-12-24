@@ -42,7 +42,11 @@
 --      what-if's own wording, never the evaluator's "not in scope"; and one
 --      the residual HAS forced (a GIVEN under a projection) is read through
 --      and tried. A WHERE local under a section is refused the same way and
---      named as the rule wrote it, not section-qualified.
+--      named as the rule wrote it, not section-qualified;
+--  16. a start, or the stamp of an event, that the file writes as a name is
+--      worked out by the evaluator, so the clock stands where the machine
+--      counts from and a deadline is dated on it; the reader that works
+--      nothing out ('literalOnly') still reads the literal stamps alone.
 module LtsWhatIfSpec (spec) where
 
 import Data.Foldable (for_)
@@ -468,6 +472,24 @@ whereSrc = Text.unlines
   , "  PARTY Alice DOES pay OF 42 AT 1"
   ]
 
+-- 16. a start and a stamp written as names
+namedClockSrc :: Text.Text
+namedClockSrc = Text.unlines $ prologue <>
+  [ "GIVETH A NUMBER"
+  , "start MEANS 5"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "c MEANS PARTY Alice MUST deliver WITHIN 7"
+  , ""
+  , "-- the start is a name whose value is 5"
+  , "#TRACE c AT start WITH"
+  , ""
+  , "-- the contract is done at 1, and the last event is stamped by a name whose value is 5"
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Alice DOES deliver AT start"
+  ]
+
 spec :: Spec
 spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
 
@@ -776,3 +798,22 @@ spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
   it "the modal is read from the residual, not decided here" $ do
     es <- enabledAt 0 shantSrc
     [ n.lnModal | InEffect n <- es.esPosition.posMarking ] `shouldBe` [DMustNot]
+
+  it "16. a start and an event's stamp written as names are worked out by the evaluator: the clock stands where the machine counts from" $ do
+    mr <- rigOf namedClockSrc
+    (rig, traces) <- maybe (fail "no rig") pure mr
+    let enabledWith closed tr = enabledSetWith closed rig tr >>= maybe (fail "the position did not evaluate") pure
+    -- the start is a name whose value is 5: the clock is 5, the deadline 12, and the tick past it 13
+    es <- enabledWith (closedIn rig) (traces !! 0)
+    es.esPosition.posClock `shouldBe` 5
+    map row es.esOutcomes `shouldBe`
+      [ Row (ActOf "Alice" "deliver" 5) Discharges
+      , Row (TickAt 13 ["Alice"]) (Breaches (Just "Alice")) ]
+    -- the last event is stamped by a name: the clock is its value
+    es' <- enabledWith (closedIn rig) (traces !! 1)
+    es'.esPosition.posClock `shouldBe` 5
+    -- the reader that works nothing out (the durable ledger's, 'enabledSet') reads the literals alone
+    lit <- enabledWith literalOnly (traces !! 0)
+    lit.esPosition.posClock `shouldBe` 0
+    lit' <- enabledWith literalOnly (traces !! 1)
+    lit'.esPosition.posClock `shouldBe` 1

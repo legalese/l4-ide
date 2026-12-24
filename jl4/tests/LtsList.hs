@@ -87,6 +87,11 @@ cases =
     -- Time Units U4: traces that start at a DATE list every instant as a
     -- date in the text, and as a day number in the JSON
   , MkCase "dated" (\ d -> d </> "examples" </> "lts" </> "dated.l4") []
+    -- a start, or the stamp of an event, that the file writes as a name: the
+    -- list asks the evaluator what it is, so that, for a trace whose events are
+    -- in order, the clock stands where the machine counts from, and a deadline
+    -- is dated on it (legalese/l4-ide#1292)
+  , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4") []
   ]
 
 -- | The repository root, from the @jl4@ data dir: one level up. `cabal

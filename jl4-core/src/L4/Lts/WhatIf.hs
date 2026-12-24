@@ -69,6 +69,7 @@ module L4.Lts.WhatIf
   , Position (..)
   , Pending (..)
   , position
+  , positionWith
   , obligationsOf
   , carryBreach
   , outsetPosition
@@ -166,6 +167,7 @@ import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleClockUnique, lifecycleOf)
 import L4.Lts.Marking
+import L4.Instant (isDatedStart)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
 import L4.Syntax
@@ -486,6 +488,13 @@ data Position = MkPosition
     -- explorer holds accounts for: usually armed after the breach, so no
     -- position before it had them, or left running by an earlier call whose
     -- answer is what is explored ('outsetPosition')
+  , posNamed :: ![Rational]
+    -- ^ the stamps of the trace as written (its start and its events) that the
+    -- file writes as a name or a computation and not as a number, as the
+    -- evaluator gave them ('namedStamps'); a stamp it could not work out is not
+    -- here. They are read once for a trace and carried to every position a
+    -- hypothetical leads to, so that the clock does not wait on the evaluator
+    -- again for each candidate
   , posReplayScope :: !(Set Unique)
     -- ^ the names the replay resolves when it evaluates a hypothetical: the
     -- module's own top-level bindings, as the replay's own pass built them
@@ -755,9 +764,20 @@ retime closed from dest raw
   where
     origin = from.posClock
 
--- | Replay the trace as written.
+-- | Replay the trace as written. A start or a stamp the file writes as a name
+-- is worked out by the evaluator ('namedStamps', with 'closedIn').
 position :: Rig -> Trace -> IO (Maybe Position)
-position rig tr = traverse atItsOwnClock . positionFrom rig tr [] =<< replay rig tr []
+position rig = positionWith (closedIn rig) rig
+
+-- | 'position', with the stamps that are not numbers read by the reader given.
+-- 'literalOnly' works nothing out, so the position's clock is then the
+-- literal stamps and what the log says, as it was before a name was read
+-- ('enabledSet' gives it, for the durable ledger).
+positionWith :: Closed -> Rig -> Trace -> IO (Maybe Position)
+positionWith closed rig tr = do
+  replayed <- replay rig tr []
+  named <- namedStamps closed (tr.trStart : mapMaybe stampExpr tr.trEvents)
+  traverse atItsOwnClock (positionFrom rig tr [] named replayed)
 
 -- | Everything here takes an obligation's countdowns to run from the
 -- position's clock. One does not: a duty that an earlier @EVALTRACE@ left
@@ -819,14 +839,16 @@ atItsOwnClock pos = case pos.posResidual of
 -- | The position a replay of the trace, with these events appended, stands
 -- at. 'position' is this with nothing appended; 'tryCandidateFrom' is this
 -- with the hypothetical appended, read off the same replay that classified
--- it.
-positionFrom :: Rig -> Trace -> [Expr Resolved] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
-positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
+-- it. The stamps the file writes as names, worked out already ('namedStamps'),
+-- are handed in: the clock is the largest of them, the literal stamps and the
+-- clocks the log carries.
+positionFrom :: Rig -> Trace -> [Expr Resolved] -> [Rational] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
+positionFrom rig tr extra named (topLevel, mres) = flip fmap mres \ (res, steps) ->
   let ctx = contextOf steps
       residual = case res.result of
         Reduction (Reduced (MkNF v)) -> Just v
         _                            -> Nothing
-      literalStamps = mapMaybe literalStamp (tr.trStart : tr.trEvents <> extra)
+      literalStamps = mapMaybe literalStamp (tr.trStart : tr.trEvents <> extra) <> named
       loggedClocks  = mapMaybe (.dsClock) steps
       -- A dated trace (Time Units U4) writes its start and stamps as DATEs,
       -- none of them a literal, and the machine runs it on their serials. So
@@ -849,18 +871,42 @@ positionFrom rig tr extra (topLevel, mres) = flip fmap mres \ (res, steps) ->
       , posContext  = ctx
       , posMarking  = maybe [] (markingOf ctx) residual
       -- no floor: a trace that starts below 0 has its clock below 0. A trace
-      -- with no stamp the replay can read at all (a start that is not a
-      -- literal, no event yet) is read as 0, which is the one case left where the
-      -- clock is a guess; "L4.Lts.Explore" reads such a start first and hands
-      -- the replay a literal
+      -- with no stamp that can be read at all (a start the evaluator could not
+      -- work out either, no event yet) is read as 0, which is the one case left
+      -- where the clock is a guess; "L4.Lts.Explore" reads such a start first
+      -- and hands the replay a literal
       , posClock    = case fromMaybe (literalStamps <> loggedClocks) datedStamps of
           [] -> 0
           stamps -> maximum stamps
       , posClockKnown = maybe True (not . null) datedStamps
       , posPending  = []
       , posUnread   = []
+      , posNamed    = named
       , posReplayScope = Map.keysSet topLevel <> Map.keysSet rig.rigEnv
       }
+
+-- | What the evaluator says each of these stamps is, for those the file does
+-- not write as a number: an @AT@ or a @WAITUNTIL@ that names a value or
+-- computes one (@`start`@, @`start` PLUS 2@). Each is run as an @#EVAL@ in the
+-- module, beside no other directive ('evalInModule'); one that does not come
+-- to a number is left out, and the clock then goes without it. A stamp that is
+-- a date belongs to a dated trace, whose clock is read from the run
+-- ('positionFrom'), and is not run here. With 'literalOnly' nothing is run.
+namedStamps :: Closed -> [Expr Resolved] -> IO [Rational]
+namedStamps closed stamps = case closed.clEval of
+  Nothing -> pure []
+  Just ev -> fmap catMaybes $ for [ x | x <- stamps, isNothing (literalStamp x), not (isDatedStart x) ] \ x ->
+    ev x >>= pure . \ case
+      Right (ValNumber r) -> Just r
+      _                   -> Nothing
+
+-- | The expression that gives an authored event its stamp: the @AT@ of a
+-- @PARTY … DOES … AT t@, or the argument of a @WAITUNTIL t@.
+stampExpr :: Expr Resolved -> Maybe (Expr Resolved)
+stampExpr = \ case
+  Event _ (MkEvent _ _ _ at _) -> Just at
+  App _ f [at] | getUnique f == TypeCheck.waitUntilUnique -> Just at
+  _ -> Nothing
 
 -- | The stamp an authored event carries, when it is a literal: the @AT@ of
 -- a @PARTY … DOES … AT n@, the argument of a @WAITUNTIL n@, or a bare
@@ -1862,7 +1908,7 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
     let (verdict, steps) = verdictOf pos (snd replayed)
         verdict' = confirmBound cand.cdBound
                      (confirmAct cand.cdKind steps (confirmTick cand.cdKind hyp steps verdict))
-    pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra replayed)
+    pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra pos.posNamed replayed)
 
 -- | One event of a history appended to the trace and replayed: the steps it
 -- caused (those after the position's own) and the position it leads to, read
@@ -1872,7 +1918,10 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
 stepEvent :: Rig -> Trace -> Position -> Expr Resolved -> IO ([DeonticStep], Maybe Position)
 stepEvent rig tr pos e = do
   replayed <- replay rig tr [e]
-  pure (snd (verdictOf pos (snd replayed)), positionFrom rig tr [e] replayed)
+  -- an event written with a stamp that is a name is worked out as the trace's
+  -- own are ('position'); the trace's stamps are the position's
+  named <- namedStamps (closedIn rig) (maybeToList (stampExpr e))
+  pure (snd (verdictOf pos (snd replayed)), positionFrom rig tr [e] (pos.posNamed <> named) replayed)
 
 -- | The act's self-check; see 'tryCandidate'. The candidate set is read off
 -- the residual before the guard is asked (spec §1.1b, G9: the shapes are an
@@ -2119,9 +2168,12 @@ data EnabledSet = MkEnabledSet
 enabledSet :: Rig -> Trace -> IO (Maybe EnabledSet)
 enabledSet = enabledSetWith literalOnly
 
--- | 'enabledSet', with deadlines read by the reader given ('candidatesWith').
+-- | 'enabledSet', with deadlines read by the reader given ('candidatesWith'),
+-- and the start and the stamps of the events that the file writes as names
+-- ('positionWith'). 'enabledSet' works out neither, as the durable ledger's
+-- reads are ruled to be literal-only ('candidatesOf').
 enabledSetWith :: Closed -> Rig -> Trace -> IO (Maybe EnabledSet)
-enabledSetWith closed rig tr = position rig tr >>= \ case
+enabledSetWith closed rig tr = positionWith closed rig tr >>= \ case
   Nothing -> pure Nothing
   Just pos -> do
     cands <- candidatesWith closed rig tr pos
