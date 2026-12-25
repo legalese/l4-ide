@@ -187,6 +187,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , importedUntypedAssumeReaders = Map.empty
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
+    , heldBackBinders = []
     , onJoinLine = False
     , datedTraceList = False
     , inGuard = False
@@ -3837,7 +3838,7 @@ checkDeonton ann subject action opens due mjoin hence lest partyT actionT given 
       forM_ mjoin (addError . JoinWithoutEvery)
       joinR <- ownSlots $ traverse checkJoin mjoin
       (actionR, opensR, dueR, henceR, lestR) <-
-        checkDeontonBody (Just partyR) partyT actionT given action opens due (hasJoinDeadline mjoin) hence lest
+        checkDeontonBody (Just partyR) partyT actionT given action opens due (hasJoinDeadline mjoin) False hence lest
       pure (MkDeonton ann (Party sann partyR) actionR opensR dueR joinR henceR lestR)
     Every sann mCast v mRoll mFilter -> do
       -- EVERY-EACH-QUANTIFIER-SPEC §2.1/§2.4: the bound variable has the
@@ -3915,7 +3916,7 @@ checkDeonton ann subject action opens due mjoin hence lest partyT actionT given 
         -- spelling and tell the author to write @Sign (EXACTLY t)@ — is
         -- retired (R4). Its message would now be false.
         (actionR, opensR, dueR, henceR, lestR) <-
-          checkDeontonBody Nothing partyT actionT given action opens due (hasJoinDeadline mjoin) hence lest
+          checkDeontonBody Nothing partyT actionT given action opens due (hasJoinDeadline mjoin) (joinsAtOnce mjoin) hence lest
         pure (MkDeonton ann (Every sann mCastR rv' mRollR filterR) actionR opensR dueR joinR henceR lestR)
 
 -- | smucclaw/l4-ide#1097: a @LEST@ that nothing can reach. For @MUST@, @DO@
@@ -4000,6 +4001,13 @@ checkJoin = \ case
     JoinUpon jann ue <$> checkJoinDeadline mdue
   where
     checkJoinDeadline = traverse (checkDeadline JoinLineDeadline)
+
+-- | Does the join line make a barrier, @ONCE ALL HAVE@? Its @HENCE@ runs once
+-- for the whole group, and not once for each member as an @UPON EACH@'s does.
+joinsAtOnce :: Maybe (Join Name) -> Bool
+joinsAtOnce = \ case
+  Just (JoinOnce {}) -> True
+  _                  -> False
 
 -- | Does the join line carry a @WITHIN@? Under a barrier that is the group's
 -- deadline, and it is what @THE DEADLINE@ in the barrier's continuation
@@ -4330,9 +4338,9 @@ checkLifecycle p e = do
 -- machine has no deadline to bind there.
 checkDeontonBody
   :: Maybe (Expr Resolved) -> Type' Resolved -> Type' Resolved -> Maybe (Type' Resolved)
-  -> RAction Name -> Maybe (Opening Name) -> Maybe (Deadline Name) -> Bool -> Maybe (Expr Name) -> Maybe (Expr Name)
+  -> RAction Name -> Maybe (Opening Name) -> Maybe (Deadline Name) -> Bool -> Bool -> Maybe (Expr Name) -> Maybe (Expr Name)
   -> Check (RAction Resolved, Maybe (Opening Resolved), Maybe (Deadline Resolved), Maybe (Expr Resolved), Maybe (Expr Resolved))
-checkDeontonBody mPartyR partyT actionT given action opens due joinHasDeadline hence lest = do
+checkDeontonBody mPartyR partyT actionT given action opens due joinHasDeadline barrier hence lest = do
   (actionR, boundByPattern) <- ownSlots $ checkAction action actionT given
   checkPartyActionAgreement partyT actionT
   forM_ mPartyR \partyR ->
@@ -4343,7 +4351,23 @@ checkDeontonBody mPartyR partyT actionT given action opens due joinHasDeadline h
   opensR <- ownSlots $ traverse checkOpening opens
   dueR <- ownSlots $ traverse (checkDeadline ActDeadline) due
   checkWindowNotEmpty opens due
-  henceR <- traverse (\e -> extendKnownBound boundByPattern $ inSlot InHence $ checkExpr ExpectRegulativeFollowupContext e rTy) hence
+  -- What the action's pattern bound is read in the @HENCE@ where the act was
+  -- done and one party did it. A @SHANT@'s @HENCE@ runs when nobody did the
+  -- act, and a barrier's runs once for all its members, each of which bound a
+  -- name of its own: neither has a value for what the pattern bound, so
+  -- there it is not in scope (the machine's @HENCE@ of those two has never
+  -- had it, and a name that stood for it stopped a run with an internal
+  -- error, legalese\/l4-ide#1362 and #1306). A name of the same spelling in an
+  -- action there is a new one, as it is anywhere nothing of that spelling is
+  -- in scope; read as a value it is not found, and is reported as what it is.
+  let followupBinders = case () of
+        _ | action.modal == DMustNot -> Just HeldBackKept
+          | barrier                  -> Just HeldBackGroup
+          | otherwise                -> Nothing
+      readInHence k = case followupBinders of
+        Nothing  -> extendKnownBound boundByPattern k
+        Just why -> local (\ env -> env { heldBackBinders = [ (r, why) | ci <- boundByPattern, r <- ci.names ] <> env.heldBackBinders }) k
+  henceR <- traverse (\e -> readInHence $ inSlot InHence $ checkExpr ExpectRegulativeFollowupContext e rTy) hence
   lestR <- traverse (\e -> inSlot InLest $ checkExpr ExpectRegulativeFollowupContext e rTy) lest
   pure (actionR, opensR, dueR, henceR, lestR)
 
@@ -10395,6 +10419,18 @@ prettyCheckError (OutOfScopeError n t)                     =
   , ""
   , "  " <> prettyLayout t
   ]
+prettyCheckError (NameHasNoValueHere n b why)             =
+  [ "The name " <> quotedName n <> " has no value here."
+  , ""
+  , "The action at " <> prettySrcRangeM (rangeOf b) <> " binds " <> quotedName (getOriginal b) <> " " <> bindsWhen <> ","
+  , "and this HENCE " <> runsWhen <> ", so there is no " <> quotedName n <> " to read."
+  , ""
+  , "To match any value, write the name in an action here: it is then a new name."
+  ]
+  where
+    (bindsWhen, runsWhen) = case why of
+      HeldBackKept  -> ("when somebody does the act", "runs when nobody did it")
+      HeldBackGroup -> ("for each member who does the act", "runs once for the whole group")
 prettyCheckError (KindError k ts)                          =
   [ "This type is given the wrong number of inputs."
   , "I expected " <> Text.textShow k <> ", but I found " <> Text.textShow (length ts) <> "."

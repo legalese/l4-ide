@@ -1,0 +1,30 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: hence-name-with-no-value.l4
+  Hidden: no
+  Range: 17:68-17:71
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    The name `amt` has no value here.
+
+    The action at hence-name-with-no-value.l4:17:30-33 binds `amt` when somebody does the act,
+    and this HENCE runs when nobody did it, so there is no `amt` to read.
+
+    To match any value, write the name in an action here: it is then a new name.
+
+File: hence-name-with-no-value.l4
+  Hidden: no
+  Range: 25:30-25:33
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    The name `amt` has no value here.
+
+    The action at hence-name-with-no-value.l4:22:14-17 binds `amt` for each member who does the act,
+    and this HENCE runs once for the whole group, so there is no `amt` to read.
+
+    To match any value, write the name in an action here: it is then a new name.

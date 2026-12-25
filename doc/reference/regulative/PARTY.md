@@ -37,7 +37,7 @@ GIVETH A DEONTIC Party Action
 
 The party and action types are the two parameters of the rule's type, `DEONTIC Party Action`; see [DEONTIC](DEONTIC.md).
 The action is a value of the action type, matched as a pattern: `` `make payment` 5000 `` matches only a payment of 5000.
-A name in the action that refers to nothing already defined matches any value: `` `make payment` amount `` matches a payment of any amount, and `amount` can be used afterwards in `PROVIDED`, `HENCE` and `LEST`.
+A name in the action that refers to nothing already defined matches any value: `` `make payment` amount `` matches a payment of any amount, and `amount` can be used afterwards in `PROVIDED` and in the `HENCE` that follows the act.
 A name that refers to something in scope, such as a `GIVEN price`, requires the event to equal it: `` `make payment` price `` matches only a payment of that price.
 See [Action patterns](consequences.md#action-patterns-reference-or-wildcard).
 

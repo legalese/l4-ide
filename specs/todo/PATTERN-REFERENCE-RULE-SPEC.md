@@ -176,6 +176,15 @@ trade and it is not a defect: base's answer was a silent wrong verdict (the wild
 uninterpreted term does not evaluate anywhere else either (CLAUDE.md §5). A loud failure replaces a
 quiet wrong one. Function-typed referents are the case that _is_ refused, at check time — see R7.
 
+**ADDED 2026-12-26 (legalese/l4-ide#1362, #1306; decided by Claude 2026-12-26, pending Meng's review): "outer action binder" in R1's second row means a binder that has a value where the name is read.** The checker had read it as every name an action binds, in the whole `HENCE`. The machine binds them only where one party did the act (`Contract9`/`Contract10`: the `HENCE` of a `MUST`, `MAY` or `DO`, and a fork's, where each member has its own), so a `HENCE` that read one anywhere else stopped a run with "Internal error: n is not in scope". Two `HENCE`s never have it:
+
+- a `SHANT`'s, which runs when nobody did the act (`reofferResolve True followup ToHence`); and
+- the join's, under `ONCE ALL HAVE`, which runs once for the whole group, each member of which bound a name of its own (`fireBarrierHence`).
+
+In those two the binders are not in scope (`CheckEnv.heldBackBinders`, set in `checkDeontonBody`). By the last row of R1's table a name that an action there writes is a fresh binder, so `PARTY P SHANT pay n WITHIN 5 HENCE (PARTY P MUST pay n WITHIN 9)` is fulfilled by any payment at 7 (#1362's question; the issue's expected answer). A name read there as a value is reported as `check/unknown-identifier`, worded `The name n has no value here` with where the action binds it and why the `HENCE` has no value for it (#1306's request for an error at check time). A `LEST` has never been given them. Fixtures: `jl4/examples/ok/hence-after-kept-prohibition.l4`, `jl4/examples/not-ok/tc/hence-name-with-no-value.l4`.
+
+Not done, and not ruled: a warning where the name written again in such a `HENCE` is spelled like the one the action bound (it reads as an attempt to say "the same amount", and it is not); and the `HENCE` of a `SHANT` that is broken, which is a `LEST` and does not read the binder either although the machine has it.
+
 ### R2. Expressions are admitted in pattern position without a keyword
 
 Anything in pattern position that is **not** a name, a literal, a constructor application, a cons
