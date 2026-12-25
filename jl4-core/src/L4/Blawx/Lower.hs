@@ -759,8 +759,8 @@ factorFindAlls env prog =
 -- __Why not @not d@.__ Negation as failure succeeds whenever @d@ cannot be
 -- shown, and one reason it cannot be shown is that an input @d@ reads was never
 -- answered. The export then says \"yes\" where L4's own evaluator stops with
--- \"I needed to know the value of …\", and the header of every file promises
--- the opposite (R5: an input that is neither asserted, denied nor abducible
+-- \"I needed to know the value of …\", and the header of every s(CASP) dump
+-- promises the opposite (R5: an input that is neither asserted, denied nor abducible
 -- yields no model). Negating an input is already classical, @-p@, which needs a
 -- stated \"no\"; negating a decision now needs a /proved/ \"no\" in the same way.
 --

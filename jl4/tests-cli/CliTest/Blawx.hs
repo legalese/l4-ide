@@ -309,8 +309,8 @@ spec bin = do
 
     -- #1177. NOT over a COMPUTED decision used to be `not p`, which holds when
     -- an input the decision reads is merely unanswered; L4 stops there ("I
-    -- needed to know the value of ..."), and the header of every file promises
-    -- no model. It is the classical complement `-p`, worked out from the decision's
+    -- needed to know the value of ..."), and the header of every s(CASP) dump
+    -- promises no model. It is the classical complement `-p`, worked out from the decision's
     -- own rules, so an unanswered input gives no model and a denied one gives
     -- the answer. What s(CASP) says of each state is in the fixtures' headers
     -- and was measured with the tier-1 harness (etc/blawx-tier1-harness.py).
