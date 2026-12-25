@@ -1,0 +1,42 @@
+-- A time that takes a long while to work out (about 40 seconds on a 10-core Mac,
+-- measured on 2026-12-25), written as a WAITUNTIL after the contract has ended,
+-- so that the run never reaches it. The note that `l4 run`
+-- prints under a FULFILLED result replays the trace's history and works the time
+-- out there, and with --eval-timeout 1 that replay goes over the limit. Each
+-- trace's replay stops on its own, so the trace after it, whose only event
+-- fulfils the contract, has no note, and the one after that has the note it is
+-- owed (legalese/l4-ide#1349). Each step of `late` multiplies numbers of about
+-- 900 000 digits, as in grind.l4.
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN k IS A NUMBER, x IS A NUMBER
+GIVETH A NUMBER
+`squared` k x MEANS IF x < 0 THEN 0 ELSE IF k <= 0 THEN x ELSE `squared` (k - 1) (x * x)
+
+GIVETH A NUMBER
+`m` MEANS `squared` 20 7 + 1
+
+GIVEN n IS A NUMBER, acc IS A NUMBER
+GIVETH A NUMBER
+`grind` n acc MEANS IF acc < 0 THEN 0 ELSE IF n <= 0 THEN 5 ELSE `grind` (n - 1) ((acc * acc) MODULO `m`)
+
+GIVETH A NUMBER
+`late` MEANS `grind` 2000 (`m` - 3)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- the payment at 1 ends the contract; the WAITUNTIL after it is never reached
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 1
+  WAITUNTIL `late`
+
+-- an unrelated trace after it: its only event fulfils the contract
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 2
+
+-- and one with an event that nothing took, before the payment
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 1
+  PARTY tenant DOES pay AT 2

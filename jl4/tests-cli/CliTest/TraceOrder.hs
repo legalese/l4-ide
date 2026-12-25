@@ -23,7 +23,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "examples" </> "ok"
 
-history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind :: FilePath
+history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind, slowNeverReached :: FilePath
 history = dir </> "trace-order-history.l4"
 waituntil = dir </> "trace-order-waituntil.l4"
 unplaced = dir </> "trace-order-unplaced.l4"
@@ -35,9 +35,10 @@ heldApart = dir </> "trace-order-held-apart.l4"
 lateSigner = dir </> "trace-order-late-signer.l4"
 dated = "tests-cli" </> "fixtures" </> "trace-order" </> "dated-out-of-order.l4"
 grind = "tests-cli" </> "fixtures" </> "trace-order" </> "grind.l4"
+slowNeverReached = "tests-cli" </> "fixtures" </> "trace-order" </> "slow-never-reached.l4"
 
 fixtures :: [FilePath]
-fixtures = [history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind]
+fixtures = [history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind, slowNeverReached]
 
 -- | The text of each evaluation of a run, in order: what follows each
 -- @Evaluation[n]@ heading up to the next.
@@ -238,3 +239,29 @@ spec bin = describe "the events of a #TRACE are taken in the order the run puts 
     finished <- getCurrentTime
     lout `shouldSatisfy` ("I stopped the run: this took longer than 1 second" `isInfixOf`)
     (realToFrac (diffUTCTime finished started) :: Double) `shouldSatisfy` (< 40)
+
+  -- legalese/l4-ide#1349. The note that l4 run prints under a FULFILLED result replays each trace's history,
+  -- and a limit passed in one trace's replay used to refuse every evaluation of the next trace's, so that
+  -- each of its events was read as taken by nobody.
+  describe "each trace's history replay has its own run stop (legalese/l4-ide#1349)" $ do
+    let timed args = do
+          started <- getCurrentTime
+          out <- runL4 bin args
+          finished <- getCurrentTime
+          pure (out, realToFrac (diffUTCTime finished started) :: Double)
+
+    -- a time that takes about 40 s to work out is held to the limits of the command, and each
+    -- trace's replay has its own stop, so the limit that one passes does not refuse the next one's
+    it "gives each trace's replay its own stop: a limit passed in one gives the next no false note, and the next after it its true one" $ do
+      (Output ec sout _, took) <- timed ["run", slowNeverReached, "--eval-timeout", "1"]
+      ec `shouldBe` ExitSuccess
+      case evaluations sout of
+        [slow, fulfilled, passed] -> do
+          slow `shouldSatisfy` ("FULFILLED" `isInfixOf`)
+          slow `shouldNotSatisfy` ("HISTORY EVENTS PASSED OVER" `isInfixOf`)
+          fulfilled `shouldSatisfy` ("FULFILLED" `isInfixOf`)
+          fulfilled `shouldNotSatisfy` ("HISTORY EVENTS PASSED OVER" `isInfixOf`)
+          passed `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 1, `PARTY tenant DOES ping AT 1` (no obligation took it)" `isInfixOf`)
+        other -> expectationFailure ("expected three evaluations, got " <> show (length other))
+      -- the first trace's replay ends at the limit, about a second in, and nothing else takes long
+      (took < 30) `shouldBe` True
