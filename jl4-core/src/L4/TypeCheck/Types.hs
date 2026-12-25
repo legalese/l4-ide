@@ -190,6 +190,12 @@ data UnbracketedAt
 
 data CheckError =
     OutOfScopeError Name (Type' Resolved)
+  | NameHasNoValueHere Name Resolved HeldBackWhy
+    -- ^ A name read in a @HENCE@ that an action of the same spelling bound
+    -- where the @HENCE@ runs without a value for it: the name as it is read,
+    -- the name the action bound (for its range), and why the @HENCE@ has none
+    -- ('HeldBackWhy'). An unknown identifier of its own kind: it has the code
+    -- of 'OutOfScopeError', and none of an implicit input to an @\@export@.
   | KindError Kind [Type' Name]
   | TypeMismatch ExpectationContext (Type' Resolved) (Type' Resolved) -- expected, given
   | InconsistentNameInSignature Name (Maybe Name)
@@ -1111,6 +1117,19 @@ data EnclosingObligation =
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
+-- | Why a name that an action's pattern binds has no value in a follow-up
+-- ('CheckEnv.heldBackBinders'). The two places a follow-up runs without the
+-- act having been done by one party: a @HENCE@ of a @SHANT@ runs when nobody
+-- did the act, and the @HENCE@ of a group's @ONCE ALL HAVE@ runs once for the
+-- whole group, each member of which bound a name of its own.
+data HeldBackWhy
+  = HeldBackKept
+    -- ^ the @HENCE@ of a prohibition that was kept
+  | HeldBackGroup
+    -- ^ the @HENCE@ of a group that joins at @ONCE ALL HAVE@
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
 data NonDistinctContext =
     NonDistinctConstructors
   | NonDistinctSelectors
@@ -1215,6 +1234,7 @@ isExportPublicationRefusal = \ case
 checkErrorCode :: CheckError -> Text
 checkErrorCode = \ case
   OutOfScopeError {}             -> "check/unknown-identifier"
+  NameHasNoValueHere {}          -> "check/unknown-identifier"
   KindError {}                   -> "check/wrong-type-argument-count"
   TypeMismatch {}                -> "check/type-mismatch"
   InconsistentNameInSignature {} -> "check/name-not-in-definition"
@@ -1420,6 +1440,7 @@ instance HasSrcRange CheckErrorContext where
 
 instance HasSrcRange CheckError where
   rangeOf (OutOfScopeError n _)             = rangeOf n
+  rangeOf (NameHasNoValueHere n _ _)        = rangeOf n
   rangeOf (TypicallyOnComputedField n)      = rangeOf n
   rangeOf (MeansOnAlternativeField _ n)     = rangeOf n
   rangeOf (InconsistentNameInSignature n _) = rangeOf n
@@ -1694,6 +1715,14 @@ data CheckEnv =
     -- the lifecycle anchors of an anchored @WITHIN@ refer to (R-Q7B). Set
     -- via 'local' in 'L4.TypeCheck.checkDeontonBody'; @Nothing@ at the top
     -- level and, like 'inNonexhaustiveDecide', never carried across imports.
+    , heldBackBinders      :: ![(Resolved, HeldBackWhy)]
+    -- ^ The names that an action's pattern binds, where the @HENCE@ that is
+    -- being checked runs without a value for them ('HeldBackWhy'), in the
+    -- order they are met, innermost first. They are not in scope there, and a
+    -- name read there that is not found as anything else is reported as one of
+    -- them ('NameHasNoValueHere') where 'outOfScope' would report it unknown.
+    -- Set via 'local' in 'L4.TypeCheck.checkDeontonBody'; empty at the top
+    -- level and never carried across imports.
     , onJoinLine           :: !Bool
     -- ^ Are we checking a join line's own @WITHIN@ (its duration or its
     -- anchor)? There a lifecycle VALUE (@THE JOIN@ \/ @THE DEADLINE@,
@@ -1860,6 +1889,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
         Map.union accEnv.importedUntypedAssumeReaders depUntypedAssumeReaders
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
+    , heldBackBinders = []
     , onJoinLine = False
     , datedTraceList = False
     , inGuard = False
@@ -2054,6 +2084,20 @@ outOfScope n t = do
   addError (OutOfScopeError n t)
   u <- newUnique
   pure (OutOfScope u n)
+
+-- | 'outOfScope' for a name read as a value ('resolveTermFilteredIn'): where
+-- it is spelled like a name that an action binds and this follow-up has no
+-- value for ('CheckEnv.heldBackBinders'), it is reported as that. Not for a
+-- type or a field label, which are other things of the same spelling.
+outOfScopeTerm :: Name -> Type' Resolved -> Check Resolved
+outOfScopeTerm n t = do
+  held <- asks (.heldBackBinders)
+  case [ (b, why) | (b, why) <- held, rawName (getOriginal b) == rawName n ] of
+    (b, why) : _ -> do
+      addError (NameHasNoValueHere n b why)
+      u <- newUnique
+      pure (OutOfScope u n)
+    []           -> outOfScope n t
 
 ambiguousTerm :: Name -> [(Resolved, Type' Resolved)] -> Check Resolved
 ambiguousTerm n xs = do
@@ -2609,7 +2653,7 @@ resolveTermFilteredIn shadowing p viab n kont = do
     [] -> do
       v <- fresh (rawName n)
       n' <- setAnnResolvedType v Nothing n
-      rn <- outOfScope n' v
+      rn <- outOfScopeTerm n' v
       kont (rn, v)
     [(_deferred, (_t, x))] -> x >>= kont
     flagged ->
@@ -3590,6 +3634,7 @@ extendEnv cis env0 =
     , importedUntypedAssumeReaders = e.importedUntypedAssumeReaders
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
+    , heldBackBinders = e.heldBackBinders
     , onJoinLine = e.onJoinLine
     , datedTraceList = e.datedTraceList
     , inGuard = e.inGuard

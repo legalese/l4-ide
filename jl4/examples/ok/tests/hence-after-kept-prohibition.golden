@@ -1,0 +1,69 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+hence-after-kept-prohibition.l4:29:1-30:26:
+  FULFILLED
+hence-after-kept-prohibition.l4:33:1-34:26:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      pay OF 2
+    at
+      3
+    violated the prohibition binding party
+      P
+    who must not do the action
+      pay n
+    the violation was at
+      3
+hence-after-kept-prohibition.l4:37:1-38:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      20
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST pay n
+    before their deadline, which was at
+      14
+hence-after-kept-prohibition.l4:44:1-45:26:
+  FULFILLED
+hence-after-kept-prohibition.l4:51:1-52:26:
+  FULFILLED
+hence-after-kept-prohibition.l4:63:1-66:26:
+  FULFILLED
+hence-after-kept-prohibition.l4:68:1-71:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      R
+    who had to do obligatory action
+      MUST pay n
+    before their deadline, which was at
+      6
+hence-after-kept-prohibition.l4:78:1-80:26:
+  FULFILLED
+hence-after-kept-prohibition.l4:82:1-85:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      R
+    who had to do obligatory action
+      MUST pay n
+    before their deadline, which was at
+      6

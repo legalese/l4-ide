@@ -620,8 +620,8 @@ decides which by looking the name up:
    import. Then the action requires _that_ value: the event must equal it,
    the way `WHEN` does in `CONSIDER`.
 2. **The name refers to nothing at all.** Then it is a fresh placeholder that
-   matches any value in that position, usable afterwards in `PROVIDED`,
-   `HENCE` and `LEST`. (A name that refers only to the action's own field
+   matches any value in that position, usable afterwards in `PROVIDED` and in
+   the `HENCE` that follows the act (see below for where that is). (A name that refers only to the action's own field
    selector -- `amount` naming the `amount` field being matched -- is treated
    the same way, because a selector is a function and can never be the value
    the slot wants. If a function in scope has the same spelling, the name is
@@ -629,6 +629,28 @@ decides which by looking the name up:
 
 There is no keyword to choose between them: whichever is true of the name is
 what it means.
+
+A placeholder has a value only where somebody did the act. So it is read in the
+`HENCE` of a `MUST`, a `MAY` or a `DO`, and in the `HENCE` of an `UPON EACH`,
+where every member has its own. It is not in scope in the `HENCE` of a `SHANT`,
+which runs when nobody did the act, nor in the `HENCE` of an `ONCE ALL HAVE`,
+which runs once for the whole group, each of whose members bound a name of its
+own; nor is it in scope in a `LEST`. In those places the name means what it
+means anywhere else nothing of that spelling is in scope. An action that writes
+it again binds a new placeholder, as in the second case above, and `l4 check`
+reports it where it is read as a value, with the reason
+(`check/unknown-identifier`; see [I could not find a definition for the
+identifier](../errors/README.md#i-could-not-find-a-definition-for-the-identifier)).
+Where the name is also the name of a field of the action, as in `pay amount`
+for a field called `amount`, a value read of it finds the field's selector, a
+function, and the error is a type mismatch that says so; give the placeholder
+a name of its own to get the message above.
+
+```l4
+-- kept: nobody paid by day 5, so there is no amount; the second `amount` in the
+-- action of the HENCE is a new name, and any payment fulfils it
+PARTY buyer SHANT pay amount WITHIN 5 HENCE (PARTY buyer MUST pay amount WITHIN 9)
+```
 
 ```l4
 -- pay is a pattern; amount matches any figure and is bound for later use

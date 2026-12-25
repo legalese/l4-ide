@@ -1,0 +1,9 @@
+executing contract `kept` at 0 with the following events: party `P` did `pay` with 2 at 7
+executing contract `kept` at 0 with the following events: party `P` did `pay` with 2 at 3
+executing contract `kept` at 0 with the following events: `WAITUNTIL` with 20
+executing contract `kept, another name` at 0 with the following events: party `P` did `pay` with 2 at 7
+executing contract `kept, then another party` at 0 with the following events: party `R` did `pay` with 7 at 3
+executing contract `group, then one duty` at 0 with the following events: party `P` did `pay` with 7 at 1 party `Q` did `pay` with 8 at 1 party `R` did `pay` with 7 at 3
+executing contract `group, then one duty` at 0 with the following events: party `P` did `pay` with 7 at 1 party `Q` did `pay` with 8 at 1 `WAITUNTIL` with 9
+executing contract `may, then the same amount` at 0 with the following events: party `P` did `pay` with 7 at 1 party `R` did `pay` with 7 at 3
+executing contract `may, then the same amount` at 0 with the following events: party `P` did `pay` with 7 at 1 party `R` did `pay` with 8 at 3 `WAITUNTIL` with 9
