@@ -935,6 +935,26 @@ spec = describe "a compound breach's report (SEESAW, spec §6.1.2)" do
       [ v.vDecisive | v@Breached {} <- vs ] `shouldBe` map (\ t -> [("P", t)]) [5, 5, 5, 7, 23, 23, 4]
       [ "cannot start again at" `Text.isInfixOf` Text.unlines (prettyEvalException e) | Reduction (ReducedErrored e) <- map (.result) results ]
         `shouldBe` [True, True]
+    it "THE DEADLINE in what a contract left waiting is that contract's, and moves with the rest of its time (legalese/l4-ide#1305)" do
+      -- P does y on day 1, and the deadline for it was day 5. What is left counts from
+      -- that. It is reached on day 20, 19 days after the clock the run stopped at
+      let left name step = [ "GIVETH A DEONTIC Actor Action", "`" <> name <> "` MEANS PARTY P MUST y WITHIN 5 HENCE (" <> step <> ")" ]
+          src = Text.unlines $
+            [ "DECLARE Actor IS ONE OF P, Q, R"
+            , "DECLARE Action IS ONE OF x, y, z" ]
+            <> left "single" "PARTY P MUST x WITHIN 3 OF THE DEADLINE"
+            <> left "both"   "(PARTY P MUST x WITHIN 3 OF THE DEADLINE) RAND (PARTY P MUST z WITHIN 3 OF THE DEADLINE)"
+            <> left "group"  "EVERY p IN (LIST P, Q) MUST x WITHIN 3 OF THE DEADLINE ONCE ALL HAVE"
+            <> left "guard"  "PARTY P MUST x PROVIDED THE DEADLINE AT MOST 24 WITHIN 7"
+            <> left "arming" "PARTY P MUST x WITHIN 8 OF THE ARMING"
+            <> [ "#TRACE (PARTY R MUST z WITHIN 90 HENCE (EVALTRACE `" <> c <> "` 0 (LIST (EVENT P y 1)" <> tick <> "))) AT 0 WITH\n  PARTY R DOES z AT 20\n  " <> act
+               | c <- ["single", "both", "group", "guard", "arming"]
+               , tick <- ["", ", (WAITUNTIL 1)"]
+               , act <- ["PARTY P DOES x AT 27", "WAITUNTIL 28"] ]
+      results <- runRaw src
+      -- due on day 27, whether or not an event looked at the duty on day 1
+      [ case v of { Breached {} -> nub (map snd v.vDecisive); _ -> [] } | v <- map verdictOf results ]
+        `shouldBe` concat (replicate 10 [[], [27]])
     it "on an EVERY, with ONCE ALL HAVE and with UPON EACH, and a compound beside or inside another" do
       let decls = Text.unlines
             [ "DECLARE Actor IS ONE OF P0, P1, P2"
