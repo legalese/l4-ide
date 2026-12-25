@@ -264,7 +264,7 @@ takes the same form. This is the one thing an `ASSUME` never had; against an
 **The value you supply is checked against the kind of thing the `GIVEN` line
 says it is** — not against whatever that name happens to mean where you are
 writing. That matters because a name can mean something else there. A `WHERE`
-line, for instance, hides a section `GIVEN` completely:
+line, for instance, hides a section `GIVEN` completely (the `TYPICALLY` in this example is deprecated, to be removed):
 
 ```l4
 § `Rates`

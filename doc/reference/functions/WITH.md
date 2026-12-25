@@ -145,9 +145,10 @@ lift n MEANS n TIMES `the rate`
   [`TYPICALLY`](../types/TYPICALLY.md) default, and a construction may leave out
   a field that does; the default is taken. A call that gives its inputs by
   position still gives them all. An input with no default is still asked for.
-- **A construction that writes no field is `WITHAL`.** There is no `Paint WITH`
-  followed by nothing; a record built from every field's default is written
-  `Paint WITHAL`. See [`WITHAL`](../types/WITHAL.md).
+- **A construction that writes no field is `WITHAL`** (deprecated, to be
+  removed). There is no `Paint WITH` followed by nothing; a record built from
+  every field's default is written `Paint WITHAL`. See
+  [`WITHAL`](../types/WITHAL.md).
 
 ## Example
 
