@@ -5,6 +5,7 @@ module L4.EvaluateLazy.Exceptions
 ( EvalException (..)
 , InternalEvalException (..)
 , UserEvalException (..)
+, Unmatched (..)
 , Budget (..)
 , MemoryMeasure (..)
 , BudgetSite (..)
@@ -83,15 +84,29 @@ data InternalEvalException =
   deriving stock (Generic, Show)
   deriving anyclass NFData
 
+-- | What a CONSIDER could not match, as its message shows it.
+data Unmatched
+  = UnmatchedValue WHNF
+    -- ^ the forced scrutinee
+  | UnmatchedUnforced Reference
+    -- ^ the raw reference, where the scrutinee is not forced
+  | UnmatchedWaitUntil (Maybe Text)
+    -- ^ an event that is a WAITUNTIL, with its time as it is written where
+    -- the time is known: no party or action of the types a rule declares is
+    -- its party or its action (legalese/l4-ide#1308)
+  | UnmatchedWaitUntilPart Text
+    -- ^ the party or the action of a WAITUNTIL: @party@ or @action@
+  deriving stock (Generic, Show)
+  deriving anyclass NFData
+
 data UserEvalException =
     BlackholeForced (Expr Resolved)
   | EqualityOnUnsupportedType WHNF WHNF
-  | NonExhaustivePatterns (Maybe PmGroup) (Either Reference WHNF)
+  | NonExhaustivePatterns (Maybe PmGroup) Unmatched
     -- ^ A CONSIDER had no branch for its scrutinee. The group, when the
     -- CONSIDER was generated from the clauses of a multi-clause definition
     -- ('PmConsider'), so that the message is about the clauses the drafter
-    -- wrote. 'Right' the forced scrutinee value when available, 'Left' the
-    -- raw reference otherwise.
+    -- wrote. What it could not match is in 'Unmatched'.
   | StackOverflow Int
     -- ^ The frame limit that was reached: 'maximumFrameDepth', unless
     -- @JL4_MAX_FRAME_DEPTH@ set another.
@@ -312,6 +327,14 @@ prettyInternalEvalException = \ case
 indentSingle :: Text -> Text
 indentSingle = ("  " <>)
 
+-- | The lines that show what a CONSIDER could not match, indented.
+unmatchedLines :: Unmatched -> [Text]
+unmatchedLines = \ case
+  UnmatchedValue v                -> indentMany v
+  UnmatchedUnforced r             -> indentMany r
+  UnmatchedWaitUntil time         -> indentSingle (maybe "WAITUNTIL" ("WAITUNTIL " <>) time) : []
+  UnmatchedWaitUntilPart part     -> [ indentSingle ("the " <> part <> " of a WAITUNTIL") ]
+
 indentMany :: LayoutPrinter a => a -> [Text]
 indentMany = map ind . Text.lines .  prettyLayout
   where
@@ -327,9 +350,19 @@ prettyUserEvalException = \ case
     , "These were the values you tried to compare:" ]
     <> indentMany v1
     <> indentMany v2
+  NonExhaustivePatterns Nothing (UnmatchedWaitUntil time) ->
+    [ "The event " <> maybe "WAITUNTIL" ("WAITUNTIL " <>) time <> " reached a CONSIDER that has no branch for it."
+    , "A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time."
+    , "Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch."
+    ]
+  NonExhaustivePatterns Nothing (UnmatchedWaitUntilPart part) ->
+    [ "The " <> part <> " of a WAITUNTIL reached a CONSIDER that has no branch for it."
+    , "A WAITUNTIL is an event that nobody acted in, so it has no " <> part <> ": a branch that names a value of your own types does not match it."
+    , "Add a catch-all OTHERWISE branch."
+    ]
   NonExhaustivePatterns Nothing val ->
     [ "The value" ]
-    <> either indentMany indentMany val
+    <> unmatchedLines val
     <> [ "reached a CONSIDER that has no branch for it."
        , "Add a WHEN branch for this case, or a catch-all OTHERWISE branch."
        , "The typechecker's exhaustiveness warning lists all missing branches."
@@ -341,12 +374,12 @@ prettyUserEvalException = \ case
     | g.clauseCount == 1 ->
         [ "The only clause of " <> h <> " does not match these inputs."
         , "The value it could not match is" ]
-        <> either indentMany indentMany val
+        <> unmatchedLines val
         <> [ "Add a clause for this case." ]
     | otherwise ->
         [ "No clause of " <> h <> " matches these inputs."
         , "The value that the last clause could not match is" ]
-        <> either indentMany indentMany val
+        <> unmatchedLines val
         <> [ "Add a clause for this case, or end the clauses with one that matches every input." ]
     where
       h = quotedName (MkName emptyAnno g.groupHead)

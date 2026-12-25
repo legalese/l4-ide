@@ -1,0 +1,8 @@
+`by the seller` with `EVENT` with `Seller`, `delivery` and 1
+`a delivery` with `EVENT` with `Buyer`, `payment` with 5 and 1
+`by the seller, with OTHERWISE` with `WAITUNTIL` with 2
+`the time, by names` with `WAITUNTIL` with 2
+`by the seller` with `WAITUNTIL` with 2
+`a delivery` with `WAITUNTIL` with 2
+`the party, then every party` with `WAITUNTIL` with 2
+`at a time` with `WAITUNTIL` with 2

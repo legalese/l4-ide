@@ -123,6 +123,12 @@ This gives `2`.
 
 A `WAITUNTIL` is an event too, so a rule that reads events may be given one.
 Its party and its action are not equal to any of your own parties or actions: `party EQUALS Seller` is `FALSE` for a `WAITUNTIL`, and `WHEN EVENT Seller action time` does not match it.
+They are not values of your types, so a rule cannot use one as a value of its party or action type.
+A rule that adds to the action, compares it with `>`, appends to the party, converts it with `TOSTRING` or uses it as a condition is stopped when it is given a `WAITUNTIL`, with a message that says the event is a `WAITUNTIL`, which of its two parts the rule used, and as what: `The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of GREATER THAN`.
+The time of a `WAITUNTIL` is an ordinary number and is read as any event's is.
+A `CONSIDER` over an event that has a branch for every party of your party type, or for every action of your action type, and no `OTHERWISE`, passes `l4 check` and has no branch for a `WAITUNTIL`, since neither its party nor its action is one of yours.
+It stops, saying so: `The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.` (a time that is worked out, such as `WAITUNTIL (1 PLUS 1)`, is not shown).
+Add a branch that takes the party and the action as names, `WHEN EVENT party action time`, or an `OTHERWISE`.
 
 A type of your own that is also called `EVENT` and takes two parameters is ambiguous with the built-in one wherever it is named; see [Several definitions with the same name](../errors/README.md#several-definitions-with-the-same-name).
 
