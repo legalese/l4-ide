@@ -89,7 +89,7 @@ module L4.Lts.WhatIf
   , deadlineOf
   , outlastsGroup
   , carriedInstant
-  , carriedText
+  , carriedParty
   , openingOf
     -- * A deadline written as a name or an expression
   , Closed (..)
@@ -171,7 +171,8 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), JoinNote (..), JoinResult (..), MemberOf (..), NamedParty (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
-import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
+import L4.EvaluateLazy.PartyKey (partyKey, readWhole)
+import L4.EvaluateLazy.Machine (pattern ValFulfilled, partyKeyWHNF, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
 import L4.Lts.Marking
 import L4.Instant (isDatedStart)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -1246,13 +1247,14 @@ carriedInstant env u = case Map.lookup u env of
     WHNFWhen _ v _ _ -> either (const Nothing) Just (anchorInstant v)
     Unevaluated{}    -> Nothing
 
--- | A text the machine left in an obligation's environment.
-carriedText :: Environment -> Unique -> IO (Maybe Text)
-carriedText env u = case Map.lookup u env of
+-- | A party the machine left in an obligation's environment, as its ledger is keyed
+-- if all of it has been evaluated, and otherwise as a text no other party has.
+carriedParty :: Environment -> Unique -> IO (Maybe Text)
+carriedParty env u = case Map.lookup u env of
   Nothing -> pure Nothing
-  Just rf -> readIORef rf.pointer >>= pure . \ case
-    WHNF (ValString t) -> Just t
-    _                  -> Nothing
+  Just rf -> readIORef rf.pointer >>= \ case
+    WHNF party -> Just . maybe (partyKeyWHNF party) partyKey <$> readWhole party
+    _          -> pure Nothing
 
 -- | The absolute deadline an obligation in force has of its own, on the contract clock.
 --

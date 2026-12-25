@@ -118,7 +118,8 @@ data JoinOp = JoinAnd | JoinOr
 -- must not.
 data NormBearer
   = KnownBearer !Text
-    -- ^ the party, keyed exactly as the ledger keys it
+    -- ^ the party, keyed as the ledger keys it; one whose fields nothing had
+    -- evaluated is held by their heap addresses, which no ledger is keyed by
   | WrittenBearer !Text
     -- ^ the party as the rule WROTE it, because nothing had forced it: a
     -- name, not a resolved party (@theLandlord@ and @Landlord OF "Ms Ng"@ do

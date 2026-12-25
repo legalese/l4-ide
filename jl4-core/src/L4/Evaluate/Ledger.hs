@@ -471,7 +471,7 @@ anonymousParty = ""
 -- record (a @COMMIT@/@ATTEST@); 'RouteNotify' (an @ADVISE@, first called NOTIFY v1) appends to a NAMED
 -- /recipient/ party's own ledger — the acting party performs the write but it
 -- lands in @ownLedgers[recipientKey]@, the exact map @RECALL <party>'s@ reads.
--- The 'Text' is the recipient key, computed via the SAME @partyKeyWHNF@ that a
+-- The 'Text' is the recipient key, computed via the SAME @keyParty@ that a
 -- cross-party @RECALL@ uses, so write-key ≡ read-key by construction.
 data EventRoute = RouteOwn | RouteOfficial | RouteNotify !Text
   deriving stock (Eq, Show, Generic)

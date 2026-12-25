@@ -791,6 +791,18 @@ What remains to be done prints with the word the rule used between its parts, `R
 A part that is itself a `RAND` or an `ROR` is put in brackets, except a run of the same word, which stays bare: `A RAND B RAND C`.
 The line shows how the parts are grouped, but it is not L4 to paste back, because an obligation's `HENCE` or `LEST` would take what follows it.
 
+### Whose record a party's is
+
+`RECORD` writes in the record of the party whose act, or whose missed deadline, led to it, and `` RECALL Ann's `signed` `` reads Ann's.
+A party can be a record or a list, and then it is the same party wherever it is written: two that `EQUALS` calls equal have one record, as an act by one of them discharges a duty of the other.
+
+- **If a part that nobody supplied decides whose record is read**, such as the age in `` Person "Ann" `an age` ``, the `RECALL` waits on that value, and `l4 run` says which it needs.
+- **A party that is itself a value nobody supplied**, such as a section's `GIVEN tenant IS A Person` that no test fills, goes by its name: two names are two parties, whatever they turn out to be.
+  Inside a party such a name is a part like any other: `Human tenant` and `Human landlord` may turn out to be one, so a `RECALL` of either's record waits.
+- **If a part of the party cannot be worked out**, because it stops with an error or is a function, the `RECALL` or `RECORD` stops too.
+- **A `COMMIT` needs no such answer**, since the official record is one for all, so it does not work the party out.
+  In the listing, `party=` then shows `…` for a part that nothing has needed.
+
 ### What a side of an ROR recorded
 
 A side of an `ROR` can record as it goes, with `RECORD`, `COMMIT` or an `ADVISE`.
