@@ -1,0 +1,16 @@
+-- A dated trace's events run as they are written, and one written after a later
+-- one is refused: by `l4 run`, `l4 lts`, and `l4 explore --from-trace`, which
+-- reads the events as numbers and would otherwise put them in time order
+-- (legalese/l4-ide#1348).
+IMPORT daydate
+
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- the payment on the 6th, then a ping on the 4th
+#TRACE `rent` AT (YMD 2026 6 1) WITH
+  PARTY tenant DOES pay AT (YMD 2026 6 6)
+  PARTY tenant DOES ping AT (YMD 2026 6 4)

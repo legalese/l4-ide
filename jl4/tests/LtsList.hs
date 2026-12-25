@@ -91,13 +91,14 @@ cases =
     -- list asks the evaluator what it is, so that the clock stands where the
     -- machine counts from, and a deadline is dated on it (legalese/l4-ide#1292).
     -- The machine puts the events written with AT in time order, a name by what
-    -- it is (legalese/l4-ide#1325), so the clock is the largest stamp, as the
-    -- list reads it. There are two cases where they differ: a WAITUNTIL written
-    -- after a later event, which stays where it is written, and a name that
-    -- cannot be worked out before the events run (it fails, goes over its own
-    -- budget, or needs an effect or a ledger), which stays where it is written
-    -- while the list still works it out ('namedStamps'), so that the run reaches
-    -- it in that order and the list reads the largest
+    -- it is (legalese/l4-ide#1325), and the list reads the clock as the time of
+    -- the last event in the order the machine takes them, a WAITUNTIL counting as
+    -- one (legalese/l4-ide#1348), so the two stand at the same time. A WAITUNTIL
+    -- stays where it is written, and so does a name that cannot be worked out
+    -- before the events run (it fails, goes over its own budget, or needs an
+    -- effect or a ledger): the list works it out as the machine does, so that the
+    -- machine reaches it in that order and the list reads its time as the last
+    -- event's, as the machine's clock does
   , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4") []
     -- one rule used for two obligations, and for three: they are written at one
     -- place, so where they are written does not say which is which, and two of
@@ -117,6 +118,20 @@ cases =
     -- spelling of the same two times (legalese/l4-ide#1325); the file is the
     -- run's own fixture, under ok/
   , MkCase "named-stamp-order" (\ d -> d </> "examples" </> "ok" </> "named-stamp-order.l4") []
+    -- the events of a trace in the order the run takes them, for the clock: a
+    -- WAITUNTIL written after a later event, a start later than the event, a
+    -- contract that ended before its last event, a name the run cannot work out
+    -- before the events, and an event written EVENT p a t (legalese/l4-ide#1348);
+    -- the files are the run's own fixtures, under ok/
+  , MkCase "trace-order-history" (\ d -> d </> "examples" </> "ok" </> "trace-order-history.l4") []
+  , MkCase "trace-order-waituntil" (\ d -> d </> "examples" </> "ok" </> "trace-order-waituntil.l4") []
+  , MkCase "trace-order-unplaced" (\ d -> d </> "examples" </> "ok" </> "trace-order-unplaced.l4") []
+  , MkCase "trace-order-event-expr" (\ d -> d </> "examples" </> "ok" </> "trace-order-event-expr.l4") []
+  , MkCase "trace-order-ended" (\ d -> d </> "examples" </> "ok" </> "trace-order-ended.l4") []
+  , MkCase "trace-order-event-rule" (\ d -> d </> "examples" </> "ok" </> "trace-order-event-rule.l4") []
+  , MkCase "trace-order-recall" (\ d -> d </> "examples" </> "ok" </> "trace-order-recall.l4") []
+  , MkCase "trace-order-held-apart" (\ d -> d </> "examples" </> "ok" </> "trace-order-held-apart.l4") []
+  , MkCase "trace-order-late-signer" (\ d -> d </> "examples" </> "ok" </> "trace-order-late-signer.l4") []
     -- an ROR that the machine runs apart from its other alternative (a LEST that
     -- can REFUSE holds it apart): an act whose condition does not hold is passed
     -- over for it, and its replay's repeats of the other alternative's earlier

@@ -1,0 +1,28 @@
+-- A #TRACE that starts at a number puts its events in time order before it looks
+-- at any. `l4 explore --from-trace` and the note that `l4 run` prints under a
+-- FULFILLED result judge the history in that order, so the ping at 3 is taken by
+-- nobody whichever way the two events are written: after the payment at 5 it
+-- would be an event after the end, and it is not (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A NUMBER
+`five` MEANS 5
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- written out of time order: the payment at 5, then a ping at 3
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 5
+  PARTY tenant DOES ping AT 3
+
+-- the same events in time order
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 3
+  PARTY tenant DOES pay AT 5
+
+-- the payment's time written as a name for 5
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT `five`
+  PARTY tenant DOES ping AT 3

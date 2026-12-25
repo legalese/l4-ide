@@ -68,8 +68,13 @@ module L4.Lts.WhatIf
     -- * The position: the trace as written, replayed
   , Position (..)
   , Pending (..)
+  , Stamp (..)
   , position
   , positionWith
+  , placementsOf
+  , stampsOf
+  , placeOne
+  , literalStamp
   , obligationsOf
   , carryBreach
   , outsetPosition
@@ -164,15 +169,16 @@ import L4.EvaluateLazy
   , ReductionOutcome (..)
   , execEvalModuleWithDeonticLog
   , isDatedResult
+  , placeTimesIn
   , prettyEvalException
   , prettyReductionOutcome
   , prettyRefusal
   )
-import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), JoinNote (..), JoinResult (..), MemberOf (..), NamedParty (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), JoinNote (..), JoinResult (..), MemberOf (..), NamedParty (..), NormKey (..), Scrutiny (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
 import L4.EvaluateLazy.PartyKey (partyKey, readWhole)
-import L4.EvaluateLazy.Machine (pattern ValFulfilled, partyKeyWHNF, anchorInstant, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
+import L4.EvaluateLazy.Machine (pattern ValFulfilled, partyKeyWHNF, anchorInstant, eventTimeExpr, eventsInRunOrder, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
 import L4.Lts.Marking
 import L4.Instant (isDatedStart)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -505,6 +511,13 @@ data Position = MkPosition
     -- here. They are read once for a trace and carried to every position a
     -- hypothetical leads to, so that the clock does not wait on the evaluator
     -- again for each candidate
+  , posStamps :: ![Stamp]
+    -- ^ one for each event the position's trace has been given, in the order the
+    -- events are written: the time the run places it by, and the time it stands
+    -- for ('Stamp'). Read once for a trace and carried to every position a
+    -- hypothetical leads to, as 'posNamed' is, so that the clock, which is the
+    -- time of the last event in the order the run takes them, does not wait on
+    -- the evaluator again for each candidate (legalese/l4-ide#1348)
   , posReplayScope :: !(Set Unique)
     -- ^ the names the replay resolves when it evaluates a hypothetical: the
     -- module's own top-level bindings, as the replay's own pass built them
@@ -786,8 +799,10 @@ position rig = positionWith (closedIn rig) rig
 positionWith :: Closed -> Rig -> Trace -> IO (Maybe Position)
 positionWith closed rig tr = do
   replayed <- replay rig tr []
-  named <- namedStamps closed (tr.trStart : mapMaybe stampExpr tr.trEvents)
-  traverse atItsOwnClock (positionFrom rig tr [] named replayed)
+  startNamed <- namedStamps closed [tr.trStart]
+  stamps <- stampsOf closed tr.trStart tr.trEvents
+  let named = startNamed <> namedOf tr.trEvents stamps
+  traverse atItsOwnClock (positionFrom rig tr [] named stamps replayed)
 
 -- | Everything here takes an obligation's countdowns to run from the
 -- position's clock. One does not: a duty that an earlier @EVALTRACE@ left
@@ -845,10 +860,40 @@ atItsOwnClock pos = case pos.posResidual of
 -- at. 'position' is this with nothing appended; 'tryCandidateFrom' is this
 -- with the hypothetical appended, read off the same replay that classified
 -- it. The stamps the file writes as names, worked out already ('namedStamps'),
--- are handed in: the clock is the largest of them, the literal stamps and the
--- clocks that the trace's own run logged.
-positionFrom :: Rig -> Trace -> [Expr Resolved] -> [Rational] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
-positionFrom rig tr extra named (topLevel, mres) = flip fmap mres \ (res, allSteps) ->
+-- are handed in, and so is a 'Stamp' for each event of the trace and of the
+-- appended ones, in the order they are written (the two lists run together).
+--
+-- A trace that starts at a number stands where the run does. For a contract that
+-- has not ended that is the clock its live obligations end at, which the run's
+-- log has: the clock of the steps that say "no more events; still waiting"
+-- ('Waiting'), one for each obligation that is live when the events run out. The
+-- run's clock is read there, and not from the order of the log or the text of the
+-- trace, because the machine does not log the events in the order it takes them
+-- when an alternative is held apart from the other (@ROR@, the log of the first
+-- alternative over every event and then the second's, legalese/l4-ide#1351):
+-- the last event in the log can be one the live alternative looked at long
+-- before. A @WAITUNTIL@ written after a later event moves it back, as it does
+-- the run's, an event given as an expression whose time the text does not show
+-- (a rule that names an event) has its time, and so does one whose time reads
+-- something outside the run that the run has (a ledger). Every live obligation has
+-- looked at every event, so they end at one clock; the latest is taken if ever
+-- they do not. A contract that ended early is looked at no further: an
+-- event written after the end is in the text only, and the clock is the later of
+-- the time of the last event written, in the run's order ('eventsInRunOrder'),
+-- and the time of the last event the run looked at (the stamp of the last event a
+-- step of its own log is for, a re-offered look not counted), so that it stands
+-- where it ended or at that event if that is later. That is the one rule for
+-- this clock, here (legalese/l4-ide#1348). Before the run has looked at an event
+-- (a trace with no event) an obligation stands where it was left, and the clock
+-- is not read from it: a duty an earlier call left at 2 stands at 2 in a trace
+-- that begins at 4 (legalese/l4-ide#1273). The clock is then read as an ended
+-- contract's is, from the last event written and the last one looked at, and a
+-- trace with no event, or none the log has a step for, stands at the largest of
+-- the stamps, the start and the clocks that the trace's own run logged, as it
+-- did. The same is done for a live contract whose log has no waiting step with a
+-- clock; no such case has been found with an event.
+positionFrom :: Rig -> Trace -> [Expr Resolved] -> [Rational] -> [Stamp] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
+positionFrom rig tr extra named stamps (topLevel, mres) = flip fmap mres \ (res, allSteps) ->
   let steps = filter (.dsOwn) allSteps
       ctx = contextOf steps
       residual = case res.result of
@@ -870,6 +915,34 @@ positionFrom rig tr extra named (topLevel, mres) = flip fmap mres \ (res, allSte
           <> [ e.ekStamp | s <- steps, Just e <- [s.dsEvent] ]
           <> maybeToList d.displayClock
         _ -> Nothing
+      -- the time of the last event in the order the run takes them, as the trace
+      -- is written, when the stamps are the events' own
+      lastWritten
+        | length stamps == length tr.trEvents + length extra
+        , st : _ <- reverse (eventsInRunOrder [ (x.stPlace, x) | x <- stamps ]) = st.stTime
+        | otherwise = Nothing
+      -- the time of the last event the run looked at, from its log: a look at an
+      -- event that an obligation handed on is not a look at a later event
+      lastLooked = listToMaybe
+        [ e.ekStamp | s <- reverse steps, s.dsScrutiny /= Reoffered, Just e <- [s.dsEvent] ]
+      -- a contract that is done: fulfilled, or in breach
+      ended = case residual of
+        Just ValFulfilled     -> True
+        Just (ValBreached _)  -> True
+        _                     -> False
+      -- the clock the live obligations end at: where the run's log says "no more
+      -- events; still waiting", the latest if they differ
+      endClock = case [ c | s <- steps, Waiting <- [s.dsOutcome], Just c <- [s.dsClock] ] of
+        [] -> Nothing
+        cs -> Just (maximum cs)
+      -- only once the run has looked at an event: before that an obligation stands
+      -- where it was left, which can be earlier than the trace's start (a duty an
+      -- earlier call left, and a trace that begins later than the call ended)
+      numberClock = case (ended, endClock, lastLooked) of
+        (False, Just c, Just _) -> Just c
+        _ -> case (lastWritten, lastLooked) of
+          (Just w, Just l) -> Just (max w l)
+          (w, l)           -> maybe l Just w
   in MkPosition
       { posResult   = res
       , posSteps    = steps
@@ -882,13 +955,16 @@ positionFrom rig tr extra named (topLevel, mres) = flip fmap mres \ (res, allSte
       -- work out either, no event yet) is read as 0, which is the one case left
       -- where the clock is a guess; "L4.Lts.Explore" reads such a start first
       -- and hands the replay a literal
-      , posClock    = case fromMaybe (literalStamps <> loggedClocks) datedStamps of
-          [] -> 0
-          stamps -> maximum stamps
+      , posClock    = case (datedStamps, numberClock) of
+          (Nothing, Just at) -> at
+          _ -> case fromMaybe (literalStamps <> loggedClocks) datedStamps of
+            [] -> 0
+            ss -> maximum ss
       , posClockKnown = maybe True (not . null) datedStamps
       , posPending  = []
       , posUnread   = []
       , posNamed    = named
+      , posStamps   = stamps
       , posReplayScope = Map.keysSet topLevel <> Map.keysSet rig.rigEnv
       }
 
@@ -907,23 +983,92 @@ namedStamps closed stamps = case closed.clEval of
       Right (ValNumber r) -> Just r
       _                   -> Nothing
 
--- | The expression that gives an authored event its stamp: the @AT@ of a
--- @PARTY … DOES … AT t@, or the argument of a @WAITUNTIL t@.
-stampExpr :: Expr Resolved -> Maybe (Expr Resolved)
-stampExpr = \ case
-  Event _ (MkEvent _ _ _ at _) -> Just at
-  App _ f [at] | getUnique f == TypeCheck.waitUntilUnique -> Just at
-  _ -> Nothing
+-- | The times of the events that the file writes as a name or a computation, as
+-- the evaluator gave them ('posNamed'), from the events' 'Stamp's.
+namedOf :: [Expr Resolved] -> [Stamp] -> [Rational]
+namedOf events stamps =
+  [ v | (e, st) <- zip events stamps, Just at <- [stampExpr e], isNothing (literalStamp at), Just v <- [st.stTime] ]
 
--- | The stamp an authored event carries, when it is a literal: the @AT@ of
--- a @PARTY … DOES … AT n@, the argument of a @WAITUNTIL n@, or a bare
--- number (the @AT@ itself).
+-- | What one event of a trace stands for: the time the run places it by when it
+-- puts the trace's events in order ('placementsOf'), and the time it stands for,
+-- which is the clock when it is the last of them. A @WAITUNTIL@ is placed by
+-- nothing and stands for its time, and so is an event whose time the run cannot
+-- work out before the events (it fails, goes over its own bound, needs an effect
+-- or a ledger), which stands for what the evaluator says it is.
+data Stamp = MkStamp
+  { stPlace :: !(Maybe Rational)
+  , stTime  :: !(Maybe Rational)
+  }
+  deriving stock (Eq, Show)
+
+-- | The time the run places each event of a trace by ('eventsInRunOrder'), in
+-- the order the events are given. Which events are placed, and by what, is
+-- 'eventTimeExpr''s to say, as it is for the run: an event's time that is a
+-- number written out is its own placement, and one that is a name or an
+-- expression is what the run works it out to ('clPlace', which does it as the
+-- run does, so that a time the run cannot place is not placed here either).
+-- 'Nothing' for a @WAITUNTIL@ and for an event given as any other expression, and
+-- for every event of a trace that starts at a date, whose events run as they are
+-- written.
+placementsOf :: Closed -> Expr Resolved -> [Expr Resolved] -> IO [Maybe Rational]
+placementsOf closed start events
+  | isDatedStart start = pure (map (const Nothing) events)
+  | otherwise = for events \ e -> case eventTimeExpr e of
+      Nothing -> pure Nothing
+      Just at -> case literalStamp at of
+        Just r -> pure (Just r)
+        Nothing -> maybe (pure Nothing) ($ at) closed.clPlace
+
+-- | What the run places one time by, worked out from outside a run
+-- ('L4.EvaluateLazy.placeTimesIn'): in the module's own environment and on the
+-- configuration the rig carries, with the opt-in time and memory limits the
+-- command was given.
+placeOne :: Rig -> Expr Resolved -> IO (Maybe Rational)
+placeOne rig at = do
+  let MkModule a uri (MkSection sa sn saka sg decls) = withoutDirectives rig.rigModule
+      carrier = Directive emptyAnno (LazyEval emptyAnno (Lit emptyAnno (NumericLit emptyAnno 0)))
+      m' = MkModule a uri (MkSection sa sn saka sg (decls <> [carrier]))
+  worked <- placeTimesIn rig.rigConfig rig.rigEntityInfo rig.rigEnv m' [at]
+  pure (listToMaybe worked >>= id)
+
+-- | The 'Stamp' of each event of a trace, in the order the events are given.
+-- The time an event stands for is read where it is a literal, and for a name or
+-- a computation from the reader ('namedStamps' does the same for the clock's
+-- fallback); with 'literalOnly' nothing is worked out.
+stampsOf :: Closed -> Expr Resolved -> [Expr Resolved] -> IO [Stamp]
+stampsOf closed start events = do
+  placed <- placementsOf closed start events
+  for (zip events placed) \ (e, place) -> do
+    time <- case stampExpr e of
+      Nothing -> pure Nothing
+      Just at -> case literalStamp at of
+        Just r -> pure (Just r)
+        Nothing -> listToMaybe <$> namedStamps closed [at]
+    pure (MkStamp {stPlace = place, stTime = time})
+
+-- | The expression that gives an authored event its stamp: the time the run
+-- places it by ('eventTimeExpr'), or the argument of a @WAITUNTIL t@.
+stampExpr :: Expr Resolved -> Maybe (Expr Resolved)
+stampExpr e = case eventTimeExpr e of
+  Just at -> Just at
+  Nothing -> case e of
+    App _ f [at] | getUnique f == TypeCheck.waitUntilUnique -> Just at
+    _ -> Nothing
+
+-- | The stamp an authored event carries, when it is a literal: its time
+-- ('stampExpr') or a bare number (the @AT@ itself).
 literalStamp :: Expr Resolved -> Maybe Rational
 literalStamp = \ case
   Lit _ (NumericLit _ r) -> Just r
-  Event _ (MkEvent _ _ _ at _) -> literalStamp at
-  App _ f [at] | getUnique f == TypeCheck.waitUntilUnique -> literalStamp at
-  _ -> Nothing
+  e -> stampExpr e >>= literalStamp
+
+-- | The 'Stamp' of an event whose time is a literal, as a hypothetical's is: an
+-- act is placed by its time, a @WAITUNTIL@ by nothing.
+literalStampOf :: Expr Resolved -> Stamp
+literalStampOf e = MkStamp
+  { stPlace = eventTimeExpr e >>= literalStamp
+  , stTime = literalStamp e
+  }
 
 -- | An event that has not happened.
 data Hypothetical
@@ -1508,6 +1653,11 @@ data Closed = MkClosed
     -- 'Nothing' to work nothing out ('literalOnly')
   , clReads :: ModuleReads
     -- ^ what in the module a run supplies: 'moduleReads'
+  , clPlace :: Maybe (Expr Resolved -> IO (Maybe Rational))
+    -- ^ what the run would place an event by when its time is this expression
+    -- and not a number written out ('placeOne'); 'Nothing' for a time the run
+    -- does not place before its events, and 'Nothing' here to work nothing out
+    -- ('literalOnly')
   }
 
 -- | The reader for one rig, with no cache: one @#EVAL@ for each deadline
@@ -1522,6 +1672,7 @@ closedInWith :: [Module Resolved] -> Rig -> Closed
 closedInWith imported rig = MkClosed
   { clEval = Just (fmap outcomeValue . evalInModule rig)
   , clReads = moduleReadsAtDefaults rig.rigModule imported
+  , clPlace = Just (placeOne rig)
   }
 
 -- | The reader that works nothing out: a deadline the residual holds as an
@@ -1530,7 +1681,7 @@ closedInWith imported rig = MkClosed
 -- due ticks and the service's @/position@ read with it (ruled by Meng
 -- 2026-11-29, card S4 of Explore Deadline Rulings; 'candidatesOf' says why).
 literalOnly :: Closed
-literalOnly = MkClosed {clEval = Nothing, clReads = noModuleReads}
+literalOnly = MkClosed {clEval = Nothing, clReads = noModuleReads, clPlace = Nothing}
 
 -- | What an expression reads that a run supplies, so that one @#EVAL@ of it
 -- in the module, outside any run, would not see it as the run does.
@@ -2056,20 +2207,20 @@ tryCandidateFrom rig tr pos cand = case cand.cdHypothetical of
         whole = maybe [] (filter (.dsOwn) . snd) (snd replayed)
         verdict' = confirmBound cand.cdBound
                      (confirmAct cand.cdKind cand.cdStep steps (confirmTick cand.cdKind hyp steps whole verdict))
-    pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra pos.posNamed replayed)
+    pure (MkOutcome {ocCandidate = cand, ocVerdict = verdict', ocSteps = steps}, positionFrom rig tr extra pos.posNamed (pos.posStamps <> map literalStampOf extra) replayed)
 
 -- | One event of a history appended to the trace and replayed: the steps it
 -- caused (those after the position's own) and the position it leads to, read
 -- off the same replay. It is 'tryCandidateFrom' for an event that is not a
 -- candidate: a @#TRACE@'s own event, which "L4.Lts.Explore" replays before it
 -- explores, and which nothing is checked against.
-stepEvent :: Rig -> Trace -> Position -> Expr Resolved -> IO ([DeonticStep], Maybe Position)
-stepEvent rig tr pos e = do
+stepEvent :: Closed -> Rig -> Trace -> Position -> Expr Resolved -> IO ([DeonticStep], Maybe Position)
+stepEvent closed rig tr pos e = do
   replayed <- replay rig tr [e]
   -- an event written with a stamp that is a name is worked out as the trace's
   -- own are ('position'); the trace's stamps are the position's
-  named <- namedStamps (closedIn rig) (maybeToList (stampExpr e))
-  pure (snd (verdictOf pos (snd replayed)), positionFrom rig tr [e] (pos.posNamed <> named) replayed)
+  stamps <- stampsOf closed tr.trStart [e]
+  pure (snd (verdictOf pos (snd replayed)), positionFrom rig tr [e] (pos.posNamed <> namedOf [e] stamps) (pos.posStamps <> stamps) replayed)
 
 -- | The act's self-check; see 'tryCandidate'. The candidate set is read off
 -- the residual before the guard is asked (spec §1.1b, G9: the shapes are an

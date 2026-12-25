@@ -1,0 +1,5 @@
+executing contract `rent` at 0 with the following events: `EVENT` with `tenant`, `ping` and 9 party `tenant` did `ping` at `four`
+executing contract `rent` at 0 with the following events: `EVENT` with `tenant`, `ping` and 9 party `tenant` did `ping` at 4
+executing contract `rent` at 0 with the following events: `EVENT` with `tenant`, `pay` and 9 party `tenant` did `ping` at `four`
+executing contract `rent` at 0 with the following events: `EVENT` with `tenant`, `pay` and 9 party `tenant` did `ping` at 4
+executing contract `rent` at 0 with the following events: party `tenant` did `pay` at 9 party `tenant` did `ping` at `four`

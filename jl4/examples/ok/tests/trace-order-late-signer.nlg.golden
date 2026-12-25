@@ -1,0 +1,1 @@
+executing contract `guarded` with `alice` and 12 or `late signer` at 0 with the following events: party `alice` did `sign` at 2 party `carol` did `sign` at 6 party `carol` did `sign` at 8

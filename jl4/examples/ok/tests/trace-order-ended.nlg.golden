@@ -1,0 +1,4 @@
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at 5 `WAITUNTIL` with 12 party `tenant` did `pay` at 5
+executing contract `rent` at 0 with the following events: `WAITUNTIL` with 12 party `tenant` did `pay` at 5
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at 2 `WAITUNTIL` with 8 party `tenant` did `pay` at 8 `WAITUNTIL` with 2
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at 5 `WAITUNTIL` with 12 party `tenant` did `ping` at 5

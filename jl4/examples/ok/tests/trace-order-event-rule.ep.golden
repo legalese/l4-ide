@@ -1,0 +1,25 @@
+-- An event given as a rule that names one is not put in order, and stays where it
+-- is written; its time is the one the run read when it looked at it, so `l4 lts`
+-- says the clock `l4 run` says for the first trace: 3, where the event is last,
+-- and not the 9 of the event above it. In the second, fulfilled at 5, two pings are
+-- written after the end, 8 and then 6, and the clock is the time of the last in the
+-- order the run takes them, 8 (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 20
+
+GIVETH AN EVENT Actor Act
+`the early ping` MEANS EVENT tenant ping 3
+
+-- an event given as a rule that names one, written last, earlier than the event above it
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 9
+  `the early ping`
+
+-- fulfilled at 5; two pings after the end, written 8 then 6
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 5
+  PARTY tenant DOES ping AT 8
+  PARTY tenant DOES ping AT 6

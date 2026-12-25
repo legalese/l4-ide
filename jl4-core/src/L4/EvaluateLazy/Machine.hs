@@ -94,7 +94,14 @@ module L4.EvaluateLazy.Machine
 , lifecycleOutlastsGroupUnique
 , datedClockGuard
 , outOfDateOrder
+, outOfDateOrderRefusal
 , sortByStablePinned
+, eventsInRunOrder
+, eventTimeExpr
+, literalTime
+, eventAtKey
+, namedEvent
+, withEventTime
 , pattern ValEvent
 , Lifecycle (..)
 , currentLedgerEval
@@ -1740,6 +1747,16 @@ peekClock rf = peekWHNF rf >>= \ case
   Just (ValNumber t) -> pure (Just t)
   Just v             -> Nothing <$ datedClockGuard "a clock the machine peeked at" v
   Nothing            -> pure Nothing
+
+-- | The refusal for an event of a dated trace written after one that is later,
+-- or before the trace's start: 'Nothing' when the stamp is no earlier than the
+-- clock it follows. The machine, the check after the run
+-- ('L4.EvaluateLazy.datedOrderRefusal') and @l4 explore --from-trace@ all ask
+-- it, so that they refuse the same events in the same words.
+outOfDateOrderRefusal :: Rational -> Rational -> Maybe Text
+outOfDateOrderRefusal stamp clockAt
+  | stamp < clockAt = Just (outOfDateOrder stamp clockAt)
+  | otherwise = Nothing
 
 -- | The refusal of a dated trace's event written after a later one (Time
 -- Units U4): its stamp, and the clock it falls before. Raised where an
@@ -5489,7 +5506,7 @@ backwardContractFrame val = \ case
       DatedClock -> do
         stamp <- assertTime ev'time
         clockAt <- assertTime val
-        when (stamp < clockAt) $ userException $ UserError $ outOfDateOrder stamp clockAt
+        for_ (outOfDateOrderRefusal stamp clockAt) $ userException . UserError
       NumberClock -> pure ()
     -- 'val' is the frame's clock, forced. The window's OPENING edge comes
     -- first (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5, 2026-09-16), because a
@@ -11137,20 +11154,26 @@ contractToEvalDirective contract t evs = do
         App ann f [x] | getUnique f == TypeCheck.waitUntilUnique -> App ann f [lower x]
         o -> o
   -- A trace is a SET of timestamped facts that must be processed in time order.
-  -- STABLE-sort the authored #TRACE/EVALTRACE WITH event list by AT (nondecreasing),
-  -- preserving authored order for equal timestamps. This is the single point where the
-  -- event stream is built and handed to residuation, so it uniformly governs all
-  -- RAND/ROR strands. A stable sort of an already-monotonic trace is the identity, and
-  -- we do NOT touch the deadline/blame logic: sorting makes its "earlier events already
-  -- seen" assumption hold.
+  -- The events written with AT are STABLY sorted by AT (nondecreasing), keeping the
+  -- order they are written in for equal times, by 'eventsInRunOrder', the one place
+  -- the order is decided: this is the single point where a @#TRACE@'s event stream
+  -- is built and handed to residuation, so it uniformly governs all RAND/ROR
+  -- strands. A stable sort of an already-monotonic trace is the identity, and we do
+  -- NOT touch the deadline/blame logic: sorting makes its "earlier events already
+  -- seen" assumption hold. Only a @#TRACE@'s events are put in order, here and,
+  -- for a time that is not written out, in 'L4.EvaluateLazy.inTimeOrder'. The list an
+  -- @EVALTRACE@ is given is not a @#TRACE@'s: the machine takes its events as
+  -- they are given, whatever their times.
   --
-  -- We only reorder genuine literal-AT 'Event' nodes relative to one another. Entries
-  -- whose AT is not a literal at parse time (e.g. @WAITUNTIL 100@, which is a runtime
-  -- @Number -> Event@ application, or an already-desugared event) carry no extractable
-  -- key and stay PINNED in their authored positions -- 'sortByStablePinned' never moves
-  -- an unkeyed element. This is why we use a comparison that only orders when both keys
-  -- are present, rather than a plain @sortOn@ (which would float unkeyed entries to one
-  -- end and scramble positional markers like WAITUNTIL).
+  -- Only an event written @PARTY p DOES a AT t@ or @EVENT p a t@ is put in order
+  -- ('eventTimeExpr' says which), among the others of those whose time is a number
+  -- written out. Entries that carry no such time (e.g. @WAITUNTIL 100@, which is a
+  -- runtime @Number -> Event@ application, or an event given as any other
+  -- expression) have no extractable key and stay PINNED in their authored positions
+  -- -- 'eventsInRunOrder' never moves an unkeyed element. This is why we use a
+  -- comparison that only orders when both keys are present, rather than a plain
+  -- @sortOn@ (which would float unkeyed entries to one end and scramble positional
+  -- markers like WAITUNTIL).
   --
   -- A time written as a name (or as any expression that is not a literal) cannot be
   -- read here, before anything has run. A trace with one of those on a clock that
@@ -11163,23 +11186,67 @@ contractToEvalDirective contract t evs = do
   -- that is out of date order is refused ('Contract4').
   evListExpr = List emptyAnno $ map (eventExpr . lowerEvent) ordered
   ordered
-    | not dated, any namedStamp evs = evs
-    | otherwise = sortByStablePinned eventAtKey evs
-  -- an event whose time is not a number written out (an event already
-  -- desugared counts as well)
-  namedStamp = \ case
-    Event _ (MkEvent _ _ _ at _) -> not (isNumberLiteral at)
-    App _ f [_, _, at] | getUnique f == TypeCheck.eventCUnique -> not (isNumberLiteral at)
-    _ -> False
-  isNumberLiteral = \ case
-    Lit _ (NumericLit _ _) -> True
-    _ -> False
+    | not dated, any namedEvent evs = evs
+    | otherwise = eventsInRunOrder [ (eventAtKey e, e) | e <- evs ]
 
--- | Sort key for an authored event: the literal AT timestamp as a 'Rational'.
--- Non-literal or already-desugared events yield 'Nothing'.
+-- | The expression that gives an authored event the time the run places it by:
+-- the @AT@ of a @PARTY p DOES a AT t@, and the third argument of an @EVENT p a t@
+-- (what the first desugars to). 'Nothing' for anything else, which the run does not
+-- place: a @WAITUNTIL@, and an event given as any other expression (a rule that
+-- names one, an @IF@). This is the one place that says which events are placed
+-- (legalese/l4-ide#1348, decided by Claude 2026-12-24, pending Meng's review: an
+-- event written @EVENT p a t@ is placed by @t@ as @PARTY p DOES a AT t@ is, because a
+-- time sorts the same however it is written, legalese/l4-ide#1325); the run
+-- ('contractToEvalDirective', 'L4.EvaluateLazy.inTimeOrder') and what @l4 lts@ and
+-- @l4 explore@ put a trace's events in order by ('L4.Lts.WhatIf.placementsOf') all ask
+-- it.
+eventTimeExpr :: Expr Resolved -> Maybe (Expr Resolved)
+eventTimeExpr = \ case
+  Event _ (MkEvent _ _ _ at _) -> Just at
+  App _ f [_, _, at] | getUnique f == TypeCheck.eventCUnique -> Just at
+  _ -> Nothing
+
+-- | The number a time is, when it is written as one.
+literalTime :: Expr Resolved -> Maybe Rational
+literalTime = \ case
+  Lit _ (NumericLit _ r) -> Just r
+  _ -> Nothing
+
+-- | Sort key for an authored event: its time, when it is a number written out
+-- ('eventTimeExpr', 'literalTime'). An event whose time is a name or an expression
+-- is keyed later, by what it comes to ('L4.EvaluateLazy.inTimeOrder').
 eventAtKey :: Expr Resolved -> Maybe Rational
-eventAtKey (Event _ann (MkEvent _ _ _ (Lit _ (NumericLit _ r)) _)) = Just r
-eventAtKey _ = Nothing
+eventAtKey e = eventTimeExpr e >>= literalTime
+
+-- | An event that is placed by a time that is not a number written out: a name, a
+-- sum, any other expression.
+namedEvent :: Expr Resolved -> Bool
+namedEvent e = case eventTimeExpr e of
+  Just at -> isNothing (literalTime at)
+  Nothing -> False
+
+-- | The event with the time it is placed by replaced.
+withEventTime :: Expr Resolved -> Expr Resolved -> Expr Resolved
+withEventTime e at = case e of
+  Event ann (MkEvent a p act _ atFirst) -> Event ann (MkEvent a p act at atFirst)
+  App ann f [p, act, _] | getUnique f == TypeCheck.eventCUnique -> App ann f [p, act, at]
+  other -> other
+
+-- | The events of a trace that starts at a number, in the order the run takes
+-- them, each given with the time the run places it by. An event whose time is
+-- 'Nothing' is not moved: a @WAITUNTIL@, an event whose time is not a number
+-- written out and cannot be worked out before the run, and anything that is not
+-- an event written with @AT@ or as @EVENT p a t@ ('eventTimeExpr') stay where
+-- they are written. The others are put in
+-- time order among the places they stand in, and events at one time keep the
+-- order they are written in. It is the one place this order is made: the run
+-- ('contractToEvalDirective', 'L4.EvaluateLazy.inTimeOrder'), the history that
+-- @l4 explore --from-trace@ and @l4 run@'s note judge, and the clock that
+-- @l4 lts@ reads all call it, so that no one of them has a copy of it to drift
+-- (legalese/l4-ide#1348). Not a dated trace's: its events run as written. Not an
+-- @EVALTRACE@'s own list either: the machine takes that as it is given.
+eventsInRunOrder :: [(Maybe Rational, a)] -> [a]
+eventsInRunOrder placed = map snd (sortByStablePinned fst placed)
 
 -- | A stable sort by a partial key that leaves every element whose key is 'Nothing'
 -- pinned at its original index. Keyed elements ('Just') are stably sorted by their key

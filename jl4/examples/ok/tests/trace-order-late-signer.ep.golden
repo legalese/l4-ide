@@ -1,0 +1,28 @@
+-- A held-apart ROR whose second alternative has a LEST duty that is lost at 6, the
+-- first alternative going on to the last event: the clock is the one the live
+-- obligation ends at, 8, in `l4 run`, `l4 lts` and `l4 explore --from-trace`, and
+-- not the 6 at which the log of the second alternative ends (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF
+  pay HAS amount IS A NUMBER
+  sign
+
+GIVEN who IS AN Actor
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`guarded` who least MEANS
+  PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
+  HENCE (PARTY who MUST sign WITHIN 10)
+  LEST (IF FALSE THEN REFUSE "never" ELSE BREACH BY who)
+
+GIVETH A DEONTIC Actor Act
+`late signer` MEANS
+  PARTY bob MAY sign WITHIN 1
+  HENCE (PARTY bob MUST pay 7 WITHIN 20)
+  LEST (PARTY bob MUST pay 9 WITHIN 3)
+
+-- held apart: bob's window lapses at 2 and his duty to pay 9 by 5 is lost at 6; alice's duty goes on; carol signs at 6 and 8
+#TRACE (`guarded` alice 12 ROR `late signer`) AT 0 WITH
+  PARTY alice DOES sign AT 2
+  PARTY carol DOES sign AT 6
+  PARTY carol DOES sign AT 8

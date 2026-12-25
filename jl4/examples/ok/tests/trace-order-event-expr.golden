@@ -1,0 +1,15 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+trace-order-event-expr.l4:16:1-18:35:
+  PARTY tenant MUST pay WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 9
+trace-order-event-expr.l4:21:1-23:30:
+  PARTY tenant MUST pay WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 9
+trace-order-event-expr.l4:27:1-29:35:
+  FULFILLED
+trace-order-event-expr.l4:32:1-34:30:
+  FULFILLED
+trace-order-event-expr.l4:37:1-39:35:
+  FULFILLED

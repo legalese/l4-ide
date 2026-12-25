@@ -1,0 +1,24 @@
+-- The time of the last event is the one the run read when it looked at it, and
+-- not the one the text works out to outside the run. Here the time reads the
+-- ledger: it is 4 in the run, where the record is, and 15 outside it. A contract
+-- that has not ended stands at the time in the run's log, so `l4 run` and
+-- `l4 lts` say 4; `l4 explore --from-trace` works the history time out without the
+-- run's ledger and says 15 (legalese/l4-ide#1348).
+IMPORT prelude
+
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS
+    COMMIT `when` IS 4
+    HENCE (PARTY tenant MUST pay WITHIN 20)
+
+-- 4 inside the run, where the ledger has the record; 15 outside it
+GIVETH A NUMBER
+`the recorded time` MEANS IF count (RECALL ALL OFFICIAL's `when`) EQUALS 0 THEN 15 ELSE 4
+
+-- the last event's time reads the ledger
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 9
+  PARTY tenant DOES ping AT `the recorded time`

@@ -1,0 +1,68 @@
+rent — after 2 events, the clock stands at 9 (the #TRACE on line 16)
+    EVENT OF tenant, ping, 9
+    PARTY tenant DOES ping AT four
+  Standing: in progress.
+
+  Owed now:
+    - tenant MUST pay — due by 10 (1 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - tenant does pay now (at 9) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → tenant is in breach: MUST pay was due by 10; the clock reached 11 without it
+
+  Next deadline: 10 (tenant: pay)
+
+  Steps, in order:
+    at 4: tenant does ping at 4; tenant MUST — not the act awaited; passed over
+    at 9: tenant does ping at 9; tenant MUST — not the act awaited; passed over
+    at 9: tenant MUST — no more events; still waiting
+
+rent — after 2 events, the clock stands at 9 (the #TRACE on line 21)
+    EVENT OF tenant, ping, 9
+    PARTY tenant DOES ping AT 4
+  Standing: in progress.
+
+  Owed now:
+    - tenant MUST pay — due by 10 (1 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - tenant does pay now (at 9) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → tenant is in breach: MUST pay was due by 10; the clock reached 11 without it
+
+  Next deadline: 10 (tenant: pay)
+
+  Steps, in order:
+    at 4: tenant does ping at 4; tenant MUST — not the act awaited; passed over
+    at 9: tenant does ping at 9; tenant MUST — not the act awaited; passed over
+    at 9: tenant MUST — no more events; still waiting
+
+rent — after 2 events, the clock stands at 9 (the #TRACE on line 27)
+    EVENT OF tenant, pay, 9
+    PARTY tenant DOES ping AT four
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 4: tenant does ping at 4; tenant MUST — not the act awaited; passed over
+    at 9: tenant does pay at 9; tenant MUST — done; on to what follows
+
+rent — after 2 events, the clock stands at 9 (the #TRACE on line 32)
+    EVENT OF tenant, pay, 9
+    PARTY tenant DOES ping AT 4
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 4: tenant does ping at 4; tenant MUST — not the act awaited; passed over
+    at 9: tenant does pay at 9; tenant MUST — done; on to what follows
+
+rent — after 2 events, the clock stands at 9 (the #TRACE on line 37)
+    PARTY tenant DOES pay AT 9
+    PARTY tenant DOES ping AT four
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 4: tenant does ping at 4; tenant MUST — not the act awaited; passed over
+    at 9: tenant does pay at 9; tenant MUST — done; on to what follows

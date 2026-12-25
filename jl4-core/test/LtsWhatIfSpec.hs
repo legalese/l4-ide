@@ -54,6 +54,7 @@
 module LtsWhatIfSpec (spec) where
 
 import Data.Foldable (for_)
+import Data.Maybe (listToMaybe)
 import qualified Data.Text as Text
 
 import L4.API.VirtualFS (vfsFromList, checkWithImports)
@@ -494,6 +495,28 @@ namedClockSrc = Text.unlines $ prologue <>
   , "  PARTY Alice DOES deliver AT start"
   ]
 
+-- 18. the order of a trace's events (legalese/l4-ide#1348): names, a WAITUNTIL
+--     written after a later event, a contract that ended before its last event
+stampsSrc :: Text.Text
+stampsSrc = Text.unlines $ prologue <>
+  [ "GIVETH A NUMBER"
+  , "five MEANS 5"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "c MEANS PARTY Alice MUST deliver WITHIN 10"
+  , ""
+  , "-- a name, then an event before it, then a WAITUNTIL before both"
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Bob DOES deliver AT five"
+  , "  PARTY Bob DOES deliver AT 3"
+  , "  WAITUNTIL 2"
+  , ""
+  , "-- the contract is breached by the WAITUNTIL, and an earlier event is written after it"
+  , "#TRACE c AT 0 WITH"
+  , "  WAITUNTIL 12"
+  , "  PARTY Alice DOES deliver AT 5"
+  ]
+
 -- 17. one rule, used for two obligations: both are written at one place
 sharedRuleSrc :: Text.Text
 sharedRuleSrc = Text.unlines $ prologue <>
@@ -932,6 +955,43 @@ spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
     lit.esPosition.posClock `shouldBe` 0
     lit' <- enabledWith literalOnly (traces !! 1)
     lit'.esPosition.posClock `shouldBe` 1
+
+  describe "18. the order of a trace's events (legalese/l4-ide#1348)" $ do
+    let withRig = do
+          mr <- rigOf stampsSrc
+          maybe (fail "no rig") pure mr
+
+    it "a position keeps one stamp for each event the trace has been given, however it was reached" $ do
+      (rig, traces) <- withRig
+      tr <- maybe (fail "no trace") pure (listToMaybe traces)
+      let closed = closedIn rig
+          events = length tr.trEvents
+      pos <- positionWith closed rig tr >>= maybe (fail "the position did not evaluate") pure
+      length pos.posStamps `shouldBe` events
+      -- an event of the history added to it
+      (_, mchild) <- stepEvent closed rig tr pos (hypotheticalExpr (Tick 20))
+      child <- maybe (fail "no position after the event") pure mchild
+      length child.posStamps `shouldBe` events + 1
+      -- and a candidate tried on it, whatever the verdict
+      es <- enabledSetWith closed rig tr >>= maybe (fail "the position did not evaluate") pure
+      length es.esPosition.posStamps `shouldBe` events
+      for_ es.esOutcomes \ o -> do
+        (_, mp) <- tryCandidateFrom rig tr es.esPosition o.ocCandidate
+        for_ mp \ p -> length p.posStamps `shouldBe` events + 1
+
+    it "stands at the time of the last event in the order the run takes them, a WAITUNTIL counting as one" $ do
+      (rig, traces) <- withRig
+      tr <- maybe (fail "no trace") pure (listToMaybe traces)
+      -- 5 (a name), 3, then WAITUNTIL 2: the keyed events are put in time order, the WAITUNTIL stays last
+      pos <- positionWith (closedIn rig) rig tr >>= maybe (fail "the position did not evaluate") pure
+      pos.posClock `shouldBe` 2
+
+    it "stands no earlier than the last event the run looked at, when the contract ended before the last event" $ do
+      (rig, traces) <- withRig
+      tr <- maybe (fail "no trace") pure (listToMaybe (drop 1 traces))
+      -- breached by WAITUNTIL 12; the event at 5 is written after it, and nothing looks at it
+      pos <- positionWith (closedIn rig) rig tr >>= maybe (fail "the position did not evaluate") pure
+      pos.posClock `shouldBe` 12
 
   describe "17. the obligation an act was built for" $ do
     let refsOf src = do
