@@ -4,7 +4,7 @@ module Main (main) where
 import Base
 import Control.Exception (SomeException, evaluate, throwIO, try)
 import Control.Monad.Trans.Maybe
-import Data.Char (isAlphaNum)
+import Data.Char (isAlphaNum, isDigit)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Encode.Pretty as AP
 import qualified Data.ByteString.Lazy.Char8 as BL
@@ -487,9 +487,10 @@ jl4ParserMemoChangesNothing inputFile = do
 -- the AST pretty-printer emits source the layout parser accepts. This is the
 -- exact pipeline of @jl4/app/L4/Cli/Batch.hs@ (typecheck, filter, print, write
 -- the text to @<file>.batchN.l4@, re-run the front end on it), so a failure here
--- is a failure of @l4 batch@ on that file. We stop at the parser because the
--- reported defect is a parser diagnostic; a stricter re-typecheck would fold in
--- unrelated name-resolution questions.
+-- is a failure of @l4 batch@ on that file. The printed module must also
+-- type-check, from the original file's directory, and, for a file that has
+-- @#TRACE@s, run them and answer as the file does
+-- ('printedTracesAnswerAsSource'): a print can parse and check as another tree.
 jl4PrettyLayoutRoundTrip :: CheckMemo -> JL4Lazy.EvalConfig -> FilePath -> IO ()
 jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
   -- Either what the "parses and checks" golden already derived from this file's
@@ -563,12 +564,28 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
         -- places its `<file>.batchN.l4`.
         Right _ -> do
           let virtualPath = inputFile <> ".prettylayout.l4"
+          -- A printed module keeps its #TRACE directives (they are not among
+          -- the IDE directives 'filterIdeDirectives' drops), so a file that has
+          -- some is also run here, and each #TRACE has to answer as it did.
+          sourceHasTrace <- any (("#TRACE" `Text.isPrefixOf`) . Text.stripStart) . Text.lines <$> Text.readFile inputFile
           (errs2, mtc2) <- logSession "prettylayout-retc" inputFile $ oneshotL4ActionAndErrors evalConfig virtualPath \_nfp -> do
             let uri2 = normalizedFilePathToUri (toNormalizedFilePath virtualPath)
             _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) printed
-            Shake.use Rules.SuccessfulTypeCheck uri2
+            mchecked <- Shake.use Rules.SuccessfulTypeCheck uri2
+            printedResults <- case mchecked of
+              Just tc2 | tc2.success && sourceHasTrace -> Shake.use EvaluateLazy uri2
+              _ -> pure Nothing
+            pure (fmap (\tc -> (tc, printedResults)) mchecked)
           case mtc2 of
-            Just tc2 | tc2.success -> pure ()
+            Just (tc2, printedResults) | tc2.success ->
+              when sourceHasTrace $ case printedResults of
+                Just results -> printedTracesAnswerAsSource memo evalConfig inputFile results
+                -- a print that does not run fails, as a file that does not run does ('printedTracesAnswerAsSource')
+                Nothing ->
+                  expectationFailure $
+                    "the printed module of " <> inputFile <> " did not run its #TRACEs"
+                      <> "\n--- messages ---\n"
+                      <> Text.unpack (Text.unlines (map sanitizeFilePaths errs2))
             _ ->
               expectationFailure $
                 "prettyLayout output re-parsed but did NOT type-check for " <> inputFile
@@ -591,6 +608,97 @@ jl4PrettyLayoutRoundTrip memo evalConfig inputFile = do
     errorRows s =
       [ n | w <- words (map (\c -> if c `elem` (":,()" :: String) then ' ' else c) s)
           , Just n <- [readMaybe w] ]
+
+-- | Run the @#TRACE@s of a corpus file, and require each of them to answer, in
+-- the printed module, what it answers in the file.
+--
+-- @printedResults@ are the results of the printed module, in which the only
+-- directives that run are its @#TRACE@s. The file's own results are read from a
+-- session of the file; those of its @#TRACE@s are the ones whose range is that
+-- of a 'Contract' directive, the constructor a @#TRACE@ parses to. An answer is
+-- read as the editor shows it ('JL4Lazy.prettyEvalDirectiveResult'), so a
+-- residual that groups its parts another way, a breach that names another
+-- party and a refusal with another reason all differ. The places a message
+-- names are not compared ('withoutPositions').
+--
+-- Without this a module could be printed so that a @#TRACE@ in it answered
+-- another thing and no test would notice: the round-trip above parses and
+-- type-checks the print, and a bracket lost from a left-nested @RAND@ or
+-- @ROR@ does neither (legalese/l4-ide#1125).
+printedTracesAnswerAsSource :: CheckMemo -> JL4Lazy.EvalConfig -> FilePath -> [JL4Lazy.EvalDirectiveResult] -> IO ()
+printedTracesAnswerAsSource memo evalConfig inputFile printedResults = do
+  kept <- atomicModifyIORef' memo.traces \m -> (Map.delete inputFile m, Map.lookup inputFile m)
+  -- The file's own answers are those its check golden saw, when that ran in
+  -- this process; when it did not (the suite was filtered, as the slices of
+  -- etc/verify-branch.sh are), the file is run here.
+  msource <- case kept of
+    Just answers -> pure (Right answers)
+    Nothing -> do
+      (errs, ran) <- logSession "prettylayout-trace-source" inputFile $ oneshotL4ActionAndErrors evalConfig inputFile \nfp -> do
+        let uri = normalizedFilePathToUri nfp
+        _ <- Shake.addVirtualFileFromFS nfp
+        runMaybeT do
+          tc <- MaybeT $ Shake.use Rules.SuccessfulTypeCheck uri
+          results <- MaybeT $ Shake.use EvaluateLazy uri
+          pure (traceAnswers tc.module' results)
+      pure (maybe (Left errs) Right ran)
+  case msource of
+    Left errs ->
+      expectationFailure $
+        "the #TRACEs of " <> inputFile <> " did not run:\n" <> Text.unpack (Text.unlines (map sanitizeFilePaths errs))
+    Right sourceAnswers -> do
+      let printedAnswers = map renderedAnswer printedResults
+          shown = Text.unpack . Text.unlines
+      unless (length printedAnswers == length sourceAnswers) $
+        expectationFailure $
+          inputFile <> " has " <> show (length sourceAnswers) <> " #TRACE answers, and its printed module "
+            <> show (length printedAnswers)
+      for_ (zip3 [1 :: Int ..] sourceAnswers printedAnswers) \(i, inSource, inPrint) ->
+        unless (inSource == inPrint) $
+          expectationFailure $
+            "the printed module of " <> inputFile <> " answers its #TRACE number " <> show i <> " differently"
+              <> "\n--- in the file ---\n" <> shown [inSource]
+              <> "--- in the printed module ---\n" <> shown [inPrint]
+
+-- | How each @#TRACE@ of a module answered, as 'printedTracesAnswerAsSource'
+-- compares them: the results whose range is that of a 'Contract' directive, the
+-- constructor a @#TRACE@ parses to, in the order the module runs them.
+traceAnswers :: Module Resolved -> [JL4Lazy.EvalDirectiveResult] -> [Text]
+traceAnswers m results =
+  [ renderedAnswer res | res@(JL4Lazy.MkEvalDirectiveResult r _ _ _ _ _ _ _) <- results, r `elem` traces ]
+  where
+    traces = [ JL4.rangeOf ann | Contract ann _ _ _ <- toListOf (gplate @(Directive Resolved)) m ]
+
+-- | How a result reads, without the places its message names: see
+-- 'withoutPositions'.
+renderedAnswer :: JL4Lazy.EvalDirectiveResult -> Text
+renderedAnswer = withoutPositions . sanitizeFilePaths . JL4Lazy.prettyEvalDirectiveResult
+
+-- | A message with the places it names taken out: the printed module is a
+-- file of its own, with its lines and columns, and a message that says where a
+-- default was declared or on which line a side of an @ROR@ is written names
+-- another place there. Everything else of the message is kept.
+withoutPositions :: Text -> Text
+withoutPositions = Text.pack . go . Text.unpack . Text.replace ".prettylayout.l4" ""
+  where
+    go s
+      | Just rest <- List.stripPrefix ".l4:" s
+      , (_ : _, ':' : afterLine) <- span isDigit rest
+      , (_ : _, afterColumn) <- span isDigit afterLine =
+          ".l4:POSITION" <> go (endOfRange afterColumn)
+      | Just rest <- List.stripPrefix "line " s
+      , (_ : _, afterLine) <- span isDigit rest =
+          "line N" <> go afterLine
+      -- a word is kept whole, so that the end of `deadline 5` is not read as a line
+      | (word@(_ : _), rest) <- span isAlphaNum s = word <> go rest
+      | c : cs <- s = c : go cs
+      | otherwise = []
+    -- @-43@ or @-3:5@, after the column of a range
+    endOfRange = \case
+      '-' : rest | (_ : _, afterEnd) <- span isDigit rest -> case afterEnd of
+        ':' : more | (_ : _, afterEndColumn) <- span isDigit more -> afterEndColumn
+        _ -> afterEnd
+      other -> other
 
 -- | The renderings of every inference variable in @m@ that occur as a whole
 -- word in @printed@.
@@ -923,12 +1031,13 @@ normalizeWhitespaceString = unlines . map normalizeLine . lines
 
 checkFile :: CheckMemo -> JL4Lazy.EvalConfig -> Bool -> FilePath -> IO ()
 checkFile memo evalConfig isOk file = do
-  (errs, diags, (isJust -> typechecked, (mparsed, mchecked))) <- logSession "check-golden" file $ oneshotL4ActionAndDiagnostics evalConfig file \nfp -> do
+  (errs, diags, (isJust -> typechecked, (mparsed, mchecked, mtraceAnswers))) <- logSession "check-golden" file $ oneshotL4ActionAndDiagnostics evalConfig file \nfp -> do
     -- What @SuccessfulTypeCheck@ answered, whether or not the evaluation after
     -- it did: this is the value the goldens that only read the type-checked
     -- module can be handed instead of starting a session of their own.
     checkedRef <- liftIO (newIORef Nothing)
     parsedRef <- liftIO (newIORef Nothing)
+    tracesRef <- liftIO (newIORef Nothing)
     done <- runMaybeT do
       let uri = normalizedFilePathToUri nfp
       _        <- lift   $ Shake.addVirtualFileFromFS nfp
@@ -941,13 +1050,21 @@ checkFile memo evalConfig isOk file = do
       exports  <- MaybeT $ Shake.use ExportCheck uri
       results' <- MaybeT $ Shake.use EvaluateLazy uri
       when (not (null results')) $ liftIO $ Text.putStrLn "Evaluation successful"
+      liftIO $ writeIORef tracesRef (Just (traceAnswers checked.module' results'))
       let msgs  =    map typeErrorToMessage checked.infos
                   <> map exportErrorToMessage exports
                   <> map evalLazyDirectiveResultToMessage results'
           formatted = foldMap (sanitizeFilePaths . renderMessage) $ sortOn fst msgs
       liftIO $ Text.putStr formatted
-    (,) done <$> liftIO ((,) <$> readIORef parsedRef <*> readIORef checkedRef)
+    (,) done <$> liftIO ((,,) <$> readIORef parsedRef <*> readIORef checkedRef <*> readIORef tracesRef)
   writeIORef memo.slot (Just (file, mchecked))
+  -- How each #TRACE of the file answered, for the round-trip's check that the
+  -- printed module answers the same. Forced, so that no part of the session is
+  -- held with it.
+  when (file `Set.member` memo.keepFor) $
+    for_ mtraceAnswers \answers -> unless (null answers) do
+      forced <- evaluate (rnf answers `seq` answers)
+      modifyIORef' memo.traces (Map.insert file forced)
   -- The prettyLayout round-trip comes much later in the tree and starts from
   -- the same module. Holding the MODULE of every corpus file until then also
   -- works and is as fast (measured on nye, 2026-10-18: 298 s and 345 s against
@@ -1037,8 +1154,15 @@ data CheckMemo = CheckMemo
     -- ^ for the prettyLayout round-trip, which runs long after the file's other
     -- goldens: one entry per file, taken (and so dropped) by the test that
     -- reads it. See 'checkFile'.
+  , traces :: IORef (Map FilePath [Text])
+    -- ^ for the same round-trip: how each @#TRACE@ of a file answered when the
+    -- file was run, for the files that have one. Taken, like 'kept', by the test
+    -- that reads it; a test that finds none runs the file itself
+    -- ('printedTracesAnswerAsSource').
   , keepFor :: Set.Set FilePath
-    -- ^ the files whose entry is made: none when the run is filtered
+    -- ^ the files whose entry is made: the whole corpus, or none when
+    -- @JL4_EVALDIFF@ or @JL4_CYCLE_REPORT@ is set (a run that skips the check
+    -- golden, as the gate's prettyLayout slice does, makes none)
   }
 
 newCheckMemo :: Set.Set FilePath -> IO CheckMemo
@@ -1046,7 +1170,8 @@ newCheckMemo keepFor = do
   slot <- newIORef Nothing
   exactPrint <- newIORef Nothing
   kept <- newIORef Map.empty
-  pure CheckMemo{slot, exactPrint, kept, keepFor}
+  traces <- newIORef Map.empty
+  pure CheckMemo{slot, exactPrint, kept, traces, keepFor}
 
 -- | Does the caller read the session's log?
 data LogNeed
