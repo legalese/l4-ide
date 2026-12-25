@@ -108,7 +108,7 @@ bump n MEANS n TIMES `the rate`
 #EVAL bump WITH n IS 3, `the rate` IS 5        -- 15
 ```
 
-The exception is an input that has a [`TYPICALLY`](../types/TYPICALLY.md) default.
+The exception is an input that has a [`TYPICALLY`](../types/TYPICALLY.md) default (`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md)).
 The call may leave it out, and it then takes its default:
 
 ```l4

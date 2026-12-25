@@ -373,6 +373,7 @@ been migrated.
   uses it; on a section `GIVEN` a default is what a rule given no value works
   out, so moving an `ASSUME` that carries one changes the answer. See
   [`TYPICALLY`](TYPICALLY.md#on-an-assume-checked-and-recorded-not-used).
+  `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](defaults-without-typically.md#5-an-assume-with-a-typically).
 
 **Example file:** [assume-example.l4](assume-example.l4) — the deprecated forms
 above, kept runnable, with the migrated section `GIVEN` at the end of the file

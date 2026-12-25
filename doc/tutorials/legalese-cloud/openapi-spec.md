@@ -48,7 +48,7 @@ curl -X POST https://api.legalese.cloud/{orgSlug}/insurance-premium/functions/qu
 
 The answer is in `value`, under `result`. With the same applicant, `calculate-premium` gives `{ "value": 1400 }`.
 
-`presumed` lists the inputs the call left out that took a default (a `TYPICALLY` value, or `NOTHING` for a `MAYBE`) and that the answer used; here there are none. `report` says which report the answer carries; the default report is the only one so far.
+`presumed` lists the inputs the call left out that took a default (a `TYPICALLY` value, or `NOTHING` for a `MAYBE`) and that the answer used; here there are none. `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md). `report` says which report the answer carries; the default report is the only one so far.
 
 ## Read the answer
 

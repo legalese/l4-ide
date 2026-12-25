@@ -482,6 +482,7 @@ Exploration is breadth first and every move is a full re-run of the contract, so
 
 A `WITHIN` written as a name or as arithmetic is worked out by the evaluator, as a run of the contract would work it out, whenever it is _closed_: when it reads nothing that only a run decides, which is no input of the rule, no name local to it, no value an event carried, no anchor word such as `THE JOIN`, no ledger, no section's `GIVEN` that something may supply (a `WITH` names it in the file or in a file it imports, or it has no `TYPICALLY` default, or it is reached through a rule), no clock (`TODAY`, `NOW`, `CURRENTTIME`, `RULES EFFECTIVE DATE`) and nothing outside the file (`ENV`, `FETCH`, `POST`), either itself or through a rule it names, of the file or of a file it imports.
 Numbers are closed, and so are rules of the file or its imports applied to numbers, when the rules read none of these.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
 A statutory period written once and named is the usual case:
 
 ```

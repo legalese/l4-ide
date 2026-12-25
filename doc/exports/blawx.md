@@ -158,7 +158,7 @@ a fixture under `jl4/examples/blawx/not-ok/`:
   index (`4. 5. …`) is refused, because Blawx v1 has no sub-provision anchor.
 
 **Lossy — the compiler emits anyway and tells you what it dropped.** The one to know is
-`TYPICALLY`. Blawx has no default machinery, so a default is **not carried**, and the export says so
+`TYPICALLY`, which is deprecated, to be removed (see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md)). Blawx has no default machinery, so a default is **not carried**, and the export says so
 for every place one can be written:
 
 - on a rule's own `GIVEN`: a rule's inputs are arguments of its predicate, which the caller always

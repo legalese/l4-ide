@@ -282,7 +282,7 @@ looks inside an opaque value still evaluates normally.
   Nothing is lost relative to the older `ASSUME TypeName IS A TYPE` spelling, which behaved the same way, but no structure is gained either.
   If a downstream system needs the fields, declare a record instead.
 - **`TYPICALLY` does not apply.** A default value would have to be a value of
-  the type, and there are none.
+  the type, and there are none. `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](defaults-without-typically.md).
 - **A misspelt body keyword becomes a type parameter.** `DECLARE Bag x` and
   `DECLARE Conduct IZ STRING` are the same shape (a name followed by more
   names), so nothing in the declaration itself can tell a parameterised opaque

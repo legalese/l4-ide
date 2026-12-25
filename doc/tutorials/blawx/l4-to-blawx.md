@@ -266,7 +266,8 @@ rule-versioning (`EVAL … UNDER RULES EFFECTIVE AT`), the effects/ledger
 layer, string computation, payload-carrying enums, and higher-order or
 non-structural recursion are all named-fragment exclusions: the exporter
 accumulates diagnostics and refuses, rather than emitting something
-approximate. `TYPICALLY` defaults are the one deliberate loss that does
+approximate. `TYPICALLY` defaults (`TYPICALLY` is deprecated, to be removed; see
+[Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md)) are the one deliberate loss that does
 _not_ refuse: Blawx has no caller-overridable default machinery, so a
 `TYPICALLY` on a rule's input, a record field or an assumed input is dropped,
 and a lossy `R-TYPICALLY` note is printed on standard error and written into

@@ -59,6 +59,7 @@ field, dates a date picker, and an enumeration of nullary constructors becomes a
 stored values are the L4 constructor names. Lists of records are gathered with docassemble's own
 repeated-item machinery, and `MAYBE` values become a paired "is this known?" question.
 
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md).
 A `TYPICALLY` default becomes a docassemble `default:` — the question is still asked, but arrives
 pre-filled with the typical answer, which the user can change. The report says so (`DA-TYPICALLY`,
 advisory): the screen is still submitted, so the value that arrives is user-confirmed, but a

@@ -1646,7 +1646,7 @@ REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
 The manual explains the move: doc/reference/types/ASSUME.md.
 ```
 
-When the `ASSUME` carries a `TYPICALLY`, the suggested `GIVEN` line carries it across, and the message adds a paragraph after that line, because a `GIVEN` uses the default and an `ASSUME` does not:
+When the `ASSUME` carries a `TYPICALLY` (which is deprecated, to be removed: see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md#5-an-assume-with-a-typically)), the suggested `GIVEN` line carries it across, and the message adds a paragraph after that line, because a `GIVEN` uses the default and an `ASSUME` does not:
 
 ```
 This one carries TYPICALLY 0.2. As an ASSUME the default is checked

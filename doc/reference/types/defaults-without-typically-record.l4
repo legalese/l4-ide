@@ -1,0 +1,39 @@
+-- Defaults without TYPICALLY, recipe 2: a record whose fields have usual values.
+-- Page: doc/reference/types/defaults-without-typically.md
+--
+-- A record is a bundle of named facts. Write the usual record once, give it a
+-- name, and copy it wherever one case differs: BUT WITH changes only the
+-- fields it names.
+
+DECLARE Colour IS ONE OF Red, Green
+
+DECLARE Paint
+  HAS colour IS A Colour
+      coats  IS A NUMBER
+      rush   IS A BOOLEAN
+
+-- The usual paint job: every field written out, once.
+GIVETH A Paint
+`stock paint` MEANS Paint WITH colour IS Red, coats IS 2, rush IS FALSE
+
+-- A glossy job is the usual one with three coats.
+GIVETH A Paint
+`glossy paint` MEANS `stock paint` BUT WITH coats IS 3
+
+#EVAL `stock paint`
+#EVAL `glossy paint`
+#ASSERT `stock paint`'s coats EQUALS 2
+#ASSERT `glossy paint`'s coats EQUALS 3
+#ASSERT `glossy paint`'s rush EQUALS FALSE
+
+-- BUT WITH never edits the record it starts from.
+#ASSERT `stock paint` EQUALS (Paint WITH colour IS Red, coats IS 2, rush IS FALSE)
+
+-- A rule can take a Paint as an input, and a caller gives the whole record,
+-- or starts from the usual one and changes what differs.
+GIVEN paint IS A Paint
+GIVETH A NUMBER
+`days to deliver` MEANS IF paint's rush THEN 1 ELSE 10
+
+#ASSERT `days to deliver` `stock paint` EQUALS 10
+#ASSERT `days to deliver` (`stock paint` BUT WITH rush IS TRUE) EQUALS 1

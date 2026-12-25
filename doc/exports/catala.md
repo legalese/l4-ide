@@ -110,7 +110,7 @@ Catala module name rather than writing a file the toolchain would refuse.
 
 The **constitutive subset** — the definitional layer of L4. `WHERE` bindings become `let … in`,
 `CONSIDER` over an enumeration becomes a `match`, `UNLESS` provisos become exception ladders, and
-`TYPICALLY` on a rule's own `GIVEN` or on a section `GIVEN` becomes a Catala `context` variable
+`TYPICALLY` (deprecated, to be removed: see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md)) on a rule's own `GIVEN` or on a section `GIVEN` becomes a Catala `context` variable
 carrying an in-scope default: a Catala caller may leave the variable out and get the default, or
 supply it and override it. A `TYPICALLY` on an `ASSUME` the rule reads is only noted: the variable
 stays a plain `input`, which a Catala caller must supply, and the notes block at the top of the

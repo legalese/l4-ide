@@ -442,6 +442,7 @@ class nobody triages is not a check.
 [`TYPICALLY`](../reference/types/TYPICALLY.md) gives a name a default, the value to use when nothing
 supplies one. Neither notation has anywhere to put it, so each reports every default it could not
 carry, at lossy severity, instead of dropping it without a word.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md).
 
 **DMN** (`D-TYPICALLY`, also in the `dmn-md` report). A DMN `inputData`, a business knowledge model
 parameter and a record's `itemComponent` have no default. What an evaluation that leaves one out gets
