@@ -1,0 +1,46 @@
+-- The negated decision is a conjunction (#1177).
+--
+-- `is in disgrace` holds when BOTH inputs do, so it fails when the first fails,
+-- or when the first holds and the second fails:
+--   -is_in_disgrace(P) :- person(P), -is_banned(P).
+--   -is_in_disgrace(P) :- person(P), is_banned(P), -is_bankrupt(P).
+-- The second rule names `is_banned(P)` before it names `-is_bankrupt(P)`, in the
+-- source's order, so a person whose `is banned` nobody has answered gets no
+-- model from it.
+--
+-- L4 decides an `AND` from either side, and the export reads left to right, so
+-- one state has no model here where L4 answers: `is banned` unanswered and
+-- `is bankrupt` denied. The export says less than L4 there, and never more.
+--
+-- Put to s(CASP) as `?- may_enter(alice).`, banned / bankrupt, beside what L4
+-- says of `NOT (banned AND bankrupt)`:
+--   unanswered / unanswered   ==> no model   (L4 is stuck)
+--   unanswered / TRUE         ==> no model   (L4 is stuck)
+--   unanswered / FALSE        ==> no model   (L4 says TRUE)
+--   FALSE / anything          ==> a model    (L4 says TRUE)
+--   TRUE / unanswered         ==> no model   (L4 is stuck)
+--   TRUE / FALSE              ==> a model    (L4 says TRUE)
+--   TRUE / TRUE               ==> no model   (L4 says FALSE)
+
+DECLARE Person HAS
+    `is banned`   IS A BOOLEAN
+    `is bankrupt` IS A BOOLEAN
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE `may enter` IF NOT p `is in disgrace`
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE p `is in disgrace` IF p's `is banned` AND p's `is bankrupt`
+
+#EVAL `may enter` (Person WITH `is banned` IS FALSE, `is bankrupt` IS TRUE)
+-- L4 oracle ==> TRUE
+
+#EVAL `may enter` (Person WITH `is banned` IS TRUE, `is bankrupt` IS FALSE)
+-- L4 oracle ==> TRUE
+
+#EVAL `may enter` (Person WITH `is banned` IS TRUE, `is bankrupt` IS TRUE)
+-- L4 oracle ==> FALSE

@@ -1,0 +1,40 @@
+-- A negation inside a negated decision (#1177).
+--
+-- `may enter` negates `is blocked`, which itself negates `is vouched for`,
+-- which reads the input. So `may enter` holds exactly when the person has a
+-- voucher. Negating `is blocked` needs the dual of `is blocked`, which calls
+-- `is vouched for` positively; the rule that defines `is blocked` negates
+-- `is vouched for`, which needs ITS dual:
+--   -is_blocked(P)     :- person(P), is_vouched_for(P).
+--   -is_vouched_for(P) :- person(P), -has_a_voucher(P).
+--   is_blocked(P)      :- person(P), -is_vouched_for(P).
+-- The input unanswered gives no model all the way up.
+--
+-- Put to s(CASP) as `?- may_enter(alice).`:
+--   nothing said about Alice    ==> no model
+--   `has_a_voucher(alice).`     ==> a model
+--   `-has_a_voucher(alice).`    ==> no model
+
+DECLARE Person HAS
+    `has a voucher` IS A BOOLEAN
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE `may enter` IF NOT p `is blocked`
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE p `is blocked` IF NOT p `is vouched for`
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE p `is vouched for` IF p's `has a voucher`
+
+#EVAL `may enter` (Person WITH `has a voucher` IS TRUE)
+-- L4 oracle ==> TRUE
+
+#EVAL `may enter` (Person WITH `has a voucher` IS FALSE)
+-- L4 oracle ==> FALSE

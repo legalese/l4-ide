@@ -1,0 +1,25 @@
+-- The refusal fixture for a negated decision that has no classical complement,
+-- first shape: the decision is recursive (#1177).
+--
+-- `has a non-positive` negates `all positive`, which calls itself on the tail of
+-- its list. The export writes the negation of a decision as that decision's
+-- classical complement, worked out from its rules, and a rule that calls itself
+-- would need a complement that calls the complement of itself on the tail, with
+-- nothing to show the recursion ends. It is refused, naming the decision and the
+-- shape, and it is not written as `not` instead: negation as failure would read
+-- an unanswered input as "no".
+--
+-- `all positive` alone, without the negation, exports (see ../sumlist.l4).
+
+@export
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+DECIDE `all positive` IF
+  CONSIDER xs
+    WHEN EMPTY              THEN TRUE
+    WHEN x FOLLOWED BY rest THEN x GREATER THAN 0 AND `all positive` rest
+
+@export
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+DECIDE `has a non-positive` IF NOT `all positive` xs

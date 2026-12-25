@@ -1,0 +1,42 @@
+-- The negated decision is a conditional (#1177).
+--
+-- `is chosen` reads `flag`, then one of `left` or `right`. L4 is stuck on a
+-- `flag` nobody has answered even when `left` and `right` are both FALSE,
+-- because `IF` needs its condition. The export keeps to that. Its first clause
+-- fails when `flag` is denied, or when `flag` holds and `left` is denied; its
+-- second fails when `flag` holds, or when `flag` is denied and `right` is
+-- denied. Neither can be shown while `flag` is unanswered, so the complement
+-- has no model:
+--   -is_chosen(P) :- person(P),
+--                    is_chosen_clause_1_fails(P),
+--                    is_chosen_clause_2_fails(P).
+-- A complement that tested `left` and `right` on their own would have said
+-- "may enter" for such a person, where L4 stops.
+--
+-- All 27 states of the three inputs, put to s(CASP) as `?- may_enter(alice).`
+-- and to L4 as `NOT (IF flag THEN left ELSE right)`, agree: a model exactly
+-- where L4 says TRUE, and none where L4 says FALSE or is stuck.
+
+DECLARE Person HAS
+    flag  IS A BOOLEAN
+    left  IS A BOOLEAN
+    right IS A BOOLEAN
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE `may enter` IF NOT p `is chosen`
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE p `is chosen` IF IF p's flag THEN p's left ELSE p's right
+
+#EVAL `may enter` (Person WITH flag IS TRUE, left IS FALSE, right IS TRUE)
+-- L4 oracle ==> TRUE
+
+#EVAL `may enter` (Person WITH flag IS FALSE, left IS TRUE, right IS FALSE)
+-- L4 oracle ==> TRUE
+
+#EVAL `may enter` (Person WITH flag IS TRUE, left IS TRUE, right IS FALSE)
+-- L4 oracle ==> FALSE

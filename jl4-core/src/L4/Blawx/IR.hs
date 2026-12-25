@@ -682,8 +682,11 @@ data BGoal
     -- (image of 'L4.Relational.IR.RNotCall' on an input predicate, and of
     -- the boolean-projection-@FALSE@ peephole)
   | BGNaf !BName ![BTerm]
-    -- ^ negation as failure @not p(…)@ (image of 'L4.Relational.IR.RNotCall'
-    -- on a computed\/auxiliary predicate — R5)
+    -- ^ negation as failure @not p(…)@. 'L4.Blawx.Lower' no longer builds it
+    -- for 'L4.Relational.IR.RNotCall' on a computed\/auxiliary predicate (R5,
+    -- #1177: that is the classical complement, 'BGCall' 'False'); it is built
+    -- through 'mkBGNegated' for an imported document that negates by default,
+    -- and by the @#ASSERT@ constraint of a test.
   | BGCompare !BCmpOp !BTerm !BTerm
     -- ^ @blawx_comparison(X,op,Y)@ — numeric operands only (REq dispatch
     -- happens in Lower, by sort)

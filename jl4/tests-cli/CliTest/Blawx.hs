@@ -59,6 +59,25 @@ twinsAgree bin (seed, twin) = do
   let body = drop 1 . lines
   (seed, body soutA) `shouldBe` (seed, body soutB)
 
+-- | The seeds whose module negates a computed decision (#1177), in the order
+-- the issue asked for them: the reported case, then an OR body, an AND body, a
+-- comparison body, a conditional, and a negation inside a negated decision.
+negatedDecisionSeeds :: [String]
+negatedDecisionSeeds =
+  [ "negated-decision", "negated-decision-or", "negated-decision-and"
+  , "negated-decision-comparison", "negated-decision-conditional"
+  , "negated-decision-chain" ]
+
+-- | No rule of the dump is a negation as failure. A condition is the first
+-- thing on its line (the generator joins goals with a newline), and the library
+-- lines that mention @not_@ in a name do not begin with @not @.
+noNegationAsFailure :: FilePath -> FilePath -> IO ()
+noNegationAsFailure bin path = do
+  Output code sout serr <- runL4 bin ["export", "blawx", path, "--scasp"]
+  unless (code == ExitSuccess) $
+    expectationFailure (path ++ ": export failed\n--- stderr ---\n" ++ serr)
+  [l | l <- lines sout, "not " `isPrefixOf` l] `shouldBe` []
+
 -- | @    xml_content: |-@ → @Just ("xml_content","|-")@. Four-space indent
 -- exactly, so the six-space block-scalar content lines (which are full of
 -- colons — @xmlns=\"http:\/\/…\"@) cannot masquerade as fields.
@@ -251,9 +270,10 @@ spec bin = do
 
     it "never blanks a row's xml_content while its scasp_encoding is non-empty (R12)" $
       mapM_ (noBlankedBlawxRow bin)
-        [ "benefit", "mortality", "scores", "sumlist", "rodents"
-        , "antisocial", "antisocial-twin", "alcohol", "alcohol-twin"
-        , "housing-grounds" ]
+        ( [ "benefit", "mortality", "scores", "sumlist", "rodents"
+          , "antisocial", "antisocial-twin", "alcohol", "alcohol-twin"
+          , "housing-grounds" ]
+            <> negatedDecisionSeeds )
 
     it "carries the @export prose into rule_text, and falls back to @ref (structural)" $ do
       Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/antisocial.l4"]
@@ -279,6 +299,103 @@ spec bin = do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("-the_proprietor_corrects_the_price_list(Pr)." `isInfixOf`)
       sout `shouldSatisfy` (not . ("not the_proprietor_corrects_the_price_list" `isInfixOf`))
+
+    -- #1177. NOT over a COMPUTED decision used to be `not p`, which holds when
+    -- an input the decision reads is merely unanswered; L4 stops there ("I
+    -- needed to know the value of ..."), and the header of every file promises
+    -- no model. It is the classical dual `-p`, worked out from the decision's
+    -- own rules, so an unanswered input gives no model and a denied one gives
+    -- the answer. What s(CASP) says of each state is in the fixtures' headers
+    -- and was measured with the tier-1 harness (etc/blawx-tier1-harness.py).
+    it "compiles the negated-decision seeds to their golden .blawx streams and .pl dumps" $
+      mapM_
+        (\stem -> do
+            expectGolden bin ["export", "blawx", "examples/blawx/" ++ stem ++ ".l4"]
+                             ("examples/blawx/expected/" ++ stem ++ ".blawx")
+            expectGolden bin ["export", "blawx", "examples/blawx/" ++ stem ++ ".l4", "--scasp"]
+                             ("examples/blawx/expected/" ++ stem ++ ".pl"))
+        negatedDecisionSeeds
+
+    it "gives NOT over a computed decision its classical dual, never negation as failure (R5, #1177)" $ do
+      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision.l4", "--scasp"]
+      code `shouldBe` ExitSuccess
+      -- the dual of `is in disgrace`, which reads the input `is banned`, needs
+      -- that input DENIED
+      sout `shouldSatisfy`
+        ("according_to(sec_2_section,-is_in_disgrace,P) :- person(P),\n-is_banned(P)." `isInfixOf`)
+      sout `shouldSatisfy`
+        ("-is_in_disgrace(P) :- holds(sec_2_section,-is_in_disgrace,P)." `isInfixOf`)
+      -- and the rule that negates the decision calls the dual, not `not`
+      sout `shouldSatisfy`
+        ("according_to(sec_1_section,may_enter,P) :- person(P),\n-is_in_disgrace(P)." `isInfixOf`)
+      sout `shouldSatisfy` (not . ("not is_in_disgrace" `isInfixOf`))
+      -- the header says so
+      sout `shouldSatisfy`
+        ("NOT over a decision is its classical dual, built from the decision's own rules, never negation as failure"
+           `isInfixOf`)
+
+    it "writes the dual of a disjunction as both disjuncts denied, in one rule" $ do
+      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-or.l4", "--scasp"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("according_to(sec_2_section,-is_in_disgrace,P) :- person(P),\n-is_banned(P),\n-is_bankrupt(P)."
+           `isInfixOf`)
+
+    it "writes the dual of a conjunction as one rule per way it fails, earlier goals first" $ do
+      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-and.l4", "--scasp"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("according_to(sec_2_section,-is_in_disgrace,P) :- person(P),\n-is_banned(P)." `isInfixOf`)
+      sout `shouldSatisfy`
+        ("according_to(sec_2_section,-is_in_disgrace,P) :- person(P),\nis_banned(P),\n-is_bankrupt(P)."
+           `isInfixOf`)
+
+    it "keeps the projection and complements the comparison in the dual of a numeric test" $ do
+      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-comparison.l4", "--scasp"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("according_to(sec_2_section,-is_a_minor,P) :- person(P),\nage(P,Age),\nblawx_comparison(Age,gte,18)."
+           `isInfixOf`)
+
+    it "gives a decision that several rules define one helper per rule that fails in more than one way" $ do
+      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/benefit.l4", "--scasp"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy`
+        ("according_to(sec_1_section,-eligible_for_benefit,A) :- applicant(A),\neligible_for_benefit_clause_1_fails(A),\neligible_for_benefit_clause_2_fails(A)."
+           `isInfixOf`)
+      -- the helpers are rules only: nothing declares them to the scenario editor
+      sout `shouldSatisfy` (not . ("blawx_attribute(applicant,eligible_for_benefit_clause" `isInfixOf`))
+      -- the rule that negates `eligible for benefit` calls the dual
+      sout `shouldSatisfy` ("-eligible_for_benefit(A)." `isInfixOf`)
+      sout `shouldSatisfy` (not . ("not eligible_for_benefit(A)." `isInfixOf`))
+
+    it "writes no rule as negation as failure, in any seed that negates a computed decision" $
+      mapM_ (noNegationAsFailure bin)
+        [ "examples/blawx/" ++ stem ++ ".l4"
+        | stem <- ["benefit", "rodents", "mortality", "scores", "sumlist"] ++ negatedDecisionSeeds
+        ]
+        >> mapM_ (noNegationAsFailure bin)
+          [ "examples/relational/benefit.l4", "examples/relational/computed.l4"
+          , "examples/catala/benefit.l4", "examples/openfisca/basic-income.l4"
+          , "examples/openfisca/dated.l4" ]
+
+    -- #1177. The dual is worked out from a decision's rules, and some rules have
+    -- no complement that is sound: it is refused, naming the decision, and not
+    -- written as `not` instead.
+    it "refuses to negate a recursive decision, by name, instead of writing `not`" $ do
+      Output code _ serr <- runL4 bin ["export", "blawx", "examples/blawx/not-ok/negated-recursive.l4"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("negated decision with no classical complement (Blawx)" `isInfixOf`)
+      serr `shouldSatisfy` ("`all positive` is negated (in `has a non-positive`)" `isInfixOf`)
+      serr `shouldSatisfy` ("because it is recursive" `isInfixOf`)
+      serr `shouldSatisfy` ("does not fall back to negation as failure" `isInfixOf`)
+
+    it "refuses to negate a decision that depends on a list collected from inputs" $ do
+      Output code _ serr <- runL4 bin ["export", "blawx", "examples/blawx/not-ok/negated-collected-inputs.l4"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("negated decision with no classical complement (Blawx)" `isInfixOf`)
+      serr `shouldSatisfy` ("`is costly` is negated (in `is affordable`)" `isInfixOf`)
+      serr `shouldSatisfy` ("it depends on `basket total`, which collects a list from fields that are inputs" `isInfixOf`)
 
     it "rejects a subjectless ASSUMEd input rather than blanking its row" $ do
       Output code _ serr <- runL4 bin ["export", "blawx", "examples/blawx/not-ok/zero-arity.l4"]
@@ -432,7 +549,7 @@ spec bin = do
             unless (code == ExitSuccess) $
               expectationFailure (stem ++ ": --roundtrip failed\n--- stderr ---\n" ++ serr)
             sout `shouldSatisfy` ("IR and bytes unchanged" `isInfixOf`))
-        ["benefit", "mortality", "scores", "sumlist"]
+        (["benefit", "mortality", "scores", "sumlist", "rodents"] <> negatedDecisionSeeds)
 
     it "parses an emitted .blawx back and reports a clean census" $ do
       Output code sout serr <- runL4 bin

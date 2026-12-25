@@ -1,0 +1,39 @@
+-- A rule that negates a computed decision (#1177).
+--
+-- `may enter` is `NOT p's disgrace`, and `is in disgrace` is computed from an
+-- INPUT, `is banned`. Nothing in the module says whether Alice is banned.
+--
+-- The negation of the computed decision is written as its classical dual, built
+-- from the decision's own rules: `-is_in_disgrace(P) :- person(P), -is_banned(P).`
+-- It holds only when the input is DENIED, so an unanswered input gives no model,
+-- which is what L4 does ("I needed to know the value of `is banned`") and what
+-- the header of every exported file promises. Negation as failure, which the
+-- export used to write here, held for an unanswered input too and so answered
+-- "may enter" for a person nobody had said anything about.
+--
+-- The three states of the input, put to s(CASP) as `?- may_enter(alice).`:
+--   nothing said about Alice      ==> no model
+--   `is_banned(alice).`           ==> no model
+--   `-is_banned(alice).`          ==> a model
+--
+-- Each directive carries its L4-oracle value on the line after it, as a
+-- `-- L4 oracle ==>` comment produced by `l4 run negated-decision.l4`.
+
+DECLARE Person HAS
+    `is banned` IS A BOOLEAN
+
+@export default may enter
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE `may enter` IF NOT p `is in disgrace`
+
+@export in disgrace
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE p `is in disgrace` IF p's `is banned`
+
+#EVAL `may enter` (Person WITH `is banned` IS FALSE)
+-- L4 oracle ==> TRUE
+
+#EVAL `may enter` (Person WITH `is banned` IS TRUE)
+-- L4 oracle ==> FALSE
