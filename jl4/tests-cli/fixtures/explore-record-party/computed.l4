@@ -1,0 +1,31 @@
+-- legalese/l4-ide#1358: a party whose fields are computed (`0 PLUS 1`) and that
+-- nothing has evaluated, as the actor of a lapsed duty. It is written by what its
+-- fields hold, and the graph is the one of computed-literal.l4, whose fields are
+-- written out: `--always "never closed"` is violated in both.
+
+IMPORT prelude
+
+DECLARE Who HAS name IS A STRING, k IS A NUMBER
+DECLARE Act IS ONE OF note, pickP, pickQ, take, close
+
+GIVETH A DEONTIC Who Act
+`the rest` MEANS
+        PARTY (Who "R" 3) MAY close
+            PROVIDED (RECALL `mine`) EQUALS (JUST TRUE)
+            WITHIN 9
+            HENCE COMMIT `closed` IS TRUE HENCE FULFILLED
+
+GIVEN who IS A Who
+GIVETH A DEONTIC Who Act
+`late` who MEANS PARTY who MUST take WITHIN 3 HENCE FULFILLED LEST `the rest`
+
+GIVETH A DEONTIC Who Act
+task MEANS PARTY (Who "P" (0 PLUS 1)) MUST note WITHIN 0 HENCE RECORD `mine` IS TRUE HENCE
+   ((PARTY (Who "R" 3) MAY pickQ WITHIN 1 HENCE `late` (Who "Q" (0 PLUS 1))) ROR (PARTY (Who "R" 3) MAY pickP WITHIN 1 HENCE `late` (Who "P" (0 PLUS 1))))
+
+GIVEN closed IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never closed` MEANS null closed
+
+#TRACE task AT 0 WITH
+  WAITUNTIL 0

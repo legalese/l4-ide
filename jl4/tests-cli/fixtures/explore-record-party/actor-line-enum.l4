@@ -1,0 +1,18 @@
+-- actor-line.l4 with parties that are `ONE OF` values: the graph the record
+-- parties must give too.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF x, y
+DECLARE Person IS ONE OF ann, bob
+
+GIVETH A DEONTIC Person Act
+loop MEANS
+  PARTY ann MUST x WITHIN 2
+  HENCE FULFILLED
+  LEST (PARTY bob MUST y PROVIDED (RECALL `c`) EQUALS NOTHING WITHIN 2
+        HENCE loop
+        LEST loop)
+
+#TRACE loop AT 0 WITH
+  WAITUNTIL 0

@@ -184,7 +184,7 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyReductionOutcome
   )
-import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), NamedParty (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), MemberOf (..), NamedParty (..), NormKey (..), StepOutcome (..))
 import L4.EvaluateLazy.Exceptions (EvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop)
 import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
@@ -1370,8 +1370,19 @@ groupLines ex pos = do
 -- nothing else can go on differently (legalese/l4-ide#1288).
 actorLines :: Position -> IO Text
 actorLines pos = do
-  actors <- for (maybe [] liveObligations pos.posResidual <> [ p.pdRaw | p <- pos.posPending ]) \ raw ->
-    fromMaybe "nobody" <$> carriedParty raw.roEnv lifecycleActorUnique
+  carried <- for (maybe [] liveObligations pos.posResidual <> [ p.pdRaw | p <- pos.posPending ]) \ raw ->
+    carriedParty raw.roEnv lifecycleActorUnique
+  -- A party all of whose fields are evaluated or written out is written by them. One with a
+  -- part that is neither is printed as it was before, with the heap address of each field:
+  -- such a part can be a recorded part that is worked out as of the moment it was recorded
+  -- ('L4.EvaluateLazy.Machine.laterPart'), which no text of its expression stands for.
+  -- Addresses are new each time round, so a contract that comes round again with such a
+  -- party gives a state for every round (legalese/l4-ide#1358)
+  let actors = [ case c of
+                   Nothing               -> "nobody"
+                   Just (WholeParty t)   -> t
+                   Just (PartialParty v) -> prettyLayout v
+               | c <- carried ]
   pure case actors of
     [] -> ""
     _  -> "\n  [RECALL and RECORD with no owner mean the record of " <> Text.intercalate "; " (if length (nubOrd actors) == 1 then take 1 actors else actors) <> "]"
@@ -1394,12 +1405,34 @@ firstJust = listToMaybe . catMaybes
 unreadLine :: NormKey -> Text
 unreadLine k = Text.unwords
   [ "(unread)"
-  , fromMaybe "(party not yet known)" (firstJust [k.nkBearerName, k.nkBearer, fmap (<> " (as written)") k.nkBearerSource])
+  , fromMaybe "(party not yet known)" (firstJust [k.nkBearerName, bearer, fmap (<> " (as written)") k.nkBearerSource])
   , modalWord k.nkModal
   , case k.nkSite of
       Just r  -> "(at " <> prettySrcRange r <> ")"
       Nothing -> "(no location)"
   ]
+  where
+    -- a party with fields nothing has evaluated prints the heap address of each,
+    -- which is new each time round (legalese/l4-ide#1358): it is written as it is
+    -- in the source, as a party nothing has evaluated is, where the source is known
+    -- a member of an @EVERY@ has no source text of its own and is named by its place in
+    -- the roll
+    bearer = case k.nkBearer of
+      Just t | holdsAddress t -> case (k.nkBearerSource, k.nkMember) of
+        (Just _, _)  -> Nothing
+        (_, Just m)  -> Just ("member " <> textShow m.moIndex <> " of " <> textShow m.moTotal)
+        _            -> Just t
+      other -> other
+
+-- | Does a text hold a heap address, as 'L4.Print' writes one: @&145\@file.l4@?
+holdsAddress :: Text -> Bool
+holdsAddress t = case Text.breakOn "&" t of
+  (_, rest)
+    | Text.null rest -> False
+    | otherwise ->
+        let after  = Text.drop 1 rest
+            digits = Text.takeWhile (\ c -> c >= '0' && c <= '9') after
+        in (not (Text.null digits) && "@" `Text.isPrefixOf` Text.drop (Text.length digits) after) || holdsAddress after
 
 -- | What a result that is not a residual says, for a state key.
 standingText :: EvalDirectiveResult -> Text
@@ -2764,7 +2797,7 @@ finish ex acc = MkGraph
                     | ((what, why), (n, ids)) <- Map.toList (Map.fromListWith (\ (a, as) (b, bs) -> (a + b, as <> bs)) [ ((l, why'), (1 :: Int, [i])) | ((i, l), whys) <- Map.toList acc.acUntriedAt, why' <- whys ]) ]
                  <> [ MkUntriedNote "positions that differ only in what a name stands for"
                         ("what " <> Text.intercalate ", " [ "`" <> n <> "`" | n <- Set.toList acc.acMerged ]
-                           <> " holds could not be compared in full (it is handed on or built up more than " <> textShow depthLimit <> " links deep, or it is a breach or an environment, which has no text that two runs agree on), so positions that differ in it were taken for one state and the graph may be missing positions")
+                           <> " holds could not be compared in full (it is handed on or built up more than " <> textShow depthLimit <> " links deep, or it is a breach, an environment, or a recorded part that is worked out later, which have no text that two runs agree on), so positions that differ in it were taken for one state and the graph may be missing positions")
                         (Set.size acc.acMergedKeys)
                         (Just [ i | k <- Set.toList acc.acMergedKeys, Just i <- [Map.lookup k acc.acSeen] ])
                     | not (Set.null acc.acMerged) ]

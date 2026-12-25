@@ -1,0 +1,25 @@
+-- legalese/l4-ide#1358: a party that is a record, and nothing has evaluated its
+-- fields. When Bob's duty lapses he becomes the acting party, and the state says
+-- whose record a RECALL or RECORD with no owner means. A record party that the
+-- replay has not evaluated printed the heap address of each field, and the
+-- addresses are new each time round, so no round was the same state as an
+-- earlier one: `--max-states 40` added 40 states and stopped at the bound. With
+-- `ONE OF` parties (actor-line-enum.l4) the graph has 5 states and closes.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF x, y
+DECLARE Person HAS
+  name IS A STRING
+  n IS A NUMBER
+
+GIVETH A DEONTIC Person Act
+loop MEANS
+  PARTY (Person "Ann" 1) MUST x WITHIN 2
+  HENCE FULFILLED
+  LEST (PARTY (Person "Bob" 2) MUST y PROVIDED (RECALL `c`) EQUALS NOTHING WITHIN 2
+        HENCE loop
+        LEST loop)
+
+#TRACE loop AT 0 WITH
+  WAITUNTIL 0

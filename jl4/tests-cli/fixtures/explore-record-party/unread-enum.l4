@@ -1,0 +1,16 @@
+-- unread.l4 with parties that are `ONE OF` values: the graph the record
+-- parties must give too.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF x, y
+DECLARE Person IS ONE OF ann, bob, cy
+
+GIVETH A DEONTIC Person Act
+sale MEANS
+        (PARTY ann MUST x WITHIN 2 HENCE FULFILLED LEST BREACH BY ann)
+  RAND  (PARTY bob MUST y WITHIN 3 HENCE FULFILLED
+           LEST (PARTY cy MUST x WITHIN 4 HENCE FULFILLED LEST BREACH BY cy))
+
+#TRACE sale AT 0 WITH
+  WAITUNTIL 0

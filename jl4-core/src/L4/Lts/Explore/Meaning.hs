@@ -234,6 +234,13 @@ follow walk passed rf
           -- value on would grow by one link a round
           Unevaluated _ (Var _ r) env
             | Just next <- runBound walk env r -> follow walk (rf.pointer : passed) next
+          -- a recorded part that is worked out when it is needed holds a placeholder
+          -- for a reader that evaluates nothing, which is no text anyone wrote and
+          -- reads the same whatever the part is: it has no text that two runs would
+          -- agree on, so it is compared by name only and the caller says so, as for an
+          -- environment ('L4.EvaluateLazy.Machine.laterPart', legalese/l4-ide#1358)
+          Unevaluated _ e _
+            | isLaterPlaceholder e -> register *> cutOff walk *> pure "later part"
           Unevaluated _ e env
             | written walk env e -> suspended walk env e
             | otherwise          -> register *> deeper walk (suspended walk env e)

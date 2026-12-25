@@ -70,6 +70,11 @@ partyTypes = "tests-cli" </> "fixtures" </> "lts-party-types"
 sameNorm :: FilePath
 sameNorm = "tests-cli" </> "fixtures" </> "lts-same-norm"
 
+-- | legalese/l4-ide#1358: a party that is a record, and nothing has evaluated
+-- its fields.
+recordParty :: FilePath
+recordParty = "tests-cli" </> "fixtures" </> "explore-record-party"
+
 -- | Review of smucclaw/l4-ide#1107: the kept answer of a constant that reads
 -- a ledger, called four ways.
 keptAnswers :: FilePath
@@ -113,6 +118,7 @@ fixtures =
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ sameNorm </> "sized.l4" ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
+  <> [ recordParty </> f | f <- ["actor-line.l4", "actor-line-enum.l4", "unread.l4", "unread-enum.l4", "placeholder.l4", "computed.l4", "computed-literal.l4", "every.l4", "later-part.l4", "cached-field.l4", "cached-field-all.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4", "recording.l4", "bare.l4", "who-acted-last.l4", "not-asked.l4", "guard-records.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4", "section-party-lib.l4", "section-party-main.l4", "section-party-supplied-lib.l4", "section-party-supplied-main.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
@@ -1297,6 +1303,84 @@ spec bin = describe "l4 explore" $ do
       let ls = map (filter (/= '\r')) (lines out)
       ls `shouldSatisfy` any ("nothing happens by 5 (the clock reaches 6) \8594 then:" `isInfixOf`)
       ls `shouldSatisfy` any ("\"bob\" MUST pay \8212 due by 20 (14 from now)" `isInfixOf`)
+
+  -- legalese/l4-ide#1358: a party that is a record had the heap address of each
+  -- of its fields in the state when nothing had evaluated them, and the
+  -- addresses are new each time round: a graph that closes with `ONE OF`
+  -- parties did not close, and one duty was named twice. Each record contract
+  -- is held to its `ONE OF` twin: the same states and transitions.
+  describe "a party that is a record nothing has evaluated (#1358)" $ do
+    let isAddress w = case w of
+          '&' : rest -> let (ds, behind) = span isDigit rest in not (null ds) && take 1 behind == "@"
+          _          -> False
+        hasAddress out = any isAddress (words out)
+        sizeOf out = [ drop 1 (dropWhile (/= ':') l) | l <- lines out, ", explored from its outset at " `isInfixOf` l ]
+
+    it "actor-line.l4: the line that says whose record a RECALL means holds the parties' fields, not their addresses, and the graph closes as its ONE OF twin does" $ do
+      Output code out _ <- runL4 bin ["explore", recordParty </> "actor-line.l4", "--contract", "loop"]
+      Output ecode eout _ <- runL4 bin ["explore", recordParty </> "actor-line-enum.l4", "--contract", "loop"]
+      (code, ecode) `shouldBe` (ExitSuccess, ExitSuccess)
+      sizeOf out `shouldBe` [" 5 states, 9 transitions"]
+      sizeOf out `shouldBe` sizeOf eout
+      out `shouldSatisfy` ("frontier exhausted" `isInfixOf`)
+      out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      out `shouldSatisfy` ("the record of Person OF \"Bob\", 2]" `isInfixOf`)
+      hasAddress out `shouldBe` False
+
+    it "unread.l4: a duty behind a breach is named once, by the party as the source writes it, and not by the addresses of its fields" $ do
+      Output code out _ <- runL4 bin ["explore", recordParty </> "unread.l4", "--contract", "sale"]
+      Output ecode eout _ <- runL4 bin ["explore", recordParty </> "unread-enum.l4", "--contract", "sale"]
+      (code, ecode) `shouldBe` (ExitFailure 2, ExitFailure 2)
+      sizeOf out `shouldBe` [" 13 states, 27 transitions"]
+      sizeOf out `shouldBe` sizeOf eout
+      lastLine out `shouldSatisfy` ("UNTRIED 1: (unread) Person OF \"Cy\", 3 (as written) MUST" `isInfixOf`)
+      hasAddress out `shouldBe` False
+
+    -- found by the review of this change: a part of a recorded value that is worked out
+    -- when it is needed is a placeholder for a reader that evaluates nothing, a text
+    -- written as an ellipsis, and it was read as that text: two different parties were
+    -- one state, and a property that a run breaks was said to hold
+    it "placeholder.l4: a recorded part worked out later is not read as a text, and a property a run breaks is violated" $ do
+      Output code out _ <- runL4 bin ["explore", recordParty </> "placeholder.l4", "--contract", "start", "--always", "never closed"]
+      code `shouldBe` ExitFailure 4
+      out `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
+      out `shouldNotSatisfy` ("holds in every one" `isInfixOf`)
+      -- and without a property the placeholder says what it is: compared by name only
+      Output pcode pout _ <- runL4 bin ["explore", recordParty </> "placeholder.l4", "--contract", "start"]
+      pcode `shouldBe` ExitFailure 2
+      pout `shouldSatisfy` ("positions that differ only in what a name stands for" `isInfixOf`)
+
+    -- a party whose fields are computed and that nothing has evaluated is printed with the
+    -- heap address of each field, as before: such a field can be a recorded part that is
+    -- worked out as of the moment it was recorded, and no text of its expression stands for
+    -- that. A verdict is the same as for the contract with the fields written out
+    it "computed.l4: a party with computed fields has the verdict of its literal twin" $ do
+      Output code out _ <- runL4 bin ["explore", recordParty </> "computed.l4", "--contract", "task", "--always", "never closed"]
+      Output lcode lout _ <- runL4 bin ["explore", recordParty </> "computed-literal.l4", "--contract", "task", "--always", "never closed"]
+      (code, lcode) `shouldBe` (ExitFailure 4, ExitFailure 4)
+      out `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
+      lout `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
+
+    -- found by the second review: a recorded part worked out as of its moment (a later part)
+    -- is not the text of its expression, and two parties that differ only there are two states
+    it "later-part.l4: two parties that differ only in a recorded part worked out later are two states, and a property a run breaks is violated" $ do
+      Output code out _ <- runL4 bin ["explore", recordParty </> "later-part.l4", "--contract", "start", "--always", "never closed"]
+      code `shouldBe` ExitFailure 4
+      out `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
+
+    -- found by the third review: a field that read the ledger is cached while what it read is
+    -- unchanged, and is not the party's field once the ledger has changed
+    forM_ ["cached-field.l4", "cached-field-all.l4"] \ f ->
+      it (f <> ": a field that is worked out again when the ledger changes is not read as it was, and a property a run breaks is violated") $ do
+        Output code out _ <- runL4 bin ["explore", recordParty </> f, "--contract", "start", "--always", "never closed"]
+        code `shouldBe` ExitFailure 4
+        out `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
+
+    it "every.l4: an unread duty of a member of an EVERY is named by its place in the roll, not by addresses" $ do
+      Output code out _ <- runL4 bin ["explore", recordParty </> "every.l4", "--contract", "lost fork"]
+      code `shouldBe` ExitFailure 2
+      lastLine out `shouldSatisfy` ("(unread) member" `isInfixOf`)
+      hasAddress out `shouldBe` False
 
   -- smucclaw/l4-ide#1107: a WITHIN written as a name or an expression was
   -- never worked out, so its breach was never explored and the list could not

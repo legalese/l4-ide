@@ -94,6 +94,7 @@ module L4.Lts.WhatIf
   , deadlineOf
   , outlastsGroup
   , carriedInstant
+  , CarriedParty (..)
   , carriedParty
   , openingOf
     -- * A deadline written as a name or an expression
@@ -177,8 +178,8 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), JoinNote (..), JoinResult (..), MemberOf (..), NamedParty (..), NormKey (..), Scrutiny (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
-import L4.EvaluateLazy.PartyKey (partyKey, readWhole)
-import L4.EvaluateLazy.Machine (pattern ValFulfilled, partyKeyWHNF, anchorInstant, eventTimeExpr, eventsInRunOrder, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
+import L4.EvaluateLazy.PartyKey (maximumPartyParts, partyKey)
+import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, eventTimeExpr, eventsInRunOrder, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
 import L4.Lts.Marking
 import L4.Instant (isDatedStart)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -1409,14 +1410,45 @@ carriedInstant env u = case Map.lookup u env of
     WHNFWhen _ v _ _ -> either (const Nothing) Just (anchorInstant v)
     Unevaluated{}    -> Nothing
 
--- | A party the machine left in an obligation's environment, as its ledger is keyed
--- if all of it has been evaluated, and otherwise as a text no other party has.
-carriedParty :: Environment -> Unique -> IO (Maybe Text)
+-- | A party the machine left in an obligation's environment: as its ledger is
+-- keyed when all of it can be read without evaluating anything more
+-- ('WholeParty'), and otherwise the value itself ('PartialParty'), for the
+-- caller to write by what it holds. A field nothing has evaluated that is a
+-- number or a text written out is read as that number or text, which is what
+-- evaluating it gives: a party printed from the heap holds the address of such
+-- a field, which is new each time round (legalese/l4-ide#1358).
+data CarriedParty
+  = WholeParty Text
+  | PartialParty WHNF
+
+carriedParty :: Environment -> Unique -> IO (Maybe CarriedParty)
 carriedParty env u = case Map.lookup u env of
   Nothing -> pure Nothing
   Just rf -> readIORef rf.pointer >>= \ case
-    WHNF party -> Just . maybe (partyKeyWHNF party) partyKey <$> readWhole party
+    WHNF party -> Just . maybe (PartialParty party) (WholeParty . partyKey) <$> readWholeWritten party
     _          -> pure Nothing
+
+-- | 'L4.EvaluateLazy.PartyKey.readWhole', which also reads a field that nothing
+-- has evaluated and that is a literal number or text. Evaluates nothing.
+readWholeWritten :: WHNF -> IO (Maybe (Value NF))
+readWholeWritten value = do
+  seen <- newIORef (0 :: Int)
+  let go v = sequenceA <$> traverse field v
+      field rf = do
+        n <- readIORef seen
+        writeIORef seen $! n + 1
+        if n > maximumPartyParts then pure Nothing else readIORef rf.pointer >>= \ case
+          WHNF w           -> fmap MkNF <$> go w
+          -- a value that holds while what it read is unchanged, and is worked out again when
+          -- the ledger has changed: not the field's value, whoever the party turns out to be
+          WHNFWhen {}      -> pure Nothing
+          -- the placeholder a recorded part holds for a reader that evaluates nothing
+          -- is not a text anyone wrote ('laterPlaceholder')
+          Unevaluated _ e _ | isLaterPlaceholder e -> pure Nothing
+          Unevaluated _ (Lit _ (NumericLit _ r)) _ -> pure (Just (MkNF (ValNumber r)))
+          Unevaluated _ (Lit _ (StringLit _ t)) _  -> pure (Just (MkNF (ValString t)))
+          Unevaluated {}   -> pure Nothing
+  go value
 
 -- | The absolute deadline an obligation in force has of its own, on the contract clock.
 --
