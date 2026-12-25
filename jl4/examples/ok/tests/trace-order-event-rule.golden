@@ -1,0 +1,8 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+trace-order-event-rule.l4:17:1-19:19:
+  PARTY tenant MUST pay WITHIN 17 HENCE FULFILLED
+  NOTE: the clock stands at 3
+trace-order-event-rule.l4:22:1-25:30:
+  FULFILLED

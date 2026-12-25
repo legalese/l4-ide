@@ -1,0 +1,39 @@
+rent — after 3 events, the clock stands at 12 (the #TRACE on line 14)
+    PARTY tenant DOES ping AT 5
+    WAITUNTIL OF 12
+    PARTY tenant DOES pay AT 5
+  Standing: BREACHED — tenant is in breach: MUST pay was due by 10; the clock reached 12 without it.
+
+  Steps, in order:
+    at 5: tenant does ping at 5; tenant MUST — not the act awaited; passed over
+    at 5: the clock runs to 12 with nothing happening; tenant MUST — deadline 10 passed without the act; that is a breach
+
+rent — after 2 events, the clock stands at 12 (the #TRACE on line 20)
+    WAITUNTIL OF 12
+    PARTY tenant DOES pay AT 5
+  Standing: BREACHED — tenant is in breach: MUST pay was due by 10; the clock reached 12 without it.
+
+  Steps, in order:
+    at 0: the clock runs to 12 with nothing happening; tenant MUST — deadline 10 passed without the act; that is a breach
+
+rent — after 4 events, the clock stands at 8 (the #TRACE on line 26)
+    PARTY tenant DOES ping AT 2
+    WAITUNTIL OF 8
+    PARTY tenant DOES pay AT 8
+    WAITUNTIL OF 2
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 2: tenant does ping at 2; tenant MUST — not the act awaited; passed over
+    at 8: the clock runs to 8 with nothing happening; tenant MUST — not this party's event; passed over
+    at 8: tenant does pay at 8; tenant MUST — done; on to what follows
+
+rent — after 3 events, the clock stands at 12 (the #TRACE on line 33)
+    PARTY tenant DOES ping AT 5
+    WAITUNTIL OF 12
+    PARTY tenant DOES ping AT 5
+  Standing: BREACHED — tenant is in breach: MUST pay was due by 10; the clock reached 12 without it.
+
+  Steps, in order:
+    at 5: tenant does ping at 5; tenant MUST — not the act awaited; passed over
+    at 5: the clock runs to 12 with nothing happening; tenant MUST — deadline 10 passed without the act; that is a breach

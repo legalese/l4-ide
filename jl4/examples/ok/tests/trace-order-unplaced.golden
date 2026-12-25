@@ -1,0 +1,14 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+trace-order-unplaced.l4:24:1-26:30:
+  PARTY tenant MUST pay WITHIN 7 HENCE FULFILLED
+  NOTE: the clock stands at 3
+trace-order-unplaced.l4:29:1-31:35:
+  PARTY tenant MUST pay WITHIN 5 HENCE FULFILLED
+  NOTE: the clock stands at 5
+trace-order-unplaced.l4:33:1-82:
+  PARTY tenant MUST pay WITHIN 7 HENCE FULFILLED
+  NOTE: the clock stands at 3
+trace-order-unplaced.l4:36:1-38:30:
+  FULFILLED

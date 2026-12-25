@@ -1,0 +1,26 @@
+rent — after 2 events, the clock stands at 5 (the #TRACE on line 16)
+    PARTY tenant DOES pay AT 5
+    PARTY tenant DOES ping AT 3
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does pay at 5; tenant MUST — done; on to what follows
+
+rent — after 2 events, the clock stands at 5 (the #TRACE on line 21)
+    PARTY tenant DOES ping AT 3
+    PARTY tenant DOES pay AT 5
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does pay at 5; tenant MUST — done; on to what follows
+
+rent — after 2 events, the clock stands at 5 (the #TRACE on line 26)
+    PARTY tenant DOES pay AT five
+    PARTY tenant DOES ping AT 3
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does pay at 5; tenant MUST — done; on to what follows

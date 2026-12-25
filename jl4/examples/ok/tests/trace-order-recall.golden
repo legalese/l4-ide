@@ -1,0 +1,8 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+trace-order-recall.l4:22:1-24:48:
+  PARTY tenant MUST pay WITHIN 16 HENCE FULFILLED
+  NOTE: the clock stands at 4
+  Official record:
+    COMMIT `when` IS 4   [source=COMMIT, at=2025-01-31T15:45:30Z]

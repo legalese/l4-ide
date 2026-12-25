@@ -1,0 +1,23 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+trace-order-waituntil.l4:16:1-18:14:
+  PARTY tenant MUST pay WITHIN 7 HENCE FULFILLED
+  NOTE: the clock stands at 3
+trace-order-waituntil.l4:21:1-22:30:
+  PARTY tenant MUST pay WITHIN 17 HENCE FULFILLED
+  NOTE: the clock stands at 3
+trace-order-waituntil.l4:25:1-27:29:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      tenant
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      10

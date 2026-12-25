@@ -26,6 +26,7 @@ module L4.EvaluateLazy
 , execEvalModuleWithEnv
 , execEvalModuleWithEnvAndImports
 , execEvalModuleWithDeonticLog
+, placeTimesIn
 , captureDeonticSteps
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
@@ -1035,24 +1036,44 @@ inTimeOrder clk env = \ case
     | clk == NumberClock
     , getUnique f == TypeCheck.evalContractUnique
     , isNothing (rangeOf ann), isNothing (rangeOf listAnn)
-    , any named events -> do
+    , any namedEvent events -> do
         placed <- for events placeOf
-        pure (App ann f [contract, start, List listAnn (map snd (sortByStablePinned fst placed))])
+        pure (App ann f [contract, start, List listAnn (eventsInRunOrder placed)])
   other -> pure other
   where
-    named = \ case
-      App _ g [_, _, Lit _ (NumericLit _ _)] | getUnique g == TypeCheck.eventCUnique -> False
-      App _ g [_, _, _] | getUnique g == TypeCheck.eventCUnique -> True
-      _ -> False
     -- the event as the machine is to meet it, with the time it is placed by
-    placeOf e = case e of
-      App ea g [party, act, at] | getUnique g == TypeCheck.eventCUnique -> case at of
-        Lit _ (NumericLit _ r) -> pure (Just r, e)
-        _ -> workOutTime env at >>= pure . \ case
-          Nothing        -> (Nothing, e)
-          Just (r, True) -> (Just r, App ea g [party, act, Lit emptyAnno (NumericLit emptyAnno r)])
+    -- ('eventTimeExpr' says which events are placed)
+    placeOf e = case eventTimeExpr e of
+      Nothing -> pure (Nothing, e)
+      Just at -> case literalTime at of
+        Just r -> pure (Just r, e)
+        Nothing -> workOutTime env at >>= pure . \ case
+          Nothing         -> (Nothing, e)
+          Just (r, True)  -> (Just r, withEventTime e (Lit emptyAnno (NumericLit emptyAnno r)))
           Just (r, False) -> (Just r, e)
-      _ -> pure (Nothing, e)
+
+-- | The times that 'inTimeOrder' would place events by, worked out from outside
+-- a run: what @l4 explore@ and @l4 lts@ put the events of a trace in order by,
+-- so that they take them in the order the run does (legalese/l4-ide#1348). Each
+-- time is worked out as the run works it out ('workOutTime'), in the module's
+-- own environment and on the configuration the caller runs under, so a time
+-- the run cannot place before its events (it fails, goes over its own bound,
+-- needs an effect or a ledger) is not placed here either. The module is the one
+-- the times are written in, taken to carry exactly one directive, which is
+-- never asked for an answer: it is the place the times are worked out in. The
+-- opt-in time and memory limits of the configuration apply to the working out, as
+-- they do to the run's: the limit clock is started before the first time.
+-- 'Nothing' for a time that is not placed, or that could not be tried.
+placeTimesIn :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> [Expr Resolved] -> IO [Maybe Rational]
+placeTimesIn cfg entityInfo env m times = do
+  (_, rs) <- execEvalModuleWith (\ (MkEvalDirective _ _ _ _ denv _) -> resetBudget *> for times (place denv)) cfg entityInfo env m
+  pure case rs of
+    placed : _ | length placed == length times -> placed
+    _ -> map (const Nothing) times
+  where
+    place denv at = tryEval (workOutTime denv at) >>= pure . \ case
+      Right (Just (r, _)) -> Just r
+      _                   -> Nothing
 
 -- | A time that is not a literal, worked out before its event is reached
 -- ('inTimeOrder'): what it comes to, and whether the machine is handed that
@@ -1140,7 +1161,7 @@ datedOrderRefusal env e startAt = case (e, startAt) of
       ValCons hd tl -> stampOf hd >>= \ case
         Nothing -> pure Nothing
         Just stamp
-          | stamp < clockAt -> pure (Just (outOfDateOrder stamp clockAt))
+          | Just why <- outOfDateOrderRefusal stamp clockAt -> pure (Just why)
           | otherwise -> forceRef tl >>= maybe (pure Nothing) (walk stamp)
       _ -> pure Nothing
     stampOf :: Reference -> Eval (Maybe Rational)

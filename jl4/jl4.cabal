@@ -249,6 +249,7 @@ test-suite l4-cli-test
     CliTest.HangupHeard
     CliTest.NumberTraceClock
     CliTest.StampOrder
+    CliTest.TraceOrder
     CliTest.OpenFisca
     CliTest.OutputBytes
     CliTest.Prove

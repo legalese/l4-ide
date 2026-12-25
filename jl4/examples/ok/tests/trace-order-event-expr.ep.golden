@@ -1,0 +1,39 @@
+-- An event written EVENT p a t is put in time order by its time t, as one
+-- written PARTY p DOES a AT t is, whether the times of the other events are
+-- numbers or names; an event given as any other expression, and a WAITUNTIL,
+-- stay where they are written. `l4 run`, `l4 lts` and the note `l4 run` prints
+-- under a FULFILLED result take the events in that order (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A NUMBER
+`four` MEANS 4
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- an event written as an expression at 9, then one whose time is a name for 4
+#TRACE `rent` AT 0 WITH
+  EVENT tenant ping 9
+  PARTY tenant DOES ping AT `four`
+
+-- the same with the time written as a number
+#TRACE `rent` AT 0 WITH
+  EVENT tenant ping 9
+  PARTY tenant DOES ping AT 4
+
+-- a payment written as an expression at 9, then a ping at a name for 4: the ping
+-- comes first and nothing takes it
+#TRACE `rent` AT 0 WITH
+  EVENT tenant pay 9
+  PARTY tenant DOES ping AT `four`
+
+-- the same with the time written as a number
+#TRACE `rent` AT 0 WITH
+  EVENT tenant pay 9
+  PARTY tenant DOES ping AT 4
+
+-- the same events, both written with PARTY ... DOES ... AT
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 9
+  PARTY tenant DOES ping AT `four`

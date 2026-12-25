@@ -173,7 +173,7 @@ import L4.Annotation (HasSrcRange (..), emptyAnno, getAnno)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..), skipped)
 import L4.Evaluate.ValueLazy hiding (Blame)
-import L4.EvaluateLazy.Machine (anchorInstant, lifecycleActorUnique, lifecycleGroupDeadlineUnique, pattern ValFulfilled)
+import L4.EvaluateLazy.Machine (anchorInstant, eventsInRunOrder, lifecycleActorUnique, lifecycleGroupDeadlineUnique, outOfDateOrderRefusal, pattern ValFulfilled)
 import L4.EvaluateLazy
   ( EntityInfo
   , EvalDirectiveResult (..)
@@ -192,6 +192,7 @@ import L4.Lts.WhatIf
 import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
+import L4.Instant (isDatedStart)
 import L4.Utils.Ratio (prettyRatio)
 
 ----------------------------------------------------------------------------
@@ -1534,8 +1535,8 @@ liveDeadlines ex pos = for (obligationsOf pos) \ raw -> case raw.roDue of
 -- (@l4 lts@ lists the same stop as the reason, and exits 0). Any other
 -- failure (a division by zero) is the reason the deadline is not known, and
 -- the tick is listed as untried with it.
-exploreClosed :: Rig -> ReadSites -> IORef (Map (Text, [Unique]) (Either Text (Value NF))) -> Closed
-exploreClosed rig sites cache = (closedIn rig) {clEval = Just evalCached, clReads = sites.rsReads}
+exploreClosed :: Rig -> ReadSites -> IORef (Map (Text, [Unique]) (Either Text (Value NF))) -> IORef (Map (Text, [Unique]) (Maybe Rational)) -> Closed
+exploreClosed rig sites cache placed = (closedIn rig) {clEval = Just evalCached, clReads = sites.rsReads, clPlace = Just placeCached}
   where
     evalCached e = do
       let key = (prettyLayout e, map getUnique (namesIn e))
@@ -1551,6 +1552,18 @@ exploreClosed rig sites cache = (closedIn rig) {clEval = Just evalCached, clRead
               let v = outcomeValue r
               modifyIORef' cache (Map.insert key v)
               pure v
+    -- what the run places a time by, once for each time: the history of a trace
+    -- is replayed again for every event that is tried out of it, and the answer
+    -- does not change
+    placeCached at = do
+      let key = (prettyLayout at, map getUnique (namesIn at))
+      known <- Map.lookup key <$> readIORef placed
+      case known of
+        Just v -> pure v
+        Nothing -> do
+          v <- placeOne rig at
+          modifyIORef' placed (Map.insert key v)
+          pure v
 
 -- | One @#EVAL@ of a closed expression in the module, read as an instant: a
 -- NUMBER as it is, a DATE by its serial (as the machine lowers an anchor).
@@ -1570,16 +1583,35 @@ evalInstantIn rig e = do
 -- other is evaluated once, here, so that the replay is handed a number. A start
 -- that is neither a number nor a date is refused: the explorer would otherwise
 -- take it for 0 and explore a contract that had not begun where it says it did.
+--
+-- A trace that starts at a date has its events refused here when they are not
+-- written in date order, in the words @l4 run@ and @l4 lts@ refuse them in
+-- ('outOfDateOrderRefusal'): from here on its events are numbers, and the
+-- replay would put them in time order, which a dated trace does not do.
 resolveStart :: Rig -> Start -> IO (Either Text Start)
 resolveStart rig start0 = resolveHistory rig start0 >>= \ case
   Left e -> pure (Left e)
-  Right start -> case start.stClock of
+  Right start -> fmap (>>= inDateOrder) $ case start.stClock of
     Just _ -> pure (Right start)
     Nothing -> case start.stAt of
       Lit _ (NumericLit _ r) -> pure (Right start {stClock = Just r})
       e -> evalInstantIn rig e >>= \ case
         Just r  -> pure (Right start {stClock = Just r})
         Nothing -> pure (Left ("the start of the trace, `AT " <> prettyLayout e <> "`, is neither a number nor a date the explorer can read, so it cannot say where the clock begins"))
+  where
+    -- the trace's own events, not the @WAITUNTIL@ that @--now@ adds
+    inDateOrder start = case start.stClock of
+      Just c | isDatedStart start.stAt ->
+        case refusal c (map literalStamp (take (maybe (length start.stHistory) (.toEvents) start.stFrom) start.stHistory)) of
+          Just why -> Left why
+          Nothing -> Right start
+      _ -> Right start
+    refusal clockAt = \ case
+      Just stamp : rest -> case outOfDateOrderRefusal stamp clockAt of
+        Just why -> Just why
+        Nothing -> refusal stamp rest
+      Nothing : rest -> refusal clockAt rest
+      [] -> Nothing
 
 -- | The history's instants, each read once and written as a number, as the
 -- start's is: the replay is handed the start as a number, and a dated
@@ -2071,6 +2103,7 @@ newExplorer opts sites rig0 start = newExplorerWith Map.empty opts sites rig0 st
 newExplorerWith :: Map Text (Set Rational, Set Rational) -> ExploreOptions -> ReadSites -> Rig -> Start -> IO Explorer
 newExplorerWith hint opts sites rig0 start = do
   cache <- newIORef Map.empty
+  placedTimes <- newIORef Map.empty
   records <- newIORef []
   held <- newIORef Map.empty
   late <- newIORef Map.empty
@@ -2083,7 +2116,7 @@ newExplorerWith hint opts sites rig0 start = do
     , exRig = rig
     , exStart = start
     , exActionType = contractActionType rig0.rigEntityInfo start.stContract
-    , exClosed = exploreClosed rig sites cache
+    , exClosed = exploreClosed rig sites cache placedTimes
     , exHint = hint
     , exRecords = records
     , exHeld = held
@@ -2361,6 +2394,12 @@ positionAlong ex events = do
 -- on the way left standing carried ('carryBreach'), as 'positionAlong' carries
 -- it along a path. With no history it is the outset. Beside it, what each
 -- event did, for 'fromNote'.
+--
+-- The events are replayed in the order the run takes them ('historyInRunOrder'):
+-- the run puts a @#TRACE@'s events in time order before it looks at any, so an
+-- event written after one it is earlier than is looked at first, and its place
+-- in the replay is its place in the run. Each step carries its event's place as
+-- written (legalese/l4-ide#1348).
 historyPosition :: Explorer -> IO (Maybe (Position, [HistoryStep]))
 historyPosition ex = do
   let (rig0, tr0) = rigForEvents ex []
@@ -2368,12 +2407,12 @@ historyPosition ex = do
     Nothing -> pure Nothing
     Just p0 -> do
       outset <- outsetPosition ex.exClosed p0
-      go [] [] outset (zip [1 ..] ex.exStart.stHistory)
+      go [] [] outset =<< historyInRunOrder ex
   where
     go _ steps pos [] = pure (Just (pos, reverse steps))
     go done steps parent ((i, e) : es) = do
       let (rig, tr) = rigForEvents ex done
-      (taken, mchild) <- stepEvent rig tr parent e
+      (taken, mchild) <- stepEvent ex.exClosed rig tr parent e
       case mchild of
         Nothing -> pure Nothing
         Just child -> do
@@ -2387,6 +2426,18 @@ historyPosition ex = do
       Just ValFulfilled -> Just "the contract was already fulfilled"
       Just (ValBreached _) | null pos.posPending, null pos.posUnread -> Just "the contract was already in breach, with nothing still owed"
       _ -> Nothing
+
+-- | The events of the history with the place each is written at, in the order
+-- the run takes them: 'eventsInRunOrder', the order the evaluator puts a
+-- @#TRACE@'s events in, placed by what each time is as the run places it
+-- ('placementsOf'). A dated trace's events are numbers by now, and
+-- 'resolveStart' has refused them unless they are in date order, which this order
+-- leaves as it is.
+historyInRunOrder :: Explorer -> IO [(Int, Expr Resolved)]
+historyInRunOrder ex = do
+  let written = zip [1 ..] ex.exStart.stHistory
+  placed <- placementsOf ex.exClosed (startExpr ex.exStart) ex.exStart.stHistory
+  pure (eventsInRunOrder (zip placed written))
 
 -- | One event of a history, replayed: its place, the event, the clock before
 -- and after, and the steps it caused.
@@ -2492,7 +2543,7 @@ eventsNotTaken ex steps = case passedEvents steps of
           Just (_, hs) -> (inert, matchesOf hs)
           Nothing      -> ([], matchesOf steps)
     (_, _, notTaken) <- foldM check (left0, base0, []) (reverse candidates)
-    pure [ p | p <- candidates, not (checkable p) || p.peIndex `elem` notTaken ]
+    pure (sortOn (.peIndex) [ p | p <- candidates, not (checkable p) || p.peIndex `elem` notTaken ])
   where
     checkable p = p.peKind `elem` [PassedPlain, PassedLate]
     history = zip [1 :: Int ..] ex.exStart.stHistory

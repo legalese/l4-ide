@@ -85,6 +85,7 @@ import qualified CliTest.BreachText as BreachText
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.NumberTraceClock as NumberTraceClock
 import qualified CliTest.StampOrder as StampOrder
+import qualified CliTest.TraceOrder as TraceOrder
 import qualified CliTest.DmnBpmn as DmnBpmn
 import qualified CliTest.Ledger as Ledger
 import qualified CliTest.Lint as Lint
@@ -1393,6 +1394,7 @@ runSuite = do
          , DatedTrace.fixtures
          , NumberTraceClock.fixtures
          , StampOrder.fixtures
+         , TraceOrder.fixtures
          , WithOverride.fixtures
          , Budgets.fixtures
          , JsonDecode.fixtures
@@ -11404,6 +11406,7 @@ spec bin = do
   DatedTrace.spec bin
   NumberTraceClock.spec bin
   StampOrder.spec bin
+  TraceOrder.spec bin
   WithOverride.spec bin
   Deploy.spec bin
   Budgets.spec bin
