@@ -223,7 +223,9 @@ typically-basic.l4:44:40-55:
     
       `has spousal approval` MEANS FALSE
     
-    A case that still sends `has spousal approval` is then ignored.
+    A case that sends `has spousal approval` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `has spousal approval` IS A MAYBE <type>
@@ -235,8 +237,9 @@ typically-basic.l4:44:40-55:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -255,7 +258,9 @@ typically-basic.l4:46:40-55:
     
       `has parental approval` MEANS FALSE
     
-    A case that still sends `has parental approval` is then ignored.
+    A case that sends `has parental approval` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `has parental approval` IS A MAYBE <type>
@@ -267,8 +272,9 @@ typically-basic.l4:46:40-55:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -287,7 +293,9 @@ typically-basic.l4:59:24-39:
     
       married MEANS FALSE
     
-    A case that still sends `married` is then ignored.
+    A case that sends `married` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN married IS A MAYBE <type>
@@ -299,8 +307,9 @@ typically-basic.l4:59:24-39:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -319,7 +328,9 @@ typically-basic.l4:60:23-35:
     
       age MEANS 18
     
-    A case that still sends `age` is then ignored.
+    A case that sends `age` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN age IS A MAYBE <type>
@@ -331,8 +342,9 @@ typically-basic.l4:60:23-35:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -351,7 +363,9 @@ typically-basic.l4:61:23-34:
     
       bonus MEANS 5
     
-    A case that still sends `bonus` is then ignored.
+    A case that sends `bonus` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN bonus IS A MAYBE <type>
@@ -363,8 +377,9 @@ typically-basic.l4:61:23-34:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

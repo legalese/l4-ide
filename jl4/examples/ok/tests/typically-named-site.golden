@@ -13,7 +13,9 @@ typically-named-site.l4:8:24-35:
     
       rate MEANS 3
     
-    A case that still sends `rate` is then ignored.
+    A case that sends `rate` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN rate IS A MAYBE <type>
@@ -25,8 +27,9 @@ typically-named-site.l4:8:24-35:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -55,7 +58,9 @@ typically-named-site.l4:24:26-39:
     
       colour MEANS Red
     
-    A case that still sends `colour` is then ignored.
+    A case that sends `colour` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN colour IS A MAYBE <type>
@@ -67,8 +72,9 @@ typically-named-site.l4:24:26-39:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -87,7 +93,9 @@ typically-named-site.l4:25:25-42:
     
       label MEANS "plain"
     
-    A case that still sends `label` is then ignored.
+    A case that sends `label` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN label IS A MAYBE <type>
@@ -99,8 +107,9 @@ typically-named-site.l4:25:25-42:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -119,7 +128,9 @@ typically-named-site.l4:26:27-42:
     
       urgent MEANS FALSE
     
-    A case that still sends `urgent` is then ignored.
+    A case that sends `urgent` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN urgent IS A MAYBE <type>
@@ -131,8 +142,9 @@ typically-named-site.l4:26:27-42:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -151,7 +163,9 @@ typically-named-site.l4:27:30-47:
     
       note MEANS NOTHING
     
-    A case that still sends `note` is then ignored.
+    A case that sends `note` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN note IS A MAYBE <type>
@@ -163,8 +177,9 @@ typically-named-site.l4:27:30-47:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -200,7 +215,9 @@ typically-named-site.l4:50:24-35:
     
       step MEANS 1
     
-    A case that still sends `step` is then ignored.
+    A case that sends `step` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN step IS A MAYBE <type>
@@ -212,8 +229,9 @@ typically-named-site.l4:50:24-35:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -239,7 +257,9 @@ typically-named-site.l4:61:25-36:
       
         k MEANS 2
       
-      A case that still sends `k` is then ignored.
+      A case that sends `k` is then ignored, without a word, and so is one
+      that sends null for it or misspells its name, which was refused before.
+      `presumed` no longer lists it.
       If callers must be able to give it another value, declare it as a MAYBE:
       
         GIVEN k IS A MAYBE <type>
@@ -251,8 +271,9 @@ typically-named-site.l4:61:25-36:
           WHEN JUST v THEN v
       
       Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-      A case sent to l4 batch or to the service may still leave it out, or send
-      null; by default that is NOTHING.
+      A case sent to l4 batch or to the service may leave it out; by default
+      that is NOTHING. A case that sends null for it, or misspells its name,
+      was refused, and by default is NOTHING too.
       
       Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
       
@@ -268,12 +289,14 @@ typically-named-site.l4:72:39-52:
   
   This one gives the section input `the surcharge` the standard value 100.
   Which replacement fits depends on who gives `the surcharge` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `the surcharge` MEANS 100
   
-  A case that still sends `the surcharge` is then ignored.
+  A case that sends `the surcharge` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the surcharge` IS A MAYBE <type>
@@ -284,10 +307,12 @@ typically-named-site.l4:72:39-52:
       WHEN NOTHING THEN 100
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `the surcharge` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `the surcharge` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -306,7 +331,9 @@ typically-named-site.l4:74:24-35:
     
       rate MEANS 3
     
-    A case that still sends `rate` is then ignored.
+    A case that sends `rate` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN rate IS A MAYBE <type>
@@ -318,8 +345,9 @@ typically-named-site.l4:74:24-35:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

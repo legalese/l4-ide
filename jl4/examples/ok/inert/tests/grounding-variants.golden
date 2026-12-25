@@ -12,7 +12,9 @@ grounding-variants.l4:95:46-60:
     
       `the applicant is of age` MEANS TRUE
     
-    A case that still sends `the applicant is of age` is then ignored.
+    A case that sends `the applicant is of age` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `the applicant is of age` IS A MAYBE <type>
@@ -24,8 +26,9 @@ grounding-variants.l4:95:46-60:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -44,7 +47,9 @@ grounding-variants.l4:96:46-61:
     
       `the applicant is bankrupt` MEANS FALSE
     
-    A case that still sends `the applicant is bankrupt` is then ignored.
+    A case that sends `the applicant is bankrupt` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `the applicant is bankrupt` IS A MAYBE <type>
@@ -56,8 +61,9 @@ grounding-variants.l4:96:46-61:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -76,7 +82,9 @@ grounding-variants.l4:97:46-61:
     
       `a guarantor has signed` MEANS FALSE
     
-    A case that still sends `a guarantor has signed` is then ignored.
+    A case that sends `a guarantor has signed` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `a guarantor has signed` IS A MAYBE <type>
@@ -88,8 +96,9 @@ grounding-variants.l4:97:46-61:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -108,7 +117,9 @@ grounding-variants.l4:142:22-36:
     
       p MEANS TRUE
     
-    A case that still sends `p` is then ignored.
+    A case that sends `p` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN p IS A MAYBE <type>
@@ -120,8 +131,9 @@ grounding-variants.l4:142:22-36:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -140,7 +152,9 @@ grounding-variants.l4:144:22-37:
     
       r MEANS FALSE
     
-    A case that still sends `r` is then ignored.
+    A case that sends `r` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN r IS A MAYBE <type>
@@ -152,8 +166,9 @@ grounding-variants.l4:144:22-37:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

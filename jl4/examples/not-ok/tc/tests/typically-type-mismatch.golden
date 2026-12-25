@@ -13,12 +13,14 @@ File: typically-type-mismatch.l4
 
     This one gives the section input `applicable law` the standard value 42.
     Which replacement fits depends on who gives `applicable law` a value.
-    If nobody ever gives it another value, take the GIVEN away and define it with
-    MEANS, and take away every WITH that names it:
+    If nobody ever gives it another value, take it out of the GIVEN, define it
+    with MEANS, and take away every WITH that names it:
 
       `applicable law` MEANS 42
 
-    A case that still sends `applicable law` is then ignored.
+    A case that sends `applicable law` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN `applicable law` IS A MAYBE <type>
@@ -29,10 +31,12 @@ File: typically-type-mismatch.l4
         WHEN NOTHING THEN 42
         WHEN JUST v THEN v
 
-    A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-    can no longer be answered: write WITH `applicable law` IS NOTHING there.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+    leaves it out, even through another rule, can no longer be answered: write
+    WITH `applicable law` IS NOTHING there.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -195,7 +199,9 @@ File: typically-type-mismatch.l4
 
       married MEANS 7
 
-    A case that still sends `married` is then ignored.
+    A case that sends `married` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN married IS A MAYBE <type>
@@ -207,8 +213,9 @@ File: typically-type-mismatch.l4
         WHEN JUST v THEN v
 
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 

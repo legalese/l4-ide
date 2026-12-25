@@ -7,12 +7,14 @@ typically-trace.l4:9:39-50:
   
   This one gives the section input `the rate` the standard value 3.
   Which replacement fits depends on who gives `the rate` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `the rate` MEANS 3
   
-  A case that still sends `the rate` is then ignored.
+  A case that sends `the rate` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the rate` IS A MAYBE <type>
@@ -23,10 +25,12 @@ typically-trace.l4:9:39-50:
       WHEN NOTHING THEN 3
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `the rate` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `the rate` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -39,12 +43,14 @@ typically-trace.l4:10:39-53:
   
   This one gives the section input `has capacity` the standard value TRUE.
   Which replacement fits depends on who gives `has capacity` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `has capacity` MEANS TRUE
   
-  A case that still sends `has capacity` is then ignored.
+  A case that sends `has capacity` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `has capacity` IS A MAYBE <type>
@@ -55,10 +61,12 @@ typically-trace.l4:10:39-53:
       WHEN NOTHING THEN TRUE
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `has capacity` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `has capacity` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -71,12 +79,14 @@ typically-trace.l4:11:39-50:
   
   This one gives the section input `the unused` the standard value 7.
   Which replacement fits depends on who gives `the unused` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `the unused` MEANS 7
   
-  A case that still sends `the unused` is then ignored.
+  A case that sends `the unused` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the unused` IS A MAYBE <type>
@@ -87,10 +97,12 @@ typically-trace.l4:11:39-50:
       WHEN NOTHING THEN 7
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `the unused` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `the unused` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -103,12 +115,14 @@ typically-trace.l4:12:39-60:
   
   This one gives the section input `the venue` the standard value "Singapore".
   Which replacement fits depends on who gives `the venue` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `the venue` MEANS "Singapore"
   
-  A case that still sends `the venue` is then ignored.
+  A case that sends `the venue` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the venue` IS A MAYBE <type>
@@ -119,10 +133,12 @@ typically-trace.l4:12:39-60:
       WHEN NOTHING THEN "Singapore"
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `the venue` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `the venue` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   

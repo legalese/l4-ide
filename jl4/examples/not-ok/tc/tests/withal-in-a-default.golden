@@ -37,8 +37,9 @@ File: withal-in-a-default.l4
     The TYPICALLY value for `inner` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
     If the usual value needs an expression, write no TYPICALLY (it is deprecated):
-    declare the input IS A MAYBE …, and read it with a CONSIDER whose
-    WHEN NOTHING branch is the expression.
+    for an input, declare it IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression; for a field, write the expression
+    where the record is built.
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -155,7 +156,9 @@ File: withal-in-a-default.l4
 
       p MEANS Inner WITHAL
 
-    A case that still sends `p` is then ignored.
+    A case that sends `p` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN p IS A MAYBE <type>
@@ -167,8 +170,9 @@ File: withal-in-a-default.l4
         WHEN JUST v THEN v
 
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -209,5 +213,6 @@ File: withal-in-a-default.l4
     The TYPICALLY value for `p` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
     If the usual value needs an expression, write no TYPICALLY (it is deprecated):
-    declare the input IS A MAYBE …, and read it with a CONSIDER whose
-    WHEN NOTHING branch is the expression.
+    for an input, declare it IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression; for a field, write the expression
+    where the record is built.

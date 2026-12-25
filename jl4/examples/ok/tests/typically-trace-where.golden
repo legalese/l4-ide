@@ -27,12 +27,14 @@ typically-trace-where.l4:30:39-50:
   
   This one gives the section input `the rate` the standard value 3.
   Which replacement fits depends on who gives `the rate` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `the rate` MEANS 3
   
-  A case that still sends `the rate` is then ignored.
+  A case that sends `the rate` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the rate` IS A MAYBE <type>
@@ -43,10 +45,12 @@ typically-trace-where.l4:30:39-50:
       WHEN NOTHING THEN 3
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `the rate` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `the rate` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -59,12 +63,14 @@ typically-trace-where.l4:31:39-53:
   
   This one gives the section input `has capacity` the standard value TRUE.
   Which replacement fits depends on who gives `has capacity` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `has capacity` MEANS TRUE
   
-  A case that still sends `has capacity` is then ignored.
+  A case that sends `has capacity` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `has capacity` IS A MAYBE <type>
@@ -75,10 +81,12 @@ typically-trace-where.l4:31:39-53:
       WHEN NOTHING THEN TRUE
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `has capacity` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `has capacity` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -91,12 +99,14 @@ typically-trace-where.l4:60:34-45:
   
   This one gives the section input `the span` the standard value 4.
   Which replacement fits depends on who gives `the span` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `the span` MEANS 4
   
-  A case that still sends `the span` is then ignored.
+  A case that sends `the span` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the span` IS A MAYBE <type>
@@ -107,10 +117,12 @@ typically-trace-where.l4:60:34-45:
       WHEN NOTHING THEN 4
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `the span` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `the span` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -123,12 +135,14 @@ typically-trace-where.l4:66:34-45:
   
   This one gives the section input `the span` the standard value 9.
   Which replacement fits depends on who gives `the span` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     `the span` MEANS 9
   
-  A case that still sends `the span` is then ignored.
+  A case that sends `the span` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the span` IS A MAYBE <type>
@@ -139,10 +153,12 @@ typically-trace-where.l4:66:34-45:
       WHEN NOTHING THEN 9
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH `the span` IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH `the span` IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   

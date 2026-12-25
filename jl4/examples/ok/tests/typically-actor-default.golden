@@ -32,7 +32,9 @@ typically-actor-default.l4:29:29-44:
     
       sender MEANS Alice
     
-    A case that still sends `sender` is then ignored.
+    A case that sends `sender` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN sender IS A MAYBE <type>
@@ -44,8 +46,9 @@ typically-actor-default.l4:29:29-44:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

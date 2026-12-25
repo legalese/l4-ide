@@ -83,7 +83,9 @@ nlg-head-placement.l4:297:26-39:
     
       floor [the floor] MEANS 100
     
-    A case that still sends `floor` is then ignored.
+    A case that sends `floor` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN floor [the floor] IS A MAYBE <type>
@@ -95,8 +97,9 @@ nlg-head-placement.l4:297:26-39:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -115,7 +118,9 @@ nlg-head-placement.l4:299:26-37:
     
       amount [the sum of money] MEANS 0
     
-    A case that still sends `amount` is then ignored.
+    A case that sends `amount` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN amount [the sum of money] IS A MAYBE <type>
@@ -127,8 +132,9 @@ nlg-head-placement.l4:299:26-37:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

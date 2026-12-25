@@ -11,8 +11,9 @@ File: typically-non-literal.l4
     The TYPICALLY value for `x` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
     If the usual value needs an expression, write no TYPICALLY (it is deprecated):
-    declare the input IS A MAYBE …, and read it with a CONSIDER whose
-    WHEN NOTHING branch is the expression.
+    for an input, declare it IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression; for a field, write the expression
+    where the record is built.
 
 File: typically-non-literal.l4
   Hidden: no

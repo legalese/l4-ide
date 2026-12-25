@@ -97,7 +97,9 @@ nlg-typically-default.l4:54:27-41:
     
       flag [the flag] MEANS TRUE
     
-    A case that still sends `flag` is then ignored.
+    A case that sends `flag` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN flag [the flag] IS A MAYBE <type>
@@ -109,8 +111,9 @@ nlg-typically-default.l4:54:27-41:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -129,7 +132,9 @@ nlg-typically-default.l4:55:27-40:
     
       colour [the colour] MEANS Red
     
-    A case that still sends `colour` is then ignored.
+    A case that sends `colour` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN colour [the colour] IS A MAYBE <type>
@@ -141,8 +146,9 @@ nlg-typically-default.l4:55:27-40:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -161,7 +167,9 @@ nlg-typically-default.l4:56:27-38:
     
       bonus [the bonus] MEANS 5
     
-    A case that still sends `bonus` is then ignored.
+    A case that sends `bonus` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN bonus [the bonus] IS A MAYBE <type>
@@ -173,8 +181,9 @@ nlg-typically-default.l4:56:27-38:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -197,7 +206,9 @@ nlg-typically-default.l4:71:27-41:
     
       flag [the flag] MEANS TRUE
     
-    A case that still sends `flag` is then ignored.
+    A case that sends `flag` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN flag [the flag] IS A MAYBE <type>
@@ -209,8 +220,9 @@ nlg-typically-default.l4:71:27-41:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -229,7 +241,9 @@ nlg-typically-default.l4:73:27-40:
     
       colour [the colour] MEANS Red
     
-    A case that still sends `colour` is then ignored.
+    A case that sends `colour` is then ignored, without a word, and so is one
+    that sends null for it or misspells its name, which was refused before.
+    `presumed` no longer lists it.
     If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN colour [the colour] IS A MAYBE <type>
@@ -241,8 +255,9 @@ nlg-typically-default.l4:73:27-40:
         WHEN JUST v THEN v
     
     Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may still leave it out, or send
-    null; by default that is NOTHING.
+    A case sent to l4 batch or to the service may leave it out; by default
+    that is NOTHING. A case that sends null for it, or misspells its name,
+    was refused, and by default is NOTHING too.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

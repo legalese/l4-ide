@@ -6,12 +6,14 @@ section-given-import-contract-def.l4:20:26-37:
   
   This one gives the section input `dl` the standard value 5.
   Which replacement fits depends on who gives `dl` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     dl MEANS 5
   
-  A case that still sends `dl` is then ignored.
+  A case that sends `dl` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN dl IS A MAYBE <type>
@@ -22,10 +24,12 @@ section-given-import-contract-def.l4:20:26-37:
       WHEN NOTHING THEN 5
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH dl IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH dl IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -38,12 +42,14 @@ section-given-import-contract-def.l4:29:28-39:
   
   This one gives the section input `rate` the standard value 2.
   Which replacement fits depends on who gives `rate` a value.
-  If nobody ever gives it another value, take the GIVEN away and define it with
-  MEANS, and take away every WITH that names it:
+  If nobody ever gives it another value, take it out of the GIVEN, define it
+  with MEANS, and take away every WITH that names it:
   
     rate MEANS 2
   
-  A case that still sends `rate` is then ignored.
+  A case that sends `rate` is then ignored, without a word, and so is one
+  that sends null for it or misspells its name, which was refused before.
+  `presumed` no longer lists it.
   If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN rate IS A MAYBE <type>
@@ -54,10 +60,12 @@ section-given-import-contract-def.l4:29:28-39:
       WHEN NOTHING THEN 2
       WHEN JUST v THEN v
   
-  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
-  can no longer be answered: write WITH rate IS NOTHING there.
-  A case sent to l4 batch or to the service may still leave it out, or send
-  null; by default that is NOTHING.
+  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
+  leaves it out, even through another rule, can no longer be answered: write
+  WITH rate IS NOTHING there.
+  A case sent to l4 batch or to the service may leave it out; by default
+  that is NOTHING. A case that sends null for it, or misspells its name,
+  was refused, and by default is NOTHING too.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
