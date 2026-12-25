@@ -1648,7 +1648,7 @@ REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
 The manual explains the move: doc/reference/types/ASSUME.md.
 ```
 
-The suggested `GIVEN` line never carries a `TYPICALLY` across, because `TYPICALLY` is deprecated ([TYPICALLY is deprecated](#typically-is-deprecated)): an `ASSUME`'s default is checked and kept, but no run takes it, so the line without it is the one that keeps every answer the file gives.
+The suggested `GIVEN` line never carries a `TYPICALLY` across, because `TYPICALLY` is deprecated ([TYPICALLY is deprecated](#typically-is-deprecated), and [Defaults without `TYPICALLY`](../types/defaults-without-typically.md#5-an-assume-with-a-typically)): an `ASSUME`'s default is checked and kept, but no run takes it, so the line without it is the one that keeps every answer the file gives.
 When the `ASSUME` carries a `TYPICALLY` that the line leaves off, the message adds a paragraph after the line, naming the default and where to read how a fact takes a value when a case leaves it out:
 
 ```

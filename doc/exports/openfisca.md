@@ -82,6 +82,7 @@ A **marginal-rate scale** is a `LIST` of brackets `(band OF threshold, rate)` in
 OpenFisca gives every variable a default of its own when a simulation leaves it out: `0.0` for a number, `False` for a boolean, `''` for a string.
 An enum has none of its own, so the export writes the first member.
 A rule that says an input is _typically_ 3 must not be turned into one that says it is 0, so **this export maps every default**: a `TYPICALLY` on a stored record field or on a rule's own `GIVEN` becomes that input variable's `default_value`.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md).
 
 ```l4
 DECLARE Claimant HAS

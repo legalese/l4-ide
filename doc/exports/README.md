@@ -60,6 +60,7 @@ wrong export is worse than no export, because it looks like it worked.
 Three of the exports — docassemble, DMN and BPMN — emit a **fidelity report** alongside the
 document (Blawx prints one kind of note, for a dropped `TYPICALLY`; see
 [below](#what-each-export-does-with-typically)): an itemised list of everything the target notation could not carry, at three severities.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md).
 
 | Severity     | Meaning                                               |
 | ------------ | ----------------------------------------------------- |

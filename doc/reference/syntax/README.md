@@ -381,6 +381,7 @@ DECIDE `is an adult` IF age >= 18
 ```
 
 A plain `#EVAL` or `#ASSERT` that read a name which took its [`TYPICALLY`](../types/TYPICALLY.md#beside-an-answer) default names it in a `NOTE:` line after its answer, with the value it took.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
 
 **Example:** [directive-example.l4](directive-example.l4)
 

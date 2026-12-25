@@ -643,7 +643,7 @@ A result writes a `DATE` as `"2026-01-31"`, a `TIME` as `"10:30:00"` and a `DATE
 
 A fact whose type is a list of choices (`DECLARE Colour IS ONE OF Red, Green, Blue`) is given as the name of one choice, written as text: `"c": "Red"`, or a `Red` cell in a CSV file.
 A choice that carries facts of its own, such as `Circle HAS size IS A NUMBER`, is given as an object with the choice's name as its one key, holding its facts: `"s": {"Circle": {"size": 3}}`.
-Every one of those facts must be given, even one with a usual value, because `l4 batch` does not fill it in there (see [`TYPICALLY`](../../reference/types/TYPICALLY.md#on-a-field-of-an-alternative-that-carries-data)).
+Every one of those facts must be given, even one with a usual value (a [`TYPICALLY`](../../reference/types/TYPICALLY.md), which is deprecated, to be removed: see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md)), because `l4 batch` does not fill it in there (see [`TYPICALLY`](../../reference/types/TYPICALLY.md#on-a-field-of-an-alternative-that-carries-data)).
 The choice's name alone, `"s": "Circle"`, is an error that says how to write it.
 Anything else given for such a fact, a name that is not one of its choices, a number, or an object in another form, is an error on that line, naming the fact and the forms it accepts:
 
@@ -655,17 +655,22 @@ Expected a `Shape` for field 's' written as the name of a constructor that carri
 
 #### Facts a case leaves out
 
-A fact can carry a usual value, written with [`TYPICALLY`](../../reference/types/TYPICALLY.md): a rebuttable presumption that holds unless the case says otherwise. When a case leaves such a fact out, `l4 batch` uses the usual value, and the line says so under `presumed`.
-The `TYPICALLY` page calls a usual value a default, and a short [table of the words used here](../../reference/types/TYPICALLY.md#words-this-page-uses) says what fact, input, field, case, `presumed` and refused each mean:
+A fact can have a usual value: a rebuttable presumption that holds unless the case says otherwise.
+Write the fact as a `MAYBE`, and say in the rule what to use when there is nothing; [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md) shows the recipes.
+When a case leaves a `MAYBE` fact out, `l4 batch` reads it as `NOTHING`, the rule uses the usual value, and the line says so under `presumed`.
+`TYPICALLY`, the older way to write a usual value, is deprecated, to be removed.
+The [`TYPICALLY` page](../../reference/types/TYPICALLY.md) still describes it, and calls a usual value a default, and a short [table of the words used here](../../reference/types/TYPICALLY.md#words-this-page-uses) says what fact, input, field, case, `presumed` and refused each mean:
 
 ```l4
-§ `Capacity`
-    GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
-
 @export Can contract
 GIVEN `is adult` IS A BOOLEAN
+      `has capacity` IS A MAYBE BOOLEAN
 GIVETH A BOOLEAN
-`can contract` MEANS `is adult` AND `has capacity`
+`can contract` MEANS
+  `is adult` AND
+    (CONSIDER `has capacity`
+       WHEN NOTHING THEN TRUE
+       WHEN JUST answer THEN answer)
 ```
 
 ```
@@ -682,29 +687,32 @@ The first case took the usual value, and the answer rests on it. The second supp
 
 What counts as leaving a fact out:
 
-- **The usual value works the same wherever the `TYPICALLY` is written**: on a section `GIVEN` as above (the `GIVEN` indented under the `§` heading, which declares a fact once for every rule in the section; see [The section `GIVEN`](../../reference/syntax/section-given.md)), on a rule's own `GIVEN`, or on a field of a record the rule takes as an input. A field is listed by its path, such as `config.timeout`.
+- **A fact may be left out wherever it is written**: as a rule's own input, as a field of a record the rule takes as an input, or on a section `GIVEN` (the `GIVEN` indented under the `§` heading, which declares a fact once for every rule in the section; see [The section `GIVEN`](../../reference/syntax/section-given.md)). A field is listed by its path, such as `lease.grace period`. A usual value written with `TYPICALLY` works the same way wherever it is written.
   A **record** is a bundle of named facts, such as the `Invoice` of Step 2, with an `amount` and `days overdue`.
 - **Leaving the name out of the case is leaving the fact out.** In a CSV file, a blank cell means the same, exactly as a column missing from the file does: an empty cell, a cell holding only spaces, or a quoted `""`. That holds for every kind of fact, a `STRING` included, so CSV cannot carry an empty or all-space text: to pass one, use JSON or YAML, which write a string as a string. So a fact with a usual value takes it, a `MAYBE` fact with none is `NOTHING`, and any other fact is missing, which makes the line an error that says `Missing required field` and names it. One file can let one row take the usual value while the next row supplies its own. A blank line is not a case, and neither is a line holding only spaces or tabs; a quoted `"   "` is a case whose one cell is empty. A line with more or fewer cells than the header is an error that names its line number, because a cell missing from a short line would otherwise take its usual value without anyone having said so. A file saved as Excel's "CSV UTF-8", which starts with an invisible byte-order mark, reads the same as one without, and so does a file with Windows line ends.
-- **`null` is not leaving it out.** In JSON and YAML, `null` means _not known_, and a fact that is not known never takes the usual value: the line is an error that names the fact. That holds for every fact that is not a `MAYBE`, whether or not it has a usual value. In `l4 batch`, `{}` given as a fact's value means the same as `null`, a fact that is a record included, and so does `{}` as an item of a list.
+- **`null` is not leaving it out, except for a `MAYBE` fact.** In JSON and YAML, `null` means _not known_, and a fact that is not known never takes the usual value: the line is an error that names the fact. That holds for every fact that is not a `MAYBE`, whether or not it has a usual value. In `l4 batch`, `{}` given as a fact's value means the same as `null`, a fact that is a record included, and so does `{}` as an item of a list.
+  A `MAYBE` fact given `null`, or `{}`, is `NOTHING`: the rule falls back to its usual value, the line does not list the fact under `presumed`, and `--presumption hard` accepts it.
   The decision service reads a `{}` differently only for a `BOOLEAN` fact at the top level of the request: [When a fact is given as an empty object](../../reference/types/TYPICALLY.md#when-a-fact-is-given-as-an-empty-object) sets the two side by side.
   A whole case `{}` supplies nothing, so every usual value applies. There is not yet a way to say "this record, with every field at its usual value"; leave out each field you mean to leave to its usual value.
-- **A misspelled name is an error where a usual value is taken.** In a case that leaves out a fact with a usual value, a name that matches no fact (a JSON key, or a CSV column) is an error that names it and the nearest fact, `Unknown field 'has capasity' (did you mean 'has capacity'?)`, because it may be the fact that was left out. The same holds inside a record. In a case where nothing takes a usual value, an extra name is ignored, as it always was. `--validate-only` reports it the same way.
+- **For a fact written with `TYPICALLY`, a misspelled name is an error where a usual value is taken.** In a case that leaves out a fact with a usual value, a name that matches no fact (a JSON key, or a CSV column) is an error that names it and the nearest fact, `Unknown field 'has capasity' (did you mean 'has capacity'?)`, because it may be the fact that was left out. The same holds inside a record. In a case where nothing takes a usual value, an extra name is ignored, as it always was. `--validate-only` reports it the same way.
+  A left-out `MAYBE` fact does not trigger it: in the example above, `{"is adult": true, "has capasity": false}` ignores the unknown name and lists `has capacity` under `presumed`, and `--presumption hard` refuses it as missing.
 - **A `MAYBE` fact with no `TYPICALLY`**, left out, is `NOTHING`, as before, and that is listed under `presumed` too: it is a presumption that the case is silent because there is nothing to say.
-- **A `TYPICALLY` on an `ASSUME` is not used**, here or by `l4 run`, and the fact stays required; move it under its section's heading to make it count.
-- **A call inside the file may leave out the same things.**
+- **A `TYPICALLY` on an `ASSUME` is not used**, here or by `l4 run`, and the fact stays required; write the section `GIVEN` that replaces the `ASSUME` without the `TYPICALLY`, and make the fact a `MAYBE` if it is to have a usual value ([Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md#5-an-assume-with-a-typically)).
+- **For facts written with `TYPICALLY`, a call inside the file may leave out the same things.**
   A rule's own defaulted input, a record's defaulted field and a section `GIVEN` may each be left out of a case, and each may be left out of a ``#EVAL `the rule` WITH …`` call inside a file, where it takes the same usual value.
   A **`WITH` call** is a call that gives a rule's inputs by name, as in `scaled WITH base IS 10`; `WITH` also builds a record, as it builds an `Invoice` in Step 2 (see [`WITH`](../../reference/functions/WITH.md)).
   A call that gives its inputs by position cannot leave one out: the input is still missing.
+  A `MAYBE` input cannot be left out of such a call either: the call says `NOTHING`.
   A call to a name that two rules share takes the default only when the values it writes settle which rule it means; when they do not, it is still ambiguous, as [the `TYPICALLY` page](../../reference/types/TYPICALLY.md#two-rules-with-the-same-name) says.
-- **A usual value taken inside the rules is listed too, whether `presumption` is `soft` or `hard`.**
-  An entry that begins `WITH` or `JSONDECODE` is a usual value the rules took themselves, which no case could have supplied; [What `presumed` lists](../../reference/types/TYPICALLY.md#what-presumed-lists) has a table of the three shapes of entry, a sample answer, and who reads `presumed` and how.
+- **A usual value written with `TYPICALLY` and taken inside the rules is listed too, whether `presumption` is `soft` or `hard`.**
+  An entry that begins `WITH` or `JSONDECODE` is a usual value the rules took themselves, which no case could have supplied; a `MAYBE` input that a call inside the rules gives as `NOTHING` is not listed; [What `presumed` lists](../../reference/types/TYPICALLY.md#what-presumed-lists) has a table of the three shapes of entry, a sample answer, and who reads `presumed` and how.
 
 To see what the rules establish without any usual values, pass `--presumption hard` (the switch is named for the usual value, which is a presumption). Every fact must then be in the case. A line that leaves facts out is an error naming every one of them, exactly as for a fact with no usual value, and `--validate-only` reports them the same way. That includes a fact the rules would never have read for that case: `l4 batch` checks that every fact is there before it runs the rules, so with `--presumption hard`, `{"is adult": false}` is an error naming `has capacity`, although someone who is not an adult cannot contract whatever their capacity. The switch reaches only what a case can supply: a record the rules decode with `JSONDECODE` still takes its usual values, whether the JSON is written in the rules or is text the case sent, and whether `presumption` is `soft` or `hard` the line lists them under `presumed` as `JSONDECODE <type>: <field>`; the switch does not withdraw them. The default is `--presumption soft`.
 
 `presumed` appears in every output format, on every line that was evaluated, including one that ended in an error. With `--format csv` it is a column holding the same list as compact JSON, `[]` when nothing was presumed; a list rather than names joined by a separator, because a name may itself contain a comma or a semicolon. `--validate-only` evaluates nothing, so its lines have no `presumed`.
 
 A rule that overrides a section `GIVEN` for part of a calculation runs under `l4 batch` and gives what `#EVAL` gives.
-Take these rules:
+Take these rules (the usual value on a section `GIVEN` is a `TYPICALLY`, which is deprecated, to be removed, and has no replacement yet; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md#what-has-no-replacement-yet)):
 
 ```l4
 § `Rates`

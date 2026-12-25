@@ -94,6 +94,7 @@ That is a change to the position's answer in this change: on `unstable` the posi
 Card S1 of Explore Deadline Rulings, condition 4, ruled by Meng 2026-11-29, left `/position` to hold it open; it is pinned by `jl4-core/test/LtsListSpec.hs`, cases 9 and 9b, and not measured on a running service.
 A section `GIVEN` of a file the deployed file imports is not among those it holds open: an act that reads one is tried at its default there, as it was on `unstable`.
 Where the imported file supplies that `GIVEN` with a `WITH` (the shape of `jl4/tests-cli/fixtures/explore-imported/section-supplied.l4`), the position's answer is silently wrong: see [Silent](#silent).
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
 
 The tool `what-may-I-do-now` takes the `instance`, the `deployment` (left out on a deployment's own endpoint), and optionally a `party` and an `action` to try.
 Given an act, the answer's `ifProposedNow` carries the `commits` the act would make, with `applied` `false`.

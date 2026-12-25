@@ -1,5 +1,9 @@
 # `WITHAL` — a record with all of its usual values
 
+> **`WITHAL` is deprecated, to be removed**, together with [`TYPICALLY`](TYPICALLY.md).
+> Files that use it keep working, and this page still describes what it does; no date or release has been set for its removal.
+> To build a record with its usual values now, write the usual record once under a name and copy it with `BUT WITH`: see [Defaults without `TYPICALLY`](defaults-without-typically.md#2-a-record-whose-fields-have-usual-values).
+
 A **record** is a bundle of named facts: a paint order has a colour, a number of coats, and a flag for rush jobs.
 Each field may carry a usual value, written with [`TYPICALLY`](TYPICALLY.md).
 `WITHAL` ("with all") builds the record using **every** field's usual value, and writes none of them.

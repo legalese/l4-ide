@@ -14,6 +14,7 @@
 > This supersedes every ruling here and elsewhere that assumes `TYPICALLY` stays, including the 2026-12-09 ruling on payload-field defaults (legalese/l4-ide#990).
 > legalese/l4-ide#990 and #809 are not to be merged; #552 and #550, drafts of the same feature, are not to be merged either.
 > To resume the work, start from the tags under `archive/typically/`; `archive/typically/unstable-2026-12-10` is `unstable` with the feature as merged.
+> 2026-12-26: the reference pages and the authoring skill say "deprecated, to be removed" and teach the replacements (`doc/reference/types/defaults-without-typically.md`); the removal itself is later and not dated.
 
 **Status:** PARTIALLY LANDED (re-audited 2026-10-01 on `unstable` at `f9a504b77`; the sentence on W4 and W5 and the code citations in this header were corrected on 2026-12-04, and nothing else in the file was re-audited).
 `TYPICALLY` is lexed, parsed and type-checked: literal values only, an explicit type required, rejected on a name that stands for a kind of thing (`checkTypically`, `isTypicallyLiteral`, `checkTypicallyOpt` and `rejectTypicallyOnType` in `jl4-core/src/L4/TypeCheck.hs`; `jl4/examples/ok/typically-basic.l4`).

@@ -145,6 +145,7 @@ Two sibling headings may each declare the same name, and that is the point of
 "for the purposes of sections 1 and 2 … , and of sections 3 and 4 … " drafting:
 each heading's rules read their own. Reading both is fine — each takes its own
 `TYPICALLY` value, and the answer is settled.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
 
 What is refused is **saying which** when there are two to choose from. If a
 `WITH` supplies a name and the rule it is calling needs two facts of that name,
@@ -263,7 +264,7 @@ takes the same form. This is the one thing an `ASSUME` never had; against an
 **The value you supply is checked against the kind of thing the `GIVEN` line
 says it is** — not against whatever that name happens to mean where you are
 writing. That matters because a name can mean something else there. A `WHERE`
-line, for instance, hides a section `GIVEN` completely:
+line, for instance, hides a section `GIVEN` completely (the `TYPICALLY` in this example is deprecated, to be removed):
 
 ```l4
 § `Rates`

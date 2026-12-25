@@ -92,6 +92,7 @@ You can also ask Legalese AI to prove the assertions in a file: see [Run the che
 
 An `#ASSERT` that the evaluator can decide is not proved: it shows its answer as usual, and the hover adds nothing.
 That is so of one that reads no section `GIVEN` and no `ASSUME`, and of one that reads a section `GIVEN` with a default (`TYPICALLY`), which is decided at the default.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md).
 
 **When the prover and the evaluator disagree,** it is a fault in the prover, not in your rules, except in the one case under [Limits](#limits) where the solver reads a record whole.
 Do not rely on that assertion either way.

@@ -1,5 +1,9 @@
 # TYPICALLY
 
+> **`TYPICALLY` is deprecated, to be removed.**
+> Files that use it keep working, and this page still describes what it does; no date or release has been set for its removal.
+> To give an input a usual value now, write a `MAYBE` input with a fallback in the rule, a named standard value with `BUT WITH`, or a plain definition: see [Defaults without `TYPICALLY`](defaults-without-typically.md).
+
 Attaches a default value to a name. The default is a _rebuttable presumption_:
 it records what should be presumed when nobody supplies a value, and a rule that
 is given no value uses it.

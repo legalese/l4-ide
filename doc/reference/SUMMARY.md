@@ -10,6 +10,7 @@
   - [DECLARE](types/DECLARE.md)
   - [ASSUME (deprecated)](types/ASSUME.md)
   - [TYPICALLY](types/TYPICALLY.md)
+  - [Defaults without `TYPICALLY`](types/defaults-without-typically.md)
   - [FOR ALL](types/for-all.md)
   - [Coercions](types/coercions.md)
 - [Functions](functions/README.md)

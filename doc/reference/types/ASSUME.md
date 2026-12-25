@@ -105,6 +105,7 @@ that did it: `node etc/migrate-assume.mjs --write <files>` rewrites every term
 none, `--hoist-root` places declarations that sat above the first heading, and
 `--types` handles the next job too). It reports, by name and line, every
 `ASSUME` it will not touch and why.
+The script carries a `TYPICALLY` across to the `GIVEN` it writes, which changes what a run answers, because a run never took a `TYPICALLY` on an `ASSUME`: delete the clause from its output (see [Defaults without `TYPICALLY`](defaults-without-typically.md#5-an-assume-with-a-typically)).
 
 ### 2. A kind of thing: `DECLARE T`
 
@@ -373,6 +374,7 @@ been migrated.
   uses it; on a section `GIVEN` a default is what a rule given no value works
   out, so moving an `ASSUME` that carries one changes the answer. See
   [`TYPICALLY`](TYPICALLY.md#on-an-assume-checked-and-recorded-not-used).
+  `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](defaults-without-typically.md#5-an-assume-with-a-typically).
 
 **Example file:** [assume-example.l4](assume-example.l4) — the deprecated forms
 above, kept runnable, with the migrated section `GIVEN` at the end of the file
