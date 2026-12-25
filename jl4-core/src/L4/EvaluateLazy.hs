@@ -1064,16 +1064,20 @@ inTimeOrder clk env = \ case
 
 -- | The times that 'inTimeOrder' would place events by, worked out from outside
 -- a run: what @l4 explore@ and @l4 lts@ put the events of a trace in order by,
--- so that they take them in the order the run does (legalese/l4-ide#1348). Each
--- time is worked out as the run works it out ('workOutTime'), in the module's
--- own environment and on the configuration the caller runs under, so a time
--- the run cannot place before its events (it fails, goes over its own bound,
--- needs an effect or a ledger) is not placed here either. The module is the one
--- the times are written in, taken to carry exactly one directive, which is
--- never asked for an answer: it is the place the times are worked out in. The
--- opt-in time and memory limits of the configuration apply to the working out, as
--- they do to the run's: the limit clock is started before the first time.
--- 'Nothing' for a time that is not placed, or that could not be tried.
+-- so that they take them in the order the run does (legalese/l4-ide#1348), and
+-- what @l4 lts@ and the note under @l4 run@'s result read an event's time as
+-- for the clock, wherever it is written as a name or a computation
+-- (legalese/l4-ide#1349). Each time is worked out as the run works it out
+-- ('workOutTime'), in the module's own environment and on the configuration the
+-- caller runs under, so a time the run cannot place before its events (it
+-- fails, goes over its own bound, needs an effect or a ledger) is not placed
+-- here either. The module is the one the times are written in, taken to carry
+-- exactly one directive, which is never asked for an answer: it is the place the
+-- times are worked out in. The opt-in time and memory limits of the
+-- configuration apply to the working out, as they do to the run's: the limit
+-- clock is started before the first time, and going over one stops the run, as
+-- it does when the run works the time out ('settleTime'). 'Nothing' for a time
+-- that is not placed, or that could not be tried.
 placeTimesIn :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> [Expr Resolved] -> IO [Maybe Rational]
 placeTimesIn cfg entityInfo env m times = do
   (_, rs) <- execEvalModuleWith (\ (MkEvalDirective _ _ _ _ denv _) -> resetBudget *> for times (place denv)) cfg entityInfo env m
@@ -1081,9 +1085,27 @@ placeTimesIn cfg entityInfo env m times = do
     placed : _ | length placed == length times -> placed
     _ -> map (const Nothing) times
   where
-    place denv at = tryEval (workOutTime denv at) >>= pure . \ case
-      Right (Just (r, _)) -> Just r
-      _                   -> Nothing
+    place denv at = runStoppedAt >>= \ case
+      Just _ -> pure Nothing
+      Nothing -> tryEval (workOutTime denv at) >>= settleTime at >>= pure . \ case
+        Just (Just (r, _)) -> Just r
+        _                  -> Nothing
+
+-- | What a time worked out from outside a run came to ('placeTimesIn'): the
+-- value, or 'Nothing' for a time that is not worked out (it failed, went over
+-- the bound 'maximumTimeSteps' puts on it, or needed what is not allowed).
+-- Going over the opt-in time or memory limit is more than that: it stops the
+-- run, as it does when the machine meets a directive that goes over it
+-- ('noteRunStopped'), so that the command says which limit it was and every
+-- time after it is left unworked. 'placeTimesIn' used to read such a time as
+-- one that was not placed and leave the stop to the next evaluation that went
+-- over the limit (legalese/l4-ide#1349; decided by Claude 2026-12-25, pending
+-- Meng's review).
+settleTime :: Expr Resolved -> Either EvalException a -> Eval (Maybe a)
+settleTime at = \ case
+  Right v -> pure (Just v)
+  Left (UserEvalException (OverBudget b)) | stopsTheRun b -> Nothing <$ noteRunStopped b (rangeOf at)
+  Left _ -> pure Nothing
 
 -- | A time that is not a literal, worked out before its event is reached
 -- ('inTimeOrder'): what it comes to, and whether the machine is handed that

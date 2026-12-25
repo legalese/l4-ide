@@ -37,7 +37,7 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri, normalizedFilePathToUri)
 
-import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson)
+import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson, withRunStop)
 import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), UserEvalException (..), stopsTheRun)
 import L4.Print (termNeedText)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange, prettySrcRangeM)
@@ -191,7 +191,15 @@ withHistoryNotes cfg uri results
               -- a history of nothing but WAITUNTILs has no event to pass over
               Just line | fulfilled r
                         , s : _ <- [ s | s <- starts, (s.stFrom >>= (.toLine)) == Just line, any isEvent s.stHistory ] -> do
-                replayed <- liftIO (bestEffort (timeout 60000000 (historyPassedOver defaultExploreOptions sites rig s)))
+                -- each trace's replay stops on its own: the stop is one shared
+                -- by every evaluation under 'noteConfig', so a limit passed in
+                -- one trace's replay refused every evaluation of the next, and
+                -- each of its events was read as taken by nobody
+                -- (legalese/l4-ide#1349; decided by Claude 2026-12-25, pending
+                -- Meng's review)
+                replayed <- liftIO (bestEffort (do
+                  fresh <- withRunStop rig.rigConfig
+                  timeout 60000000 (historyPassedOver defaultExploreOptions sites rig {rigConfig = fresh} s)))
                 pure case replayed of
                   Just (Just (Just passed)) | Just note <- historyNote passed -> r {notes = r.notes <> [note]}
                   _ -> r

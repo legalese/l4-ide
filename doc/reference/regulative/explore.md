@@ -355,6 +355,7 @@ If another obligation turned the act away (it was for another party, wanted anot
 It does not name an act before its window opens (which has a note of its own, [AFTER](AFTER.md)), nor an act after the contract was already fulfilled or in breach.
 Where the result is a breach, there is no note: the result already says that something went wrong.
 Nothing silences the note for one `#TRACE`: to remove it, drop the event from the trace, or change the trace so that an obligation takes it.
+A replay that fails, goes over `--eval-timeout` or `--max-eval-memory-mb`, or takes more than a minute gives its own `#TRACE` no note, and changes the note of no other.
 It is in `l4 run` and `l4 run --json` only, not in `l4 batch`, the editor or the decision service.
 
 **What is printed.**

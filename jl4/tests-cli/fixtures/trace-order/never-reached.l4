@@ -1,0 +1,17 @@
+-- A time that never ends, written for an event the run never reaches: the
+-- payment at 1 ends the contract, and the ping after it is looked at by nothing.
+-- Nothing asks for `spin 0`, so no command should work it out for longer than the
+-- bound a time before its event is held to (legalese/l4-ide#1349).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n + 1)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 1
+  PARTY tenant DOES ping AT `spin` 0
