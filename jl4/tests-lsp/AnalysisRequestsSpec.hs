@@ -79,7 +79,8 @@ withAnsweringSolver = withStubSolver "Says \"unsat\" 0" []
 withStubSolver :: String -> [String] -> (Server -> IO a) -> IO a
 withStubSolver reply args = withClientUsing (stubSolver reply args) (object [])
 
--- | What a server needs to have that z3, in its directory.
+-- | What a server needs to have that z3, in its directory, and no other solver:
+-- a cvc5 on this machine would be asked where the stand-in gives no answer.
 stubSolver :: String -> [String] -> FilePath -> IO ([String], [(String, String)])
 stubSolver reply args dir = do
   stub <- solverStub
@@ -88,7 +89,7 @@ stubSolver reply args dir = do
   createDirectoryIfMissing True bin
   copyFile stub exe
   writeFile (dir </> "z3.reply") reply
-  pure (args, [("Z3_EXE", exe)])
+  pure (args, [("Z3_EXE", exe), ("CVC5_EXE", ""), ("PATH", bin)])
 
 solverStub :: IO FilePath
 solverStub = findExecutable "l4-solver-stub" >>= maybe (fail "l4-solver-stub is not on the PATH: run this with cabal test") pure
