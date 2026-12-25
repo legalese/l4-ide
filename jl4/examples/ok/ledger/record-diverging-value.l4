@@ -1,10 +1,10 @@
 IMPORT prelude
 -- Showing the ledger must not change whether a run ends (LED, ruled
--- 2026-10-24). A RECORD stores its value unevaluated; the program here never
--- forces the `price` field, so the #TRACE finishes with FULFILLED. The
--- "Ledger:" block then works each recorded value out for display, and this
+-- 2026-10-24). Nor must making the record: the program here never needs the
+-- `price` field, so the #TRACE finishes with FULFILLED. The RECORD, and the
+-- "Ledger:" block after it, try to work the value out, and this
 -- one never ends (`loop n MEANS loop (n PLUS 1)` grows no stack, so no depth
--- cutoff stops it). The display pass gives each row its own step budget: the
+-- cutoff stops it). Both have a step budget of their own: the
 -- row shows the budget wording in its value column, the verdict above it
 -- stands, and the run ends.
 --

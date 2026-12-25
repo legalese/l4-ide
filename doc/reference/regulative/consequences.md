@@ -803,6 +803,12 @@ A party can be a record or a list, and then it is the same party wherever it is 
 - **A `COMMIT` needs no such answer**, since the official record is one for all, so it does not work the party out.
   In the listing, `party=` then shows `…` for a part that nothing has needed.
 
+### What a record holds
+
+A record holds its value as it was when it was made, with everything in the value, such as the elements of a `LIST`.
+So a clerk who checks on day 2 and records ``(LIST (RECALL OFFICIAL's `shipped`))`` has recorded what was known on day 2, whatever is shipped on day 3.
+A part of the value that ends in an error, or waits for a value nobody supplied, matters only to who reads it.
+
 ### What a side of an ROR recorded
 
 A side of an `ROR` can record as it goes, with `RECORD`, `COMMIT` or an `ADVISE`.
@@ -841,8 +847,7 @@ GIVETH A DEONTIC Party Action
 
 The buyer paid at the counter, so the online side was dropped, and the clerk's `RECALL` answers `NOTHING`.
 Had the clerk checked at day 2, before anything settled, it would have answered `JUST OF "online"`.
-That holds for a `RECALL` whose answer is recorded as it stands.
-A `RECALL` inside a value that L4 stores before working it out, such as an element of a `LIST`, is made when the value is first needed, which can be after the settle, and then it sees what is visible by then.
+That holds wherever in the recorded value the `RECALL` stands (see [What a record holds](#what-a-record-holds)).
 
 Five cases are easy to miss.
 

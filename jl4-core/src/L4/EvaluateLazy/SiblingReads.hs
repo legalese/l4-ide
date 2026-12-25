@@ -100,9 +100,12 @@
 --   2026-12-24: two records, one on each side of an "and", are two records, and
 --   a @RECALL ALL@ lists both), and not when they part at an @ROR@ (assumed,
 --   not ruled: still refused).
--- * Silent: a read whose evaluation is deferred (a @RECALL@ inside a value
---   that is stored unevaluated and forced later) is checked where it is
---   forced, not where it is written.
+-- * Silent: a read whose evaluation is deferred (a @RECALL@ in an input or a
+--   @LET@ that is first needed later) is checked where it is forced, not where
+--   it is written. One in a recorded value is checked where the value is recorded
+--   if it is reached in the first steps there (@recordingSteps@), and otherwise
+--   not at all, though it answers as of then, and a note says so
+--   (@noteUnchecked@, legalese/l4-ide#1093).
 -- * Not silent any more, since legalese/l4-ide#1264: a definition with no
 --   inputs that reads the ledger is given the answer it already has while
 --   nothing has been recorded since (the read cache is keyed on the ledger's

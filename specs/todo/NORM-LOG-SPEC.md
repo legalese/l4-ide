@@ -667,7 +667,15 @@ Not built:
 
 - Built since (legalese/l4-ide#1260, cases 3 and 5, 25 December 2026): an `ROR` still undecided at the end of one evaluation is the same `ROR` in a later one (`EVALTRACE` applied to what `EVALTRACE` returned). What its sides recorded and read keeps its place (`leftOpen` in `Machine.hs`, `reopenScope` in `SiblingReads.hs`), and a side that had failed is kept beside the answer if it recorded or read anything (`rorSurvivor`), so N18 and RAINDELAY hold across calls, and so does the check on two sides' records. Not so for a leftover that is gone on with a second time, or that becomes a side of a compound begun after it: its compounds are then new ones (assumed, not ruled). A guard that runs a leftover on only to ask what an act would do is such a first use, and a side that wins in the question hides what the other side recorded.
 - A fulfilment carries no instant, so a settle is placed only between the `ROR`'s start and the event on which the machine sees it, whether an act brought it about or the passing of time (a `MAY` that lapses, a `SHANT` whose window passes). So a plain `RECALL` made on that event stops the run, both where the ruled answer is that it does not see the dropped side's record and where it does (a `LEST` dated before the settle). `stStamp` is the event's stamp, not the instant of the settle.
-- A `RECALL` inside a value that is stored unworked is made where the value is first needed (the sibling-read check's silent case, older than this), so one written before a settle can see the view after it.
+- Built since (legalese/l4-ide#1093, 25 December 2026): a `RECALL` inside a recorded value answers from the records there were when that record was made, and no longer from those there are where the value is first needed, so one written before a settle does not see the view after it.
+  The value is worked out when it is recorded, for up to 10,000 steps, and a read made there is a read of the operand that records, which the sibling-read check sees (`wholeRecord` in `Machine.hs`).
+  What is left is worked out when it is needed, as of the record's moment: its ledgers, its acting party and its temporal context.
+  Such a read is not checked, and a note names the record.
+  A part that makes a record of its own is worked out in those steps or not at all, because its record would land after those made since; whoever reads it is told so.
+  An `#EVALTRACE` shows under the record what was worked out in those steps.
+  Nothing in a recorded value stops a run by being recorded, because of card LED (`STATE-AS-LEDGER-SPEC.md`, Meng 2026-10-24: a verdict stands beside a recorded value that cannot be shown).
+  The body of a function and the clauses of a recorded contract still read what there is when they run, and so does a `LET`, a `WHERE` or an input that holds a `RECALL`.
+  Decided by Claude 2026-12-25, pending Meng's review.
 - The instance ledger's structured `commits` list carries no mark; its printed lines do.
 - An `ROR` held off the in-step path (see N10 above) records no settle, so a `RECALL` sees what both of its sides wrote, and nothing says so at run time.
 

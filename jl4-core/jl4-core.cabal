@@ -351,6 +351,7 @@ test-suite jl4-core-test
     SectionGivenTdnrSpec
     LedgerSubstrateSpec
     LedgerThunkCacheSpec
+    RecordedWholeSpec
     InterruptedForceSpec
     ImportedHeapFreshSpec
     ApiImportsSpec
