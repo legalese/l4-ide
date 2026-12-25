@@ -3473,13 +3473,20 @@ spec = describe "l4 explore" do
       es `shouldBe` Just (names ["carol", "gus"])
       gw `shouldBe` ew
       gs `shouldBe` es
-      -- who is named is the same whichever she lost, so one state serves both: only her reason differs (#1225, below)
-      sw `shouldBe` ss
+      -- who is named is the same whichever she lost, but the reason she gave is not (below): two states
+      sw `shouldNotBe` ss
     it "and with the reason she gave for the side she lost (legalese/l4-ide#1225)" do
-      -- the breach after `stop` then `go` says BECAUSE "went" and the one after `go` then `stop` says BECAUSE "stopped",
-      -- and the graph gives the reason of the first history it reached to both: the step log records a declared breach
-      -- without its reason (it is not forced there), so the state cannot hold it
-      pendingWith "the reason of a lost declared breach is not in the step log, so the state cannot keep it"
+      -- the breach after `stop` then `go` says BECAUSE "went" and the one after `go` then `stop` says BECAUSE "stopped".
+      -- The step log holds the reason of a declared breach that is a text written out, so the two histories are two
+      -- states, and each has the reason a run gives it
+      g <- exploreSrc src "which reason" defaultExploreOptions []
+      rig <- rigOfSource src
+      let reasonsAfter evs = do
+            (_, _, end) <- walkSays rig g evs
+            pure [ [ r | e <- v.bvFailures, Just r <- [e.beReason] ] | st <- g.gStates, Just st.snId == end, Just v <- [st.snVerdict] ]
+      w <- reasonsAfter ["PARTY carol DOES stop AT 0", go "carol" "1", go "gus" "1"]
+      s <- reasonsAfter [go "carol" "0", act "carol" "stop" "1", go "gus" "1"]
+      (w, s) `shouldBe` ([["\"went\""]], [["\"stopped\""]])
     it "the regions graph of each has the breach verdicts that a grid trying every instant has, and the evaluator's verdict on the path that first reached each" do
       forM_ ["lost side", "lost right", "lost running", "lost nested", "stale", "twice", "which reason"] \ name -> do
         let breachVerdicts g = Set.fromList [ (map (.beParty) v.bvFailures, v.bvDecisive, v.bvProvisional) | st <- g.gStates, Just v <- [st.snVerdict] ]

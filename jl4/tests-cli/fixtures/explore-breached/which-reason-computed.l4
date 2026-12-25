@@ -1,0 +1,19 @@
+IMPORT prelude
+
+-- legalese/l4-ide#1225, case 3, with the reasons worked out and not written as texts.
+-- The step log holds the reason of a declared breach only where it is a text written
+-- out (which-reason.l4), so here two histories that differ only in which of carol's
+-- acts came second are one state, and the breach after one can show the other's
+-- BECAUSE. The explorer says so: the entry below is untried, and the run exits 2.
+
+DECLARE Person IS ONE OF carol, gus
+DECLARE Step IS ONE OF go, stop
+
+GIVETH A DEONTIC Person Step
+`which reason` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE (CONCAT "w", "ent"))
+  ROR  (PARTY carol MAY stop WITHIN 10 HENCE BREACH BY carol BECAUSE (CONCAT "stop", "ped"))
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+
+#TRACE `which reason` AT 0 WITH
+  WAITUNTIL 0

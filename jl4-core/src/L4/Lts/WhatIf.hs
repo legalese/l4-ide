@@ -2594,8 +2594,8 @@ sameStep s = s
     unnamed b = b {bsBlame = Nothing, bsBlameName = Nothing, bsFailures = map failure b.bsFailures}
     failure = \ case
       MissedSummary _ what deadline -> MissedSummary Nothing what deadline
-      DeclaredSummary (PartyNamed _) _ -> DeclaredSummary (PartyNamed Nothing) Nothing
-      DeclaredSummary NobodyNamed _ -> DeclaredSummary NobodyNamed Nothing
+      DeclaredSummary (PartyNamed _) _ _ -> DeclaredSummary (PartyNamed Nothing) Nothing False
+      DeclaredSummary NobodyNamed _ _ -> DeclaredSummary NobodyNamed Nothing False
 
 classify :: MarkingContext -> EvalDirectiveResult -> Verdict
 classify ctx res = case res.result of

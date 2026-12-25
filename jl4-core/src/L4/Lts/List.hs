@@ -688,7 +688,7 @@ renderStepWith inst s = Text.unwords $ catMaybes
       _           -> ""
     failureWords = \ case
       MissedSummary p a d -> maybe "(party not yet known)" elide p <> " (" <> elide a <> ", due " <> inst d <> ")"
-      DeclaredSummary p r -> namedPartyWords p <> maybe "" (\ t -> " (" <> reasonText t <> ")") r
+      DeclaredSummary p r _ -> namedPartyWords p <> maybe "" (\ t -> " (" <> reasonText t <> ")") r
     -- "nobody named" is what the SOURCE says; "not yet known" is what the RUN
     -- has forced — a BY the machine has not forced is still a BY
     namedPartyWords = \ case
@@ -965,7 +965,7 @@ stepJson s = Aeson.object $ catMaybes
     -- one object per failure a breach names (R-T3)
     failureJson = \ case
       MissedSummary p a d -> Aeson.object ["party" .= fmap elide p, "missed" .= elide a, "due" .= ratio d]
-      DeclaredSummary p r -> Aeson.object ["named" .= namedAnyone p, "party" .= namedPartyJson p, "reason" .= fmap reasonText r]
+      DeclaredSummary p r _ -> Aeson.object ["named" .= namedAnyone p, "party" .= namedPartyJson p, "reason" .= fmap reasonText r]
     -- @named@ is whether BY named anyone (a fact of the source); @party@ is
     -- who, if forced (a fact of the run) — null with @named: true@ means
     -- named but not yet known, as it does for a missed deadline's @party@
