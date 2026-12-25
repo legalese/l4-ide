@@ -1,0 +1,71 @@
+-- legalese/l4-ide#1358, found by the second review of that change: a part of a recorded
+-- value that is worked out as of the moment it was recorded (the record ran out of its
+-- recording steps before `name` was worked out, and `name` reads `tag`, which is
+-- overwritten afterwards). Two parties that differ only there are two states, because
+-- one prints as its expression would print for both. A party with such a part is
+-- printed as the evaluator prints it, with the heap address of each field.
+
+-- A recorded party whose `name` is worked out later, as of the moment of the
+-- COMMIT (the recording budget runs out on `heavy` first), and reads a ledger
+-- cell `tag` that differs between the two paths at that moment and is the same
+-- ("Z") afterwards. The actor of the lapsed `take` is that party: Who 4501500 "B"
+-- on the choose path, Who 4501500 "A" on the lapse path. Only "A" has `mine`, so
+-- only the lapse path can close.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF note, choose, pick, take, close
+
+DECLARE Who HAS
+  heavy IS A NUMBER
+  name IS A STRING
+
+gone MEANS Who 0 "gone"
+rex MEANS Who 0 "R"
+
+GIVETH A DEONTIC Who Act
+`the rest` MEANS
+  PARTY rex MAY close PROVIDED (RECALL `mine`) EQUALS (JUST TRUE) WITHIN 9 HENCE COMMIT `closed` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Who Act
+late MEANS
+  PARTY (fromMaybe gone (RECALL OFFICIAL's `who`)) MUST take WITHIN 3
+  HENCE FULFILLED
+  LEST (COMMIT `who` IS gone HENCE `the rest`)
+
+GIVETH A DEONTIC Who Act
+keep MEANS
+  PARTY rex MUST pick PROVIDED (gone's name) EQUALS "gone" AND (gone's heavy) EQUALS 0 WITHIN 1
+  HENCE COMMIT `who` IS (Who (sum (range 1 3000)) (fromMaybe "x" (RECALL OFFICIAL's `tag`)))
+  HENCE COMMIT `tag` IS "Z"
+  HENCE late
+
+GIVETH A DEONTIC Who Act
+start MEANS
+  PARTY (Who (sum (range 1 3000)) "A") MUST note WITHIN 1
+  HENCE RECORD `mine` IS TRUE HENCE
+    (PARTY rex MUST choose WITHIN 1
+       HENCE (COMMIT `tag` IS "B" HENCE keep)
+       LEST (COMMIT `tag` IS "A" HENCE keep))
+
+GIVEN closed IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never closed` MEANS null closed
+
+#TRACE start AT 0 WITH
+  WAITUNTIL 0
+
+-- the A path: A notes, rex lets `choose` lapse (tag A), rex picks, A lets `take` lapse, rex closes
+#TRACE start AT 0 WITH
+  PARTY (Who (sum (range 1 3000)) "A") DOES note AT 0
+  PARTY (Who 0 "R") DOES pick AT 2
+  PARTY (Who 0 "R") DOES close AT 7
+  WAITUNTIL 8
+
+-- the B path: A notes, rex chooses (tag B), rex picks, B lets `take` lapse, rex tries to close
+#TRACE start AT 0 WITH
+  PARTY (Who (sum (range 1 3000)) "A") DOES note AT 0
+  PARTY (Who 0 "R") DOES choose AT 0
+  PARTY (Who 0 "R") DOES pick AT 0
+  PARTY (Who 0 "R") DOES close AT 5
+  WAITUNTIL 6

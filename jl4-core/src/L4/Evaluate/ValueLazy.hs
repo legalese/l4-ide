@@ -5,9 +5,25 @@ import Control.Concurrent (ThreadId)
 import qualified Data.IntSet as IntSet
 import Data.Time (Day, UTCTime)
 import Data.Time.LocalTime (TimeOfDay)
+import L4.Annotation (emptyAnno, isEmptyAnno)
 import L4.Syntax
 import L4.Evaluate.Operators (BinOp)
 import L4.TemporalContext (CtxReads)
+
+-- | What a part of a recorded value reads as to a reader that evaluates nothing, where
+-- the real value is reached only by the part's address ('L4.EvaluateLazy.Machine.laterPart'):
+-- a text written as an ellipsis, with no place in any source. It is not a literal that
+-- anyone wrote, and a reader that takes a thunk's literal for its value must not take it
+-- for one (legalese/l4-ide#1358).
+laterPlaceholder :: Expr Resolved
+laterPlaceholder = Lit emptyAnno (StringLit emptyAnno "…")
+
+-- | Is this the placeholder? One written in a source has a place in it, and so has no
+-- annotation that is empty; a @TYPICALLY@ default has an annotation that says what it is.
+isLaterPlaceholder :: Expr Resolved -> Bool
+isLaterPlaceholder = \ case
+  Lit a (StringLit b "…") -> isEmptyAnno a && isEmptyAnno b
+  _                       -> False
 
 -- | Public addresses. These must be globally unique, therefore
 -- we for now include the URI.

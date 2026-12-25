@@ -1,0 +1,23 @@
+-- legalese/l4-ide#1358: a duty that waits behind a breach, whose party is a
+-- record. Ann's breach is settled when Bob's duty lapses; Cy's duty is armed by
+-- that lapse, after the breach, so the explorer cannot read it back and names
+-- it as untried. It named the party by the heap address of each field, which
+-- is new each time round: two entries for one duty here, and a new state each
+-- round where the duty comes back. It is now the party as the source writes
+-- it, as a party nothing has evaluated is.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF x, y
+DECLARE Person HAS
+  name IS A STRING
+  n IS A NUMBER
+
+GIVETH A DEONTIC Person Act
+sale MEANS
+        (PARTY (Person "Ann" 1) MUST x WITHIN 2 HENCE FULFILLED LEST BREACH BY (Person "Ann" 1))
+  RAND  (PARTY (Person "Bob" 2) MUST y WITHIN 3 HENCE FULFILLED
+           LEST (PARTY (Person "Cy" 3) MUST x WITHIN 4 HENCE FULFILLED LEST BREACH BY (Person "Cy" 3)))
+
+#TRACE sale AT 0 WITH
+  WAITUNTIL 0

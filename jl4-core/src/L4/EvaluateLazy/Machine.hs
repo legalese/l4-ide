@@ -11006,7 +11006,7 @@ laterPart r how = do
   pointer <- liftIO $ newIORef case thunk of
     Unevaluated _ e env -> Unevaluated Set.empty e env
     WHNFWhen _ _ e env  -> Unevaluated Set.empty e env
-    WHNF _              -> Unevaluated Set.empty (Lit emptyAnno (StringLit emptyAnno "…")) Map.empty
+    WHNF _              -> Unevaluated Set.empty laterPlaceholder Map.empty
   later <- asks (.laterParts)
   liftIO (modifyIORef' later (Map.insert address how))
   pure (MkReference address pointer)

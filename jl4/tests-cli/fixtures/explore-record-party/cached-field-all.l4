@@ -1,0 +1,69 @@
+-- cached-field.l4 with every field evaluated (no literal left unevaluated): the same
+-- stale value was read for the party before #1358, and said that the property holds.
+
+-- Review K control C1 (when5.l4 with no literal field, `Who nm`): a party `Who nm` whose `nm` is a rule input that a guard worked
+-- out while t1 = t2 = "A", and that the evaluator keeps as a cached value that
+-- holds only while what it read is unchanged; its `1` is a literal nothing
+-- evaluates. The party lets `take` lapse, and only then t2 becomes "B".
+-- nm reads t2 on the choose path (so the party is now Who "B" 1) and t1 on the
+-- lapse path (still Who "A"). `mine` is recorded only for Who "A", and the
+-- bare RECALL in `the rest` reads the record of the party that let `take` lapse,
+-- so only the lapse path can close.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF note, choose, pick, take, close
+
+DECLARE Who HAS
+  name IS A STRING
+
+rex MEANS Who "R"
+
+GIVETH A DEONTIC Who Act
+`the rest` MEANS
+  PARTY rex MAY close PROVIDED (RECALL `mine`) EQUALS (JUST TRUE) WITHIN 9 HENCE COMMIT `closed` IS TRUE HENCE FULFILLED
+
+GIVEN nm IS A STRING
+GIVETH A DEONTIC Who Act
+late nm MEANS
+  PARTY (Who nm) MUST take WITHIN 3
+  HENCE FULFILLED
+  LEST (COMMIT `t2` IS "B" HENCE `the rest`)
+
+GIVEN nm IS A STRING
+GIVETH A DEONTIC Who Act
+keep nm MEANS
+  PARTY rex MUST pick PROVIDED nm EQUALS nm WITHIN 1
+  HENCE late nm
+
+GIVETH A DEONTIC Who Act
+start MEANS
+  PARTY (Who "A") MUST note WITHIN 1
+  HENCE RECORD `mine` IS TRUE
+  HENCE COMMIT `t1` IS "A"
+  HENCE COMMIT `t2` IS "A"
+  HENCE (PARTY rex MUST choose WITHIN 1
+           HENCE keep (fromMaybe "x" (RECALL OFFICIAL's `t2`))
+           LEST keep (fromMaybe "x" (RECALL OFFICIAL's `t1`)))
+
+GIVEN closed IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never closed` MEANS null closed
+
+#TRACE start AT 0 WITH
+  WAITUNTIL 0
+
+-- the choose path: note, choose, pick, take lapses, t2 := "B" (nm reads t2), close tried
+#TRACE start AT 0 WITH
+  PARTY (Who "A") DOES note AT 0
+  PARTY (Who "R") DOES choose AT 0
+  PARTY (Who "R") DOES pick AT 0
+  PARTY (Who "R") DOES close AT 5
+  WAITUNTIL 6
+
+-- the lapse path: note, choose lapses, pick, take lapses, t2 := "B" (nm reads t1), close
+#TRACE start AT 0 WITH
+  PARTY (Who "A") DOES note AT 0
+  PARTY (Who "R") DOES pick AT 2
+  PARTY (Who "R") DOES close AT 7
+  WAITUNTIL 8
