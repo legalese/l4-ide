@@ -753,9 +753,11 @@ multiplication defs ids b
 -- makes a record, written in the side itself, or in a definition that takes
 -- no input that the side is (such a definition is read as the side). A
 -- record that is the whole body of a name that takes no input, which a
--- continuation names (@HENCE note@), is not read: the copies share the name,
--- and it is made once however many take the event (#1321). One in a
--- definition that takes an input is not read either.
+-- continuation names (@HENCE note@), or of a name that is only another such
+-- name, is read as the record written in place: each copy that takes the event makes its own (Meng's ruling of
+-- 2026-12-25 on #1321, "Record every time"; until then the name was worked
+-- out once and the record made once however many took the event). One in a
+-- definition that takes an input is not read.
 -- Only the places that give the continuation's value are read (the operands
 -- of @RAND@ and @ROR@, the branches of an @IF@ or @CONSIDER@, a @WHERE@ or
 -- @LET@ body, the @HENCE@ and @LEST@ of an obligation), and a call counts
@@ -812,8 +814,18 @@ pilings through nullary d = walk [] Nothing (bodyOf d)
     [ l
     | Regulative _ (MkDeonton _ _ _ _ _ _ hence lest) <- universeExpr (readSide [self] s)
     , c <- maybeToList hence <> maybeToList lest
-    , Record a _ _ _ _ _ <- universeExpr c
+    , Record a _ _ _ _ _ <- universeExpr c <> stepRecord c
     , Just r <- [a.range], let l = r.start.line ])
+  -- a continuation that is a name taking no input, whose whole body is a
+  -- record: the record is made each time the continuation is reached, as one
+  -- written in place is
+  stepRecord = go []
+   where
+    go seen = \ case
+      App _ v [] | u <- getUnique v, u `notElem` seen, Just b <- Map.lookup u nullary -> case b of
+        Record {} -> [b]
+        _         -> go (u : seen) b
+      _ -> []
   readName = \ case
     App _ v [] | Just b <- Map.lookup (getUnique v) through -> readName b
     e -> e
@@ -1504,7 +1516,7 @@ mulF _ _ = Unbounded
 --     that side itself (a name or a definition that takes no input that
 --     stands for the side is read as the side). A record that is the whole
 --     body of a name that takes no input, which a HENCE names (@HENCE note@),
---     is not read: the copies share the name and it is made once per event
+--     is read as the record written in place: each copy makes its own
 --     (#1321). A record in a definition that takes an input is a miss. A
 --     record only on the side that calls the rule again is made once per
 --     event, so it draws nothing;

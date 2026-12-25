@@ -314,7 +314,7 @@ A cycle that also starts two or more copies at once is given the warning for tha
 - When a rule has more than one `HENCE` or `LEST` that starts copies at once, the warning names only the first of them.
 - "starts itself again from inside a RAND" does not follow a lap through another rule.
   It reads a record only where it is written in the `HENCE` or `LEST` of a duty in the other side, or in a definition that takes no input that the side is.
-  A record that is the whole body of a name that takes no input, which a `HENCE` names, is made once for each event however many copies take it, and is not read; one in a definition that takes an input is not seen.
+  A record that is the whole body of a name that takes no input, which a `HENCE` names, is read as the record written in place: each copy that takes the event makes its own, as Meng ruled on 2026-12-25 (see [A record in a name that stands for a step](consequences.md#a-record-in-a-name-that-stands-for-a-step)); one in a definition that takes an input is not seen.
   It does not reason about which sides can be open together: a side whose time has run out when the call is made, a call under an `IF` that decides whether it is made, and an `ROR` whose other side the same event fulfils are all counted as open.
   A call that passes another input draws none, and that is a judgment: a rule passed `n PLUS 1` whose acts do not name the number still has copies that take every event, and two sides that each pass on `n PLUS 1` leave two copies with the same number open, which each take the next event.
   To count each event once, write each copy as a rule of its own with a number in its act, joined by `RAND`, as entry 5.13 of the source patterns does.

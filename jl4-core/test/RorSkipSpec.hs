@@ -171,12 +171,14 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
         (compound, values "saw" hidden) `shouldBe` (compound, ["COMMIT `saw` IS NOTHING"])
         shown <- go "R MUST z" ["PARTY Q DOES y AT 5", "PARTY S DOES x AT 6", "PARTY R DOES z AT 8"] compound
         (compound, values "saw" shown) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
-        (compound, entries "m" shown) `shouldBe` (compound, [("COMMIT `m` IS 1", False)])
+        -- the dropped side's record, and the one the use outside made: a name that
+        -- stands for a step is worked out at each use (legalese/l4-ide#1321)
+        (compound, entries "m" shown) `shouldBe` (compound, [("COMMIT `m` IS 1", True), ("COMMIT `m` IS 1", False)])
 
     it "stops when the read and the use are made while the two sides take one event, in either order" $
       for_ compounds \ compound -> do
         o <- go "S MUST x" ["PARTY Q DOES y AT 5", "PARTY S DOES x AT 6"] compound
-        refusedWith ["read each other's records", "OFFICIAL's `m`", "brings back", "at 6"] o
+        refusedWith ["read each other's records", "OFFICIAL's `m`", "at 6"] o
 
   it "when every side fails, what they wrote stays (PARTICIPATIONTROPHY)" $
     for_ (both "ROR" "`writer`" "`winner`") \ compound -> do
@@ -231,14 +233,15 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
     o <- run (Text.unlines program')
     length (entries "m" o) `shouldBe` rounds + 1
 
-  -- assumed, not ruled: the ROR of a second use is a new one, which did not make
-  -- the record, so it stays visible
-  it "does not skip it where the leftover of the earlier call is used twice" do
+  -- the ROR of a second use is a new one, and a name that stands for a step is
+  -- worked out at each use, so each use makes a record of its own, and each is
+  -- dropped when its ROR settles (legalese/l4-ide#1321)
+  it "skips the record of each use where the leftover of the earlier call is used twice" do
     let twice = Text.unlines $
           rules [ writer "10", winner, ("whole", "`writer` ROR `winner`"), ("left", "EVALTRACE `whole` 0 (LIST EVENT R x 1)") ]
           <> [ "#EVAL EVALTRACE (`left` RAND `left`) 1 (LIST EVENT Q y 7)" ]
     o <- run twice
-    entries "m" o `shouldBe` [("COMMIT `m` IS 1", False)]
+    entries "m" o `shouldBe` [("COMMIT `m` IS 1", True), ("COMMIT `m` IS 1", True)]
 
   it "keeps skipping, in a second call, what a side dropped in the first one recorded" $ do
     let twoCalls = Text.unlines $

@@ -831,6 +831,45 @@ A record holds its value as it was when it was made, with everything in the valu
 So a clerk who checks on day 2 and records ``(LIST (RECALL OFFICIAL's `shipped`))`` has recorded what was known on day 2, whatever is shipped on day 3.
 A part of the value that ends in an error, or waits for a value nobody supplied, matters only to who reads it.
 
+### A record in a name that stands for a step
+
+A step of a contract that has a name records every time it is reached, as the same step written in place does (Meng ruled this on 2026-12-25: "Record every time").
+Factoring a step out into a name changes nothing about how many records the ledger holds:
+
+```l4
+DECLARE Person IS ONE OF Sam
+DECLARE Action IS ONE OF sign
+
+GIVETH A DEONTIC Person Action
+`the account` MEANS
+  PARTY Sam MAY sign
+  HENCE `the signing`
+
+GIVETH A DEONTIC Person Action
+`the signing` MEANS
+  COMMIT `signed` IS 1
+  `the account`
+
+#TRACE `the account` AT 0 WITH
+  PARTY Sam DOES sign AT 3
+  PARTY Sam DOES sign AT 5
+  PARTY Sam DOES sign AT 7
+```
+
+Sam signs three times, and the official record holds three `signed` records, as it does with `HENCE COMMIT ``signed`` IS 1 ``the account``` written in place.
+Until 2026-12-26 a name that takes no input, such as `` `the signing` `` here, was worked out once and shared, and the official record held one.
+A name in a `WHERE` that takes no input is a step in the same way, and so is a name that takes an input, which is worked out at every call.
+
+Where the line is: this is for a name whose value is a duty, one that `HENCE` or `LEST` can name.
+A name that gives a number, a text or any other value, and records as it is worked out, is worked out once and its record is made once however often it is used, as it was: `` `stamped` MEANS (RECORD `x` IS 100) PLUS 1 `` is one record however many times `` `stamped` `` is read.
+
+A duty that makes a record is worked out where it is used, wherever it came from, as the same duty written there would be.
+So a duty passed in as an input and used twice, or put in a field or a list and taken out twice, records twice, as it does written out twice.
+A record that holds a duty is the exception that keeps its meaning: it holds the duty as it was when the record was made, and reading it back records nothing.
+
+Working a duty out again at each use costs what the copies cost.
+A name with a record at the bottom of a chain of names that each use the one below twice (`s1 MEANS s2 RAND s2`, and so on) now makes a record for each path to the bottom, and twelve levels make 2048, as the same rule written out would.
+
 ### What a side of an ROR recorded
 
 A side of an `ROR` can record as it goes, with `RECORD`, `COMMIT` or an `ADVISE`.
@@ -1103,7 +1142,7 @@ What this does **not** promise:
   A rule with no inputs that reads a record is read again once the record has changed, so each use sees the record as it stands then, as a `RECALL` written where it is needed would.
   A read made again is checked as any other is.
   While nothing has been recorded since its last use, the rule keeps its answer, and a use that is given that answer is checked as well, as the `RECALL` written where it is needed would be, so inside the two sides of a `RAND` or an `ROR` it is refused where that is refused, whichever side comes first.
-  A rule that also records is worked out once, so that its record is made once; its reads are checked at every use all the same.
+  A rule that also records is worked out once, so that its record is made once, unless it stands for a step of a contract: see [A record in a name that stands for a step](#a-record-in-a-name-that-stands-for-a-step); its reads are checked at every use all the same.
   A `RECALL` that names no owner reads the record of the party who is acting, so such a rule gives each party its own answer, as the `RECALL` written where it is needed would.
 - **That an `ROR`'s operands both run.** Once one alternative is fulfilled, the other is not run further, so a `RECORD` it would have made is not made.
   A read inside the rule that could have seen such a record stops evaluation (above), but what reads the ledger after the rule has run does not: `l4 run`'s listing and an `l4 explore` property see no such record, although with the alternatives written the other way round they might.
