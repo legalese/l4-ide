@@ -912,9 +912,9 @@ solverReport :: [Row] -> Chain -> IO SolverReport
 solverReport rows chain = do
   let reached = length [ () | r <- rows, Just a <- [r.rowAsked], not (null a.askedNoAnswer) ]
   secondSolver <- case chain.chSecond of
-    Just sc | reached > 0 -> fmap (fmap (fmap (.solverVersion))) sc.scPeek
+    Just sc | reached > 0 -> fmap (fmap (fmap shortVersion)) sc.scPeek
     _ -> pure Nothing
-  pure (SolverReport chain.chFirst.solverVersion chain.chFirst.solverName secondSolver reached)
+  pure (SolverReport (shortVersion chain.chFirst) chain.chFirst.solverName secondSolver reached)
 
 -- | The verdict word of a row, as both reports name it.
 verdictWord :: Verdict -> Text

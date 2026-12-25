@@ -1,0 +1,9 @@
+-- For the tests of what `l4 prove` says where one half of an assertion that it asks in parts is
+-- proved and the other is not: one assertion, which holds, about a date the library works out.
+IMPORT daydate
+
+§ `Of the library's months`
+    GIVEN d IS A DATE
+
+-- the tests' solver says what it is told to
+#ASSERT (`add months` d 6) GREATER THAN d

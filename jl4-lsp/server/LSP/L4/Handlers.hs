@@ -72,7 +72,7 @@ import qualified LSP.L4.Inspector as Inspector
 import qualified LSP.L4.Analysis.Coverage as Coverage
 import qualified LSP.L4.Analysis.Protocol as Analysis
 import qualified LSP.L4.Analysis.Prove as Prove
-import LSP.L4.Analysis.Report (plainStyle)
+import LSP.L4.Analysis.Report (plainStyle, serverSurface)
 import qualified LSP.L4.Analysis.Solver as Solver
 import qualified LSP.L4.Analysis.Verify as Verify
 import L4.EvaluateLazy (EvalConfig)
@@ -943,7 +943,7 @@ handlers evalConfig slots proofs recorder =
             (,) <$> Coverage.loadCoverageInputs nuri <*> use GetLexTokens nuri
           case mTc of
             Just tc | tc.success && tc.importsOk -> case Coverage.unknownCoverDecisions cfg tc of
-              [] -> Solver.lookForZ3 >>= \case
+              [] -> Solver.lookForZ3 serverSurface >>= \case
                 Left why -> pure (Left (Failed why))
                 Right msolver -> do
                   r <- Coverage.coverModule cfg Coverage.CoverageInputs
