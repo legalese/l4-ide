@@ -118,7 +118,7 @@ fixtures =
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ sameNorm </> "sized.l4" ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
-  <> [ recordParty </> f | f <- ["actor-line.l4", "actor-line-enum.l4", "unread.l4", "unread-enum.l4", "placeholder.l4", "computed.l4", "computed-literal.l4", "every.l4", "later-part.l4", "cached-field.l4", "cached-field-all.l4", "address.l4", "address-swapped.l4"] ]
+  <> [ recordParty </> f | f <- ["actor-line.l4", "actor-line-enum.l4", "unread.l4", "unread-enum.l4", "placeholder.l4", "computed.l4", "computed-literal.l4", "every.l4", "later-part.l4", "cached-field.l4", "cached-field-all.l4", "address.l4", "address-swapped.l4", "later-part-reader.l4", "later-part-term.l4", "later-part-party.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4", "recording.l4", "bare.l4", "who-acted-last.l4", "not-asked.l4", "guard-records.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4", "section-party-lib.l4", "section-party-main.l4", "section-party-supplied-lib.l4", "section-party-supplied-main.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
@@ -1431,6 +1431,25 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitFailure 2
       lastLine out `shouldSatisfy` ("(unread) member" `isInfixOf`)
       hasAddress out `shouldBe` False
+
+  -- legalese/l4-ide#1376: the placeholder a recorded part holds for a reader that evaluates
+  -- nothing is no text, to the evaluator's own readers too
+  describe "a recorded part that ran out of recording steps is no text (#1376)" $ do
+    it "later-part-reader.l4: l4 run does not answer a pattern match on it, and says what it needs" $ do
+      Output _ out _ <- runL4 bin ["run", recordParty </> "later-part-reader.l4"]
+      out `shouldSatisfy` ("I could not continue evaluating" `isInfixOf`)
+      out `shouldNotSatisfy` ("FULFILLED" `isInfixOf`)
+
+    -- `readRefTerm`: an equality on an unknown read the two placeholders as one term
+    it "later-part-term.l4: l4 run does not take two recorded parts, both placeholders, for one term" $ do
+      Output _ out _ <- runL4 bin ["run", recordParty </> "later-part-term.l4"]
+      out `shouldSatisfy` ("I could not continue evaluating" `isInfixOf`)
+      out `shouldNotSatisfy` ("FULFILLED" `isInfixOf`)
+
+    -- the explorer's candidate party
+    it "later-part-party.l4: l4 explore does not try the act of a party that is a placeholder" $ do
+      Output _ out _ <- runL4 bin ["explore", recordParty </> "later-part-party.l4", "--contract", "c", "--always", "never closed"]
+      out `shouldNotSatisfy` ("PARTY \"\8230\"" `isInfixOf`)
 
   -- smucclaw/l4-ide#1107: a WITHIN written as a name or an expression was
   -- never worked out, so its breach was never explored and the list could not
