@@ -1,0 +1,47 @@
+-- legalese/l4-ide#1375: a party written by the heap address of its fields is no identity.
+-- Each replay numbers its addresses from its own counter. After `take` lapses, the key says
+-- whose record a bare RECALL means, and the two paths below, Bob's and Carol's, give that
+-- party the same address: they are one state. Only on Carol's path does `mine` name a
+-- record that lets rex close, so `--always "never closed"` said that it holds
+-- (address-swapped.l4, the same contract with the branches swapped, is violated, which is
+-- what a run of Carol's path does). The graph says now that it holds a heap address, and
+-- exits 2.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF
+  note
+  take
+  close
+  choose HAS b IS A BOOLEAN
+
+DECLARE Who HAS
+  heavy IS A NUMBER
+  name IS A STRING
+
+rex MEANS Who 0 "R"
+
+GIVETH A DEONTIC Who Act
+`the rest` MEANS
+  PARTY rex MAY close PROVIDED (RECALL `mine`) EQUALS (JUST TRUE) WITHIN 9 HENCE COMMIT `closed` IS TRUE HENCE FULFILLED
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+late w MEANS
+  PARTY w MUST take WITHIN 3
+  HENCE FULFILLED
+  LEST `the rest`
+
+GIVETH A DEONTIC Who Act
+start MEANS
+  PARTY (Who (sum (range 1 3000)) "Carol") MUST note WITHIN 1
+  HENCE RECORD `mine` IS TRUE HENCE
+    (PARTY rex MUST choose b WITHIN 1
+       HENCE late (Who (sum (range 1 3000)) (IF b THEN "Bob" ELSE "Carol")))
+
+GIVEN closed IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never closed` MEANS null closed
+
+#TRACE start AT 0 WITH
+  WAITUNTIL 0

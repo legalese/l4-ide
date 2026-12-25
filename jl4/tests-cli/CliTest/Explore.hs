@@ -118,7 +118,7 @@ fixtures =
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ sameNorm </> "sized.l4" ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
-  <> [ recordParty </> f | f <- ["actor-line.l4", "actor-line-enum.l4", "unread.l4", "unread-enum.l4", "placeholder.l4", "computed.l4", "computed-literal.l4", "every.l4", "later-part.l4", "cached-field.l4", "cached-field-all.l4"] ]
+  <> [ recordParty </> f | f <- ["actor-line.l4", "actor-line-enum.l4", "unread.l4", "unread-enum.l4", "placeholder.l4", "computed.l4", "computed-literal.l4", "every.l4", "later-part.l4", "cached-field.l4", "cached-field-all.l4", "address.l4", "address-swapped.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4", "recording.l4", "bare.l4", "who-acted-last.l4", "not-asked.l4", "guard-records.l4"] ]
   <> [ imported </> f | f <- ["readers.l4", "deadlines.l4", "kept.l4", "property.l4", "taken.l4", "taken-via.l4", "hop1.l4", "hop2.l4", "section-act.l4", "replay.l4", "supplier.l4", "section-supplied.l4", "hop-a.l4", "hop-b.l4", "hop-c.l4", "my lib.l4", "my lib supplied.l4", "caf\233.l4", "caf\233 supplied.l4", "odd-space.l4", "odd-space-supplied.l4", "odd-accent.l4", "odd-accent-supplied.l4", "section-party-lib.l4", "section-party-main.l4", "section-party-supplied-lib.l4", "section-party-supplied-main.l4"] ]
   <> [ propertyReaders </> f | f <- ["positional.l4", "with.l4", "genitive.l4"] ]
@@ -1414,6 +1414,17 @@ spec bin = describe "l4 explore" $ do
         Output code out _ <- runL4 bin ["explore", recordParty </> f, "--contract", "start", "--always", "never closed"]
         code `shouldBe` ExitFailure 4
         out `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
+
+    -- legalese/l4-ide#1375: a heap address is no identity across two positions, and a graph
+    -- whose key holds one says so
+    it "address.l4: two parties that print one heap address are one state, and the graph says so (exit 2) where it said that a property holds" $ do
+      Output code out _ <- runL4 bin ["explore", recordParty </> "address.l4", "--contract", "start", "--always", "never closed"]
+      code `shouldBe` ExitFailure 2
+      out `shouldSatisfy` ("compared by name only: `a party written by its heap address`" `isInfixOf`)
+      out `shouldNotSatisfy` ("holds in every one" `isInfixOf`)
+      Output scode sout _ <- runL4 bin ["explore", recordParty </> "address-swapped.l4", "--contract", "start", "--always", "never closed"]
+      scode `shouldBe` ExitFailure 4
+      sout `shouldSatisfy` ("always `never closed`: violated" `isInfixOf`)
 
     it "every.l4: an unread duty of a member of an EVERY is named by its place in the roll, not by addresses" $ do
       Output code out _ <- runL4 bin ["explore", recordParty </> "every.l4", "--contract", "lost fork"]
