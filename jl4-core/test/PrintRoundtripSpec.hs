@@ -230,18 +230,30 @@ spec = do
   -- `(a ROR b) ROR c` and `a ROR b ROR c` parse as two different trees, and
   -- printed text has to parse back to the tree it was printed from.
   describe "prettyLayout output keeps the brackets of a left operand that is an RAND or an ROR" $
-    for_ ["ROR", "RAND"] \ op -> it ("(a " <> T.unpack op <> " b) " <> T.unpack op <> " c") $ do
-      let operand who n = "(PARTY " <> who <> " MUST deliver WITHIN " <> n <> ")"
-          source expr = T.unlines ["GIVETH DEONTIC Person Action", "c MEANS", "  " <> expr]
-          printedOf src = case execProgramParser (toNormalizedUri (Uri "file:///print-roundtrip-spec")) src of
-            Left errs -> expectationFailure ("fixture source failed to parse: " <> show errs) >> pure ""
-            Right (modul, _warnings) -> pure (prettyLayout modul)
-          bracketed = source ("(" <> operand "Alice" "1" <> " " <> op <> " " <> operand "Bob" "2" <> ") " <> op <> " " <> operand "Alice" "3")
-          plain = source (operand "Alice" "1" <> " " <> op <> " " <> operand "Bob" "2" <> " " <> op <> " " <> operand "Alice" "3")
-      printedBracketed <- printedOf bracketed
-      printedPlain <- printedOf plain
-      printedBracketed `shouldNotBe` printedPlain
-      printedOf printedBracketed `shouldReturn` printedBracketed
+    for_ ["ROR", "RAND"] \ op -> do
+      it ("(a " <> T.unpack op <> " b) " <> T.unpack op <> " c") $ do
+        let operand who n = "(PARTY " <> who <> " MUST deliver WITHIN " <> n <> ")"
+            bracketed = ruleSource ("(" <> operand "Alice" "1" <> " " <> op <> " " <> operand "Bob" "2" <> ") " <> op <> " " <> operand "Alice" "3")
+            plain = ruleSource (operand "Alice" "1" <> " " <> op <> " " <> operand "Bob" "2" <> " " <> op <> " " <> operand "Alice" "3")
+        printedBracketed <- printedRule bracketed
+        printedPlain <- printedRule plain
+        printedBracketed `shouldNotBe` printedPlain
+        printedRule printedBracketed `shouldReturn` printedBracketed
+      -- The text itself: a left nest is printed with its brackets, a right nest
+      -- without, which is how the parser groups a chain. The operands are the
+      -- names a, b and d, which keep the line short, so that the printer does not
+      -- break it.
+      it ("prints (a " <> T.unpack op <> " b) " <> T.unpack op <> " d with brackets, and a " <> T.unpack op <> " (b " <> T.unpack op <> " d) without") $ do
+        let leftNest = "(a " <> op <> " b) " <> op <> " d"
+            rightNest = "a " <> op <> " b " <> op <> " d"
+        printedLeft <- printedRule (ruleSource leftNest)
+        printedRight <- printedRule (ruleSource ("a " <> op <> " (b " <> op <> " d)"))
+        printedLeft `shouldSatisfy` T.isInfixOf leftNest
+        printedRight `shouldSatisfy` T.isInfixOf rightNest
+        printedRight `shouldNotSatisfy` T.isInfixOf "(b "
+        -- Read back, each prints as it did: the brackets are the grouping.
+        printedRule printedLeft `shouldReturn` printedLeft
+        printedRule printedRight `shouldReturn` printedRight
   describe "prettyLayout names" $ do
     -- An inference variable is a generated name, so its seed is quoted for every
     -- reason but being a keyword.
@@ -277,6 +289,17 @@ spec = do
   describe "prettyLayout output re-checks (it is not run: it reaches the network)" $ do
     rereadsChecked "ENV and FETCH" ["ENV \"HOME\"", "FETCH \"https://example.com/api\""] envFetchSrc
     rereadsChecked "POST with three arguments" [] postSrc
+
+-- | A module of one rule, @c@, whose body is @expr@.
+ruleSource :: T.Text -> T.Text
+ruleSource expr = T.unlines ["GIVETH DEONTIC Person Action", "c MEANS", "  " <> expr]
+
+-- | Parse a module and print it, as 'prettyLayout' prints a module that is not
+-- checked.
+printedRule :: T.Text -> IO T.Text
+printedRule src = case execProgramParser (toNormalizedUri (Uri "file:///print-roundtrip-spec")) src of
+  Left errs -> expectationFailure ("fixture source failed to parse: " <> show errs) >> pure ""
+  Right (modul, _warnings) -> pure (prettyLayout modul)
 
 -- | Check and run @src@, whose directives are @#ASSERT@ lines that must all
 -- hold; print the module as @l4 batch@ does (its directives dropped, then
