@@ -1011,6 +1011,7 @@ So does a side of a `RAND` or an `ROR` that was left by a call which ended after
 
 The first call's answer can instead be written as the `HENCE` or `LEST` of another rule.
 Its duties then begin when they are reached there: a duty with 3 days left has 3 days from that instant.
+`THE DEADLINE`, `THE ARMING` and `THE JOIN` in what is left are still those of the first contract, moved by as much.
 The `HENCE` of a `RECORD` or a `COMMIT` counts as such a next step too.
 A date in its window stays that date: `BEFORE (DATE_FROM_DMY 30 6 2026)`, an `AFTER` with a date, and a `WITHIN 10 OF` a date or an instant.
 A date worked out from `THE ARMING` is not one, and begins again.

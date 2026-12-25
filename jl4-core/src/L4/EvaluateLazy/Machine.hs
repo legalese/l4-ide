@@ -4944,7 +4944,16 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
           Just kept -> do
             pushFrame (ContractFrame (ResumeDuty ResumeDutyFrame {duty = val, start = time, events, kept, startSeen = Nothing}))
             continueRef time
+          -- as the next step of another contract it begins now ('rearmed'), and
+          -- what THE DEADLINE and the like name in it moves by as much
+          Nothing | Just kept <- Map.lookup lifecyclePausedUnique env0 -> do
+            pushFrame (ContractFrame (ResumeDuty ResumeDutyFrame {duty = val, start = time, events, kept, startSeen = Nothing}))
+            continueRef time
           Nothing -> armObligation time time events val
+      ValQuantified env deonton | Just kept <- Map.lookup lifecyclePausedUnique env, [start, events] <- rs -> do
+        noteHandoff (rangeOf deonton)
+        pushFrame (ContractFrame (ResumeDuty ResumeDutyFrame {duty = val, start, events, kept, startSeen = Nothing}))
+        continueRef start
       ValQuantified env deonton -> do
         -- EVERY meets its event stream: this is the arming point, so the roll
         -- call runs here (spec §2.2.7.5 point 5, R-Q6).
@@ -6121,6 +6130,13 @@ backwardContractFrame val = \ case
     datedClockGuard "the time a contract goes on from" val
     pushCFrame (ResumeDuty frame {startSeen = Just val})
     continueRef frame.kept
+  ResumeDuty ResumeDutyFrame {startSeen = Just from, ..}
+    | ValQuantified env deonton <- duty -> do
+        env' <- anchorsMoved from val env
+        startRollCall env' deonton start events
+    | ValObligation env party act opens due followup lest <- duty, Map.notMember lifecycleClockUnique env -> do
+        env' <- anchorsMoved from val env
+        armObligation start start events (ValObligation env' party act opens due followup lest)
   ResumeDuty ResumeDutyFrame {startSeen = Just from, ..} -> do
     checkResumption from val
     case duty of
@@ -7876,12 +7892,26 @@ rearmed = \ case
   -- a group that has taken no event is as it was written; one that has goes on
   -- with the time that it and its members have left ('resumeGroup')
   ValGroup shown grp
-    | grp.taken == 0 -> pure (ValQuantified grp.env grp.rule)
+    | grp.taken == 0 -> pure (ValQuantified (maybe id (Map.insert lifecyclePausedUnique . either id id) (clockLeft (ValGroup shown grp)) grp.env) grp.rule)
     | Nothing <- grp.paused -> do
         left <- traverse rearmed grp.left
         let dated = or [ Map.member lifecycleFixedDueUnique env | ValObligation env _ _ _ _ _ _ <- grp.left ]
         pure (ValGroup shown (grp :: Group) {left, dated, paused = either id id <$> clockLeft (ValGroup shown grp)})
   v -> pure v
+
+-- | THE DEADLINE, THE ARMING and THE JOIN in what an earlier run left waiting are that
+-- run's own. As the next step of another contract it begins at @start@, and they move
+-- with the rest of its time: by as much as that is after the clock the run stopped at
+-- (legalese/l4-ide#1305; decided by Claude 2026-12-25, pending Meng's review).
+anchorsMoved :: WHNF -> WHNF -> Environment -> Eval Environment
+anchorsMoved start ended env = case (start, ended) of
+  (ValNumber from, ValNumber clock) -> foldM (move (from - clock)) (Map.delete lifecyclePausedUnique env)
+    [lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleJoinUnique]
+  _ -> internalException $ RuntimeTypeError "a contract was left at a time that is not a number"
+  where
+    move by env' u = maybe (pure Nothing) peekClock (Map.lookup u env') >>= \ case
+      Just at -> (\ moved -> Map.insert u moved env') <$> instantCarrier (ValNumber (at + by))
+      Nothing -> pure env'
 
 -- | Rebind a hand-off's lifecycle into the continuation VALUE it is about to
 -- apply, so the anchors inside name this hand-off's obligation whatever the
@@ -7900,7 +7930,8 @@ rearmed = \ case
 -- sentinel, FULFILLED, a breach) has no anchors and passes through.
 --
 -- What an earlier run left waiting is armed anew only as the next step of
--- another contract ('NextStep'). In a compound that is merely written inside
+-- another contract ('NextStep'), and keeps its own anchors ('anchorsMoved').
+-- They used to be rebound to that contract's if no event had looked at the duty. In a compound that is merely written inside
 -- a continuation or a guard, and run there by an @EVALTRACE@ of its own
 -- ('SamePlace'), it goes on as the contract it is, anchors included. With no
 -- lifecycle ('runRecord') there are no anchors to bind.
@@ -7911,7 +7942,7 @@ rebindLifecycle kind mark mlc value = case (kind, clockLeft value) of
   where
     go = \ case
       ValObligation env party act opens due followup lest ->
-        anew (ValObligation (bound env) party act opens due followup lest)
+        anew (ValObligation (if isLeft env then handedOver env else bound env) party act opens due followup lest)
       ValQuantified env deonton -> pure (ValQuantified (bound env) deonton)
       ValROp env op r1 r2 -> case kind of
         -- the mark tells the compound's operands that they are handed off
@@ -7920,10 +7951,13 @@ rebindLifecycle kind mark mlc value = case (kind, clockLeft value) of
         SamePlace -> pure (ValROp (bound env) op r1 r2)
       ValHeld answer whole      -> ValHeld <$> go answer <*> go whole
       grp@ValGroup {}           -> anew grp >>= \ case
-        ValQuantified env deonton -> pure (ValQuantified (bound env) deonton)
+        ValQuantified env deonton -> pure (ValQuantified (if isLeft env then handedOver env else bound env) deonton)
         v                         -> pure v
       v                         -> pure v
     bound = maybe id bindLifecycle mlc
+    isLeft env = kind == NextStep && (Map.member lifecycleClockUnique env || Map.member lifecyclePausedUnique env)
+    -- the norm log's hand-off is this one all the same
+    handedOver = maybe id (\ lc -> maybe (Map.delete lifecycleOriginUnique) (Map.insert lifecycleOriginUnique) lc.origin) mlc
     anew = case kind of { NextStep -> rearmed; SamePlace -> pure }
     -- an operand that is a value keeps its own bindings ('operandHandoff'),
     -- but one that an earlier run left waiting is armed here and not there

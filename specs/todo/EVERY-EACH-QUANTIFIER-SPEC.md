@@ -1506,6 +1506,12 @@ Rulings on the build, recorded 2026-10-25:
 
 - B1a: option A plus a jl4-service deploy refusal for LifecycleNounHidesName (names the hidden name, says to drop THE), warning reworded (no history claim; drop THE for imported names). Meng's note: "I feel like some other languages would have stricter rules around punctuation in types vs terms vs reserved words. Here we have an all caps builtin. If we were as strict we might not see this problem arising in the first place. Just a thought, not design guidance." Ruled 2026-10-24, bench https://claude.ai/artifact/PgiYUak5fBxjUJ1dd3FZ2F (collection l4-event-time-1024).
 - B1c: accepted (THE ARMING refused at check time wherever the machine would not bind it, including an EVERY's IN and WHO/WHOSE; fresh refusal number and own message; fixture §11 moved to not-ok). Ruled 2026-10-24, bench https://claude.ai/artifact/PgiYUak5fBxjUJ1dd3FZ2F (collection l4-event-time-1024).
+- B1 and what an `EVALTRACE` leaves waiting (legalese/l4-ide#1305, 25 December 2026): it is not re-anchored when it is the `HENCE` or `LEST` of another contract.
+  Its time is running already, and by the ruling on legalese/l4-ide#1273 what is left of it counts from where it is reached.
+  So `THE JOIN`, `THE DEADLINE` and `THE ARMING` in it stay those of the contract it comes from, and move by as much as its clock does (`anchorsMoved` in `Machine.hs`).
+  A `WHERE` name for one of them is a `NUMBER`, and does not move.
+  Before, they were rebound to the new hand-off if no event had looked at the duty, except in a side of a `RAND` or an `ROR`, where they stayed on the old clock and gave a false breach.
+  Decided by Claude 2026-12-25, pending Meng's review.
 
 **Business-day clauses: reading (a) deferred, 2026-10-24 (assumed, not ruled; the library is a draft, its function names ruled).**
 A clause that mentions business days or public holidays is either (a) a condition on the act ("service may not be effected on a Sunday") or (b) arithmetic on the deadline ("if the fifth day falls on a Saturday, the next business day").
