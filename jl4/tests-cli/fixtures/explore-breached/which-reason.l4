@@ -1,0 +1,23 @@
+IMPORT prelude
+
+-- legalese/l4-ide#1225, case 3: the BECAUSE of a declared breach on a lost side.
+-- carol may go or stop (an ROR), and gus may go. Whichever of carol's two acts comes
+-- second, its side was lost to the first, and the breach it declares is blamed all
+-- the same when gus acts: `l4 run` of
+--   carol stop AT 0, carol go AT 1, gus go AT 1   says BY carol BECAUSE "went"
+--   carol go AT 0, carol stop AT 1, gus go AT 1   says BY carol BECAUSE "stopped"
+-- The step log wrote the reason of a declared breach only if something had evaluated
+-- it, a text written out was not, so the state could not tell the two orders apart
+-- and the graph gave the reason of the first one it reached to both.
+
+DECLARE Person IS ONE OF carol, gus
+DECLARE Step IS ONE OF go, stop
+
+GIVETH A DEONTIC Person Step
+`which reason` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE "went")
+  ROR  (PARTY carol MAY stop WITHIN 10 HENCE BREACH BY carol BECAUSE "stopped")
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+
+#TRACE `which reason` AT 0 WITH
+  WAITUNTIL 0

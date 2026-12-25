@@ -509,8 +509,11 @@ data BreachSummary = MkBreachSummary
 data FailureSummary
   = MissedSummary !(Maybe Text) !Text !Rational
     -- ^ the party (if forced), the action it owed (printed), the deadline it missed
-  | DeclaredSummary !NamedParty !(Maybe Text)
-    -- ^ @BREACH [BY p] [BECAUSE r]@: whom @BY@ named, the reason (if any, and forced)
+  | DeclaredSummary !NamedParty !(Maybe Text) !Bool
+    -- ^ @BREACH [BY p] [BECAUSE r]@: whom @BY@ named, the reason (if any, and read: a
+    -- text written out is read where nothing has evaluated it, a name that holds a
+    -- text is read, and nothing else is forced), and whether a @BECAUSE@ was given
+    -- that the log did not read, which a reader must not take for none
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
 

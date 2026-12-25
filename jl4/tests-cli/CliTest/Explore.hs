@@ -106,7 +106,7 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
   <> [ heldApart </> "late-signer.l4" ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
@@ -811,6 +811,45 @@ spec bin = describe "l4 explore" $ do
         length [ () | l <- lines sout, "no history event passed over" `isInfixOf` l ] `shouldBe` 2
 
   -- smucclaw/l4-ide#1081: which instants an act is tried at.
+  -- legalese/l4-ide#1225, case 3: two histories that declare different reasons for a breach
+  -- on a lost side are two states, each saying the reason a run gives it
+  describe "the BECAUSE of a declared breach on a lost side (#1225, case 3)" $ do
+    forM_ [("which-reason.l4", "which reason"), ("which-reason-name.l4", "by name")] \ (file, contract) ->
+      it (file <> ": each order of carol's two acts is a state of its own, and says what l4 run says") $ do
+        Output code sout _ <- runL4 bin ["explore", breached </> file, "--contract", contract]
+        code `shouldBe` ExitSuccess
+        forM_ [ ["PARTY carol DOES stop AT 0", "PARTY carol DOES go AT 1", "PARTY gus DOES go AT 1"]
+              , ["PARTY carol DOES go AT 0", "PARTY carol DOES stop AT 1", "PARTY gus DOES go AT 1"] ] \ history -> do
+          run <- reachedBy bin (breached </> file) ("`" <> contract <> "`") history
+          case [ r | (_, rid, _, path) <- statesOf sout, path == history, Just r <- [lookup rid (residualTexts sout)] ] of
+            [r] -> r `shouldBe` run
+            other -> expectationFailure ("expected one state first reached by " <> show history <> ", got " <> show (length other))
+
+    it "which-reason-computed.l4: a reason that is worked out is not kept, and the graph says so (exit 2)" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-computed.l4", "--contract", "which reason"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("UNTRIED 1: the BECAUSE of a declared breach on a lost side" `isInfixOf`)
+
+    it "which-reason-party.l4: the note does not depend on the words in a party's name" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-party.l4", "--contract", "which reason"]
+      code `shouldBe` ExitFailure 2
+      lastLine sout `shouldSatisfy` ("UNTRIED 1: the BECAUSE of a declared breach on a lost side" `isInfixOf`)
+
+    it "which-reason-unrelated.l4: a BECAUSE that is worked out elsewhere in the file is no reason to say anything" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-unrelated.l4", "--contract", "which reason"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    it "which-reason-name.l4: a BECAUSE that is a name holding a text is read" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-name.l4", "--contract", "by name"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    it "which-reason.l4: a reason written out is kept, and nothing is untried" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "which-reason.l4", "--contract", "which reason"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
   describe "the instants an act is tried at (#1081)" $ do
     it "clocks.l4: the position in which both deadlines fall together is in the graph, nothing is untried, and l4 run reaches the same position by the printed path" $
       withSystemTempDirectory "l4-explore-instants" \ dir -> do

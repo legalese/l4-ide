@@ -1637,8 +1637,8 @@ without the act; that is a breach` where it read `(party not yet known) MUST`; t
   ANCHOR in its three scalars and carries the full list beside them: `bsFailures`, a list of
   `FailureSummary` (one per failed obligation, in operand / roll / list order), and `bsAnchor`,
   the anchor's index. A `FailureSummary` is either `MissedSummary party action deadline` or
-  `DeclaredSummary named reason`, where `named` is a `NamedParty`: `NobodyNamed`, or
-  `PartyNamed (Maybe Text)`. That tri-state is a review correction, not the absorb's first shape:
+  `DeclaredSummary named reason unread`, where `named` is a `NamedParty`: `NobodyNamed`, or
+  `PartyNamed (Maybe Text)`, and `unread` says that a `BECAUSE` was given that the log did not read (legalese/l4-ide#1225, case 3: a text written out, and a name that holds a text, are read; nothing else is forced). That tri-state is a review correction, not the absorb's first shape:
   the absorb wrote `Maybe Text`,
   which mapped a `BREACH BY` whose party the machine had not forced to the same value as a bare
   `BREACH`, and `l4 lts --steps` printed "(nobody named)" for a party the drafter had written —

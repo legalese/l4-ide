@@ -1515,7 +1515,7 @@ tellBreached reason effective observed = whenDeonticLog \ l -> when l.dlWriteFat
   summary <- breachSummary reason
   origin <- liftIO (atomicModifyIORef' l.dlBreachOrigin \ o -> (Nothing, o))
   let named = case drop summary.bsAnchor summary.bsFailures of
-        DeclaredSummary n _ : _ -> n
+        DeclaredSummary n _ _ : _ -> n
         _                       -> NobodyNamed
   path <- currentOperand
   tellFate (writtenOn path (breachedEntry origin named effective observed))
@@ -2232,10 +2232,18 @@ breachSummary reason = do
         -- whether BY named anyone is known without forcing; who, only if forced
         party <- maybe (pure NobodyNamed) (fmap PartyNamed . peekParty) mParty
         why <- maybe (pure Nothing) peekReason mReason
-        pure (DeclaredSummary party why)
-    peekReason rf = peekWHNF rf >>= pure . \ case
-      Just (ValString t) -> Just t
-      _                  -> Nothing
+        pure (DeclaredSummary party why (isJust mReason && isNothing why))
+    -- a @BECAUSE@ that is a text written out is read as it is written, evaluated or
+    -- not: reading it evaluates nothing, and a log that holds the reason only when
+    -- something happened to evaluate it gave two histories one entry when they
+    -- declared different reasons (legalese/l4-ide#1225, case 3)
+    peekReason rf = liftIO (readIORef rf.pointer) >>= pure . \ case
+      WHNF (ValString t)                      -> Just t
+      WHNFWhen _ (ValString t) _ _            -> Just t
+      -- one that stands in a source, or that a TYPICALLY default filled in: the placeholder
+      -- a recorded part holds for a reader that evaluates nothing ('laterPart') is neither
+      Unevaluated _ e@(Lit a (StringLit _ t)) _ | isJust (rangeOf a) || isJust (exprDefaultFill e) -> Just t
+      _                                       -> Nothing
 
 -- | Construct a declared breach (@BREACH [BY …] [BECAUSE …]@) and log it
 -- (P2b): the log's 'Breached' step, with no norm — a terminal is not an

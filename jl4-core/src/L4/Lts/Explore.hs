@@ -768,10 +768,17 @@ verdictNotes v =
 -- A breached residual prints every failure it names, and a fulfilled one has
 -- nothing left to decide, so neither has any.
 lostFailures :: Position -> [Text]
-lostFailures pos = case pos.posResidual of
+lostFailures = sort . map fst . lostFailureEntries
+
+-- | 'lostFailures' with the line unsorted, and whether the failure is a declared
+-- breach whose @BECAUSE@ was given and not read by the log: its reason is not in
+-- the line, so two histories that differ only in it are one state
+-- (legalese/l4-ide#1225, case 3).
+lostFailureEntries :: Position -> [(Text, Bool)]
+lostFailureEntries pos = case pos.posResidual of
   Just (ValBreached _) -> []
   Just ValFulfilled    -> []
-  _ -> sort [ line | (line, mInstant) <- go Nothing pos.posSteps, maybe True (== pos.posClock) mInstant ]
+  _ -> [ (line, unread) | (line, unread, mInstant) <- go Nothing pos.posSteps, maybe True (== pos.posClock) mInstant ]
   where
     -- the instant of a declared breach is the stamp of the event that reached
     -- it, which is the last step before it that has one
@@ -779,16 +786,21 @@ lostFailures pos = case pos.posResidual of
     go lastClock (st : rest) =
       let clock' = maybe lastClock Just st.dsClock
           here = case (st.dsOutcome, st.dsNorm) of
-            (Breached summary, _)        -> [ (line, lastClock) | line <- map summaryLine summary.bsFailures ]
-            (Matched ToBreach, Just k)   -> [ ("missed by " <> bearer k <> site k, st.dsClock) ]
-            (Expired ToBreach d, Just k) -> [ ("missed by " <> bearer k <> site k, maybe (Just d) Just st.dsEffective) ]
+            (Breached summary, _)        -> [ (summaryLine f, unreadReason f, lastClock) | f <- summary.bsFailures ]
+            (Matched ToBreach, Just k)   -> [ ("missed by " <> bearer k <> site k, False, st.dsClock) ]
+            (Expired ToBreach d, Just k) -> [ ("missed by " <> bearer k <> site k, False, maybe (Just d) Just st.dsEffective) ]
             _ -> []
       in here <> go clock' rest
     summaryLine = \ case
       MissedSummary mParty action _ -> "missed " <> action <> " by " <> fromMaybe "an unforced party" mParty
-      DeclaredSummary NobodyNamed reason -> "declared, naming nobody" <> because reason
-      DeclaredSummary (PartyNamed mParty) reason -> "declared by " <> fromMaybe "an unforced party" mParty <> because reason
-    because = maybe "" (" because " <>)
+      DeclaredSummary NobodyNamed reason unread -> "declared, naming nobody" <> because reason unread
+      DeclaredSummary (PartyNamed mParty) reason unread -> "declared by " <> textShow (fromMaybe "an unforced party" mParty) <> because reason unread
+    unreadReason = \ case
+      DeclaredSummary _ _ unread -> unread
+      MissedSummary{}            -> False
+    -- the parts are quoted, so that a party named `carol because went` is not the party
+    -- carol with the reason "went"; a reason that was given and not read is not no reason
+    because reason unread = maybe "" ((" because " <>) . textShow) reason <> (if unread then " (reason not read)" else "")
     bearer k = fromMaybe (fromMaybe "an unforced party" k.nkBearer) k.nkBearerName
     site k = maybe "" (\ r -> " at " <> textShow r.start.line <> ":" <> textShow r.start.column) k.nkSite
 
@@ -2966,13 +2978,21 @@ expand ex node = do
                       <> [ TriedUntried (label <> " " <> what) why | (what, why) <- ins.inCuts ])
             pure (concat ran <> map (TriedRefused . refusalFor party raw) refusals)
   grid <- offGrid ex pos
-  pure (moves <> grid <> unreadTried)
+  pure (moves <> grid <> unreadTried <> reasonsNotKept)
   where
     -- a norm waiting behind a breach that no obligation held before it
     -- accounts for (usually one armed by the continuation of a sibling that was
     -- taken; an EVERY member whose obligation the parent did not hold is
     -- another) is in no residual the explorer can read; naming it is the least
     -- it owes, because the breached position looks finished and is not
+    -- the reason of a declared breach on a lost side is in the key only where the log
+    -- read it ('L4.EvaluateLazy.Machine.peekReason'); a lost side that declared a breach
+    -- with a BECAUSE that has to be worked out has none, and two histories that differ
+    -- only in it are one state
+    reasonsNotKept =
+      [ TriedUntried "the BECAUSE of a declared breach on a lost side"
+          "it has to be worked out and was not read when the breach was logged, so the state does not keep it: two histories that differ only in it are one state, and a breach can show the other's BECAUSE, or name parties that a run does not (legalese/l4-ide#1377)"
+      | any snd (lostFailureEntries node.ndPos) ]
     unreadTried = [ TriedUntried (unreadLine k)
                       "it is still running and is not one the explorer held before it: usually armed after the breach, by the continuation of a part that was then taken, or on a side of an ROR that was lost or dropped, or left running by an earlier call whose answer is the contract explored here, so what it asks and when cannot be read back"
                   | k <- node.ndPos.posUnread ]
