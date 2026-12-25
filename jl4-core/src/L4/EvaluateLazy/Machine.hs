@@ -3567,11 +3567,20 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
         pure (mark, s, sc.scLockstep)
   -- NORM-LOG-SPEC N17: an ROR runs in step too, unless an alternative could
   -- refuse or read an unknown input ('heldBackFromStep')
+  --
+  -- An @ROR@ chain is one node, whatever its brackets (legalese/l4-ide#1384):
+  -- an @ROR@ written directly as an operand of one that is held back is held
+  -- back with it, as the alternatives of that one are run one after the
+  -- other. 'heldBackFromStep' reads everything reachable from an operand, so
+  -- an @ROR@ is held back whenever one inside it is, and only an inner @ROR@
+  -- that had nothing to hold it back was ever left in step.
+  let inheritsHold = Map.member heldRorUnique env0
   rorInStep <- case (op, rs) of
     _ | Just (_, _, stepped) <- known -> pure stepped
     (ValROr, [_, _]) | stepOn -> asks (.rorInStep) >>= \ case
       False -> pure False
-      True  -> heldBackFromStep env0 rexpr2 >>= \ case
+      True | inheritsHold -> pure False
+           | otherwise -> heldBackFromStep env0 rexpr2 >>= \ case
         True  -> pure False
         False -> not <$> heldBackFromStep env0 rexpr1
     _                         -> pure False
@@ -3590,7 +3599,13 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
         Nothing ->
           let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
           in ((s, s, 0), st)
-      env = Map.delete lifecycleScopeUnique env0
+      holdsChain = case (op, known) of
+        (ValROr, Nothing) -> not rorInStep && stepOn
+        _                 -> False
+      env = (case (holdsChain, rs) of
+               (True, mark : _) -> Map.insert heldRorUnique mark
+               _                -> Map.delete heldRorUnique)
+            (Map.delete lifecycleScopeUnique env0)
       outerPath = outer.ssPath
       rsite = operandsSite rexpr1 rexpr2
   liftIO (writeIORef sref opened)
@@ -3632,7 +3647,7 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
       -- compound anchors to the obligation the compound is attached
       -- to ('operandHandoff').
       operandHandoff env rexpr1
-      maybeEvaluate (operandEnv env) rexpr1 -- TODO: build application
+      maybeEvaluate (operandEnvFor rexpr1 env) rexpr1 -- TODO: build application
 
 -- ----------------------------------------------------------------------------
 -- Operands in step (smucclaw/l4-ide#1069; NORM-LOG-SPEC N10, option A).
@@ -6409,7 +6424,7 @@ backwardContractFrame val = \ case
     pushFrame $ App1Operand args Nothing
     -- R-Q7B: the right operand is handed off like the left one was
     operandHandoff env rexpr2
-    maybeEvaluate (operandEnv env) rexpr2
+    maybeEvaluate (operandEnvFor rexpr2 env) rexpr2
 
   RBinOp2 MkRBinOp2 {..}
     -- if both obligations have been breached — with ANY mix of breach kinds
@@ -7838,7 +7853,7 @@ barrierStateLest ctx lestExpr dueRef tRef cellRef seenAt = do
 
 -- | The three uniques. Sort @l@ is used nowhere else (@b@ builtins, @c@
 -- checker, @d@ discharge, @e@ evaluator, @s@ the barrier's sentinels).
-lifecycleScopeUnique, lifecycleOutlastsGroupUnique, lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique, lifecycleActorUnique :: Unique
+lifecycleScopeUnique, lifecycleOutlastsGroupUnique, lifecycleJoinUnique, lifecycleDeadlineUnique, lifecycleArmingUnique, lifecycleOriginUnique, lifecycleInstantUnique, lifecycleClockUnique, lifecycleArmedUnique, lifecycleResumedUnique, lifecyclePausedUnique, lifecycleHandedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleGroupWithinUnique, lifecycleGroupFromUnique, lifecycleGroupDeadlineUnique, lifecycleActorUnique, heldRorUnique :: Unique
 lifecycleJoinUnique     = MkUnique 'l' 1 lifecycleUri
 lifecycleDeadlineUnique = MkUnique 'l' 2 lifecycleUri
 lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
@@ -7894,6 +7909,12 @@ lifecycleResumedUnique  = MkUnique 'l' 8 lifecycleUri
 -- act, or whose missed deadline, led to it, and whose ledger a bare @RECALL@ in
 -- it reads. Not there if nobody was ('leaveResidual', 'actingAs').
 lifecycleActorUnique    = MkUnique 'l' 16 lifecycleUri
+
+-- | Bound in the environment of an operand that is itself an @ROR@, written
+-- directly as an operand of an @ROR@ that is held back from the in-step path
+-- ('startCompound'): the operand is held back with it. Only the key matters;
+-- it is bound to a cell that is there already.
+heldRorUnique           = MkUnique 'l' 20 lifecycleUri
 
 -- | Bound in the environment of a compound that stood open when its events ran out
 -- ('leftOpen'), to the mark by which 'startCompound' knows it again. Not there
@@ -8067,6 +8088,20 @@ operandHandoff env = \ case
 -- not handed off.
 operandEnv :: Environment -> Environment
 operandEnv = Map.delete lifecycleHandedUnique
+
+-- | The environment an operand of a compound is evaluated in. The hold of an
+-- @ROR@ that is held back ('heldRorUnique') goes on to an operand that is itself
+-- an @ROR@, written there, and not to any other: what a duty written inside an
+-- operand reaches later is not one of its alternatives.
+operandEnvFor :: MaybeEvaluated -> Environment -> Environment
+operandEnvFor operand env
+  | isRor     = operandEnv env
+  | otherwise = operandEnv (Map.delete heldRorUnique env)
+  where
+    isRor = case operand of
+      Left ROr {}               -> True
+      Right (ValROp _ ValROr _ _) -> True
+      _                         -> False
 
 -- | The unique a lifecycle VALUE reads ('Lifecycle', §2.6 card B1): the
 -- same three the anchors read.

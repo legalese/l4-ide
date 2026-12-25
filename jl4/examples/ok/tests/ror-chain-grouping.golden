@@ -1,0 +1,65 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ror-chain-grouping.l4:26:8-15:
+  I found a problem while checking the assumption of `unknown`:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+    
+      `unknown`
+    
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+    
+      § <heading>
+          GIVEN unknown IS A NUMBER
+    
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+    
+    The manual explains the move: doc/reference/types/ASSUME.md.
+ror-chain-grouping.l4:88:1-89:24:
+  FULFILLED
+ror-chain-grouping.l4:90:1-91:24:
+  FULFILLED
+ror-chain-grouping.l4:92:1-93:24:
+  FULFILLED
+ror-chain-grouping.l4:94:1-95:24:
+  FULFILLED
+ror-chain-grouping.l4:96:1-97:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-chain-grouping.l4:98:1-99:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-chain-grouping.l4:100:1-101:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-chain-grouping.l4:102:1-103:24:
+  FULFILLED
+ror-chain-grouping.l4:104:1-105:24:
+  FULFILLED
+ror-chain-grouping.l4:106:1-107:24:
+  The model refuses to answer:
+    not modelled
+ror-chain-grouping.l4:108:1-109:24:
+  The model refuses to answer:
+    not modelled
+ror-chain-grouping.l4:110:1-111:16:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-chain-grouping.l4:112:1-113:16:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-chain-grouping.l4:114:1-116:24:
+  FULFILLED
+  Official record:
+    COMMIT `m` IS 1   [source=COMMIT, at=2025-01-31T15:45:30Z]
+    COMMIT `saw` IS JUST OF 1   [party=R, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-chain-grouping.l4:117:1-119:24:
+  FULFILLED
+  Official record:
+    COMMIT `m` IS 1   [source=COMMIT, at=2025-01-31T15:45:30Z]
+    COMMIT `saw` IS JUST OF 1   [party=R, source=COMMIT, at=2025-01-31T15:45:30Z]

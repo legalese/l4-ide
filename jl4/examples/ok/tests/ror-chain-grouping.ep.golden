@@ -1,0 +1,119 @@
+-- A chain of ROR is one node, whatever its brackets (legalese/l4-ide#1384).
+--
+-- An ROR is held back from the in-step path, and its alternatives are run one
+-- after the other, when anything reachable from one of them could refuse or read
+-- an input that is not known (NORM-LOG-SPEC N17). That was judged on the two
+-- operands of each ROR, so in `(a ROR b) ROR c`, with `c` refusing, the outer ROR
+-- was held back and the inner `a ROR b` was not: it ran in step, and starting
+-- `b` worked out a deadline that divides by zero before `a` was fulfilled. In
+-- `a ROR (b ROR c)` both were held back, `a` was fulfilled first, and `b` was
+-- never started. The same three alternatives, in the same order, gave `Division
+-- by zero` or `FULFILLED` by their brackets.
+--
+-- An ROR written directly as an operand of one that is held back is held back
+-- with it, at any depth. Every row below gives what the grouping that was held
+-- back all along gave (`a` is fulfilled by P's act at 1; `b` has a deadline that
+-- divides by zero; `c` refuses; `u` waits on an input nobody supplied).
+-- `ROR` is right-associative, so `a ROR b ROR c` is `a ROR (b ROR c)`.
+--
+-- With a record: a held-back ROR drops nothing, so what `writer` recorded is
+-- not skipped by a plain RECALL (N18's skip is for an ROR run in step). Before,
+-- the left grouping skipped it and the right did not.
+
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+ASSUME unknown IS A NUMBER
+
+GIVETH A DEONTIC Party Act
+`a` MEANS PARTY P MUST x WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`b` MEANS PARTY Q MUST y WITHIN (1 / 0)
+
+GIVETH A DEONTIC Party Act
+`c` MEANS REFUSE "not modelled"
+
+GIVETH A DEONTIC Party Act
+`u` MEANS PARTY Q MUST y WITHIN unknown
+
+GIVETH A DEONTIC Party Act
+`left` MEANS (`a` ROR `b`) ROR `c`
+
+GIVETH A DEONTIC Party Act
+`right` MEANS `a` ROR (`b` ROR `c`)
+
+GIVETH A DEONTIC Party Act
+`bare` MEANS `a` ROR `b` ROR `c`
+
+GIVETH A DEONTIC Party Act
+`right, refusal second` MEANS `a` ROR (`c` ROR `b`)
+
+GIVETH A DEONTIC Party Act
+`b first` MEANS `b` ROR (`a` ROR `c`)
+
+GIVETH A DEONTIC Party Act
+`b first, left` MEANS (`b` ROR `a`) ROR `c`
+
+GIVETH A DEONTIC Party Act
+`two` MEANS `a` ROR `b`
+
+GIVETH A DEONTIC Party Act
+`left, unknown` MEANS (`a` ROR `b`) ROR `u`
+
+GIVETH A DEONTIC Party Act
+`right, unknown` MEANS `a` ROR (`b` ROR `u`)
+
+GIVETH A DEONTIC Party Act
+`refusal first, right` MEANS `c` ROR (`a` ROR `b`)
+
+GIVETH A DEONTIC Party Act
+`refusal first, left` MEANS (`c` ROR `a`) ROR `b`
+
+GIVETH A DEONTIC Party Act
+`writer` MEANS COMMIT `m` IS 1 HENCE PARTY P MUST x WITHIN 10
+
+GIVETH A DEONTIC Party Act
+`winner` MEANS PARTY Q MUST y WITHIN 10
+
+GIVETH A DEONTIC Party Act
+`reader` MEANS PARTY R MUST z WITHIN 20 HENCE COMMIT `saw` IS (RECALL OFFICIAL's `m`) HENCE FULFILLED
+
+GIVETH A DEONTIC Party Act
+`records, left` MEANS (((`writer` ROR `winner`) ROR `c`) RAND `reader`)
+
+GIVETH A DEONTIC Party Act
+`records, right` MEANS ((`writer` ROR (`winner` ROR `c`)) RAND `reader`)
+
+#TRACE `left` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `right` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `bare` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `right, refusal second` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `b first` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `b first, left` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `two` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `left, unknown` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `right, unknown` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `refusal first, right` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `refusal first, left` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `left` AT 0 WITH
+    WAITUNTIL 0
+#TRACE `right` AT 0 WITH
+    WAITUNTIL 0
+#TRACE `records, left` AT 0 WITH
+    PARTY Q DOES y AT 5
+    PARTY R DOES z AT 8
+#TRACE `records, right` AT 0 WITH
+    PARTY Q DOES y AT 5
+    PARTY R DOES z AT 8

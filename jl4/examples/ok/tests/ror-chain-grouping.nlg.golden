@@ -1,0 +1,15 @@
+executing contract `left` at 0 with the following events: party `P` did `x` at 1
+executing contract `right` at 0 with the following events: party `P` did `x` at 1
+executing contract `bare` at 0 with the following events: party `P` did `x` at 1
+executing contract `right, refusal second` at 0 with the following events: party `P` did `x` at 1
+executing contract `b first` at 0 with the following events: party `P` did `x` at 1
+executing contract `b first, left` at 0 with the following events: party `P` did `x` at 1
+executing contract `two` at 0 with the following events: party `P` did `x` at 1
+executing contract `left, unknown` at 0 with the following events: party `P` did `x` at 1
+executing contract `right, unknown` at 0 with the following events: party `P` did `x` at 1
+executing contract `refusal first, right` at 0 with the following events: party `P` did `x` at 1
+executing contract `refusal first, left` at 0 with the following events: party `P` did `x` at 1
+executing contract `left` at 0 with the following events: `WAITUNTIL` with 0
+executing contract `right` at 0 with the following events: `WAITUNTIL` with 0
+executing contract `records, left` at 0 with the following events: party `Q` did `y` at 5 party `R` did `z` at 8
+executing contract `records, right` at 0 with the following events: party `Q` did `y` at 5 party `R` did `z` at 8
