@@ -23,7 +23,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "examples" </> "ok"
 
-history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind, slowNeverReached :: FilePath
+history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind, neverReached, neverReachedThenAnother, slowNeverReached, heavyStart, overTheBound, owedNote :: FilePath
 history = dir </> "trace-order-history.l4"
 waituntil = dir </> "trace-order-waituntil.l4"
 unplaced = dir </> "trace-order-unplaced.l4"
@@ -35,10 +35,15 @@ heldApart = dir </> "trace-order-held-apart.l4"
 lateSigner = dir </> "trace-order-late-signer.l4"
 dated = "tests-cli" </> "fixtures" </> "trace-order" </> "dated-out-of-order.l4"
 grind = "tests-cli" </> "fixtures" </> "trace-order" </> "grind.l4"
+neverReached = "tests-cli" </> "fixtures" </> "trace-order" </> "never-reached.l4"
+neverReachedThenAnother = "tests-cli" </> "fixtures" </> "trace-order" </> "never-reached-then-another.l4"
 slowNeverReached = "tests-cli" </> "fixtures" </> "trace-order" </> "slow-never-reached.l4"
+heavyStart = "tests-cli" </> "fixtures" </> "trace-order" </> "heavy-start.l4"
+overTheBound = "tests-cli" </> "fixtures" </> "trace-order" </> "over-the-bound.l4"
+owedNote = "tests-cli" </> "fixtures" </> "trace-order" </> "owed-note-never-reached.l4"
 
 fixtures :: [FilePath]
-fixtures = [history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind, slowNeverReached]
+fixtures = [history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind, neverReached, neverReachedThenAnother, slowNeverReached, heavyStart, overTheBound, owedNote]
 
 -- | The text of each evaluation of a run, in order: what follows each
 -- @Evaluation[n]@ heading up to the next.
@@ -240,15 +245,85 @@ spec bin = describe "the events of a #TRACE are taken in the order the run puts 
     lout `shouldSatisfy` ("I stopped the run: this took longer than 1 second" `isInfixOf`)
     (realToFrac (diffUTCTime finished started) :: Double) `shouldSatisfy` (< 40)
 
-  -- legalese/l4-ide#1349. The note that l4 run prints under a FULFILLED result replays each trace's history,
-  -- and a limit passed in one trace's replay used to refuse every evaluation of the next trace's, so that
-  -- each of its events was read as taken by nobody.
-  describe "each trace's history replay has its own run stop (legalese/l4-ide#1349)" $ do
+  -- legalese/l4-ide#1349. A time that never ends, written for an event the run never reaches, was worked
+  -- out by `l4 lts` and by the note under `l4 run`'s result under the counted work number alone: 10 000 000
+  -- steps, which took 8.2 s (`l4 lts`) and 10.7 s (`l4 run`) on a 10-core Mac on 2026-12-25, one run each,
+  -- before the change, and 0.05 s and 0.07 s after it (1.7 s for a first `l4 run`, which loaded the
+  -- libraries cold). Each now holds the time of an event to the bound that the run puts on a time before its
+  -- events. The bound below is under the shortest reading from before the change and three times the
+  -- longest from after it. A start, and what `l4 explore` reads, are not held to it: a number is needed
+  -- there, and the tests say what each does.
+  describe "a time worked out from outside the run is held to the bound the run puts on it (legalese/l4-ide#1349)" $ do
     let timed args = do
           started <- getCurrentTime
           out <- runL4 bin args
           finished <- getCurrentTime
           pure (out, realToFrac (diffUTCTime finished started) :: Double)
+        bound = 5
+
+    it "finishes l4 run on a time that never ends, for an event the run never reaches, with the result it had" $ do
+      (Output ec sout _, took) <- timed ["run", neverReached]
+      ec `shouldBe` ExitSuccess
+      case evaluations sout of
+        [only] -> do
+          only `shouldSatisfy` ("FULFILLED" `isInfixOf`)
+          only `shouldNotSatisfy` ("HISTORY EVENTS PASSED OVER" `isInfixOf`)
+        other -> expectationFailure ("expected one evaluation, got " <> show (length other))
+      (took < bound) `shouldBe` True
+
+    it "finishes l4 lts on it, at the clock where the contract ended" $ do
+      (Output ec lout _, took) <- timed ["lts", neverReached]
+      ec `shouldBe` ExitSuccess
+      clocks lout `shouldBe` ["1"]
+      lout `shouldSatisfy` ("FULFILLED" `isInfixOf`)
+      (took < bound) `shouldBe` True
+
+    it "gives a trace that is owed a note the note, under --eval-timeout 3, though a time that never ends is written after its events" $ do
+      -- the replay used to run the time to the limit, 3 s in, and the trace had no note
+      (Output ec sout _, took) <- timed ["run", owedNote, "--eval-timeout", "3"]
+      ec `shouldBe` ExitSuccess
+      case evaluations sout of
+        [only] -> only `shouldSatisfy` ("HISTORY EVENTS PASSED OVER 1: event 1, `PARTY tenant DOES ping AT 1` (no obligation took it)" `isInfixOf`)
+        other -> expectationFailure ("expected one evaluation, got " <> show (length other))
+      (took < bound) `shouldBe` True
+
+    it "leaves the time of an event that is over the bound out of the clock in l4 lts, and has l4 explore read it" $ do
+      -- 30 000 iterations of a loop come to 50 after about a tenth of a second, which is over the bound
+      Output ec lout _ <- runL4 bin ["lts", overTheBound]
+      ec `shouldBe` ExitSuccess
+      clocks lout `shouldBe` ["1"]
+      Output _ eout _ <- runL4 bin ["explore", overTheBound, "--from-trace", "--max-depth", "0"]
+      asAt eout `shouldBe` ["50"]
+
+    it "reads a trace's start, written as a name, however long it takes: the clock begins at it in l4 lts and l4 explore" $ do
+      Output ec lout _ <- runL4 bin ["lts", heavyStart]
+      ec `shouldBe` ExitSuccess
+      clocks lout `shouldBe` ["50"]
+      lout `shouldSatisfy` ("due by 60 (10 from now)" `isInfixOf`)
+      Output _ eout _ <- runL4 bin ["explore", heavyStart, "--from-trace", "--max-depth", "0"]
+      asAt eout `shouldBe` ["50"]
+
+    it "refuses a history time that goes over the step limit in plain sentences, naming the limit" $ do
+      -- the time never ends, and the limit is set low so that the refusal is quick
+      Output ec _ eerr <- runL4 bin ["explore", neverReached, "--from-trace", "--max-depth", "0", "--max-steps", "1000"]
+      ec `shouldBe` ExitFailure 1
+      eerr `shouldSatisfy` ("which could not be worked out, so it cannot say when it happened. I stopped evaluating: it took more than 1000 steps" `isInfixOf`)
+
+    it "explores every trace whose history names a time that is over the bound, as it did, and says where the clock stands" $ do
+      -- the reference page on dated traces says why `l4 explore` stands at 5 where `l4 run` stands at 3 for the first trace (legalese/l4-ide#1369)
+      Output _ eout eerr <- runL4 bin ["explore", unplaced, "--from-trace", "--max-depth", "0"]
+      asAt eout `shouldBe` ["5", "5", "5"]
+      (eout <> eerr) `shouldNotSatisfy` ("so it cannot say when it happened" `isInfixOf`)
+
+    it "gives the trace after it no note under --eval-timeout 3, as the file gives it with no limit" $ do
+      Output ec sout _ <- runL4 bin ["run", neverReachedThenAnother, "--eval-timeout", "3"]
+      ec `shouldBe` ExitSuccess
+      case evaluations sout of
+        [first, second] -> do
+          first `shouldSatisfy` ("FULFILLED" `isInfixOf`)
+          second `shouldSatisfy` ("FULFILLED" `isInfixOf`)
+          second `shouldNotSatisfy` ("HISTORY EVENTS PASSED OVER" `isInfixOf`)
+        other -> expectationFailure ("expected two evaluations, got " <> show (length other))
 
     -- a time that takes about 40 s to work out is held to the limits of the command, and each
     -- trace's replay has its own stop, so the limit that one passes does not refuse the next one's

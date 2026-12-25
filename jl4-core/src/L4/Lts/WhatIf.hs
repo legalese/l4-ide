@@ -506,8 +506,9 @@ data Position = MkPosition
     -- answer is what is explored ('outsetPosition')
   , posNamed :: ![Rational]
     -- ^ the stamps of the trace as written (its start and its events) that the
-    -- file writes as a name or a computation and not as a number, as the
-    -- evaluator gave them ('namedStamps'); a stamp it could not work out is not
+    -- file writes as a name or a computation and not as a number: the start as
+    -- the evaluator gave it ('namedStamps'), and an event's time as the run
+    -- works it out ('stampsOf'); a stamp that is not worked out is not
     -- here. They are read once for a trace and carried to every position a
     -- hypothetical leads to, so that the clock does not wait on the evaluator
     -- again for each candidate
@@ -969,12 +970,17 @@ positionFrom rig tr extra named stamps (topLevel, mres) = flip fmap mres \ (res,
       }
 
 -- | What the evaluator says each of these stamps is, for those the file does
--- not write as a number: an @AT@ or a @WAITUNTIL@ that names a value or
--- computes one (@`start`@, @`start` PLUS 2@). Each is run as an @#EVAL@ in the
--- module, beside no other directive ('evalInModule'); one that does not come
--- to a number is left out, and the clock then goes without it. A stamp that is
--- a date belongs to a dated trace, whose clock is read from the run
--- ('positionFrom'), and is not run here. With 'literalOnly' nothing is run.
+-- not write as a number: a trace's start, written as a name or a computation
+-- (@`start`@, @`start` PLUS 2@). Each is run as an @#EVAL@ in the module, beside
+-- no other directive ('evalInModule'), under the counted budgets of a
+-- directive and no tighter bound: a start is a number that the clock begins
+-- from, which a clock that goes without it would guess as 0, so it is worked out
+-- however long it takes, as it was before an event's time was held to the
+-- bound the run puts on one ('stampsOf'; legalese/l4-ide#1349, decided by
+-- Claude 2026-12-25, pending Meng's review). One that does not come to a
+-- number is left out, and the clock then goes without it. A stamp that is a date
+-- belongs to a dated trace, whose clock is read from the run ('positionFrom'),
+-- and is not run here. With 'literalOnly' nothing is run.
 namedStamps :: Closed -> [Expr Resolved] -> IO [Rational]
 namedStamps closed stamps = case closed.clEval of
   Nothing -> pure []
@@ -984,7 +990,7 @@ namedStamps closed stamps = case closed.clEval of
       _                   -> Nothing
 
 -- | The times of the events that the file writes as a name or a computation, as
--- the evaluator gave them ('posNamed'), from the events' 'Stamp's.
+-- the run works them out ('posNamed'), from the events' 'Stamp's.
 namedOf :: [Expr Resolved] -> [Stamp] -> [Rational]
 namedOf events stamps =
   [ v | (e, st) <- zip events stamps, Just at <- [stampExpr e], isNothing (literalStamp at), Just v <- [st.stTime] ]
@@ -992,9 +998,10 @@ namedOf events stamps =
 -- | What one event of a trace stands for: the time the run places it by when it
 -- puts the trace's events in order ('placementsOf'), and the time it stands for,
 -- which is the clock when it is the last of them. A @WAITUNTIL@ is placed by
--- nothing and stands for its time, and so is an event whose time the run cannot
--- work out before the events (it fails, goes over its own bound, needs an effect
--- or a ledger), which stands for what the evaluator says it is.
+-- nothing and stands for its time, worked out as a placed time is. An event
+-- whose time the run cannot work out before the events (it fails, goes over its
+-- own bound, needs an effect or a ledger) stands for no time, and the clock goes
+-- without it (legalese/l4-ide#1349).
 data Stamp = MkStamp
   { stPlace :: !(Maybe Rational)
   , stTime  :: !(Maybe Rational)
@@ -1033,8 +1040,10 @@ placeOne rig at = do
 
 -- | The 'Stamp' of each event of a trace, in the order the events are given.
 -- The time an event stands for is read where it is a literal, and for a name or
--- a computation from the reader ('namedStamps' does the same for the clock's
--- fallback); with 'literalOnly' nothing is worked out.
+-- a computation as the run works it out ('clPlace', under the bound the run puts
+-- on a time: one that is not worked out is left out of the clock, and the
+-- time of a trace's start is not read here, 'namedStamps'); with 'literalOnly'
+-- nothing is worked out.
 stampsOf :: Closed -> Expr Resolved -> [Expr Resolved] -> IO [Stamp]
 stampsOf closed start events = do
   placed <- placementsOf closed start events
@@ -1043,8 +1052,16 @@ stampsOf closed start events = do
       Nothing -> pure Nothing
       Just at -> case literalStamp at of
         Just r -> pure (Just r)
-        Nothing -> listToMaybe <$> namedStamps closed [at]
+        -- the time the run places the event by is the time worked out, by the
+        -- same function: it is not worked out again, and one that was not
+        -- worked out is not worked out the second time
+        Nothing | placementTried e -> pure place
+                | otherwise -> maybe (pure Nothing) ($ at) closed.clPlace
     pure (MkStamp {stPlace = place, stTime = time})
+  where
+    -- an event whose time 'placementsOf' tried to work out: one the run places
+    -- by its time, on a trace that is not dated
+    placementTried e = not (isDatedStart start) && isJust (eventTimeExpr e)
 
 -- | The expression that gives an authored event its stamp: the time the run
 -- places it by ('eventTimeExpr'), or the argument of a @WAITUNTIL t@.
@@ -1657,7 +1674,10 @@ data Closed = MkClosed
     -- ^ what the run would place an event by when its time is this expression
     -- and not a number written out ('placeOne'); 'Nothing' for a time the run
     -- does not place before its events, and 'Nothing' here to work nothing out
-    -- ('literalOnly')
+    -- ('literalOnly'). It is also how the time of an event is read for the
+    -- clock when it is written as a name ('stampsOf'): a time that is not worked
+    -- out is left out. A deadline and a trace's start are read by 'clEval', which
+    -- is not held to that bound (legalese/l4-ide#1349)
   }
 
 -- | The reader for one rig, with no cache: one @#EVAL@ for each deadline

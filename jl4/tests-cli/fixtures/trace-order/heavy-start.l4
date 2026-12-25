@@ -1,0 +1,21 @@
+-- A trace that starts at a name, which takes more than 100 000 steps to work out
+-- (30 000 iterations of a one-line loop, about 0.1 s), with nothing under it.
+-- `l4 lts` and `l4 explore` read a start however long it takes, and not under the
+-- bound that the run puts on the time of an event before its events: the clock
+-- has to begin somewhere, and a clock that went without its start would begin at
+-- 0, and put the deadline at 10 where the run puts it at 60
+-- (legalese/l4-ide#1349).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER, acc IS A NUMBER
+GIVETH A NUMBER
+`count` n acc MEANS IF n <= 0 THEN acc ELSE `count` (n - 1) acc
+
+GIVETH A NUMBER
+`heavy fifty` MEANS `count` 30000 50
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+#TRACE `rent` AT `heavy fifty` WITH

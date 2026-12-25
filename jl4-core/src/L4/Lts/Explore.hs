@@ -176,6 +176,7 @@ import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy.Machine (anchorInstant, eventsInRunOrder, lifecycleActorUnique, lifecycleGroupDeadlineUnique, outOfDateOrderRefusal, pattern ValFulfilled)
 import L4.EvaluateLazy
   ( EntityInfo
+  , EvalConfig (..)
   , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
@@ -184,7 +185,7 @@ import L4.EvaluateLazy
   , prettyReductionOutcome
   )
 import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), NamedParty (..), NormKey (..), StepOutcome (..))
-import L4.EvaluateLazy.Exceptions (LimitStopped (..), isLimitStop)
+import L4.EvaluateLazy.Exceptions (EvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop)
 import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
 import L4.Lts.Marking (Bearer (..), Blame (..), BlameEntry (..), Countdown (..), LiveNorm (..), RawObligation (..), blameOf, liveObligations, modalWord, renderLive)
@@ -1562,22 +1563,47 @@ exploreClosed rig sites cache placed = (closedIn rig) {clEval = Just evalCached,
         Just v -> pure v
         Nothing -> do
           v <- placeOne rig at
+          -- a limit that stops the run, passed in working the time out, ends
+          -- the replay that asked for it, as one passed in working a deadline
+          -- out does. Only the replay under @l4 run@'s note reaches this: @l4
+          -- explore@ turns every time of the history into a number first
+          -- ('resolveHistory'). (legalese/l4-ide#1349; decided by Claude
+          -- 2026-12-25, pending Meng's review)
+          stopped <- maybe (pure Nothing) readIORef rig.rigConfig.runStop
+          for_ stopped \ (b, _) ->
+            throwIO (LimitStopped ("working out a time: " <> Text.unwords (prettyEvalException (UserEvalException (OverBudget b)))))
           modifyIORef' placed (Map.insert key v)
           pure v
 
 -- | One @#EVAL@ of a closed expression in the module, read as an instant: a
 -- NUMBER as it is, a DATE by its serial (as the machine lowers an anchor).
-evalInstantIn :: Rig -> Expr Resolved -> IO (Maybe Rational)
+-- Worked out under the counted budgets of a directive and no tighter bound:
+-- the clock a replay starts from and the instants of a history have to be
+-- numbers, and a time that is over the bound the run puts on a time before its
+-- events, which the run leaves where it is written, would otherwise have none
+-- (legalese/l4-ide#1349; decided by Claude 2026-12-25, pending Meng's review).
+-- 'Left' says why there is no instant, as the words that follow "which" in the
+-- refusal (a value that is not an instant, or a program's own error, or an
+-- evaluation that went over a limit), and, for a limit, the evaluator's own
+-- words for it.
+evalInstantIn :: Rig -> Expr Resolved -> IO (Either (Text, Maybe Text) Rational)
 evalInstantIn rig e = do
   let MkModule a uri (MkSection sa sn saka sg decls) = withoutDirectives rig.rigModule
       m' = MkModule a uri (MkSection sa sn saka sg (decls <> [Directive emptyAnno (LazyEval emptyAnno e)]))
+      neither = Left ("is neither a number nor a date the explorer can read", Nothing)
   (_, results) <- execEvalModuleWithDeonticLog rig.rigConfig rig.rigEntityInfo rig.rigEnv m'
   pure case results of
-    ((res, _) : _) | Reduction (Reduced (MkNF v)) <- res.result -> case v of
-      ValNumber r -> Just r
-      ValDate d   -> either (const Nothing) Just (anchorInstant (ValDate d))
-      _           -> Nothing
-    _ -> Nothing
+    ((res, _) : _) | Reduction o <- res.result -> case o of
+      Reduced (MkNF (ValNumber r)) -> Right r
+      Reduced (MkNF (ValDate d)) -> either (const neither) Right (anchorInstant (ValDate d))
+      ReducedErrored exc | isLimitStop exc -> Left ("could not be worked out", Just (Text.unwords (prettyEvalException exc)))
+      _ -> neither
+    _ -> neither
+
+-- | A refusal, then the evaluator's own words for the limit it stopped at, as
+-- a sentence of their own.
+withTheEvaluatorsWords :: Text -> Maybe Text -> Text
+withTheEvaluatorsWords refusal = maybe refusal (\ said -> refusal <> ". " <> said)
 
 -- | The start with its clock read. A literal @AT@ is its own clock; any
 -- other is evaluated once, here, so that the replay is handed a number. A start
@@ -1596,8 +1622,8 @@ resolveStart rig start0 = resolveHistory rig start0 >>= \ case
     Nothing -> case start.stAt of
       Lit _ (NumericLit _ r) -> pure (Right start {stClock = Just r})
       e -> evalInstantIn rig e >>= \ case
-        Just r  -> pure (Right start {stClock = Just r})
-        Nothing -> pure (Left ("the start of the trace, `AT " <> prettyLayout e <> "`, is neither a number nor a date the explorer can read, so it cannot say where the clock begins"))
+        Right r  -> pure (Right start {stClock = Just r})
+        Left (why, said) -> pure (Left (withTheEvaluatorsWords ("the start of the trace, `AT " <> prettyLayout e <> "`, " <> why <> ", so it cannot say where the clock begins") said))
   where
     -- the trace's own events, not the @WAITUNTIL@ that @--now@ adds
     inDateOrder start = case start.stClock of
@@ -1636,9 +1662,9 @@ resolveHistory rig start = fmap (\ h -> start {stHistory = h}) . sequence <$> tr
     instant e = \ case
       Lit _ (NumericLit _ r) -> pure (Right r)
       t -> evalInstantIn rig t >>= \ case
-        Just r  -> pure (Right r)
-        Nothing -> pure (Left ("the history's event `" <> oneLine (prettyLayout e) <> "` is at `" <> prettyLayout t
-          <> "`, which is neither a number nor a date the explorer can read, so it cannot say when it happened"))
+        Right r  -> pure (Right r)
+        Left (why, said) -> pure (Left (withTheEvaluatorsWords ("the history's event `" <> oneLine (prettyLayout e) <> "` is at `" <> prettyLayout t
+          <> "`, which " <> why <> ", so it cannot say when it happened") said))
     number = Lit emptyAnno . NumericLit emptyAnno
     -- a name already printed in backticks is not quoted again
     quoted t = if "`" `Text.isPrefixOf` t && "`" `Text.isSuffixOf` t then t else "`" <> t <> "`"

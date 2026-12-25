@@ -1,0 +1,20 @@
+-- The same, with an unrelated trace after it, whose only event fulfils the
+-- contract: it has nothing passed over, whatever limit the first trace's events
+-- were worked out under (legalese/l4-ide#1349).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n + 1)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 1
+  PARTY tenant DOES ping AT `spin` 0
+
+-- an unrelated trace after it
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 2
