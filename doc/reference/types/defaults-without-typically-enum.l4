@@ -1,0 +1,28 @@
+-- Defaults without TYPICALLY, recipe 4: a choice that carries facts.
+-- Page: doc/reference/types/defaults-without-typically.md
+--
+-- A choice such as Circle or Rect carries facts of its own. It is built with
+-- every one of them written, so there is no field to leave out and no usual
+-- value to fall back on: a shape that is usually a circle of radius 1 is
+-- written out as `Circle WITH radius IS 1`, wherever it is built.
+
+DECLARE Shape IS ONE OF
+  Circle HAS radius IS A NUMBER
+  Rect HAS width  IS A NUMBER
+           height IS A NUMBER
+  Dot
+
+-- Every field of the choice is written, by name or by position.
+GIVETH A Shape
+`the usual shape` MEANS Circle WITH radius IS 1
+
+GIVETH A Shape
+`a tall rect` MEANS Rect WITH width IS 2, height IS 5
+
+GIVETH A Shape
+`a short rect` MEANS Rect 2 1
+
+#EVAL `the usual shape`
+#EVAL `a tall rect`
+#ASSERT `the usual shape` EQUALS (Circle 1)
+#ASSERT `a short rect` EQUALS (Rect WITH width IS 2, height IS 1)

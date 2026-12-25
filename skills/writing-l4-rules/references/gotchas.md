@@ -552,6 +552,7 @@ The column is all it reads, and three consequences are silent:
   Write the rule's sentence at the `GIVEN` keyword's column, or between `GIVETH` and the head at any indentation; above the head but indented past `GIVEN`, with no `GIVETH`, it is still the last parameter's.
 
 A trailing gloss and an own-line one on the same parameter, in the same language, collide: L4 warns and drops both.
+`TYPICALLY` is deprecated, to be removed, so do not add new ones; the lines below are for a file that already has one.
 A `TYPICALLY` default takes no annotation, so a gloss trailing it describes the parameter whatever the default is.
 An `l4` older than smucclaw/l4-ide#994 let a default that is a name such as `FALSE`, `EMPTY` or `NOTHING` take the gloss, silently; against one of those, put the gloss on the line below.
 One shape is reported rather than read: a gloss at the `GIVEN` column written between a parameter's type and a `TYPICALLY` on the next line is inside the parameter, so it warns "Not attached" instead of becoming the rule's sentence.

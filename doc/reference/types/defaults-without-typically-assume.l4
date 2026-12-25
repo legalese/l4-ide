@@ -1,0 +1,25 @@
+-- Defaults without TYPICALLY, recipe 5: an ASSUME that carries a TYPICALLY.
+-- Page: doc/reference/types/defaults-without-typically.md
+--
+-- The older file said
+--
+--     ASSUME `monthly rate` IS A NUMBER TYPICALLY 3
+--
+-- A run never took that 3: on an ASSUME, a TYPICALLY is checked and recorded
+-- and nothing more, so the rate was always a fact somebody had to supply.
+-- Move the ASSUME to a section GIVEN, as doc/reference/types/ASSUME.md says,
+-- and write it without the clause. A run of the file, and a case sent to
+-- l4 batch, then do what they did before. (An export to docassemble did read
+-- the clause, and pre-filled the question with 3; from this file it writes no
+-- default.)
+
+§ `Interest`
+    GIVEN `monthly rate` IS A NUMBER
+
+@export The interest on a balance for one month, as a percentage of the balance.
+GIVEN balance IS A NUMBER
+GIVETH A NUMBER
+`interest` MEANS balance TIMES `monthly rate` DIVIDED BY 100
+
+-- The section GIVEN is supplied with WITH.
+#ASSERT (`interest` WITH balance IS 1000, `monthly rate` IS 3) EQUALS 30

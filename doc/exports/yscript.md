@@ -80,6 +80,7 @@ Refused outright, by construction:
   Remove the `TYPICALLY` to export the rule, and let the consultation ask.
   A default on a fact the exported rule never reads is not refused; it carries nothing into the consultation.
   This backend has no note channel, so it refuses rather than say it dropped something.
+  `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md).
 - **`NOT`.**
   yscript's own negation keyword could not be confirmed against a primary source (both manuals this project could reach 403'd, and the worked examples available contain no negation), so this is refused rather than guessed — a wrong keyword in generated yscript would be a silent miscompile, not a loud one.
 - **`IMPLIES` / `EQUALS`.**

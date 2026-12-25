@@ -1,0 +1,27 @@
+-- Defaults without TYPICALLY, recipe 2 at the boundary: a record whose field a
+-- caller may leave out.
+-- Page: doc/reference/types/defaults-without-typically.md
+--
+-- A lease is a record. Its grace period is a field that a caller may leave
+-- out, so the field is a MAYBE NUMBER, and the rule that reads it says what
+-- to use when there is nothing.
+
+DECLARE Lease HAS
+  rent           IS A NUMBER
+  `grace period` IS A MAYBE NUMBER
+
+GIVETH A NUMBER
+`the usual grace period` MEANS 5
+
+@export Is the rent late? A lease that states no grace period gets the usual 5 days.
+GIVEN `days since the rent was due` IS A NUMBER
+      lease IS A Lease
+GIVETH A BOOLEAN
+`the rent is late` MEANS
+  `days since the rent was due` GREATER THAN
+    (CONSIDER lease's `grace period`
+       WHEN NOTHING THEN `the usual grace period`
+       WHEN JUST days THEN days)
+
+#ASSERT `the rent is late` 7 (Lease WITH rent IS 900, `grace period` IS NOTHING)
+#ASSERT NOT (`the rent is late` 7 (Lease WITH rent IS 900, `grace period` IS JUST 10))

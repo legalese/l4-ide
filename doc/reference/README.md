@@ -16,13 +16,14 @@ The reference describes exactly what each part of L4 is and does. To learn the l
 
 Describe the things your rules talk about: people, contracts, amounts, dates. The overview lists the built-in types (BOOLEAN, NUMBER, STRING, DATE) and the ready-made ones (LIST, MAYBE, EITHER).
 
-| Page                                   | What it covers                                                                                                          |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [DECLARE](types/DECLARE.md)            | Records with HAS, enumerations with ONE OF, computed fields, type synonyms, opaque types, parameterised types, A and AN |
-| [ASSUME (deprecated)](types/ASSUME.md) | The older spelling of an input, an opaque type or a refusal, and what to write instead                                  |
-| [TYPICALLY](types/TYPICALLY.md)        | A default value that stands until a fact is supplied: a rebuttable presumption                                          |
-| [FOR ALL](types/for-all.md)            | Functions that work for values of any type                                                                              |
-| [Coercions](types/coercions.md)        | Converting between NUMBER, STRING, DATE and other types                                                                 |
+| Page                                                                | What it covers                                                                                                          |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [DECLARE](types/DECLARE.md)                                         | Records with HAS, enumerations with ONE OF, computed fields, type synonyms, opaque types, parameterised types, A and AN |
+| [ASSUME (deprecated)](types/ASSUME.md)                              | The older spelling of an input, an opaque type or a refusal, and what to write instead                                  |
+| [TYPICALLY](types/TYPICALLY.md)                                     | A default value that stands until a fact is supplied: a rebuttable presumption (deprecated, to be removed)              |
+| [Defaults without `TYPICALLY`](types/defaults-without-typically.md) | What to write instead of `TYPICALLY` and `WITHAL`, and what has no replacement yet                                      |
+| [FOR ALL](types/for-all.md)                                         | Functions that work for values of any type                                                                              |
+| [Coercions](types/coercions.md)                                     | Converting between NUMBER, STRING, DATE and other types                                                                 |
 
 ### [Functions](functions/README.md)
 

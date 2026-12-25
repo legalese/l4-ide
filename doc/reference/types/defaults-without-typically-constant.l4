@@ -1,0 +1,18 @@
+-- Defaults without TYPICALLY, recipe 3: a fixed value that nobody overrides.
+-- Page: doc/reference/types/defaults-without-typically.md
+--
+-- When the "usual value" is simply the value, because no case ever gives
+-- another, it is a fact of the rules and not an input. A plain definition
+-- states it once, under a name.
+
+-- The tenant has 14 days to pay.
+GIVETH A NUMBER
+`days allowed` MEANS 14
+
+@export Is the rent late? The tenant has 14 days to pay.
+GIVEN `days since the rent was due` IS A NUMBER
+GIVETH A BOOLEAN
+`the rent is late` MEANS `days since the rent was due` GREATER THAN `days allowed`
+
+#ASSERT `the rent is late` 15
+#ASSERT NOT (`the rent is late` 14)

@@ -161,6 +161,7 @@ A default read only by work that shows no date has no note: a deadline left in d
 If they are not, the refusal names that time as a date, and its default has the note.
 Two exceptions, both rare: a default the start reads has the note whenever a date is shown, even one that does not count from the start, such as a `BEFORE` date; and a default that reaches a dated deadline only through a value first worked out for a deadline left in days has no note.
 On a trace that starts at a number, the same deadline prints as it is written, `WITHIN grace`, and nothing reads the default.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
 
 **Silent: a dated trace that is not recognised as one.**
 A trace is dated because the checker marks its start as a `DATE`.

@@ -293,8 +293,8 @@ p2 MEANS PARTY Alice MUST prepositional WITHIN 10   -- ✓
 > action of an obligation. A rule called with named inputs, `` `copy by rule` WITH sender IS x, … ``,
 > is read through its body, so the performer is whichever input the rule puts in
 > its act's first actor field, whatever order the rule lists its inputs in and
-> the call writes them in; a default the call leaves to a `TYPICALLY` is that
-> input's value. Positional `OF` is the canonical form and is always correct;
+> the call writes them in; a default the call leaves to a `TYPICALLY` (deprecated, to be
+> removed) is that input's value. Positional `OF` is the canonical form and is always correct;
 > keying the performer to a role name (e.g. always `from`) is a planned
 > refinement. See the theory note, §3.
 
