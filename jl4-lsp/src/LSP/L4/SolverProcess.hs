@@ -20,7 +20,7 @@
 --
 -- * SIGKILL cannot be caught, not even one sent to the whole group this
 --   program is in, which the solver is no longer in. Only the limit the solver
---   itself is given ends it then (@kindArgs@ in "L4.Cli.Prove" and in
+--   itself is given ends it then (@kindArgs@ in
 --   "LSP.L4.Analysis.Solver").
 -- * What a script starts in yet another group is not reached: a solver run
 --   under @timeout@, unless the script does that with @exec@. Nor is one that

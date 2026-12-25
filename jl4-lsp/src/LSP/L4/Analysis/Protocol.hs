@@ -44,7 +44,7 @@ import LSP.L4.Inspector (parseSrcPos, srcRangeToJson)
 import LSP.L4.Analysis.Coverage (CoverageConfig (..), defaultCoverageConfig)
 import LSP.L4.Analysis.Prove (ProveConfig (..), defaultProveConfig)
 import LSP.L4.Analysis.Report (serverSurface)
-import LSP.L4.Analysis.Solver (kindName, readSolverKind, twiceNamed)
+import LSP.L4.Analysis.Solver (SolverKind (..), kindName, readSolverKind, twiceNamed)
 import LSP.L4.Analysis.Verify (VerifyConfig (..), defaultVerifyConfig)
 
 type VerifyMethodName = "l4/verify"
@@ -138,7 +138,7 @@ proveConfigFrom :: ProveParams -> Either Text ProveConfig
 proveConfigFrom p = do
   let def = defaultProveConfig serverSurface
   secs <- timeoutFrom def.timeout p.timeout
-  kinds <- traverse (first Text.pack . readSolverKind . Text.unpack) (fromMaybe [] p.solvers)
+  kinds <- traverse (first Text.pack . readSolverKind [Z3, Cvc5] . Text.unpack) (fromMaybe [] p.solvers)
   for_ (twiceNamed kinds) \k -> Left ("solvers names " <> kindName k <> " twice")
   pure ProveConfig
     { timeout = secs

@@ -84,7 +84,7 @@ import qualified L4.TypeCheck as TC
 import qualified L4.Viz.GuardedRows as GR
 
 import LSP.L4.Analysis.Report
-import LSP.L4.Analysis.Solver (Solver (..))
+import LSP.L4.Analysis.Solver (Solver (..), shortVersion)
 
 ----------------------------------------------------------------------------
 -- Configuration, inputs and a run
@@ -168,7 +168,7 @@ coverModule cfg inp = do
   let (silent, shown) = partitionEntries (null wanted) es
   pure CoverageReport
     { config = cfg
-    , solverVersion = fmap (.solverVersion) inp.solver
+    , solverVersion = fmap shortVersion inp.solver
     , withoutCondition = length silent
     , entries = shown
     }

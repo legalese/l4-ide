@@ -5,8 +5,9 @@
 -- without it, so a script, a golden file, a model reading a tool result and a
 -- reader with no colour lose nothing. JSON is never coloured. When to colour
 -- a terminal is the CLI's to decide ("L4.Cli.Style"); the language server's
--- reports are always plain. On unstable (D1 of legalese/l4-ide#1121) only the
--- language server uses this module, and there is no "L4.Cli.Style".
+-- reports are always plain. On unstable (D1 of legalese/l4-ide#1121) the
+-- commands write reports of their own, and take from this module only
+-- 'cliSurface', to start a solver with; there is no "L4.Cli.Style".
 module LSP.L4.Analysis.Report
   ( -- * Style
     Style (..)
@@ -114,6 +115,10 @@ data Surface = Surface
   , evaluatorName :: Text
     -- ^ what evaluates a file's directives, for a report that leaves some
     -- to it
+  , startSeconds :: Int
+    -- ^ how long a solver has to say its version, which is how it is found to
+    -- work: a command waits for a slow first start (Axeyum in WebAssembly, or a
+    -- machine that is busy), and an editor does not
   , heading  :: Bool
     -- ^ whether the report starts with the analysis's name and the file, as
     -- a command's output does; a tool result has its own heading
@@ -125,6 +130,7 @@ cliSurface = Surface
   { option = ("--" <>)
   , helpHint = Just "see --help"
   , evaluatorName = "l4 run"
+  , startSeconds = 60
   , heading = True
   }
 
@@ -141,6 +147,7 @@ serverSurface = Surface
       other -> other
   , helpHint = Nothing
   , evaluatorName = "evaluating the file"
+  , startSeconds = 10
   , heading = False
   }
 

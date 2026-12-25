@@ -55,7 +55,7 @@ import qualified L4.TypeCheck.Environment as TC
 
 import L4.Cli.CatalaWitness (witnessGates)
 import L4.Cli.Common
-import L4.Cli.Prove (findZ3)
+import L4.Cli.Prove (z3IfAny)
 
 data CatalaOptions = CatalaOptions
   { catFile        :: FilePath
@@ -109,7 +109,7 @@ catalaCmd opts = do
         if opts.catBooleanOnly
           then pure (Map.empty, Map.empty, [])
           else do
-            msolver <- either (const Nothing) Just <$> findZ3
+            msolver <- z3IfAny "l4 export catala"
             witnessGates evalConfig tc importEnv msolver 10
               (catalaJson fields) (Text.strip . prettyLayoutNF fields)
       mapM_ (\w -> hPutStrLn stderr ("l4 export catala: " <> Text.unpack w)) gateNotes

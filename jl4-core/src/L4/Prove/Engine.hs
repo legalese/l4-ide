@@ -30,8 +30,11 @@ module L4.Prove.Engine
   , crossModuleNames
   , obligationScripts
   , premisesScripts
+  , partScripts
     -- * Results and reports
   , Row (..)
+  , Asked (..)
+  , Part (..)
   , Verdict (..)
   , render
   , rowNotes
@@ -73,6 +76,7 @@ import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
 import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), inRange, prettySrcRange)
 import L4.Print (prettyLayout)
+import L4.Prove.Apart
 import L4.Prove.Lower
 import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
@@ -222,6 +226,17 @@ data Asked = Asked
     -- that could not be used, and what was wrong with it
   , askedNotes    :: [Text]
     -- ^ what the solver that answered says its answer rests on ('answerNotes')
+  , askedParts    :: [Part]
+    -- ^ where the question was asked in parts ("L4.Prove.Apart"), those that the
+    -- verdict rests on
+  }
+
+-- | One of the questions that an assertion was asked in.
+data Part = Part
+  { partAbout  :: Text
+    -- ^ what its @unsat@ says, in the words of the report
+  , partScript :: Text
+  , partProved :: Bool
   }
 
 -- | What a solver says its answer rests on: the lines of its output that begin
@@ -302,10 +317,38 @@ premisesScripts p =
   [ (r, premisesScript r gob)
   | (r, e, Right _) <- p.prLowered, Just g <- [premisesOf e], Right gob <- [lowerSatisfiable p.prEnv g] ]
 
+-- | The questions an obligation is asked in where no solver settles it whole
+-- ("L4.Prove.Apart"), as they are where each before the last is proved.
+partScripts :: Prepared -> [(Maybe SrcRange, [Text])]
+partScripts p =
+  [ (r, map (.partScript) (claimPart parts : asked nothingKnown parts.apRules))
+  | (r, _, Right ob) <- p.prLowered, Right parts <- [apart ob.obParts]
+  , let asked known = \case
+          [] -> maybeToList (existsPart parts known)
+          q : qs -> case q.rqAsk known of
+            (script, proved, _) -> [ rulePart q s | Just s <- [script] ] <> asked proved qs ]
+
+claimPart :: Apart -> Part
+claimPart parts = part "the claim holds wherever every value that it reads exists" parts.apClaim
+
+rulePart :: RuleQuestion -> [SExpr] -> Part
+rulePart q = part ("`" <> q.rqRule <> "` gives a value for every input of its types")
+
+existsPart :: Apart -> Known -> Maybe Part
+existsPart parts known = part "nothing else in the assertion fails to give one" <$> parts.apExists known
+
+-- | A question by itself, with what it asks said at its head. It does not say
+-- which assertion it is for, since a rule's question is the same for each.
+part :: Text -> [SExpr] -> Part
+part about script = Part
+  { partAbout = about
+  , partScript = "; l4 prove: whether " <> about <> "\n" <> renderScript script
+  , partProved = False }
+
 -- | A verdict on every assertion. The chain may be 'Nothing' only where
 -- 'needsSolver' says no.
 proveRows :: ProveConfig -> Maybe Chain -> Prepared -> IO [Row]
-proveRows cfg mchain p = for p.prLowered \(r, e, c) -> do
+proveRows cfg mchain p = newIORef Map.empty >>= \proofs -> for p.prLowered \(r, e, c) -> do
   -- the question about the premises is written only if it is asked
   let premises = (\g -> (g, lowerSatisfiable p.prEnv g)) <$> premisesOf e
   (v, asked) <- case c of
@@ -320,7 +363,7 @@ proveRows cfg mchain p = for p.prLowered \(r, e, c) -> do
             _ -> (v, Nothing)
     Left v -> pure (v, Nothing)
     Right ob -> case mchain of
-      Just chain -> fmap Just <$> solve cfg p.prInput chain r e ob premises
+      Just chain -> fmap Just <$> solve cfg proofs p.prInput chain r e ob premises
       Nothing -> pure (Unknown "no solver", Nothing)
   pure (Row r (oneLine (prettyLayout e)) v asked (either (const Nothing) (Just . cfg.pcDigest . scriptText r) c))
  where
@@ -340,8 +383,8 @@ crossModuleNames p =
     [ getUnique r | MkDecide _ _ (MkAppForm _ r _ _) _ <- foldTopLevelDecides (: []) p.prInput.piModule ]
 
 -- | One JSON object for each row, in order (@--json@).
-rowsJson :: FilePath -> Prepared -> [Row] -> [Aeson.Value]
-rowsJson file p = map (rowJson file (fieldNamesOf p.prMods) (givenAtOf p.prMods))
+rowsJson :: (Text -> Text) -> FilePath -> Prepared -> [Row] -> [Aeson.Value]
+rowsJson digest file p = map (rowJson digest file (fieldNamesOf p.prMods) (givenAtOf p.prMods))
 
 -- | Is this @#ASSERT@ an obligation, and if so, its lowering.
 classify
@@ -529,24 +572,102 @@ readReply strict ob = \case
  where
   clip t = if Text.length t > 300 then Text.take 300 t <> " ..." else t
 
+-- | What was proved in this run of the questions that are asked in parts, by the
+-- solver and the script, with what the solver said it rests on: a rule that many
+-- assertions reach is asked about once.
+type Proofs = IORef (Map (Text, Text) [Text])
+
+data InParts
+  = ClaimOpen
+  | Unreliable Text
+    -- ^ it said something of a part that cannot be relied on, and what
+  | ClaimOnly [Text] [Part]
+    -- ^ the claim is proved, and it is open whether these always give a value (none
+    -- of them, where it is what the assertion says itself)
+  | AllProved [Text] [Part]
+    -- ^ with what the solver said its answers rest on
+
+-- | Ask one solver the two halves of a question apart. It has as long for all of
+-- it as for the question whole. The claim is asked first: without it, the rest
+-- says nothing of use.
+askInParts :: ProveConfig -> Proofs -> Solver -> Obligation -> Apart -> IO InParts
+askInParts cfg proofs solver ob parts = do
+  start <- getMonotonicTime
+  -- said something that cannot be relied on, and so is believed about none of them
+  unreliable <- newIORef Nothing
+  let settles q = Map.lookup (solver.solverName, q.partScript) <$> readIORef proofs >>= \case
+        Just notes -> pure (Just notes)
+        Nothing -> do
+          now <- getMonotonicTime
+          let left = fromIntegral cfg.pcTimeout - (now - start)
+          if left <= 0 then pure Nothing else do
+            out <- solver.solverRun (max 1 (ceiling left)) q.partScript
+            case readReply False ob out of
+              -- (no value is asked for: a sat is a plain no)
+              _ | Right txt <- out, Just CsSat <- readCheckSat =<< listToMaybe (fst (parseSExprsPrefix txt)) -> pure Nothing
+              GotUnsat -> do
+                let notes = either (const []) answerNotes out
+                modifyIORef' proofs (Map.insert (solver.solverName, q.partScript) notes)
+                pure (Just notes)
+              NoAnswer why | not (onlyGaveUp why) -> Nothing <$ writeIORef unreliable (Just why)
+              _ -> pure Nothing
+      proved q = q { partProved = True }
+      -- the rules in order, each asked with what is known of those before it
+      rules known done open said = \case
+        [] -> pure (known, done, open, said)
+        q : qs -> case q.rqAsk known of
+          (Nothing, known', _) -> rules known' done open said qs
+          (Just script, known', unproved) -> do
+            let one = rulePart q script
+            settles one >>= \case
+              Just notes -> rules known' (proved one : done) open (notes : said) qs
+              Nothing -> rules unproved (one : done) (q.rqRule : open) said qs
+      claim = claimPart parts
+      believed answer = maybe answer Unreliable <$> readIORef unreliable
+  settles claim >>= \case
+    Nothing -> believed ClaimOpen
+    Just notes -> do
+      (known, done, open, said) <- rules nothingKnown [proved claim] [] [notes] parts.apRules
+      case existsPart parts known of
+        Nothing -> believed (AllProved (counted (reverse said)) (reverse (filter (.partProved) done)))
+        Just one -> settles one >>= \case
+          -- (a rule that does not give a value for every input may give one
+          -- wherever this assertion reads it, and then the last question says so)
+          Just notes' -> believed (AllProved (counted (reverse (notes' : said))) (reverse (proved one : filter (.partProved) done)))
+          Nothing -> believed (ClaimOnly (reverse open) (reverse (one : done)))
+ where
+  -- what was said of some of the questions is not said of the proof
+  counted said =
+    [ note <> (if n == total then "" else " (of " <> tshow n <> " of the " <> tshow total <> " questions)")
+    | note <- nubOrd (concat said), let n = length (filter (note `elem`) said) ]
+   where total = length said
+
+-- | Is this the reason of a solver that had no answer, and not of one that said
+-- something that cannot be relied on (it contradicted itself, or its own checker
+-- rejected its proof)? The latter is not asked again in parts.
+onlyGaveUp :: Text -> Bool
+onlyGaveUp why = not (any (`Text.isPrefixOf` why) ["it said ", "it contradicted ", "could not read "] || "CERTIFICATE REJECTED" `Text.isInfixOf` why)
+
 solve
-  :: ProveConfig -> ProveInput -> Chain
+  :: ProveConfig -> Proofs -> ProveInput -> Chain
   -> Maybe SrcRange -> Expr Resolved -> Obligation
   -> Maybe (Expr Resolved, Either Text Obligation)
   -> IO (Verdict, Asked)
-solve cfg tc chain mr e ob premises = askSolver True chain.chFirst [] >>= \case
+solve cfg proofs tc chain mr e ob premises = askSolver True chain.chFirst [] >>= \case
   -- No solver settled it, so L4 tries values of its own, the ones a proof is
   -- checked at. A point where the evaluator finds the assertion FALSE, or finds
   -- that it raises, is a counterexample whoever proposed it (R-V5). Trying them
   -- first would give another counterexample where a solver has one, and take time
   -- where it has a proof. Not after an `unsat`, whose check has tried them.
-  (Unknown why, a) | fmap snd a.askedBy /= Just "unsat" -> flip fmap (trial sampled) \case
-    Nothing -> (Unknown why, a)
-    Just refuted -> (refuted, a
+  (Unknown why, a) | fmap snd a.askedBy /= Just "unsat" -> trial sampled >>= \case
+    Just refuted -> pure (refuted, a
       { askedUnused = (\(by, said) -> (by, "it said " <> said <> ", but " <> why)) <$> a.askedBy
       , askedBy = Nothing
       , askedNotes = []
       })
+    -- (a sat that cannot be used is an answer, and what it says is in the report)
+    Nothing | isNothing a.askedBy, Right parts <- apart ob.obParts -> inParts parts why a
+            | otherwise -> pure (Unknown why, a)
   settled -> pure settled
  where
   (kept, stoppedEarly) = withinBudget (samplePoints [ (fv, proofSamples ob fv.fvSort) | fv <- ob.obFree ])
@@ -577,12 +698,37 @@ solve cfg tc chain mr e ob premises = askSolver True chain.chFirst [] >>= \case
    where
     fails p what = pure (Just (Refuted (printedValues p) p ("found by trying values, not by a solver; the evaluator says that " <> what)))
 
+  -- Then the claim, and that what it reads exists, are asked apart
+  -- ("L4.Prove.Apart"), of each solver that gave no answer to the two together,
+  -- which has as long again for all of it. Only where both are proved is the
+  -- assertion, and the evaluator checks that proof as it does any. Where the claim
+  -- is and the other is not, the verdict stays unknown, and says which is open.
+  inParts parts why a = do
+    found <- maybe (pure Nothing) (.scPeek) chain.chSecond
+    let solvers = chain.chFirst : [ s | Just (Right s) <- [found] ]
+    go (Unknown why, a) [ (s, w) | (n, w) <- a.askedNoAnswer, s <- solvers, s.solverName == n, onlyGaveUp w ]
+   where
+    go unsettled [] = pure unsettled
+    go unsettled ((s, gaveUp) : ss) = askInParts cfg proofs s ob parts >>= \case
+      ClaimOpen -> go unsettled ss
+      Unreliable what -> go (Unknown (why <> "; asked in parts, " <> s.solverName <> " gave an answer that cannot be relied on: " <> what), a) ss
+      ClaimOnly open asked -> go
+        ( Unknown (why <> "; asked in parts, " <> s.solverName <> " settled one half: the claim holds wherever every value that it reads exists, but it is open whether they all do"
+            <> (if null open then "" else " (" <> Text.intercalate ", " [ "`" <> r <> "`" | r <- open ] <> ")"))
+        , a { askedParts = asked } ) ss
+      AllProved notes asked -> do
+        v <- sampleCheck
+        pure (v, a { askedNoAnswer = filter ((/= s.solverName) . fst) a.askedNoAnswer
+                   , askedBy = Just (s.solverName, "unsat")
+                   , askedNotes = ("asked in parts (" <> tshow (length asked) <> " questions), since it was not settled whole: " <> gaveUp) : notes
+                   , askedParts = asked })
+
   -- Ask one solver; on no answer, the next, with the same script and the
   -- whole --timeout. An obligation no solver answers is unknown for the
   -- first solver's reason, and the report adds the others'.
   askSolver isFirst solver gaveUp = do
     out <- solver.solverRun cfg.pcTimeout (scriptText mr ob)
-    let answered said v = (v, Asked gaveUp (Just (solver.solverName, said)) Nothing (either (const []) answerNotes out))
+    let answered said v = (v, Asked gaveUp (Just (solver.solverName, said)) Nothing (either (const []) answerNotes out) [])
     case readReply isFirst ob out of
       NoAnswer why -> next isFirst (gaveUp <> [(solver.solverName, why)])
       Unreadable why -> pure (answered "output that could not be read" (Defect why))
@@ -595,7 +741,7 @@ solve cfg tc chain mr e ob premises = askSolver True chain.chFirst [] >>= \case
       Left _ -> pure (noVerdict gaveUp)
     _ -> pure (noVerdict gaveUp)
 
-  noVerdict gaveUp = (Unknown (maybe "no solver gave an answer" snd (listToMaybe gaveUp)), Asked gaveUp Nothing Nothing [])
+  noVerdict gaveUp = (Unknown (maybe "no solver gave an answer" snd (listToMaybe gaveUp)), Asked gaveUp Nothing Nothing [] [])
 
   replay pairs = do
     let values = modelValues pairs
@@ -1171,8 +1317,8 @@ fieldNamesOf mods = Map.fromList
 -- | One @#ASSERT@ as a JSON object. The schema is documented in
 -- doc/concepts/reviewing/proving-assertions.md ("Machine-readable output");
 -- a change here is a change there.
-rowJson :: FilePath -> Map Unique [Text] -> Map Unique SrcRange -> Row -> Aeson.Value
-rowJson file fields givenAt r = Aeson.object $
+rowJson :: (Text -> Text) -> FilePath -> Map Unique [Text] -> Map Unique SrcRange -> Row -> Aeson.Value
+rowJson digest file fields givenAt r = Aeson.object $
   -- only where there are any, so that a record of z3's or cvc5's is as it was
   [ "solver_notes" .= a.askedNotes | Just a <- [r.rowAsked], not (null a.askedNotes) ] <>
   [ "file" .= file
@@ -1214,6 +1360,9 @@ rowJson file fields givenAt r = Aeson.object $
         PremisesUnmet sha (ReachUnsettled why) -> Just (premisesJson Nothing Nothing sha (Just why) Nothing Nothing)
       _ -> Nothing
   , "smt_sha256" .= r.rowScript
+  , "parts" .= case maybe [] (.askedParts) r.rowAsked of
+      [] -> Nothing
+      ps -> Just [ Aeson.object ["about" .= q.partAbout, "smt_sha256" .= digest q.partScript, "proved" .= q.partProved] | q <- ps ]
   ]
  where
   verdict :: Text

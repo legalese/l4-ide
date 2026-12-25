@@ -168,6 +168,15 @@ spec bin = do
       serr `shouldSatisfy` ("no witness gate for `rate band`" `isInfixOf`)
       serr `shouldSatisfy` ("no SMT solver was found" `isInfixOf`)
 
+    -- ... and does not say that where a solver is there and its memory limit
+    -- cannot be read: the program written would be another one.
+    it "stops where Z3_MEMORY_MB is no number of megabytes, and writes no program" $ do
+      Output code sout serr <- runL4WithEnvExtra [("Z3_MEMORY_MB", "2g")] bin
+                                 ["export", "catala", "examples/catala/bands.l4"]
+      code `shouldBe` ExitFailure 1
+      sout `shouldBe` ""
+      serr `shouldSatisfy` ("l4 export catala: Z3_MEMORY_MB is set to 2g, which is not a whole number of megabytes" `isInfixOf`)
+
     it "compiles the literate weave: § headings, inert law text, @ref, enums" $
       expectGolden bin ["export", "catala", "examples/catala/statute.l4"]
                        "examples/catala/expected/statute.catala_en"
