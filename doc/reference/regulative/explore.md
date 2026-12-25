@@ -166,7 +166,7 @@ Two positions are **the same state** when six things agree:
    The state says so under its residual: `[RECALL and RECORD with no owner mean the record of Alice]`.
    A party that is a record is written there by its fields, `Person OF "Bob", 2`, whether or not anything has evaluated them, where each field is a number or a text written out, or has been evaluated by something that read nothing: a field that read a ledger or the clock may be worked out again, and is written with its heap address.
    A party with a field that is neither evaluated nor written out is written with the heap address of each of its fields, `Person OF &145@file.l4, &146@file.l4`.
-   An address is new in each replay, so a contract that comes round again with such a party gives a state for every round, up to the state bound (legalese/l4-ide#1358, `jl4/tests-cli/fixtures/explore-record-party/`).
+   An address is new in each replay, so such a party can give more states than the same contract with its fields written out (`computed.l4` has 20 where `computed-literal.l4` has 17), and a contract that comes round again with one can give a state for every round until something evaluates it (legalese/l4-ide#1383, `jl4/tests-cli/fixtures/explore-record-party/`).
    An address says nothing across two positions either: two different parties can print one address, and are one state when the rest of the key agrees (legalese/l4-ide#1375).
    Until 24 December 2026 the two were one state, and `--always` could say that a property holds when a run breaks it (legalese/l4-ide#1288; `jl4/tests-cli/fixtures/explore-kept-answers/who-acted-last.l4`).
 
