@@ -116,9 +116,9 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
           -- which replacement fits depends on who gives the input a value, and what then changes is said
           rate `shouldSatisfy` Text.isInfixOf "Which replacement fits depends on who gives `rate` a value."
           rate `shouldSatisfy` Text.isInfixOf "of the GIVEN, of the rule's head if it is written there, and of every call:"
-          rate `shouldSatisfy` Text.isInfixOf "A case that still sends `rate` is then ignored."
+          rate `shouldSatisfy` Text.isInfixOf "A case that sends `rate` is then ignored, without a word, and so is one\nthat sends null for it or misspells its name, which was refused before.\n`presumed` no longer lists it."
           rate `shouldSatisfy` Text.isInfixOf "Every call of the rule must then pass it, as JUST <value> or as NOTHING."
-          rate `shouldSatisfy` Text.isInfixOf "A case sent to l4 batch or to the service may still leave it out, or send\nnull; by default that is NOTHING."
+          rate `shouldSatisfy` Text.isInfixOf "A case sent to l4 batch or to the service may leave it out; by default\nthat is NOTHING. A case that sends null for it, or misspells its name,\nwas refused, and by default is NOTHING too."
           rate `shouldSatisfy` Text.isInfixOf "the value is no longer published as a default in the service's schema"
           -- the MEANS route is offered before the MAYBE route
           (Text.breakOn "MEANS 3" rate, Text.breakOn "IS A MAYBE" rate) `shouldSatisfy` \ ((m, _), (b, _)) -> Text.length m < Text.length b
@@ -140,6 +140,10 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
       d.ok `shouldBe` True
       map nameOf d.typically `shouldBe` ["n"]
       map (.site) d.typically `shouldBe` [TypicallyOnLambdaInput]
+      -- no call can use a lambda's default, so taking it off changes nothing
+      case messages d of
+        [m] -> m `shouldSatisfy` Text.isInfixOf "No call can use it: take the TYPICALLY off, and nothing else changes."
+        other -> expectationFailure ("expected one warning, got " <> show (length other))
       -- the default's own range runs on over the space before YIELD
       map (fmap Text.stripEnd . covered lambda . (.range)) d.typically `shouldBe` [Just "TYPICALLY 2"]
 
@@ -178,11 +182,10 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
       case messages d of
         [m] -> do
           m `shouldSatisfy` Text.isInfixOf "the section input `the rate` the standard value 3."
-          m `shouldSatisfy` Text.isInfixOf "MEANS, and take away every WITH that names it:"
+          m `shouldSatisfy` Text.isInfixOf "take it out of the GIVEN, define it\nwith MEANS, and take away every WITH that names it:"
           m `shouldSatisfy` Text.isInfixOf "  `the rate` MEANS 3"
-          m `shouldSatisfy` Text.isInfixOf "A case that still sends `the rate` is then ignored."
-          m `shouldSatisfy` Text.isInfixOf "A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out"
-          m `shouldSatisfy` Text.isInfixOf "can no longer be answered: write WITH `the rate` IS NOTHING there."
+          m `shouldSatisfy` Text.isInfixOf "A case that sends `the rate` is then ignored, without a word,"
+          m `shouldSatisfy` Text.isInfixOf "A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that\nleaves it out, even through another rule, can no longer be answered: write\nWITH `the rate` IS NOTHING there."
         other -> expectationFailure ("expected one warning, got " <> show (length other))
 
     it "draws none for a type parameter with a default, which is an error of its own" $ do

@@ -10875,8 +10875,9 @@ prettyCheckError (TypicallyValueNotALiteral n) =
   [ "The TYPICALLY value for " <> quotedName n <> " must be a literal:"
   , "a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING."
   , "If the usual value needs an expression, write no TYPICALLY (it is deprecated):"
-  , "declare the input IS A MAYBE …, and read it with a CONSIDER whose"
-  , "WHEN NOTHING branch is the expression."
+  , "for an input, declare it IS A MAYBE …, and read it with a CONSIDER whose"
+  , "WHEN NOTHING branch is the expression; for a field, write the expression"
+  , "where the record is built."
   ]
 prettyCheckError (TypicallyRequiresType n) =
   [ quotedName n <> " has a TYPICALLY default but no explicit type."
@@ -11684,10 +11685,20 @@ prettyCheckWarning = \ case
       -- the standard value the replacement names: @standard Paint@
       standard = "`standard " <> maybe "value" (rawNameToText . rawName) info.owner <> "`"
       noSchema = "Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema."
-      -- what a caller that leaves a MAYBE input out is read as
+      -- what a case sent to l4 batch or the service gets for a MAYBE input: left
+      -- out is NOTHING while presumption is soft, null is NOTHING, and a
+      -- misspelling is left out (each run, against the TYPICALLY, which refused
+      -- a null and a misspelling)
       maybeCase =
-        [ "A case sent to l4 batch or to the service may still leave it out, or send"
-        , "null; by default that is NOTHING."
+        [ "A case sent to l4 batch or to the service may leave it out; by default"
+        , "that is NOTHING. A case that sends null for it, or misspells its name,"
+        , "was refused, and by default is NOTHING too."
+        ]
+      -- what it gets once the input is a definition: every case is read without it
+      ignoredCase name =
+        [ "A case that sends " <> name <> " is then ignored, without a word, and so is one"
+        , "that sends null for it or misspells its name, which was refused before."
+        , "`presumed` no longer lists it."
         ]
       maybeLine = [ "  GIVEN " <> theField <> " IS A MAYBE <type>" ]
       considerLines =
@@ -11704,8 +11715,8 @@ prettyCheckWarning = \ case
           , ""
           , "  " <> theField <> " MEANS " <> theValue
           , ""
-          , "A case that still sends " <> field <> " is then ignored."
-          , "If callers must be able to give it another value, declare it as a MAYBE:"
+          ] <> ignoredCase field <>
+          [ "If callers must be able to give it another value, declare it as a MAYBE:"
           , ""
           ] <> maybeLine <>
           [ ""
@@ -11721,13 +11732,13 @@ prettyCheckWarning = \ case
         TypicallyOnSectionInput ->
           [ "This one gives the section input " <> field <> " the standard value " <> theValue <> "."
           , "Which replacement fits depends on who gives " <> field <> " a value."
-          , "If nobody ever gives it another value, take the GIVEN away and define it with"
-          , "MEANS, and take away every WITH that names it:"
+          , "If nobody ever gives it another value, take it out of the GIVEN, define it"
+          , "with MEANS, and take away every WITH that names it:"
           , ""
           , "  " <> theField <> " MEANS " <> theValue
           , ""
-          , "A case that still sends " <> field <> " is then ignored."
-          , "If callers must be able to give it another value, declare it as a MAYBE:"
+          ] <> ignoredCase field <>
+          [ "If callers must be able to give it another value, declare it as a MAYBE:"
           , ""
           ] <> maybeLine <>
           [ ""
@@ -11735,23 +11746,16 @@ prettyCheckWarning = \ case
           , ""
           ] <> considerLines <>
           [ ""
-          , "A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out"
-          , "can no longer be answered: write WITH " <> theField <> " IS NOTHING there."
+          , "A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that"
+          , "leaves it out, even through another rule, can no longer be answered: write"
+          , "WITH " <> theField <> " IS NOTHING there."
           ] <> maybeCase <>
           [ ""
           , noSchema
           ]
         TypicallyOnLambdaInput ->
           [ "This one gives the input " <> field <> " of a function the standard value " <> theValue <> "."
-          , "Declare it as a MAYBE:"
-          , ""
-          ] <> maybeLine <>
-          [ ""
-          , "and where the function reads it, say what it stands for when it is NOTHING:"
-          , ""
-          ] <> considerLines <>
-          [ ""
-          , "Every call of the function must then pass it, as JUST <value> or as NOTHING."
+          , "No call can use it: take the TYPICALLY off, and nothing else changes."
           ]
         TypicallyOnRecordField ->
           [ "This one gives the field " <> field <> " of " <> ownerText <> " the standard value " <> theValue <> "."
