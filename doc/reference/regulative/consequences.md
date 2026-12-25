@@ -841,6 +841,13 @@ A name in a `WHERE` that takes no input is a step in the same way, and so is a n
 Where the line is: this is for a name whose value is a duty, one that `HENCE` or `LEST` can name.
 A name that gives a number, a text or any other value, and records as it is worked out, is worked out once and its record is made once however often it is used, as it was: `` `stamped` MEANS (RECORD `x` IS 100) PLUS 1 `` is one record however many times `` `stamped` `` is read.
 
+A duty that makes a record is worked out where it is used, wherever it came from, as the same duty written there would be.
+So a duty passed in as an input and used twice, or put in a field or a list and taken out twice, records twice, as it does written out twice.
+A record that holds a duty is the exception that keeps its meaning: it holds the duty as it was when the record was made, and reading it back records nothing.
+
+Working a duty out again at each use costs what the copies cost.
+A name with a record at the bottom of a chain of names that each use the one below twice (`s1 MEANS s2 RAND s2`, and so on) now makes a record for each path to the bottom, and twelve levels make 2048, as the same rule written out would.
+
 ### What a side of an ROR recorded
 
 A side of an `ROR` can record as it goes, with `RECORD`, `COMMIT` or an `ADVISE`.

@@ -753,8 +753,8 @@ multiplication defs ids b
 -- makes a record, written in the side itself, or in a definition that takes
 -- no input that the side is (such a definition is read as the side). A
 -- record that is the whole body of a name that takes no input, which a
--- continuation names (@HENCE note@), is read as the record written in
--- place: each copy that takes the event makes its own (Meng's ruling of
+-- continuation names (@HENCE note@), or of a name that is only another such
+-- name, is read as the record written in place: each copy that takes the event makes its own (Meng's ruling of
 -- 2026-12-25 on #1321, "Record every time"; until then the name was worked
 -- out once and the record made once however many took the event). One in a
 -- definition that takes an input is not read.
@@ -819,9 +819,13 @@ pilings through nullary d = walk [] Nothing (bodyOf d)
   -- a continuation that is a name taking no input, whose whole body is a
   -- record: the record is made each time the continuation is reached, as one
   -- written in place is
-  stepRecord c = case c of
-    App _ v [] | Just b@Record {} <- Map.lookup (getUnique v) nullary -> [b]
-    _ -> []
+  stepRecord = go []
+   where
+    go seen = \ case
+      App _ v [] | u <- getUnique v, u `notElem` seen, Just b <- Map.lookup u nullary -> case b of
+        Record {} -> [b]
+        _         -> go (u : seen) b
+      _ -> []
   readName = \ case
     App _ v [] | Just b <- Map.lookup (getUnique v) through -> readName b
     e -> e

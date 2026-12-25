@@ -4,3 +4,6 @@ executing contract `signs, by a WHERE name` at 0 with the following events: part
 executing contract `signs, by a name with an input` at 0 with the following events: party `Sam` did `sign` at 3 party `Sam` did `sign` at 5 party `Sam` did `sign` at 7
 executing contract `acct` at 0 with the following events: party `Alex` did `pay` at 1 party `Alex` did `pay` at 2 party `Sam` did `sign` at 3
 the sum of `a number that records` and `a number that records`
+`a plan that holds a name`
+`a plan that holds a step`
+commit plan3 is `JUST` with `a step that reads the ledger` hence `FULFILLED`

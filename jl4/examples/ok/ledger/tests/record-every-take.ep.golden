@@ -13,6 +13,8 @@
 -- number that records as it is worked out) is still worked out once, which
 -- `record-thunk-once.l4` pins.
 
+IMPORT prelude
+
 DECLARE Person IS ONE OF Alex, Sam
 DECLARE Action IS ONE OF pay, sign
 
@@ -101,3 +103,44 @@ GIVETH A DEONTIC Person Action
 `a number that records` MEANS (RECORD `counted` IS 1) PLUS 1
 
 #EVAL `a number that records` PLUS `a number that records`
+
+-- A record that holds a duty holds it as it was when the record was made, and
+-- reading it back records nothing: two records, `s` and `plan`, whether the
+-- duty is a name or is written in the value.
+GIVETH A DEONTIC Person Action
+`the kept step` MEANS
+  COMMIT `s` IS 1
+  FULFILLED
+
+GIVETH A DEONTIC Person Action
+`a plan that holds a name` MEANS
+  COMMIT `plan` IS (JUST `the kept step`)
+  CONSIDER RECALL OFFICIAL's `plan`
+  WHEN JUST (JUST d) THEN d
+  WHEN JUST NOTHING THEN FULFILLED
+  WHEN NOTHING THEN FULFILLED
+
+#EVAL `a plan that holds a name`
+
+GIVETH A DEONTIC Person Action
+`a plan that holds a step` MEANS
+  COMMIT `plan2` IS (JUST (COMMIT `s2` IS 1 HENCE FULFILLED))
+  CONSIDER RECALL OFFICIAL's `plan2`
+  WHEN JUST (JUST d) THEN d
+  WHEN JUST NOTHING THEN FULFILLED
+  WHEN NOTHING THEN FULFILLED
+
+#EVAL `a plan that holds a step`
+
+-- The duty that is recorded is the one the record was made with: a step that
+-- reads the ledger is not worked out again to print the record.
+GIVETH A DEONTIC Person Action
+`a step that reads the ledger` MEANS
+  COMMIT `n` IS 1
+  CONSIDER count (RECALL ALL OFFICIAL's `n`)
+  WHEN 1 THEN (PARTY Sam MAY sign HENCE FULFILLED)
+  OTHERWISE (PARTY Sam MAY pay HENCE FULFILLED)
+
+#EVAL
+  COMMIT `plan3` IS (JUST `a step that reads the ledger`)
+  FULFILLED

@@ -10908,7 +10908,11 @@ wholeRecord what value
             Worked v -> do
               dated  <- readThunk r >>= \ case { WHNFWhen {} -> pure True; _ -> pure False }
               marked <- (\ rds wrs -> isJust rds || isJust wrs) <$> lookupRead r <*> lookupWritten r
-              when (dated || marked) $ liftIO (writeIORef needed True)
+              -- a part that is a duty whose working-out recorded is not kept as a value:
+              -- it goes back to what it was, and would record again each time it is used
+              -- ('UpdateThunk', legalese/l4-ide#1321). The record holds the copy of it.
+              unkept <- readThunk r >>= \ case { Unevaluated {} -> pure True; _ -> pure False }
+              when (dated || marked || unkept) $ liftIO (writeIORef needed True)
               r' <- allocateValue v
               lookupPresumable r >>= traverse_ (registerPresumable r')
               -- before its own parts, which may lead back to it

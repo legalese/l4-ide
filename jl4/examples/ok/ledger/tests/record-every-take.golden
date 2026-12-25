@@ -1,48 +1,63 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-record-every-take.l4:30:1-33:27:
+record-every-take.l4:32:1-35:27:
   PARTY Sam MAY sign HENCE `the signing`
   NOTE: the clock stands at 7
   Official record:
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
-record-every-take.l4:42:1-45:27:
+record-every-take.l4:44:1-47:27:
   PARTY Sam MAY sign HENCE (COMMIT "signed" IS 1 HENCE `signs, in place`)
   NOTE: the clock stands at 7
   Official record:
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
-record-every-take.l4:57:1-60:27:
+record-every-take.l4:59:1-62:27:
   PARTY Sam MAY sign HENCE step
   NOTE: the clock stands at 7
   Official record:
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
-record-every-take.l4:74:1-77:27:
+record-every-take.l4:76:1-79:27:
   PARTY Sam MAY sign HENCE (`the signing, number` OF 1)
   NOTE: the clock stands at 7
   Official record:
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
-record-every-take.l4:85:15-19:
+record-every-take.l4:87:15-19:
   `acct` starts itself again from inside a RAND, and the other side of the RAND may still be open: its HENCE calls it again with the inputs it was given.
-  Every copy offers the same acts, so each event they offer is taken by every copy that offers it, and a side beside the call makes a record (line 91), so each copy open may make its own.
+  Every copy offers the same acts, so each event they offer is taken by every copy that offers it, and a side beside the call makes a record (line 93), so each copy open may make its own.
   A RECALL ALL lists every one and a sum or count over it counts each, where the run lets it be read; a plain RECALL gives the last, one value.
   
   If that is what you meant, nothing is wrong. To count each event once, write each copy as a rule of its own with a number in its act (a charge number), joined by RAND, so that each takes only its own, or start the rule again only when the other sides are done.
-record-every-take.l4:94:1-97:27:
+record-every-take.l4:96:1-99:27:
   (((PARTY Alex MAY pay HENCE acct) RAND (PARTY Alex MAY pay HENCE acct) RAND PARTY Sam MAY sign HENCE `the account's signing`) RAND (PARTY Alex MAY pay HENCE acct) RAND PARTY Sam MAY sign HENCE `the account's signing`) RAND (PARTY Alex MAY pay HENCE acct) RAND PARTY Sam MAY sign HENCE `the account's signing`
   NOTE: the clock stands at 3
   Official record:
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
     COMMIT `signed` IS 1   [party=Sam, source=COMMIT, at=2025-01-31T15:45:30Z]
-record-every-take.l4:103:1-59:
+record-every-take.l4:105:1-59:
   4
   Ledger:
     RECORD `counted` IS 1   [source=RECORD, at=2025-01-31T15:45:30Z]
+record-every-take.l4:123:1-33:
+  FULFILLED
+  Official record:
+    COMMIT `s` IS 1   [source=COMMIT, at=2025-01-31T15:45:30Z]
+    COMMIT `plan` IS JUST OF FULFILLED   [source=COMMIT, at=2025-01-31T15:45:30Z]
+record-every-take.l4:133:1-33:
+  FULFILLED
+  Official record:
+    COMMIT `s2` IS 1   [source=COMMIT, at=2025-01-31T15:45:30Z]
+    COMMIT `plan2` IS JUST OF FULFILLED   [source=COMMIT, at=2025-01-31T15:45:30Z]
+record-every-take.l4:144:1-146:12:
+  FULFILLED
+  Official record:
+    COMMIT `n` IS 1   [source=COMMIT, at=2025-01-31T15:45:30Z]
+    COMMIT `plan3` IS JUST OF (PARTY Sam MAY sign HENCE FULFILLED)   [source=COMMIT, at=2025-01-31T15:45:30Z]
