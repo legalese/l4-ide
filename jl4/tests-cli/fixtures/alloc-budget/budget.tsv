@@ -15,5 +15,5 @@
 # command	input	bytes allocated
 check	stdlib/stdlib.l4	1149409544
 check	rules/rules.l4	511014840
-check	imports/root.l4	307585112
+check	imports/root.l4	289973056
 run	evaluate/evaluate.l4	794635896

@@ -164,14 +164,15 @@ spec = describe "A success that carries only a warning" $ do
     it "is not made of outcomes with different values" $ do
       weightsOf (softpruneAlike valueKey (choose [pure 1, pure 2, failed])) `shouldBe` [1, 1, 0]
 
-    it "runs failures that nothing after them can tell apart as the last of them" $ do
+    it "keeps no failure but the one that ends the list, whatever their values are" $ do
       -- A failure is counted by nothing, and the last outcome is the one shown.
       let failing n = addError InternalAmbiguityError >> pure (n :: Int)
           valuesOf m = [ x | (w, _) <- outcomesOf m, let (_, x) = runWith w ]
       -- (two viable outcomes: with one, softprune keeps it and no failure)
       valuesOf (softpruneAlike (const ()) (choose [pure 1, pure 1, failing 7, failing 8])) `shouldBe` [1, 8]
-      -- and failures with different values are not alike
-      valuesOf (softpruneAlike valueKey (choose [pure 1, pure 1, failing 7, failing 8])) `shouldBe` [1, 7, 8]
+      -- Nothing shows the 7 whatever its value is, so it goes too: it ran the
+      -- rest of the check for nothing (legalese/l4-ide#1254).
+      valuesOf (softpruneAlike valueKey (choose [pure 1, pure 1, failing 7, failing 8])) `shouldBe` [1, 8]
 
     it "shows the last of failures that look alike and say different things, as it did" $ do
       -- Two failures that nothing after them can tell apart, with different
@@ -402,6 +403,22 @@ spec = describe "A success that carries only a warning" $ do
 
     it "is reported ambiguous when both readings agree with the party" $ do
       diagnosticKinds (actionSourceWith "Eater" "Eater" ["act MEANS thing"]) `shouldReturn` ["ambiguous thing"]
+
+  describe "an act with two readings" $ do
+    let act = Text.unlines . ([ "DECLARE Actor IS ONE OF P", "DECLARE Act IS ONE OF" ] <>)
+        rule argument next =
+          [ "GIVETH A DEONTIC Actor Act", "`the rule` MEANS"
+          , "  PARTY P MUST pay " <> argument <> " WITHIN 3"
+          , "  HENCE PARTY P MUST pay (EXACTLY (" <> next <> ")) WITHIN 3" ]
+
+    it "is reported once when it binds nothing" $
+      filter ("ambiguous" `Text.isInfixOf`) <$> diagnosticKinds (act ([ "  pay HAS amount IS A NUMBER", "d MEANS 1", "d MEANS 2" ] <> rule "d" "3"))
+        `shouldReturn` ["ambiguous d"]
+
+    it "is read each way when the readings bind a name at two types, and what follows tells them apart" $ do
+      -- the second meaning of @pay@ is an error of its own; it is not ambiguous here
+      kinds <- diagnosticKinds (act ([ "  pay HAS amount IS A NUMBER", "  pay HAS note IS A STRING" ] <> rule "x" "x PLUS 1"))
+      filter ("ambiguous" `Text.isInfixOf`) kinds `shouldBe` []
 
   describe "a name with two meanings in the argument of a name with two meanings" $ do
     -- The CONSIDER over @thing@ is merged into one plural outcome, and it is

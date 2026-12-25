@@ -327,6 +327,7 @@ test-suite jl4-core-test
     OverloadScaleSpec
     DeadlineAmbiguityScaleSpec
     SectionBinderScaleSpec
+    SearchScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
     TraceFractionalStampSpec
