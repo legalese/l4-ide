@@ -2081,12 +2081,23 @@ fresh prefix = do
 
 outOfScope :: Name -> Type' Resolved -> Check Resolved
 outOfScope n t = do
-  held <- asks (.heldBackBinders)
-  case [ (b, why) | (b, why) <- held, rawName (getOriginal b) == rawName n ] of
-    (b, why) : _ -> addError (NameHasNoValueHere n b why)
-    []           -> addError (OutOfScopeError n t)
+  addError (OutOfScopeError n t)
   u <- newUnique
   pure (OutOfScope u n)
+
+-- | 'outOfScope' for a name read as a value ('resolveTermFilteredIn'): where
+-- it is spelled like a name that an action binds and this follow-up has no
+-- value for ('CheckEnv.heldBackBinders'), it is reported as that. Not for a
+-- type or a field label, which are other things of the same spelling.
+outOfScopeTerm :: Name -> Type' Resolved -> Check Resolved
+outOfScopeTerm n t = do
+  held <- asks (.heldBackBinders)
+  case [ (b, why) | (b, why) <- held, rawName (getOriginal b) == rawName n ] of
+    (b, why) : _ -> do
+      addError (NameHasNoValueHere n b why)
+      u <- newUnique
+      pure (OutOfScope u n)
+    []           -> outOfScope n t
 
 ambiguousTerm :: Name -> [(Resolved, Type' Resolved)] -> Check Resolved
 ambiguousTerm n xs = do
@@ -2642,7 +2653,7 @@ resolveTermFilteredIn shadowing p viab n kont = do
     [] -> do
       v <- fresh (rawName n)
       n' <- setAnnResolvedType v Nothing n
-      rn <- outOfScope n' v
+      rn <- outOfScopeTerm n' v
       kont (rn, v)
     [(_deferred, (_t, x))] -> x >>= kont
     flagged ->

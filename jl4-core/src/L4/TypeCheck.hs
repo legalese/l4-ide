@@ -10423,7 +10423,7 @@ prettyCheckError (NameHasNoValueHere n b why)             =
   [ "The name " <> quotedName n <> " has no value here."
   , ""
   , "The action at " <> prettySrcRangeM (rangeOf b) <> " binds " <> quotedName (getOriginal b) <> " " <> bindsWhen <> ","
-  , "and this HENCE " <> runsWhen <> ", so there is no " <> quotedName n <> " to read."
+  , "and the HENCE that follows it " <> runsWhen <> ", so there is no " <> quotedName n <> " to read."
   , ""
   , "To match any value, write the name in an action here: it is then a new name."
   ]

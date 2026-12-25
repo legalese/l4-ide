@@ -641,6 +641,10 @@ it again binds a new placeholder, as in the second case above, and `l4 check`
 reports it where it is read as a value, with the reason
 (`check/unknown-identifier`; see [I could not find a definition for the
 identifier](../errors/README.md#i-could-not-find-a-definition-for-the-identifier)).
+Where the name is also the name of a field of the action, as in `pay amount`
+for a field called `amount`, a value read of it finds the field's selector, a
+function, and the error is a type mismatch that says so; give the placeholder
+a name of its own to get the message above.
 
 ```l4
 -- kept: nobody paid by day 5, so there is no amount; the second `amount` in the
