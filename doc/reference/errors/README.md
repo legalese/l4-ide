@@ -1656,7 +1656,7 @@ This one carries TYPICALLY 0.2. TYPICALLY is deprecated, and is to be
 removed. As an ASSUME its default is checked and kept, but a run never takes
 it, so the GIVEN above leaves it off, and the file does what it does now.
 The manual says how a fact takes a value when a case leaves it out:
-https://legalese.com/l4/reference/types/defaults-without-typically
+https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 ```
 
 The paragraph is given for every `ASSUME` that is a term and has a literal default, whichever line the message suggests: a plain `GIVEN`, a `GIVEN` of function type for a head with inputs (`ASSUME f x IS A NUMBER TYPICALLY 5`), or one with a `<type>` hole.
@@ -1701,39 +1701,10 @@ The warning is given once per `ASSUME`, on the declared name (for an infix patte
 **Warning:**
 
 ```text
-TYPICALLY is deprecated, and is to be removed.
-Nothing is broken: the file still checks, runs and exports as before.
-
-This one gives the input `grace` the standard value 14.
-Which replacement fits depends on who gives `grace` a value.
-If nobody ever gives it another value, define it with MEANS, and take it out
-of the GIVEN, of the rule's head if it is written there, and of every call:
-
-  grace MEANS 14
-
-A case that sends `grace` is then ignored, without a word, and so is one
-that sends null for it or misspells its name, which was refused before.
-`presumed` no longer lists it.
-If callers must be able to give it another value, declare it as a MAYBE:
-
-  GIVEN grace IS A MAYBE <type>
-
-and where the rule reads it, say what it stands for when it is NOTHING:
-
-  CONSIDER grace
-    WHEN NOTHING THEN 14
-    WHEN JUST v THEN v
-
-Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-A case sent to l4 batch or to the service may leave it out; by default
-that is NOTHING. A case that sends null for it, or misspells its name,
-was refused, and by default is NOTHING too.
-
-Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-
-The manual explains what to write instead:
-https://legalese.com/l4/reference/types/defaults-without-typically
-(doc/reference/types/defaults-without-typically.md)
+TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+This one gives the input `grace` of `with grace` the standard value 14.
+The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 ```
 
 **What you wrote:**
@@ -1747,34 +1718,19 @@ GIVETH A NUMBER
 
 **What it means:** `TYPICALLY` gives an input or a field a standard value that a case may leave out.
 The feature is deprecated, and is to be removed, so each use draws this warning, once for each `TYPICALLY` clause: on an input of a rule, of a section `GIVEN` or of a function written `GIVEN ... YIELD`, on a field of a record, and on a field of an enum constructor that carries data.
-The warning is under the words `TYPICALLY 14`, not under the whole input, and names the input or field.
+The warning is four lines, and no more, whatever the use: the first says that nothing breaks, the second says which use it is, the third says that the replacements can change an answer (some of them with no message), and the fourth is the address of the manual page, alone on its line.
+It is under the words `TYPICALLY 14`, not under the whole input.
 Nothing is broken, and no answer changes: the default is checked and used as it was, the file still checks, runs and exports, and `l4 check` and `l4 run` still exit 0.
 In the editor the clause is marked as deprecated (most editors strike it through).
 
-The advice depends on where the clause is written:
-
-| Where the `TYPICALLY` is                         | What the warning tells you to write, and what then changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An input of a rule                               | If nobody ever gives it another value: define it with `MEANS`, and take it out of the `GIVEN`, of the rule's head if it is written there, and of every call; a case that sends it is then ignored without a word, and so is one that sends `null` for it or misspells its name, which was refused before. If callers must be able to give it another value: declare it `IS A MAYBE <type>` and read it with a `CONSIDER` that says what it stands for when it is `NOTHING`; every call then passes `JUST <value>` or `NOTHING`, a case sent to `l4 batch` or to the service may leave it out (by default that is `NOTHING`), and a case that sends `null` for it or misspells its name, which was refused, is by default `NOTHING` too |
-| An input of a section `GIVEN`                    | The same two routes. With `MEANS`, every `WITH` that names the input goes too. With `MAYBE`, a `WITH` that gives it writes `JUST <value>`, and an `#EVAL` or `#ASSERT` that leaves it out, even through another rule, can no longer be answered (an `#ASSERT` that was satisfied is "could not be evaluated", and `l4 run` exits 1): it needs `WITH <name> IS NOTHING`                                                                                                                                                                                                                                                                                                                                                                 |
-| An input of a function written `GIVEN ... YIELD` | No call can use its default, so take the `TYPICALLY` off, and nothing else changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| A field of a record                              | Write the standard value out once as a definition of its own (`` `standard Paint` MEANS Paint WITH ... ``), build the variants of it with `BUT WITH`, and take the `TYPICALLY` off the declaration; a case sent to `l4 batch` or to the service must then give the field, and the schema lists it as required                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| A field of an enum constructor that has fields   | Write every field wherever the constructor is built, and take the `TYPICALLY` off the declaration; the schema lists the field as required                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-
-Which route fits an input depends on who gives it a value, and the warning says so; what each changes is the second half of its text.
-Following the advice for an input is therefore not a respelling the way the `ASSUME` advice is.
-A case that was answered before, because it left the input out or gave it a value, gets the same answer from the `MAYBE` route, and from the `MEANS` route if it left the input out; a case that gave the input a value gets the answer without it from the `MEANS` route.
-A case that was refused, because it sent `null` or misspelt the name, is by default answered after either route; and after the `MEANS` route a case that leaves the input out is no longer refused under `--presumption hard`, and `presumed` no longer lists the input.
-A call written in the file has to say `JUST` or `NOTHING` after the `MAYBE` route.
-What the replacements do not do is publish the value: a `TYPICALLY` shows its default in the schema the service publishes, and a `MAYBE` or a `MEANS` does not.
-A left-out `MAYBE` input is listed in `presumed`, as a defaulted one is, and is `NOTHING` only while presumption is soft (the default); under `--presumption hard` such a case is refused, as it is with the `TYPICALLY`.
+What to write instead depends on the use, and what each replacement changes is not in the warning: [Defaults without `TYPICALLY`](../types/defaults-without-typically.md) gives a recipe for each use, says what changes and what does not, and says which uses have no replacement yet.
+The address in the warning is the file on `unstable`, until the page is on `main`.
 
 A `TYPICALLY` on an `ASSUME` draws no warning of its own: the [`ASSUME` warning](#assume-is-being-retired) says it is deprecated too, and its suggested `GIVEN` leaves the `TYPICALLY` off.
 A section `GIVEN`'s default is warned of once, where it is written, and a module that imports a file that uses `TYPICALLY` is not warned for the import's clauses.
 The program `l4 batch` and the service check for each case is your source, printed again, with a wrapper written by a tool after it; the wrapper declares its inputs' defaults with a `TYPICALLY` of its own, and neither that nor your own clauses draws this warning there.
 
-**How to fix it:** Write what the table says, then remove the `TYPICALLY`.
-The manual page, `doc/reference/types/defaults-without-typically.md` (https://legalese.com/l4/reference/types/defaults-without-typically), says what to write for each kind of default.
+**How to fix it:** Follow the recipe on the manual page for the use the second line names, then remove the `TYPICALLY`.
 
 ---
 
@@ -1785,21 +1741,10 @@ The manual page, `doc/reference/types/defaults-without-typically.md` (https://le
 **Warning:**
 
 ```text
-WITHAL is deprecated, and is to be removed.
-Nothing is broken: the file still checks, runs and exports as before.
-
-`Paint` WITHAL builds a `Paint` that takes the standard value of every
-field that has a TYPICALLY. Write the standard value out once, as a definition
-of its own, and build the variants of it with BUT WITH:
-
-  `standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>
-  `standard Paint` BUT WITH <field> IS <another value>
-
-Then use the standard value where `Paint` WITHAL stood.
-
-The manual explains what to write instead:
-https://legalese.com/l4/reference/types/defaults-without-typically
-(doc/reference/types/defaults-without-typically.md)
+WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+This one builds `Paint` from the standard value of every field.
+The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 ```
 
 **What you wrote:**
@@ -1815,11 +1760,10 @@ GIVETH A Paint
 
 **What it means:** `Paint WITHAL` builds a `Paint` with the standard value of every field that has a `TYPICALLY`.
 It is deprecated with `TYPICALLY`, and is to be removed.
-The warning is under `Paint WITHAL`, once for each use, and the fields' own `TYPICALLY` clauses draw their own warnings ([TYPICALLY is deprecated](#typically-is-deprecated)).
+The warning is under `Paint WITHAL`, once for each use, and has the same four lines as the one for `TYPICALLY`; the fields' own `TYPICALLY` clauses draw their own warnings ([TYPICALLY is deprecated](#typically-is-deprecated)).
 Nothing is broken, and no answer changes.
 
-**How to fix it:** Write the standard value out where it is used, as the warning shows, and build the variants of it with `BUT WITH`.
-The manual page, `doc/reference/types/defaults-without-typically.md`, says what to write for each kind of default.
+**How to fix it:** [Defaults without `TYPICALLY`](../types/defaults-without-typically.md), recipe 2, writes the standard value out once and builds the variants of it with `BUT WITH`.
 
 ---
 

@@ -43,10 +43,10 @@ spec bin = describe "the TYPICALLY deprecation warning, in l4 check and in l4 ba
     let out = sout <> serr
     code `shouldBe` ExitSuccess
     length (filter ("Code:     lint/deprecated-typically" `isInfixOf`) (lines out)) `shouldBe` 2
-    out `shouldSatisfy` ("TYPICALLY is deprecated, and is to be removed." `isInfixOf`)
-    out `shouldSatisfy` ("https://legalese.com/l4/reference/types/defaults-without-typically" `isInfixOf`)
+    out `shouldSatisfy` ("TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before." `isInfixOf`)
+    out `shouldSatisfy` ("https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md" `isInfixOf`)
     out `shouldSatisfy` ("This one gives the field `coats` of `Paint` the standard value 2." `isInfixOf`)
-    out `shouldSatisfy` ("This one gives the input `grace` the standard value 14." `isInfixOf`)
+    out `shouldSatisfy` ("This one gives the input `grace` of `with grace` the standard value 14." `isInfixOf`)
 
   -- A control: an answered row's diagnostics are empty whatever the checker said, so
   -- this one cannot fail on its own; the example below it is the one the filter decides.

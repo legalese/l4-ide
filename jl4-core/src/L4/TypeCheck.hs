@@ -1437,7 +1437,13 @@ warnDeprecatedAssume origin ann n role mReplacement aliases carried =
 -- anchor the warning on.
 warnDeprecatedTypically :: TypicallySite -> Maybe Name -> Anno -> Name -> Maybe (Expr Name) -> Check ()
 warnDeprecatedTypically _ _ _ _ Nothing = pure ()
-warnDeprecatedTypically site owner ann n (Just d) =
+warnDeprecatedTypically site owner0 ann n (Just d) = do
+  -- An input of a rule is named after the rule: the nearest definition being
+  -- checked, which is where the input is written.
+  ctx <- asks (.errorContext)
+  let owner = case site of
+        TypicallyOnInput -> owner0 <|> enclosingDefinition ctx
+        _                -> owner0
   addWarning $ DeprecatedTypically MkDeprecatedTypicallyInfo
     { range = typicallyClauseRange ann d
     , name = n
@@ -1445,6 +1451,17 @@ warnDeprecatedTypically site owner ann n (Just d) =
     , site
     , value = prettyLayout d
     }
+
+-- | The definition a check is inside of, innermost first.
+enclosingDefinition :: CheckErrorContext -> Maybe Name
+enclosingDefinition = \ case
+  WhileCheckingDecide n _       -> Just n
+  WhileCheckingDeclare _ c      -> enclosingDefinition c
+  WhileCheckingAssume _ c       -> enclosingDefinition c
+  WhileCheckingExpression _ c   -> enclosingDefinition c
+  WhileCheckingPattern _ c      -> enclosingDefinition c
+  WhileCheckingType _ c         -> enclosingDefinition c
+  None                          -> Nothing
 
 -- | The @TYPICALLY \<default\>@ text: from the keyword to the end of the
 -- default. The keyword is read back off the node's concrete syntax, as
@@ -11316,27 +11333,21 @@ prettyCheckError (RegulativeActorMismatch party performer actionName) =
       <> ", not by " <> quotedName (getActual party) <> "."
   ]
 
--- | A name as it is written in a line the author can paste: bare when it can
--- be, in backticks when it has to be (a name with spaces, or one that is also a
--- keyword, which 'prettyLayout' prints bare).
-pasteableName :: Name -> Text
-pasteableName n = case rawName n of
-  NormalName t | Map.member t Lexer.keywords -> "`" <> t <> "`"
-  _                                          -> prettyLayout n
-
 -- | Where the manual explains what to write in place of @TYPICALLY@ and
 -- @WITHAL@: the page, as a URL on a line of its own so that a terminal makes it
--- clickable, and as the file in the repository.
+-- clickable.
+--
+-- This points at the file on @unstable@, not at legalese.com, which shows
+-- @main@, where the page does not exist yet (the address would be a 404). When the
+-- page is on @main@, @https://legalese.com/l4/reference/types/defaults-without-typically@
+-- can replace it; every test and golden that shows the address moves with it.
 defaultsWithoutTypicallyUrl :: Text
-defaultsWithoutTypicallyUrl = "https://legalese.com/l4/reference/types/defaults-without-typically"
+defaultsWithoutTypicallyUrl = "https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md"
 
-defaultsWithoutTypicallyManual :: [Text]
-defaultsWithoutTypicallyManual =
-  [ ""
-  , "The manual explains what to write instead:"
-  , defaultsWithoutTypicallyUrl
-  , "(doc/reference/types/defaults-without-typically.md)"
-  ]
+-- | The caution every deprecation warning of TYPICALLY and WITHAL gives: the
+-- replacements, which the manual describes site by site, can change an answer.
+deprecationCaution :: Text
+deprecationCaution = "The replacements can change an answer, some of them with no message, so read the manual page before changing the file."
 
 prettyCheckWarning :: CheckWarning -> [Text]
 prettyCheckWarning = \ case
@@ -11668,130 +11679,36 @@ prettyCheckWarning = \ case
       what = case s.shadowed of
         ShadowedConstructor -> "constructor"
         ShadowedDefinition  -> "definition"
+  -- Four lines each, no more: what changes, and what to write, depends on the
+  -- site and is on the manual page (a file with a hundred defaulted fields would
+  -- otherwise print thousands of lines). The wording is decided by Claude
+  -- 2026-12-26, pending Meng's review.
   DeprecatedTypically info ->
-    [ "TYPICALLY is deprecated, and is to be removed."
-    , "Nothing is broken: the file still checks, runs and exports as before."
-    , ""
-    ] <> advice <> defaultsWithoutTypicallyManual
+    [ "TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before."
+    , gives
+    , deprecationCaution
+    , defaultsWithoutTypicallyUrl
+    ]
     where
-      -- The wording is decided by Claude 2026-12-26, pending Meng's review.
-      -- Prose names a thing in backticks; a line to paste writes it as it is
-      -- written in a file ('pasteableName').
       field = quotedName info.name
-      theField = pasteableName info.name
-      theValue = info.value
-      ownerText = maybe "the record" quotedName info.owner
-      theOwner = maybe "<the record>" pasteableName info.owner
-      -- the standard value the replacement names: @standard Paint@
-      standard = "`standard " <> maybe "value" (rawNameToText . rawName) info.owner <> "`"
-      noSchema = "Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema."
-      -- what a case sent to l4 batch or the service gets for a MAYBE input: left
-      -- out is NOTHING while presumption is soft, null is NOTHING, and a
-      -- misspelling is left out (each run, against the TYPICALLY, which refused
-      -- a null and a misspelling)
-      maybeCase =
-        [ "A case sent to l4 batch or to the service may leave it out; by default"
-        , "that is NOTHING. A case that sends null for it, or misspells its name,"
-        , "was refused, and by default is NOTHING too."
-        ]
-      -- what it gets once the input is a definition: every case is read without it
-      ignoredCase name =
-        [ "A case that sends " <> name <> " is then ignored, without a word, and so is one"
-        , "that sends null for it or misspells its name, which was refused before."
-        , "`presumed` no longer lists it."
-        ]
-      maybeLine = [ "  GIVEN " <> theField <> " IS A MAYBE <type>" ]
-      considerLines =
-        [ "  CONSIDER " <> theField
-        , "    WHEN NOTHING THEN " <> theValue
-        , "    WHEN JUST v THEN v"
-        ]
-      advice = case info.site of
+      standardValue = " the standard value " <> info.value <> "."
+      gives = case info.site of
         TypicallyOnInput ->
-          [ "This one gives the input " <> field <> " the standard value " <> theValue <> "."
-          , "Which replacement fits depends on who gives " <> field <> " a value."
-          , "If nobody ever gives it another value, define it with MEANS, and take it out"
-          , "of the GIVEN, of the rule's head if it is written there, and of every call:"
-          , ""
-          , "  " <> theField <> " MEANS " <> theValue
-          , ""
-          ] <> ignoredCase field <>
-          [ "If callers must be able to give it another value, declare it as a MAYBE:"
-          , ""
-          ] <> maybeLine <>
-          [ ""
-          , "and where the rule reads it, say what it stands for when it is NOTHING:"
-          , ""
-          ] <> considerLines <>
-          [ ""
-          , "Every call of the rule must then pass it, as JUST <value> or as NOTHING."
-          ] <> maybeCase <>
-          [ ""
-          , noSchema
-          ]
+          "This one gives the input " <> field <> maybe "" (\ r -> " of " <> quotedName r) info.owner <> standardValue
         TypicallyOnSectionInput ->
-          [ "This one gives the section input " <> field <> " the standard value " <> theValue <> "."
-          , "Which replacement fits depends on who gives " <> field <> " a value."
-          , "If nobody ever gives it another value, take it out of the GIVEN, define it"
-          , "with MEANS, and take away every WITH that names it:"
-          , ""
-          , "  " <> theField <> " MEANS " <> theValue
-          , ""
-          ] <> ignoredCase field <>
-          [ "If callers must be able to give it another value, declare it as a MAYBE:"
-          , ""
-          ] <> maybeLine <>
-          [ ""
-          , "and where the rules read it, say what it stands for when it is NOTHING:"
-          , ""
-          ] <> considerLines <>
-          [ ""
-          , "A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that"
-          , "leaves it out, even through another rule, can no longer be answered: write"
-          , "WITH " <> theField <> " IS NOTHING there."
-          ] <> maybeCase <>
-          [ ""
-          , noSchema
-          ]
+          "This one gives the section input " <> field <> standardValue
         TypicallyOnLambdaInput ->
-          [ "This one gives the input " <> field <> " of a function the standard value " <> theValue <> "."
-          , "No call can use it: take the TYPICALLY off, and nothing else changes."
-          ]
+          "This one gives the input " <> field <> " of a function" <> standardValue
         TypicallyOnRecordField ->
-          [ "This one gives the field " <> field <> " of " <> ownerText <> " the standard value " <> theValue <> "."
-          , "Write the standard value out once, as a definition of its own, and build"
-          , "the variants of it with BUT WITH:"
-          , ""
-          , "  " <> standard <> " MEANS " <> theOwner <> " WITH " <> theField <> " IS " <> theValue <> ", <the other fields>"
-          , "  " <> standard <> " BUT WITH " <> theField <> " IS <another value>"
-          , ""
-          , "Use the standard value wherever a " <> ownerText <> " was built with this field left out,"
-          , "and take the TYPICALLY off the declaration. A case sent to l4 batch or to the"
-          , "service must then give the field: one that leaves it out is refused, and the"
-          , "service's schema lists the field as required."
-          ]
+          "This one gives the field " <> field <> maybe "" (\ r -> " of " <> quotedName r) info.owner <> standardValue
         TypicallyOnPayloadField ->
-          [ "This one gives the field " <> field <> " of " <> ownerText <> " the standard value " <> theValue <> "."
-          , "Write every field of " <> ownerText <> " wherever one is built, and take the"
-          , "TYPICALLY off the declaration."
-          , ""
-          , "Once the TYPICALLY is gone, the service's schema lists the field as required."
-          ]
+          "This one gives the field " <> field <> maybe "" (\ r -> " of " <> quotedName r) info.owner <> standardValue
   DeprecatedWithal info ->
-    [ "WITHAL is deprecated, and is to be removed."
-    , "Nothing is broken: the file still checks, runs and exports as before."
-    , ""
-    , quotedName info.name <> " WITHAL builds a " <> quotedName info.name <> " that takes the standard value of every"
-    , "field that has a TYPICALLY. Write the standard value out once, as a definition"
-    , "of its own, and build the variants of it with BUT WITH:"
-    , ""
-    , "  " <> standard <> " MEANS " <> pasteableName info.name <> " WITH <field> IS <value>, <the other fields>"
-    , "  " <> standard <> " BUT WITH <field> IS <another value>"
-    , ""
-    , "Then use the standard value where " <> quotedName info.name <> " WITHAL stood."
-    ] <> defaultsWithoutTypicallyManual
-    where
-      standard = "`standard " <> rawNameToText (rawName info.name) <> "`"
+    [ "WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before."
+    , "This one builds " <> quotedName info.name <> " from the standard value of every field."
+    , deprecationCaution
+    , defaultsWithoutTypicallyUrl
+    ]
   DeprecatedAssume info ->
     [ "ASSUME is an older way of introducing a name, and it is being retired."
     , reassurance

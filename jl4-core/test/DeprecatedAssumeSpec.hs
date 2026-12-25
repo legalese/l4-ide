@@ -200,6 +200,6 @@ spec = describe "ASSUME deprecation warning" $ do
         -- address is on a line of its own
         withDefault `shouldSatisfy` appearsBefore "GIVEN rate IS A NUMBER\n" "This one carries TYPICALLY 0.2."
         withDefault `shouldNotSatisfy` Text.isInfixOf "GIVEN rate IS A NUMBER TYPICALLY"
-        Text.lines withDefault `shouldSatisfy` elem "https://legalese.com/l4/reference/types/defaults-without-typically"
+        Text.lines withDefault `shouldSatisfy` elem "https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md"
         mapM_ (`shouldSatisfy` Text.isInfixOf "Nothing is broken") msgs
       _ -> expectationFailure ("expected three warnings, got " <> show (length msgs))

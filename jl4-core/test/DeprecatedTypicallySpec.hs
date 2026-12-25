@@ -11,6 +11,7 @@
 -- to read more.
 module DeprecatedTypicallySpec (spec) where
 
+import Control.Monad (forM_)
 import Test.Hspec
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -75,8 +76,25 @@ nameOf i = rawNameToText (rawName i.name)
 ownerOf :: DeprecatedTypicallyInfo -> Maybe Text
 ownerOf i = rawNameToText . rawName <$> i.owner
 
+-- | The address of the manual page: the file on @unstable@, until the page is on @main@.
 url :: Text
-url = "https://legalese.com/l4/reference/types/defaults-without-typically"
+url = "https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md"
+
+caution :: Text
+caution = "The replacements can change an answer, some of them with no message, so read the manual page before changing the file."
+
+-- | A warning in its short form: four lines, no more. The first says that the
+-- keyword is deprecated and that nothing breaks, the second which use this is,
+-- the third is the caution, the fourth is the address alone on its line. All the
+-- advice, site by site, is on the manual page.
+shortForm :: Text -> Text -> Text -> Expectation
+shortForm keyword which msg =
+  Text.lines msg `shouldBe`
+    [ keyword <> " is deprecated and is to be removed; the file still checks, runs and exports as before."
+    , which
+    , caution
+    , url
+    ]
 
 spec :: Spec
 spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
@@ -95,7 +113,8 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
       map nameOf d.typically `shouldBe` ["rate", "grace"]
       map (.site) d.typically `shouldBe` [TypicallyOnInput, TypicallyOnInput]
       map (.value) d.typically `shouldBe` ["3", "14"]
-      map ownerOf d.typically `shouldBe` [Nothing, Nothing]
+      -- an input of a rule is named after the rule it is written in
+      map ownerOf d.typically `shouldBe` [Just "scaled", Just "scaled"]
       d.withal `shouldBe` []
       map TC.severity d.everything `shouldBe` [SWarn, SWarn]
 
@@ -103,28 +122,12 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
       d <- check source
       map (covered source . (.range)) d.typically `shouldBe` [Just "TYPICALLY 3", Just "TYPICALLY 14"]
 
-    it "says what to write instead, names the input, and gives the page" $ do
+    it "says in four lines which use it is, that the replacements can change an answer, and where to read more" $ do
       d <- check source
       case messages d of
-        [rate, _] -> do
-          rate `shouldSatisfy` Text.isPrefixOf "TYPICALLY is deprecated, and is to be removed.\n"
-          rate `shouldSatisfy` Text.isInfixOf "Nothing is broken: the file still checks, runs and exports as before."
-          rate `shouldSatisfy` Text.isInfixOf "the input `rate` the standard value 3."
-          rate `shouldSatisfy` Text.isInfixOf "  GIVEN rate IS A MAYBE <type>"
-          rate `shouldSatisfy` Text.isInfixOf "  CONSIDER rate\n    WHEN NOTHING THEN 3\n    WHEN JUST v THEN v\n"
-          rate `shouldSatisfy` Text.isInfixOf "  rate MEANS 3"
-          -- which replacement fits depends on who gives the input a value, and what then changes is said
-          rate `shouldSatisfy` Text.isInfixOf "Which replacement fits depends on who gives `rate` a value."
-          rate `shouldSatisfy` Text.isInfixOf "of the GIVEN, of the rule's head if it is written there, and of every call:"
-          rate `shouldSatisfy` Text.isInfixOf "A case that sends `rate` is then ignored, without a word, and so is one\nthat sends null for it or misspells its name, which was refused before.\n`presumed` no longer lists it."
-          rate `shouldSatisfy` Text.isInfixOf "Every call of the rule must then pass it, as JUST <value> or as NOTHING."
-          rate `shouldSatisfy` Text.isInfixOf "A case sent to l4 batch or to the service may leave it out; by default\nthat is NOTHING. A case that sends null for it, or misspells its name,\nwas refused, and by default is NOTHING too."
-          rate `shouldSatisfy` Text.isInfixOf "the value is no longer published as a default in the service's schema"
-          -- the MEANS route is offered before the MAYBE route
-          (Text.breakOn "MEANS 3" rate, Text.breakOn "IS A MAYBE" rate) `shouldSatisfy` \ ((m, _), (b, _)) -> Text.length m < Text.length b
-          -- the address is a line of its own, so that a terminal makes it clickable
-          Text.lines rate `shouldSatisfy` elem url
-          rate `shouldSatisfy` Text.isInfixOf "(doc/reference/types/defaults-without-typically.md)"
+        [rate, grace] -> do
+          shortForm "TYPICALLY" "This one gives the input `rate` of `scaled` the standard value 3." rate
+          shortForm "TYPICALLY" "This one gives the input `grace` of `scaled` the standard value 14." grace
           -- no date, no release, no ticket number
           rate `shouldNotSatisfy` Text.isInfixOf "2026"
           rate `shouldNotSatisfy` Text.isInfixOf "release"
@@ -140,9 +143,8 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
       d.ok `shouldBe` True
       map nameOf d.typically `shouldBe` ["n"]
       map (.site) d.typically `shouldBe` [TypicallyOnLambdaInput]
-      -- no call can use a lambda's default, so taking it off changes nothing
       case messages d of
-        [m] -> m `shouldSatisfy` Text.isInfixOf "No call can use it: take the TYPICALLY off, and nothing else changes."
+        [m] -> shortForm "TYPICALLY" "This one gives the input `n` of a function the standard value 2." m
         other -> expectationFailure ("expected one warning, got " <> show (length other))
       -- the default's own range runs on over the space before YIELD
       map (fmap Text.stripEnd . covered lambda . (.range)) d.typically `shouldBe` [Just "TYPICALLY 2"]
@@ -177,15 +179,10 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
         ]
       map nameOf d.typically `shouldBe` ["the rate", "the floor"]
 
-    it "says what changes when the advice is followed: the WITHs, the #EVAL, the cases" $ do
+    it "says in four lines that it is a section input" $ do
       d <- check source
       case messages d of
-        [m] -> do
-          m `shouldSatisfy` Text.isInfixOf "the section input `the rate` the standard value 3."
-          m `shouldSatisfy` Text.isInfixOf "take it out of the GIVEN, define it\nwith MEANS, and take away every WITH that names it:"
-          m `shouldSatisfy` Text.isInfixOf "  `the rate` MEANS 3"
-          m `shouldSatisfy` Text.isInfixOf "A case that sends `the rate` is then ignored, without a word,"
-          m `shouldSatisfy` Text.isInfixOf "A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that\nleaves it out, even through another rule, can no longer be answered: write\nWITH `the rate` IS NOTHING there."
+        [m] -> shortForm "TYPICALLY" "This one gives the section input `the rate` the standard value 3." m
         other -> expectationFailure ("expected one warning, got " <> show (length other))
 
     it "draws none for a type parameter with a default, which is an error of its own" $ do
@@ -213,19 +210,13 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
       map (.site) d.typically `shouldBe` [TypicallyOnRecordField, TypicallyOnRecordField]
       map (covered source . (.range)) d.typically `shouldBe` [Just "TYPICALLY Red", Just "TYPICALLY FALSE"]
 
-    it "gives the BUT WITH advice, with the standard value named for the record" $ do
+    it "says in four lines which field of which record" $ do
       d <- check source
       case messages d of
-        colour : _ -> do
-          colour `shouldSatisfy` Text.isInfixOf "the field `colour` of `Paint` the standard value Red."
-          colour `shouldSatisfy` Text.isInfixOf "`standard Paint` MEANS Paint WITH colour IS Red, <the other fields>"
-          colour `shouldSatisfy` Text.isInfixOf "`standard Paint` BUT WITH colour IS <another value>"
-          -- what a case then has to do, and the schema
-          colour `shouldSatisfy` Text.isInfixOf "and take the TYPICALLY off the declaration. A case sent to l4 batch or to the"
-          colour `shouldSatisfy` Text.isInfixOf "service must then give the field: one that leaves it out is refused, and the"
-          colour `shouldSatisfy` Text.isInfixOf "service's schema lists the field as required."
-          Text.lines colour `shouldSatisfy` elem url
-        [] -> expectationFailure "no warning"
+        [colour, rush] -> do
+          shortForm "TYPICALLY" "This one gives the field `colour` of `Paint` the standard value Red." colour
+          shortForm "TYPICALLY" "This one gives the field `rush` of `Paint` the standard value FALSE." rush
+        other -> expectationFailure ("expected two warnings, got " <> show (length other))
 
   describe "a payload field of an enum constructor" $ do
     let source = Text.unlines
@@ -244,13 +235,13 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
       map (.site) d.typically `shouldBe` [TypicallyOnPayloadField, TypicallyOnPayloadField]
       map (covered source . (.range)) d.typically `shouldBe` [Just "TYPICALLY 1", Just "TYPICALLY 2"]
 
-    it "tells the author to write every field" $ do
+    it "says in four lines which field of which constructor" $ do
       d <- check source
       case messages d of
-        radius : _ -> do
-          radius `shouldSatisfy` Text.isInfixOf "Write every field of `Circle` wherever one is built"
-          radius `shouldSatisfy` Text.isInfixOf "the service's schema lists the field as required."
-        [] -> expectationFailure "no warning"
+        [radius, width] -> do
+          shortForm "TYPICALLY" "This one gives the field `radius` of `Circle` the standard value 1." radius
+          shortForm "TYPICALLY" "This one gives the field `width` of `Rect` the standard value 2." width
+        other -> expectationFailure ("expected two warnings, got " <> show (length other))
 
   describe "WITHAL" $ do
     let source = Text.unlines
@@ -273,17 +264,36 @@ spec = describe "TYPICALLY and WITHAL deprecation warnings" $ do
       map (covered source . (.range)) d.withal `shouldBe` [Just "Paint WITHAL", Just "Paint WITHAL"]
       map nameOf d.typically `shouldBe` ["coats", "rush"]
 
-    it "says what to write in its place" $ do
+    it "says in four lines which record it builds" $ do
       d <- check source
       case [ m | m <- messages d, "WITHAL is deprecated" `Text.isPrefixOf` m ] of
-        w : _ -> do
-          w `shouldSatisfy` Text.isPrefixOf "WITHAL is deprecated, and is to be removed.\n"
-          w `shouldSatisfy` Text.isInfixOf "Nothing is broken: the file still checks, runs and exports as before."
-          w `shouldSatisfy` Text.isInfixOf "`Paint` WITHAL builds a `Paint` that takes the standard value of every"
-          w `shouldSatisfy` Text.isInfixOf "`standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>"
-          w `shouldSatisfy` Text.isInfixOf "`standard Paint` BUT WITH <field> IS <another value>"
-          Text.lines w `shouldSatisfy` elem url
-        [] -> expectationFailure "no WITHAL warning"
+        [w, _] -> shortForm "WITHAL" "This one builds `Paint` from the standard value of every field." w
+        other -> expectationFailure ("expected two WITHAL warnings, got " <> show (length other))
+
+    it "never gives more than four lines, whatever the site" $ do
+      d <- check $ Text.unlines
+        [ "DECLARE Shape IS ONE OF"
+        , "  Circle HAS radius IS A NUMBER TYPICALLY 1"
+        , "  Dot"
+        , ""
+        , "DECLARE Paint HAS coats IS A NUMBER TYPICALLY 2"
+        , ""
+        , "GIVEN rate IS A NUMBER TYPICALLY 3"
+        , "GIVETH A NUMBER"
+        , "scaled MEANS rate"
+        , ""
+        , "GIVETH A FUNCTION FROM NUMBER TO NUMBER"
+        , "doubler MEANS GIVEN n IS A NUMBER TYPICALLY 2 YIELD n TIMES 2"
+        , ""
+        , "§ `Rates`"
+        , "    GIVEN `the rate` IS A NUMBER TYPICALLY 3"
+        , ""
+        , "GIVETH A Paint"
+        , "`stock paint` MEANS Paint WITHAL"
+        ]
+      -- one of each site kind and a WITHAL: six warnings
+      length (messages d) `shouldBe` 6
+      forM_ (messages d) \ m -> length (Text.lines m) `shouldSatisfy` (<= 4)
 
   describe "an ASSUME with a default" $ do
     it "draws the ASSUME warning only, and none of its own for the clause" $ do

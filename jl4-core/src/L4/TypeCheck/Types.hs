@@ -707,8 +707,8 @@ data CheckWarning
   | DeprecatedTypically DeprecatedTypicallyInfo
     -- ^ A @TYPICALLY \<default\>@ clause on a rule's or a section's @GIVEN@,
     -- on a record field or on a payload field of an enum constructor. The
-    -- feature is deprecated and is to be removed; this says so, and says what
-    -- to write instead. A warning, never an error, and it changes no answer:
+    -- feature is deprecated and is to be removed; this says so, in four lines, and
+    -- points at the manual page, which says what to write site by site. A warning, never an error, and it changes no answer:
     -- the default still counts as it did.
     --
     -- One warning for each clause, drawn where the clause is written
@@ -804,7 +804,7 @@ data PercentReachChange = MkPercentReachChange
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
--- | Everything 'DeprecatedTypically' needs to phrase its advice.
+-- | Everything 'DeprecatedTypically' needs to say which use it is.
 data DeprecatedTypicallyInfo = MkDeprecatedTypicallyInfo
   { range :: Maybe SrcRange
     -- ^ The @TYPICALLY \<default\>@ text: from the keyword to the end of the
@@ -814,7 +814,8 @@ data DeprecatedTypicallyInfo = MkDeprecatedTypicallyInfo
     -- ^ The input or field the clause belongs to, as written.
   , owner :: Maybe Name
     -- ^ The record, or the enum constructor, that a field or payload field
-    -- belongs to. 'Nothing' for an input.
+    -- belongs to, or the rule that an input of a rule belongs to (read off the
+    -- error context). 'Nothing' for a section input and a function's input.
   , site :: TypicallySite
   , value :: Text
     -- ^ The default, as printed.
