@@ -48,7 +48,9 @@ spec bin = describe "the TYPICALLY deprecation warning, in l4 check and in l4 ba
     out `shouldSatisfy` ("This one gives the field `coats` of `Paint` the standard value 2." `isInfixOf`)
     out `shouldSatisfy` ("This one gives the input `grace` the standard value 14." `isInfixOf`)
 
-  it "l4 batch answers the rows, and their diagnostics are empty: nothing of the wrapper's TYPICALLY, nor of the source's" $ do
+  -- A control: an answered row's diagnostics are empty whatever the checker said, so
+  -- this one cannot fail on its own; the example below it is the one the filter decides.
+  it "l4 batch answers the rows, and their diagnostics are empty" $ do
     Output code sout serr <- runL4 bin ["batch", defaults, "--inputs", defaultsRows, "-e", "with grace"]
     code `shouldBe` ExitSuccess
     let rows = rowsOf sout

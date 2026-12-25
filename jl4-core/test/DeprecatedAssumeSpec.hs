@@ -194,7 +194,7 @@ spec = describe "ASSUME deprecation warning" $ do
         headWithInputs `shouldSatisfy` carriesNote
         withDefault `shouldSatisfy` Text.isInfixOf "This one carries TYPICALLY 0.2. TYPICALLY is deprecated, and is to be"
         withDefault `shouldSatisfy` Text.isInfixOf "so the GIVEN above leaves it off, and the file does what it does now."
-        withDefault `shouldSatisfy` Text.isInfixOf "such as 0.2, when a case"
+        withDefault `shouldSatisfy` Text.isInfixOf "The manual says how a fact takes a value when a case leaves it out:"
         headWithInputs `shouldSatisfy` Text.isInfixOf "This one carries TYPICALLY 5."
         -- the line leaves the TYPICALLY off, the paragraph follows it, and the
         -- address is on a line of its own

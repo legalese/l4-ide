@@ -1655,8 +1655,7 @@ When the `ASSUME` carries a `TYPICALLY` that the line leaves off, the message ad
 This one carries TYPICALLY 0.2. TYPICALLY is deprecated, and is to be
 removed. As an ASSUME its default is checked and kept, but a run never takes
 it, so the GIVEN above leaves it off, and the file does what it does now.
-The manual says how a fact takes a value, such as 0.2, when a case
-leaves it out:
+The manual says how a fact takes a value when a case leaves it out:
 https://legalese.com/l4/reference/types/defaults-without-typically
 ```
 
@@ -1706,7 +1705,14 @@ TYPICALLY is deprecated, and is to be removed.
 Nothing is broken: the file still checks, runs and exports as before.
 
 This one gives the input `grace` the standard value 14.
-To let a caller leave `grace` out, declare it as a MAYBE:
+Which replacement fits depends on who gives `grace` a value.
+If nobody ever gives it another value, define it with MEANS, and take it out
+of the GIVEN, of the rule's head if it is written there, and of every call:
+
+  grace MEANS 14
+
+A case that still sends `grace` is then ignored.
+If callers must be able to give it another value, declare it as a MAYBE:
 
   GIVEN grace IS A MAYBE <type>
 
@@ -1716,11 +1722,9 @@ and where the rule reads it, say what it stands for when it is NOTHING:
     WHEN NOTHING THEN 14
     WHEN JUST v THEN v
 
-A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-If nobody needs to give it another value, take the GIVEN away and define it
-with MEANS instead:
-
-  grace MEANS 14
+Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+A case sent to l4 batch or to the service may still leave it out, or send
+null; by default that is NOTHING.
 
 Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -1746,14 +1750,18 @@ In the editor the clause is marked as deprecated (most editors strike it through
 
 The advice depends on where the clause is written:
 
-| Where the `TYPICALLY` is                       | What the warning tells you to write                                                                                                                                                                                       |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An input of a rule, or of a section `GIVEN`    | To let a caller leave it out, declare it `IS A MAYBE <type>` and read it with a `CONSIDER` that gives the value when it is `NOTHING`; if nobody needs to give it another value, define it with `MEANS` and drop the input |
-| A field of a record                            | Write the standard value out once as a definition of its own (`` `standard Paint` MEANS Paint WITH ... ``) and build the variants of it with `BUT WITH`                                                                   |
-| A field of an enum constructor that has fields | Write every field wherever the constructor is built, and take the `TYPICALLY` off the declaration                                                                                                                         |
+| Where the `TYPICALLY` is                         | What the warning tells you to write, and what then changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An input of a rule                               | If nobody ever gives it another value: define it with `MEANS`, and take it out of the `GIVEN`, of the rule's head if it is written there, and of every call; a case that still sends it is then ignored. If callers must be able to give it another value: declare it `IS A MAYBE <type>` and read it with a `CONSIDER` that says what it stands for when it is `NOTHING`; every call then passes `JUST <value>` or `NOTHING`, and a case sent to `l4 batch` or to the service may still leave it out, or send `null`, which by default is `NOTHING` |
+| An input of a section `GIVEN`                    | The same two routes. With `MEANS`, every `WITH` that names the input goes too. With `MAYBE`, a `WITH` that gives it writes `JUST <value>`, and an `#EVAL` that leaves it out can no longer be answered: it needs `WITH <name> IS NOTHING`                                                                                                                                                                                                                                                                                                            |
+| An input of a function written `GIVEN ... YIELD` | Declare it `IS A MAYBE <type>`, read it with a `CONSIDER`, and pass `JUST <value>` or `NOTHING` in every call                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| A field of a record                              | Write the standard value out once as a definition of its own (`` `standard Paint` MEANS Paint WITH ... ``), build the variants of it with `BUT WITH`, and take the `TYPICALLY` off the declaration; a case sent to `l4 batch` or to the service must then give the field, and the schema lists it as required                                                                                                                                                                                                                                        |
+| A field of an enum constructor that has fields   | Write every field wherever the constructor is built, and take the `TYPICALLY` off the declaration; the schema lists the field as required                                                                                                                                                                                                                                                                                                                                                                                                            |
 
-A `MAYBE` input that a case sent to `l4 batch` or to the service leaves out is `NOTHING`, and is listed in `presumed`, as a defaulted one is.
+Which route fits an input depends on who gives it a value, and the warning says so; what each changes is the second half of its text.
+Following the advice for an input is therefore not a respelling the way the `ASSUME` advice is: the `MEANS` route keeps every answer for a case that leaves the input out, and the `MAYBE` route keeps it for a case sent to `l4 batch` or the service, but a call written in the file has to say `JUST` or `NOTHING`.
 What the replacements do not do is publish the value: a `TYPICALLY` shows its default in the schema the service publishes, and a `MAYBE` or a `MEANS` does not.
+A left-out `MAYBE` input is listed in `presumed`, as a defaulted one is, and is `NOTHING` only while presumption is soft (the default); under `--presumption hard` such a case is refused, as it is with the `TYPICALLY`.
 
 A `TYPICALLY` on an `ASSUME` draws no warning of its own: the [`ASSUME` warning](#assume-is-being-retired) says it is deprecated too, and its suggested `GIVEN` leaves the `TYPICALLY` off.
 A section `GIVEN`'s default is warned of once, where it is written, and a module that imports a file that uses `TYPICALLY` is not warned for the import's clauses.

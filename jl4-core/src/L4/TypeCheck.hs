@@ -1948,8 +1948,11 @@ inferSection (MkSection ann mn maka mgiven topdecls) = do
   -- checker elaborates each parameter into draws none ('warnDeprecatedTypically'),
   -- so a clause is warned of once.
   for_ mgiven \ (MkGivenSig _ otns) ->
-    for_ otns \ (MkOptionallyTypedName pann nm _ mTypically) ->
-      warnDeprecatedTypically TypicallyOnInput Nothing pann nm mTypically
+    for_ otns \ (MkOptionallyTypedName pann nm mTy mTypically) -> case mTy of
+      -- a type parameter with a default is an error of its own, as on a rule
+      -- ('rejectTypicallyOnType'), and a MAYBE means nothing for a type
+      Just (Type _) -> pure ()
+      _ -> warnDeprecatedTypically TypicallyOnSectionInput Nothing pann nm mTypically
 
   -- Push this section while inferring its bodies so that unqualified references
   -- resolve to the nearest enclosing section (lexical scoping).
@@ -3500,14 +3503,14 @@ inferLamGivens (MkGivenSig ann otns) = do
       rn <- def n
       v <- fresh (rawName n)
       rTypically <- checkTypically n v mTypically
-      warnDeprecatedTypically TypicallyOnInput Nothing ann' n mTypically
+      warnDeprecatedTypically TypicallyOnLambdaInput Nothing ann' n mTypically
       recordDescForParam ann' rn
       pure (MkOptionallyTypedName ann' rn (Just v) rTypically, v, [makeKnown rn (KnownTerm v Local)])
     inferOptionallyTypedName (MkOptionallyTypedName ann' n (Just t) mTypically) = do
       rn <- def n
       rt <- inferType t
       rTypically <- checkTypically n rt mTypically
-      warnDeprecatedTypically TypicallyOnInput Nothing ann' n mTypically
+      warnDeprecatedTypically TypicallyOnLambdaInput Nothing ann' n mTypically
       recordDescForParam ann' rn
       pure (MkOptionallyTypedName ann' rn (Just rt) rTypically, rt, [makeKnown rn (KnownTerm rt Local)])
 
@@ -10629,8 +10632,7 @@ prettyCheckError (IncompleteWithal r ofts)                 =
     -- every one of them can be given a default: say so, and the way around it
     [] ->
       [ ""
-      , "Give each of them a TYPICALLY default where the record is declared,"
-      , "or build the record with WITH and name them."
+      , "Build the record with WITH and name them."
       ]
     -- some cannot: a default is a fixed value, so offering one would send the
     -- author somewhere that cannot work
@@ -10872,10 +10874,9 @@ prettyCheckError (SuppliedComputedField fieldName) =
 prettyCheckError (TypicallyValueNotALiteral n) =
   [ "The TYPICALLY value for " <> quotedName n <> " must be a literal:"
   , "a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING."
-  , "If the usual value needs an expression, consider locating this sort of logic"
-  , "inside a decision function's OTHERWISE branch:"
-  , "declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with"
-  , "CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>."
+  , "If the usual value needs an expression, write no TYPICALLY (it is deprecated):"
+  , "declare the input IS A MAYBE …, and read it with a CONSIDER whose"
+  , "WHEN NOTHING branch is the expression."
   ]
 prettyCheckError (TypicallyRequiresType n) =
   [ quotedName n <> " has a TYPICALLY default but no explicit type."
@@ -11683,26 +11684,74 @@ prettyCheckWarning = \ case
       -- the standard value the replacement names: @standard Paint@
       standard = "`standard " <> maybe "value" (rawNameToText . rawName) info.owner <> "`"
       noSchema = "Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema."
+      -- what a caller that leaves a MAYBE input out is read as
+      maybeCase =
+        [ "A case sent to l4 batch or to the service may still leave it out, or send"
+        , "null; by default that is NOTHING."
+        ]
+      maybeLine = [ "  GIVEN " <> theField <> " IS A MAYBE <type>" ]
+      considerLines =
+        [ "  CONSIDER " <> theField
+        , "    WHEN NOTHING THEN " <> theValue
+        , "    WHEN JUST v THEN v"
+        ]
       advice = case info.site of
         TypicallyOnInput ->
           [ "This one gives the input " <> field <> " the standard value " <> theValue <> "."
-          , "To let a caller leave " <> field <> " out, declare it as a MAYBE:"
-          , ""
-          , "  GIVEN " <> theField <> " IS A MAYBE <type>"
-          , ""
-          , "and where the rule reads it, say what it stands for when it is NOTHING:"
-          , ""
-          , "  CONSIDER " <> theField
-          , "    WHEN NOTHING THEN " <> theValue
-          , "    WHEN JUST v THEN v"
-          , ""
-          , "A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING."
-          , "If nobody needs to give it another value, take the GIVEN away and define it"
-          , "with MEANS instead:"
+          , "Which replacement fits depends on who gives " <> field <> " a value."
+          , "If nobody ever gives it another value, define it with MEANS, and take it out"
+          , "of the GIVEN, of the rule's head if it is written there, and of every call:"
           , ""
           , "  " <> theField <> " MEANS " <> theValue
           , ""
+          , "A case that still sends " <> field <> " is then ignored."
+          , "If callers must be able to give it another value, declare it as a MAYBE:"
+          , ""
+          ] <> maybeLine <>
+          [ ""
+          , "and where the rule reads it, say what it stands for when it is NOTHING:"
+          , ""
+          ] <> considerLines <>
+          [ ""
+          , "Every call of the rule must then pass it, as JUST <value> or as NOTHING."
+          ] <> maybeCase <>
+          [ ""
           , noSchema
+          ]
+        TypicallyOnSectionInput ->
+          [ "This one gives the section input " <> field <> " the standard value " <> theValue <> "."
+          , "Which replacement fits depends on who gives " <> field <> " a value."
+          , "If nobody ever gives it another value, take the GIVEN away and define it with"
+          , "MEANS, and take away every WITH that names it:"
+          , ""
+          , "  " <> theField <> " MEANS " <> theValue
+          , ""
+          , "A case that still sends " <> field <> " is then ignored."
+          , "If callers must be able to give it another value, declare it as a MAYBE:"
+          , ""
+          ] <> maybeLine <>
+          [ ""
+          , "and where the rules read it, say what it stands for when it is NOTHING:"
+          , ""
+          ] <> considerLines <>
+          [ ""
+          , "A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out"
+          , "can no longer be answered: write WITH " <> theField <> " IS NOTHING there."
+          ] <> maybeCase <>
+          [ ""
+          , noSchema
+          ]
+        TypicallyOnLambdaInput ->
+          [ "This one gives the input " <> field <> " of a function the standard value " <> theValue <> "."
+          , "Declare it as a MAYBE:"
+          , ""
+          ] <> maybeLine <>
+          [ ""
+          , "and where the function reads it, say what it stands for when it is NOTHING:"
+          , ""
+          ] <> considerLines <>
+          [ ""
+          , "Every call of the function must then pass it, as JUST <value> or as NOTHING."
           ]
         TypicallyOnRecordField ->
           [ "This one gives the field " <> field <> " of " <> ownerText <> " the standard value " <> theValue <> "."
@@ -11712,15 +11761,17 @@ prettyCheckWarning = \ case
           , "  " <> standard <> " MEANS " <> theOwner <> " WITH " <> theField <> " IS " <> theValue <> ", <the other fields>"
           , "  " <> standard <> " BUT WITH " <> theField <> " IS <another value>"
           , ""
-          , "Then use the standard value wherever a " <> ownerText <> " was built with this field left out."
-          , noSchema
+          , "Use the standard value wherever a " <> ownerText <> " was built with this field left out,"
+          , "and take the TYPICALLY off the declaration. A case sent to l4 batch or to the"
+          , "service must then give the field: one that leaves it out is refused, and the"
+          , "service's schema lists the field as required."
           ]
         TypicallyOnPayloadField ->
           [ "This one gives the field " <> field <> " of " <> ownerText <> " the standard value " <> theValue <> "."
           , "Write every field of " <> ownerText <> " wherever one is built, and take the"
           , "TYPICALLY off the declaration."
           , ""
-          , noSchema
+          , "Once the TYPICALLY is gone, the service's schema lists the field as required."
           ]
   DeprecatedWithal info ->
     [ "WITHAL is deprecated, and is to be removed."
@@ -11801,8 +11852,7 @@ prettyCheckWarning = \ case
           , "This one carries TYPICALLY " <> d <> ". TYPICALLY is deprecated, and is to be"
           , "removed. As an ASSUME its default is checked and kept, but a run never takes"
           , "it, so the GIVEN above leaves it off, and the file does what it does now."
-          , "The manual says how a fact takes a value, such as " <> d <> ", when a case"
-          , "leaves it out:"
+          , "The manual says how a fact takes a value when a case leaves it out:"
           , defaultsWithoutTypicallyUrl
           ]
       body = case info.role of

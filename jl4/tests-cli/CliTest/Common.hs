@@ -362,8 +362,12 @@ withoutClockLines = filter (not . ("NOTE: the clock stands at" `isPrefixOf`) . d
 -- and @WITHAL@ ('lint/deprecated-typically', 'lint/deprecated-withal'). Each
 -- clause of a fixture that uses them draws one, naming the field or input and
 -- its default, so a test that says something is NOT in the diagnostics of such
--- a fixture, a field or the word @TYPICALLY@, means the rest of them. A
--- diagnostic is the lines from its @File:@ line to the next one.
+-- a fixture, a field or the word @TYPICALLY@, means the rest of them.
+--
+-- A diagnostic is its @File:@ line and the lines under it that are indented or
+-- blank, and no more: the first line after it that is neither is not part of
+-- it. The fidelity report of @l4 export --fidelity-report@ follows the
+-- diagnostics on the same stream, and is what such a test is about.
 withoutDeprecationWarnings :: String -> String
 withoutDeprecationWarnings = unlines . concat . filter (not . deprecation) . diagnostics . lines
   where
@@ -373,9 +377,12 @@ withoutDeprecationWarnings = unlines . concat . filter (not . deprecation) . dia
       in "Code:" `isPrefixOf` l'
            && any (`isInfixOf` l') ["lint/deprecated-typically", "lint/deprecated-withal"]
     diagnostics [] = []
-    diagnostics (l : ls) =
-      let (body, rest) = break ("File:" `isPrefixOf`) ls
-      in (l : body) : diagnostics rest
+    diagnostics (l : ls)
+      | "File:" `isPrefixOf` l =
+          let (body, rest) = span indentedOrBlank ls
+          in (l : body) : diagnostics rest
+      | otherwise = [l] : diagnostics ls
+    indentedOrBlank x = null (dropWhile (== ' ') x) || " " `isPrefixOf` x
 
 objField :: Value -> String -> Maybe Value
 objField (Object km) k = KeyMap.lookup (Key.fromString k) km

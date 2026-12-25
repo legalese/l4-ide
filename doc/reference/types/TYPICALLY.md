@@ -377,7 +377,7 @@ GIVETH A BOOLEAN
 To make the default count, move the declaration under its section's heading, as a section `GIVEN`.
 The same rule then works out `TRUE`, and `l4 batch` and the service take the default and list it under `presumed`.
 That changes the answer, so it is more than a respelling.
-The `GIVEN` line the deprecation warning suggests carries the `TYPICALLY` across, and the warning says that moving it can change an answer.
+The `GIVEN` line the deprecation warning suggests leaves the `TYPICALLY` off, so that following it keeps the answer, and the warning says that the `ASSUME` carries a default and that `TYPICALLY` is deprecated.
 Its sentence "Nothing is broken: the file still checks, runs and exports as before" is about the file as written, which still checks and runs as before.
 Not every export of it is as before: [`yscript`](../../exports/yscript.md) refuses an exported rule that reads an `ASSUME` carrying a `TYPICALLY`, and [DMN](../../exports/dmn-bpmn.md#what-they-consume) refuses a model that would name an `ASSUME` from an imported file.
 

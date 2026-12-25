@@ -826,7 +826,11 @@ data DeprecatedTypicallyInfo = MkDeprecatedTypicallyInfo
 -- can tell the author to write instead.
 data TypicallySite
   = TypicallyOnInput
-    -- ^ On an input of a rule, or of a lambda, or of a section's @GIVEN@.
+    -- ^ On an input of a rule.
+  | TypicallyOnSectionInput
+    -- ^ On an input of a section's @GIVEN@.
+  | TypicallyOnLambdaInput
+    -- ^ On an input of a function written with @GIVEN … YIELD@.
   | TypicallyOnRecordField
   | TypicallyOnPayloadField
     -- ^ On a field of an enum constructor that carries data.

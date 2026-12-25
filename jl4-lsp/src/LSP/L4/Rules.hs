@@ -1944,12 +1944,15 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- printed again, with a wrapper written by a tool after it, and the
         -- wrapper declares its inputs' @TYPICALLY@ defaults in text the author
         -- never wrote. The deprecation warnings about @TYPICALLY@ and @WITHAL@
-        -- belong to the author's file, which reports them itself when it is
-        -- checked as the author's file, so they are dropped here: otherwise
+        -- belong to the author's file, which reports them when it is checked on
+        -- its own (@l4 check@, the editor), so they are dropped here: otherwise
         -- they would reach a row's @diagnostics@ or a service error twice
-        -- over, about text nobody wrote. A filter here, where the diagnostics
-        -- are made, and not one in each consumer, so that no consumer has to
-        -- know of it. (Decided by Claude 2026-12-26, pending Meng's review.)
+        -- over, about text nobody wrote. The author's file is checked with the
+        -- request set too in @l4 batch@, so it reports none there; a file that
+        -- fails to check says its errors, and not the warnings. A filter here,
+        -- where the diagnostics are made, and not one in each consumer, so that
+        -- no consumer has to know of it. (Decided by Claude 2026-12-26, pending
+        -- Meng's review.)
         result
           | Maybe.isJust evalConfig.requestRecord =
               checked { TypeCheck.errors = filter (not . TypeCheck.isTypicallyDeprecation . (.kind)) checked.errors }
