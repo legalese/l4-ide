@@ -1,0 +1,29 @@
+-- A time that takes a TYPICALLY default is worked out before its event is
+-- reached, and the note that the default was taken is the run's to make when it
+-- reaches the event (legalese/l4-ide#1325). The first trace never reaches its
+-- event, and has no note; the second reaches it, and has the note, as the
+-- same events given to EVALTRACE do.
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN `grace` IS A NUMBER TYPICALLY 3
+      `base` IS A NUMBER
+GIVETH A NUMBER
+`day` MEANS `base` PLUS `grace`
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- unreached: the payment at 1 ends the contract
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 1
+  PARTY tenant DOES ping AT (`day` WITH `base` IS 2)
+
+#EVAL EVALTRACE `rent` 0 (LIST (EVENT tenant pay 1), (EVENT tenant ping (`day` WITH `base` IS 2)))
+
+-- reached: the ping at 5 comes first
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT (`day` WITH `base` IS 2)
+  PARTY tenant DOES pay AT 6
+
+#EVAL EVALTRACE `rent` 0 (LIST (EVENT tenant ping (`day` WITH `base` IS 2)), (EVENT tenant pay 6))

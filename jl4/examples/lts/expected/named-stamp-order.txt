@@ -1,0 +1,145 @@
+rent — after 2 events, the clock stands at 5 (the #TRACE on line 20)
+    PARTY tenant DOES ping AT 5
+    PARTY tenant DOES ping AT 3
+  Standing: in progress.
+
+  Owed now:
+    - tenant MUST pay — due by 10 (5 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - tenant does pay now (at 5) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → tenant is in breach: MUST pay was due by 10; the clock reached 11 without it
+
+  Next deadline: 10 (tenant: pay)
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does ping at 5; tenant MUST — not the act awaited; passed over
+    at 5: tenant MUST — no more events; still waiting
+
+rent — after 2 events, the clock stands at 5 (the #TRACE on line 25)
+    PARTY tenant DOES ping AT five
+    PARTY tenant DOES ping AT 3
+  Standing: in progress.
+
+  Owed now:
+    - tenant MUST pay — due by 10 (5 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - tenant does pay now (at 5) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → tenant is in breach: MUST pay was due by 10; the clock reached 11 without it
+
+  Next deadline: 10 (tenant: pay)
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does ping at 5; tenant MUST — not the act awaited; passed over
+    at 5: tenant MUST — no more events; still waiting
+
+rent — after 2 events, the clock stands at 5 (the #TRACE on line 30)
+    PARTY tenant DOES ping AT 5
+    PARTY tenant DOES ping AT three
+  Standing: in progress.
+
+  Owed now:
+    - tenant MUST pay — due by 10 (5 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - tenant does pay now (at 5) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → tenant is in breach: MUST pay was due by 10; the clock reached 11 without it
+
+  Next deadline: 10 (tenant: pay)
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does ping at 5; tenant MUST — not the act awaited; passed over
+    at 5: tenant MUST — no more events; still waiting
+
+rent — after 2 events, the clock stands at 5 (the #TRACE on line 35)
+    PARTY tenant DOES ping AT five
+    PARTY tenant DOES ping AT three
+  Standing: in progress.
+
+  Owed now:
+    - tenant MUST pay — due by 10 (5 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - tenant does pay now (at 5) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → tenant is in breach: MUST pay was due by 10; the clock reached 11 without it
+
+  Next deadline: 10 (tenant: pay)
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does ping at 5; tenant MUST — not the act awaited; passed over
+    at 5: tenant MUST — no more events; still waiting
+
+`rent due by 4` — after 2 events, the clock stands at 5 (the #TRACE on line 45)
+    PARTY tenant DOES ping AT 5
+    PARTY tenant DOES pay AT 3
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 3: tenant does pay at 3; tenant MUST — done; on to what follows
+
+`rent due by 4` — after 2 events, the clock stands at 5 (the #TRACE on line 49)
+    PARTY tenant DOES ping AT five
+    PARTY tenant DOES pay AT 3
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 3: tenant does pay at 3; tenant MUST — done; on to what follows
+
+`in turn` — after 3 events, the clock stands at 5 (the #TRACE on line 59)
+    PARTY tenant DOES second AT 5
+    PARTY tenant DOES first AT 5
+    PARTY tenant DOES ping AT 3
+  Standing: in progress.
+
+  Owed now:
+    - tenant MUST second — due by 15 (10 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - tenant does second now (at 5) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 15 (the clock reaches 16) → tenant is in breach: MUST second was due by 15; the clock reached 16 without it
+
+  Next deadline: 15 (tenant: second)
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does second at 5; tenant MUST — not the act awaited; passed over
+    at 5: tenant does first at 5; tenant MUST — done; on to what follows
+    at 5: tenant MUST — no more events; still waiting
+
+`in turn` — after 3 events, the clock stands at 5 (the #TRACE on line 64)
+    PARTY tenant DOES second AT 5
+    PARTY tenant DOES first AT five
+    PARTY tenant DOES ping AT 3
+  Standing: in progress.
+
+  Owed now:
+    - tenant MUST second — due by 15 (10 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - tenant does second now (at 5) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 15 (the clock reaches 16) → tenant is in breach: MUST second was due by 15; the clock reached 16 without it
+
+  Next deadline: 15 (tenant: second)
+
+  Steps, in order:
+    at 3: tenant does ping at 3; tenant MUST — not the act awaited; passed over
+    at 5: tenant does second at 5; tenant MUST — not the act awaited; passed over
+    at 5: tenant does first at 5; tenant MUST — done; on to what follows
+    at 5: tenant MUST — no more events; still waiting

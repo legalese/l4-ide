@@ -14,6 +14,7 @@ module L4.EvaluateLazy.Machine
 , emptyStack
 , runEval
 , tryEval
+, whileWorkingOutEarly
 , traceEval
 , traceDefaultForce
 , raiseException
@@ -40,6 +41,7 @@ module L4.EvaluateLazy.Machine
 , Kept (..)
 , tickDisplaySteps
 , startDisplayBudget
+, startDisplayBudgetOf
 , stopDisplayBudget
 , reachedUnknowns
 , unknownNames
@@ -92,9 +94,12 @@ module L4.EvaluateLazy.Machine
 , lifecycleOutlastsGroupUnique
 , datedClockGuard
 , outOfDateOrder
+, sortByStablePinned
 , pattern ValEvent
 , Lifecycle (..)
 , currentLedgerEval
+, partyLedgerEval
+, officialLedgerEval
 , readEvalRef
 , Note (..)
 , tellNote
@@ -684,6 +689,13 @@ data EvalState =
       -- Every later directive is refused ('runStoppedAt'). The caller's
       -- ('EvalConfig.runStop') where it gives one, so that it spans every
       -- module of the run, imports included; otherwise this module's own.
+    , earlyWork :: !Bool
+      -- ^ a time that a trace's events are to be put in order by is being worked
+      -- out before any event of the trace runs ('whileWorkingOutEarly'): an
+      -- effect on the outside world, a ledger write and a ledger read are not
+      -- made then ('refuseWhileWorkingOutEarly'), because the run may never
+      -- reach the event that time belongs to, and the ledger is not yet what it
+      -- will be when it does. 'False' everywhere else
     , directiveLimits :: !(Maybe DirectiveLimits)
       -- ^ the time and memory limits on each directive (@--eval-timeout@,
       -- @--max-eval-memory-mb@, and @--max-memory-mb@ of @l4 prove@); 'Nothing'
@@ -2242,12 +2254,36 @@ speculativeLeft = \ case
 -- unless the term on that frame's left came out so. It is Stuck on that
 -- term's inputs instead, which unwinding through the frame reports as it
 -- reports any error there.
+--
+-- Nor does one happen while a time is worked out before the events of its trace
+-- run ('refuseWhileWorkingOutEarly').
 refuseEffectUnderUnknown :: Eval ()
 refuseEffectUnderUnknown = do
+  refuseWhileWorkingOutEarly
   stack <- liftIO . readIORef =<< asks (.stack)
   case mapMaybe speculativeLeft stack.frames of
     p : _ -> stuckOn (termNamesNE p)
     []    -> pure ()
+
+-- | Run an action as the working out of a time before the events of its trace
+-- run: no effect is performed in it and the ledger is neither written nor read
+-- ('refuseWhileWorkingOutEarly').
+whileWorkingOutEarly :: Eval a -> Eval a
+whileWorkingOutEarly (MkEval f) = MkEval \ s -> f s {earlyWork = True}
+
+-- | Refuse, while a time is worked out before the events of its trace run
+-- ('whileWorkingOutEarly'), what the run may not do for a time it may never
+-- reach: a request sent, a variable read or a record written is one the program
+-- did not ask for, and a record read is not what the run will read at the
+-- event, since the ledger holds nothing yet that the run has written. The time
+-- is then not worked out, and the run works it out itself if it reaches the
+-- event. Every outside effect and every write calls it through
+-- 'refuseEffectUnderUnknown'; every read of the ledger calls it itself.
+refuseWhileWorkingOutEarly :: Eval ()
+refuseWhileWorkingOutEarly = do
+  early <- asks (.earlyWork)
+  when early $ userException $ UserError
+    "this is an effect on the outside world or a use of a ledger, and it is not made while a time is worked out before its event is reached"
 
 -- | Each term once, first occurrence first.
 nubTerms :: [Term] -> [Term]
@@ -2432,9 +2468,14 @@ tickDisplaySteps = do
 
 -- | Give the next display force a full budget of 'maximumDisplaySteps'.
 startDisplayBudget :: Eval ()
-startDisplayBudget = do
+startDisplayBudget = startDisplayBudgetOf maximumDisplaySteps
+
+-- | Give the next force a budget of this many steps, counted as the display
+-- budget is: running out raises 'DisplayBudgetExhausted'.
+startDisplayBudgetOf :: Int -> Eval ()
+startDisplayBudgetOf n = do
   stepsRef <- asks (.displaySteps)
-  liftIO (writeIORef stepsRef maximumDisplaySteps)
+  liftIO (writeIORef stepsRef n)
 
 -- | Stop counting against the display budget.
 stopDisplayBudget :: Eval ()
@@ -3067,6 +3108,7 @@ tellEventRouted route ev = do
 -- | Read the /current acting party's/ own ledger (M1.5 @RECALL@ semantics).
 currentLedgerEval :: Eval Ledger
 currentLedgerEval = do
+  refuseWhileWorkingOutEarly
   noteLedgerRead -- a RECALL marks the span as a ledger READ: snapshot per scope
   party <- fromMaybe anonymousParty <$> readEvalRef (.currentParty)
   noteBareLedgerRead party
@@ -3075,12 +3117,14 @@ currentLedgerEval = do
 -- | Read a NAMED party's own ledger (M4.5 cross-party @RECALL@).
 partyLedgerEval :: Text -> Eval Ledger
 partyLedgerEval key = do
+  refuseWhileWorkingOutEarly
   noteLedgerRead -- see 'currentLedgerEval'
   storeOwnLedger key <$> readEvalRef (.envLedger)
 
 -- | Read the shared official record (M4.5 @RECALL OFFICIAL's@).
 officialLedgerEval :: Eval Ledger
 officialLedgerEval = do
+  refuseWhileWorkingOutEarly
   noteLedgerRead -- see 'currentLedgerEval'
   (.officialLedger) <$> readEvalRef (.envLedger)
 
@@ -10986,7 +11030,29 @@ contractToEvalDirective contract t evs = do
   -- an unkeyed element. This is why we use a comparison that only orders when both keys
   -- are present, rather than a plain @sortOn@ (which would float unkeyed entries to one
   -- end and scramble positional markers like WAITUNTIL).
-  evListExpr = List emptyAnno $ map (eventExpr . lowerEvent) (sortByStablePinned eventAtKey evs)
+  --
+  -- A time written as a name (or as any expression that is not a literal) cannot be
+  -- read here, before anything has run. A trace with one of those on a clock that
+  -- counts numbers is therefore handed on as it is written, and the run that
+  -- evaluates the directive puts its events in order by what each time comes to
+  -- ('L4.EvaluateLazy.inTimeOrder'), the literal ones as well, so that a name is
+  -- put where the number it is would be, and events at one time keep the order
+  -- they are written in whichever way their times are written. A dated trace is
+  -- not sorted by value: its events run in the order they are written, and one
+  -- that is out of date order is refused ('Contract4').
+  evListExpr = List emptyAnno $ map (eventExpr . lowerEvent) ordered
+  ordered
+    | not dated, any namedStamp evs = evs
+    | otherwise = sortByStablePinned eventAtKey evs
+  -- an event whose time is not a number written out (an event already
+  -- desugared counts as well)
+  namedStamp = \ case
+    Event _ (MkEvent _ _ _ at _) -> not (isNumberLiteral at)
+    App _ f [_, _, at] | getUnique f == TypeCheck.eventCUnique -> not (isNumberLiteral at)
+    _ -> False
+  isNumberLiteral = \ case
+    Lit _ (NumericLit _ _) -> True
+    _ -> False
 
 -- | Sort key for an authored event: the literal AT timestamp as a 'Rational'.
 -- Non-literal or already-desugared events yield 'Nothing'.

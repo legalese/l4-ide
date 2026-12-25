@@ -555,10 +555,10 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
       if traced
         then second Just <$> withTracedWorkLimit do
           captureTrace $ tryEval $ do
-            whnf <- runConfig $ ForwardMachine env expr
+            whnf <- runConfig . ForwardMachine env =<< inTimeOrder clk env expr
             answered *> nfAnswer whnf
         else fmap (, Nothing) $ tryEval $ do
-          whnf <- runConfig $ ForwardMachine env expr
+          whnf <- runConfig . ForwardMachine env =<< inTimeOrder clk env expr
           answered *> nfAnswer whnf
   -- smucclaw/l4-ide#1075, ruling L2: going over the opt-in time or memory
   -- limit stops the run, so every directive after this one is refused
@@ -1009,6 +1009,99 @@ data EvalDirectiveResult =
     }
   deriving stock (Generic, Show)
   deriving anyclass NFData
+
+-- | The events of a @#TRACE@ that starts at a number, in the order of what
+-- their times are, when a time is written as anything but a literal number: a
+-- name, a sum. The machine runs a trace's events in time order, and orders the
+-- times that are literals before anything has run
+-- ('L4.EvaluateLazy.Machine.contractToEvalDirective'); it leaves a trace with
+-- one of the others as it is written, and this puts every event of it, the
+-- literal ones too, where its time says, so that a name stands where the number
+-- it is would stand, and events at one time keep the order they are written in
+-- (decided by Claude 2026-12-24, pending Meng's review; legalese/l4-ide#1325).
+-- A @WAITUNTIL@ stays where it is written. Only the run of an authored
+-- @#TRACE@ is put in order: an @EVALTRACE@ that is written out, with its own
+-- events, runs them as they are written. A dated trace is not put in order
+-- either: its events run as written, and one dated before the one above it is
+-- refused.
+--
+-- Each time is worked out before any event runs, so the run may never reach the
+-- event it belongs to, and it is therefore worked out on its own terms
+-- ('workOutTime'): outside the directive's counted budgets, under a bound of its
+-- own, with no effect performed and no trace, note or default left behind. A
+-- time that fails, or goes over its own bound, or performs an effect, is not
+-- worked out: its event keeps its place in the order written, as a @WAITUNTIL@
+-- does, and the machine works the time out itself if it reaches the event, under
+-- the directive's own budgets. A time that is worked out is handed to the
+-- machine as the number it came to, so the machine does not work it out again;
+-- one whose working out raised a note or took a default is left as written
+-- (after the note is put back), so that the run raises it only if it reaches the
+-- event. Going over the opt-in time or memory limit while a time is worked out
+-- stops the run, as it would have if the machine had reached the event.
+inTimeOrder :: TraceClock -> Environment -> Expr Resolved -> Eval (Expr Resolved)
+inTimeOrder clk env = \ case
+  App ann f [contract, start, List listAnn events]
+    | clk == NumberClock
+    , getUnique f == TypeCheck.evalContractUnique
+    , isNothing (rangeOf ann), isNothing (rangeOf listAnn)
+    , any named events -> do
+        placed <- for events placeOf
+        pure (App ann f [contract, start, List listAnn (map snd (sortByStablePinned fst placed))])
+  other -> pure other
+  where
+    named = \ case
+      App _ g [_, _, Lit _ (NumericLit _ _)] | getUnique g == TypeCheck.eventCUnique -> False
+      App _ g [_, _, _] | getUnique g == TypeCheck.eventCUnique -> True
+      _ -> False
+    -- the event as the machine is to meet it, with the time it is placed by
+    placeOf e = case e of
+      App ea g [party, act, at] | getUnique g == TypeCheck.eventCUnique -> case at of
+        Lit _ (NumericLit _ r) -> pure (Just r, e)
+        _ -> workOutTime env at >>= pure . \ case
+          Nothing        -> (Nothing, e)
+          Just (r, True) -> (Just r, App ea g [party, act, Lit emptyAnno (NumericLit emptyAnno r)])
+          Just (r, False) -> (Just r, e)
+      _ -> pure (Nothing, e)
+
+-- | A time that is not a literal, worked out before its event is reached
+-- ('inTimeOrder'): what it comes to, and whether the machine is handed that
+-- number in its place. 'Nothing' for a time that does not come to a number.
+--
+-- It is worked out the way the ledger display forces a row
+-- ('L4.EvaluateLazy.nfDirectiveWith'), because it is work the directive's verdict
+-- does not depend on: outside the counted budgets ('tryOutsideCountedBudgets'),
+-- so it neither spends the directive's open and work numbers nor raises their
+-- stops, and under a step budget of its own ('maximumTimeSteps'), which a time
+-- that does not end goes over. No effect is performed in it
+-- ('whileWorkingOutEarly'), and the trace, the notes and the defaults it took
+-- are left as they were: a default is marked a default again
+-- ('takeBackPresumed'), so that the machine's own working out of the time
+-- reports it. The opt-in time and memory limits stay on, and going over one is
+-- raised again here, so that it stops the run ('stopsTheRun').
+workOutTime :: Environment -> Expr Resolved -> Eval (Maybe (Rational, Bool))
+workOutTime env at = do
+  notesRef <- asks (.notes)
+  notes0 <- liftIO (readIORef notesRef)
+  presumed0 <- readEvalRef (.presumed)
+  mutedRef <- asks (.traceMuted)
+  muted0 <- liftIO (readIORef mutedRef)
+  liftIO (writeIORef mutedRef (muted0 + 1))
+  startDisplayBudgetOf maximumTimeSteps
+  r <- tryOutsideCountedBudgets (whileWorkingOutEarly (runConfig (ForwardMachine env at)))
+  stopDisplayBudget
+  liftIO (writeIORef mutedRef muted0)
+  notes1 <- liftIO (readIORef notesRef)
+  presumed1 <- readEvalRef (.presumed)
+  let raised = length notes1 /= length notes0 || length (presumedEvents presumed1) /= length (presumedEvents presumed0)
+      putBack = liftIO (writeIORef notesRef notes0) *> takeBackPresumed presumed0
+  case r of
+    Left e@(UserEvalException (OverBudget b)) | stopsTheRun b -> liftIO (throwIO e)
+    Right (ValNumber n) -> do
+      when raised putBack
+      pure (Just (n, not raised))
+    _ -> do
+      when raised putBack
+      pure Nothing
 
 -- | A dated trace's start, as the day serial the machine ran it on: the
 -- directive's expression is the run of the contract ('contractToEvalDirective'),
@@ -2052,6 +2145,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
     , limitClock
     , budgetRules = []
     , runStopped
+    , earlyWork = False
     , presume = evalConfig.presumeDefaults
     , requestRecord = evalConfig.requestRecord
       -- filled by 'withDefaultsKnown' for a module run

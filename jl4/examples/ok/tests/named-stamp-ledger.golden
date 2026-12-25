@@ -1,0 +1,33 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+named-stamp-ledger.l4:22:1-24:43:
+  PARTY tenant MUST pay WITHIN 0 HENCE FULFILLED
+  NOTE: the clock stands at 7
+  Official record:
+    COMMIT `due day` IS 7   [source=COMMIT, at=2025-01-31T15:45:30Z]
+named-stamp-ledger.l4:27:1-29:30:
+  PARTY tenant MUST pay WITHIN 0 HENCE FULFILLED
+  NOTE: the clock stands at 7
+  Official record:
+    COMMIT `due day` IS 7   [source=COMMIT, at=2025-01-31T15:45:30Z]
+named-stamp-ledger.l4:31:1-90:
+  PARTY tenant MUST pay WITHIN 0 HENCE FULFILLED
+  NOTE: the clock stands at 7
+  Official record:
+    COMMIT `due day` IS 7   [source=COMMIT, at=2025-01-31T15:45:30Z]
+named-stamp-ledger.l4:39:1-41:43:
+  PARTY tenant MUST pay WITHIN 3 HENCE FULFILLED
+  NOTE: the clock stands at 7
+  Official record:
+    COMMIT `due day` IS 7   [source=COMMIT, at=2025-01-31T15:45:30Z]
+named-stamp-ledger.l4:43:1-45:72:
+  PARTY tenant MUST pay WITHIN 3 HENCE FULFILLED
+  NOTE: the clock stands at 7
+  Official record:
+    COMMIT `due day` IS 7   [source=COMMIT, at=2025-01-31T15:45:30Z]
+named-stamp-ledger.l4:47:1-49:30:
+  PARTY tenant MUST pay WITHIN 3 HENCE FULFILLED
+  NOTE: the clock stands at 7
+  Official record:
+    COMMIT `due day` IS 7   [source=COMMIT, at=2025-01-31T15:45:30Z]

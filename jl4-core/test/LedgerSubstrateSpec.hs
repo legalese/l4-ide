@@ -7,6 +7,7 @@
 -- last-write-wins and the empty-ledger base case.
 module LedgerSubstrateSpec (spec) where
 
+import Control.Monad (void)
 import qualified Data.IntMap.Strict as IntMap
 import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
@@ -27,7 +28,7 @@ import L4.Evaluate.Ledger
   , storeVersion
   )
 import L4.Evaluate.ValueLazy (Reference (..), Value (..), WHNF)
-import L4.EvaluateLazy.Machine (allocateValue, forgetWritten, lookupRead, lookupWritten, registerRead, registerWritten)
+import L4.EvaluateLazy.Machine (allocateValue, currentLedgerEval, forgetWritten, lookupRead, lookupWritten, officialLedgerEval, partyLedgerEval, registerRead, registerWritten, tryEval, whileWorkingOutEarly)
 import L4.TemporalContext (initialTemporalContext)
 import L4.EvaluateLazy
   ( Eval
@@ -106,6 +107,27 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
     ledger <- run currentLedger
     Map.size (snapshot ledger) `shouldBe` 0
     fmap showVal (readCell ["anything"] ledger) `shouldBe` Nothing
+
+  -- legalese/l4-ide#1325: a time that is worked out before the events of its
+  -- trace run may never be reached, so working it out performs no effect (a
+  -- request, a variable read, a write) and reads no ledger: every effect goes
+  -- through 'refuseEffectUnderUnknown', and every read of a ledger through one of
+  -- the three functions below. A ledger write is the effect that needs no network
+  it "refuses a write while a time is worked out before its event is reached, and writes nothing" $ do
+    r <- runEvalAction cfg do
+      attempt <- tryEval (whileWorkingOutEarly (tellEvent (Assign ["x"] celsiusZero prov)))
+      ledger <- currentLedger
+      pure (either (const False) (const True) attempt, Map.size (snapshot ledger))
+    r `shouldSatisfy` either (const False) (== (False, 0))
+
+  it "refuses a read of a ledger, whichever it is, while a time is worked out before its event is reached" $ do
+    r <- runEvalAction cfg do
+      let refused action = either (const True) (const False) <$> tryEval (whileWorkingOutEarly action)
+          allowed action = either (const False) (const True) <$> tryEval action
+      early <- sequence [refused (void currentLedgerEval), refused (void (partyLedgerEval "bob")), refused (void officialLedgerEval)]
+      late <- sequence [allowed (void currentLedgerEval), allowed (void (partyLedgerEval "bob")), allowed (void officialLedgerEval)]
+      pure (early, late)
+    r `shouldSatisfy` either (const False) (== ([True, True, True], [True, True, True]))
 
   -- NORM-LOG-SPEC N18 follow-up (TIMESHARE), over hand-built stores. A path
   -- is a list of (compound scope, operand index), innermost first

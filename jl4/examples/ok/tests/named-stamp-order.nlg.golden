@@ -1,0 +1,8 @@
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at 5 party `tenant` did `ping` at 3
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at `five` party `tenant` did `ping` at 3
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at 5 party `tenant` did `ping` at `three`
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at `five` party `tenant` did `ping` at `three`
+executing contract `rent due by 4` at 0 with the following events: party `tenant` did `ping` at 5 party `tenant` did `pay` at 3
+executing contract `rent due by 4` at 0 with the following events: party `tenant` did `ping` at `five` party `tenant` did `pay` at 3
+executing contract `in turn` at 0 with the following events: party `tenant` did `second` at 5 party `tenant` did `first` at 5 party `tenant` did `ping` at 3
+executing contract `in turn` at 0 with the following events: party `tenant` did `second` at 5 party `tenant` did `first` at `five` party `tenant` did `ping` at 3

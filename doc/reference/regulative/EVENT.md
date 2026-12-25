@@ -49,7 +49,7 @@ GIVETH A DEONTIC Person Action
 
 ## How events are read
 
-- Events are read in order, and each moves the clock to its time.
+- Events are read in order, and each moves the clock to its time. A `#TRACE` that starts at a number first puts the events written with `AT` in time order, whether a time is a number or a name for one, and events at one time stay in the order you wrote them; a `WAITUNTIL` stays where you wrote it, and so does an event whose time cannot be worked out before the trace runs ([Dated traces](dated-traces.md)). `EVALTRACE` reads the list it is given as it stands.
 - An event by the rule's party whose action matches the rule fulfils it (or, for a prohibition, breaches it).
 - An event by another party, or with another action, is skipped; only its time counts.
 - An event after a deadline shows that the deadline has passed, and the rule moves on to `LEST` (or, for a `SHANT`, to `HENCE`, because the prohibition was kept), which is offered that same event; see [Deadlines and consequences](consequences.md#within).

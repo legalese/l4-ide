@@ -1,0 +1,3 @@
+executing contract `rent` at 0 with the following events: party `tenant` did `pay` at 1 party `tenant` did `ping` at `spin` with 0
+`EVALTRACE` with `rent`, 0 and list of `EVENT` with `tenant`, `pay` and 1 and `EVENT` with `tenant`, `ping` and `spin` with 0
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at `day` where `base` is 2 and `grace` is 3 by default party `tenant` did `pay` at 6

@@ -88,9 +88,16 @@ cases =
     -- date in the text, and as a day number in the JSON
   , MkCase "dated" (\ d -> d </> "examples" </> "lts" </> "dated.l4") []
     -- a start, or the stamp of an event, that the file writes as a name: the
-    -- list asks the evaluator what it is, so that, for a trace whose events are
-    -- in order, the clock stands where the machine counts from, and a deadline
-    -- is dated on it (legalese/l4-ide#1292)
+    -- list asks the evaluator what it is, so that the clock stands where the
+    -- machine counts from, and a deadline is dated on it (legalese/l4-ide#1292).
+    -- The machine puts the events written with AT in time order, a name by what
+    -- it is (legalese/l4-ide#1325), so the clock is the largest stamp, as the
+    -- list reads it. There are two cases where they differ: a WAITUNTIL written
+    -- after a later event, which stays where it is written, and a name that
+    -- cannot be worked out before the events run (it fails, goes over its own
+    -- budget, or needs an effect or a ledger), which stays where it is written
+    -- while the list still works it out ('namedStamps'), so that the run reaches
+    -- it in that order and the list reads the largest
   , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4") []
     -- one rule used for two obligations, and for three: they are written at one
     -- place, so where they are written does not say which is which, and two of
@@ -105,6 +112,11 @@ cases =
     -- do not say which use is which. The list says so, and gives no reason
     -- (legalese/l4-ide#1291)
   , MkCase "every-same-party" (\ d -> d </> "examples" </> "lts" </> "every-same-party.l4") []
+    -- an event whose time is written as a name is put in time order as one
+    -- written as a number is: the list's clock and the run's agree for every
+    -- spelling of the same two times (legalese/l4-ide#1325); the file is the
+    -- run's own fixture, under ok/
+  , MkCase "named-stamp-order" (\ d -> d </> "examples" </> "ok" </> "named-stamp-order.l4") []
     -- an ROR that the machine runs apart from its other alternative (a LEST that
     -- can REFUSE holds it apart): an act whose condition does not hold is passed
     -- over for it, and its replay's repeats of the other alternative's earlier
@@ -271,6 +283,23 @@ spec = do
           arming `shouldSatisfy` Text.isInfixOf "Next deadline: 13"
           arithmetic `shouldSatisfy` Text.isInfixOf "not known here"
         other -> expectationFailure ("expected four reports, got " <> show (length other))
+
+  describe "named-stamp-order: a time written as a name" $ do
+    it "puts its event in time order, as the same number written in place does: the clock stands at 5 in all four spellings" $ do
+      reports <- concat <$> traverse reportsOf [ c | c <- cases, c.csStem == "named-stamp-order" ]
+      case map (renderReport False) reports of
+        spellings@[_, _, _, _, rentInPlace, rentNamed, inTurnInPlace, inTurnNamed] -> do
+          -- the same clock and the same deadline in each: "due by 10" is 5 from now
+          forM_ (take 4 spellings) \ r -> do
+            r `shouldSatisfy` Text.isInfixOf "after 2 events, the clock stands at 5"
+            r `shouldSatisfy` Text.isInfixOf "tenant MUST pay — due by 10 (5 from now)"
+          -- a payment at 3 is in time whichever way the later event's time is written
+          rentInPlace `shouldSatisfy` Text.isInfixOf "Standing: FULFILLED"
+          rentNamed `shouldSatisfy` Text.isInfixOf "Standing: FULFILLED"
+          -- events at one time keep the order they are written in
+          inTurnInPlace `shouldSatisfy` Text.isInfixOf "tenant MUST second"
+          inTurnNamed `shouldSatisfy` Text.isInfixOf "tenant MUST second"
+        other -> expectationFailure ("expected eight reports, got " <> show (length other))
 
   describe "guarded-ror: an act whose condition fails, under an ROR held apart from its other alternative" $ do
     it "is passed over for its condition, and not listed as moving things along" $ do

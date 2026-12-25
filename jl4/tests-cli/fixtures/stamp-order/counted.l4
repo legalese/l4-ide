@@ -1,0 +1,18 @@
+-- The time of an event takes many steps to work out. It is worked out once, before
+-- the events run, outside the directive's counted budgets, and the machine is
+-- handed the number it came to, so that `--max-steps` counts the directive's work
+-- and not the time's, twice (legalese/l4-ide#1325).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down` n MEANS IF n <= 0 THEN 1 ELSE `count down` (n - 1)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- the event whose time is worked out is reached: the ping comes first
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT `count down` 3000
+  PARTY tenant DOES pay AT 2

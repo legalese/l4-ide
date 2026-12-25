@@ -1,0 +1,49 @@
+-- A time that reads a ledger is not worked out before the events of its trace
+-- run: nothing has been recorded then, so it would come to something other than
+-- what it comes to when the run reaches its event, and the event would be put
+-- in the wrong place and run at the wrong time (legalese/l4-ide#1325). It keeps
+-- the place it is written in, and the run reads the ledger at the event: each
+-- trace below gives what the same trace gives with the time written in place as
+-- 7, and as an EVALTRACE, which runs its events as they are written.
+IMPORT prelude
+
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A NUMBER
+`recorded day` MEANS fromMaybe 0 (RECALL OFFICIAL's `due day`)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS
+  COMMIT `due day` IS 7 HENCE
+  PARTY tenant MUST pay WITHIN `recorded day`
+
+-- the name is used by the contract and as a time: WITHIN 0, the clock at 7
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 1
+  PARTY tenant DOES ping AT `recorded day`
+
+-- the time written in place
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 1
+  PARTY tenant DOES ping AT 7
+
+#EVAL EVALTRACE `rent` 0 (LIST (EVENT tenant ping 1), (EVENT tenant ping `recorded day`))
+
+GIVETH A DEONTIC Actor Act
+`rent within 10` MEANS
+  COMMIT `due day` IS 7 HENCE
+  PARTY tenant MUST pay WITHIN 10
+
+-- the time read from the ledger, by name and inline: WITHIN 3, the clock at 7
+#TRACE `rent within 10` AT 0 WITH
+  PARTY tenant DOES ping AT 3
+  PARTY tenant DOES ping AT `recorded day`
+
+#TRACE `rent within 10` AT 0 WITH
+  PARTY tenant DOES ping AT 3
+  PARTY tenant DOES ping AT (fromMaybe 0 (RECALL OFFICIAL's `due day`))
+
+#TRACE `rent within 10` AT 0 WITH
+  PARTY tenant DOES ping AT 3
+  PARTY tenant DOES ping AT 7
