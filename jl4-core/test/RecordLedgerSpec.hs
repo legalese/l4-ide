@@ -627,27 +627,38 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
                 pure (map snd p.operand, sort [ map snd path | path <- reaches ])
               _ -> expectationFailure ("expected one write, got " <> show (length writes)) >> pure ([], [])
           other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure ([], [])
+        -- every write of the run, as the operand sides of its path and the paths that reached it
+        allSides source = ran source >>= \case
+          [res] -> do
+            let writes = [ p | Assign _ _ p <- concatMap (foldr (:) []) (Map.elems res.ledger.ownLedgers) ]
+            pure (sort [ (map snd p.operand, sort [ map snd path | path <- Map.keys (IntMap.findWithDefault Map.empty p.serial res.ledger.reachedBy) ]) | p <- writes ])
+          other -> expectationFailure ("expected one result, got " <> show (length other)) >> pure []
         twoSides l r = program
           (shared <> via <> through "left" "P" "x" l <> through "right" "Q" "y" r)
           "left ROR right"
           -- the left side misses its z (due at 4) before the right one acts
           [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 5", "  PARTY R DOES z AT 6" ]
 
-    it "a name both sides use writes once, and the other side is noted as reaching it" $
-      sides (twoSides "`shared tail`" "`shared tail`") `shouldReturn` ([0], [[1]])
+    -- A name that stands for a step is worked out where it is used, and records
+    -- every time (legalese/l4-ide#1321, "Record every time"): a name both sides
+    -- use makes a write for each side, and no side reaches the other's. What the
+    -- tests below pin about reaching a write is for a value that is shared, which
+    -- is one that is not a duty ("a write outside every compound", below).
+    it "a name both sides use writes for each side, and neither reaches the other's" $
+      allSides (twoSides "`shared tail`" "`shared tail`") `shouldReturn` [([0], []), ([1], [])]
 
-    it "so is a side that reaches it through a second name, whichever side goes the long way" $ do
-      sides (twoSides "`by way of`" "`shared tail`") `shouldReturn` ([0], [[1]])
-      sides (twoSides "`shared tail`" "`by way of`") `shouldReturn` ([0], [[1]])
-      sides (twoSides "`by way of`" "`by way of`") `shouldReturn` ([0], [[1]])
+    it "so does a side that reaches it through a second name, whichever side goes the long way" $ do
+      allSides (twoSides "`by way of`" "`shared tail`") `shouldReturn` [([0], []), ([1], [])]
+      allSides (twoSides "`shared tail`" "`by way of`") `shouldReturn` [([0], []), ([1], [])]
+      allSides (twoSides "`by way of`" "`by way of`") `shouldReturn` [([0], []), ([1], [])]
 
-    it "a name that only passed a write on notes the next that reads it" $ do
+    it "a name that only passed a write on is another use of the step, and writes again" $ do
       let winner = def "right" [ "PARTY Q MUST y WITHIN 30 HENCE `by way of`" ]
-      sides (program
+      allSides (program
         (shared <> via <> through "left" "P" "x" "`shared tail`" <> through "middle" "Q" "x" "`by way of`" <> winner)
         "(left ROR middle) ROR right"
         [ "  PARTY P DOES x AT 1", "  PARTY Q DOES x AT 2", "  PARTY Q DOES y AT 20", "  PARTY R DOES z AT 21" ])
-        `shouldReturn` ([0, 0], [[1], [1, 0]])
+        `shouldReturn` [([0, 0], []), ([1], []), ([1, 0], [])]
 
     it "a write outside every compound is not tracked, though it is served again" $
       -- the second 'rate' is served the first one's value
@@ -655,11 +666,11 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
         [ "GIVETH A NUMBER", "rate MEANS (RECORD `m` IS 1) PLUS 0", "", "#EVAL rate PLUS rate" ])
         `shouldReturn` ([], [])
 
-    it "a write inside a RAND and no ROR is not tracked" $
-      sides (program
+    it "a write inside a RAND and no ROR is not tracked, and a name both sides use writes for each" $
+      allSides (program
         (shared <> through "left" "P" "x" "`shared tail`" <> through "right" "Q" "y" "`shared tail`")
         "left RAND right" [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 2", "  PARTY R DOES z AT 3" ])
-        `shouldReturn` ([0], [])
+        `shouldReturn` [([0], []), ([1], [])]
 
     -- how an ROR run in step ends decides whether a dropped side is recorded
     let drops events = do
