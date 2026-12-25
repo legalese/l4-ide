@@ -323,6 +323,7 @@ test-suite jl4-core-test
     LateEventScaleSpec
     StateGraphLapseSpec
     OverloadScaleSpec
+    DeadlineAmbiguityScaleSpec
     SectionBinderScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec

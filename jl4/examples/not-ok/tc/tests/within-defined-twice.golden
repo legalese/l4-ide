@@ -1,0 +1,19 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: periods from within-defined-twice.l4Debug | [Import Resolution] Checking VFS URIs: project:/periods.l4, periods.l4, periods.l4Debug | [Import Resolution] VFS MISS: project:/periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/periods.l4Info | [Import Resolution] Resolving import: periods from within-defined-twice.l4Debug | [Import Resolution] Checking VFS URIs: project:/periods.l4, periods.l4, periods.l4Debug | [Import Resolution] VFS MISS: project:/periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/periods.l4Info | [Import Resolution] Resolving import: daydate from periods.l4Debug | [Import Resolution] Checking VFS URIs: project:/daydate.l4, daydate.l4, daydate.l4Debug | [Import Resolution] VFS MISS: project:/daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/daydate.l4Info | [Import Resolution] Resolving import: date-compat from daydate.l4Debug | [Import Resolution] Checking VFS URIs: project:/date-compat.l4, date-compat.l4, date-compat.l4Debug | [Import Resolution] VFS MISS: project:/date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/date-compat.l4Info | [Import Resolution] Resolving import: daydate from periods.l4Debug | [Import Resolution] Checking VFS URIs: project:/daydate.l4, daydate.l4, daydate.l4Debug | [Import Resolution] VFS MISS: project:/daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/daydate.l4Info | [Import Resolution] Resolving import: date-compat from daydate.l4Debug | [Import Resolution] Checking VFS URIs: project:/date-compat.l4, date-compat.l4, date-compat.l4Debug | [Import Resolution] VFS MISS: project:/date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/date-compat.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: within-defined-twice.l4
+  Hidden: no
+  Range: 14:36-14:37
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-identifier
+  Message:
+    There are multiple definitions for the identifier
+
+      d
+
+    and I do not have sufficient information to make a choice between them.
+    The options are:
+
+      `Part 2`.d (defined at within-defined-twice.l4:20:1-2) of type PERIOD
+      `Part 1`.d (defined at within-defined-twice.l4:17:1-2) of type PERIOD
