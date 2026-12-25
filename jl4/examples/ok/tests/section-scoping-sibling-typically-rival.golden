@@ -2,4 +2,5 @@ Parsing successful
 Typechecking successful
 Evaluation successful
 section-scoping-sibling-typically-rival.l4:24:1-19:
-  100
+  10
+  NOTE: a took its default 3 (declared at section-scoping-sibling-typically-rival.l4:12:31-32)

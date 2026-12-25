@@ -4033,7 +4033,9 @@ data DeadlinePosition = ActDeadline | JoinLineDeadline
 -- first, so a duration whose type is not yet known is still taken as a
 -- NUMBER; then the PERIOD reading; and when neither holds, the NUMBER reading
 -- once more, so that the mismatch reported is the one reported before
--- periods existed, word for word ('orElse' backtracks the whole state). A
+-- periods existed, word for word ('orElseKeepAll' backtracks the whole state,
+-- and keeps the candidates that failed beside the ones that did not, so that a
+-- name defined twice is reported as that, legalese/l4-ide#1350). A
 -- join line's @WITHIN@ takes a NUMBER only: the barrier's lowering has no
 -- period case.
 checkDeadline :: DeadlinePosition -> Deadline Name -> Check (Deadline Resolved)
@@ -4041,9 +4043,18 @@ checkDeadline pos = onLine . \ case
   MkDeadline dann d ma -> do
     dR <- case pos of
       ActDeadline ->
-        checkExpr (durationCtx ma) d number
-          `orElse` checkExpr (durationCtx ma) d period
-          `orElse` checkExpr (durationCtx ma) d number
+        -- A name with two meanings that both check is ambiguous, in one way,
+        -- whichever of them the rest of the check runs on: the outcomes of
+        -- it that leave the state alike are one outcome, as they are for any
+        -- expression ('softpruneAlike'), whatever the names they resolved
+        -- to, since the deadline is read by nothing that could tell them
+        -- apart. Kept apart, a chain of n obligations with such a deadline
+        -- each ran the rest of the chain three times, and cost 20 GB at ten
+        -- (legalese/l4-ide#1350).
+        softpruneAlike (const ()) $
+          checkExpr (durationCtx ma) d number
+            `orElseKeepAll` checkExpr (durationCtx ma) d period
+            `orElseKeepAll` checkExpr (durationCtx ma) d number
       JoinLineDeadline -> checkExpr (durationCtx ma) d number
     maR <- traverse (checkAnchor EdgeWithin pos) ma
     pure (MkDeadline dann dR maR)
@@ -7534,6 +7545,14 @@ couldTakeNamedSite binderOnly = \ case
 -- Nothing is decided, and nothing is checked, unless the site leaves out an
 -- input that has a default; any other site is unchanged. Every doubt answers
 -- 'True' ('rivalFitsSite'), which is the answer that withholds the default.
+--
+-- One exception, for a rival that fits only through a binding of a later
+-- section that is not inferred yet ('speculateOwn' says it does not fit): the
+-- default is taken if the callee itself fits through what the site's own section
+-- binds, as spec §12, FIX D says (legalese/l4-ide#1352). If it does not, the rival
+-- counts, since then it may be the only reading, as it is with the rule of a later
+-- section that FIX D keeps; and a doubt about the callee counts the same way, a
+-- callee whose type is not inferred yet among them.
 siteTakesNoDefault :: Resolved -> Type' Resolved -> [NamedExpr Name] -> [Type' Resolved] -> Check Bool
 siteTakesNoDefault _      _ _   [] = pure False
 siteTakesNoDefault callee t nes rivals = do
@@ -7546,12 +7565,35 @@ siteTakesNoDefault callee t nes rivals = do
              , not (any (\ w -> rawName w == rawName (getOriginal n')) written)
              ]
         _ -> False
-  if leavesOutDefault then anyFits rivals else pure False
+  if leavesOutDefault
+    then do
+      anyFit <- anyFits (rivalFitsSite callee nes) rivals
+      if not anyFit
+        then pure False
+        else do
+          -- A rival that fits only through a later section's binding of a
+          -- name, not inferred yet when this is checked, does not withhold the
+          -- default of a callee that fits through what the site's own section
+          -- binds (spec §12, FIX D: it never out-competes an ancestor,
+          -- legalese/l4-ide#1352). Where the callee itself fits only through
+          -- a later section's binding, or not at all, as with a name of the
+          -- section that fits neither rule, the rival counts as before.
+          ownFit <- anyFits (fitsSiteBy speculateOwn True callee nes) rivals
+          if ownFit
+            then pure True
+            else do
+              t' <- applySubst t
+              if hasInfVarKey (typeKey t')
+                -- the callee is not inferred yet: it may be a rule of a
+                -- later section, which fits only through that section
+                then pure True
+                else not <$> fitsSiteBy speculateOwn False callee nes t
+    else pure False
   where
-    anyFits []       = pure False
-    anyFits (r : rs) = do
-      fits <- rivalFitsSite callee nes r
-      if fits then pure True else anyFits rs
+    anyFits _    []       = pure False
+    anyFits fits (r : rs) = do
+      ok <- fits r
+      if ok then pure True else anyFits fits rs
 
 -- | Could this rival take what the site writes? Each written value whose name is
 -- an input of the rival is checked against the type of that input,
@@ -7571,13 +7613,20 @@ siteTakesNoDefault callee t nes rivals = do
 -- alone; depth 16 was killed at 130s). Left alone, such a value is checked once
 -- per branch, as it was before this rule.
 rivalFitsSite :: Resolved -> [NamedExpr Name] -> Type' Resolved -> Check Bool
-rivalFitsSite _ nes _
-  | all (\ (MkNamedExpr _ _ e) -> containsNamedCall e) nes = pure True
-rivalFitsSite callee nes rival = speculate do
+rivalFitsSite = fitsSiteBy speculate True
+
+-- | Could a rule of this type take what the site writes, asking with the given
+-- 'speculate' or 'speculateOwn'? The 'Bool' is the answer for every doubt (a
+-- value that is a named call, a type that is no function): 'True' for a rival,
+-- which withholds the default, 'False' when it is the callee that is asked about.
+fitsSiteBy :: (Check Bool -> Check Bool) -> Bool -> Resolved -> [NamedExpr Name] -> Type' Resolved -> Check Bool
+fitsSiteBy _ doubt _ nes _
+  | all (\ (MkNamedExpr _ _ e) -> containsNamedCall e) nes = pure doubt
+fitsSiteBy speculation doubt callee nes rival = speculation do
   rt <- instantiate rival >>= applySubst
   case rt of
     Fun _ onts _ -> go (zip [0 :: Int ..] onts) nes
-    _            -> pure True
+    _            -> pure doubt
   where
     go _    []                             = pure True
     go onts (MkNamedExpr _ n e : rest) =

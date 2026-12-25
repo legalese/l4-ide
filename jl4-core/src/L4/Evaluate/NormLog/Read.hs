@@ -92,9 +92,9 @@ import L4.Syntax (DeonticModal (..))
 data BearerPattern
   = AnyBearer
   | BearerIs !Text
-    -- ^ the party keyed exactly as the ledger keys it
-    -- ('L4.EvaluateLazy.Machine.partyKeyWHNF'), which is what
-    -- 'KnownBearer' holds
+    -- ^ the party keyed as the ledger keys it
+    -- ('L4.EvaluateLazy.PartyKey.partyKey'), which is what
+    -- 'KnownBearer' holds of a party that has been evaluated
   deriving stock (Eq, Show)
 
 -- | How the norm was armed (N2, N8): primary or reached through a @LEST@.

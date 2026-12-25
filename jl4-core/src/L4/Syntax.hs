@@ -375,7 +375,7 @@ data Expr n =
     -- write (@RECORD <cell> IS <v>@ lands in the acting party's OWN ledger);
     -- @Just q@ is the recipient-qualified write (@RECORD q's <cell> IS <v>@), in
     -- which the acting party performs the write but the value lands in @q@'s own
-    -- ledger, keyed via the SAME 'partyKeyWHNF' that @RECALL q's <cell>@ reads
+    -- ledger, keyed via the SAME 'keyParty' that @RECALL q's <cell>@ reads
     -- from — so an ADVISE write and a recipient's read match by construction.
     -- Parser-enforced invariant: @isOfficial == True@ (@COMMIT@/@ATTEST@) implies
     -- the recipient 'Maybe' is 'Nothing' (an official write has no recipient),
@@ -413,7 +413,7 @@ data Expr n =
     --     party's own ledger (the M1.5 default, unchanged).
     --   * @RECALL <party>'s <cell>@  — @(Just party, False)@: read ANOTHER party's
     --     OWN ledger. The party qualifier is a NAME-RESOLVED expression (the same
-    --     party value a PARTY clause uses), rendered via @partyKeyWHNF@ so the
+    --     party value a PARTY clause uses), keyed via @keyParty@ so the
     --     read key matches a write key exactly.
     --   * @RECALL OFFICIAL's <cell>@ — @(Nothing, True)@: read the shared OFFICIAL
     --     record (the COMMIT/ATTEST target).

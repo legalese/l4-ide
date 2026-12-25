@@ -1370,7 +1370,7 @@ groupLines ex pos = do
 actorLines :: Position -> IO Text
 actorLines pos = do
   actors <- for (maybe [] liveObligations pos.posResidual <> [ p.pdRaw | p <- pos.posPending ]) \ raw ->
-    fromMaybe "nobody" <$> carriedText raw.roEnv lifecycleActorUnique
+    fromMaybe "nobody" <$> carriedParty raw.roEnv lifecycleActorUnique
   pure case actors of
     [] -> ""
     _  -> "\n  [RECALL and RECORD with no owner mean the record of " <> Text.intercalate "; " (if length (nubOrd actors) == 1 then take 1 actors else actors) <> "]"

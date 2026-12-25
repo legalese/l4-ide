@@ -26,15 +26,20 @@ module L4.EvaluateLazy.Fates
   ) where
 
 import Control.Monad (mplus)
+import qualified Base.Text as Text
 import L4.Evaluate.NormLog
 import L4.Evaluate.ValueLazy (RBinOp (..))
 import L4.EvaluateLazy.DeonticStep
 import L4.Syntax (DeonticModal (..))
 
--- | The party a norm key knows, as far as the machine has forced it.
+-- | The party a norm key knows, as far as the machine has forced it: by its whole
+-- value once that has been evaluated, as its ledger is keyed. A text is its own key,
+-- and its name is quoted.
 normBearerOf :: NormKey -> NormBearer
 normBearerOf k = case (k.nkBearer, k.nkBearerSource) of
-  (Just b, _)        -> KnownBearer b
+  (Just b, _)        -> KnownBearer case k.nkBearerName of
+    Just name | not ("\"" `Text.isPrefixOf` name) -> name
+    _                                             -> b
   (Nothing, Just src) -> WrittenBearer src
   (Nothing, Nothing) -> UnknownBearer
 

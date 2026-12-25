@@ -151,6 +151,7 @@ library
     L4.Evaluate.NormLog.Read
     L4.EvaluateLazy
     L4.EvaluateLazy.Machine
+    L4.EvaluateLazy.PartyKey
     L4.EvaluateLazy.SiblingReads
     L4.EvaluateLazy.ContractFrame
     L4.EvaluateLazy.DeonticStep
@@ -323,6 +324,7 @@ test-suite jl4-core-test
     LateEventScaleSpec
     StateGraphLapseSpec
     OverloadScaleSpec
+    DeadlineAmbiguityScaleSpec
     SectionBinderScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec

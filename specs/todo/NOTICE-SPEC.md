@@ -24,6 +24,7 @@ L4 today has one moment: `ADVISE` (first called `NOTIFY` v1) makes dispatch and 
   - `NOTIFY` must not become a reserved keyword, because corpus files already use it as an ordinary name (`jl4/experiments/misleadingPriceLists.l4`, `jl4/experiments/jerseyCharities2-annual-returns.l4`);
   - the inbox is the recipient's own ledger, so a received notice is indistinguishable from a self-written entry (v1 assumed cooperative parties);
   - party identity is keyed on the rendered party value, so two spellings of one party are two inboxes, silently.
+    (Since legalese/l4-ide#1162 the party's whole value is rendered, so two spellings that `EQUALS` calls equal are one inbox.)
 - **The ledger's two time stamps are the wrong axis for notice timing.** `txTime` is one wall-clock value per run and `vtFrom` is a calendar `Day` (the `txTime` and `vtFrom` fields of `Provenance`, `Ledger.hs:71` and `:78` at `origin/unstable` @ `c60023747`); neither is the contract clock.
   The right pair is the norm log's `effective` and `observed` contract instants (NORM-LOG N3, answered 2026-09-27), and black-ink entries do not carry them.
   NORM-LOG N12 would give them to `RECORD`, `COMMIT` and `ADVISE` entries, and `NORM-LOG-SPEC.md` §6.1 records it as answered only in part on 2026-10-26: the answered part is the key of the ledger read cache, and the instants themselves are held, to be re-posed in the PR that lands N10's goal A.
