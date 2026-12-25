@@ -5169,7 +5169,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       -- waits on until build step 5 builds joins (§4.3, §8 step 3).
       _ | Just ns <- unknownNames val -> stuckOn ns
 
-      _ -> internalException $ RuntimeTypeError $
+      _ -> typeMismatch [val] "the condition of an IF" $
         "expected a BOOLEAN but found: " <> prettyLayout val <> " when evaluating IF-THEN-ELSE"
   Just (ConnectiveLeft conn right) ->
     connectiveLeft conn right val
@@ -8748,24 +8748,53 @@ expect3 = \ case
   [x, y, z] -> pure (x, y, z)
   xs -> internalException (RuntimeTypeError $ "Expected 3 arguments, but got " <> Text.textShow (length xs))
 
+-- | The party or the action of a WAITUNTIL, if this value is one: the two
+-- constructors that stand in an event whatever its party and action types are
+-- ('ValNeverMatchesParty', 'ValNeverMatchesAct'). A rule that reads events can
+-- be given a WAITUNTIL, and uses what it reads at the type it declared; these
+-- two are neither a STRING nor a NUMBER nor anything else but themselves, so
+-- anything but a comparison for equality, which says no, has nothing to work
+-- on (legalese/l4-ide#1163).
+waitUntilPart :: WHNF -> Maybe Text
+waitUntilPart = \ case
+  ValNeverMatchesParty -> Just "party"
+  ValNeverMatchesAct   -> Just "action"
+  _                    -> Nothing
+
+-- | What a rule that uses the party or the action of a WAITUNTIL is told:
+-- the part, and what it was used as.
+waitUntilRead :: Text -> Text -> Machine a
+waitUntilRead part need = userException $ UserError $
+  "The event is a WAITUNTIL: nobody acted in it, so it has no " <> part <> " to use as " <> need
+    <> ". Only a comparison with EQUALS, or a pattern, can read the " <> part <> " of a WAITUNTIL, and it is equal to no " <> part <> " of yours."
+
+-- | An internal type error for a value that is not of the type the machine
+-- needed, unless a value that is not is the party or the action of a WAITUNTIL,
+-- which is the rule's to be told ('waitUntilRead') and not a bug to report.
+-- The text names what was needed, as the internal message does.
+typeMismatch :: [WHNF] -> Text -> Text -> Machine a
+typeMismatch vals need msg = case mapMaybe waitUntilPart vals of
+  part : _ -> waitUntilRead part need
+  []       -> internalException (RuntimeTypeError msg)
+
 expectNumber :: WHNF -> Machine Rational
 expectNumber = \ case
   ValNumber f -> pure f
   v | Just ns <- unknownNames v -> stuckOn ns
-  v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
+  v -> typeMismatch [v] "a NUMBER" $ "expected a NUMBER but got: " <> prettyLayout v
 
 expectString :: WHNF -> Machine Text
 expectString = \ case
   ValString f -> pure f
   v | Just ns <- unknownNames v -> stuckOn ns
-  v -> internalException $ RuntimeTypeError $ "expected a STRING but got: " <> prettyLayout v
+  v -> typeMismatch [v] "a STRING" $ "expected a STRING but got: " <> prettyLayout v
 
 expectDateValue :: WHNF -> Machine Time.Day
 expectDateValue = \ case
   ValDate d -> pure d
   ValNumber serial -> pure (Time.utctDay (serialToUTCTime serial))
   v | Just ns <- unknownNames v -> stuckOn ns
-  v -> internalException $ RuntimeTypeError $ "expected a DATE but got: " <> prettyLayout v
+  v -> typeMismatch [v] "a DATE" $ "expected a DATE but got: " <> prettyLayout v
 
 expectInteger :: BinOp -> Rational -> Machine Integer
 expectInteger op n = do
@@ -9623,9 +9652,11 @@ coerceToString val = case val of
   _ ->
     incompatible
   where
-    incompatible =
-      userException $ UserError $
-        "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
+    incompatible = case waitUntilPart val of
+      Just part -> waitUntilRead part "text to convert"
+      Nothing ->
+        userException $ UserError $
+          "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
 
 formatDateIso :: Time.Day -> Text
 formatDateIso day =
@@ -10192,6 +10223,8 @@ runBinOp BinOpDatetimeInTz (ValDateTime utc _) (ValString tzName) =
       | otherwise -> continueBackward $ ValDateTime utc tzName
 runBinOp op          v1 v2
   | isJust (unknownTerm v1) || isJust (unknownTerm v2)           = binOpOnUnknown op v1 v2
+runBinOp op          v1               v2
+  | Just part <- waitUntilPart v1 <|> waitUntilPart v2           = waitUntilRead part ("an operand of " <> prettyLayout op)
 runBinOp _           _                _                          = internalException (RuntimeTypeError "running bin op with invalid operation / value combination")
 
 -- | A built-in operation with an unknown operand (UNKNOWN-EVALUATION-SPEC
@@ -13346,7 +13379,7 @@ connectiveLeft conn right val =
         _       -> do
           pushFrame (ConnectiveRight conn p)
           continueRight
-    _ -> internalException $ RuntimeTypeError $
+    _ -> typeMismatch [val] ("an operand of " <> connectiveName conn) $
       "expected a BOOLEAN but found: " <> prettyLayout val <> " when evaluating " <> connectiveName conn
   where
     continueRight = case right of
@@ -13372,7 +13405,7 @@ connectiveRight conn p val = case (conn, val) of
   _ | Just q <- unknownTerm val -> do
         noteTerm q
         continueBackward (ValTerm (TConn conn p q))
-  _ -> internalException $ RuntimeTypeError $
+  _ -> typeMismatch [val] ("an operand of " <> connectiveName conn) $
     "expected a BOOLEAN but found: " <> prettyLayout val <> " when evaluating " <> connectiveName conn
 
 -- | @TRUE@ or @FALSE@ as a term.
