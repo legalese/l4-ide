@@ -2500,6 +2500,16 @@ convertQuery env q = do
 -- * the test is named @interview@ and rides last, after the per-directive
 --   tests; the tier-1 harness skips it when pairing tests with oracles (it
 --   has no L4 oracle — abduction is not evaluation).
+--
+-- Only the positive @#abducible p(X)@ is declared, so a decision reached
+-- through a classical negation (@-p@, of an input or, since #1177, of a
+-- decision) has no answer in this test: run under s(CASP) 1.1.4, the interview
+-- of rodents.l4 had one before #1177 and has none now, and alcohol.l4's never
+-- had one. Adding @#abducible -p(X)@ for each non-category input gives both
+-- of them one (measured), but it changes every seed's interview test and needs a
+-- block image for the negated abducible, which nothing here builds. Decided by
+-- Claude 2026-12-25, pending Meng's review: left as it was, and stated in
+-- doc/exports/blawx.md.
 interviewTest :: Env -> RelProgram -> [RPred] -> Either [LowerError] (Maybe BTest)
 interviewTest env prog exported = case (inputs, exported) of
   ([], _)         -> Right Nothing

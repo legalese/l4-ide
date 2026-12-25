@@ -102,6 +102,10 @@ not lift. A test canvas asking for **hypothetical** reasoning (Blawx's `#abducib
 because abduction is not evaluation; the reason is written into the lifted file where that test's
 `#EVAL` would have been, so you can see what you did not get without re-running anything.
 
+A file this exporter wrote does not always lift back.
+If a rule of your module negates an input, or negates a decision (which the export writes as rules over negated inputs), the import can stop with "the lifted module does not typecheck".
+A classically negated input has no image in the lifted L4 yet.
+
 ## What it consumes
 
 The **decision-rule subset**, relationalized. Because the target is a logic program rather than a
@@ -118,7 +122,7 @@ It holds only when `-p` has been stated, or can be worked out from rules.
 
 L4 stops, and says which value it needed, when a rule reads an input that nobody has answered.
 The export therefore uses classical negation wherever a rule says `NOT`, because negation as failure would turn an unanswered input into a "yes".
-Every exported file says so in its header.
+The s(CASP) dump says so in its header.
 
 | In your L4                                                      | In the s(CASP)                                                                   |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -169,13 +173,13 @@ a fixture under `jl4/examples/blawx/not-ok/`:
 - a subjectless nullary input
 - **unstratified negation** — a cycle through a negation. The shared middle-end admits it; the
   Blawx leg is where it is refused.
-- **a `NOT` over a decision whose complement cannot be worked out.** The complement is built from
-  the decision's own rules, so a decision that is recursive cannot be negated, and neither can one
-  that depends on a list collected from inputs: a list built from partial answers is short without
-  saying so, and its complement would answer for an input nobody gave. The refusal names the
-  decision, and the export does not write `not` instead. The two fixtures are
-  `negated-recursive.l4` and `negated-collected-inputs.l4`. Write the negated condition out in the
-  rule that needs it, or state the decision the other way round.
+- **a `NOT` over a decision whose complement cannot be worked out.**
+  The complement is built from the decision's own rules.
+  So a decision that is recursive cannot be negated, and neither can one that depends on a list collected from inputs.
+  A list built from partial answers is short without saying so, and its complement would answer for an input nobody gave.
+  The refusal names the decision, and the export does not write `not` instead.
+  The two fixtures are `negated-recursive.l4` and `negated-collected-inputs.l4`.
+  Write the negated condition out in the rule that needs it, or state the decision the other way round.
 - **`EQUALS` (or a disequality) on two whole records** — including records inside a `LIST OF` or a
   `LIST OF MAYBE`. L4 compares records by value, Blawx compares objects by atom, and the test
   flattening gives each _occurrence_ of a record value its own object — so two structurally equal
@@ -271,7 +275,9 @@ your L4, and hitting one does not mean the export is broken:
 The test-editor `run/` path is unaffected, which is why demos drive it.
 
 A third limit is in the file we write.
-The `interview` test declares each input abducible as true only, so a decision that can only be reached through a `NOT` has no hypothetical answer there: run under s(CASP) 1.1.4, the interview for `alcohol.l4` finds none, and neither does the one for `rodents.l4`.
+The `interview` test declares each input abducible as true only, so a decision that can only be reached through a `NOT` has no hypothetical answer there.
+Run under s(CASP) 1.1.4, the interview for `alcohol.l4` finds none, and neither does the one for `rodents.l4`.
+Declaring each input abducible as false as well gives both an answer.
 State the input as denied in the scenario instead, which is what `NOT` over an input needs.
 
 ## Where to look

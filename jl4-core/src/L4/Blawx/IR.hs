@@ -592,8 +592,11 @@ data BObjectDecl = MkBObjectDecl
 -- stores it, and P5 import must detect a rule filed in the wrong workspace.
 --
 -- Mode A (v1): 'brDefeasible' is always 'False' — the checkbox states the
--- truth, no defeat rules exist. Negative conclusions ('bcSign' = 'False')
--- are never constructed in v1 (no CWA bridges yet, R5 "yes-later").
+-- truth, no defeat rules exist. Negative conclusions ('bcSign' = 'False') are
+-- constructed in one place only: the classical complement of a decision that
+-- some rule negates ('L4.Blawx.Lower.dualise', R5 as amended for #1177). There
+-- are still no CWA bridges (R5 "yes-later"): a bridge written with @not@ would
+-- hold for an unanswered input.
 data BRule = MkBRule
   { brSection    :: !BSectionRef
   , brConclusion :: !BConclusion
@@ -679,7 +682,8 @@ data BURule = MkBURule
 data BGoal
   = BGCall !Bool !BName ![BTerm]
     -- ^ signed predicate goal: @True@ → @p(…)@, @False@ → classical @-p(…)@
-    -- (image of 'L4.Relational.IR.RNotCall' on an input predicate, and of
+    -- (image of 'L4.Relational.IR.RNotCall' on an input predicate or, through
+    -- its classical complement, on a computed decision — R5, #1177 — and of
     -- the boolean-projection-@FALSE@ peephole)
   | BGNaf !BName ![BTerm]
     -- ^ negation as failure @not p(…)@. 'L4.Blawx.Lower' no longer builds it

@@ -82,7 +82,7 @@ and test successfully **[E]** (see the appendix header); the Docker leg (colima,
 | R2     | **ANSWERED 2026-08-18** | Blawx _drives_ `L4.Relational`; findall/DNF middle-end first, §8.2                                                             |
 | R3     | **ANSWERED 2026-08-18** | no `@desc` name side-channel in v1, §8.3                                                                                       |
 | R4     | **ANSWERED 2026-08-18** | flat numbered CLEAN sections for v1, §8.4                                                                                      |
-| R5     | **ANSWERED 2026-08-18** | as proposed; CWA bridges yes-later on corpus need, §8.5                                                                        |
+| R5     | **ANSWERED 2026-08-18** | as proposed; CWA bridges yes-later on corpus need, §8.5 (**AMENDED 2026-12-25**, §8.5)                                         |
 | R6     | **ANSWERED 2026-08-18** | Mode A first; Mode B gate = bounded truth tables, revisit, §8.6                                                                |
 | R7     | **ANSWERED 2026-08-18** | as proposed; money = cents as integers, §8.7                                                                                   |
 | R8     | **ANSWERED 2026-08-18** | as proposed; date-library requirements ledger opened, §8.8                                                                     |
