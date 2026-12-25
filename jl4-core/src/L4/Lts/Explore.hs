@@ -162,7 +162,7 @@ import qualified Base.Text as Text
 import Base.Text (textShow)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
-import Data.Char (isDigit)
+import Data.Char (isAlphaNum, isDigit)
 import Data.Ratio (denominator)
 import qualified Data.Sequence as Seq
 import Data.Sequence (Seq (..))
@@ -1222,6 +1222,7 @@ stateKey ex pos = do
   (held, cut) <- keyMeanings ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
   groups <- groupLines ex pos
   actors <- if ex.exSites.rsOwnLedger then actorLines pos else pure ""
+  let addressed = any holdsAddress ([residual, waitingText waiting, groups, actors] <> held)
   pure ( MkStateKey { skResidual = residual <> waitingText waiting <> groups <> actors, skMeaning = held, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
        , MkKeyNotes
@@ -1234,11 +1235,19 @@ stateKey ex pos = do
                [ d | (raw, Just (Right d)) <- deadlines
                    , dated ex.exSites.rsDatedDue raw || dated ex.exSites.rsDatedOpen raw ]
                  <> [ o | (raw, Just (Right o)) <- zip (obligationsOf pos) openings, dated ex.exSites.rsDatedOpen raw ]
-           , knMergedByName = cut
+           , knMergedByName = cut <> [ addressNote | addressed ]
            , knDropped = dropped
            , knUnspellable = unspellable
            , knAnswersByForm = [ name | (name, (_, False, _)) <- cafs ] } )
   where
+    -- A heap address is new in each replay and says nothing across two positions: two
+    -- replays that allocate alike give one address to two different values, so a key that
+    -- holds one cannot tell the positions apart that differ only there, and the graph
+    -- says so (legalese/l4-ide#1375). The texts looked at are those that are written
+    -- from the heap: the residual and the waiting, group and acting-party lines, and the
+    -- breach and failure lines. The ledger values and the kept answers are also written
+    -- by what they hold ('keyMeanings'), which tells them apart whatever their text says
+    addressNote = "a party written by its heap address"
     dated sites raw = maybe False (`Set.member` sites) (rangeOf raw.roAction)
     -- A rule whose answer is a contract is keyed by the contract's printed
     -- source form: its own RECALLs run under events, not when it is forced,
@@ -1426,13 +1435,18 @@ unreadLine k = Text.unwords
 
 -- | Does a text hold a heap address, as 'L4.Print' writes one: @&145\@file.l4@?
 holdsAddress :: Text -> Bool
-holdsAddress t = case Text.breakOn "&" t of
-  (_, rest)
-    | Text.null rest -> False
-    | otherwise ->
-        let after  = Text.drop 1 rest
-            digits = Text.takeWhile (\ c -> c >= '0' && c <= '9') after
-        in (not (Text.null digits) && "@" `Text.isPrefixOf` Text.drop (Text.length digits) after) || holdsAddress after
+holdsAddress = go ' '
+  where
+    -- an address stands apart from the word before it, and a heap number may be negative
+    go prev t = case Text.uncons t of
+      Nothing -> False
+      Just (c, rest)
+        | c == '&', not (isAlphaNum prev), looksLikeAddress rest -> True
+        | otherwise -> go c rest
+    looksLikeAddress rest =
+      let digits = Text.takeWhile isDigit (fromMaybe rest (Text.stripPrefix "-" rest))
+          after = Text.drop (Text.length digits + (if "-" `Text.isPrefixOf` rest then 1 else 0)) rest
+      in not (Text.null digits) && maybe False (not . Text.null) (Text.stripPrefix "@" after)
 
 -- | What a result that is not a residual says, for a state key.
 standingText :: EvalDirectiveResult -> Text
@@ -2797,7 +2811,7 @@ finish ex acc = MkGraph
                     | ((what, why), (n, ids)) <- Map.toList (Map.fromListWith (\ (a, as) (b, bs) -> (a + b, as <> bs)) [ ((l, why'), (1 :: Int, [i])) | ((i, l), whys) <- Map.toList acc.acUntriedAt, why' <- whys ]) ]
                  <> [ MkUntriedNote "positions that differ only in what a name stands for"
                         ("what " <> Text.intercalate ", " [ "`" <> n <> "`" | n <- Set.toList acc.acMerged ]
-                           <> " holds could not be compared in full (it is handed on or built up more than " <> textShow depthLimit <> " links deep, or it is a breach, an environment, or a recorded part that is worked out later, which have no text that two runs agree on), so positions that differ in it were taken for one state and the graph may be missing positions")
+                           <> " holds could not be compared in full (it is handed on or built up more than " <> textShow depthLimit <> " links deep, or it is a breach, an environment, a recorded part that is worked out later, or a heap address, which have no text that two runs agree on), so positions that differ in it were taken for one state and the graph may be missing positions")
                         (Set.size acc.acMergedKeys)
                         (Just [ i | k <- Set.toList acc.acMergedKeys, Just i <- [Map.lookup k acc.acSeen] ])
                     | not (Set.null acc.acMerged) ]
