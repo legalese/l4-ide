@@ -203,17 +203,42 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
         (compound, entries "m" o) `shouldBe` (compound, [("COMMIT `m` IS 1", False)])
 
 
-  -- not built: what the first call returns is a new value, and an ROR still
-  -- undecided in it is a new one, so what its sides recorded in the first call
-  -- is never skipped, whether or not a side had failed by then (§6.2)
-  it "skips nothing that an ROR still undecided after a first call recorded in it" $
+  -- an ROR still undecided after a first call is the same ROR in the second
+  -- (legalese/l4-ide#1260, case 3)
+  it "skips what the losing side recorded in an earlier call, whether or not it had failed by then" $
     -- at 5 the first side has failed; at 1 both are still open
     for_ ["5", "1"] \ at -> do
-      let twoCalls = Text.unlines $
-            rules [ writer "2", winner, ("whole", "`writer` ROR `winner`") ]
-            <> [ "#EVAL EVALTRACE (EVALTRACE `whole` 0 (LIST EVENT R x " <> at <> ")) " <> at <> " (LIST EVENT Q y 7)" ]
-      o <- run twoCalls
-      (at, entries "m" o) `shouldBe` (at, [("COMMIT `m` IS 1", False)])
+      let calls = "EVALTRACE (EVALTRACE `whole` 0 (LIST EVENT R x " <> at <> ")) " <> at
+          program' = rules [ writer "2", winner, ("whole", "`writer` ROR `winner`") ]
+      o <- run (Text.unlines (program' <> [ "#EVAL " <> calls <> " (LIST EVENT Q y 7)" ]))
+      (at, entries "m" o) `shouldBe` (at, [("COMMIT `m` IS 1", True)])
+      -- through a call with no events, and while nobody has won
+      three <- run (Text.unlines (program' <> [ "#EVAL EVALTRACE (" <> calls <> " EMPTY) " <> at <> " (LIST EVENT Q y 7)" ]))
+      (at, entries "m" three) `shouldBe` (at, [("COMMIT `m` IS 1", True)])
+      open <- run (Text.unlines (program' <> [ "#EVAL " <> calls <> " (LIST EVENT Q z 6)" ]))
+      (at, entries "m" open) `shouldBe` (at, [("COMMIT `m` IS 1", False)])
+
+  -- every round leaves a lost side behind that has recorded; what is held for it
+  -- must not double from round to round
+  it "goes on with a leftover of many rounds, each with a lost side that recorded" do
+    let rounds = 60 :: Int
+        at i = Text.pack (show i)
+        acts lo hi = "(LIST " <> Text.intercalate ", " [ "(EVENT Q y " <> at (2 * i) <> ")" | i <- [lo .. hi] ] <> ")"
+        program' = rules
+          [ ("lost", "PARTY P MUST x WITHIN 1 LEST COMMIT `m` IS 1 HENCE BREACH")
+          , ("rounds", "(`lost` ROR (PARTY Q MUST y WITHIN 9000 HENCE `rounds`)) RAND (PARTY R SHANT z WITHIN 5)") ]
+          <> [ "#EVAL EVALTRACE (EVALTRACE `rounds` 0 " <> acts 1 rounds <> ") " <> at (2 * rounds) <> " " <> acts (rounds + 1) (rounds + 1) ]
+    o <- run (Text.unlines program')
+    length (entries "m" o) `shouldBe` rounds + 1
+
+  -- assumed, not ruled: the ROR of a second use is a new one, which did not make
+  -- the record, so it stays visible
+  it "does not skip it where the leftover of the earlier call is used twice" do
+    let twice = Text.unlines $
+          rules [ writer "10", winner, ("whole", "`writer` ROR `winner`"), ("left", "EVALTRACE `whole` 0 (LIST EVENT R x 1)") ]
+          <> [ "#EVAL EVALTRACE (`left` RAND `left`) 1 (LIST EVENT Q y 7)" ]
+    o <- run twice
+    entries "m" o `shouldBe` [("COMMIT `m` IS 1", False)]
 
   it "keeps skipping, in a second call, what a side dropped in the first one recorded" $ do
     let twoCalls = Text.unlines $
@@ -223,6 +248,26 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
     o <- run twoCalls
     entries "m" o `shouldBe` [("COMMIT `m` IS 1", True)]
     values "saw" o `shouldBe` ["COMMIT `saw` IS NOTHING"]
+
+  -- legalese/l4-ide#1337: the alternative is lost on day 5, and one of its parts
+  -- takes the act of day 8, which shows that, and goes on. What another part would
+  -- record for day 8 is no more made than where nobody in it takes the act.
+  it "lets go of a lost side also where a part of it takes the act that shows the loss" $
+    for_ (both "ROR" "`lost`" "`open`" <> both "ROR" "`begun`" "`open`") \ choice ->
+      for_ (both "RAND" ("(" <> choice <> ")") "`waits`") \ compound -> do
+        let program' = rules
+              [ ("lost", "(PARTY P MUST z WITHIN 5) RAND ((PARTY P MUST y WITHIN 8 LEST COMMIT `m` IS 1 HENCE BREACH) RAND (PARTY P MUST x WITHIN 9 HENCE PARTY Q MAY x WITHIN 3))")
+              , ("begun", "PARTY R MUST go WITHIN 9 HENCE `lost`")
+              , ("open", "PARTY Q MUST y WITHIN 30")
+              , ("waits", "PARTY S MUST z PROVIDED (RECALL OFFICIAL's `m`) EQUALS NOTHING WITHIN 30")
+              , ("whole", compound) ]
+            acts who = [ "(EVENT R go 0)", "(EVENT " <> who <> " x 8)", "(EVENT S z 11)", "(EVENT Q y 12)" ]
+            list es = "(LIST " <> Text.intercalate ", " es <> ")"
+            oneRun who = "#EVAL EVALTRACE `whole` 0 " <> list (acts who)
+            twoCalls who = "#EVAL EVALTRACE (EVALTRACE `whole` 0 " <> list (take 2 (acts who)) <> ") 8 " <> list (drop 2 (acts who))
+        for_ [ oneRun "P", twoCalls "P", oneRun "S" ] \ directive -> do
+          o <- run (Text.unlines (program' <> [directive]))
+          (compound, directive, o) `shouldBe` (compound, directive, Ran "FULFILLED" "")
 
   -- the list an EVALTRACE is handed is taken as written, so its stamps can go
   -- backwards: the read at 10 is on an earlier event than the settle at 5

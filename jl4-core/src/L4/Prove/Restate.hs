@@ -6,11 +6,11 @@
 -- through @to_int@, @is_int@ and @to_real@. z3 handles that well. Axeyum settles
 -- more of it when it is put over @Int@: of the 337 questions of L4's tests and
 -- five encodings of real law that use @to_int@ or @is_int@, it answered 124 as
--- they are written, and settles 308 as 'restating' asks them, with 4.5 s for
+-- they are written, and settles 316 as 'restating' asks them, with 4.5 s for
 -- each either way. As written it answers the other 514 nearly all: 492. It
 -- prints each field of a value of a datatype and not the value itself, so the
 -- fields are what is asked for. (All measured at Axeyum b7cecdf420, 2026-12-23,
--- but for the 308, 2026-12-24; experiments/axeyum/README.md has more, with z3
+-- but for the 316, 2026-12-25; experiments/axeyum/README.md has more, with z3
 -- beside it.)
 --
 -- No step here loses a case, so @unsat@ of the restated script is @unsat@ of the
@@ -48,7 +48,8 @@
 --    @mod@. SMT-LIB leaves the value of a division by zero open, one for each
 --    numerator, and a solver that has settled on one would say @unsat@ where
 --    another value would do. (Two numerators that are equal and written
---    differently get two constants, which can add a model, as in 5.)
+--    differently get two constants, which can add a model, as in 5. Step 10 may
+--    write one numerator in two ways, in the branches of a case.)
 -- 7. The @get-value@ asks for fields, and the reply is put back together, so
 --    the caller reads an answer to the script it wrote. Every constant has a
 --    plain name, and one that no assertion mentions is given a value here, as it
@@ -68,6 +69,14 @@
 --    The date of a day number that is known ("L4.Prove.Lower", 'civilFn') is
 --    looked up in the evaluator's calendar. Where a script uses that function, it
 --    also states what makes this date the only one, so nothing is added to it.
+--
+-- 10. What the assertions say of the range of a whole number is used ('ranged'). A
+--    date's month is from 1 to 12, so the year that a rule reaches by adding six
+--    months to a date and dividing by 12 is this one or the next: a quotient that
+--    can be one of a few numbers is written as a case for each. A comparison that
+--    the ranges settle is settled, sums are written with like terms together, and
+--    in the branch of a case whose condition gives a term a value, that is its
+--    value. The ranges used are asserted beside what is left.
 --
 -- A script this cannot restate (too large once unfolded, a recursive type, a
 -- choice given to an uninterpreted function, a command it does not know) is
@@ -108,6 +117,7 @@ module L4.Prove.Restate
   ) where
 
 import Base
+import Control.Applicative ((<|>))
 import qualified Data.IntMap.Strict as IntMap
 import Data.Char (isDigit)
 import Data.IntMap.Strict (IntMap)
@@ -140,7 +150,8 @@ data Restated = Restated
 --
 -- What it said to an earlier question can take away its later @unsat@, which is
 -- then no answer, with the reason: a @sat@ to the everyday question for which it
--- would not give the values, since the two contradict each other, and a proof of
+-- would not give the values, since the two contradict each other (and what it said
+-- is the reason where it says unknown to the whole), and a proof of
 -- the wider question that its own checker rejected.
 restating :: Solver -> Solver
 restating s = s
@@ -148,7 +159,8 @@ restating s = s
       Left why -> (>>= asWritten why) <$> s.solverRun secs script
       Right r -> do
         start <- getMonotonicTime
-        (saidEveryday, everyday) <- early 2 secs (narrowed script)
+        -- (a counterexample is no use to a question that asks for no values)
+        (saidEveryday, everyday) <- if "(get-value" `Text.isInfixOf` script then early 2 secs (narrowed script) else pure notAsked
         case everyday of
           Right found | says "sat" found -> pure (Right found)
           _ -> do
@@ -169,6 +181,13 @@ restating s = s
                         Left ("it said unsat, which is not counted as a proof here: its own checker had rejected its proof of a wider form of the question (" <> why <> ")")
                     -- a proof rests on the restatement too, so its row says so
                     | says "unsat" txt -> Right (txt <> "; note: asked in an equivalent form\n")
+                  Right txt | says "sat" txt -> answer
+                  Left why | "it said sat" `Text.isPrefixOf` why -> answer
+                  -- neither is to be forgotten where it gave no answer to the whole,
+                  -- or it would be asked in parts ("L4.Prove.Apart") and believed
+                  _ | claimed -> Left "it said sat to the question asked of everyday values only, but would not give the values"
+                    | Left why <- saidWider, "CERTIFICATE REJECTED" `Text.isInfixOf` why ->
+                        Left ("it said unsat to a wider form of the question, and its own checker rejected that proof (" <> why <> ")")
                   -- the limit was on all the questions together
                   Left why | "timeout after " `Text.isPrefixOf` why -> Left ("timeout after " <> Text.pack (show secs) <> "s")
                   _ -> answer
@@ -1060,11 +1079,11 @@ run range heading cmds env0 = do
   let before = Settled { sdPins = IntMap.empty, sdFloors = floorTerms, sdClaims = asserted1, sdKept = [] }
       constantId i = Set.member i constantIds || i `elem` map snd named
       applied f = f `elem` [ n | SList (Atom "declare-fun" : Atom n : _) <- functions ]
-  Settled { sdPins = pins, sdFloors = floorsLeft, sdClaims = claims, sdKept = kept } <-
+  Settled { sdPins = pins, sdFloors = floorsLeft, sdClaims = claims0, sdKept = kept } <-
     settle env constantId applied before `catchError` \_ -> pure before
   let settled = replace >=> putValues env pins
   -- 2 and 4. what each floor is
-  floorBounds <- (<> kept) . concat <$> for [ (t, IntMap.findWithDefault k k pins) | (t, k) <- floorsLeft ] \(t', k) -> do
+  floorBounds0 <- (<> kept) . concat <$> for [ (t, IntMap.findWithDefault k k pins) | (t, k) <- floorsLeft ] \(t', k) -> do
     rk <- app "to_real" [k]
     if t' == rk then pure [] else whole t' >>= \case
       Just (n, d) -> do
@@ -1078,8 +1097,17 @@ run range heading cmds env0 = do
         hi <- app "<" [t', next]
         pure [lo, hi]
   parts <- for [ (n, i) | (n, i) <- asked, Map.member n env.funs ] \(n, i) -> (n,) <$> settled i
+  -- 10. what the range of a whole number settles (none, where there is too much to
+  -- go through, and what it takes is not counted: the script is restated either way)
+  spent <- gets (.steps)
+  fieldReads <- gets (.opens)
+  let wholeNumbers = Set.fromList (map snd named <> [ i | (_, leaves) <- expanded, (_, "Int", i) <- leaves ] <> [ i | (_, "Int", i) <- fieldReads ])
+      wholeFunctions = Set.fromList [ f | SList [Atom "declare-fun", Atom f, _, Atom "Int"] <- functions ]
+  (floorBounds, claims, definitionsOfParts) <-
+    (ranged env wholeNumbers wholeFunctions floorBounds0 claims0 (map snd parts)
+      `catchError` \_ -> pure (floorBounds0, claims0, map snd parts)) <* modify' \st -> st { steps = spent }
   -- 6. the divisions that may be by zero
-  (said, opened) <- openDivisions env (floorBounds <> claims <> map snd parts)
+  (said, opened) <- openDivisions env (floorBounds <> claims <> definitionsOfParts)
   let (floorFacts, others) = splitAt (length floorBounds) said
       (asserted', definitions) = splitAt (length claims) others
       defined = zip (map fst parts) definitions
@@ -1241,6 +1269,251 @@ settle env constant applied = go (12 :: Int)
             | otherwise = viewTerm t >>= \case
                 (Just f, xs@(_ : _)) | applied f -> and <$> traverse isValue xs
                 _ -> pure False
+
+----------------------------------------------------------------------------
+-- What is known of the range of a whole number
+----------------------------------------------------------------------------
+
+-- | The least and the greatest that a whole number may be, where there is one.
+type Span = (Maybe Integer, Maybe Integer)
+
+-- | A sum of whole-number terms, each with a factor that is not 0, and a number.
+data Sum = Sum !Integer !(IntMap Integer)
+
+-- | What is known where a term is read.
+data Ranges = Knows
+  { knSpans :: !(IntMap Span)   -- ^ of a constant
+  , knSums  :: !(IntMap Sum)    -- ^ a constant that is the sum of others
+  }
+
+-- | What was made of each term under the same 'Ranges', and its range.
+type Ranged = StateT (IntMap Int, IntMap Span) M
+
+plusSum :: Sum -> Sum -> Sum
+plusSum (Sum a xs) (Sum b ys) = Sum (a + b) (IntMap.filter (/= 0) (IntMap.unionWith (+) xs ys))
+
+timesSum :: Integer -> Sum -> Sum
+timesSum 0 _ = Sum 0 IntMap.empty
+timesSum k (Sum a xs) = Sum (k * a) (IntMap.map (k *) xs)
+
+plusSpan :: Span -> Span -> Span
+plusSpan (a, b) (c, d) = ((+) <$> a <*> c, (+) <$> b <*> d)
+
+timesSpan :: Integer -> Span -> Span
+timesSpan k (a, b)
+  | k >= 0 = ((k *) <$> a, (k *) <$> b)
+  | otherwise = ((k *) <$> b, (k *) <$> a)
+
+-- | The number a sum of nothing but a number is.
+constantSum :: Sum -> Maybe Integer
+constantSum (Sum n xs) = if IntMap.null xs then Just n else Nothing
+
+-- | Work the assertions out with what they say of the range of each whole number
+-- (step 10 of the head of this file). What is said of a floor comes first, each
+-- before what reads it; then the claims, and then terms that are read where all
+-- of these hold.
+ranged :: Env -> Set Int -> Set Text -> [Int] -> [Int] -> [Int] -> M ([Int], [Int], [Int])
+ranged env ints functions floors claims others = do
+  facts <- Set.toList . Set.unions <$> traverse (entailed True) claims
+  spans <- IntMap.fromListWith within . concat <$> traverse limit facts
+  said <- concat <$> for (IntMap.toList spans) \(x, (lo, hi)) -> do
+    l <- for lo \n -> int (Known n) >>= \i -> app "<=" [i, x]
+    h <- for hi \n -> int (Known n) >>= \i -> app "<=" [x, i]
+    pure (catMaybes [l, h])
+  (floors', known) <- foldM floorStep ([], Knows { knSpans = spans, knSums = IntMap.empty }) floors
+  (claims', others') <- flip evalStateT (IntMap.empty, IntMap.empty) $
+    (,) <$> traverse (simple known) claims <*> traverse (simple known) others
+  pure (said <> reverse floors', claims', others')
+ where
+  within (a, b) (c, d) = (furthest max a c, furthest min b d)
+  furthest pick a b = case (a, b) of
+    (Just x, Just y) -> Just (pick x y)
+    _ -> a <|> b
+
+  isConstant x = Set.member x ints
+
+  -- what one of the facts says of the range of a constant
+  limit (f, holds) = viewTerm f >>= \case
+    (Just op, [a, b]) | Just (up, strict) <- lookup op orders -> do
+      na <- integer a
+      nb <- integer b
+      -- a <= b, or a < b, or the negation, b < a, or b <= a
+      let (lower, upper, strictly) = if up == holds then ((a, na), (b, nb), strict == holds) else ((b, nb), (a, na), strict == holds)
+          less = if strictly then 1 else 0
+      pure case (lower, upper) of
+        ((_, Just n), (x, Nothing)) | isConstant x -> [(x, (Just (n + less), Nothing))]
+        ((x, Nothing), (_, Just n)) | isConstant x -> [(x, (Nothing, Just (n - less)))]
+        _ -> []
+    _ -> pure []
+  -- is it an order that goes up, and does it leave out equality?
+  orders = [("<=", (True, False)), ("<", (True, True)), (">=", (False, False)), (">", (False, True))] :: [(Text, (Bool, Bool))]
+
+  -- An equation for a floor is worked out with what is known without it.
+  floorStep (done, known) f = do
+    ((f', learnt), _) <- runStateT (equation known f) (IntMap.empty, IntMap.empty)
+    pure (f' : done, learnt)
+  equation known f = lift (viewTerm f) >>= \case
+    (Just "=", [k, e]) | isConstant k -> do
+      e' <- simple known e
+      s <- sumOf known e'
+      size <- lift (gets (IntMap.findWithDefault 0 e' . (.sizes)))
+      (lo, hi) <- spanOfSum known s
+      f' <- lift (app "=" [k, e'])
+      pure (f', Knows
+        { knSpans = IntMap.insertWith within k (lo, hi) known.knSpans
+        , knSums = if size < maxSummed then IntMap.insert k s known.knSums else known.knSums })
+    _ -> (, known) <$> simple known f
+
+  isInt :: Int -> M Bool
+  isInt t | isConstant t = pure True
+          | otherwise = tick 1 >> viewTerm t >>= \case
+    (Just n, []) -> pure (Text.all isDigit n && not (Text.null n))
+    (Just h, xs)
+      | h `elem` ["div", "mod", "to_int"] -> pure True
+      | h `elem` ["+", "-", "*"] -> allM isInt xs
+      | h == "ite", [_, a, _] <- xs -> isInt a
+      | otherwise -> pure (Set.member h functions)
+    _ -> pure False
+  allM p = \case
+    [] -> pure True
+    x : xs -> p x >>= \b -> if b then allM p xs else pure False
+
+  sumOf :: Ranges -> Int -> Ranged Sum
+  sumOf known t
+    | Just s <- IntMap.lookup t known.knSums = pure s
+    | otherwise = lift (tick 1 >> integer t) >>= \case
+        Just n -> pure (Sum n IntMap.empty)
+        Nothing -> lift (viewTerm t) >>= \case
+          (Just "+", xs@(_ : _)) -> foldl1 plusSum <$> traverse (sumOf known) xs
+          (Just "-", [x]) -> timesSum (-1) <$> sumOf known x
+          (Just "-", x : xs@(_ : _)) -> do
+            s <- sumOf known x
+            foldl' plusSum s . map (timesSum (-1)) <$> traverse (sumOf known) xs
+          (Just "*", [x, y]) -> do
+            sx <- sumOf known x
+            sy <- sumOf known y
+            pure if | Just n <- constantSum sx -> timesSum n sy
+                    | Just n <- constantSum sy -> timesSum n sx
+                    | otherwise -> itself
+          _ -> pure itself
+   where itself = Sum 0 (IntMap.singleton t 1)
+
+  fromSum (Sum n xs) = do
+    ts <- for (IntMap.toList xs) \(x, k) -> scale k (Term x) >>= int
+    c <- if n == 0 then pure [] else (: []) <$> int (Known n)
+    case ts <> c of
+      [] -> int (Known 0)
+      [t] -> pure t
+      ts' -> app "+" ts'
+
+  spanOfSum :: Ranges -> Sum -> Ranged Span
+  spanOfSum known (Sum n xs) =
+    foldl' plusSpan (Just n, Just n) <$> for (IntMap.toList xs) \(x, k) -> timesSpan k <$> spanOf known x
+
+  spanOf :: Ranges -> Int -> Ranged Span
+  spanOf known t
+    | Just s <- IntMap.lookup t known.knSpans = pure s
+    | otherwise = gets (IntMap.lookup t . snd) >>= \case
+        Just s -> pure s
+        Nothing -> do
+          s <- lift (tick 1 >> integer t) >>= \case
+            Just n -> pure (Just n, Just n)
+            Nothing -> lift (viewTerm t) >>= \case
+              (Just "ite", [_, a, b]) -> do
+                (a1, a2) <- spanOf known a
+                (b1, b2) <- spanOf known b
+                pure (min <$> a1 <*> b1, max <$> a2 <*> b2)
+              (Just op, [x, y]) | op `elem` ["div", "mod"] -> lift (integer y) >>= \case
+                Just d | d > 0 -> do
+                  (lo, hi) <- sumOf known x >>= spanOfSum known
+                  pure case (op, lo, hi) of
+                    ("div", _, _) -> ((`div` d) <$> lo, (`div` d) <$> hi)
+                    (_, Just l, Just h) | l >= 0, h < d -> (lo, hi)
+                    _ -> (Just 0, Just (d - 1))
+                _ -> pure (Nothing, Nothing)
+              (Just op, _ : _) | op `elem` ["+", "-", "*"] -> sumOf known t >>= \case
+                Sum 0 xs | IntMap.toList xs == [(t, 1)] -> pure (Nothing, Nothing)
+                s' -> spanOfSum known s'
+              _ -> pure (Nothing, Nothing)
+          modify' (second (IntMap.insert t s))
+          pure s
+
+  simple :: Ranges -> Int -> Ranged Int
+  simple known t = gets (IntMap.lookup t . fst) >>= \case
+    Just r -> pure r
+    Nothing -> do
+      r <- lift (tick 1 >> viewTerm t) >>= \case
+        (Just "ite", [p, a, b]) -> do
+          p' <- simple known p
+          a' <- simple known a
+          b' <- simple known b
+          -- where the condition gives a term a value, that is its value in this branch
+          a'' <- given p' >>= \case
+            Just (x, n) -> do
+              v <- lift (int (Known n))
+              changed <- lift (substitute env (IntMap.singleton x v) a')
+              if changed == a' then pure a' else simple known changed
+            Nothing -> pure a'
+          lift (build env "ite" [p', a'', b'])
+        (Just f, xs@(_ : _)) -> traverse (simple known) xs >>= apply f
+        -- a floor that is a number written out
+        _ | Just n <- constantSum =<< IntMap.lookup t known.knSums -> lift (int (Known n))
+          | otherwise -> pure t
+      modify' (first (IntMap.insert t r))
+      pure r
+   where
+    given p = lift (viewTerm p) >>= \case
+      (Just "=", [a, b]) -> lift (allM isInt [a, b]) >>= \whole' -> if not whole' then pure Nothing else
+        difference a b >>= \case
+          Sum n xs | [(x, k)] <- IntMap.toList xs, abs k == 1 -> pure (Just (x, negate (k * n)))
+          _ -> pure Nothing
+      _ -> pure Nothing
+    difference a b = plusSum <$> sumOf known a <*> (timesSum (-1) <$> sumOf known b)
+    apply f xs = do
+      whole' <- lift (allM isInt xs)
+      case (f, xs) of
+        _ | not whole' -> lift (build env f xs)
+        (_, [a, b]) | Just decided <- lookup f comparisons -> do
+          s <- difference a b >>= spanOfSum known
+          case decided s of
+            Just answer -> lift (bool answer)
+            Nothing -> lift (build env f xs)
+        (_, _) | f `elem` ["+", "-", "*"] -> lift (app f xs) >>= sumOf known >>= lift . fromSum
+        (_, [n, d]) | f `elem` ["div", "mod"] -> do
+          s <- sumOf known n
+          range <- spanOfSum known s
+          lift (integer d) >>= \case
+            Just k | k > 0, (Just lo, Just hi) <- range, let first' = lo `div` k; last' = hi `div` k, last' - first' <= maxCases -> do
+              n' <- lift (fromSum s)
+              lowest <- lift (int (Known first'))
+              q <- foldM (\lower c -> do
+                from <- lift (int (Known (k * c)))
+                it <- lift (int (Known c))
+                atLeast <- lift (app "<=" [from, n'])
+                lift (app "ite" [atLeast, it, lower])) lowest [first' + 1 .. last']
+              if f == "div" then pure q else do
+                sq <- sumOf known q
+                lift (fromSum (plusSum s (timesSum (negate k) sq)))
+            _ -> lift (build env f xs)
+        _ -> lift (build env f xs)
+    -- what the range of the difference of two numbers says of a comparison of them
+    comparisons =
+      [ ("=", \(lo, hi) -> if maybe False (> 0) lo || maybe False (< 0) hi then Just False else if lo == Just 0 && hi == Just 0 then Just True else Nothing)
+      , ("<=", \(lo, hi) -> if maybe False (<= 0) hi then Just True else if maybe False (> 0) lo then Just False else Nothing)
+      , ("<", \(lo, hi) -> if maybe False (< 0) hi then Just True else if maybe False (>= 0) lo then Just False else Nothing)
+      , (">=", \(lo, hi) -> if maybe False (>= 0) lo then Just True else if maybe False (< 0) hi then Just False else Nothing)
+      , (">", \(lo, hi) -> if maybe False (> 0) lo then Just True else if maybe False (<= 0) hi then Just False else Nothing)
+      ] :: [(Text, Span -> Maybe Bool)]
+
+-- | A quotient of a number in a known range is written as one of its cases where
+-- there are this many or fewer besides the least; and a floor that is a sum
+-- shorter than this many characters is put for its name in other sums. (Assumed,
+-- not ruled.)
+maxCases :: Integer
+maxCases = 3
+
+maxSummed :: Int
+maxSummed = 200
 
 queriesOf :: Shape -> [Int]
 queriesOf = \case

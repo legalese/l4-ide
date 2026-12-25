@@ -6,6 +6,7 @@ module L4.EvaluateLazy.Exceptions
 , InternalEvalException (..)
 , UserEvalException (..)
 , Budget (..)
+, MemoryMeasure (..)
 , BudgetSite (..)
 , stopsTheRun
 , isLimitStop
@@ -124,8 +125,8 @@ data UserEvalException =
     -- ^ smucclaw/l4-ide#1075: the directive went over one of the machine's
     -- budgets ('Budget'). Raised as any user exception is, so
     -- 'tryEval' makes it that directive's result. After a counted budget
-    -- the next directive still runs; after time or memory ('stopsTheRun')
-    -- none does.
+    -- the next directive still runs; after the opt-in time or memory limit
+    -- ('stopsTheRun') none does.
   | NotEvaluated Budget (Maybe SrcRange)
     -- ^ the directive was not evaluated, because an earlier one went over
     -- the opt-in time or memory limit, which stops the run (ruling L2 of
@@ -220,10 +221,27 @@ data Budget
     -- ^ the directive ran longer than the opt-in @--eval-timeout@, in
     -- seconds of wall-clock time. Not deterministic: it depends on the
     -- machine and its load.
-  | MemoryLimit Int
-    -- ^ the directive allocated more than the opt-in @--max-eval-memory-mb@,
-    -- in megabytes: every byte allocated while working, not what is held.
+  | MemoryLimit MemoryMeasure Int
+    -- ^ the directive took more memory than this many megabytes, by one of
+    -- two measures.
   deriving stock (Generic, Show)
+  deriving anyclass NFData
+
+-- | What a 'MemoryLimit' counts. The two can be far apart: a deadline of
+-- German law (@ok/closing-the-loop/fristberechnung.l4@) allocates 14 GB in all
+-- and never holds 100 MB, and a rule that calls itself for ever with a value
+-- it never reads holds more than half of what it allocates (2026-12-24).
+data MemoryMeasure
+  = Allocated
+    -- ^ every byte allocated while working, kept or not: the opt-in
+    -- @--max-eval-memory-mb@.
+  | InUse
+    -- ^ what is kept: how much more the program holds than when the
+    -- directive started, and as much again for the copy that the garbage
+    -- collector makes of it. @--max-memory-mb@ of @l4 prove@, on by default
+    -- there, so it stops its own directive and not the run, as the counted
+    -- budgets do.
+  deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
 -- | Where a counted budget went over: the source of the obligation armed or
@@ -236,13 +254,16 @@ data BudgetSite = MkBudgetSite
   deriving stock (Generic, Show)
   deriving anyclass NFData
 
--- | Whether going over this budget stops the whole run: time and memory do,
--- the counted budgets stop only their own directive (ruling L2).
+-- | Whether going over this budget stops the whole run: the opt-in limits of
+-- time and memory do, the counted budgets stop only their own directive (ruling
+-- L2). The memory limit of @l4 prove@ is on by default, as those are, and does
+-- as they do: a file of three assertions keeps its answers to the two that end
+-- (assumed, not ruled).
 stopsTheRun :: Budget -> Bool
 stopsTheRun = \ case
-  TimeLimit {}   -> True
-  MemoryLimit {} -> True
-  _              -> False
+  TimeLimit {}             -> True
+  MemoryLimit Allocated _  -> True
+  _                        -> False
 
 -- | Whether an evaluation ended at a limit (a count, time or memory), or
 -- was not done because the run had stopped at one, rather than in an error
@@ -394,13 +415,17 @@ prettyUserEvalException = \ case
         , "The l4 commands that evaluate, and the REPL, take --max-steps N to set both limits to N, and --max-steps none to remove both." ]
   OverBudget b@(TimeLimit _) ->
     [ "I stopped the run: this took longer than " <> limitText b <> ", so nothing after it was evaluated." ]
-  OverBudget b@(MemoryLimit _) ->
+  OverBudget (MemoryLimit InUse limit) ->
+    [ "I stopped evaluating: it used more than " <> Text.textShow limit <> " MB of memory."
+    , "A function that calls itself with new inputs and never ends can do that."
+    , "l4 prove takes --max-memory-mb N to change the limit, and --max-memory-mb none to remove it." ]
+  OverBudget b@(MemoryLimit Allocated _) ->
     [ "I stopped the run: this allocated more than " <> limitText b <> ", so nothing after it was evaluated."
     , "That counts every byte allocated while working it out, not only what is kept." ]
   NotEvaluated b at ->
     [ "I did not evaluate this: the run stopped at " <> prettySrcRangeM at <> ", which "
       <> (case b of
-            MemoryLimit _ -> "allocated more than "
+            MemoryLimit {} -> "allocated more than "
             TimeLimit _   -> "took longer than "
             _             -> "went over ")
       <> limitText b <> "." ]
@@ -416,7 +441,8 @@ siteName site = case site.siteRule of
 limitText :: Budget -> Text
 limitText = \ case
   TimeLimit n   -> Text.textShow n <> (if n == 1 then " second" else " seconds") <> " (--eval-timeout)"
-  MemoryLimit n -> Text.textShow n <> " MB (--max-eval-memory-mb)"
+  MemoryLimit Allocated n -> Text.textShow n <> " MB (--max-eval-memory-mb)"
+  MemoryLimit InUse n -> Text.textShow n <> " MB of memory (--max-memory-mb)"
   OpenObligations n _ -> Text.textShow n <> " obligations open at once (--max-open)"
   JoinedBreaches n _ -> Text.textShow n <> " failures joined into one breach (--max-open)"
   ClosureApplications n _ _ -> Text.textShow n <> " steps (--max-steps)"

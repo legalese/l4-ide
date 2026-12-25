@@ -1,0 +1,54 @@
+-- A side of a RAND runs another contract with EVALTRACE, for the value of a COMMIT
+-- or in a PROVIDED (legalese/l4-ide#1318). The other run's last instant is not when
+-- the side records or reads.
+IMPORT prelude
+
+DECLARE Actor IS ONE OF P, Q, R
+DECLARE Act   IS ONE OF x, y, z
+
+GIVETH A DEONTIC Actor Act
+sub MEANS PARTY R MUST z WITHIN 90
+
+GIVEN day IS A NUMBER
+GIVETH A NUMBER
+`one, by a run to` day MEANS
+    CONSIDER EVALTRACE sub 0 (LIST (EVENT R z day))
+    WHEN FULFILLED THEN 1
+    OTHERWISE           0
+
+GIVETH A BOOLEAN
+`a run to day 40 is met` MEANS `one, by a run to` 40 EQUALS 1
+
+-- P records on day 1 and Q on day 2: in time order. It was stopped, with P's
+-- record "at 40".
+GIVETH A DEONTIC Actor Act
+`in order` MEANS
+    (PARTY P MUST x WITHIN 9 HENCE COMMIT `cell` IS (`one, by a run to` 40) HENCE FULFILLED)
+    RAND
+    (PARTY Q MUST y WITHIN 9 HENCE COMMIT `cell` IS 2 HENCE FULFILLED)
+
+-- P records on day 7, and Q's LEST on day 2, which that same event shows: out of
+-- time order. It was let through, and the older record stood last.
+GIVETH A DEONTIC Actor Act
+`out of order` MEANS
+    (PARTY P MUST x WITHIN 9 HENCE COMMIT `cell` IS (`one, by a run to` 0) HENCE FULFILLED)
+    RAND
+    (PARTY Q MUST y WITHIN 2 LEST COMMIT `cell` IS 2 HENCE FULFILLED)
+
+-- P reads on day 1, after the other run, and Q records on day 2.
+GIVETH A DEONTIC Actor Act
+`read in order` MEANS
+    (PARTY P MUST x PROVIDED `a run to day 40 is met` AND (RECALL OFFICIAL's `cell`) EQUALS NOTHING WITHIN 9)
+    RAND
+    (PARTY Q MUST y WITHIN 9 HENCE COMMIT `cell` IS 2 HENCE FULFILLED)
+
+#TRACE `in order` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 2
+
+#TRACE `out of order` AT 0 WITH
+    PARTY P DOES x AT 7
+
+#TRACE `read in order` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 2

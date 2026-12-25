@@ -40,6 +40,11 @@ instants = "tests-cli" </> "fixtures" </> "explore-instants"
 breached :: FilePath
 breached = "tests-cli" </> "fixtures" </> "explore-breached"
 
+-- | The fixture of legalese/l4-ide#1324, an @ROR@ that the machine runs apart
+-- from its other alternative.
+heldApart :: FilePath
+heldApart = "tests-cli" </> "fixtures" </> "explore-held-apart"
+
 startFixtures :: FilePath
 startFixtures = "tests-cli" </> "fixtures" </> "explore-start"
 
@@ -102,6 +107,7 @@ fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
+  <> [ heldApart </> "late-signer.l4" ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
@@ -687,6 +693,26 @@ spec bin = describe "l4 explore" $ do
         Output code sout _ <- runL4 bin ["explore", breached </> "group-ends.l4", "--contract", contract]
         (contract, code) `shouldBe` (contract, ExitSuccess)
         lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    -- legalese/l4-ide#1324: with the ROR held apart, the log the transition's replay writes repeats
+    -- what the other alternative did with the history, further on than the point where it parts
+    -- from the position's; that is not what the act or the tick caused, so the edges are the
+    -- control's, in which the two alternatives are run in step
+    it "late-signer.l4: held apart from its other alternative, an ROR gives its edges what it gives them run in step" $ do
+      Output code sout _ <- runL4 bin ["explore", heldApart </> "late-signer.l4", "--from-trace", "--max-depth", "1", "--json"]
+      -- cut at the depth bound: incomplete, which is exit status 3
+      code `shouldBe` ExitFailure 3
+      let key = Key.fromString
+          text k o = case KeyMap.lookup (key k) o of Just (String t) -> Just (T.unpack t); _ -> Nothing
+          objects k o = case KeyMap.lookup (key k) o of Just (Array xs) -> [ e | Object e <- toList xs ]; _ -> []
+          edgeKindsOf g = [ (text "kind" e, KeyMap.lookup (key "whose") e) | e <- objects "transitions" g ]
+      case eitherDecodeStrict (TE.encodeUtf8 (T.pack sout)) of
+        Right [held, inStep] -> do
+          edgeKindsOf held `shouldSatisfy` (not . null)
+          edgeKindsOf held `shouldBe` edgeKindsOf inStep
+          -- an act in time is not owed to anyone's lapse
+          [ w | (Just "act", Just w) <- edgeKindsOf held, w /= Array mempty ] `shouldBe` []
+        other -> expectationFailure ("expected two graph objects, got " <> show (fmap length other))
 
     it "sale.l4: the breach with the seller still waiting and the breach with nothing waiting are two states, and the second is terminal" $ do
       Output _ sout _ <- runL4 bin ["explore", breached </> "sale.l4"]

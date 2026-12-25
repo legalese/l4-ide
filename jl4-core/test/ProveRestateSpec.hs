@@ -92,15 +92,17 @@ spec = describe "restating a prove script over whole numbers" do
       (wide q).rsScript `shouldSatisfy` has "(assert (or (<= (+ l4k0 1.0) 0.0) (<= 0.0 l4k0)))"
       (wide q).rsScript `shouldSatisfy` has "(assert (or (<= (+ 0.0 1.0) l4k0) (<= l4k0 0.0)))"
     it "says the same of a number that one is compared with" do
-      let s = (wide (whole <> goal "(=> (< (to_int |l4_x|) 7) (< |l4_x| 7.0))")).rsScript
+      -- (what the claim says of it in every case is read as its range, below)
+      let or' g = "(and (< |l4_x| 9.0) " <> g <> ")"
+          s = (wide (whole <> goal (or' "(=> (< (to_int |l4_x|) 7) (< |l4_x| 7.0))"))).rsScript
       s `shouldSatisfy` has "(assert (or (<= (+ l4k0 1.0) 7.0) (<= 7.0 l4k0)))"
       s `shouldSatisfy` has "(assert (or (<= (+ 7.0 1.0) l4k0) (<= l4k0 7.0)))"
       -- an amount of money may be large
-      (wide (whole <> goal "(=> (< (to_int |l4_x|) 25000000) (< |l4_x| 25000000.0))")).rsScript
+      (wide (whole <> goal (or' "(=> (< (to_int |l4_x|) 25000000) (< |l4_x| 25000000.0))"))).rsScript
         `shouldSatisfy` has "(assert (or (<= (+ 25000000.0 1.0) l4k0) (<= l4k0 25000000.0)))"
     it "says nothing of a whole number that is false of a negative one" do
       -- a fact about -1 that failed would make the floor of a negative number prove anything
-      let s = (wide (whole <> goal "(<= 0.0 (to_real (to_int (/ |l4_x| 8.0))))")).rsScript
+      let s = (wide (whole <> goal "(and (< |l4_x| 9.0) (<= 0.0 (to_real (to_int (/ |l4_x| 8.0)))))")).rsScript
       [ l | l <- Text.lines s, "(assert (or " `Text.isPrefixOf` l ] `shouldBe`
         ["(assert (or (<= (+ l4k0 1.0) 0.0) (<= 0.0 l4k0)))", "(assert (or (<= (+ 0.0 1.0) l4k0) (<= l4k0 0.0)))"]
     it "says of two whole numbers that one is not less than the other by a part of 1" do
@@ -108,7 +110,7 @@ spec = describe "restating a prove script over whole numbers" do
       two.rsScript `shouldSatisfy` has "(assert (or (<= (+ l4k0 1.0) l4k1) (<= l4k1 l4k0)))"
       two.rsScript `shouldSatisfy` has "(assert (or (<= (+ l4k1 1.0) l4k0) (<= l4k0 l4k1)))"
     it "keeps the quotient and the remainder of a whole number apart from fractions" do
-      let d = wide ("(declare-const |l4_x| Int)\n" <> goal "(< (mod |l4_x| 4) (+ 4 (* 0 (div |l4_x| 4))))")
+      let d = wide ("(declare-const |l4_x| Int)\n" <> goal "(< (mod |l4_x| 4) (+ 4 (div |l4_x| 4)))")
       d.rsScript `shouldSatisfy` has "(assert (<= (* 4.0 l4q0) l4x0))"
       d.rsScript `shouldSatisfy` has "(assert (<= l4x0 (+ (* 4.0 l4q0) 3.0)))"
       d.rsScript `shouldSatisfy` lacks ["l4q1", "div", "mod"]
@@ -157,6 +159,18 @@ spec = describe "restating a prove script over whole numbers" do
         >>= (`shouldSatisfy` either (has "its own checker had rejected") (const False))
       -- any other failure on the wider question takes nothing away
       (byForm (Right "unsat\n") (Left "timeout after 2s") (Right "unsat\n")).solverRun 10 q
+        `shouldReturn` Right "unsat\n; note: asked in an equivalent form\n"
+    -- so that it is not believed about the parts of a question of which it said one
+    it "is told where it has no answer to the whole question" do
+      let rejected = Left "status 3: CERTIFICATE REJECTED (unsat-farkas) by the checker"
+      for_ [Right "unknown\n", Left "timeout after 6s"] \none -> do
+        (byForm (Right "sat\nunsupported\n") (Left "no") none).solverRun 10 q
+          `shouldReturn` Left "it said sat to the question asked of everyday values only, but would not give the values"
+        (byForm (Right "unknown\n") rejected none).solverRun 10 q
+          >>= (`shouldSatisfy` either ("it said unsat to a wider form of the question, and its own checker rejected" `Text.isPrefixOf`) (const False))
+    it "is asked for no counterexample to a question that asks for no values" do
+      let noValues = Text.unlines [ l | l <- Text.lines q, not ("(get-value" `Text.isPrefixOf` l) ]
+      (byForm (Right "sat\n") (Left "no") (Right "unsat\n")).solverRun 10 noValues
         `shouldReturn` Right "unsat\n; note: asked in an equivalent form\n"
   -- SMT-LIB leaves the value of a division by zero open, so a solver that has
   -- settled on one could say unsat where another value would do
@@ -229,6 +243,35 @@ spec = describe "restating a prove script over whole numbers" do
       let s = scriptOf ("(declare-fun |f| (Real) Real)\n" <> on "(and (= |l4_x| 2.0) (= (|f| |l4_x|) 5.0))" "(= (+ (|f| |l4_x|) (|f| |l4_y|)) 10.0)")
       s `shouldSatisfy` has "(assert (= (l4u0 2.0) 5.0))"
       s `shouldSatisfy` has "(= (+ 5.0 (l4u0 l4x1)) 10.0)"
+  describe "a whole number whose range the claim says" do
+    let on facts g = "(declare-const m Int)\n(declare-const y Int)\n(assert (and " <> facts <> "))\n(assert (not " <> g <> "))\n(check-sat)\n(get-value (m y))\n"
+        claimed q = [ l | l <- Text.lines (scriptOf q), "(assert " `Text.isPrefixOf` l ]
+        month = "(<= 1 m) (<= m 12)"
+    it "has a comparison settled that its range settles, and its range still said" do
+      -- (a claim is asserted denied, so what it says by itself is of its range too)
+      claimed (on month "(and (< m 13) (= y 3))") `shouldBe` ["(assert (<= 1 l4x0))", "(assert (<= l4x0 12))", "(assert true)", "(assert (not (= l4x1 3)))"]
+      claimed (on month "(and (< m 12) (= y 3))") `shouldSatisfy` elem "(assert (not (and (< l4x0 12) (= l4x1 3))))"
+      claimed (on month "(< m 12)") `shouldBe` ["(assert (<= 12 l4x0))", "(assert (<= l4x0 12))", "(assert true)", "(assert true)"]
+    it "is read from an order in any form" do
+      for_ ["(>= m 1) (>= 12 m)", "(< 0 m) (> 13 m)", "(not (< m 1)) (not (> m 12))", "(not (<= m 0)) (not (>= m 13))"] \facts ->
+        claimed (on facts "(and (< m 13) (= y 3))") `shouldBe` ["(assert (<= 1 l4x0))", "(assert (<= l4x0 12))", "(assert true)", "(assert (not (= l4x1 3)))"]
+      -- nothing is known of a number of which only a case says it
+      claimed (on "(or (<= 1 m) (<= y 3)) (<= m 12)" "(< 0 m)") `shouldSatisfy` all (/= "(assert (<= 1 l4x0))")
+    it "gives a quotient as the few it can be, and what it leaves with it" do
+      let s = claimed (on month "(= (+ y (div (+ m 5) 12)) 7)")
+      s `shouldSatisfy` elem "(assert (not (= (+ l4x1 (ite (<= 12 (+ l4x0 5)) 1 0)) 7)))"
+      claimed (on month "(= (mod (- m 1) 12) (- m 1))") `shouldSatisfy` elem "(assert false)"
+      -- below 0 as above it
+      claimed (on "(<= (- 12) m) (<= m (- 1))" "(= (div m 12) (- 1))") `shouldSatisfy` elem "(assert false)"
+      -- a year is one of too many
+      claimed (on "(<= 1900 y) (<= y 2100)" "(= (mod y 4) 0)") `shouldSatisfy` elem "(assert (not (= (mod l4x1 4) 0)))"
+    it "has like terms put together" do
+      claimed (on month "(= (- (+ m y) (- y 3)) (+ 3 m))") `shouldSatisfy` elem "(assert false)"
+    it "has the value that the condition of a case gives it, in that branch and not in the other" do
+      claimed (on month "(= (ite (= (+ m 1) 3) (* 4 m) 8) 8)") `shouldSatisfy` elem "(assert false)"
+      claimed (on month "(= (ite (= (- 3 m) 1) (* 5 m) 10) 10)") `shouldSatisfy` elem "(assert false)"
+      claimed (on month "(= (ite (= (- 3 m) 1) (* 5 m) 10) 11)") `shouldSatisfy` elem "(assert true)"
+      claimed (on month "(= (ite (= (+ m 1) 3) 8 (* 4 m)) 8)") `shouldSatisfy` elem "(assert (not (= (ite (= (+ l4x0 1) 3) 8 (* 4 l4x0)) 8)))"
   it "knows the date of a day number that is written out" do
     -- on what a script declares for dates, whose formula gives the day number:
     -- that formula, the evaluator's day number and the calendar must agree

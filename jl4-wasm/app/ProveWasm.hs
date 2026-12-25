@@ -68,7 +68,7 @@ l4Prove name version ask file source secs = proveInputFromSource (moduleNameOf f
         chain = Chain (restating (Solver name version ask)) Nothing
         path = Text.unpack file
     rows <- proveRows (config secs ec) (Just chain) prepared
-    let records = rowsJson path prepared rows
+    let records = rowsJson (config secs ec).pcDigest path prepared rows
     solverLines <- if needsSolver prepared then solverFooter rows chain else pure []
     pure $ encodeJson $ Aeson.object
       [ "success" .= True

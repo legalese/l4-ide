@@ -33,6 +33,7 @@ import qualified Data.ByteString as BS
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Maybe (fromMaybe)
+import Data.Time.Clock (diffUTCTime, getCurrentTime)
 import System.Directory
   ( copyFile, createDirectory, createDirectoryIfMissing, createFileLink, doesFileExist, findExecutable
   , getPermissions, listDirectory, makeAbsolute, setOwnerExecutable, setPermissions )
@@ -49,7 +50,7 @@ import CliTest.HangupHeard (withHangupHeard)
 
 numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
-  secondHoldsFixture, roundingFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
+  secondHoldsFixture, roundingFixture, secondFailsFixture, trialFixture, trialLimitFixture, partsFixture, secondPartsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture, roundsFixture, bandsFixture, recursiveTypeFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
@@ -148,6 +149,10 @@ assumedFixture       = fixtureDir </> "assert-assumed.l4"
 secondHoldsFixture   = fixtureDir </> "prove" </> "second-holds.l4"
 roundingFixture      = fixtureDir </> "prove" </> "rounding.l4"
 secondFailsFixture   = fixtureDir </> "prove" </> "second-fails.l4"
+trialFixture         = fixtureDir </> "prove" </> "trial.l4"
+trialLimitFixture    = fixtureDir </> "prove" </> "trial-limit.l4"
+partsFixture         = fixtureDir </> "prove" </> "parts.l4"
+secondPartsFixture   = fixtureDir </> "prove" </> "parts-half.l4"
 floorMonotoneFixture = fixtureDir </> "prove" </> "floor-monotone.l4"
 secondMixedFixture   = fixtureDir </> "prove" </> "second-mixed.l4"
 twinModelFixture     = fixtureDir </> "prove" </> "twin-model.l4"
@@ -203,7 +208,7 @@ rebateNoFloorFixture = fixtureDir </> "prove" </> "rates-rebate-no-floor.l4"
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
-           , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
+           , secondHoldsFixture, secondFailsFixture, trialFixture, trialLimitFixture, partsFixture, secondPartsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, lazySubpatternFixture, raisesFixture, strictRuleFalseFixture, circularLocalsFixture
            , roundsFixture, bandsFixture, recursiveTypeFixture, localsChainFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, evalLimitFixture, evalLimitAfterFixture, localsTrickyFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
@@ -329,6 +334,8 @@ data StubReply
   = Says String Int  -- ^ print this, then exit with this status
   | SaysOnStderr String Int -- ^ print this on standard error and nothing on standard output
   | SaysBoth String String Int -- ^ print the first on standard output, the second on standard error, and exit with this status
+  | Refusing [String] StubReply -- ^ this reply, from a program that stops at each of these flags, saying that it does not know it
+  | HandsTo FilePath -- ^ give the script to this solver, and print what it prints
   | Hangs            -- ^ never answer, so that the driver's --timeout fires
   | HangsWith Bool   -- ^ never answer, and leave the work to a program of its own; both their process ids are a line of @DIR/NAME.pids@. Do the two take no notice of a request to stop?
   | ByPosition [(String, StubReply)] StubReply
@@ -353,7 +360,7 @@ stubUnsat = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN
 -- it was started at all.
 --
 -- The body gets DIR and the child's environment, in which @PATH@ is the stubs'
--- directory ALONE and @Z3_EXE@, @CVC5_EXE@ and @AXEYUM_EXE@ are unset: no solver installed
+-- directory ALONE and @Z3_EXE@, @CVC5_EXE@, @AXEYUM_EXE@ and @Z3_MEMORY_MB@ are unset: no solver installed
 -- on this machine can answer in a stub's place. So a stub runs @cat@ and
 -- @sleep@, the only tools it needs, by absolute path: the one each has on this
 -- test process's own @PATH@ when the stub is written (NixOS has no @/bin/cat@),
@@ -366,18 +373,23 @@ withStubSolvers stubs body
       createDirectory stubBin
       forM_ stubs \(name, reply) -> writeStub dir (stubBin </> name) name reply
       parent <- getEnvironment
-      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE", "AXEYUM_EXE"] ])
+      body dir (("PATH", stubBin) : [ kv | kv@(k, _) <- parent, k `notElem` ["PATH", "Z3_EXE", "CVC5_EXE", "AXEYUM_EXE", "Z3_MEMORY_MB"] ])
 
 writeStub :: FilePath -> FilePath -> String -> StubReply -> IO ()
 writeStub dir path name reply = do
   cat <- hostTool "cat"
   sleep <- hostTool "sleep"
   let record ext = "'" <> (dir </> name) <> ext <> "'"
+      refused = case reply of
+        Refusing flags _ -> flags
+        _ -> []
       replyLines = \case
         Says out code -> [cat <> " <<'L4_STUB_END'", out, "L4_STUB_END", "exit " <> show code]
         SaysOnStderr err code -> [cat <> " >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
         SaysBoth out err code ->
           [cat <> " <<'L4_STUB_END'", out, "L4_STUB_END", cat <> " >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
+        Refusing _ r -> replyLines r
+        HandsTo solver -> ["exec '" <> solver <> "' -in -T:20 < " <> record ".in"]
         Hangs -> ["exec " <> sleep <> " 60"]
         HangsWith stubborn -> [ "trap '' TERM HUP INT" | stubborn ] <>
           [ sleep <> " 90 &"
@@ -388,8 +400,10 @@ writeStub dir path name reply = do
           <> ["  *)"] <> replyLines fallback <> ["  ;;", "esac"]
   writeFile path $ unlines $
     [ "#!/bin/sh"
-    , "if [ \"$1\" = \"--version\" ]; then echo started >> " <> record ".version"
-        <> "; echo 'stub-" <> name <> " version 0'; exit 0; fi"
+    , "case \" $* \" in" ]
+    <> [ "  *\" " <> flag <> " \"*) echo 'unknown flag " <> flag <> "' >&2; exit 2;;" | flag <- refused ] <>
+    [ "  *' --version '*) echo started >> " <> record ".version" <> "; echo 'stub-" <> name <> " version 0'; exit 0;;"
+    , "esac"
     , "printf '%s\\n' \"$*\" > " <> record ".args"
     , "last=; for a in \"$@\"; do last=$a; done"
     , "if [ -n \"$last\" ] && [ -f \"$last\" ]; then " <> cat <> " \"$last\" > " <> record ".in"
@@ -651,8 +665,10 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("no solver was run" `isInfixOf`)
       files <- listDirectory dir
-      -- five obligations, and the premises of the one on line 15, an implication
-      length files `shouldBe` 6
+      -- five obligations, and the premises of the one on line 15, an implication;
+      -- what is asked in parts goes to a folder of its own
+      length (filter (".smt2" `isSuffixOf`) files) `shouldBe` 6
+      filter (not . (".smt2" `isSuffixOf`)) files `shouldBe` ["parts"]
       doesFileExist (dir </> "numbers-15-1-premises.smt2") `shouldReturn` True
       pi' <- readFile (dir </> "numbers-22-1.smt2")
       -- `pi` is a theory symbol in some solvers; the user's must not be it
@@ -1149,6 +1165,34 @@ spec bin = describe "l4 prove" $ do
       verdictOf 10 sout `shouldBe` "unknown"
       unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator stopped at a limit before it could decide it" `isInfixOf`)
 
+    -- legalese/l4-ide#1322: this rule took 5 GB in 11 seconds. Only its own
+    -- assertion is unknown for it, and the row says how to allow more.
+    it "stops an evaluation that uses too much memory though no limit was given, and answers the other assertions" $
+      withStubSolvers [("z3", ByPosition [("eval-limit-after.l4:12:", Says "unknown" 0)] stubUnsat)] \_ env -> do
+        Output code sout serr <- runL4WithEnv (Just env) bin ["prove", evalLimitAfterFixture]
+        -- 2, for the assertion on line 12, which fails at 0: the solver says
+        -- nothing of it, and a trial of values, which is evaluation too, finds
+        -- that after the stop
+        code `shouldBe` ExitFailure 2
+        verdictOf 11 sout `shouldBe` "proved"
+        verdictOf 12 sout `shouldBe` "refuted"
+        unwords (rowFor 12 sout) `shouldSatisfy` ("the solver said unknown" `isInfixOf`)
+        verdictOf 18 sout `shouldBe` "unknown"
+        unwords (words (unwords (rowFor 18 sout))) `shouldSatisfy` ("it used more than 2048 MB of memory." `isInfixOf`)
+        unwords (words (unwords (rowFor 18 sout))) `shouldSatisfy` ("--max-memory-mb N to change the limit, and --max-memory-mb none to remove it" `isInfixOf`)
+        serr `shouldNotSatisfy` ("I stopped the run" `isInfixOf`)
+
+    it "takes another memory limit from --max-memory-mb, and none, and refuses 0" $ do
+      Output code sout _ <- runL4InAMinute bin ["prove", "--max-memory-mb", "200", evalLimitFixture]
+      code `shouldBe` ExitFailure 3
+      unwords (rowFor 10 sout) `shouldSatisfy` ("used more than 200 MB of memory" `isInfixOf`)
+      -- with no such limit, the next one stops it
+      Output _ _ serr <- runL4InAMinute bin ["prove", "--max-memory-mb", "none", "--eval-timeout", "1", evalLimitFixture]
+      serr `shouldSatisfy` ("took longer than 1 second (--eval-timeout)" `isInfixOf`)
+      Output code' _ serr' <- runL4 bin ["prove", "--max-memory-mb", "0", evalLimitFixture]
+      code' `shouldNotBe` ExitSuccess
+      serr' `shouldSatisfy` ("expected a whole number above 0, or none" `isInfixOf`)
+
     -- The stop is of the whole run, not of the one assertion: the check of a
     -- solver's answer runs after every evaluation, so it finds the evaluator
     -- stopped, and every obligation the solver answered is unknown; one whose
@@ -1350,7 +1394,7 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
       length (filter ("; restated" `isPrefixOf`) (lines asked)) `shouldBe` 2
       timesAsked dir "l4-axeyum" `shouldReturn` 2
       -- the limit is kept here, and it is told a little less
-      readUtf8 (dir </> "l4-axeyum.args") `shouldReturn` "- --timeout-ms 9000\n"
+      readUtf8 (dir </> "l4-axeyum.args") `shouldReturn` "- --timeout-ms 9000 --memory-limit-mb 2048\n"
       Output _ json _ <- run env [secondHoldsFixture, "--json"]
       jsonAt ["solver"] (recordAt 6 (jsonRecords json)) `shouldBe` Aeson.String "axeyum"
       jsonAt ["solver_notes"] (recordAt 6 (jsonRecords json))
@@ -1362,11 +1406,12 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
   -- would say unsat where another value would do: no proof may come of it.
   it "never counts unsat to a question it could not restate as a proof" $
     withStubSolvers [("l4-axeyum", Says noted 0)] \dir env -> do
-      out@(Output _ sout _) <- run env [recursiveTypeFixture]
-      forM_ [20, 22] \n -> do
-        unknownAt n out
+      Output _ sout _ <- run env [recursiveTypeFixture]
+      -- (the second fails for a year before 0, which a trial of values finds)
+      map (`verdictOf` sout) [20, 22] `shouldBe` ["unknown", "refuted"]
+      forM_ [20, 22] \n ->
         unwords (rowFor n sout) `shouldSatisfy` ("it said unsat, which is not counted as a proof here" `isInfixOf`)
-      sout `shouldSatisfy` ("2 obligations: 0 proved, 0 refuted, 2 unknown" `isInfixOf`)
+      sout `shouldSatisfy` ("2 obligations: 0 proved, 1 refuted, 1 unknown" `isInfixOf`)
       asked <- readUtf8 (dir </> "l4-axeyum.all")
       asked `shouldNotSatisfy` ("; restated" `isInfixOf`)
 
@@ -1380,9 +1425,9 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
   -- that a right encoding was wrong
   it "reports a sat without its values as unknown, whether or not the question was restated" $
     withStubSolvers [("l4-axeyum", Says "sat\nunsupported ; get-value: no spelling" 0)] \_ env ->
-      forM_ [(recursiveTypeFixture, 20), (secondFailsFixture, 6)] \(fixture, n) -> do
-        out@(Output _ sout _) <- run env [fixture]
-        unknownAt n out
+      forM_ [(recursiveTypeFixture, 20), (secondHoldsFixture, 6)] \(fixture, n) -> do
+        Output _ sout _ <- run env [fixture]
+        verdictOf n sout `shouldBe` "unknown"
         unwords (rowFor n sout) `shouldSatisfy` ("it said sat, but would not give the values" `isInfixOf`)
 
   it "does not believe an unsat from a solver that then crashed" $
@@ -1398,6 +1443,26 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
       Output code sout _ <- run env [secondHoldsFixture]
       code `shouldBe` ExitSuccess
       verdictOf 6 sout `shouldBe` "proved"
+
+  -- ... and it refuses a flag it does not know. So did our driver before it had this one.
+  it "gives no memory limit to an Axeyum that has no flag for it, says so where it runs out, and still has its answers" $
+    forM_ [["--version", "--memory-limit-mb"], ["--memory-limit-mb"]] \flags -> do
+      withStubSolvers [("axeyum", Refusing flags (SaysOnStderr "(error \"out of memory\")" 101))] \dir env -> do
+        out@(Output _ sout _) <- run env [secondHoldsFixture]
+        unknownAt 6 out
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (l4 prove gives it no limit)" `isInfixOf`)
+        readUtf8 (dir </> "axeyum.args") `shouldReturn` "- --timeout-ms 9000\n"
+      withStubSolvers [("axeyum", Refusing flags (Says noted 0))] \_ env -> do
+        Output code sout _ <- run env [secondHoldsFixture]
+        code `shouldBe` ExitSuccess
+        verdictOf 6 sout `shouldBe` "proved"
+        sout `shouldSatisfy` ((if "--version" `elem` flags then "Axeyum, which did not give its version" else "stub-axeyum version 0") `isInfixOf`)
+
+  it "reports its running out of the memory it is given as unknown, naming the limit" $
+    withStubSolvers [("l4-axeyum", SaysOnStderr "(error \"out of memory\")" 101)] \_ env -> do
+      out@(Output _ sout _) <- run env [secondHoldsFixture]
+      unknownAt 6 out
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
 
   it "gives the reason for an unknown that comes on standard error" $
     withStubSolvers [("l4-axeyum", SaysBoth "unknown" "too hard: a reason" 0)] \_ env -> do
@@ -1456,9 +1521,12 @@ axeyumSpec bin = describe "an experimental solver (--solver axeyum)" $ do
       verdictOf 28 sout `shouldBe` "proved"
       unwords (rowFor 28 sout) `shouldSatisfy` ("asked in a wider form, which lets a whole number be a fraction" `isInfixOf`)
     answers (Says "sat\n((l4x0 1.0))" 0) \_ env -> do
-      out@(Output _ sout _) <- run env [roundingFixture]
-      unknownAt 28 out
-      sout `shouldSatisfy` ("8 obligations: 0 proved, 0 refuted, 8 unknown" `isInfixOf`)
+      Output _ sout _ <- run env [roundingFixture]
+      verdictOf 28 sout `shouldBe` "unknown"
+      sout `shouldSatisfy` ("8 obligations: 0 proved, " `isInfixOf`)
+      -- what is refuted here is so by a trial of values
+      length (filter ("found by trying values, not by a solver" `isInfixOf`) (lines sout))
+        `shouldBe` length (filter ("  refuted  " `isPrefixOf`) (lines sout))
 
   -- The restatement is an equivalence, and the everyday question a part of it:
   -- z3 must not say sat to one form of a question and unsat to the other. The
@@ -1576,13 +1644,169 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver proved it, but at" `isInfixOf`)
       unwords (rowFor 6 sout) `shouldSatisfy` ("answered by cvc5 after z3 gave no answer" `isInfixOf`)
 
+  -- Where no solver settles it, the sample points are tried without one. The
+  -- evaluator decides at each, so what is refuted is refuted, whoever proposed
+  -- the point; and nothing is ever proved this way.
+  it "tries values of its own where no solver answers, and says that the counterexample came from there" $
+    withStubSolvers [("z3", unknownReply), ("cvc5", Says "" 134)] \_ env -> do
+      Output code sout _ <- run env [trialFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [18, 20, 26, 28, 33] `shouldBe` ["refuted", "unknown", "unknown", "refuted", "refuted"]
+      let row = unwords (rowFor 18 sout)
+      row `shouldSatisfy` ("found by trying values, not by a solver; the evaluator says that the assertion is FALSE there" `isInfixOf`)
+      row `shouldSatisfy` ("z3 gave no answer: the solver said unknown" `isInfixOf`)
+      row `shouldSatisfy` ("cvc5 gave no answer: the solver exited with status 134 and printed nothing" `isInfixOf`)
+      row `shouldNotSatisfy` ("refuted by" `isInfixOf`)
+      unwords (rowFor 33 sout) `shouldSatisfy` ("the evaluator says that the assertion raises there: " `isInfixOf`)
+      Output _ json _ <- run env [trialFixture, "--json"]
+      let r18 = recordAt 18 (jsonRecords json)
+      jsonAt ["solver"] r18 `shouldBe` Aeson.Null
+      jsonAt ["witness"] r18 `shouldNotBe` Aeson.Null
+      jsonAt ["reason"] (recordAt 20 (jsonRecords json)) `shouldBe` Aeson.String "the solver said unknown; likely cause: a product of two non-constant terms"
+
+  it "tries them too where a solver said sat and its values cannot be read" $
+    withStubSolvers [("z3", Says "sat\n((|l4_x| (root-obj (+ (^ x 2) (- 2)) 1)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
+      Output code sout _ <- run env [secondFailsFixture]
+      code `shouldBe` ExitFailure 2
+      unwords (rowFor 6 sout) `shouldSatisfy` ("found by trying values, not by a solver" `isInfixOf`)
+      unwords (rowFor 6 sout) `shouldSatisfy` ("z3 did not settle it: it said sat, but " `isInfixOf`)
+      Output _ json _ <- run env [secondFailsFixture, "--json"]
+      case jsonAt ["no_answer"] (recordAt 6 (jsonRecords json)) of
+        Aeson.Array v | [one] <- toList v -> jsonAt ["solver"] one `shouldBe` Aeson.String "z3"
+        other -> expectationFailure ("no_answer is " <> show other)
+
+  -- (it counted as one that the second solver was asked about)
+  it "does not count an assertion that a solver said sat to among those it gave no answer to" $
+    withStubSolvers [("z3", Says "sat\n((|l4_x| (root-obj (+ (^ x 2) (- 2)) 1)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
+      Output _ sout _ <- run env [secondFailsFixture]
+      sout `shouldSatisfy` (not . ("not retried" `isInfixOf`))
+
+  -- a limit on the evaluator stops the run where an evaluation of the file's own
+  -- goes past it, and a trial is none of those
+  it "ends a trial that goes past a limit of the evaluator, and not the run" $
+    withStubSolvers [("z3", ByPosition [("trial-limit.l4:54:", unknownReply)] unsatReply)] \_ env -> do
+      Output code sout _ <- run env [trialLimitFixture, "--max-eval-memory-mb", "1000"]
+      code `shouldBe` ExitFailure 3
+      map (`verdictOf` sout) [54, 59] `shouldBe` ["unknown", "proved"]
+
+  it "gives a trial no longer than a solver" $
+    withStubSolvers [("z3", unknownReply)] \_ env -> do
+      started <- getCurrentTime
+      Output _ sout _ <- run env [trialLimitFixture, "--timeout", "1"]
+      verdictOf 54 sout `shouldBe` "unknown"
+      ended <- getCurrentTime
+      -- without a limit it tries some thirty values, at three seconds each or so
+      realToFrac (diffUTCTime ended started) `shouldSatisfy` (< (25 :: Double))
+
+  -- A question that no solver settles whole is asked in parts ("L4.Prove.Apart"):
+  -- the claim, whether each rule it reads always gives a value, and whether
+  -- anything else fails. The stand-in here gives no answer to a question as a
+  -- whole, and hands each part to z3.
+  describe "an assertion asked in parts" do
+    let inParts whole = ByPosition [("the negation of the #ASSERT", unknownReply), ("whether the premises", unknownReply)] whole
+        withParts act = withZ3 do
+          z3 <- lookupEnv "Z3_EXE" >>= maybe (findExecutable "z3") (pure . Just) >>= maybe (fail "no z3") makeAbsolute
+          withStubSolvers [("z3", inParts (HandsTo z3))] act
+    it "is proved where the claim is, and that all it reads exists" $ withParts \_ env -> do
+      Output _ sout _ <- run env [partsFixture]
+      map (`verdictOf` sout) [10, 12] `shouldBe` ["proved", "refuted"]
+      unwords (rowFor 10 sout) `shouldSatisfy` ("asked in parts (" `isInfixOf`)
+      unwords (rowFor 10 sout) `shouldSatisfy` ("since it was not settled whole: the solver said unknown" `isInfixOf`)
+      Output _ json _ <- run env [partsFixture, "--json"]
+      let r10 = recordAt 10 (jsonRecords json)
+      jsonAt ["solver"] r10 `shouldBe` Aeson.String "z3"
+      jsonAt ["no_answer"] r10 `shouldBe` Aeson.toJSON ([] :: [T.Text])
+      case jsonAt ["parts"] r10 of
+        Aeson.Array ps -> do
+          map (jsonAt ["proved"]) (toList ps) `shouldSatisfy` all (== Aeson.Bool True)
+          map (jsonAt ["about"]) (toList ps) `shouldSatisfy` elem (Aeson.String "`add months` gives a value for every input of its types")
+        other -> expectationFailure ("parts is " <> show other)
+      jsonAt ["parts"] (recordAt 12 (jsonRecords json)) `shouldBe` Aeson.Null
+    -- "for every input" is of what the rule reads without being handed it too, a
+    -- section GIVEN, and of a record whose month is 13: neither rule is said to
+    -- give a date, and the assertions that do not say the month is one are false
+    it "says of no rule that it always gives a value where an input that it is not handed, or a record, may stop it" $
+      withParts \_ env -> do
+        Output _ sout _ <- run env [partsFixture]
+        map (`verdictOf` sout) [21, 23, 43, 44] `shouldBe` ["refuted", "proved", "refuted", "proved"]
+        Output _ json _ <- run env [partsFixture, "--json"]
+        let saysOf n = case jsonAt ["parts"] (recordAt n (jsonRecords json)) of
+              Aeson.Array ps -> [ t | q <- toList ps, Aeson.String t <- [jsonAt ["about"] q] ]
+              _ -> []
+        saysOf 23 `shouldBe` ["the claim holds wherever every value that it reads exists", "nothing else in the assertion fails to give one"]
+        saysOf 44 `shouldSatisfy` notElem "`the day it starts` gives a value for every input of its types"
+        saysOf 44 `shouldSatisfy` elem "`add months` gives a value for every input of its types"
+    it "is proved of a rule that fails somewhere and is not read there, and says only what was proved" $ withParts \_ env -> do
+      Output _ json _ <- run env [partsFixture, "--json"]
+      forM_ [86, 88] \n -> do
+        let r = recordAt n (jsonRecords json)
+        (n, jsonAt ["verdict"] r) `shouldBe` (n, Aeson.String "proved")
+        case jsonAt ["parts"] r of
+          Aeson.Array ps -> map (jsonAt ["proved"]) (toList ps) `shouldSatisfy` (\vs -> not (null vs) && all (== Aeson.Bool True) vs)
+          other -> expectationFailure ("parts is " <> show other)
+    it "is not proved of a library that lets a 30 February through, and names the rule that does" $ withParts \_ env -> do
+      Output code sout _ <- run env [partsFixture]
+      code `shouldBe` ExitFailure 2
+      verdictOf 65 sout `shouldBe` "unknown"
+      unwords (rowFor 65 sout) `shouldSatisfy`
+        ("it is open whether they all do (`add months, as if February had 30 days`)" `isInfixOf`)
+    -- half a proof is none: not in the report, in --json, or in the exit status
+    it "is unknown where only the claim is proved, wherever that is read" $
+      withStubSolvers [("z3", inParts (ByPosition [("whether the claim holds", unsatReply)] unknownReply))] \_ env -> do
+        Output code sout _ <- run env [secondPartsFixture]
+        code `shouldBe` ExitFailure 3
+        verdictOf 9 sout `shouldBe` "unknown"
+        unwords (rowFor 9 sout) `shouldSatisfy` ("z3 settled one half: the claim holds wherever every value that it reads exists, but it is open whether they all do" `isInfixOf`)
+        sout `shouldSatisfy` ("0 proved, 0 refuted, 1 unknown" `isInfixOf`)
+        Output code' json _ <- run env [secondPartsFixture, "--json"]
+        code' `shouldBe` ExitFailure 3
+        let r9 = recordAt 9 (jsonRecords json)
+        jsonAt ["verdict"] r9 `shouldBe` Aeson.String "unknown"
+        jsonAt ["solver"] r9 `shouldBe` Aeson.Null
+    it "is unknown where only the other half is" $
+      withStubSolvers [("z3", inParts (ByPosition [("whether the claim holds", unknownReply)] unsatReply))] \dir env -> do
+        Output _ sout _ <- run env [secondPartsFixture]
+        verdictOf 9 sout `shouldBe` "unknown"
+        unwords (rowFor 9 sout) `shouldSatisfy` (not . ("asked in parts" `isInfixOf`))
+        -- the claim is asked first, and nothing after it
+        timesAsked dir "z3" `shouldReturn` 2
+    -- it says sat to the question about everyday values, without them, and then
+    -- that every part is so: one of the two is wrong
+    it "is not proved by a solver that said something else of the whole" $
+      withStubSolvers [("l4-axeyum", ByPosition [("asked only of everyday values", Says "sat\nunsupported" 0), ("the negation of the #ASSERT", unknownReply)] unsatReply)] \_ env -> do
+        Output code sout _ <- run env [secondPartsFixture, "--solver", "axeyum"]
+        code `shouldBe` ExitFailure 3
+        unwords (rowFor 9 sout) `shouldSatisfy` ("it said sat to the question asked of everyday values only, but would not give the values" `isInfixOf`)
+    it "says that the solver's answer to a part could not be relied on" $
+      withStubSolvers [("z3", inParts (Says "(error \"line 3: unknown constant\")\nunsat" 1))] \_ env -> do
+        Output code sout _ <- run env [secondPartsFixture]
+        code `shouldBe` ExitFailure 3
+        unwords (rowFor 9 sout) `shouldSatisfy` ("asked in parts, z3 gave an answer that cannot be relied on: could not read its output" `isInfixOf`)
+    it "is checked by the evaluator as any proof is" $
+      withStubSolvers [("z3", inParts unsatReply)] \_ env -> do
+        Output code sout _ <- run env [partsFixture]
+        code `shouldBe` ExitFailure 2
+        -- proved in every part, by a stand-in that says so of everything: what a
+        -- trial of values refutes was refuted before it was asked
+        map (`verdictOf` sout) [12, 21, 43] `shouldBe` ["refuted", "refuted", "refuted"]
+        unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator agreed at" `isInfixOf`)
+    it "is written by --emit-smt as it would be asked" $
+      withSystemTempDirectory "l4-prove-parts" \dir -> do
+        Output code sout _ <- runL4 bin ["prove", secondPartsFixture, "--emit-smt", dir]
+        code `shouldBe` ExitSuccess
+        files <- sort <$> listDirectory (dir </> "parts")
+        take 2 files `shouldBe` ["parts-half-9-1-01.smt2", "parts-half-9-1-02.smt2"]
+        claim <- readUtf8 (dir </> "parts" </> "parts-half-9-1-01.smt2")
+        claim `shouldSatisfy` ("; l4 prove: whether the claim holds wherever every value that it reads exists" `isPrefixOf`)
+        sout `shouldSatisfy` ("script(s) written under parts/" `isInfixOf`)
+
   -- An answer that still leaves the verdict unknown is not "answered": the
   -- row says what cvc5 said, and the line above it why that is not a verdict.
   it "says what cvc5 answered when its answer still leaves the assertion unknown" $
     withStubSolvers
       [ ("z3", unknownReply)
       , ("cvc5", Says "sat\n((l4_x (root-obj (+ (^ x 2) (- 2)) 1)) (l4.defined true) (l4.goal false))" 0) ] \_ env -> do
-      Output code sout _ <- run env [secondFailsFixture]
+      Output code sout _ <- run env [secondHoldsFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("model value not a rational" `isInfixOf`)
@@ -1769,6 +1993,23 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
       sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
       readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048 -T:12\n"
+
+  -- The language server read Z3_MEMORY_MB first, and the commands since they
+  -- start a solver as it does ("LSP.L4.Analysis.Solver").
+  it "gives z3 the memory that Z3_MEMORY_MB says, and names that limit" $
+    withStubSolvers [("z3", SaysOnStderr "(error \"out of memory\")" 101)] \dir env -> do
+      Output code sout _ <- run (("Z3_MEMORY_MB", "512") : env) [secondHoldsFixture]
+      code `shouldBe` ExitFailure 3
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 512 MB)" `isInfixOf`)
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:512 -T:12\n"
+
+  it "stops where Z3_MEMORY_MB is no number of megabytes, and asks no solver" $
+    withStubSolvers [("z3", unsatReply)] \dir env ->
+      forM_ ["0", "-1", "2g", "99999999"] \bad -> do
+        Output code _ serr <- run (("Z3_MEMORY_MB", bad) : env) [secondHoldsFixture]
+        (bad, code) `shouldBe` (bad, ExitFailure 1)
+        serr `shouldSatisfy` (("Z3_MEMORY_MB is set to " <> bad <> ", which is not a whole number of megabytes from 1 to 1048576") `isInfixOf`)
+        wasAsked dir "z3" `shouldReturn` False
 
   -- ... and cvc5, which `l4 prove` gives no limit, is then given the script z3
   -- stopped on, as the help and the page say.

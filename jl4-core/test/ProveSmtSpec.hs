@@ -20,7 +20,7 @@ import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
 import L4.Prove.Lower
   ( AtomSpace (..), Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, AtomDates (..), lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
-  , libraryDatesOf, mkProveEnv, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
+  , libraryDatesOf, mkProveEnv, noParts, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
 import L4.Annotation (emptyAnno)
@@ -90,7 +90,7 @@ spec = describe "L4.Prove.Smt" $ do
   -- Audit of #784: the unsat-side spot check sampled 0 and +-1 only, all
   -- whole, so an encoding defect behind an ISINTEGER guard passed it.
   it "samples zero and a half, then the numbers a rule writes, then the other fractions and the whole numbers beside them, and keeps the Catala candidates whole" $ do
-    let ob = Obligation [] [] Map.empty Nothing [0, 10] Set.empty []
+    let ob = Obligation [] noParts [] Map.empty Nothing [0, 10] Set.empty []
         nums xs = [ r | Lit _ (NumericLit _ r) <- xs ]
         proofNums = nums (proofSampleValues ob SReal)
     proofNums `shouldSatisfy` (\ns -> all (`elem` ns) [1 / 2, -1 / 2, 21 / 2, 19 / 2, 5, 0, 10, 9, 11, -1, 1])
@@ -99,7 +99,7 @@ spec = describe "L4.Prove.Smt" $ do
     drop 9 proofNums `shouldBe` [1, 9, 11, 21 / 2, 19 / 2, 5]
     -- the order is 'numberOrder' of the numbers written, whatever their count
     -- (its guarantees are tested in ProveSampleSpec)
-    let many = Obligation [] [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty []
+    let many = Obligation [] noParts [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty []
     nums (proofSampleValues many SReal) `shouldBe` numberOrder (map fromInteger [1000, 2000 .. 70000])
     take 5 (nums (proofSampleValues many SReal)) `shouldBe` [0, 1 / 2, 1000, 70000, 35000]
     nums (sampleValues ob SReal) `shouldBe` [0, -1, 1, 10, 9, 11]
@@ -593,7 +593,7 @@ spec = describe "L4.Prove.Smt" $ do
 
     it "offers 19 dates where a rule writes none, and 22 where it writes 1 January 2013" $ do
       -- the candidates of a date input of `l4 coverage`: 6,859 combinations of three of them, past the 4,096 points a decision is tried at
-      let candidates written = length (sampleValues (Obligation [] [] Map.empty Nothing [] Set.empty written) SDate)
+      let candidates written = length (sampleValues (Obligation [] noParts [] Map.empty Nothing [] Set.empty written) SDate)
       candidates [] `shouldBe` 19
       candidates [(1, 1, 2013)] `shouldBe` 22
 

@@ -1,0 +1,85 @@
+(guarded OF alice, 1) ROR `signs then pays` — after 1 event, the clock stands at 1 (the #TRACE on line 42)
+    PARTY bob DOES sign AT 1
+  Standing: in progress.
+
+  Owed now:
+    - alice MUST pay OF 7 — due by 10 (9 from now)
+    - bob MUST pay OF 7 — due by 11 (10 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - bob does pay OF 7 now (at 1) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 11 (the clock reaches 12) → bob is in breach: MUST pay 7 was due by 11; the clock reached 12 without it
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 10 (the clock reaches 11) → then:
+          · no longer available (this alternative was lost; the contract stands): alice is in breach
+          · bob MUST pay 7 — due by 11 (0 from now)
+
+  What the contract would pass over (nothing changes):
+    - alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (alice: pay OF 7)
+
+  Steps, in order:
+    at 1: bob does sign at 1; alice MUST — not this party's event; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does sign at 1; bob MUST — done; on to what follows
+    at 1: bob MUST — no more events; still waiting
+    at —: either part: still open
+
+((guarded OF alice, 12) ROR (signs OF bob)) RAND (guarded OF carol, 5) — after 1 event, the clock stands at 1 (the #TRACE on line 47)
+    PARTY bob DOES sign AT 1
+  Standing: in progress.
+
+  Owed now:
+    - carol MUST pay OF 7 — due by 10 (9 from now)
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → carol is in breach
+
+  What the contract would pass over (nothing changes):
+    - carol does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (carol: pay OF 7)
+
+  Steps, in order:
+    at 1: bob does sign at 1; alice MUST — not this party's event; passed over
+    at 1: bob does sign at 1; carol MUST — not this party's event; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does sign at 1; bob MUST — done; on to what follows
+    at —: either part: fulfilled (decided by the second part)
+    at 1: carol MUST — no more events; still waiting
+    at —: both parts together: still open
+
+(guarded OF alice, 1) ROR `pays then signs` — after 1 event, the clock stands at 1 (the #TRACE on line 53)
+    PARTY bob DOES pay OF 5 AT 1
+  Standing: in progress.
+
+  Owed now:
+    - alice MUST pay OF 7 — due by 10 (9 from now)
+    - bob MUST sign — due by 11 (10 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - bob does sign now (at 1) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 11 (the clock reaches 12) → bob is in breach: MUST sign was due by 11; the clock reached 12 without it
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 10 (the clock reaches 11) → then:
+          · no longer available (this alternative was lost; the contract stands): alice is in breach
+          · bob MUST sign — due by 11 (0 from now)
+
+  What the contract would pass over (nothing changes):
+    - alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold
+
+  Next deadline: 10 (alice: pay OF 7)
+
+  Steps, in order:
+    at 1: bob does something at 1; alice MUST — not this party's event; passed over
+    at 1: alice MUST — no more events; still waiting
+    at 1: bob does pay OF … at 1; bob MUST — done; on to what follows
+    at 1: bob MUST — no more events; still waiting
+    at —: either part: still open

@@ -159,12 +159,12 @@ The answers shown for that decision are then answers at those values only, and t
 
 A script can tell a complete run from an incomplete one by the exit status:
 
-| status | meaning                                                                                                                                                         |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | every rule is covered, and every bucket is witnessed or proved impossible                                                                                       |
-| 1      | the file did not check, `--decision` names a rule the file does not have, or `--eval-timeout` or `--max-eval-memory-mb` stopped the run, whatever else it found |
-| 2      | at least one bucket is undecided                                                                                                                                |
-| 3      | none is undecided, but some rule is covered only by its conditions as written (below), or not at all, or nothing was covered                                    |
+| status | meaning                                                                                                                                                                                                                              |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0      | every rule is covered, and every bucket is witnessed or proved impossible                                                                                                                                                            |
+| 1      | the file did not check, `--decision` names a rule the file does not have, `Z3_MEMORY_MB` is not a whole number of megabytes from 1 to 1048576, or `--eval-timeout` or `--max-eval-memory-mb` stopped the run, whatever else it found |
+| 2      | at least one bucket is undecided                                                                                                                                                                                                     |
+| 3      | none is undecided, but some rule is covered only by its conditions as written (below), or not at all, or nothing was covered                                                                                                         |
 
 A run that covered nothing exits 3, not 0, so that a file with no conditions is not read as a clean bill.
 
@@ -179,6 +179,7 @@ A run that covered nothing exits 3, not 0, so that a file with no conditions is 
 | `--max-steps N`     | do not try a candidate that goes over N steps on its own (candidates are evaluated at most 16 at a time with N for all of them); a search of a decision stops after 8 evaluations over N, and a witness whose answer goes over N is left out of its bucket (default 100000; `none` removes the limit) |
 
 The solver is [z3](https://github.com/Z3Prover/z3), found through `Z3_EXE` if you set it, then in the folder that holds `l4` (following a link to `l4`), and otherwise on your `PATH`.
+It has 2048 MB of memory, or as many megabytes as `Z3_MEMORY_MB` says.
 Without it, a bucket that none of the tried inputs produces is `UNDECIDED`, and the run exits 2; every other bucket is reported as usual.
 
 ## Limits

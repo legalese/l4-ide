@@ -219,6 +219,7 @@ library
     L4.ParserCombinators
     L4.Presumption
     L4.Print
+    L4.Prove.Apart
     L4.Prove.Engine
     L4.Prove.Lower
     L4.Prove.Restate
@@ -305,6 +306,7 @@ test-suite jl4-core-test
     NonassertableSpec
     EndsBecauseSpec
     CatalaLowerSpec
+    ProveApartSpec
     ProveRestateSpec
     ProveSampleSpec
     ProveSmtSpec
@@ -321,6 +323,7 @@ test-suite jl4-core-test
     LateEventScaleSpec
     StateGraphLapseSpec
     OverloadScaleSpec
+    SectionBinderScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
     TraceFractionalStampSpec
@@ -358,6 +361,8 @@ test-suite jl4-core-test
     BitemporalSubstrateSpec
     BitemporalRecallSpec
     BreachClocksSpec
+    GeneratorCoverageSpec
+    SmallScopeSpec
     DatedTraceSpec
     NumberTraceClockSpec
     SiblingReadsSpec

@@ -846,9 +846,8 @@ Five cases are easy to miss.
   So a `RECALL` made on that same event stops the run, whether it is dated after the deadline or before the act (a `LEST` that reads at its own deadline), and an event between the two, on which nobody acts, turns that error into an answer.
 - **An `ROR` run one side after the other** (above) drops nothing, so a `RECALL` sees what both of its sides recorded.
 
-One limit: a contract can be evaluated [in more than one call](#a-run-in-more-than-one-call), with `EVALTRACE` applied to what an earlier `EVALTRACE` left over.
-What the sides of an `ROR` still undecided at the end of the first call recorded in it is never skipped in the second, whether or not one of them had already failed.
-What a side dropped in the first call recorded stays skipped.
+A contract can be evaluated [in more than one call](#a-run-in-more-than-one-call), with `EVALTRACE` applied to what an earlier `EVALTRACE` left over.
+An `ROR` that was undecided at the end of the first call is the same `ROR` in the second: once a side wins there, what the other side recorded in either call is skipped.
 
 ## When a breach happened
 
@@ -981,9 +980,14 @@ The answer of a first call does not show everything the contract still holds, bu
   A late start reveals nothing by itself: a missed deadline shows when an event comes, as in one run.
 - **When a waiting duty began.**
   `WITHIN 12 OF THE ARMING` counts from the start of the duty in the first call, and not from the start of the second call.
+  A duty that began after its own deadline fails when it began, whichever call brings that to light, and its `LEST` counts from then.
 - **Who acted last.**
   A `RECALL` that names no owner reads the record of the party whose act, or whose missed deadline, led to the duty that asks.
   For a duty that was waiting when the first call ended, that is the same party in the second call.
+- **Which side of an undecided `ROR` made a record.**
+  Once the other side wins, in any call, a `RECALL` skips it ([RAND and ROR](#rand-and-ror)).
+- **What the two sides of a `RAND` or an `ROR` have read and recorded.**
+  The check on two sides reading each other's records (below) goes on with it, so it stops the second call where it would stop one run.
 
 While anything is still waiting, a second call cannot start earlier than the first call ended: it stops with an error that says so.
 So does a side of a `RAND` or an `ROR` that was left by a call which ended after the compound starts.
@@ -1004,13 +1008,16 @@ For a contract that is itself the answer of an earlier call, it names those duti
 
 An error in the second call replaces a breach that the first call reported, as an error later in one run does (see [A provisional breach](#a-provisional-breach)).
 
-These things are known to be lost between two calls ([legalese/l4-ide#1260](https://github.com/legalese/l4-ide/issues/1260)), so run all the events in one call where a contract uses any of them:
+Two things can still differ between one run and two calls, so run all the events in one call where a contract uses either of them:
 
-- which side of an undecided `ROR` made a record ([RAND and ROR](#rand-and-ror) says what is then not skipped);
-- what the check on two sides reading each other's records (below) has seen, so two calls can answer where one run stops;
-- how an `ROR` runs, when it runs one side after the other because a side can reach a `REFUSE` or an unknown input.
-  If that part is over when the first call ends, the second call runs the two sides in step, so it can meet an error that one run does not reach, or miss one that it does, and a `RECALL` can skip a record that one run sees.
-  The second call also leaves a lost side out of an answer that is still open, where one run prints it.
+- **An `ROR` that runs one side after the other**, because a side can reach a `REFUSE` or an unknown input.
+  One run takes the left side through all the events before the right side begins, and two calls do so for the events of each call.
+  So one run can stop at an error on the left side where the first call has already answered from the right side, and the check on two sides reading each other's records can stop one of them and not the other.
+- **A leftover that is used twice**, as two sides of a `RAND` or in two runs of one `#EVAL`.
+  Only the first use goes on with what the sides of its `RAND`s and `ROR`s recorded and read.
+  For the second they are new, so it skips nothing that a losing side recorded before.
+  A question counts as a use: if a `PROVIDED` runs a leftover on to ask what an act would do, and a side of its `ROR` wins there, a `RECALL` skips what the other side recorded, as if the act had been done.
+  The same goes for a leftover that becomes a side of a `RAND` or an `ROR` after its own run was made for something else.
 
 `EVALTRACE` takes its start and its events' times as numbers: for a contract with dates, write the dates of a first call with `DATE_SERIAL`, and the second call can be a dated `#TRACE`.
 A dated `#TRACE` cannot go on from a first call that counted in plain numbers, and stops with an error.
@@ -1031,6 +1038,8 @@ What this does **not** promise:
   Two records of one cell are stopped the same way, even when nothing inside the `RAND` reads the cell, because `l4 run`'s listing and an `l4 explore` property read the cell's last entry afterwards.
   One is two sides recording different values while they take one event; the same value on both sides is fine.
   The other is a side recording a cell for an earlier instant after the other side recorded it for a later one, which is what a `LEST` on the right side does when the event that the left side acts on also shows that the right side's deadline had passed.
+  A side can run another contract with `EVALTRACE`, for a value it records or in a `PROVIDED`: for the other side, what that run reads and records is read and recorded when the side runs it, whatever the times inside the run (assumed, not ruled).
+  A side that goes on with what an earlier `EVALTRACE` left over keeps the times of that earlier run, unless it needed that run's answer for a value or a condition first.
   After two records of the same value, a `RECALL` made at a later event is answered and gives that value, unless one of the other cases here refuses it.
   A `RECALL ALL` made at a later event lists both records when they are made on the two sides of a `RAND` (and by the members of an `EVERY`, which run as its sides: assumed, not ruled): each side's record is a record, so two copies of one rule that take the same event leave two entries, and a count over the list counts both (ruled by Meng on 2026-12-24: two records, one on each side of an "and").
   To count the event once, record it on one side only; to keep two copies of a rule apart, number them (a charge number in the act), so that each takes only its own.

@@ -1,0 +1,10 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+section-scoping-sibling-unreachable-clause.l4:15:8-14:
+  I found a problem while checking the definition of `pick`:
+    This clause of `pick` is never used.
+    The clause above it matches every input, so `pick` never gets this far.
+    Move this clause above that one, or remove it.
+section-scoping-sibling-unreachable-clause.l4:17:1-17:
+  0

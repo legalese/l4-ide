@@ -16,7 +16,7 @@
 -- single-party explore and the @l4 check@ test pin answers it already gave.
 module CliTest.SiblingReads (spec, fixtures) where
 
-import Data.List (isInfixOf, isPrefixOf, stripPrefix)
+import Data.List (isInfixOf, isPrefixOf, stripPrefix, tails)
 import Data.Maybe (mapMaybe)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -27,7 +27,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "sibling-reads"
 
-dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, equalValuesReadAll, readFirstWriteIfEmpty, namedReadOtherSide, tallyRor, tallyUnnumbered :: FilePath
+dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, equalValuesReadAll, readFirstWriteIfEmpty, namedReadOtherSide, tallyRor, tallyUnnumbered, innerRun, innerRunRecords :: FilePath
 dinnerAB = dir </> "dinner-ab.l4"
 writerFirst = dir </> "writer-first.l4"
 readerFirst = dir </> "reader-first.l4"
@@ -44,6 +44,8 @@ equalValuesRead = dir </> "equal-values-read.l4"
 equalValuesReadAll = dir </> "equal-values-read-all.l4"
 readFirstWriteIfEmpty = dir </> "read-first-write-if-empty.l4"
 namedReadOtherSide = dir </> "named-read-other-side.l4"
+innerRun = dir </> "inner-run.l4"
+innerRunRecords = dir </> "inner-run-records.l4"
 -- the skills' probes of entry 5.13: the tally over an ROR that calls itself, and over two unnumbered copies
 tallyRor = ".." </> "skills" </> "writing-l4-rules" </> "references" </> "entry-probes" </> "e5-13-tally-ror.l4"
 tallyUnnumbered = ".." </> "skills" </> "writing-l4-rules" </> "references" </> "entry-probes" </> "e5-13-tally-unnumbered.l4"
@@ -68,6 +70,33 @@ officialRecord out =
 
 spec :: FilePath -> Spec
 spec bin = describe "operands that read each other's records (smucclaw/l4-ide#1069)" $ do
+  it "a contract that a side runs, for a value or in a guard, does not move that side's clock (legalese/l4-ide#1318)" $ do
+    Output _ sout _ <- runL4 bin ["run", innerRun]
+    let results = [ r | l : r : _ <- tails (lines sout), l == "Result:" ]
+    case results of
+      [inOrder, outOfOrder, readInOrder] -> do
+        inOrder `shouldBe` "  FULFILLED"
+        outOfOrder `shouldSatisfy` ("record one cell out of time order" `isInfixOf`)
+        outOfOrder `shouldSatisfy` ("recorded it as 1 at 7" `isInfixOf`)
+        readInOrder `shouldBe` "  FULFILLED"
+      _ -> expectationFailure ("expected three results, got " <> show results)
+
+  it "what a contract that a side runs reads and records counts, for the other side, when the side runs it (legalese/l4-ide#1332)" $ do
+    Output _ sout _ <- runL4 bin ["run", innerRunRecords]
+    let results = [ r | l : r : _ <- tails (lines sout), l == "Result:" ]
+        stops words' r = for_' words' \ w -> r `shouldSatisfy` (w `isInfixOf`)
+        met = (`shouldBe` "  FULFILLED")
+        expected =
+          [ met, met
+          , stops ["record one cell out of time order", "as 2 at 2", "recorded it as 1 at 7"]
+          , stops ["read each other's records", "`cell` at 7", "at 2"]
+          , stops ["record one cell out of time order", "as 3 at 3", "recorded it as 1 at 5"]
+          , met
+          , stops ["record one cell out of time order", "as 2 at 2", "recorded it as 1 at 3"]
+          , met ]
+    length results `shouldBe` length expected
+    for_' (zip expected results) \ (check, r) -> check r
+
   it "l4 run runs the issue's file, exit 0, with the official record in the order of the events" $ do
     Output code sout serr <- runL4 bin ["run", dinnerAB]
     (code, serr) `shouldBe` (ExitSuccess, serr)
