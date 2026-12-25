@@ -1,0 +1,26 @@
+-- legalese/l4-ide#1352: the case that must stay. The `f` of Part 2, which has the
+-- `TYPICALLY` default, is not inferred yet when Part 1 is checked, and the `f` of
+-- Part 1 (with `b` as a STRING) fits `b IS x` only through Part 2's `x`. The callee
+-- fits through a later section only, so the rival counts and the default is not
+-- taken, and the call is 100, as it is with Part 2 above Part 1. Comparing the
+-- rival with a callee that is not inferred yet as if it fitted through the
+-- section's own `x` made this ambiguous.
+
+§ `Part 1`
+x MEANS 7
+
+GIVEN b IS A STRING
+GIVETH A NUMBER
+f MEANS 100
+
+GIVETH A NUMBER
+`the answer` MEANS f WITH b IS x
+
+#EVAL `the answer`
+
+§ `Part 2`
+x MEANS "seven"
+
+GIVEN a IS A NUMBER TYPICALLY 3
+      b IS A NUMBER
+f MEANS a PLUS b
