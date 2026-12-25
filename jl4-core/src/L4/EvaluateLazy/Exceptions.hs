@@ -352,8 +352,8 @@ prettyUserEvalException = \ case
     <> indentMany v2
   NonExhaustivePatterns Nothing (UnmatchedWaitUntil time) ->
     [ "The event " <> maybe "WAITUNTIL" ("WAITUNTIL " <>) time <> " reached a CONSIDER that has no branch for it."
-    , "A WAITUNTIL is an event that nobody acted in, so it has no party and no action: a branch that names a party or an action of your own types does not match it."
-    , "Add a branch that takes the party and the action as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch."
+    , "A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time."
+    , "Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch."
     ]
   NonExhaustivePatterns Nothing (UnmatchedWaitUntilPart part) ->
     [ "The " <> part <> " of a WAITUNTIL reached a CONSIDER that has no branch for it."

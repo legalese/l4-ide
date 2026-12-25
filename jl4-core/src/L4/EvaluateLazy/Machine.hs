@@ -5640,7 +5640,7 @@ backwardContractFrame val = \ case
           -- an offset that is not known (a section GIVEN with no value): say
           -- what the run waits on, as an unknown elsewhere does
           v | Just ns <- unknownNames v -> stuckOn ns
-          v -> internalException $ RuntimeTypeError $
+          v -> typeMismatch [v] "the offset after AFTER" $
             "expected a NUMBER or a DATE after AFTER but got: " <> prettyLayout v
         scrutinizeDue time (Just open) absolute (dueFrameOfOpening frame)
   Contract4b ScrutinizeAnchor {..} -> do
@@ -5687,7 +5687,7 @@ backwardContractFrame val = \ case
       -- a duration that is not known (a section GIVEN with no value): say
       -- what the run waits on, as an unknown elsewhere does
       v | Just ns <- unknownNames v -> stuckOn ns
-      v -> internalException $ RuntimeTypeError $
+      v -> typeMismatch [v] "the deadline" $
         "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
     -- The empty window (§5.1.2.2): a window that closes before it opens.
     -- The explicitly anchored @AFTER d1 WITHIN d2 OF …@ with @d1 > d2@ from
@@ -6105,7 +6105,7 @@ backwardContractFrame val = \ case
         tryNextEvent ScrutinizeEvents {party = Right party, time = newTime, ..} events
       -- a PROVIDED that depends on an unknown: Stuck on it (§8 step 3)
       _ | Just ns <- unknownNames val -> stuckOn ns
-      _ -> internalException $ RuntimeTypeError $
+      _ -> typeMismatch [val] "the condition of a PROVIDED" $
         "expected BOOLEAN but found: " <> prettyLayout val
   ResolveParty ResolvePartyFrame {..} -> do
     -- P2b: the party is forced; log the 'Expired' step Contract5 built,
@@ -6214,7 +6214,7 @@ backwardContractFrame val = \ case
         pushCFrame (QuantCast QuantCastFrame {candidate = hd, rest = tl, ..})
         continueRef hd
       _ | Just ns <- unknownNames val -> stuckOn ns
-      _ -> internalException $ RuntimeTypeError $
+      _ -> typeMismatch [val] "the list EVERY draws from" $
         "expected a LIST for the cast of EVERY but found: " <> prettyLayout val
   -- EVERY: the cast test. @EVERY Tenant t@ admits only values built by the
   -- constructor @Tenant@; @EVERY t@ admits every entry of the roll. An
@@ -8527,7 +8527,7 @@ unmatchedValue val = case waitUntilPart val of
   Just part -> pure (UnmatchedWaitUntilPart part)
   Nothing -> case val of
     ValEvent p a t -> do
-      clock <- (\ pw aw -> isJust (pw >>= waitUntilPart) || isJust (aw >>= waitUntilPart)) <$> peekWHNF p <*> peekWHNF a
+      clock <- (\ pw aw -> isJust (pw >>= waitUntilPart) && isJust (aw >>= waitUntilPart)) <$> peekWHNF p <*> peekWHNF a
       if clock
         then UnmatchedWaitUntil <$> (timeAsWritten t)
         else pure (UnmatchedValue val)
@@ -9755,7 +9755,8 @@ runBuiltin es op mTy = do
           entityInfo <- getEntityInfo
           case Map.lookup (getUnique conRef) entityInfo of
             Nothing ->
-              internalException $ RuntimeTypeError $ "Cannot find constructor in entity info: " <> nameToText (TypeCheck.getName conRef)
+              typeMismatch [ValConstructor conRef fields] "a value to encode as JSON" $
+                "Cannot find constructor in entity info: " <> nameToText (TypeCheck.getName conRef)
             Just (_name, checkEntity) -> case checkEntity of
               TypeCheck.KnownTerm conType Constructor -> do
                 -- Extract field names from the constructor's function type
@@ -13360,13 +13361,13 @@ tryLoadTZPure name = unsafePerformIO $ tryLoadTZ (Text.unpack name)
 -- | Extract TimeOfDay from a WHNF value
 expectTimeValue :: WHNF -> Machine TimeOfDay
 expectTimeValue (ValTime tod) = pure tod
-expectTimeValue val = internalException $ RuntimeTypeError $
+expectTimeValue val = typeMismatch [val] "a TIME" $
   "Expected TIME value but got: " <> prettyLayout val
 
 -- | Extract UTCTime and timezone from a WHNF value
 expectDateTimeValue :: WHNF -> Machine (UTCTime, Text)
 expectDateTimeValue (ValDateTime utc tz) = pure (utc, tz)
-expectDateTimeValue val = internalException $ RuntimeTypeError $
+expectDateTimeValue val = typeMismatch [val] "a DATETIME" $
   "Expected DATETIME value but got: " <> prettyLayout val
 
 -- | Evaluate a built-in connective written out as a call (UNKNOWN-EVALUATION-SPEC

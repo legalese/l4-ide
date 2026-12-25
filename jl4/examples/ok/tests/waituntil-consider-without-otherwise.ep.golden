@@ -58,6 +58,13 @@ GIVETH A NUMBER
     WHEN Seller THEN 1
     WHEN Buyer THEN 2
 
+GIVEN e IS AN EVENT Person Action
+GIVETH A NUMBER
+`at a time` e MEANS
+  CONSIDER e
+  WHEN EVENT p a 5 THEN 1
+  WHEN EVENT p a 6 THEN 2
+
 #EVAL `by the seller` (EVENT Seller delivery 1)
 #EVAL `a delivery` (EVENT Buyer (payment 5) 1)
 #EVAL `by the seller, with OTHERWISE` (WAITUNTIL 2)
@@ -66,3 +73,6 @@ GIVETH A NUMBER
 #EVAL `by the seller` (WAITUNTIL 2)
 #EVAL `a delivery` (WAITUNTIL 2)
 #EVAL `the party, then every party` (WAITUNTIL 2)
+
+-- the party and the action are taken as names, and it is the time that no branch has
+#EVAL `at a time` (WAITUNTIL 2)

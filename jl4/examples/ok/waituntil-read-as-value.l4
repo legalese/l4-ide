@@ -72,6 +72,27 @@ GIVETH A NUMBER
   CONSIDER e
   WHEN EVENT party action time THEN time
 
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A STRING
+`encoded` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN JSONENCODE party
+
+GIVEN e IS AN EVENT TIME NUMBER
+GIVETH A NUMBER
+`the hour` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN TIME_HOUR party
+
+-- a duty whose deadline is the action of an event
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A DEONTIC STRING STRING
+`duty from the action` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN PARTY "ann" MUST "pay" WITHIN action
+
+`duty from the action of a WAITUNTIL` MEANS `duty from the action` (WAITUNTIL 2)
+
 -- an event somebody acted in: read as before
 #EVAL `more than 3` (EVENT "ann" 4 1)
 #EVAL `one more` (EVENT "ann" 4 1)
@@ -95,3 +116,8 @@ GIVETH A NUMBER
 #EVAL `if` (WAITUNTIL 2)
 #EVAL `and` (WAITUNTIL 2)
 #EVAL `not` (WAITUNTIL 2)
+#EVAL `encoded` (WAITUNTIL 2)
+#EVAL `the hour` (WAITUNTIL 2)
+
+#TRACE `duty from the action of a WAITUNTIL` AT 0 WITH
+  PARTY "ann" DOES "pay" AT 1
