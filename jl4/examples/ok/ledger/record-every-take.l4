@@ -1,0 +1,103 @@
+-- A name that stands for a step of a contract records every time the step is
+-- reached, as the same step written in place does (legalese/l4-ide#1321).
+-- Meng ruled on 2026-12-25: "Record every time."
+--
+-- Until then a definition that takes no input was worked out once and shared,
+-- so a COMMIT that was the whole body of such a name was made once per run
+-- however many times the contract reached it, where the same COMMIT written in
+-- the HENCE was made at each. Factoring a step out into a name changed how
+-- many records the ledger held, and nothing said so.
+--
+-- What does not change, and is here so that it stays: a name that takes an
+-- input is worked out at every call, and a name whose value is not a step (a
+-- number that records as it is worked out) is still worked out once, which
+-- `record-thunk-once.l4` pins.
+
+DECLARE Person IS ONE OF Alex, Sam
+DECLARE Action IS ONE OF pay, sign
+
+-- Three signings. The step is a name that takes no input: three records.
+GIVETH A DEONTIC Person Action
+`signs, by a name` MEANS
+  PARTY Sam MAY sign
+  HENCE `the signing`
+
+GIVETH A DEONTIC Person Action
+`the signing` MEANS
+  COMMIT `signed` IS 1
+  `signs, by a name`
+
+#TRACE `signs, by a name` AT 0 WITH
+  PARTY Sam DOES sign AT 3
+  PARTY Sam DOES sign AT 5
+  PARTY Sam DOES sign AT 7
+
+-- The same step written in the HENCE: three records, as before.
+GIVETH A DEONTIC Person Action
+`signs, in place` MEANS
+  PARTY Sam MAY sign
+  HENCE COMMIT `signed` IS 1
+        `signs, in place`
+
+#TRACE `signs, in place` AT 0 WITH
+  PARTY Sam DOES sign AT 3
+  PARTY Sam DOES sign AT 5
+  PARTY Sam DOES sign AT 7
+
+-- The step is a name in a WHERE that takes no input: three records.
+GIVETH A DEONTIC Person Action
+`signs, by a WHERE name` MEANS
+  PARTY Sam MAY sign
+  HENCE step
+  WHERE
+    step MEANS
+      COMMIT `signed` IS 1
+      `signs, by a WHERE name`
+
+#TRACE `signs, by a WHERE name` AT 0 WITH
+  PARTY Sam DOES sign AT 3
+  PARTY Sam DOES sign AT 5
+  PARTY Sam DOES sign AT 7
+
+-- The step is a name that takes an input: three records, as before.
+GIVETH A DEONTIC Person Action
+`signs, by a name with an input` MEANS
+  PARTY Sam MAY sign
+  HENCE `the signing, number` 1
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Person Action
+`the signing, number` n MEANS
+  COMMIT `signed` IS n
+  `signs, by a name with an input`
+
+#TRACE `signs, by a name with an input` AT 0 WITH
+  PARTY Sam DOES sign AT 3
+  PARTY Sam DOES sign AT 5
+  PARTY Sam DOES sign AT 7
+
+-- Copies of an account, as the issue first put it: Alex's side takes each
+-- payment and starts the account again, so after two payments three copies of
+-- Sam's side are open, and each takes the one signing: three records.
+GIVETH A DEONTIC Person Action
+acct MEANS
+       (PARTY Alex MAY pay
+        HENCE acct)
+  RAND (PARTY Sam MAY sign
+        HENCE `the account's signing`)
+
+GIVETH A DEONTIC Person Action
+`the account's signing` MEANS
+  COMMIT `signed` IS 1
+  acct
+
+#TRACE acct AT 0 WITH
+  PARTY Alex DOES pay AT 1
+  PARTY Alex DOES pay AT 2
+  PARTY Sam DOES sign AT 3
+
+-- A name that is not a step is worked out once, and its record is made once
+-- however often it is read: a number that records as it is worked out.
+`a number that records` MEANS (RECORD `counted` IS 1) PLUS 1
+
+#EVAL `a number that records` PLUS `a number that records`

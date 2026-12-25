@@ -711,6 +711,19 @@ Where the two records are different values the run still stops at the second rec
 Equality is as the check prints the values (`knownEqual`): a number that is not whole is compared through `Double`, so two numbers that differ past its precision pass for equal and a `RECALL ALL` then shows which of them came first, and two functions print alike.
 The warning follows rules defined in the same file, takes operands as written, and counts a record behind a branch that cannot run; it does not see the same rule through a wrapper, through another spelling of an input, from another file, or in two different chains, nor a rule that starts itself again through a `HENCE` (a tally written as a `RAND` of charging, paying and booking that calls itself runs and counts every record of every copy; `l4 check` says so with a warning of its own, `lint/starts-again-beside-open-sides`, legalese/l4-ide#1304, built in #1330).
 
+**legalese/l4-ide#1321 — ANSWERED 2026-12-25 (Meng, typed in the GM session at about 15:50 UTC): a named step records every time it is reached.**
+The question put to Meng: should a named step record every time it is reached, just as it does when written inline? The example was Sam signing three times, which writes three records inline and one when the step is a name that takes no input.
+Meng: _"Record every time."_
+So a name that stands for a step of a contract, a definition or a `WHERE` or `LET` name whose value is a duty, is worked out each time a `HENCE` or `LEST` reaches it, and a `RECORD` or `COMMIT` in it is made each time.
+It was worked out once and shared (the thunk was cached as a plain value after a force that wrote, `UpdateThunk` in `L4.EvaluateLazy.Machine`, "write-once", N18's `registerWritten` beside it), so the ledger held one record for any number of takes.
+A name that takes an input was worked out at every call and is unchanged.
+The line, said on the docs page: a name whose value is not a duty (a number or text whose working-out records) is still worked out once, and its record is made once, because the ruling is about steps.
+`jl4/examples/ok/ledger/record-thunk-once.l4` pins a `NUMBER` and its result does not change.
+A step is recognised by its value (an obligation, a compound, a group, `FULFILLED` or a breach), not by its declared type, so a duty that came out of a call is a step too (assumed, not ruled).
+What it changes in what authors meet: a contract that factored a step with a record out into a name that takes no input, and took the event more than once (a rule that starts itself again, or copies of one), now holds a record for each take.
+The `l4 check` warning for rules that start themselves again beside an open side (`lint/starts-again-beside-open-sides`, legalese/l4-ide#1304) read such a record as not made again; it reads it now, as it reads one written in place.
+Fixture: `jl4/examples/ok/ledger/record-every-take.l4`.
+
 **legalese/l4-ide#1332 — assumed, not ruled (24 December 2026): what a run of another contract reads and records is read and recorded, for the other side, when the side runs it.**
 A side of a `RAND` or an `ROR` can run another contract with `EVALTRACE`, for the value of a `COMMIT` or in a `PROVIDED`, and that run has times of its own.
 The check on two sides' records used to compare those times with the other side's, so `l4 run` could stop a contract that is in time order, or let the older of two records stand last without a word.

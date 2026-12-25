@@ -1634,6 +1634,21 @@ anyStampAfter e = go
         if later then pure True else go rest
       _ -> pure False
 
+-- | Is this value a duty: an obligation, a compound of duties, a group, or what
+-- one has come to (fulfilled, breached, or held with what still runs)? A name
+-- that stands for one is a step of a contract ('evalRef', the @UpdateThunk@
+-- arm of 'backward').
+isDutyValue :: WHNF -> Bool
+isDutyValue = \ case
+  ValObligation {} -> True
+  ValROp {}        -> True
+  ValQuantified {} -> True
+  ValFulfilled     -> True
+  ValBreached {}   -> True
+  ValHeld {}       -> True
+  ValGroup {}      -> True
+  _                -> False
+
 -- | Is an operand's value still open: neither fulfilled nor breached?
 stillOpen :: WHNF -> Bool
 stillOpen v = case shownValue v of
@@ -5525,7 +5540,17 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       -- — it would fire the RECORD again (double-write). Cache as a plain
       -- 'WHNF' (snapshot at first force): the write fires exactly once and
       -- every later use shares the first-force value.
-      then registerReads rf mine >> updateThunkToWHNF rf val
+      --
+      -- Except where the value is a duty (a step of a contract, such as
+      -- @helper MEANS COMMIT `signed` IS 1 acct@): a name that stands for a
+      -- step records every time it is reached, as the same step written in
+      -- place does (Meng's ruling of 2026-12-25 on legalese/l4-ide#1321,
+      -- "Record every time"). Each use of the name works it out again, so the
+      -- thunk goes back to what it was, and what a number's working-out
+      -- records stays once ('ok/ledger/record-thunk-once.l4').
+      then if isDutyValue val
+        then restoreThunkOnUnwind rf Nothing
+        else registerReads rf mine >> updateThunkToWHNF rf val
       else if hasReads mine
         -- Covers both plain temporal reads AND read-only ledger forces
         -- ('crLedgerRead' — finishRead always records the tx/vt axes, so a

@@ -699,9 +699,14 @@ spec = describe "cycle report (#1075 layer 2)" do
       t <- noticeText src
       t `shouldSatisfy` Text.isInfixOf "starts itself again from inside an ROR, and the other side of the ROR may still be open"
 
-    it "does not read a record that is the whole body of a name a HENCE names: the copies share it, and it is made once per event (#1321)" $
+    it "reads a record that is the whole body of a name a HENCE names, as the record written in place: each copy makes its own (#1321)" $
       notices (people <> "GIVETH A DEONTIC Person Action\nhelper MEANS\n  COMMIT `paid` IS 1\n  acct\n\nGIVETH A DEONTIC Person Action\nacct MEANS\n"
         <> indent 2 (sides "RAND" [calls, "(PARTY Bob MAY never HENCE helper)"]))
+        `shouldReturn` [("piles up", "acct")]
+
+    it "does not read a record in a definition that takes an input, which is not the same step (#1321)" $
+      notices (people <> "GIVEN n IS A NUMBER\nGIVETH A DEONTIC Person Action\nhelper n MEANS\n  COMMIT `paid` IS n\n  acct\n\nGIVETH A DEONTIC Person Action\nacct MEANS\n"
+        <> indent 2 (sides "RAND" [calls, "(PARTY Bob MAY never HENCE helper 1)"]))
         `shouldReturn` []
 
     it "does not warn where the call is given another input (taken to be the numbered copies; the acts are not checked to name it)" $
