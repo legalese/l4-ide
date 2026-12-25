@@ -990,7 +990,7 @@ handlers evalConfig slots proofs recorder =
               Nothing -> Aeson.Null
               Just (r, v, asked) -> Aeson.toJSON Analysis.ProveAssertionResult
                 { verdict = Prove.verdictWord v
-                , text = Prove.proofNote "The Inspector" cfg v asked
+                , text = Prove.proofNote cfg v asked
                 , range = r
                 }
     ]
@@ -1103,7 +1103,7 @@ findHover ide fileUri pos = runMaybeT $ refHover <|> tyHover
     hoistMaybe $ typeHover pos fileUri m positionMapping
 
 -- | On an @#ASSERT@ that reads an ASSUME, the verdict of @l4 prove@ on it,
--- asked with 'Prove.hoverProveConfig' (two seconds a solver) in an analysis
+-- asked with 'Prove.hoverProveConfig' (two seconds for all of it) in an analysis
 -- slot, so that hovers start no more solvers at once than the analyses may.
 -- Only a hover asks; nothing is proved on an edit. Moving the pointer away
 -- cancels the hover, and with it the solver. 'Nothing' anywhere else, and
@@ -1145,7 +1145,7 @@ proveAssertionWith slots proofs evalConfig ide nuri cfg at = do
         _ -> pure Nothing
     _ -> pure Nothing
  where
-  settled found@(_, v, asked) = found <$ evaluateDeep (Prove.proofNote "" cfg v asked)
+  settled found@(_, v, asked) = found <$ evaluateDeep (Prove.proofNote cfg v asked)
 
 -- | A hover with the proof's verdict on top, over what the hover said already.
 withProof :: Maybe (Text, Range) -> Maybe Hover -> Maybe Hover

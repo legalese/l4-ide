@@ -54,6 +54,7 @@ type AskSolver = Int -> Text -> IO (Either Text Text)
 config :: Int -> EvalConfig -> ProveConfig
 config secs ec = ProveConfig
   { pcTimeout = secs
+  , pcTotal = Nothing
   , pcEvalConfig = ec
   , pcDigest = Text.pack . SHA.showDigest . SHA.sha256 . LBS.fromStrict . TextEnc.encodeUtf8
   }

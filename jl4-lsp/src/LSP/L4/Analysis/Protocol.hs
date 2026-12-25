@@ -4,8 +4,9 @@
 -- on the file as the server has it (unsaved edits included), and answers with
 -- the command's JSON report and its text report, uncoloured.
 -- That is so on main. On unstable, since the sync of 2026-12-19 (D1 of
--- legalese/l4-ide#1121), the @l4@ commands are a separate implementation
--- with reports of their own, so "the command" below means main's.
+-- legalese/l4-ide#1121), the commands' reports are their own, and so are the
+-- analyses of @l4 verify@ and @l4 coverage@; "the command" below means main's.
+-- The verdicts of @l4/prove@ are the command's: both ask "L4.Prove.Engine".
 --
 -- The parameters are the command's options, named as JSON names them, and are
 -- held to the same bounds: a value the command would refuse is refused here,
@@ -142,6 +143,7 @@ proveConfigFrom p = do
   for_ (twiceNamed kinds) \k -> Left ("solvers names " <> kindName k <> " twice")
   pure ProveConfig
     { timeout = secs
+    , total = def.total
     , solvers = kinds
     , surface = def.surface
     }
@@ -168,8 +170,8 @@ instance NFData AnalysisResult where
 instance Aeson.ToJSON AnalysisResult where
   toJSON r = Aeson.object ["report" .= r.report, "text" .= r.text]
 
--- | What @l4/proveAssertion@ answers: the verdict's word (proved, refuted,
--- unknown or DEFECT), the verdict as plain text, and the assertion's range.
+-- | What @l4/proveAssertion@ answers: the verdict's word (proved, vacuous,
+-- refuted, unknown or DEFECT), the verdict as plain text, and the assertion's range.
 -- It answers null when no @#ASSERT@ starts there, when the evaluator decides
 -- the one that does, or when the file does not check.
 data ProveAssertionResult = ProveAssertionResult

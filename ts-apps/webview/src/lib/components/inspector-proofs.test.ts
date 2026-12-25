@@ -82,5 +82,7 @@ describe('verdictSuccess', () => {
     expect(verdictSuccess('refuted')).toBe(false)
     expect(verdictSuccess('DEFECT')).toBe(false)
     expect(verdictSuccess('unknown')).toBe(null)
+    expect(verdictSuccess('vacuous')).toBe(null)
+    expect(verdictSuccess('a word of a later server')).toBe(null)
   })
 })

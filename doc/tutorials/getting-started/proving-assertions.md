@@ -67,7 +67,7 @@ and hover that one:
 ```text
 ✅ assertion is proved
 
-No value of what it reads makes it FALSE or makes it RAISE; the evaluator agreed at 15 points.
+No value of what it reads makes it FALSE or makes it RAISE; the evaluator agreed at 15 points, 10 of them where its premises hold.
 ```
 
 The hover checks only the assertion under the pointer, and only when you hover.
@@ -82,14 +82,16 @@ You can also ask Legalese AI to prove the assertions in a file: see [Run the che
 
 ## Verdicts
 
-| The editor shows                                   | Meaning                                                                                                                                       |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| ✅ assertion is proved                             | No value of what the assertion reads makes it false, or makes it raise an error.                                                              |
-| ❌ assertion is refuted                            | At the values shown, it is false, or raises an error (a division by zero, say). An assertion that crashes for some input does not hold there. |
-| ❔ assertion is undecided                          | No verdict, with the reason: usually something proofs cannot reason about (see [Limits](#limits)), or the solver ran out of time.             |
-| ⚠️ assertion is undecided, and "a bug in l4 prove" | The prover and L4's evaluator disagree, so it gives no verdict it cannot stand behind. See below.                                             |
+| The editor shows                                                 | Meaning                                                                                                                                       |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| ✅ assertion is proved                                           | No value of what the assertion reads makes it false, or makes it raise an error.                                                              |
+| ⚠️ assertion is proved, but only because its premises never hold | No input meets the conditions before its `IMPLIES`, so it says nothing about any case.                                                        |
+| ❌ assertion is refuted                                          | At the values shown, it is false, or raises an error (a division by zero, say). An assertion that crashes for some input does not hold there. |
+| ❔ assertion is undecided                                        | No verdict, with the reason: usually something proofs cannot reason about (see [Limits](#limits)), or the solver ran out of time.             |
+| ⚠️ assertion is undecided, and "a bug in l4 prove"               | The prover and L4's evaluator disagree, so it gives no verdict it cannot stand behind. See below.                                             |
 
-An `#ASSERT` that reads no section `GIVEN` and no `ASSUME` is not proved: the evaluator already decides it, and shows its answer as usual.
+An `#ASSERT` that the evaluator can decide is not proved: it shows its answer as usual, and the hover adds nothing.
+That is so of one that reads no section `GIVEN` and no `ASSUME`, and of one that reads a section `GIVEN` with a default (`TYPICALLY`), which is decided at the default.
 
 **When the prover and the evaluator disagree,** it is a fault in the prover, not in your rules, except in the one case under [Limits](#limits) where the solver reads a record whole.
 Do not rely on that assertion either way.
@@ -121,7 +123,7 @@ So L4 does not take the solver's word for anything:
 
 Both checks apply to every answer, whichever solver gave it.
 
-At the command line, where no solver settles an assertion, `l4 prove` tries the sample points below by itself.
+Where no solver settles an assertion, L4 tries the sample points below by itself.
 If the assertion fails at one of them it is refuted, and the report says that the counterexample was found by trying values, not by a solver.
 
 ### The spot check
@@ -154,9 +156,10 @@ An assertion that needs more is undecided, with "the solver ran out of memory" a
 
 ### Time limits
 
-In the editor, each solver gets two seconds for a hover and five for a tracked assertion.
-The same limit applies to each run of the evaluator that checks an answer.
-An assertion that takes longer is undecided; the command line can give it more time (below).
+In the editor, there are about two seconds in all for a hover, and five for a tracked assertion.
+The solver has half of that; the rest is for the evaluator's check of its answer, or, where it has none, for a trial of values and for asking the question in parts.
+Where the time runs out, the verdict says so, and what there was no time for.
+The command line gives each step ten seconds, and can give more (below).
 
 ---
 
@@ -168,7 +171,6 @@ These are stated here because you would otherwise find them out from a wrong con
   Types of your own that take a parameter (`DECLARE Pair a b HAS …`) are in range too, at each instance the file uses.
 - **What is refused,** as undecided, "out of fragment": text (`STRING`), the clock (`TODAY`) and the types `TIME` and `DATETIME`, lists, rules that call themselves, functions passed as values, local definitions with parameters, `SQRT`, `LN` and the other functions with irrational results, and obligations, permissions and the rest of the regulative layer.
 - **A `REFUSE`.** `l4 prove` reads a `REFUSE` that an assertion reaches as a point where it is not decided, never as a counterexample: an assertion that reaches one is undecided, with the values and the rule's own sentence, unless its premises keep it away (see [Proving assertions](../../concepts/reviewing/proving-assertions.md)).
-  The editor's hover, Inspector and `l4/prove` still refuse an assertion over a rule that can `REFUSE`, as out of fragment.
 - **Only assertions.** It proves what you asserted.
   It does not, on its own, look for divisions that can divide by zero or `CONSIDER`s that miss a case anywhere else in the file.
 - **Only this file's `ASSUME`s.** An assertion that reads an `ASSUME` declared in an imported file is undecided, because its counterexample could not be checked against the evaluator.
