@@ -202,8 +202,14 @@ spec = do
       hasLine out "#abducible person(X)."
       hasLine out "#abducible behaviour(X)."
       hasLine out "#abducible is_authorised(X)."
+      hasLine out "#abducible -is_authorised(X)."
       hasLine out "#abducible has_been_warned(X)."
       hasLine out "#abducible conduct(X,Y)."
+      -- a boolean input is also declared in its negative sign (#1177); a value
+      -- input and a category are not
+      hasLine out "#abducible -has_been_warned(X)."
+      lacksLine out "#abducible -conduct("
+      lacksLine out "#abducible -person("
       hasLine out "?- may_issue(X)."
 
     it "still emits exactly one attribute declaration per stored field" $ do
@@ -235,7 +241,7 @@ spec = do
       case blawxYaml recursiveNegatedModule of
         Right _ -> expectationFailure "a negated recursive decision must be refused"
         Left err -> do
-          err `shouldSatisfy` Text.isInfixOf "negated decision with no classical complement"
+          err `shouldSatisfy` Text.isInfixOf "negated decision with no complement built"
           err `shouldSatisfy` Text.isInfixOf "`all positive` is negated (in `none positive`)"
 
   describe "rule_text falls back @desc -> @ref -> stub" $ do

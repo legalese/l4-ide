@@ -344,7 +344,7 @@ renderPlDumpWith notes source doc =
     <> " — raw concatenated s(CASP); tests live in the .blawx / tier-1 harness\n"
     <> "% epistemics (R5): an input that is neither asserted, denied, nor \
        \abducible yields NO MODEL (loud), never a silent false; NOT over an \
-       \input is -p, and NOT over a decision is its classical dual, built \
+       \input is -p, and NOT over a decision is its classical complement, built \
        \from the decision's own rules, never negation as failure\n"
     <> Text.concat (map noteLine notes)
     <> "\n"
@@ -379,7 +379,7 @@ renderBlock = \case
     -- (scasp_generator.js:346-359, same join as attributed_rule); Lower
     -- currently emits single-goal constraints only, so the join is latent
     "false :- " <> Text.intercalate ",\n" (map renderGoal goals) <> "."
-  BAbducible p args      -> "#abducible " <> atomApp p args <> "."
+  BAbducible s p args    -> "#abducible " <> (if s then "" else "-") <> atomApp p args <> "."
   -- The query separator is ", " WITH a space (generator :200), unlike the
   -- ",\n" of attributed_rule / unattributed_rule / unattributed_constraint. A
   -- singleton reproduces the pre-P5 "?- p(…)." byte for byte.

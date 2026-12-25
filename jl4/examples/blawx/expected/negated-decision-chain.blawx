@@ -356,12 +356,15 @@
       <xml xmlns="https://developers.google.com/blockly/xml">
       <block type="assume" id="l4b000076" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000077"><value name="object"><block type="variable" id="l4b000078"><field name="variable_name">X</field></block></value><value name="category"><block type="category_selector" id="l4b000079"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value></block></statement></block>
       <block type="assume" id="l4b000080" x="40" y="208"><statement name="statements"><block type="unary_attribute_selector" id="l4b000081"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="has_a_voucher" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">has a voucher</field><value name="first_element"><block type="variable" id="l4b000082"><field name="variable_name">X</field></block></value></block></statement></block>
-      <block type="query" id="l4b000083" x="40" y="346"><statement name="query"><block type="unary_attribute_selector" id="l4b000084"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000085"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000083" x="40" y="346"><statement name="statements"><block type="logical_negation" id="l4b000084"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000085"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="has_a_voucher" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">has a voucher</field><value name="first_element"><block type="variable" id="l4b000086"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="query" id="l4b000087" x="40" y="514"><statement name="query"><block type="unary_attribute_selector" id="l4b000088"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000089"><field name="variable_name">X</field></block></value></block></statement></block>
       </xml>
     scasp_encoding: |-
       #abducible person(X).
 
       #abducible has_a_voucher(X).
+
+      #abducible -has_a_voucher(X).
 
       ?- may_enter(X).
     tutorial: ''

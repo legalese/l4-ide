@@ -356,8 +356,11 @@ data BBlock
     -- R11).
   | BConstraint ![BGoal]
     -- ^ @false :- goals.@ — the @#ASSERT@-as-constraint emission (R11)
-  | BAbducible !BName ![BTerm]
-    -- ^ @#abducible p(…).@ — the interview test's input declarations
+  | BAbducible !Bool !BName ![BTerm]
+    -- ^ @#abducible p(…).@ — the interview test's input declarations; the
+    -- 'Bool' is the sign (@False@ = @#abducible -p(…).@, an @assume@ block
+    -- holding a @logical_negation@, which Blawx's own @assume@ accepts because
+    -- the statement input checks @OUTER@, as @logical_negation@ does)
   | BQuery ![BGoal]
     -- ^ the test query, rendered as the LAST line @?- g1, g2.@ (reasoner scan
     -- contract). Only valid inside a 'BTest' body; Lower never puts one in a

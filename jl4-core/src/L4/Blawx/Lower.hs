@@ -802,7 +802,8 @@ factorFindAlls env prog =
 -- any test left unanswered. The shapes tried are in
 -- @jl4\/examples\/blawx\/negated-decision*.l4@.
 --
--- __What is refused, by name__, because its complement would be a guess:
+-- __What is refused, by name__, because the export does not build a complement
+-- for it (for some of these a sound one exists):
 --
 -- * a recursive decision, or a head that is not distinct variables;
 -- * a goal over a variable that no field or call of the clause fixes (an
@@ -865,7 +866,7 @@ dualise env prog
 
   final = execState (work (Map.keys negators)) MkDualSt
     { dsNext = firstFree, dsFresh = 1, dsDone = Set.empty
-    , dsAux = [], dsDeps = [], dsRules = Map.empty, dsErrs = [] }
+    , dsAux = [], dsDeps = [], dsRules = Map.empty, dsErrs = [], dsCalledBy = Map.empty }
 
   work [] = pure ()
   work (u : us) = do
@@ -875,6 +876,8 @@ dualise env prog
       else do
         put st { dsDone = Set.insert u st.dsDone }
         needs <- planDecision u
+        modify' $ \st' -> st'
+          { dsCalledBy = foldl' (\m n -> Map.insertWith (flip (<>)) n [u] m) st'.dsCalledBy needs }
         work (needs <> us)
 
   -- Plan one decision. Returns the decisions whose own negation the plan now
@@ -902,21 +905,39 @@ dualise env prog
     let ids = [ v.rvId | RTVar v <- cl.rcHead ]
     in length ids == length cl.rcHead && length (nubOrd ids) == length ids
 
-  refuse d why = modify' $ \st -> st { dsErrs = err : st.dsErrs }
-   where
-    callers = Map.findWithDefault [] d.rpName.rnUnique negators
-    err = blawxErr d.rpName.rnBase d.rpProv.rpvRange
-      (LEUnsupported "negated decision with no classical complement (Blawx)")
-      ( "`" <> d.rpName.rnBase <> "` is negated (in "
-          <> Text.intercalate ", " [ "`" <> c <> "`" | c <- nubOrd callers ]
-          <> "), and the export writes that as the classical complement of `"
-          <> d.rpName.rnBase
-          <> "`, worked out from its own rules so that an unanswered input gives no \
-             \model. It cannot here, because "
-          <> why <> ". It does not fall back to negation as failure, which would read \
-             \an unanswered input as no. Restate the rule so that it does not negate `"
-          <> d.rpName.rnBase <> "`, or write the negated condition out in the rule \
-             \that needs it" )
+  -- A refusal says how the decision came to need a complement: a rule negates
+  -- it, or a decision whose complement is needed calls it. It names the rule
+  -- that negates, so the author knows which one to restate.
+  refuse d why = do
+    st <- get
+    let nameOf n = maybe "?" (.rpName.rnBase) (Map.lookup n preds)
+        quoted ts = Text.intercalate ", " [ "`" <> t <> "`" | t <- nubOrd ts ]
+        -- (how the decision is reached, the decision some rule negates, the rules that negate it)
+        reached seen n = case Map.findWithDefault [] n negators of
+          cs@(_ : _) -> ("is negated (in " <> quoted cs <> ")", n, cs)
+          [] -> case [ c | c <- Map.findWithDefault [] n st.dsCalledBy, not (c `Set.member` seen) ] of
+            c : _ ->
+              let (how, root, cs) = reached (Set.insert n seen) c
+              in ("is called by `" <> nameOf c <> "`, which " <> how, root, cs)
+            [] -> ("is negated", n, [])
+        (how0, root0, callers0) = reached Set.empty d.rpName.rnUnique
+        base = d.rpName.rnBase
+        advice
+          | collectedInputsFragment `Text.isInfixOf` why =
+              "Writing the condition another way does not remove this: a total over a list \
+              \collected from input fields is short without saying so whether or not a NOT \
+              \is in front of it, and the export does not yet refuse the form without one"
+          | otherwise =
+              "Restate " <> quoted callers0 <> " so that it does not negate `" <> nameOf root0
+                <> "`, or write the negated condition out in the rule that needs it"
+        err = blawxErr base d.rpProv.rpvRange
+          (LEUnsupported "negated decision with no complement built (Blawx)")
+          ( "`" <> base <> "` " <> how0
+              <> ". The export writes a negated decision as its classical complement, worked \
+                 \out from the decision's own rules so that an unanswered input gives no \
+                 \model, and it does not build one for `" <> base <> "`, because "
+              <> why <> ". It does not write negation as failure instead. " <> advice )
+    put st { dsErrs = err : st.dsErrs }
 
   -- Write the rules of -d, given for each clause its dual bodies and the
   -- decisions those bodies need negated in turn. Returns the decisions that
@@ -996,6 +1017,10 @@ data DualSt = MkDualSt
   , dsDeps  :: ![RDepEdge]                -- ^ newest first
   , dsRules :: !(Map Unique [RClause])    -- ^ the rules of -d, per decision
   , dsErrs  :: ![LowerError]              -- ^ newest first
+  , dsCalledBy :: !(Map Unique [Unique])
+    -- ^ for a decision whose complement a plan needed, the decisions whose
+    -- plans needed it, in the order they did; 'refuse' follows it up to a rule
+    -- that negates something, so the message can name one
   }
 
 -- | The predicates a goal list negates, looking inside collected searches.
@@ -1139,14 +1164,20 @@ dualBodies env readers collectors cl = walk headIds [] cl.rcBody
       | otherwise -> producer (Set.insert v.rvId bound) prefix g rest
     RFindAll _ body out
       | any (readsInputGoal env readers) body ->
-          Left ( "it collects a list from fields that are inputs, and a list built \
+          Left ( "it " <> collectedInputsFragment <> ", and a list built \
                  \from partial answers is short without saying so" )
       | otherwise -> producer (Set.insert out.rvId bound) prefix g rest
     RAggregate _ _ out -> producer (Set.insert out.rvId bound) prefix g rest
 
   collectorMsg n =
-    "it depends on `" <> n.rnBase <> "`, which collects a list from fields that are \
-    \inputs, and a list built from partial answers is short without saying so"
+    "it depends on `" <> n.rnBase <> "`, which " <> collectedInputsFragment
+      <> ", and a list built from partial answers is short without saying so"
+
+-- | What a refusal says of a list collected from input fields; 'dualise' tells
+-- this refusal from the others by it, because the usual advice (write the
+-- condition another way) does not help here.
+collectedInputsFragment :: Text
+collectedInputsFragment = "collects a list from fields that are inputs"
 
 -- | Rename the variables of a goal. Variables not in the map are kept.
 substGoal :: Map Int RVar -> RGoal -> RGoal
@@ -2501,27 +2532,34 @@ convertQuery env q = do
 --   tests; the tier-1 harness skips it when pairing tests with oracles (it
 --   has no L4 oracle — abduction is not evaluation).
 --
--- Only the positive @#abducible p(X)@ is declared, so a decision reached
--- through a classical negation (@-p@, of an input or, since #1177, of a
--- decision) has no answer in this test: run under s(CASP) 1.1.4, the interview
--- of rodents.l4 had one before #1177 and has none now, and alcohol.l4's never
--- had one. Adding @#abducible -p(X)@ for each non-category input gives both
--- of them one (measured), but it changes every seed's interview test and needs a
--- block image for the negated abducible, which nothing here builds. Decided by
--- Claude 2026-12-25, pending Meng's review: left as it was, and stated in
--- doc/exports/blawx.md.
+-- * a boolean input is declared abducible in both signs (@#abducible p(X).@ and
+--   @#abducible -p(X).@). With only the positive one, a decision reached
+--   through a classical negation (@-p@, of an input or, since #1177, of a
+--   decision) had no answer in this test: run under s(CASP) 1.1.4, the
+--   interview of rodents.l4 had one before #1177 and none after it, and
+--   alcohol.l4's never had one; with both, each has one (measured). The
+--   negative abducible is an @assume@ block holding a @logical_negation@, and
+--   the headless fixpoint harness regenerates it byte for byte. A value-typed
+--   input is never negated, so it keeps its one declaration. Decided by Claude
+--   2026-12-25, pending Meng's review.
 interviewTest :: Env -> RelProgram -> [RPred] -> Either [LowerError] (Maybe BTest)
 interviewTest env prog exported = case (inputs, exported) of
   ([], _)         -> Right Nothing
   (_, [])         -> Right Nothing  -- unreachable: lowerBlawx rejects no-export
   (_, first0 : _) -> do
     catAbds <- collectE
-      [ (\a -> BAbducible a [BTVar (MkBVar "X")]) <$> atomOf env cat
+      [ (\a -> BAbducible True a [BTVar (MkBVar "X")]) <$> atomOf env cat
       | cat <- cats
       ]
-    inpAbds <- collectE
-      [ (\a -> BAbducible a (map (BTVar . MkBVar) (declVars (inputArity p))))
-          <$> atomOf env p.rpName
+    -- A boolean input is declared abducible in both signs, the positive one
+    -- first: a rule that negates it (@-p@, which is what @NOT@ over an input or
+    -- a decision becomes) can only be satisfied in the interview by assuming
+    -- the negative.
+    inpAbds <- collectE $ concat
+      [ [ (\a -> BAbducible sgn a (map (BTVar . MkBVar) (declVars (inputArity p))))
+            <$> atomOf env p.rpName
+        | sgn <- True : [ False | isBooleanInput p ]
+        ]
       | p <- inputs
       ]
     qAtom <- atomOf env first0.rpName
@@ -2556,6 +2594,11 @@ interviewTest env prog exported = case (inputs, exported) of
       Just RSBool -> 0
       Just _      -> 1
       Nothing     -> 0
+  -- Truth rides the sign of a boolean input, so only it has a negative.
+  isBooleanInput p = case p.rpResult of
+    Nothing       -> True
+    Just RSBool   -> True
+    Just _        -> False
   declVars n
     | n <= 2    = take n ["X", "Y"]
     | otherwise = take n ["A","B","C","D","E","F","G","H","I","J"]

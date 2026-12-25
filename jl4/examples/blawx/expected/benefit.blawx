@@ -542,7 +542,8 @@
       <block type="assume" id="l4b000224" x="40" y="208"><statement name="statements"><block type="attribute_selector" id="l4b000225"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="age" attributetype="number" attributeorder="ov"></mutation><field name="prefix"></field><field name="infix">has age of</field><field name="postfix"></field><value name="first_element"><block type="variable" id="l4b000226"><field name="variable_name">X</field></block></value><value name="second_element"><block type="variable" id="l4b000227"><field name="variable_name">Y</field></block></value></block></statement></block>
       <block type="assume" id="l4b000228" x="40" y="376"><statement name="statements"><block type="attribute_selector" id="l4b000229"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="income" attributetype="number" attributeorder="ov"></mutation><field name="prefix"></field><field name="infix">has income of</field><field name="postfix"></field><value name="first_element"><block type="variable" id="l4b000230"><field name="variable_name">X</field></block></value><value name="second_element"><block type="variable" id="l4b000231"><field name="variable_name">Y</field></block></value></block></statement></block>
       <block type="assume" id="l4b000232" x="40" y="544"><statement name="statements"><block type="unary_attribute_selector" id="l4b000233"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_veteran" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is veteran</field><value name="first_element"><block type="variable" id="l4b000234"><field name="variable_name">X</field></block></value></block></statement></block>
-      <block type="query" id="l4b000235" x="40" y="682"><statement name="query"><block type="unary_attribute_selector" id="l4b000236"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="eligible_for_benefit" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">eligible for benefit</field><value name="first_element"><block type="variable" id="l4b000237"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000235" x="40" y="682"><statement name="statements"><block type="logical_negation" id="l4b000236"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000237"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_veteran" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is veteran</field><value name="first_element"><block type="variable" id="l4b000238"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="query" id="l4b000239" x="40" y="850"><statement name="query"><block type="unary_attribute_selector" id="l4b000240"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="eligible_for_benefit" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">eligible for benefit</field><value name="first_element"><block type="variable" id="l4b000241"><field name="variable_name">X</field></block></value></block></statement></block>
       </xml>
     scasp_encoding: |-
       #abducible applicant(X).
@@ -552,6 +553,8 @@
       #abducible income(X,Y).
 
       #abducible is_veteran(X).
+
+      #abducible -is_veteran(X).
 
       ?- eligible_for_benefit(X).
     tutorial: ''

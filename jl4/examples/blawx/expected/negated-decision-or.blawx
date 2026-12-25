@@ -360,15 +360,21 @@
       <xml xmlns="https://developers.google.com/blockly/xml">
       <block type="assume" id="l4b000086" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000087"><value name="object"><block type="variable" id="l4b000088"><field name="variable_name">X</field></block></value><value name="category"><block type="category_selector" id="l4b000089"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value></block></statement></block>
       <block type="assume" id="l4b000090" x="40" y="208"><statement name="statements"><block type="unary_attribute_selector" id="l4b000091"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_banned" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is banned</field><value name="first_element"><block type="variable" id="l4b000092"><field name="variable_name">X</field></block></value></block></statement></block>
-      <block type="assume" id="l4b000093" x="40" y="346"><statement name="statements"><block type="unary_attribute_selector" id="l4b000094"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_bankrupt" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is bankrupt</field><value name="first_element"><block type="variable" id="l4b000095"><field name="variable_name">X</field></block></value></block></statement></block>
-      <block type="query" id="l4b000096" x="40" y="484"><statement name="query"><block type="unary_attribute_selector" id="l4b000097"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000098"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000093" x="40" y="346"><statement name="statements"><block type="logical_negation" id="l4b000094"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000095"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_banned" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is banned</field><value name="first_element"><block type="variable" id="l4b000096"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="assume" id="l4b000097" x="40" y="514"><statement name="statements"><block type="unary_attribute_selector" id="l4b000098"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_bankrupt" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is bankrupt</field><value name="first_element"><block type="variable" id="l4b000099"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000100" x="40" y="652"><statement name="statements"><block type="logical_negation" id="l4b000101"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000102"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_bankrupt" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is bankrupt</field><value name="first_element"><block type="variable" id="l4b000103"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="query" id="l4b000104" x="40" y="820"><statement name="query"><block type="unary_attribute_selector" id="l4b000105"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000106"><field name="variable_name">X</field></block></value></block></statement></block>
       </xml>
     scasp_encoding: |-
       #abducible person(X).
 
       #abducible is_banned(X).
 
+      #abducible -is_banned(X).
+
       #abducible is_bankrupt(X).
+
+      #abducible -is_bankrupt(X).
 
       ?- may_enter(X).
     tutorial: ''

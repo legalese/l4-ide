@@ -451,18 +451,27 @@
       <xml xmlns="https://developers.google.com/blockly/xml">
       <block type="assume" id="l4b000140" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000141"><value name="object"><block type="variable" id="l4b000142"><field name="variable_name">X</field></block></value><value name="category"><block type="category_selector" id="l4b000143"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value></block></statement></block>
       <block type="assume" id="l4b000144" x="40" y="208"><statement name="statements"><block type="unary_attribute_selector" id="l4b000145"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000146"><field name="variable_name">X</field></block></value></block></statement></block>
-      <block type="assume" id="l4b000147" x="40" y="346"><statement name="statements"><block type="unary_attribute_selector" id="l4b000148"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="variable" id="l4b000149"><field name="variable_name">X</field></block></value></block></statement></block>
-      <block type="assume" id="l4b000150" x="40" y="484"><statement name="statements"><block type="unary_attribute_selector" id="l4b000151"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="variable" id="l4b000152"><field name="variable_name">X</field></block></value></block></statement></block>
-      <block type="query" id="l4b000153" x="40" y="622"><statement name="query"><block type="unary_attribute_selector" id="l4b000154"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000155"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000147" x="40" y="346"><statement name="statements"><block type="logical_negation" id="l4b000148"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000149"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000150"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="assume" id="l4b000151" x="40" y="514"><statement name="statements"><block type="unary_attribute_selector" id="l4b000152"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="variable" id="l4b000153"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000154" x="40" y="652"><statement name="statements"><block type="logical_negation" id="l4b000155"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000156"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="variable" id="l4b000157"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="assume" id="l4b000158" x="40" y="820"><statement name="statements"><block type="unary_attribute_selector" id="l4b000159"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="variable" id="l4b000160"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000161" x="40" y="958"><statement name="statements"><block type="logical_negation" id="l4b000162"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000163"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="variable" id="l4b000164"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="query" id="l4b000165" x="40" y="1126"><statement name="query"><block type="unary_attribute_selector" id="l4b000166"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000167"><field name="variable_name">X</field></block></value></block></statement></block>
       </xml>
     scasp_encoding: |-
       #abducible person(X).
 
       #abducible flag(X).
 
+      #abducible -flag(X).
+
       #abducible left(X).
 
+      #abducible -left(X).
+
       #abducible right(X).
+
+      #abducible -right(X).
 
       ?- may_enter(X).
     tutorial: ''
