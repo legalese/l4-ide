@@ -201,6 +201,7 @@ Run `l4 --help` for available subcommands.
 | Setting                    | Purpose                                                                        |
 | -------------------------- | ------------------------------------------------------------------------------ |
 | `jl4.serverExecutablePath` | Path to the `l4` to run as the language server (an older `jl4-lsp` works too)  |
+| `jl4.prove.solver`         | Solver for proofs: `default` (z3, then cvc5) or `axeyum` (an experiment)       |
 | `jl4.trace.server`         | Enable server communication tracing (`off`/`messages`/`verbose`)               |
 | `jl4.serviceUrl`           | URL of the jl4-service for deploying rules (leave empty for Legalese Cloud)    |
 | `jl4.serviceApiKey`        | API key for authenticating with a self-hosted jl4-service                      |

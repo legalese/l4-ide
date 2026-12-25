@@ -61,6 +61,7 @@ import {
   l4DocumentSelector,
 } from './embedded-library.js'
 import { StateGraphPanel } from './state-graph-panel.js'
+import { settingsForServer } from './prove-setting.js'
 import {
   SidebarProvider,
   SIDEBAR_WEBVIEW_TYPE,
@@ -402,6 +403,9 @@ export async function activate(context: ExtensionContext) {
     outputChannel,
     outputChannelName: langName,
     middleware: {
+      // The server gets the settings only this way: the user's own choice of
+      // solver for proofs is put in here.
+      workspace: settingsForServer(() => workspace.getConfiguration('jl4')),
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
         // From a webview (the Interview's "Decision graph") no text editor is active: the

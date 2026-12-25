@@ -95,6 +95,24 @@
             "default": "",
             "markdownDescription": "Path to the `l4` program to run as the language server (an older `jl4-lsp` works too). Leave empty to use the bundled `l4`, or the one on your PATH. Only user settings apply: a workspace can't choose which program runs."
           },
+          "jl4.prove.solver": {
+            "scope": "machine",
+            "type": "string",
+            "enum": [
+              "default",
+              "axeyum"
+            ],
+            "enumItemLabels": [
+              "z3, then cvc5",
+              "Axeyum (experimental)"
+            ],
+            "markdownEnumDescriptions": [
+              "z3, which comes with this extension; cvc5 is asked where z3 gives no answer, if you have it.",
+              "An experiment: Axeyum alone, as `l4 prove --solver axeyum` asks it. You have to build its program, `l4-axeyum`, yourself. When we tried it, in December 2026, it left more assertions undecided than z3 did. [How to set it up](https://github.com/legalese/l4-ide/blob/unstable/doc/concepts/reviewing/proving-assertions.md#axeyum-in-vs-code)"
+            ],
+            "default": "default",
+            "markdownDescription": "The solver that proves an `#ASSERT` about every input, in a hover, in the Inspector and for Legalese AI. If Axeyum is chosen and can't be found, or gives no answer, the verdict says so, and no other solver is asked in its place. Only user settings apply: a workspace can't choose the solver."
+          },
           "jl4.trace.server": {
             "scope": "resource",
             "type": "string",
