@@ -5,6 +5,33 @@ named-stamp-unreached.l4:18:1-20:37:
   FULFILLED
 named-stamp-unreached.l4:22:1-85:
   FULFILLED
+named-stamp-unreached.l4:27:27-38:
+  I found a problem while checking the definition of `day`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `grace` the standard value 3.
+    To let a caller leave `grace` out, declare it as a MAYBE:
+    
+      GIVEN grace IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER grace
+        WHEN NOTHING THEN 3
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      grace MEANS 3
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 named-stamp-unreached.l4:32:1-34:29:
   FULFILLED
   NOTE: grace took its default 3 (declared at named-stamp-unreached.l4:27:37-38)

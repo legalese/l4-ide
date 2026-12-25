@@ -3,6 +3,39 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: typically-non-literal-input.l4
   Hidden: no
+  Range: 14:24-14:35
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `base` the standard value g.
+    To let a caller leave `base` out, declare it as a MAYBE:
+
+      GIVEN base IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER base
+        WHEN NOTHING THEN g
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      base MEANS g
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: typically-non-literal-input.l4
+  Hidden: no
   Range: 14:34-14:35
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -32,6 +65,39 @@ File: typically-non-literal-input.l4
 
 File: typically-non-literal-input.l4
   Hidden: no
+  Range: 19:21-19:32
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `b` the standard value a.
+    To let a caller leave `b` out, declare it as a MAYBE:
+
+      GIVEN b IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER b
+        WHEN NOTHING THEN a
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      b MEANS a
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: typically-non-literal-input.l4
+  Hidden: no
   Range: 19:31-19:32
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -58,6 +124,39 @@ File: typically-non-literal-input.l4
     inside a decision function's OTHERWISE branch:
     declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
     CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+
+File: typically-non-literal-input.l4
+  Hidden: no
+  Range: 23:21-23:36
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `n` the standard value h 3.
+    To let a caller leave `n` out, declare it as a MAYBE:
+
+      GIVEN n IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER n
+        WHEN NOTHING THEN h 3
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      n MEANS h 3
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 
 File: typically-non-literal-input.l4
   Hidden: no

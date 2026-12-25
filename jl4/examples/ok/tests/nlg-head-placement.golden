@@ -71,6 +71,60 @@ nlg-head-placement.l4:292:1-26:
   TRUE
 nlg-head-placement.l4:293:1-41:
   TRUE
+nlg-head-placement.l4:297:26-39:
+  I found a problem while checking the definition of `row eighteen`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `floor` the standard value 100.
+    To let a caller leave `floor` out, declare it as a MAYBE:
+    
+      GIVEN floor [the floor] IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER floor [the floor]
+        WHEN NOTHING THEN 100
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      floor [the floor] MEANS 100
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+nlg-head-placement.l4:299:26-37:
+  I found a problem while checking the definition of `row eighteen`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `amount` the standard value 0.
+    To let a caller leave `amount` out, declare it as a MAYBE:
+    
+      GIVEN amount [the sum of money] IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER amount [the sum of money]
+        WHEN NOTHING THEN 0
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      amount [the sum of money] MEANS 0
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 nlg-head-placement.l4:304:1-29:
   TRUE
 nlg-head-placement.l4:305:1-54:

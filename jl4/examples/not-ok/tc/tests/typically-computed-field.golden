@@ -3,6 +3,30 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: typically-computed-field.l4
   Hidden: no
+  Range: 8:21-8:33
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the field `price` of `Widget` the standard value 10.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+
+      `standard Widget` MEANS Widget WITH price IS 10, <the other fields>
+      `standard Widget` BUT WITH price IS <another value>
+
+    Then use the standard value wherever a `Widget` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: typically-computed-field.l4
+  Hidden: no
   Range: 9:3-9:8
   Source: check
   Severity: DiagnosticSeverity_Error

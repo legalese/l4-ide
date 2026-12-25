@@ -1,6 +1,32 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+section-given-import-contract-mid.l4:14:29-41:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `bobdl` the standard value 10.
+  To let a caller leave `bobdl` out, declare it as a MAYBE:
+  
+    GIVEN bobdl IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER bobdl
+      WHEN NOTHING THEN 10
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    bobdl MEANS 10
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
 section-given-import-contract-mid.l4:22:1-24:15:
   DEONTIC BREACHED:
     BREACH

@@ -14,3 +14,27 @@ File: typically-non-literal.l4
     inside a decision function's OTHERWISE branch:
     declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
     CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+
+File: typically-non-literal.l4
+  Hidden: no
+  Range: 5:18-5:44
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the field `x` of `Flags` the standard value TRUE AND FALSE.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+
+      `standard Flags` MEANS Flags WITH x IS TRUE AND FALSE, <the other fields>
+      `standard Flags` BUT WITH x IS <another value>
+
+    Then use the standard value wherever a `Flags` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)

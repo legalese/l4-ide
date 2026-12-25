@@ -1,6 +1,58 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+section-given-bridge.l4:13:27-38:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `foo` the standard value 4.
+  To let a caller leave `foo` out, declare it as a MAYBE:
+  
+    GIVEN foo IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER foo
+      WHEN NOTHING THEN 4
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    foo MEANS 4
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
+section-given-bridge.l4:19:27-39:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `foo` the standard value 99.
+  To let a caller leave `foo` out, declare it as a MAYBE:
+  
+    GIVEN foo IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER foo
+      WHEN NOTHING THEN 99
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    foo MEANS 99
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
 section-given-bridge.l4:25:1-8:
   40
   NOTE: foo took its default 4 (declared at section-given-bridge.l4:13:37-38)

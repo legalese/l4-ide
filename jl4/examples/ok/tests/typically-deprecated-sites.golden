@@ -1,0 +1,158 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+typically-deprecated-sites.l4:15:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `colour` of `Paint` the standard value Red.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
+      `standard Paint` BUT WITH colour IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-deprecated-sites.l4:16:26-37:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `coats` of `Paint` the standard value 2.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH coats IS 2, <the other fields>
+      `standard Paint` BUT WITH coats IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-deprecated-sites.l4:20:33-44:
+  I found a problem while checking the type declaration of `Shape`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `radius` of `Circle` the standard value 1.
+    Write every field of `Circle` wherever one is built, and take the
+    TYPICALLY off the declaration.
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-deprecated-sites.l4:24:25-37:
+  I found a problem while checking the definition of `with grace`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `grace` the standard value 14.
+    To let a caller leave `grace` out, declare it as a MAYBE:
+    
+      GIVEN grace IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER grace
+        WHEN NOTHING THEN 14
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      grace MEANS 14
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-deprecated-sites.l4:31:21-33:
+  I found a problem while checking the definition of `stock paint`:
+    WITHAL is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    `Paint` WITHAL builds a `Paint` that takes the standard value of every
+    field that has a TYPICALLY. Write the standard value out once, as a definition
+    of its own, and build the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>
+      `standard Paint` BUT WITH <field> IS <another value>
+    
+    Then use the standard value where `Paint` WITHAL stood.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-deprecated-sites.l4:34:8-20:
+  I found a problem while checking the assumption of `usual rate`:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+    
+      `usual rate`
+    
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+    
+      § <heading>
+          GIVEN `usual rate` IS A NUMBER
+    
+    This one carries TYPICALLY 3. TYPICALLY is deprecated, and is to be
+    removed. As an ASSUME its default is checked and kept, but a run never takes
+    it, so the GIVEN above leaves it off, and the file does what it does now.
+    The manual says how a fact takes a value, such as 3, when a case
+    leaves it out:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+    
+    The manual explains the move: doc/reference/types/ASSUME.md.
+typically-deprecated-sites.l4:38:34-45:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `the rate` the standard value 3.
+  To let a caller leave `the rate` out, declare it as a MAYBE:
+  
+    GIVEN `the rate` IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER `the rate`
+      WHEN NOTHING THEN 3
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    `the rate` MEANS 3
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
+typically-deprecated-sites.l4:43:1-25:
+  assertion satisfied
+  NOTE: the rate took its default 3 (declared at typically-deprecated-sites.l4:38:44-45)
+typically-deprecated-sites.l4:44:1-48:
+  assertion satisfied
+  NOTE: grace took its default 14 (declared at typically-deprecated-sites.l4:24:35-37)
+typically-deprecated-sites.l4:45:1-39:
+  assertion satisfied
+  NOTE: coats took its default 2 (declared at typically-deprecated-sites.l4:16:36-37)

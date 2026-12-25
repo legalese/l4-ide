@@ -3,6 +3,39 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: typically-type-mismatch.l4
   Hidden: no
+  Range: 4:40-4:52
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `applicable law` the standard value 42.
+    To let a caller leave `applicable law` out, declare it as a MAYBE:
+
+      GIVEN `applicable law` IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER `applicable law`
+        WHEN NOTHING THEN 42
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      `applicable law` MEANS 42
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: typically-type-mismatch.l4
+  Hidden: no
   Range: 4:50-4:52
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -15,6 +48,30 @@ File: typically-type-mismatch.l4
     but is here of type
 
       NUMBER
+
+File: typically-type-mismatch.l4
+  Hidden: no
+  Range: 8:24-8:36
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the field `enabled` of `BadConfig` the standard value 42.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+
+      `standard BadConfig` MEANS BadConfig WITH enabled IS 42, <the other fields>
+      `standard BadConfig` BUT WITH enabled IS <another value>
+
+    Then use the standard value wherever a `BadConfig` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 
 File: typically-type-mismatch.l4
   Hidden: no
@@ -33,6 +90,30 @@ File: typically-type-mismatch.l4
 
 File: typically-type-mismatch.l4
   Hidden: no
+  Range: 12:17-12:32
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the field `n` of `BadConfig2` the standard value "foo".
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+
+      `standard BadConfig2` MEANS BadConfig2 WITH n IS "foo", <the other fields>
+      `standard BadConfig2` BUT WITH n IS <another value>
+
+    Then use the standard value wherever a `BadConfig2` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: typically-type-mismatch.l4
+  Hidden: no
   Range: 12:27-12:32
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -48,6 +129,30 @@ File: typically-type-mismatch.l4
 
 File: typically-type-mismatch.l4
   Hidden: no
+  Range: 16:17-16:31
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the field `s` of `BadConfig3` the standard value TRUE.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+
+      `standard BadConfig3` MEANS BadConfig3 WITH s IS TRUE, <the other fields>
+      `standard BadConfig3` BUT WITH s IS <another value>
+
+    Then use the standard value wherever a `BadConfig3` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: typically-type-mismatch.l4
+  Hidden: no
   Range: 16:27-16:31
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -60,6 +165,39 @@ File: typically-type-mismatch.l4
     but is here of type
 
       BOOLEAN
+
+File: typically-type-mismatch.l4
+  Hidden: no
+  Range: 19:28-19:39
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `married` the standard value 7.
+    To let a caller leave `married` out, declare it as a MAYBE:
+
+      GIVEN married IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER married
+        WHEN NOTHING THEN 7
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      married MEANS 7
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 
 File: typically-type-mismatch.l4
   Hidden: no

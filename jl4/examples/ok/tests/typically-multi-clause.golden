@@ -1,6 +1,78 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-multi-clause.l4:6:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `colour` of `Paint` the standard value Red.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
+      `standard Paint` BUT WITH colour IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-multi-clause.l4:12:24-35:
+  I found a problem while checking the definition of `price of`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `rate` the standard value 3.
+    To let a caller leave `rate` out, declare it as a MAYBE:
+    
+      GIVEN rate IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER rate
+        WHEN NOTHING THEN 3
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      rate MEANS 3
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-multi-clause.l4:13:24-35:
+  I found a problem while checking the definition of `price of`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `mult` the standard value 6.
+    To let a caller leave `mult` out, declare it as a MAYBE:
+    
+      GIVEN mult IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER mult
+        WHEN NOTHING THEN 6
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      mult MEANS 6
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-multi-clause.l4:19:1-31:
   30
   NOTE: rate took its default 3 (declared at typically-multi-clause.l4:12:34-35)
@@ -41,6 +113,33 @@ typically-multi-clause.l4:58:1-21:
   NOTE: mult took its default 6 (declared at typically-multi-clause.l4:13:34-35)
 typically-multi-clause.l4:59:1-22:
   1
+typically-multi-clause.l4:63:22-33:
+  I found a problem while checking the definition of `one clause`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `r2` the standard value 4.
+    To let a caller leave `r2` out, declare it as a MAYBE:
+    
+      GIVEN r2 IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER r2
+        WHEN NOTHING THEN 4
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      r2 MEANS 4
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-multi-clause.l4:65:8-20:
   I found a problem while checking the definition of `one clause`:
     This clause does not cover all cases. The following clauses are still needed:

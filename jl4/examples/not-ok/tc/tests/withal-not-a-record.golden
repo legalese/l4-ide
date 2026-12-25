@@ -3,6 +3,26 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: withal-not-a-record.l4
   Hidden: no
+  Range: 12:50-12:61
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the field `height` of `Rect` the standard value 1.
+    Write every field of `Rect` wherever one is built, and take the
+    TYPICALLY off the declaration.
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: withal-not-a-record.l4
+  Hidden: no
   Range: 16:7-16:17
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -14,6 +34,62 @@ File: withal-not-a-record.l4
 
     is one of the alternatives of a type declared with ONE OF, not a record.
     It has no fields to take defaults for, so write just its name.
+
+File: withal-not-a-record.l4
+  Hidden: no
+  Range: 16:7-16:17
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    `Dot` WITHAL builds a `Dot` that takes the standard value of every
+    field that has a TYPICALLY. Write the standard value out once, as a definition
+    of its own, and build the variants of it with BUT WITH:
+
+      `standard Dot` MEANS Dot WITH <field> IS <value>, <the other fields>
+      `standard Dot` BUT WITH <field> IS <another value>
+
+    Then use the standard value where `Dot` WITHAL stood.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: withal-not-a-record.l4
+  Hidden: no
+  Range: 19:24-19:35
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `rate` the standard value 3.
+    To let a caller leave `rate` out, declare it as a MAYBE:
+
+      GIVEN rate IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER rate
+        WHEN NOTHING THEN 3
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      rate MEANS 3
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 
 File: withal-not-a-record.l4
   Hidden: no
@@ -33,6 +109,53 @@ File: withal-not-a-record.l4
 
 File: withal-not-a-record.l4
   Hidden: no
+  Range: 23:7-23:20
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    `scaled` WITHAL builds a `scaled` that takes the standard value of every
+    field that has a TYPICALLY. Write the standard value out once, as a definition
+    of its own, and build the variants of it with BUT WITH:
+
+      `standard scaled` MEANS scaled WITH <field> IS <value>, <the other fields>
+      `standard scaled` BUT WITH <field> IS <another value>
+
+    Then use the standard value where `scaled` WITHAL stood.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: withal-not-a-record.l4
+  Hidden: no
+  Range: 26:37-26:48
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the field `coats` of `Paint` the standard value 2.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+
+      `standard Paint` MEANS Paint WITH coats IS 2, <the other fields>
+      `standard Paint` BUT WITH coats IS <another value>
+
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: withal-not-a-record.l4
+  Hidden: no
   Range: 28:7-28:19
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -47,6 +170,29 @@ File: withal-not-a-record.l4
 
 File: withal-not-a-record.l4
   Hidden: no
+  Range: 28:7-28:19
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    `coats` WITHAL builds a `coats` that takes the standard value of every
+    field that has a TYPICALLY. Write the standard value out once, as a definition
+    of its own, and build the variants of it with BUT WITH:
+
+      `standard coats` MEANS coats WITH <field> IS <value>, <the other fields>
+      `standard coats` BUT WITH <field> IS <another value>
+
+    Then use the standard value where `coats` WITHAL stood.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: withal-not-a-record.l4
+  Hidden: no
   Range: 31:7-31:21
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -58,3 +204,26 @@ File: withal-not-a-record.l4
 
     is one of the alternatives of a type declared with ONE OF, not a record.
     It has no fields to take defaults for, so write just its name.
+
+File: withal-not-a-record.l4
+  Hidden: no
+  Range: 31:7-31:21
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    `NOTHING` WITHAL builds a `NOTHING` that takes the standard value of every
+    field that has a TYPICALLY. Write the standard value out once, as a definition
+    of its own, and build the variants of it with BUT WITH:
+
+      `standard NOTHING` MEANS NOTHING WITH <field> IS <value>, <the other fields>
+      `standard NOTHING` BUT WITH <field> IS <another value>
+
+    Then use the standard value where `NOTHING` WITHAL stood.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)

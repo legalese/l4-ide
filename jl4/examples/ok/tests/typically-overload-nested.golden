@@ -1,8 +1,62 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-overload-nested.l4:16:21-32:
+  I found a problem while checking the definition of `f`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `b` the standard value 1.
+    To let a caller leave `b` out, declare it as a MAYBE:
+    
+      GIVEN b IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER b
+        WHEN NOTHING THEN 1
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      b MEANS 1
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-overload-nested.l4:24:1-204:
   16384
+typically-overload-nested.l4:27:24-35:
+  I found a problem while checking the definition of `scaled`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `rate` the standard value 3.
+    To let a caller leave `rate` out, declare it as a MAYBE:
+    
+      GIVEN rate IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER rate
+        WHEN NOTHING THEN 3
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      rate MEANS 3
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-overload-nested.l4:41:1-37:
   30
   NOTE: rate took its default 3 (declared at typically-overload-nested.l4:27:34-35)

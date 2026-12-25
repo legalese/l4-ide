@@ -1,2 +1,137 @@
 Parsing successful
 Typechecking successful
+grounding-variants.l4:95:46-60:
+  I found a problem while checking the definition of `the tenancy may proceed`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `the applicant is of age` the standard value TRUE.
+    To let a caller leave `the applicant is of age` out, declare it as a MAYBE:
+    
+      GIVEN `the applicant is of age` IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER `the applicant is of age`
+        WHEN NOTHING THEN TRUE
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      `the applicant is of age` MEANS TRUE
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+grounding-variants.l4:96:46-61:
+  I found a problem while checking the definition of `the tenancy may proceed`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `the applicant is bankrupt` the standard value FALSE.
+    To let a caller leave `the applicant is bankrupt` out, declare it as a MAYBE:
+    
+      GIVEN `the applicant is bankrupt` IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER `the applicant is bankrupt`
+        WHEN NOTHING THEN FALSE
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      `the applicant is bankrupt` MEANS FALSE
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+grounding-variants.l4:97:46-61:
+  I found a problem while checking the definition of `the tenancy may proceed`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `a guarantor has signed` the standard value FALSE.
+    To let a caller leave `a guarantor has signed` out, declare it as a MAYBE:
+    
+      GIVEN `a guarantor has signed` IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER `a guarantor has signed`
+        WHEN NOTHING THEN FALSE
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      `a guarantor has signed` MEANS FALSE
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+grounding-variants.l4:142:22-36:
+  I found a problem while checking the definition of `perm4 — presumed and assumed on one rung`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `p` the standard value TRUE.
+    To let a caller leave `p` out, declare it as a MAYBE:
+    
+      GIVEN p IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER p
+        WHEN NOTHING THEN TRUE
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      p MEANS TRUE
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+grounding-variants.l4:144:22-37:
+  I found a problem while checking the definition of `perm4 — presumed and assumed on one rung`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `r` the standard value FALSE.
+    To let a caller leave `r` out, declare it as a MAYBE:
+    
+      GIVEN r IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER r
+        WHEN NOTHING THEN FALSE
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      r MEANS FALSE
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)

@@ -1,14 +1,221 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+nlg-typically-default.l4:21:23-37:
+  I found a problem while checking the type declaration of `With defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `flag` of `With defaults` the standard value TRUE.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard With defaults` MEANS `With defaults` WITH flag [the flag] IS TRUE, <the other fields>
+      `standard With defaults` BUT WITH flag [the flag] IS <another value>
+    
+    Then use the standard value wherever a `With defaults` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+nlg-typically-default.l4:23:24-37:
+  I found a problem while checking the type declaration of `With defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `colour` of `With defaults` the standard value Red.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard With defaults` MEANS `With defaults` WITH colour [the colour] IS Red, <the other fields>
+      `standard With defaults` BUT WITH colour [the colour] IS <another value>
+    
+    Then use the standard value wherever a `With defaults` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+nlg-typically-default.l4:25:23-34:
+  I found a problem while checking the type declaration of `With defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `bonus` of `With defaults` the standard value 5.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard With defaults` MEANS `With defaults` WITH bonus [the bonus] IS 5, <the other fields>
+      `standard With defaults` BUT WITH bonus [the bonus] IS <another value>
+    
+    Then use the standard value wherever a `With defaults` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+nlg-typically-default.l4:27:23-36:
+  I found a problem while checking the type declaration of `With defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `label` of `With defaults` the standard value "x".
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard With defaults` MEANS `With defaults` WITH label [the label] IS "x", <the other fields>
+      `standard With defaults` BUT WITH label [the label] IS <another value>
+    
+    Then use the standard value wherever a `With defaults` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 nlg-typically-default.l4:48:1-106:
   TRUE
 nlg-typically-default.l4:49:1-112:
   TRUE
+nlg-typically-default.l4:54:27-41:
+  I found a problem while checking the definition of `trailing glosses, with defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `flag` the standard value TRUE.
+    To let a caller leave `flag` out, declare it as a MAYBE:
+    
+      GIVEN flag [the flag] IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER flag [the flag]
+        WHEN NOTHING THEN TRUE
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      flag [the flag] MEANS TRUE
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+nlg-typically-default.l4:55:27-40:
+  I found a problem while checking the definition of `trailing glosses, with defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `colour` the standard value Red.
+    To let a caller leave `colour` out, declare it as a MAYBE:
+    
+      GIVEN colour [the colour] IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER colour [the colour]
+        WHEN NOTHING THEN Red
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      colour [the colour] MEANS Red
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+nlg-typically-default.l4:56:27-38:
+  I found a problem while checking the definition of `trailing glosses, with defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `bonus` the standard value 5.
+    To let a caller leave `bonus` out, declare it as a MAYBE:
+    
+      GIVEN bonus [the bonus] IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER bonus [the bonus]
+        WHEN NOTHING THEN 5
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      bonus [the bonus] MEANS 5
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 nlg-typically-default.l4:66:1-85:
   TRUE
 nlg-typically-default.l4:67:1-88:
   TRUE
+nlg-typically-default.l4:71:27-41:
+  I found a problem while checking the definition of `own-line glosses, with defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `flag` the standard value TRUE.
+    To let a caller leave `flag` out, declare it as a MAYBE:
+    
+      GIVEN flag [the flag] IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER flag [the flag]
+        WHEN NOTHING THEN TRUE
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      flag [the flag] MEANS TRUE
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+nlg-typically-default.l4:73:27-40:
+  I found a problem while checking the definition of `own-line glosses, with defaults`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `colour` the standard value Red.
+    To let a caller leave `colour` out, declare it as a MAYBE:
+    
+      GIVEN colour [the colour] IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER colour [the colour]
+        WHEN NOTHING THEN Red
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      colour [the colour] MEANS Red
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 nlg-typically-default.l4:85:1-73:
   TRUE
 nlg-typically-default.l4:86:1-76:

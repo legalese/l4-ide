@@ -36,6 +36,39 @@ File: value-actor-decidable.l4
 
 File: value-actor-decidable.l4
   Hidden: no
+  Range: 49:29-49:44
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `sender` the standard value Alice.
+    To let a caller leave `sender` out, declare it as a MAYBE:
+
+      GIVEN sender IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER sender
+        WHEN NOTHING THEN Alice
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      sender MEANS Alice
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: value-actor-decidable.l4
+  Hidden: no
   Range: 57:11-57:14
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -55,6 +88,39 @@ File: value-actor-decidable.l4
     An actor may only perform its own actions.
 
       `message to` is performed by `Alice`, not by `Bob`.
+
+File: value-actor-decidable.l4
+  Hidden: no
+  Range: 71:29-71:44
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `sender` the standard value Alice.
+    To let a caller leave `sender` out, declare it as a MAYBE:
+
+      GIVEN sender IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER sender
+        WHEN NOTHING THEN Alice
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      sender MEANS Alice
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 
 File: value-actor-decidable.l4
   Hidden: no

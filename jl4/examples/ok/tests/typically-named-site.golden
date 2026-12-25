@@ -1,6 +1,33 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-named-site.l4:8:24-35:
+  I found a problem while checking the definition of `scaled`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `rate` the standard value 3.
+    To let a caller leave `rate` out, declare it as a MAYBE:
+    
+      GIVEN rate IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER rate
+        WHEN NOTHING THEN 3
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      rate MEANS 3
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-named-site.l4:14:1-43:
   assertion satisfied
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
@@ -11,6 +38,114 @@ typically-named-site.l4:17:1-54:
 typically-named-site.l4:18:1-29:
   30
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
+typically-named-site.l4:24:26-39:
+  I found a problem while checking the definition of `describe the paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `colour` the standard value Red.
+    To let a caller leave `colour` out, declare it as a MAYBE:
+    
+      GIVEN colour IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER colour
+        WHEN NOTHING THEN Red
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      colour MEANS Red
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-named-site.l4:25:25-42:
+  I found a problem while checking the definition of `describe the paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `label` the standard value "plain".
+    To let a caller leave `label` out, declare it as a MAYBE:
+    
+      GIVEN label IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER label
+        WHEN NOTHING THEN "plain"
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      label MEANS "plain"
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-named-site.l4:26:27-42:
+  I found a problem while checking the definition of `describe the paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `urgent` the standard value FALSE.
+    To let a caller leave `urgent` out, declare it as a MAYBE:
+    
+      GIVEN urgent IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER urgent
+        WHEN NOTHING THEN FALSE
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      urgent MEANS FALSE
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-named-site.l4:27:30-47:
+  I found a problem while checking the definition of `describe the paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `note` the standard value NOTHING.
+    To let a caller leave `note` out, declare it as a MAYBE:
+    
+      GIVEN note IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER note
+        WHEN NOTHING THEN NOTHING
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      note MEANS NOTHING
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-named-site.l4:35:1-43:
   "plain red, no rush"
   NOTE: colour took its default Red (declared at typically-named-site.l4:24:36-39)
@@ -28,15 +163,123 @@ typically-named-site.l4:44:1-23:
 typically-named-site.l4:45:1-23:
   12
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
+typically-named-site.l4:50:24-35:
+  I found a problem while checking the definition of `countdown`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `step` the standard value 1.
+    To let a caller leave `step` out, declare it as a MAYBE:
+    
+      GIVEN step IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER step
+        WHEN NOTHING THEN 1
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      step MEANS 1
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-named-site.l4:54:1-28:
   5
   NOTE: step took its default 1 (declared at typically-named-site.l4:50:34-35)
 typically-named-site.l4:55:1-39:
   5
   NOTE: step took its default 1 (declared at typically-named-site.l4:50:34-35)
+typically-named-site.l4:61:25-36:
+  I found a problem while checking the definition of `inner`:
+    I found a problem while checking the definition of `use the local one`:
+      TYPICALLY is deprecated, and is to be removed.
+      Nothing is broken: the file still checks, runs and exports as before.
+      
+      This one gives the input `k` the standard value 2.
+      To let a caller leave `k` out, declare it as a MAYBE:
+      
+        GIVEN k IS A MAYBE <type>
+      
+      and where the rule reads it, say what it stands for when it is NOTHING:
+      
+        CONSIDER k
+          WHEN NOTHING THEN 2
+          WHEN JUST v THEN v
+      
+      A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+      If nobody needs to give it another value, take the GIVEN away and define it
+      with MEANS instead:
+      
+        k MEANS 2
+      
+      Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+      
+      The manual explains what to write instead:
+      https://legalese.com/l4/reference/types/defaults-without-typically
+      (doc/reference/types/defaults-without-typically.md)
 typically-named-site.l4:66:1-37:
   assertion satisfied
   NOTE: k took its default 2 (declared at typically-named-site.l4:61:35-36)
+typically-named-site.l4:72:39-52:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `the surcharge` the standard value 100.
+  To let a caller leave `the surcharge` out, declare it as a MAYBE:
+  
+    GIVEN `the surcharge` IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER `the surcharge`
+      WHEN NOTHING THEN 100
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    `the surcharge` MEANS 100
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
+typically-named-site.l4:74:24-35:
+  I found a problem while checking the definition of `scaled with surcharge`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the input `rate` the standard value 3.
+    To let a caller leave `rate` out, declare it as a MAYBE:
+    
+      GIVEN rate IS A MAYBE <type>
+    
+    and where the rule reads it, say what it stands for when it is NOTHING:
+    
+      CONSIDER rate
+        WHEN NOTHING THEN 3
+        WHEN JUST v THEN v
+    
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+    
+      rate MEANS 3
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-named-site.l4:82:1-36:
   assertion satisfied
   NOTE: rate took its default 3 (declared at typically-named-site.l4:74:34-35)

@@ -1,2 +1,56 @@
 Parsing successful
 Typechecking successful
+withal-import-def.l4:10:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `colour` of `Paint` the standard value Red.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
+      `standard Paint` BUT WITH colour IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+withal-import-def.l4:11:26-37:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `coats` of `Paint` the standard value 2.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH coats IS 2, <the other fields>
+      `standard Paint` BUT WITH coats IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+withal-import-def.l4:16:28-39:
+  I found a problem while checking the type declaration of `Order`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `quantity` of `Order` the standard value 1.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Order` MEANS Order WITH quantity IS 1, <the other fields>
+      `standard Order` BUT WITH quantity IS <another value>
+    
+    Then use the standard value wherever a `Order` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)

@@ -1,6 +1,48 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-payload-field.l4:12:33-44:
+  I found a problem while checking the type declaration of `Shape`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `radius` of `Circle` the standard value 1.
+    Write every field of `Circle` wherever one is built, and take the
+    TYPICALLY off the declaration.
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-payload-field.l4:13:30-41:
+  I found a problem while checking the type declaration of `Shape`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `width` of `Rect` the standard value 2.
+    Write every field of `Rect` wherever one is built, and take the
+    TYPICALLY off the declaration.
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-payload-field.l4:15:31-42:
+  I found a problem while checking the type declaration of `Shape`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `side` of `Square` the standard value 3.
+    Write every field of `Square` wherever one is built, and take the
+    TYPICALLY off the declaration.
+    
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-payload-field.l4:31:1-53:
   assertion satisfied
 typically-payload-field.l4:32:1-52:
@@ -11,8 +53,40 @@ typically-payload-field.l4:35:1-64:
 typically-payload-field.l4:38:1-43:
   assertion satisfied
   NOTE: radius took its default 1 (declared at typically-payload-field.l4:12:43-44)
+typically-payload-field.l4:38:19-34:
+  WITHAL is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  `Circle` WITHAL builds a `Circle` that takes the standard value of every
+  field that has a TYPICALLY. Write the standard value out once, as a definition
+  of its own, and build the variants of it with BUT WITH:
+  
+    `standard Circle` MEANS Circle WITH <field> IS <value>, <the other fields>
+    `standard Circle` BUT WITH <field> IS <another value>
+  
+  Then use the standard value where `Circle` WITHAL stood.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
 typically-payload-field.l4:39:1-43:
   assertion satisfied
   NOTE: side took its default 3 (declared at typically-payload-field.l4:15:41-42)
+typically-payload-field.l4:39:19-34:
+  WITHAL is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  `Square` WITHAL builds a `Square` that takes the standard value of every
+  field that has a TYPICALLY. Write the standard value out once, as a definition
+  of its own, and build the variants of it with BUT WITH:
+  
+    `standard Square` MEANS Square WITH <field> IS <value>, <the other fields>
+    `standard Square` BUT WITH <field> IS <another value>
+  
+  Then use the standard value where `Square` WITHAL stood.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
 typically-payload-field.l4:42:1-43:
   assertion satisfied

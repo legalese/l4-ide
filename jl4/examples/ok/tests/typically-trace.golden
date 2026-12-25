@@ -1,6 +1,110 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-trace.l4:9:39-50:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `the rate` the standard value 3.
+  To let a caller leave `the rate` out, declare it as a MAYBE:
+  
+    GIVEN `the rate` IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER `the rate`
+      WHEN NOTHING THEN 3
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    `the rate` MEANS 3
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
+typically-trace.l4:10:39-53:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `has capacity` the standard value TRUE.
+  To let a caller leave `has capacity` out, declare it as a MAYBE:
+  
+    GIVEN `has capacity` IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER `has capacity`
+      WHEN NOTHING THEN TRUE
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    `has capacity` MEANS TRUE
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
+typically-trace.l4:11:39-50:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `the unused` the standard value 7.
+  To let a caller leave `the unused` out, declare it as a MAYBE:
+  
+    GIVEN `the unused` IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER `the unused`
+      WHEN NOTHING THEN 7
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    `the unused` MEANS 7
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
+typically-trace.l4:12:39-60:
+  TYPICALLY is deprecated, and is to be removed.
+  Nothing is broken: the file still checks, runs and exports as before.
+  
+  This one gives the input `the venue` the standard value "Singapore".
+  To let a caller leave `the venue` out, declare it as a MAYBE:
+  
+    GIVEN `the venue` IS A MAYBE <type>
+  
+  and where the rule reads it, say what it stands for when it is NOTHING:
+  
+    CONSIDER `the venue`
+      WHEN NOTHING THEN "Singapore"
+      WHEN JUST v THEN v
+  
+  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+  If nobody needs to give it another value, take the GIVEN away and define it
+  with MEANS instead:
+  
+    `the venue` MEANS "Singapore"
+  
+  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+  
+  The manual explains what to write instead:
+  https://legalese.com/l4/reference/types/defaults-without-typically
+  (doc/reference/types/defaults-without-typically.md)
 typically-trace.l4:48:1-19:
   6
   ─────

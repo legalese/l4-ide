@@ -1,6 +1,78 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-record-construction.l4:11:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `colour` of `Paint` the standard value Red.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
+      `standard Paint` BUT WITH colour IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-record-construction.l4:13:32-49:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `note` of `Paint` the standard value NOTHING.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH note IS NOTHING, <the other fields>
+      `standard Paint` BUT WITH note IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-record-construction.l4:14:26-43:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `label` of `Paint` the standard value "plain".
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH label IS "plain", <the other fields>
+      `standard Paint` BUT WITH label IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+typically-record-construction.l4:15:27-42:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `rush` of `Paint` the standard value FALSE.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Paint` MEANS Paint WITH rush IS FALSE, <the other fields>
+      `standard Paint` BUT WITH rush IS <another value>
+    
+    Then use the standard value wherever a `Paint` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-record-construction.l4:26:1-21:
   Red
   NOTE: colour took its default Red (declared at typically-record-construction.l4:11:36-39)
@@ -34,6 +106,24 @@ typically-record-construction.l4:44:1-49:
   NOTE: colour took its default Red (declared at typically-record-construction.l4:11:36-39)
 typically-record-construction.l4:45:1-52:
   assertion satisfied
+typically-record-construction.l4:54:27-41:
+  I found a problem while checking the type declaration of `Brick`:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+    
+    This one gives the field `baked` of `Brick` the standard value TRUE.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+    
+      `standard Brick` MEANS Brick WITH baked IS TRUE, <the other fields>
+      `standard Brick` BUT WITH baked IS <another value>
+    
+    Then use the standard value wherever a `Brick` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 typically-record-construction.l4:56:1-40:
   assertion satisfied
   NOTE: baked took its default TRUE (declared at typically-record-construction.l4:54:37-41)

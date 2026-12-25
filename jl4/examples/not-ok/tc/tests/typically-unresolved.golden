@@ -3,6 +3,39 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: typically-unresolved.l4
   Hidden: no
+  Range: 12:21-12:34
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the input `x` the standard value zzz.
+    To let a caller leave `x` out, declare it as a MAYBE:
+
+      GIVEN x IS A MAYBE <type>
+
+    and where the rule reads it, say what it stands for when it is NOTHING:
+
+      CONSIDER x
+        WHEN NOTHING THEN zzz
+        WHEN JUST v THEN v
+
+    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
+    If nobody needs to give it another value, take the GIVEN away and define it
+    with MEANS instead:
+
+      x MEANS zzz
+
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
+
+File: typically-unresolved.l4
+  Hidden: no
   Range: 12:31-12:34
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -29,6 +62,30 @@ File: typically-unresolved.l4
     inside a decision function's OTHERWISE branch:
     declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
     CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+
+File: typically-unresolved.l4
+  Hidden: no
+  Range: 17:21-17:34
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated, and is to be removed.
+    Nothing is broken: the file still checks, runs and exports as before.
+
+    This one gives the field `level` of `Gauge` the standard value yyy.
+    Write the standard value out once, as a definition of its own, and build
+    the variants of it with BUT WITH:
+
+      `standard Gauge` MEANS Gauge WITH level IS yyy, <the other fields>
+      `standard Gauge` BUT WITH level IS <another value>
+
+    Then use the standard value wherever a `Gauge` was built with this field left out.
+    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+
+    The manual explains what to write instead:
+    https://legalese.com/l4/reference/types/defaults-without-typically
+    (doc/reference/types/defaults-without-typically.md)
 
 File: typically-unresolved.l4
   Hidden: no
