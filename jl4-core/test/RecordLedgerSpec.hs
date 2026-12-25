@@ -666,6 +666,15 @@ spec = describe "STATE-AS-LEDGER: RECORD/COMMIT/ATTEST (M1 write) + RECALL (M1.5
         [ "GIVETH A NUMBER", "rate MEANS (RECORD `m` IS 1) PLUS 0", "", "#EVAL rate PLUS rate" ])
         `shouldReturn` ([], [])
 
+    -- a value that is not a duty is worked out once and shared, so both sides of an
+    -- ROR reach the one write: the tracking of who reached it
+    it "a write that is a number is shared, and the other side is noted as reaching it" $ do
+      let rate = [ "GIVETH A NUMBER", "`the rate` MEANS (RECORD `m` IS 1) PLUS 3", "" ]
+          waits name party act = def name [ "PARTY " <> party <> " MUST " <> act <> " WITHIN `the rate`" ]
+      allSides (program (rate <> waits "left" "P" "x" <> waits "right" "Q" "y") "left ROR right"
+        [ "  PARTY P DOES x AT 1", "  PARTY Q DOES y AT 2" ])
+        `shouldReturn` [([0], [[1]])]
+
     it "a write inside a RAND and no ROR is not tracked, and a name both sides use writes for each" $
       allSides (program
         (shared <> through "left" "P" "x" "`shared tail`" <> through "right" "Q" "y" "`shared tail`")
