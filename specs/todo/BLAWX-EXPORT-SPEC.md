@@ -444,9 +444,9 @@ wasteful.
   silently reading as false, and scenario-editor `false`/`unknown` states behave correctly
   (the fact-scenario translator asserts `-p` for false and the abduction pair for unknown
   **[E]**).
-- `NOT` over a **computed** decision → negation-as-failure `not p(A)`: the decision's rules are
-  a total definition, so failure-to-prove coincides with L4 falsity whenever inputs are
-  complete.
+- `NOT` over a **computed** decision → ~~negation-as-failure `not p(A)`~~ the classical complement `-p(A)`, written out from the decision's own rules (amended 2026-12-25, §8.5).
+  The ruled text said the rules are a total definition, so failure-to-prove coincides with L4 falsity whenever inputs are complete.
+  That holds only when every input the decision reads has been answered, and "complete" is what the scenario editor does not promise.
 
 `UNLESS d` denotes `AND NOT d` (Mode A, default — semantics-identical by construction). Mode B
 (R6, flag-gated) emits the Blawx-idiomatic form instead: the main rule marked _defeasible_, the
@@ -1254,6 +1254,26 @@ signed dependency graph and stratification check (its §2.5) is the soundness ga
 tolerates them, but the L4-oracle determinism obligation does not.
 
 **ANSWERED 2026-08-18 (Meng).** As proposed; CWA bridges are yes-later, driven by a corpus need.
+
+**Amended 2026-12-25 (issue #1177).**
+Decided by Claude 2026-12-25, pending Meng's review.
+The third form of the proposal, `not p(A)` for a computed decision, gave a "yes" for an input nobody had answered.
+`NOT d` with `d IF p's isBanned` held for a person with no `isBanned` fact, where L4 stops ("I needed to know the value of `isBanned`") and the emitted header promises no model.
+The reason the proposal gave for it, that a decision's rules are a total definition, holds only when every input is answered.
+The lowering now writes the classical complement `-p(A)` for each computed decision that some rule negates.
+It is built from the decision's own rules and needs no CWA bridge.
+A bridge of the form `-p(A) :- subject(A), not p(A)` would hold for an unanswered input as well, which is the failure.
+For each condition of a rule, the complement has one rule that holds the conditions before it and then the complement of that condition.
+The complement of `p` is `-p`, of `-p` is `p`, of `NOT c` is `c`, and of a comparison is the opposite comparison.
+A projection of a field and a call that returns a value are never complemented and stay positive, so an unanswered field still gives no model.
+A decision with several rules gets one helper predicate for each rule that fails in more than one way, so the size is linear.
+A decision that is recursive, whose arguments are not distinct variables, that ranges over a variable no field or call fixes, or that depends on a list collected from inputs has no sound complement.
+A `NOT` over such a decision is refused by name, and there is no fallback to `not p`.
+The header line this section required is reworded to say how `NOT` is written.
+Measured on the corpus on 2026-12-25: ten of the 45 files that export negate a computed decision, all ten still export, and none is newly refused.
+L4 decides `a AND b` and `a OR b` from either side, and the complement reads a rule's conditions in order.
+So for `NOT (a AND b)` with `a` unanswered and `b` denied, L4 answers and the export has no model.
+The export may say less than L4, and in the shapes checked it did not say more.
 
 ### 8.6 R6 — defeasibility: Mode A default; Mode B (`--idiomatic-defeat`) flag-gated
 
@@ -2824,7 +2844,8 @@ blawx_comparison(Income,lte,100000).
 ```
 
 `sec_2_section` (the `WHERE` helper as an auxiliary predicate; `NOT` on the input via `-`, on
-the computed decision via `not`, per R5; triples elided):
+the computed decision via `not`, per R5 as ruled on 2026-08-18; the lowering now writes `-` there
+too, §8.5; triples elided):
 
 ```prolog
 according_to(sec_2_section,veteran_bonus,A,250) :- applicant(A),

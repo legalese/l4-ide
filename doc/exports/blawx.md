@@ -108,6 +108,43 @@ The **decision-rule subset**, relationalized. Because the target is a logic prog
 function, the shape changes more than in the other exports: a decision's result becomes an
 argument position, and the body becomes a conjunction of goals to satisfy.
 
+## How `NOT` is written
+
+s(CASP), the reasoner under Blawx, has two kinds of "not".
+**Negation as failure**, written `not p`, means "`p` cannot be shown".
+It holds when nobody has said that `p` is true, whether or not anyone has said that `p` is false.
+**Classical negation**, written `-p`, means "`p` is shown to be false".
+It holds only when `-p` has been stated, or can be worked out from rules.
+
+L4 stops, and says which value it needed, when a rule reads an input that nobody has answered.
+The export therefore uses classical negation wherever a rule says `NOT`, because negation as failure would turn an unanswered input into a "yes".
+Every exported file says so in its header.
+
+| In your L4                                                      | In the s(CASP)                                                                   |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `NOT` over a comparison                                         | the opposite comparison: `AT LEAST 18` becomes `blawx_comparison(Age,lt,18)`     |
+| `NOT` over an input (a record field, or an `ASSUME`d predicate) | `-p(X)`, which the scenario supplies by denying the input                        |
+| `NOT` over a decision that other rules of the module define     | `-p(X)`, a rule worked out from the decision's own rules and written beside them |
+
+Take a decision `may enter` that holds when ``NOT p's `is in disgrace` ``, where `is in disgrace` holds when the field `is banned` does.
+Beside the rule that defines `is in disgrace`, the export writes the rule that says when it is false:
+
+```prolog
+according_to(sec_2_section,-is_in_disgrace,P) :- person(P),
+-is_banned(P).
+```
+
+A person nobody has said anything about gets no model for `may_enter`, and so does a person who is banned.
+A person who has been denied as banned gets one.
+The shipped example is [`negated-decision.l4`](../../jl4/examples/blawx/negated-decision.l4).
+
+The complement of a decision holds when every one of its rules fails, so it is built rule by rule.
+A rule that fails in more than one way, such as an `AND` whose conditions can each be false, gets a helper rule of its own, named after the decision and the number of the rule.
+The helper is not declared to the scenario editor, because nobody states a fact about it.
+A condition counts as the one that makes a rule fail only if every condition before it holds, in the order you wrote them.
+L4 decides an `AND` or an `OR` from either side, so for `NOT (a AND b)` with `a` unanswered and `b` denied L4 answers `TRUE` and the export has no model.
+The export can say less than L4; in every shape checked, it did not say more.
+
 ## What doesn't survive
 
 Two different things happen, and it matters which one you are looking at.
@@ -132,6 +169,13 @@ a fixture under `jl4/examples/blawx/not-ok/`:
 - a subjectless nullary input
 - **unstratified negation** — a cycle through a negation. The shared middle-end admits it; the
   Blawx leg is where it is refused.
+- **a `NOT` over a decision whose complement cannot be worked out.** The complement is built from
+  the decision's own rules, so a decision that is recursive cannot be negated, and neither can one
+  that depends on a list collected from inputs: a list built from partial answers is short without
+  saying so, and its complement would answer for an input nobody gave. The refusal names the
+  decision, and the export does not write `not` instead. The two fixtures are
+  `negated-recursive.l4` and `negated-collected-inputs.l4`. Write the negated condition out in the
+  rule that needs it, or state the decision the other way round.
 - **`EQUALS` (or a disequality) on two whole records** — including records inside a `LIST OF` or a
   `LIST OF MAYBE`. L4 compares records by value, Blawx compares objects by atom, and the test
   flattening gives each _occurrence_ of a record value its own object — so two structurally equal
@@ -220,11 +264,15 @@ Two limits our encodings hit on an unmodified Blawx, both reported upstream. Nei
 your L4, and hitting one does not mean the export is broken:
 
 - the interview endpoint's assumption-finding can crash on classical negation in the answer tree,
-  which our negation-carrying encodings trigger; and
+  which our negation-carrying encodings trigger, including the negation of a decision; and
 - abductive search gets impractically slow when input predicates are left unpinned — pinning a
   couple of pruning facts is the difference between seconds and minutes.
 
 The test-editor `run/` path is unaffected, which is why demos drive it.
+
+A third limit is in the file we write.
+The `interview` test declares each input abducible as true only, so a decision that can only be reached through a `NOT` has no hypothetical answer there: run under s(CASP) 1.1.4, the interview for `alcohol.l4` finds none, and neither does the one for `rodents.l4`.
+State the input as denied in the scenario instead, which is what `NOT` over an input needs.
 
 ## Where to look
 

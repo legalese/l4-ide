@@ -216,10 +216,11 @@ which is what becomes the justification tree.
 
 Law needs both, and the difference is load-bearing: "the register does not
 show a conviction" (`not convicted(X)`) is not the same claim as "the
-register shows an acquittal" (`-convicted(X)`). The L4→Blawx bridge leans
-on exactly this distinction: a user _denying_ an input becomes a classical
-`-p` fact, while a _computed_ predicate that simply fails to fire is `not p`
-(spec R5). L4's own analogue of the closed-world default is documented in
+register shows an acquittal" (`-convicted(X)`).
+The L4→Blawx bridge leans on exactly this distinction.
+A user _denying_ an input becomes a classical `-p` fact, and a `NOT` over a _computed_ predicate becomes a classical `-p` too, concluded by a rule worked out from the predicate's own rules.
+So nothing is made false only because nobody said it was true (spec R5).
+L4's own analogue of the closed-world default is documented in
 the [`negation-as-failure` library](../../reference/libraries/negation-as-failure.md).
 
 **3. Duals: "why not" is a real proof.** For every rule defining `p`,
