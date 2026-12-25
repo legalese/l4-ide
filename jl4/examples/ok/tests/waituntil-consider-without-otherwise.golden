@@ -1,0 +1,23 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+waituntil-consider-without-otherwise.l4:61:1-48:
+  TRUE
+waituntil-consider-without-otherwise.l4:62:1-47:
+  FALSE
+waituntil-consider-without-otherwise.l4:63:1-52:
+  FALSE
+waituntil-consider-without-otherwise.l4:64:1-41:
+  2
+waituntil-consider-without-otherwise.l4:66:1-36:
+  The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in, so it has no party and no action: a branch that names a party or an action of your own types does not match it.
+  Add a branch that takes the party and the action as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch.
+waituntil-consider-without-otherwise.l4:67:1-33:
+  The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in, so it has no party and no action: a branch that names a party or an action of your own types does not match it.
+  Add a branch that takes the party and the action as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch.
+waituntil-consider-without-otherwise.l4:68:1-50:
+  The party of a WAITUNTIL reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in, so it has no party: a branch that names a value of your own types does not match it.
+  Add a catch-all OTHERWISE branch.

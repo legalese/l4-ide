@@ -1,0 +1,68 @@
+-- A CONSIDER with a branch for every party, or for every action, of the types
+-- its rule declares, and no OTHERWISE, is exhaustive: `l4 check` says nothing
+-- of it. A WAITUNTIL is an event that nobody acted in, and its party and its
+-- action are not any party or action of those types, so no such branch matches
+-- it (legalese/l4-ide#1308).
+--
+-- A rule given one stopped with "The value EVENT OF &64@file, &65@file,
+-- &119@file reached a CONSIDER that has no branch for it ... The typechecker's
+-- exhaustiveness warning lists all missing branches", which showed heap
+-- references and pointed to a warning that `l4 check` had never given. It
+-- stops now with a message that says the event is a WAITUNTIL, shown as it is
+-- written, and what to add.
+--
+-- What does not change, and is here so that it stays: an event somebody acted
+-- in is matched as before; a branch that takes the party and the action as
+-- names matches a WAITUNTIL, and so does an OTHERWISE.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amt IS A NUMBER
+
+GIVEN e IS AN EVENT Person Action
+GIVETH A BOOLEAN
+`by the seller` e MEANS
+  CONSIDER e
+  WHEN EVENT Seller a t THEN TRUE
+  WHEN EVENT Buyer a t THEN FALSE
+
+GIVEN e IS AN EVENT Person Action
+GIVETH A BOOLEAN
+`a delivery` e MEANS
+  CONSIDER e
+  WHEN EVENT p delivery t THEN TRUE
+  WHEN EVENT p (payment n) t THEN FALSE
+
+GIVEN e IS AN EVENT Person Action
+GIVETH A BOOLEAN
+`by the seller, with OTHERWISE` e MEANS
+  CONSIDER e
+  WHEN EVENT Seller a t THEN TRUE
+  OTHERWISE FALSE
+
+GIVEN e IS AN EVENT Person Action
+GIVETH A NUMBER
+`the time, by names` e MEANS
+  CONSIDER e
+  WHEN EVENT p a t THEN t
+
+GIVEN e IS AN EVENT Person Action
+GIVETH A NUMBER
+`the party, then every party` e MEANS
+  CONSIDER e
+  WHEN EVENT p a t THEN
+    CONSIDER p
+    WHEN Seller THEN 1
+    WHEN Buyer THEN 2
+
+#EVAL `by the seller` (EVENT Seller delivery 1)
+#EVAL `a delivery` (EVENT Buyer (payment 5) 1)
+#EVAL `by the seller, with OTHERWISE` (WAITUNTIL 2)
+#EVAL `the time, by names` (WAITUNTIL 2)
+
+#EVAL `by the seller` (WAITUNTIL 2)
+#EVAL `a delivery` (WAITUNTIL 2)
+#EVAL `the party, then every party` (WAITUNTIL 2)

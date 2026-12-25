@@ -8516,18 +8516,48 @@ matchGivens' closureEnv ns f rs = do
         internalException $
           RuntimeTypeError "given signatures' values' lengths do not match"
 
+-- | What a CONSIDER that has no branch for a value shows of it. The party or the
+-- action of a WAITUNTIL, and an event that is one, are shown as what they are
+-- and not as a constructor or the heap references of one: no branch that names
+-- a party or an action of the declared types can match them, and a rule that
+-- has one for every party or every action and no OTHERWISE reaches this when it
+-- is given a WAITUNTIL (legalese/l4-ide#1308).
+unmatchedValue :: WHNF -> Machine Unmatched
+unmatchedValue val = case waitUntilPart val of
+  Just part -> pure (UnmatchedWaitUntilPart part)
+  Nothing -> case val of
+    ValEvent p a t -> do
+      clock <- (\ pw aw -> isJust (pw >>= waitUntilPart) || isJust (aw >>= waitUntilPart)) <$> peekWHNF p <*> peekWHNF a
+      if clock
+        then UnmatchedWaitUntil <$> (timeAsWritten t)
+        else pure (UnmatchedValue val)
+    _ -> pure (UnmatchedValue val)
+ where
+  -- the time of the event as it is written, where it is a number or a date
+  -- already, or a literal that has not been looked at
+  timeAsWritten t = readThunk t >>= \ case
+    WHNF w           -> pure (shown w)
+    WHNFWhen _ w _ _ -> pure (shown w)
+    Unevaluated _ (Lit _ lit) _ -> shown <$> runLit lit
+    Unevaluated {}   -> pure Nothing
+  shown = \ case
+    w@(ValNumber _) -> Just (prettyLayout w)
+    w@(ValDate _)   -> Just (prettyLayout w)
+    _               -> Nothing
+
 matchBranches :: Maybe PmGroup -> Reference -> Environment -> [Branch Resolved] -> Machine Config
 matchBranches clauses scrutinee _env [] = do
   -- The scrutinee has been forced by the failed branch matches, so we can
   -- usually show the actual value in the error instead of a heap reference.
   thunk <- readThunk scrutinee
-  userException $ NonExhaustivePatterns clauses case thunk of
-    WHNF val          -> Right val
+  shown <- case thunk of
+    WHNF val          -> unmatchedValue val
     -- A context-dependent cache still holds the value the branches were
     -- matched against, so it names the scrutinee just as well as a plain
     -- 'WHNF'; we are inside that very force, so it cannot be stale here.
-    WHNFWhen _ val _ _ -> Right val
-    Unevaluated{}     -> Left scrutinee
+    WHNFWhen _ val _ _ -> unmatchedValue val
+    Unevaluated{}     -> pure (UnmatchedUnforced scrutinee)
+  userException $ NonExhaustivePatterns clauses shown
 matchBranches _clauses _scrutinee env (MkBranch _ann (Otherwise _ann') e : _) =
   continueExpr env e
 matchBranches clauses scrutinee env (MkBranch _ann (When _ann' pat) e : branches) = do
