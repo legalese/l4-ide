@@ -177,7 +177,7 @@ Those inner parentheses are load-bearing — `%` is a **postfix operator**, so `
 `(JUST 8)%` and is rejected with "The input to '%' is expected to be of type NUMBER but is here
 of type MAYBE OF NUMBER".
 
-**Not** `TYPICALLY` for this job. It looks like the same idea and is not — see [7.4](#e7-4).
+**Not** `TYPICALLY` for this job; it is deprecated, to be removed, and 7.4 says what to write for a usual value that the source does not state.
 **Not**, either, a plain `BOOLEAN` "the parties agreed a rate" beside a separate `NUMBER` "the rate
 agreed": that admits the record where the boolean is `FALSE` and the number is 8%, and every reader
 has to remember which field governs.
@@ -195,72 +195,90 @@ is", and entry [3.1](03-quantities-and-calculation.md#e3-1) for the neighbouring
 
 <a id="e7-4"></a>
 
-## 7.4 `TYPICALLY` — a usual value, taken when a call or a construction leaves it out
+## 7.4 A usual value for an input or a field — a `MAYBE` and a fallback, or a named standard value
 
-**If the source says** nothing at all. `TYPICALLY` is not a translation of a drafting phrase; it is
-an annotation you add to record the usual value of an input, for the benefit of whoever has to fill
-the form, and for a call that leaves the input out.
+**If the source says** nothing at all.
+A usual value is not a translation of a drafting phrase.
+It is the value the encoding uses when a case leaves a fact out, so that whoever fills the form need not say it.
+Where the source does state the value ("at 5% per annum"), use [7.3](#e7-3): the source then names it, and a provision can cite it.
 
-**It is doing** three things. A **section `GIVEN`** that carries one is used by every rule that reads
-it and is given no value. A **rule's own `GIVEN`** that carries one may be left out of a `WITH` call
-that names the rule's inputs, and a **record field** that carries one may be left out of a `WITH`
-construction: the call or the construction takes the default. So may a field of an `ONE OF`
-alternative that carries data (`Rect HAS width IS A NUMBER TYPICALLY 2, height IS A NUMBER`: `Rect WITH height IS 5`). A record built from every one of its defaults is written `T WITHAL`. And at the boundary (`l4 batch`, the
-service) a case that leaves the fact out takes it and says so under `presumed`; an exported schema
-lists such an input as optional, with its default.
+`TYPICALLY` and `WITHAL` were the spellings for this.
+They are **deprecated, to be removed**: do not write them in a new file, and do not copy one from an old file.
+Existing files that use them keep working, with no date or release promised for the removal.
+The reference page [Defaults without `TYPICALLY`](../../../../doc/reference/types/defaults-without-typically.md) has each recipe on a file you can run, and says which uses have no replacement yet.
 
-**Write** it beside the type, and leave the field out where the usual value is what the source means:
+**It is doing** one of three jobs, and each has its own replacement.
+
+- **An input a caller may leave out** at the boundary (`l4 batch`, the service): make it a `MAYBE`, and say in the rule what to use when there is nothing.
+- **A record whose fields have usual values:** write the usual record once, under a name, and copy it with `BUT WITH` where one case differs.
+- **A fixed value that nobody overrides:** a plain definition.
+
+**Write** the input a caller may leave out as a `MAYBE`, and the usual value as its own named definition, joined with `fromMaybe` as in [7.3](#e7-3):
+
+```l4
+IMPORT prelude
+
+-- the usual notice period: the encoding's choice, the source states none
+`the usual notice, in days` MEANS 28
+
+@export Is the notice long enough? Leave out the contract's period and the usual 28 days apply.
+GIVEN `days of notice given` IS A NUMBER
+      `days of notice the contract requires` IS A MAYBE NUMBER
+GIVETH A BOOLEAN
+`the notice is long enough` MEANS
+    `days of notice given` AT LEAST
+      fromMaybe `the usual notice, in days` `days of notice the contract requires`
+```
+
+`#ASSERT` on `` `the notice is long enough` 30 NOTHING `` holds, and on `` `the notice is long enough` 30 (JUST 60) `` it does not.
+`l4 batch` with the case `{"days of notice given": 30}` answers `true` and lists `days of notice the contract requires` under `presumed`; with `"days of notice the contract requires": 60` it answers `false` and presumes nothing.
+In a file, a call has to say `NOTHING` or `JUST 60` for the input: a positional call that writes `60` is a type error, and a `WITH` call that leaves the input out is a check error.
+The input's published type is now `MAYBE NUMBER`, and a schema that used to show `"default": 28` shows no value.
+Two more changes are silent.
+A case that says `null` (or `{}`) for the input is `NOTHING`: it takes the fallback, is not listed under `presumed`, and `--presumption hard` accepts it, where `TYPICALLY` refused it.
+A misspelt name for the input is ignored and leaves the input out (listed under `presumed`), where `TYPICALLY` refused it.
+
+Where the usual value depends on other facts, put the other facts in the fallback; the fallback is worked out where it is read, which a `TYPICALLY` value could not do.
+
+For a record whose fields have usual values, write the usual record out once and vary it:
 
 ```l4
 DECLARE `Employment terms` HAS
-    `days of notice the contract requires` IS A NUMBER TYPICALLY 28
-    `the employee is under duress`         IS A BOOLEAN TYPICALLY FALSE
+    `days of notice the contract requires` IS A NUMBER
+    `the employee is under duress`         IS A BOOLEAN
     `the employee`                         IS A STRING
 
 GIVETH A `Employment terms`
-`the standard terms` MEANS `Employment terms` WITH `the employee` IS "Alex"
+`the standard terms` MEANS
+    `Employment terms` WITH `days of notice the contract requires` IS 28
+                          , `the employee is under duress` IS FALSE
+                          , `the employee` IS "Alex"
+
+GIVETH A `Employment terms`
+`terms with longer notice` MEANS
+    `the standard terms` BUT WITH `days of notice the contract requires` IS 90
 ```
 
-Asked for the notice, ``#EVAL `the standard terms`'s `days of notice the contract requires` `` gives `28`.
+``#EVAL `terms with longer notice`'s `days of notice the contract requires` `` gives `90`, and ``#EVAL `terms with longer notice`'s `the employee` `` gives `"Alex"`: `BUT WITH` copies every field it does not name.
+`BUT WITH` is not among the spellings this skill has measured on `main`, and [dialects.md](../dialects.md) records that `main` rejects `TYPICALLY`; with the target `main`, write each variant out in full with `WITH`, and put the usual value in the `@desc`.
 
-When the usual value of **every** field is what the source means, write the record as `T WITHAL` and nothing else: `` `Employment terms` WITHAL `` is an error naming `the employee`, which has no `TYPICALLY`, and a record whose fields all carry one has no such error.
-Do not restate the defaults as a named constant for call sites to pass; edit one of the two and the encoding silently runs on the other.
-To change one field, use `WITH` and name it: no field may follow `WITHAL`, so `Paint WITHAL coats IS 3` is a parse error, and so is any name written after `WITHAL`.
+**Not** a field left out of a construction.
+`` `Employment terms` WITH `the employee` IS "Alex" `` on a record with no usual values is a check error that names every field left out, and a construction or call by position gives every input as it always did.
 
-**Not** a way to leave something out by position. `` `Employment terms` OF "Alex" `` is rejected: a
-construction or call by position gives every input. A field with **no** `TYPICALLY` is still
-required at a `WITH` construction, and a misspelt name is still an error.
+**Not** `TYPICALLY` or `WITHAL`, whatever an old file or an old page shows.
 
-**Not** a `TYPICALLY` on a field with a `MEANS` clause. A computed field's value always comes from
-its `MEANS`, so a default could never be used, and the checker says so. Only a record's fields can be
-computed: a `MEANS` on a field of a `ONE OF` alternative is a check error too.
+**Not** an `ASSUME` that carries a `TYPICALLY` moved to a section `GIVEN` with the clause.
+On an `ASSUME` the clause was checked and recorded and no run ever took it, so write the section `GIVEN` without it, and write a usual value you want now as a `MAYBE` input.
 
-**Not** a default that is itself a calculation. A `TYPICALLY` value must be a fixed value written
-out (`28`, `"yes"`, `TRUE`, `NOTHING`, a constructor of your own `ONE OF` type); it cannot name another
-`GIVEN` or a definition, and that is ruled (HAIRCUT, 2026-10-12), not a gap. For a default that is
-worked out, or one a provision should be able to cite, write it as in [7.3](#e7-3): a named definition
-plus `fromMaybe`. Where the input may be left out of a call or a case and its usual value depends on
-other facts, make it a `MAYBE` whose default is `NOTHING` and work the fallback out where it is read:
+**Not** a way to show inside the file that an answer rests on a presumption.
+`#EVAL` lists nothing here, because a call in a file writes `NOTHING` itself.
+`l4 batch` and the service list, under `presumed`, a `MAYBE` input that a case left out and the answer read.
 
-```l4
-§ `Pricing`
-    GIVEN `list price` IS A NUMBER TYPICALLY 100
-          discount IS A MAYBE NUMBER TYPICALLY NOTHING
+**Not** a way to give a client the usual value in the published schema, to take the question order of a wizard from a yes-or-no default, or to let a `WITH` override a section `GIVEN`'s usual value: none of these has a replacement yet.
+If the brief needs one of them, ask the user before writing `TYPICALLY`: it still works today, but it is deprecated, and the encoding will have to change when it goes (decided by Claude 2026-12-26, pending Meng's review).
+`l4 export openfisca` and `l4 export blawx` refused a rule written the `MAYBE` way when run on it; the reference page has the detail.
 
-GIVETH A NUMBER
-`the discount` MEANS CONSIDER discount
-                       WHEN JUST d THEN d
-                       OTHERWISE `list price` DIVIDED BY 10
-```
-
-**Not** a way to show that an answer rests on a presumption inside the file. `#EVAL` does not list the
-defaults it took. `l4 batch` and the service list, under `presumed`, a default a case left out and the
-answer read, and also a default the rules take themselves, as here, in either presumption mode, as
-`WITH the rule: the input`; an entry that starts with `WITH` is not an input of the case.
-
-**See** the corpus examples `jl4/examples/ok/typically-named-site.l4` (a rule's inputs) and
-`jl4/examples/ok/typically-record-construction.l4` (a record's fields), `jl4/examples/ok/withal.l4` (a record built from every default), and `jl4/examples/ok/typically-basic.l4`
-for the annotation on record fields, rule `GIVEN` inputs and `ASSUME` declarations.
+**See** the reference page [Defaults without `TYPICALLY`](../../../../doc/reference/types/defaults-without-typically.md), whose example files `doc/reference/types/defaults-without-typically-maybe.l4`, `-record.l4`, `-constant.l4` and `-age.l4` run each recipe.
 
 <a id="e7-5"></a>
 
