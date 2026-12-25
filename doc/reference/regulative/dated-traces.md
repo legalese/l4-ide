@@ -73,7 +73,8 @@ NOTE: the clock stands at 1
 ```
 
 `l4 lts` says the same in its own words (`after 1 event, the clock stands at 1`).
-Both read the time of the last event in the order the run takes the events, and a `WAITUNTIL` counts as one; `l4 lts` reads the time of an event the run looked at from the run, so an event given as a rule that names one has its time too, and a time that reads a ledger is the one the run read: for a contract that has not ended the clock is that time alone.
+Both stand where the run does: for a contract that has not ended, at the clock its live obligations end at, which is the time of the last event in the order the run takes the events, and a `WAITUNTIL` counts as one.
+`l4 lts` reads that clock from the run's own log, where it says "no more events; still waiting", and not from the text of the trace. So an event given as a rule that names one has its time too, a time that reads a ledger is the one the run read, and an alternative held apart from the other (an `ROR` whose first part can `REFUSE`) that was lost at an early event does not take the clock back to that event.
 A `WAITUNTIL` stays where it is written, so one written after a later event moves the clock back: `PARTY tenant DOES ping AT 5` and then `WAITUNTIL 3` stand at 3 in `l4 run` and in `l4 lts`.
 A time that cannot be worked out before the events run (above) stays where it is written too, and both read it where the run reaches it: if a name takes more than 100 000 steps to come to 5, the events written at that name and then at 3 leave the clock at 3, whichever of the two commands says it.
 `l4 run` prints no clock once the contract has ended, with `FULFILLED` or a breach, and `l4 lts` then stands where the contract ended, or at the time of the last event in the run's order if that is later: an event written after the end is looked at by nothing, and does not say where the contract ended (the `seenAt` of a breach in `l4 lts --json` is where it ended).

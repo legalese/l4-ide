@@ -862,23 +862,35 @@ atItsOwnClock pos = case pos.posResidual of
 -- are handed in, and so is a 'Stamp' for each event of the trace and of the
 -- appended ones, in the order they are written (the two lists run together).
 --
--- A trace that starts at a number stands at the time of the last event in the
--- order the run takes them ('eventsInRunOrder'), a @WAITUNTIL@ one of them: one
--- written after a later event moves the clock back, as it does the run's. The
--- time of an event the run looked at is read from the run's log (the stamp of
--- the last event a step of its own log is for, a re-offered look not counted),
--- not from the text of the trace, so an event given as an expression whose time
--- the text does not show (a rule that names an event) has its time, and so does
--- one whose time reads something outside the run that the run has (a ledger):
--- for a contract that has not ended the run looked at every event, and the clock
--- is that time alone. A contract that ended early is looked at no further: an
+-- A trace that starts at a number stands where the run does. For a contract that
+-- has not ended that is the clock its live obligations end at, which the run's
+-- log has: the clock of the steps that say "no more events; still waiting"
+-- ('Waiting'), one for each obligation that is live when the events run out. The
+-- run's clock is read there, and not from the order of the log or the text of the
+-- trace, because the machine does not log the events in the order it takes them
+-- when an alternative is held apart from the other (@ROR@, the log of the first
+-- alternative over every event and then the second's, legalese/l4-ide#1351):
+-- the last event in the log can be one the live alternative looked at long
+-- before. A @WAITUNTIL@ written after a later event moves it back, as it does
+-- the run's, an event given as an expression whose time the text does not show
+-- (a rule that names an event) has its time, and so does one whose time reads
+-- something outside the run that the run has (a ledger). Every live obligation has
+-- looked at every event, so they end at one clock; the latest is taken if ever
+-- they do not. A contract that ended early is looked at no further: an
 -- event written after the end is in the text only, and the clock is the later of
--- the time of the last event written, in the run's order, and the time of the
--- last one the run looked at, so that it stands where it ended or at that event
--- if that is later. That is the one rule for this clock, here
--- (legalese/l4-ide#1348). Only a trace with no event, or none the log has a
--- step for, stands at the largest of the stamps, the start and the clocks that
--- the trace's own run logged, as it did.
+-- the time of the last event written, in the run's order ('eventsInRunOrder'),
+-- and the time of the last event the run looked at (the stamp of the last event a
+-- step of its own log is for, a re-offered look not counted), so that it stands
+-- where it ended or at that event if that is later. That is the one rule for
+-- this clock, here (legalese/l4-ide#1348). Before the run has looked at an event
+-- (a trace with no event) an obligation stands where it was left, and the clock
+-- is not read from it: a duty an earlier call left at 2 stands at 2 in a trace
+-- that begins at 4 (legalese/l4-ide#1273). The clock is then read as an ended
+-- contract's is, from the last event written and the last one looked at, and a
+-- trace with no event, or none the log has a step for, stands at the largest of
+-- the stamps, the start and the clocks that the trace's own run logged, as it
+-- did. The same is done for a live contract whose log has no waiting step with a
+-- clock; no such case has been found with an event.
 positionFrom :: Rig -> Trace -> [Expr Resolved] -> [Rational] -> [Stamp] -> (Environment, Maybe (EvalDirectiveResult, [DeonticStep])) -> Maybe Position
 positionFrom rig tr extra named stamps (topLevel, mres) = flip fmap mres \ (res, allSteps) ->
   let steps = filter (.dsOwn) allSteps
@@ -917,10 +929,19 @@ positionFrom rig tr extra named stamps (topLevel, mres) = flip fmap mres \ (res,
         Just ValFulfilled     -> True
         Just (ValBreached _)  -> True
         _                     -> False
-      numberClock = case (ended, lastWritten, lastLooked) of
-        (False, _, Just l)    -> Just l
-        (_, Just w, Just l)   -> Just (max w l)
-        (_, w, l)             -> maybe l Just w
+      -- the clock the live obligations end at: where the run's log says "no more
+      -- events; still waiting", the latest if they differ
+      endClock = case [ c | s <- steps, Waiting <- [s.dsOutcome], Just c <- [s.dsClock] ] of
+        [] -> Nothing
+        cs -> Just (maximum cs)
+      -- only once the run has looked at an event: before that an obligation stands
+      -- where it was left, which can be earlier than the trace's start (a duty an
+      -- earlier call left, and a trace that begins later than the call ended)
+      numberClock = case (ended, endClock, lastLooked) of
+        (False, Just c, Just _) -> Just c
+        _ -> case (lastWritten, lastLooked) of
+          (Just w, Just l) -> Just (max w l)
+          (w, l)           -> maybe l Just w
   in MkPosition
       { posResult   = res
       , posSteps    = steps

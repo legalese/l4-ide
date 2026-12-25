@@ -1,0 +1,34 @@
+-- An ROR held apart from its other alternative (the first has a LEST that can
+-- REFUSE) is run over every event for the first alternative, and then for the
+-- second, so the last step in the log can belong to an alternative that was lost
+-- at an early event. The clock is the one the live obligations end at, where the
+-- log says "no more events; still waiting", and `l4 run`, `l4 lts` and
+-- `l4 explore --from-trace` say it: 8 for the first trace, where alice's duty
+-- goes on to the last event and bob's was lost at 5, and 2 for the second, the
+-- same contract in step (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF
+  pay HAS amount IS A NUMBER
+  sign
+
+GIVEN who IS AN Actor
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`guarded` who least MEANS
+  PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
+  LEST (IF FALSE THEN REFUSE "never" ELSE BREACH BY who)
+
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`signs soon` who MEANS
+  PARTY who MUST sign WITHIN 3
+
+-- held apart; the second alternative is lost at 5 (its deadline was 3), the first goes on; carol signs at 5 and 8
+#TRACE (`guarded` alice 12 ROR `signs soon` bob) AT 0 WITH
+  PARTY carol DOES sign AT 5
+  PARTY carol DOES sign AT 8
+
+-- the same in step (no REFUSE): the plain ROR
+#TRACE (`signs soon` alice ROR `signs soon` bob) AT 0 WITH
+  PARTY carol DOES sign AT 2
+  PARTY alice DOES pay 1 AT 2

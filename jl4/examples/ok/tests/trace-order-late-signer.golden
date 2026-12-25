@@ -1,0 +1,18 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+trace-order-late-signer.l4:25:1-28:29:
+  (PARTY alice MUST pay 7 PROVIDED (least GREATER THAN 9) WITHIN 2 HENCE (PARTY who MUST sign WITHIN 10) LEST (IF FALSE THEN REFUSE "never" ELSE (BREACH BY who))) ROR DEONTIC BREACHED:
+    party
+      carol
+    who did action
+      sign
+    at
+      6
+    surpassed the deadline of party
+      bob
+    who had to do obligatory action
+      MUST pay 9
+    before their deadline, which was at
+      4
+  NOTE: the clock stands at 8

@@ -130,6 +130,8 @@ cases =
   , MkCase "trace-order-ended" (\ d -> d </> "examples" </> "ok" </> "trace-order-ended.l4") []
   , MkCase "trace-order-event-rule" (\ d -> d </> "examples" </> "ok" </> "trace-order-event-rule.l4") []
   , MkCase "trace-order-recall" (\ d -> d </> "examples" </> "ok" </> "trace-order-recall.l4") []
+  , MkCase "trace-order-held-apart" (\ d -> d </> "examples" </> "ok" </> "trace-order-held-apart.l4") []
+  , MkCase "trace-order-late-signer" (\ d -> d </> "examples" </> "ok" </> "trace-order-late-signer.l4") []
     -- an ROR that the machine runs apart from its other alternative (a LEST that
     -- can REFUSE holds it apart): an act whose condition does not hold is passed
     -- over for it, and its replay's repeats of the other alternative's earlier

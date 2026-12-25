@@ -23,7 +23,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "examples" </> "ok"
 
-history, waituntil, unplaced, eventExpr, ended, eventRule, recall, dated, grind :: FilePath
+history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind :: FilePath
 history = dir </> "trace-order-history.l4"
 waituntil = dir </> "trace-order-waituntil.l4"
 unplaced = dir </> "trace-order-unplaced.l4"
@@ -31,11 +31,13 @@ eventExpr = dir </> "trace-order-event-expr.l4"
 ended = dir </> "trace-order-ended.l4"
 eventRule = dir </> "trace-order-event-rule.l4"
 recall = dir </> "trace-order-recall.l4"
+heldApart = dir </> "trace-order-held-apart.l4"
+lateSigner = dir </> "trace-order-late-signer.l4"
 dated = "tests-cli" </> "fixtures" </> "trace-order" </> "dated-out-of-order.l4"
 grind = "tests-cli" </> "fixtures" </> "trace-order" </> "grind.l4"
 
 fixtures :: [FilePath]
-fixtures = [history, waituntil, unplaced, eventExpr, ended, eventRule, recall, dated, grind]
+fixtures = [history, waituntil, unplaced, eventExpr, ended, eventRule, recall, heldApart, lateSigner, dated, grind]
 
 -- | The text of each evaluation of a run, in order: what follows each
 -- @Evaluation[n]@ heading up to the next.
@@ -191,6 +193,29 @@ spec bin = describe "the events of a #TRACE are taken in the order the run puts 
     -- (the exit status is 3 here: the contract is still open and `--max-depth 0` stops at the history)
     Output _ eout _ <- runL4 bin ["explore", recall, "--from-trace", "--max-depth", "0"]
     asAt eout `shouldBe` ["15"]
+
+  it "stands where the run does when an alternative held apart from the other is lost early, so that the log ends with it" $ do
+    -- the live alternative looks at every event first, then the lost one's log follows
+    Output ec rout _ <- runL4 bin ["run", heldApart]
+    ec `shouldBe` ExitSuccess
+    case evaluations rout of
+      [apart, inStep] -> do
+        apart `shouldSatisfy` ("WITHIN 2" `isInfixOf`)
+        apart `shouldSatisfy` ("the clock stands at 8" `isInfixOf`)
+        inStep `shouldSatisfy` ("the clock stands at 2" `isInfixOf`)
+      other -> expectationFailure ("expected two evaluations, got " <> show (length other))
+    Output ec' lout _ <- runL4 bin ["lts", heldApart]
+    ec' `shouldBe` ExitSuccess
+    clocks lout `shouldBe` ["8", "2"]
+    lout `shouldSatisfy` ("due by 10 (2 from now)" `isInfixOf`)
+    Output _ eout _ <- runL4 bin ["explore", heldApart, "--from-trace", "--max-depth", "0"]
+    asAt eout `shouldBe` ["8", "2"]
+    Output _ rout' _ <- runL4 bin ["run", lateSigner]
+    rout' `shouldSatisfy` ("the clock stands at 8" `isInfixOf`)
+    Output _ lout' _ <- runL4 bin ["lts", lateSigner]
+    clocks lout' `shouldBe` ["8"]
+    Output _ eout' _ <- runL4 bin ["explore", lateSigner, "--from-trace", "--max-depth", "0"]
+    asAt eout' `shouldBe` ["8"]
 
   it "refuses a dated trace written out of date order in l4 explore --from-trace, in the words l4 run and l4 lts use" $ do
     let refusal = "This #TRACE's events must be written in date order: an event at 2026-06-04, Thursday is written after 2026-06-06, Saturday"
