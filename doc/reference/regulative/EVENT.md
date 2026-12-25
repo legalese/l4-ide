@@ -88,6 +88,8 @@ This gives a breach: the deadline at 3 passed with no delivery.
 
 This works whatever type the parties have: a name from an enumeration, as here, or a `STRING`, a `NUMBER`, a `LIST`, a date, a time or a record.
 A `WAITUNTIL` that comes before a duty's deadline neither fulfils nor breaches that duty.
+One written between two events, at a time between theirs, changes neither the answer nor the record: a deadline lapses when it passes, whichever event shows it.
+The text of a breach names the event that showed the miss, so that much can change.
 
 In a `#TRACE` that starts at a date, `WAITUNTIL` takes a date: `WAITUNTIL (YMD 2026 6 15)`; see [Traces on the calendar](dated-traces.md).
 

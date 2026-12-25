@@ -3371,7 +3371,8 @@ spec = describe "l4 explore" do
       -- side's own running duty was carried too); `l4 run` carries it. The count is this suite's own, and it moves when
       -- the key does: it explores with the default options and no library.
       g <- exploreSrc src "stale" json []
-      length g.gStates `shouldBe` 142
+      -- (142 became 132 when a lost side's duties were let go as soon as time went on, legalese/l4-ide#1200)
+      length g.gStates `shouldBe` 132
       [ v | s <- g.gStates, Just v <- [s.snVerdict], map (.beParty) v.bvFailures == [Just "erin", Just "alice"] ] `shouldSatisfy` (not . null)
     it "over the corpus files where a merge could have lost the order: every breached state has the evaluator's verdict on its path" do
       listing <- Text.readFile (root </> "jl4/examples/explore/breach-order/corpus-files.txt")
@@ -3441,22 +3442,32 @@ spec = describe "l4 explore" do
         (evs, e) `shouldSatisfy` (isJust . snd)
         (evs, g) `shouldBe` (evs, e)
     it "a lost side whose duty is still running: the duty's failure joins the breach, whoever lost the side" do
-      -- carol's act loses the left side, and dave's duty (due on day 5) goes on beside erin's act
+      -- carol's act loses the left side. erin's, on the same day, loses the ROR, and dave's duty (due on day 5) goes on
       (g1, e1, _) <- walk "lost running" [go "carol" "0", go "erin" "0", "WAITUNTIL OF 6"]
       e1 `shouldBe` Just (names ["carol", "dave", "erin"])
       g1 `shouldBe` e1
-      -- erin's breach, later than carol's and dave's, decides: the lost side's failures are not named
-      (g2, e2, _) <- walk "lost running" [go "carol" "0", "WAITUNTIL OF 6", go "erin" "6"]
-      e2 `shouldBe` Just (names ["erin"])
+      -- dave does his duty, on the day the left side was lost: nothing of his is named
+      (g2, e2, _) <- walk "lost running" [go "carol" "0", act "dave" "stop" "0", go "erin" "0"]
+      e2 `shouldBe` Just (names ["carol", "erin"])
       g2 `shouldBe` e2
-      -- dave does his duty: nothing of his is named
-      (g3, e3, _) <- walk "lost running" [go "carol" "0", act "dave" "stop" "1", go "erin" "1"]
-      e3 `shouldBe` Just (names ["erin"])
+      -- carol's act and erin's fall on the day dave's duty is due
+      (g3, e3, _) <- walk "lost running" [go "carol" "5", go "erin" "5", "WAITUNTIL OF 6"]
+      e3 `shouldBe` Just (names ["carol", "dave", "erin"])
       g3 `shouldBe` e3
-      -- erin's breach and dave's missed deadline fall on the same day, 5, and carol's is earlier: those two are named
-      (g4, e4, _) <- walk "lost running" [go "carol" "0", go "erin" "5", "WAITUNTIL OF 6"]
-      e4 `shouldSatisfy` isJust
-      g4 `shouldBe` e4
+    it "a duty on a lost side is over at the next instant: it is tried at the clock and nowhere else, and nothing is left untried (legalese/l4-ide#1200)" do
+      -- erin's breach is then later than carol's, and decides alone, whatever dave does
+      (g1, e1, s1) <- walk "lost running" [go "carol" "0", go "erin" "1"]
+      e1 `shouldBe` Just (names ["erin"])
+      g1 `shouldBe` e1
+      g <- exploreSrc src "lost running" defaultExploreOptions []
+      [ st.snTerminal | st <- g.gStates, Just st.snId == s1 ] `shouldBe` [True]
+      (_, _, afterCarol) <- walk "lost running" [go "carol" "0"]
+      let from1 = [ (t.tnLabel, Text.unwords (Text.words (prettyLayout ev)))
+                  | t <- g.gTransitions, Just t.tnFrom == afterCarol
+                  , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents] ]
+      [ ev | (l, ev) <- from1, "dave" `Text.isInfixOf` l ] `shouldBe` [act "dave" "stop" "0"]
+      [ l | (l, _) <- from1, "deadline 5" `Text.isInfixOf` l ] `shouldBe` []
+      coverageComplete g.gCoverage `shouldBe` True
     it "one party who breaks one promise or two is named once or twice, as the evaluator names her" do
       -- carol's act at 0 breaks both promises (the second is still open); after time passes day 2 her act breaks only the first
       (g1, e1, s1) <- walk "twice" [go "carol" "0", go "erin" "0"]

@@ -1,0 +1,19 @@
+-- A loan and a borrowing rule side by side: the borrowing at 20 is blocked, whichever is
+-- written first, because the return was due at 14 and the missed return is recorded before
+-- the borrowing is looked at (NORM-LOG-SPEC N10 and N20, and its §7 T4; legalese/l4-ide#1200).
+IMPORT prelude
+DECLARE Person IS ONE OF patron
+DECLARE Action IS ONE OF giveBack, payFine, borrow
+GIVETH DEONTIC Person Action
+loan MEANS
+  PARTY patron MUST giveBack WITHIN 14
+  HENCE FULFILLED
+  LEST  RECORD `overdue` IS TRUE HENCE (PARTY patron MUST payFine WITHIN 7)
+GIVETH DEONTIC Person Action
+borrowing MEANS
+  PARTY patron MAY borrow PROVIDED RECALL patron's `overdue` EQUALS NOTHING WITHIN 100
+#TRACE loan RAND borrowing AT 0 WITH
+    PARTY patron DOES borrow AT 20
+
+#TRACE borrowing RAND loan AT 0 WITH
+    PARTY patron DOES borrow AT 20

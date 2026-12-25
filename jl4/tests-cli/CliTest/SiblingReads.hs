@@ -76,8 +76,8 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     case results of
       [inOrder, outOfOrder, readInOrder] -> do
         inOrder `shouldBe` "  FULFILLED"
-        outOfOrder `shouldSatisfy` ("record one cell out of time order" `isInfixOf`)
-        outOfOrder `shouldSatisfy` ("recorded it as 1 at 7" `isInfixOf`)
+        -- one event shows a miss on day 2 and is an act on day 7: recorded in that order (legalese/l4-ide#1200)
+        outOfOrder `shouldBe` "  FULFILLED"
         readInOrder `shouldBe` "  FULFILLED"
       _ -> expectationFailure ("expected three results, got " <> show results)
 
@@ -88,9 +88,11 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
         met = (`shouldBe` "  FULFILLED")
         expected =
           [ met, met
-          , stops ["record one cell out of time order", "as 2 at 2", "recorded it as 1 at 7"]
-          , stops ["read each other's records", "`cell` at 7", "at 2"]
-          , stops ["record one cell out of time order", "as 3 at 3", "recorded it as 1 at 5"]
+          -- day 2 is recorded before the act on day 7 that shows it (legalese/l4-ide#1200), so
+          -- the act counts in the third, and in the fourth its guard sees the record and it does not
+          , met
+          , (`shouldSatisfy` ("PARTY P MUST x PROVIDED condition" `isInfixOf`))
+          , met
           , met
           , stops ["record one cell out of time order", "as 2 at 2", "recorded it as 1 at 3"]
           , met ]
@@ -178,13 +180,11 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     for_' ["record one cell with different values at one event", "`x`", "`one`", "`two`"] $ \ w ->
       (w, w `isInfixOf` out) `shouldBe` (w, True)
 
-  it "l4 run refuses, exit 1, a record that lands after the other side's from a later instant, and answers the RAND written the other way round" $ do
-    Output code sout serr <- runL4 bin ["run", lateRecord]
-    code `shouldBe` ExitFailure 1
-    (sout <> serr) `shouldSatisfy` ("record one cell out of time order" `isInfixOf`)
-    Output scode ssout sserr <- runL4 bin ["run", lateRecordSwapped]
-    (scode, sserr) `shouldBe` (ExitSuccess, sserr)
-    officialRecord ssout `shouldBe` ["COMMIT `x` IS 1", "COMMIT `x` IS 2"]
+  it "l4 run puts two sides' records of one cell in the order of their deadlines, whichever side is written first, exit 0 (legalese/l4-ide#1200)" $ do
+    for_' [lateRecord, lateRecordSwapped] \ file -> do
+      Output code sout serr <- runL4 bin ["run", file]
+      (code, serr) `shouldBe` (ExitSuccess, serr)
+      (file, officialRecord sout) `shouldBe` (file, ["COMMIT `x` IS 1", "COMMIT `x` IS 2"])
 
   it "l4 run answers a RECALL made after two clauses recorded the same value of one cell at one event, exit 0 (legalese/l4-ide#1252)" $ do
     Output code sout serr <- runL4 bin ["run", equalValuesRead]

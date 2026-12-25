@@ -2868,7 +2868,11 @@ timeText opts = Text.concat
 expand :: Explorer -> Node -> IO [Tried]
 expand ex node = do
   let (rig, tr) = rigFor ex node.ndEvents
-      pos = node.ndPos
+      whole = node.ndPos
+  (lasting, brief) <- pendingFor rig tr whole
+  -- what the acts and the ticks of later instants are chosen from: a duty that
+  -- is over by then has no part in it
+  let pos = whole {posPending = lasting}
   cands <- candidatesWith ex.exClosed rig tr pos
   deadlines <- liveDeadlines ex pos
   -- every live obligation, in the order the what-if made its candidates from
@@ -2909,7 +2913,7 @@ expand ex node = do
           _ -> case (cand.cdHypothetical, mpos) of
             -- what a breach leaves standing is carried to the position it leads to
             (Right hyp, Just pos') | isJust pos'.posResidual -> do
-              carried <- carryBreach ex.exClosed pos pos'
+              carried <- carryBreach ex.exClosed whole pos'
               pure (TriedEdge label kind (hypotheticalExpr hyp) carried (edgeInfoOf (listToMaybe (sort offeredTicks)) cand hyp outcome.ocSteps))
             _ -> pure (TriedUntried label "the replay produced no position")
       -- a tick, and the instants a lapse it reveals arms (see 'tickRecord')
@@ -2973,6 +2977,21 @@ expand ex node = do
         -- tick here
         NoTick live -> pure ([TriedUntried ("time runs out on " <> live.lnAction) (either id (const "") cand.cdHypothetical)], [])
         ActBy _ -> pure ([], [])
+      -- the acts of one obligation, each tried at the instants 'fire' says
+      actsBy cand live raw mkFire = do
+        eparty <- candidateParty ex.exClosed ex.exClosed.clReads pos.posReplayScope raw
+        acts <- actsOf ex pos raw cand
+        case (eparty, acts) of
+          (Left why, _) -> pure [TriedUntried live.lnAction why]
+          (Right party, Left why) -> pure [TriedUntried (obligationText party raw) why]
+          (Right party, Right (actions, refusals)) -> do
+            fire <- mkFire
+            ran <- for actions \ a -> do
+              let label = actLabel party a
+              fire label \ t -> run label EdgeAct cand
+                { cdHypothetical = Right Act {hyParty = party, hyAction = a, hyAt = t}
+                , cdBound = Nothing }
+            pure (concat ran <> map (TriedRefused . refusalFor party raw) refusals)
   -- the ticks first, and each in its own place in the result: what a lapse
   -- arms is a fact about this state that the acts tried in it are tied with
   ticked <- for (zip [0 :: Int ..] cands) \ (i, cand) -> (i,) <$> tickMove cand
@@ -2982,13 +3001,7 @@ expand ex node = do
     NoTick {} -> pure (maybe [] fst (lookup i ticked))
     ActBy live -> case rawFor cand live of
       Nothing -> pure [TriedUntried live.lnAction "the obligation could not be found in the residual again"]
-      Just (ownIx, (raw, _)) -> do
-        eparty <- candidateParty ex.exClosed ex.exClosed.clReads pos.posReplayScope raw
-        acts <- actsOf ex pos raw cand
-        case (eparty, acts) of
-          (Left why, _) -> pure [TriedUntried live.lnAction why]
-          (Right party, Left why) -> pure [TriedUntried (obligationText party raw) why]
-          (Right party, Right (actions, refusals)) -> do
+      Just (ownIx, (raw, _)) -> actsBy cand live raw do
             win0 <- windowOf ex node pos "" ownIx lives raw
             -- the instants a lapse arms are tied with by every act of the state,
             -- the act whose own deadline lapses included. An instant tried on
@@ -3001,17 +3014,19 @@ expand ex node = do
             -- and a note that is not needed when it is not (`--chains` clears
             -- it) is a loud false alarm, which is chosen over a silent miss
             let win = win0 {wnFixed = nubOrd (win0.wnFixed <> lapseFixed)}
-            ran <- for actions \ a -> do
-              let label = actLabel party a
-                  probe t = run label EdgeAct cand
-                    { cdHypothetical = Right Act {hyParty = party, hyAction = a, hyAt = t}
-                    , cdBound = Nothing }
+            pure \ label probe -> do
               ins <- instantsFor ex win {wnLabel = label} probe
               pure (map snd ins.inRuns <> [TriedStats ins.inStats]
                       <> [ TriedUntried (label <> " " <> what) why | (what, why) <- ins.inCuts ])
-            pure (concat ran <> map (TriedRefused . refusalFor party raw) refusals)
+  -- a duty that the next instant ends is tried at the clock, and nowhere else
+  atClock <- if null brief then pure [] else do
+    let place = length (maybe [] liveObligations whole.posResidual)
+        briefAt = [ (ix, p.pdRaw) | (ix, p) <- zip [place ..] whole.posPending, p.pdKey `elem` map (.pdKey) brief ]
+    every <- candidatesWith ex.exClosed rig tr whole
+    fmap concat $ for [ (cand, live, raw) | cand@MkCandidate {cdKind = ActBy live, cdObligation = Just ix} <- every, Just raw <- [lookup ix briefAt] ]
+      \ (cand, live, raw) -> actsBy cand live raw (pure \ _ probe -> pure <$> probe whole.posClock)
   grid <- offGrid ex pos
-  pure (moves <> grid <> unreadTried <> reasonsNotKept)
+  pure (moves <> atClock <> grid <> unreadTried <> reasonsNotKept)
   where
     -- a norm waiting behind a breach that no obligation held before it
     -- accounts for (usually one armed by the continuation of a sibling that was
@@ -3041,6 +3056,26 @@ expand ex node = do
       , rfReason = why
       , rfStates = 1
       }
+
+-- | The duties a position carries ('posPending'), in two lists: those that go on
+-- when time does, and those that are over at the next instant.
+--
+-- The second are on a side of an @ROR@ that is lost while the other is open. The
+-- @ROR@ is lost, if it is, when its last side is, and names the failures of that
+-- instant ('L4.EvaluateLazy.Machine', card S4). So once an event is later than
+-- the instant the first side was lost at, that side's duties can change nothing,
+-- and the machine lets them go before they see the event (legalese/l4-ide#1200).
+-- An @ROR@ that is not run in step still runs them. Which it is is asked of the
+-- machine, with an event that nobody acts on, a little later than the clock: a
+-- duty that it says nothing of is over.
+pendingFor :: Rig -> Trace -> Position -> IO ([Pending], [Pending])
+pendingFor rig tr pos = case pos.posResidual of
+  Just (ValBreached _) -> pure (pos.posPending, [])
+  _ | null pos.posPending -> pure ([], [])
+    | otherwise -> do
+        (_, steps) <- whatIf rig tr pos (Tick (pos.posClock + 1))
+        let heard = [ (k.nkSite, k.nkActivation) | s <- steps, Just k <- [s.dsNorm] ]
+        pure (partition (\ p -> (p.pdKey.nkSite, p.pdKey.nkActivation) `elem` heard) pos.posPending)
 
 -- | What the instants of one act are chosen from, at one position. The act's
 -- own obligation is the one at the given place in the list of every live
