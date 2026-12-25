@@ -317,7 +317,8 @@ spec bin = do
         negatedDecisionSeeds
 
     it "gives NOT over a computed decision its classical dual, never negation as failure (R5, #1177)" $ do
-      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision.l4", "--scasp"]
+      Output code soutRaw _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision.l4", "--scasp"]
+      let sout = filter (/= '\r') soutRaw
       code `shouldBe` ExitSuccess
       -- the dual of `is in disgrace`, which reads the input `is banned`, needs
       -- that input DENIED
@@ -335,14 +336,16 @@ spec bin = do
            `isInfixOf`)
 
     it "writes the dual of a disjunction as both disjuncts denied, in one rule" $ do
-      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-or.l4", "--scasp"]
+      Output code soutRaw _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-or.l4", "--scasp"]
+      let sout = filter (/= '\r') soutRaw
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy`
         ("according_to(sec_2_section,-is_in_disgrace,P) :- person(P),\n-is_banned(P),\n-is_bankrupt(P)."
            `isInfixOf`)
 
     it "writes the dual of a conjunction as one rule per way it fails, earlier goals first" $ do
-      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-and.l4", "--scasp"]
+      Output code soutRaw _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-and.l4", "--scasp"]
+      let sout = filter (/= '\r') soutRaw
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy`
         ("according_to(sec_2_section,-is_in_disgrace,P) :- person(P),\n-is_banned(P)." `isInfixOf`)
@@ -351,14 +354,16 @@ spec bin = do
            `isInfixOf`)
 
     it "keeps the projection and complements the comparison in the dual of a numeric test" $ do
-      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-comparison.l4", "--scasp"]
+      Output code soutRaw _ <- runL4 bin ["export", "blawx", "examples/blawx/negated-decision-comparison.l4", "--scasp"]
+      let sout = filter (/= '\r') soutRaw
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy`
         ("according_to(sec_2_section,-is_a_minor,P) :- person(P),\nage(P,Age),\nblawx_comparison(Age,gte,18)."
            `isInfixOf`)
 
     it "gives a decision that several rules define one helper per rule that fails in more than one way" $ do
-      Output code sout _ <- runL4 bin ["export", "blawx", "examples/blawx/benefit.l4", "--scasp"]
+      Output code soutRaw _ <- runL4 bin ["export", "blawx", "examples/blawx/benefit.l4", "--scasp"]
+      let sout = filter (/= '\r') soutRaw
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy`
         ("according_to(sec_1_section,-eligible_for_benefit,A) :- applicant(A),\neligible_for_benefit_clause_1_fails(A),\neligible_for_benefit_clause_2_fails(A)."
