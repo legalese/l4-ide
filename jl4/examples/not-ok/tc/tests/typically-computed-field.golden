@@ -8,24 +8,10 @@ File: typically-computed-field.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `price` of `Widget` the standard value 10.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-
-      `standard Widget` MEANS Widget WITH price IS 10, <the other fields>
-      `standard Widget` BUT WITH price IS <another value>
-
-    Use the standard value wherever a `Widget` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: typically-computed-field.l4
   Hidden: no

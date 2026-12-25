@@ -2,176 +2,31 @@ Parsing successful
 Typechecking successful
 grounding-variants.l4:95:46-60:
   I found a problem while checking the definition of `the tenancy may proceed`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `the applicant is of age` the standard value TRUE.
-    Which replacement fits depends on who gives `the applicant is of age` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      `the applicant is of age` MEANS TRUE
-    
-    A case that sends `the applicant is of age` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN `the applicant is of age` IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER `the applicant is of age`
-        WHEN NOTHING THEN TRUE
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `the applicant is of age` of `the tenancy may proceed` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 grounding-variants.l4:96:46-61:
   I found a problem while checking the definition of `the tenancy may proceed`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `the applicant is bankrupt` the standard value FALSE.
-    Which replacement fits depends on who gives `the applicant is bankrupt` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      `the applicant is bankrupt` MEANS FALSE
-    
-    A case that sends `the applicant is bankrupt` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN `the applicant is bankrupt` IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER `the applicant is bankrupt`
-        WHEN NOTHING THEN FALSE
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `the applicant is bankrupt` of `the tenancy may proceed` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 grounding-variants.l4:97:46-61:
   I found a problem while checking the definition of `the tenancy may proceed`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `a guarantor has signed` the standard value FALSE.
-    Which replacement fits depends on who gives `a guarantor has signed` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      `a guarantor has signed` MEANS FALSE
-    
-    A case that sends `a guarantor has signed` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN `a guarantor has signed` IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER `a guarantor has signed`
-        WHEN NOTHING THEN FALSE
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `a guarantor has signed` of `the tenancy may proceed` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 grounding-variants.l4:142:22-36:
   I found a problem while checking the definition of `perm4 — presumed and assumed on one rung`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `p` the standard value TRUE.
-    Which replacement fits depends on who gives `p` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      p MEANS TRUE
-    
-    A case that sends `p` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN p IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER p
-        WHEN NOTHING THEN TRUE
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `p` of `perm4 — presumed and assumed on one rung` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 grounding-variants.l4:144:22-37:
   I found a problem while checking the definition of `perm4 — presumed and assumed on one rung`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `r` the standard value FALSE.
-    Which replacement fits depends on who gives `r` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      r MEANS FALSE
-    
-    A case that sends `r` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN r IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER r
-        WHEN NOTHING THEN FALSE
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `r` of `perm4 — presumed and assumed on one rung` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md

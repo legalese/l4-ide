@@ -156,7 +156,7 @@ assume-heads-and-roles.l4:42:8-20:
     removed. As an ASSUME its default is checked and kept, but a run never takes
     it, so the GIVEN above leaves it off, and the file does what it does now.
     The manual says how a fact takes a value when a case leaves it out:
-    https://legalese.com/l4/reference/types/defaults-without-typically
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
     
     Keep any @desc or @ref written above it: they go above the GIVEN line
     the same way.

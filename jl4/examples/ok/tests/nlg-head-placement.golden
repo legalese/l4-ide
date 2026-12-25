@@ -73,74 +73,16 @@ nlg-head-placement.l4:293:1-41:
   TRUE
 nlg-head-placement.l4:297:26-39:
   I found a problem while checking the definition of `row eighteen`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `floor` the standard value 100.
-    Which replacement fits depends on who gives `floor` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      floor [the floor] MEANS 100
-    
-    A case that sends `floor` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN floor [the floor] IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER floor [the floor]
-        WHEN NOTHING THEN 100
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `floor` of `row eighteen` the standard value 100.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 nlg-head-placement.l4:299:26-37:
   I found a problem while checking the definition of `row eighteen`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `amount` the standard value 0.
-    Which replacement fits depends on who gives `amount` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      amount [the sum of money] MEANS 0
-    
-    A case that sends `amount` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN amount [the sum of money] IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER amount [the sum of money]
-        WHEN NOTHING THEN 0
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `amount` of `row eighteen` the standard value 0.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 nlg-head-placement.l4:304:1-29:
   TRUE
 nlg-head-placement.l4:305:1-54:

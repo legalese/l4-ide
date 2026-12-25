@@ -8,39 +8,10 @@ File: typically-non-literal-input.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    This one gives the input `base` the standard value g.
-    Which replacement fits depends on who gives `base` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-
-      base MEANS g
-
-    A case that sends `base` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-
-      GIVEN base IS A MAYBE <type>
-
-    and where the rule reads it, say what it stands for when it is NOTHING:
-
-      CONSIDER base
-        WHEN NOTHING THEN g
-        WHEN JUST v THEN v
-
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `base` of `from a definition` the standard value g.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: typically-non-literal-input.l4
   Hidden: no
@@ -78,39 +49,10 @@ File: typically-non-literal-input.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    This one gives the input `b` the standard value a.
-    Which replacement fits depends on who gives `b` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-
-      b MEANS a
-
-    A case that sends `b` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-
-      GIVEN b IS A MAYBE <type>
-
-    and where the rule reads it, say what it stands for when it is NOTHING:
-
-      CONSIDER b
-        WHEN NOTHING THEN a
-        WHEN JUST v THEN v
-
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `b` of `from a sibling input` the standard value a.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: typically-non-literal-input.l4
   Hidden: no
@@ -148,39 +90,10 @@ File: typically-non-literal-input.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    This one gives the input `n` the standard value h 3.
-    Which replacement fits depends on who gives `n` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-
-      n MEANS h 3
-
-    A case that sends `n` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-
-      GIVEN n IS A MAYBE <type>
-
-    and where the rule reads it, say what it stands for when it is NOTHING:
-
-      CONSIDER n
-        WHEN NOTHING THEN h 3
-        WHEN JUST v THEN v
-
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `n` of `from a call` the standard value h 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: typically-non-literal-input.l4
   Hidden: no

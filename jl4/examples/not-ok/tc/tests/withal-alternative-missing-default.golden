@@ -8,18 +8,10 @@ File: withal-alternative-missing-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `height` of `Rect` the standard value 1.
-    Write every field of `Rect` wherever one is built, and take the
-    TYPICALLY off the declaration.
-
-    Once the TYPICALLY is gone, the service's schema lists the field as required.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-alternative-missing-default.l4
   Hidden: no
@@ -45,18 +37,7 @@ File: withal-alternative-missing-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-withal
   Message:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    `Rect` WITHAL builds a `Rect` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-
-      `standard Rect` MEANS Rect WITH <field> IS <value>, <the other fields>
-      `standard Rect` BUT WITH <field> IS <another value>
-
-    Then use the standard value where `Rect` WITHAL stood.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Rect` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md

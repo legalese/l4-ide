@@ -3,121 +3,40 @@ Typechecking successful
 Evaluation successful
 withal.l4:13:26-39:
   I found a problem while checking the type declaration of `Paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `colour` of `Paint` the standard value Red.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
-      `standard Paint` BUT WITH colour IS <another value>
-    
-    Use the standard value wherever a `Paint` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:14:32-49:
   I found a problem while checking the type declaration of `Paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `note` of `Paint` the standard value NOTHING.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH note IS NOTHING, <the other fields>
-      `standard Paint` BUT WITH note IS <another value>
-    
-    Use the standard value wherever a `Paint` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:15:26-43:
   I found a problem while checking the type declaration of `Paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `label` of `Paint` the standard value "plain".
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH label IS "plain", <the other fields>
-      `standard Paint` BUT WITH label IS <another value>
-    
-    Use the standard value wherever a `Paint` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:16:27-42:
   I found a problem while checking the type declaration of `Paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `rush` of `Paint` the standard value FALSE.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH rush IS FALSE, <the other fields>
-      `standard Paint` BUT WITH rush IS <another value>
-    
-    Use the standard value wherever a `Paint` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:17:26-37:
   I found a problem while checking the type declaration of `Paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `coats` of `Paint` the standard value 2.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH coats IS 2, <the other fields>
-      `standard Paint` BUT WITH coats IS <another value>
-    
-    Use the standard value wherever a `Paint` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:20:21-33:
   I found a problem while checking the definition of `stock paint`:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    `Paint` WITHAL builds a `Paint` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>
-      `standard Paint` BUT WITH <field> IS <another value>
-    
-    Then use the standard value where `Paint` WITHAL stood.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Paint` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:24:1-20:
   Paint OF Red, NOTHING, "plain", FALSE, 2
   NOTE: colour took its default Red (declared at withal.l4:13:36-39)
@@ -170,38 +89,16 @@ withal.l4:47:1-43:
   assertion satisfied
   NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
 withal.l4:47:20-34:
-  WITHAL is deprecated, and is to be removed.
-  Nothing is broken: the file still checks, runs and exports as before.
-  
-  `Paint` WITHAL builds a `Paint` that takes the standard value of every
-  field that has a TYPICALLY. Write the standard value out once, as a definition
-  of its own, and build the variants of it with BUT WITH:
-  
-    `standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>
-    `standard Paint` BUT WITH <field> IS <another value>
-  
-  Then use the standard value where `Paint` WITHAL stood.
-  
-  The manual explains what to write instead:
-  https://legalese.com/l4/reference/types/defaults-without-typically
-  (doc/reference/types/defaults-without-typically.md)
+  WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one builds `Paint` from the standard value of every field.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:50:25-38:
   I found a problem while checking the definition of `two paints`:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    `Paint` WITHAL builds a `Paint` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>
-      `standard Paint` BUT WITH <field> IS <another value>
-    
-    Then use the standard value where `Paint` WITHAL stood.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Paint` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:52:1-86:
   assertion satisfied
   NOTE: colour took its default Red (declared at withal.l4:13:36-39)
@@ -211,21 +108,10 @@ withal.l4:52:1-86:
   NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
 withal.l4:57:45-57:
   I found a problem while checking the definition of `order paint`:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    `Paint` WITHAL builds a `Paint` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>
-      `standard Paint` BUT WITH <field> IS <another value>
-    
-    Then use the standard value where `Paint` WITHAL stood.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Paint` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:59:1-50:
   assertion satisfied
   NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
@@ -235,78 +121,28 @@ withal.l4:61:1-46:
   assertion satisfied
   NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
 withal.l4:61:9-23:
-  WITHAL is deprecated, and is to be removed.
-  Nothing is broken: the file still checks, runs and exports as before.
-  
-  `Paint` WITHAL builds a `Paint` that takes the standard value of every
-  field that has a TYPICALLY. Write the standard value out once, as a definition
-  of its own, and build the variants of it with BUT WITH:
-  
-    `standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>
-    `standard Paint` BUT WITH <field> IS <another value>
-  
-  Then use the standard value where `Paint` WITHAL stood.
-  
-  The manual explains what to write instead:
-  https://legalese.com/l4/reference/types/defaults-without-typically
-  (doc/reference/types/defaults-without-typically.md)
+  WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one builds `Paint` from the standard value of every field.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:66:17-29:
   I found a problem while checking the definition of `a brick`:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    `Brick` WITHAL builds a `Brick` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-    
-      `standard Brick` MEANS Brick WITH <field> IS <value>, <the other fields>
-      `standard Brick` BUT WITH <field> IS <another value>
-    
-    Then use the standard value where `Brick` WITHAL stood.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Brick` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:69:26-37:
   I found a problem while checking the type declaration of `Brick`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `weight` of `Brick` the standard value 3.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Brick` MEANS Brick WITH weight IS 3, <the other fields>
-      `standard Brick` BUT WITH weight IS <another value>
-    
-    Use the standard value wherever a `Brick` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:70:27-41:
   I found a problem while checking the type declaration of `Brick`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `baked` of `Brick` the standard value TRUE.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Brick` MEANS Brick WITH baked IS TRUE, <the other fields>
-      `standard Brick` BUT WITH baked IS <another value>
-    
-    Use the standard value wherever a `Brick` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:72:1-38:
   assertion satisfied
   NOTE: weight took its default 3 (declared at withal.l4:69:36-37)
@@ -315,21 +151,10 @@ withal.l4:73:1-40:
   NOTE: baked took its default TRUE (declared at withal.l4:70:37-41)
 withal.l4:80:20-33:
   I found a problem while checking the definition of `the marker`:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    `Marker` WITHAL builds a `Marker` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-    
-      `standard Marker` MEANS Marker WITH <field> IS <value>, <the other fields>
-      `standard Marker` BUT WITH <field> IS <another value>
-    
-    Then use the standard value where `Marker` WITHAL stood.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Marker` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:82:1-35:
   assertion satisfied
 withal.l4:88:1-24:

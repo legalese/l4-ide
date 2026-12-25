@@ -3,39 +3,10 @@ Typechecking successful
 Evaluation successful
 typically-named-site.l4:8:24-35:
   I found a problem while checking the definition of `scaled`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `rate` the standard value 3.
-    Which replacement fits depends on who gives `rate` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      rate MEANS 3
-    
-    A case that sends `rate` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN rate IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER rate
-        WHEN NOTHING THEN 3
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:14:1-43:
   assertion satisfied
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
@@ -48,144 +19,28 @@ typically-named-site.l4:18:1-29:
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
 typically-named-site.l4:24:26-39:
   I found a problem while checking the definition of `describe the paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `colour` the standard value Red.
-    Which replacement fits depends on who gives `colour` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      colour MEANS Red
-    
-    A case that sends `colour` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN colour IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER colour
-        WHEN NOTHING THEN Red
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `colour` of `describe the paint` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:25:25-42:
   I found a problem while checking the definition of `describe the paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `label` the standard value "plain".
-    Which replacement fits depends on who gives `label` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      label MEANS "plain"
-    
-    A case that sends `label` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN label IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER label
-        WHEN NOTHING THEN "plain"
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `label` of `describe the paint` the standard value "plain".
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:26:27-42:
   I found a problem while checking the definition of `describe the paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `urgent` the standard value FALSE.
-    Which replacement fits depends on who gives `urgent` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      urgent MEANS FALSE
-    
-    A case that sends `urgent` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN urgent IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER urgent
-        WHEN NOTHING THEN FALSE
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `urgent` of `describe the paint` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:27:30-47:
   I found a problem while checking the definition of `describe the paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `note` the standard value NOTHING.
-    Which replacement fits depends on who gives `note` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      note MEANS NOTHING
-    
-    A case that sends `note` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN note IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER note
-        WHEN NOTHING THEN NOTHING
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `note` of `describe the paint` the standard value NOTHING.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:35:1-43:
   "plain red, no rush"
   NOTE: colour took its default Red (declared at typically-named-site.l4:24:36-39)
@@ -205,39 +60,10 @@ typically-named-site.l4:45:1-23:
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
 typically-named-site.l4:50:24-35:
   I found a problem while checking the definition of `countdown`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `step` the standard value 1.
-    Which replacement fits depends on who gives `step` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      step MEANS 1
-    
-    A case that sends `step` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN step IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER step
-        WHEN NOTHING THEN 1
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `step` of `countdown` the standard value 1.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:54:1-28:
   5
   NOTE: step took its default 1 (declared at typically-named-site.l4:50:34-35)
@@ -247,113 +73,24 @@ typically-named-site.l4:55:1-39:
 typically-named-site.l4:61:25-36:
   I found a problem while checking the definition of `inner`:
     I found a problem while checking the definition of `use the local one`:
-      TYPICALLY is deprecated, and is to be removed.
-      Nothing is broken: the file still checks, runs and exports as before.
-      
-      This one gives the input `k` the standard value 2.
-      Which replacement fits depends on who gives `k` a value.
-      If nobody ever gives it another value, define it with MEANS, and take it out
-      of the GIVEN, of the rule's head if it is written there, and of every call:
-      
-        k MEANS 2
-      
-      A case that sends `k` is then ignored, without a word, and so is one
-      that sends null for it or misspells its name, which was refused before.
-      `presumed` no longer lists it.
-      If callers must be able to give it another value, declare it as a MAYBE:
-      
-        GIVEN k IS A MAYBE <type>
-      
-      and where the rule reads it, say what it stands for when it is NOTHING:
-      
-        CONSIDER k
-          WHEN NOTHING THEN 2
-          WHEN JUST v THEN v
-      
-      Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-      A case sent to l4 batch or to the service may leave it out; by default
-      that is NOTHING. A case that sends null for it, or misspells its name,
-      was refused, and by default is NOTHING too.
-      
-      Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-      
-      The manual explains what to write instead:
-      https://legalese.com/l4/reference/types/defaults-without-typically
-      (doc/reference/types/defaults-without-typically.md)
+      TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+      This one gives the input `k` of `inner` the standard value 2.
+      The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+      https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:66:1-37:
   assertion satisfied
   NOTE: k took its default 2 (declared at typically-named-site.l4:61:35-36)
 typically-named-site.l4:72:39-52:
-  TYPICALLY is deprecated, and is to be removed.
-  Nothing is broken: the file still checks, runs and exports as before.
-  
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
   This one gives the section input `the surcharge` the standard value 100.
-  Which replacement fits depends on who gives `the surcharge` a value.
-  If nobody ever gives it another value, take it out of the GIVEN, define it
-  with MEANS, and take away every WITH that names it:
-  
-    `the surcharge` MEANS 100
-  
-  A case that sends `the surcharge` is then ignored, without a word, and so is one
-  that sends null for it or misspells its name, which was refused before.
-  `presumed` no longer lists it.
-  If callers must be able to give it another value, declare it as a MAYBE:
-  
-    GIVEN `the surcharge` IS A MAYBE <type>
-  
-  and where the rules read it, say what it stands for when it is NOTHING:
-  
-    CONSIDER `the surcharge`
-      WHEN NOTHING THEN 100
-      WHEN JUST v THEN v
-  
-  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
-  leaves it out, even through another rule, can no longer be answered: write
-  WITH `the surcharge` IS NOTHING there.
-  A case sent to l4 batch or to the service may leave it out; by default
-  that is NOTHING. A case that sends null for it, or misspells its name,
-  was refused, and by default is NOTHING too.
-  
-  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-  
-  The manual explains what to write instead:
-  https://legalese.com/l4/reference/types/defaults-without-typically
-  (doc/reference/types/defaults-without-typically.md)
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:74:24-35:
   I found a problem while checking the definition of `scaled with surcharge`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `rate` the standard value 3.
-    Which replacement fits depends on who gives `rate` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      rate MEANS 3
-    
-    A case that sends `rate` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN rate IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER rate
-        WHEN NOTHING THEN 3
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled with surcharge` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:82:1-36:
   assertion satisfied
   NOTE: rate took its default 3 (declared at typically-named-site.l4:74:34-35)

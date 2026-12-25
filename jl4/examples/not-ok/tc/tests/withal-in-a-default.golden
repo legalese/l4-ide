@@ -8,24 +8,10 @@ File: withal-in-a-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `a` of `Inner` the standard value 1.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-
-      `standard Inner` MEANS Inner WITH a IS 1, <the other fields>
-      `standard Inner` BUT WITH a IS <another value>
-
-    Use the standard value wherever a `Inner` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -48,24 +34,10 @@ File: withal-in-a-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `inner` of `Outer` the standard value Inner WITHAL.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-
-      `standard Outer` MEANS Outer WITH inner IS Inner WITHAL, <the other fields>
-      `standard Outer` BUT WITH inner IS <another value>
-
-    Use the standard value wherever a `Outer` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -74,21 +46,10 @@ File: withal-in-a-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-withal
   Message:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    `Inner` WITHAL builds a `Inner` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-
-      `standard Inner` MEANS Inner WITH <field> IS <value>, <the other fields>
-      `standard Inner` BUT WITH <field> IS <another value>
-
-    Then use the standard value where `Inner` WITHAL stood.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Inner` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -97,24 +58,10 @@ File: withal-in-a-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `n` of `Outer` the standard value 2.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-
-      `standard Outer` MEANS Outer WITH n IS 2, <the other fields>
-      `standard Outer` BUT WITH n IS <another value>
-
-    Use the standard value wherever a `Outer` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -123,21 +70,10 @@ File: withal-in-a-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-withal
   Message:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    `Outer` WITHAL builds a `Outer` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-
-      `standard Outer` MEANS Outer WITH <field> IS <value>, <the other fields>
-      `standard Outer` BUT WITH <field> IS <another value>
-
-    Then use the standard value where `Outer` WITHAL stood.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Outer` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -146,39 +82,10 @@ File: withal-in-a-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    This one gives the input `p` the standard value Inner WITHAL.
-    Which replacement fits depends on who gives `p` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-
-      p MEANS Inner WITHAL
-
-    A case that sends `p` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-
-      GIVEN p IS A MAYBE <type>
-
-    and where the rule reads it, say what it stands for when it is NOTHING:
-
-      CONSIDER p
-        WHEN NOTHING THEN Inner WITHAL
-        WHEN JUST v THEN v
-
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `p` of `f` the standard value Inner WITHAL.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -187,21 +94,10 @@ File: withal-in-a-default.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-withal
   Message:
-    WITHAL is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
-    `Inner` WITHAL builds a `Inner` that takes the standard value of every
-    field that has a TYPICALLY. Write the standard value out once, as a definition
-    of its own, and build the variants of it with BUT WITH:
-
-      `standard Inner` MEANS Inner WITH <field> IS <value>, <the other fields>
-      `standard Inner` BUT WITH <field> IS <another value>
-
-    Then use the standard value where `Inner` WITHAL stood.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Inner` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-in-a-default.l4
   Hidden: no

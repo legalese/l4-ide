@@ -3,39 +3,10 @@ Typechecking successful
 Evaluation successful
 typically-overload-fit.l4:15:24-35:
   I found a problem while checking the definition of `scaled`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `rate` the standard value 3.
-    Which replacement fits depends on who gives `rate` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      rate MEANS 3
-    
-    A case that sends `rate` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN rate IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER rate
-        WHEN NOTHING THEN 3
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-overload-fit.l4:25:1-29:
   30
   NOTE: rate took its default 3 (declared at typically-overload-fit.l4:15:34-35)
@@ -48,78 +19,20 @@ typically-overload-fit.l4:35:1-16:
   NOTE: rate took its default 3 (declared at typically-overload-fit.l4:15:34-35)
 typically-overload-fit.l4:40:21-32:
   I found a problem while checking the definition of `f`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `b` the standard value 1.
-    Which replacement fits depends on who gives `b` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      b MEANS 1
-    
-    A case that sends `b` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN b IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER b
-        WHEN NOTHING THEN 1
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `b` of `f` the standard value 1.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-overload-fit.l4:48:1-20:
   500
 typically-overload-fit.l4:49:1-28:
   7
 typically-overload-fit.l4:55:21-32:
   I found a problem while checking the definition of `g`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
-    This one gives the input `y` the standard value 4.
-    Which replacement fits depends on who gives `y` a value.
-    If nobody ever gives it another value, define it with MEANS, and take it out
-    of the GIVEN, of the rule's head if it is written there, and of every call:
-    
-      y MEANS 4
-    
-    A case that sends `y` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-    
-      GIVEN y IS A MAYBE <type>
-    
-    and where the rule reads it, say what it stands for when it is NOTHING:
-    
-      CONSIDER y
-        WHEN NOTHING THEN 4
-        WHEN JUST v THEN v
-    
-    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-    
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `y` of `g` the standard value 4.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-overload-fit.l4:69:1-20:
   7
   NOTE: y took its default 4 (declared at typically-overload-fit.l4:55:31-32)

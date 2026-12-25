@@ -3,168 +3,30 @@ Typechecking successful
 Evaluation successful
 typically-trace-where.l4:16:23-35:
   I found a problem while checking the type declaration of `Config`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `timeout` of `Config` the standard value 30.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Config` MEANS Config WITH timeout IS 30, <the other fields>
-      `standard Config` BUT WITH timeout IS <another value>
-    
-    Use the standard value wherever a `Config` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-trace-where.l4:30:39-50:
-  TYPICALLY is deprecated, and is to be removed.
-  Nothing is broken: the file still checks, runs and exports as before.
-  
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
   This one gives the section input `the rate` the standard value 3.
-  Which replacement fits depends on who gives `the rate` a value.
-  If nobody ever gives it another value, take it out of the GIVEN, define it
-  with MEANS, and take away every WITH that names it:
-  
-    `the rate` MEANS 3
-  
-  A case that sends `the rate` is then ignored, without a word, and so is one
-  that sends null for it or misspells its name, which was refused before.
-  `presumed` no longer lists it.
-  If callers must be able to give it another value, declare it as a MAYBE:
-  
-    GIVEN `the rate` IS A MAYBE <type>
-  
-  and where the rules read it, say what it stands for when it is NOTHING:
-  
-    CONSIDER `the rate`
-      WHEN NOTHING THEN 3
-      WHEN JUST v THEN v
-  
-  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
-  leaves it out, even through another rule, can no longer be answered: write
-  WITH `the rate` IS NOTHING there.
-  A case sent to l4 batch or to the service may leave it out; by default
-  that is NOTHING. A case that sends null for it, or misspells its name,
-  was refused, and by default is NOTHING too.
-  
-  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-  
-  The manual explains what to write instead:
-  https://legalese.com/l4/reference/types/defaults-without-typically
-  (doc/reference/types/defaults-without-typically.md)
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-trace-where.l4:31:39-53:
-  TYPICALLY is deprecated, and is to be removed.
-  Nothing is broken: the file still checks, runs and exports as before.
-  
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
   This one gives the section input `has capacity` the standard value TRUE.
-  Which replacement fits depends on who gives `has capacity` a value.
-  If nobody ever gives it another value, take it out of the GIVEN, define it
-  with MEANS, and take away every WITH that names it:
-  
-    `has capacity` MEANS TRUE
-  
-  A case that sends `has capacity` is then ignored, without a word, and so is one
-  that sends null for it or misspells its name, which was refused before.
-  `presumed` no longer lists it.
-  If callers must be able to give it another value, declare it as a MAYBE:
-  
-    GIVEN `has capacity` IS A MAYBE <type>
-  
-  and where the rules read it, say what it stands for when it is NOTHING:
-  
-    CONSIDER `has capacity`
-      WHEN NOTHING THEN TRUE
-      WHEN JUST v THEN v
-  
-  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
-  leaves it out, even through another rule, can no longer be answered: write
-  WITH `has capacity` IS NOTHING there.
-  A case sent to l4 batch or to the service may leave it out; by default
-  that is NOTHING. A case that sends null for it, or misspells its name,
-  was refused, and by default is NOTHING too.
-  
-  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-  
-  The manual explains what to write instead:
-  https://legalese.com/l4/reference/types/defaults-without-typically
-  (doc/reference/types/defaults-without-typically.md)
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-trace-where.l4:60:34-45:
-  TYPICALLY is deprecated, and is to be removed.
-  Nothing is broken: the file still checks, runs and exports as before.
-  
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
   This one gives the section input `the span` the standard value 4.
-  Which replacement fits depends on who gives `the span` a value.
-  If nobody ever gives it another value, take it out of the GIVEN, define it
-  with MEANS, and take away every WITH that names it:
-  
-    `the span` MEANS 4
-  
-  A case that sends `the span` is then ignored, without a word, and so is one
-  that sends null for it or misspells its name, which was refused before.
-  `presumed` no longer lists it.
-  If callers must be able to give it another value, declare it as a MAYBE:
-  
-    GIVEN `the span` IS A MAYBE <type>
-  
-  and where the rules read it, say what it stands for when it is NOTHING:
-  
-    CONSIDER `the span`
-      WHEN NOTHING THEN 4
-      WHEN JUST v THEN v
-  
-  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
-  leaves it out, even through another rule, can no longer be answered: write
-  WITH `the span` IS NOTHING there.
-  A case sent to l4 batch or to the service may leave it out; by default
-  that is NOTHING. A case that sends null for it, or misspells its name,
-  was refused, and by default is NOTHING too.
-  
-  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-  
-  The manual explains what to write instead:
-  https://legalese.com/l4/reference/types/defaults-without-typically
-  (doc/reference/types/defaults-without-typically.md)
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-trace-where.l4:66:34-45:
-  TYPICALLY is deprecated, and is to be removed.
-  Nothing is broken: the file still checks, runs and exports as before.
-  
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
   This one gives the section input `the span` the standard value 9.
-  Which replacement fits depends on who gives `the span` a value.
-  If nobody ever gives it another value, take it out of the GIVEN, define it
-  with MEANS, and take away every WITH that names it:
-  
-    `the span` MEANS 9
-  
-  A case that sends `the span` is then ignored, without a word, and so is one
-  that sends null for it or misspells its name, which was refused before.
-  `presumed` no longer lists it.
-  If callers must be able to give it another value, declare it as a MAYBE:
-  
-    GIVEN `the span` IS A MAYBE <type>
-  
-  and where the rules read it, say what it stands for when it is NOTHING:
-  
-    CONSIDER `the span`
-      WHEN NOTHING THEN 9
-      WHEN JUST v THEN v
-  
-  A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
-  leaves it out, even through another rule, can no longer be answered: write
-  WITH `the span` IS NOTHING there.
-  A case sent to l4 batch or to the service may leave it out; by default
-  that is NOTHING. A case that sends null for it, or misspells its name,
-  was refused, and by default is NOTHING too.
-  
-  Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-  
-  The manual explains what to write instead:
-  https://legalese.com/l4/reference/types/defaults-without-typically
-  (doc/reference/types/defaults-without-typically.md)
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-trace-where.l4:74:1-27:
   JUST OF 6
   ─────

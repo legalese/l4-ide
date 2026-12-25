@@ -8,41 +8,10 @@ File: implicit-rate-lib.l4
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-typically
   Message:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the section input `the rate` the standard value 0.05.
-    Which replacement fits depends on who gives `the rate` a value.
-    If nobody ever gives it another value, take it out of the GIVEN, define it
-    with MEANS, and take away every WITH that names it:
-
-      `the rate` MEANS 0.05
-
-    A case that sends `the rate` is then ignored, without a word, and so is one
-    that sends null for it or misspells its name, which was refused before.
-    `presumed` no longer lists it.
-    If callers must be able to give it another value, declare it as a MAYBE:
-
-      GIVEN `the rate` IS A MAYBE <type>
-
-    and where the rules read it, say what it stands for when it is NOTHING:
-
-      CONSIDER `the rate`
-        WHEN NOTHING THEN 0.05
-        WHEN JUST v THEN v
-
-    A WITH that gives it then writes JUST <value>, and an #EVAL or #ASSERT that
-    leaves it out, even through another rule, can no longer be answered: write
-    WITH `the rate` IS NOTHING there.
-    A case sent to l4 batch or to the service may leave it out; by default
-    that is NOTHING. A case that sends null for it, or misspells its name,
-    was refused, and by default is NOTHING too.
-
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
-
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: export-refused.l4
   Hidden: no

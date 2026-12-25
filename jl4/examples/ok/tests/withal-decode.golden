@@ -3,44 +3,16 @@ Typechecking successful
 Evaluation successful
 withal-decode.l4:21:26-41:
   I found a problem while checking the type declaration of `Paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `colour` of `Paint` the standard value "red".
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH colour IS "red", <the other fields>
-      `standard Paint` BUT WITH colour IS <another value>
-    
-    Use the standard value wherever a `Paint` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal-decode.l4:22:26-37:
   I found a problem while checking the type declaration of `Paint`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `coats` of `Paint` the standard value 2.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Paint` MEANS Paint WITH coats IS 2, <the other fields>
-      `standard Paint` BUT WITH coats IS <another value>
-    
-    Use the standard value wherever a `Paint` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal-decode.l4:24:1-54:
   assertion satisfied
   NOTE: colour took its default "red" (declared at withal-decode.l4:21:36-41)
@@ -48,41 +20,16 @@ withal-decode.l4:24:1-54:
   NOTE: coats took its default 2 (declared at withal-decode.l4:22:36-37)
   NOTE: coats took its default 2 (declared at withal-decode.l4:22:36-37)
 withal-decode.l4:24:40-54:
-  WITHAL is deprecated, and is to be removed.
-  Nothing is broken: the file still checks, runs and exports as before.
-  
-  `Paint` WITHAL builds a `Paint` that takes the standard value of every
-  field that has a TYPICALLY. Write the standard value out once, as a definition
-  of its own, and build the variants of it with BUT WITH:
-  
-    `standard Paint` MEANS Paint WITH <field> IS <value>, <the other fields>
-    `standard Paint` BUT WITH <field> IS <another value>
-  
-  Then use the standard value where `Paint` WITHAL stood.
-  
-  The manual explains what to write instead:
-  https://legalese.com/l4/reference/types/defaults-without-typically
-  (doc/reference/types/defaults-without-typically.md)
+  WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one builds `Paint` from the standard value of every field.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal-decode.l4:29:25-37:
   I found a problem while checking the type declaration of `Settings`:
-    TYPICALLY is deprecated, and is to be removed.
-    Nothing is broken: the file still checks, runs and exports as before.
-    
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
     This one gives the field `limit` of `Settings` the standard value 10.
-    Write the standard value out once, as a definition of its own, and build
-    the variants of it with BUT WITH:
-    
-      `standard Settings` MEANS Settings WITH limit IS 10, <the other fields>
-      `standard Settings` BUT WITH limit IS <another value>
-    
-    Use the standard value wherever a `Settings` was built with this field left out,
-    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
-    service must then give the field: one that leaves it out is refused, and the
-    service's schema lists the field as required.
-    
-    The manual explains what to write instead:
-    https://legalese.com/l4/reference/types/defaults-without-typically
-    (doc/reference/types/defaults-without-typically.md)
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal-decode.l4:32:1-87:
   assertion satisfied
   NOTE: limit took its default 10 (declared at withal-decode.l4:29:35-37)
