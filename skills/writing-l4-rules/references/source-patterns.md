@@ -52,11 +52,12 @@ most needed. If you add an entry to an area file, add its line here in the same 
   spelling to use instead. Write new inputs as a record parameter or a section `GIVEN`; see
   [entry 11.7](source-patterns/11-when-the-encoding-cannot-answer.md#e11-7) for migrating an old one.
 
-- **A usual value is written in the rule, and `TYPICALLY` is deprecated.** `TYPICALLY` and `WITHAL` are
-  deprecated, to be removed: do not write them in a new file. To let a caller leave an input out, make it a
-  `MAYBE` and say in the rule what to use when there is nothing; to start a record from its usual values,
-  write the usual record once under a name and change it with `BUT WITH`; for a value nobody overrides,
-  a plain definition. [Entry 7.4](source-patterns/07-presumptions-and-defaults.md#e7-4) says what to write.
+- **A usual value is written in the rule, and `TYPICALLY` is deprecated.**
+  `TYPICALLY` and `WITHAL` are deprecated, to be removed: do not write them in a new file.
+  To let a caller leave an input out, make it a `MAYBE` and say in the rule what to use when there is nothing.
+  To start a record from its usual values, write the usual record once under a name and change it with `BUT WITH`.
+  For a value nobody overrides, write a plain definition.
+  [Entry 7.4](source-patterns/07-presumptions-and-defaults.md#e7-4) says what to write.
 
 **Proposed, not landed (2026-09-04). Do not write these.**
 

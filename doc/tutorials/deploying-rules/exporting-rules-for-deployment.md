@@ -68,7 +68,8 @@ Some inputs have a **default**: a value the rule uses when a caller leaves that 
 A caller is an application or an AI agent that runs your rule.
 Below, "the service" is the decision service that runs your published rules, either on Legalese Cloud or on a `jl4-service` you run yourself.
 L4 writes a default with [`TYPICALLY`](../../reference/types/TYPICALLY.md), so the Deploy tab says "typically".
-`TYPICALLY` is deprecated, to be removed. An input that is a `MAYBE`, with the usual value written in the rule, shows as `optional` below and publishes no value; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md).
+`TYPICALLY` is deprecated, to be removed.
+An input that is a `MAYBE`, with the usual value written in the rule, shows as `optional` below and publishes no value; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md).
 A default is not a suggestion: it is applied, and the answer says so.
 
 Every answer from a published rule carries a list called **`presumed`**: the inputs the caller left out and the rule filled in for itself.

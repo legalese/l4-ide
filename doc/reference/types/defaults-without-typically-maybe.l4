@@ -4,22 +4,21 @@
 -- A lease may state its own grace period for the rent. When it states none,
 -- the usual grace period, 5 days, applies.
 -- The input is a MAYBE NUMBER: JUST a number when the lease states one,
--- NOTHING when it does not. A small rule turns either into the number to use,
--- so the usual value is written once, in one place a reader can find.
+-- NOTHING when it does not. The rule says what to use for each, and the usual
+-- value is written once, as a named definition a reader can find and cite.
 
-GIVEN stated IS A MAYBE NUMBER
 GIVETH A NUMBER
-`grace period of` stated MEANS
-  CONSIDER stated
-    WHEN NOTHING THEN 5
-    WHEN JUST days THEN days
+`the usual grace period` MEANS 5
 
 @export Is the rent late? Leave out the lease's grace period and the usual 5 days apply.
 GIVEN `days since the rent was due` IS A NUMBER
       `grace period in the lease` IS A MAYBE NUMBER
 GIVETH A BOOLEAN
 `the rent is late` MEANS
-  `days since the rent was due` GREATER THAN `grace period of` `grace period in the lease`
+  `days since the rent was due` GREATER THAN
+    (CONSIDER `grace period in the lease`
+       WHEN NOTHING THEN `the usual grace period`
+       WHEN JUST days THEN days)
 
 -- In a file, a call gives every input by position, and says NOTHING when the
 -- lease states no grace period.

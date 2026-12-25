@@ -173,6 +173,7 @@ GIVETH A NUMBER
 ```
 
 `#EVAL` on `Agreement OF NOTHING` gives `0.05`; on `Agreement OF (JUST (8%))` it gives `0.08`.
+If the rule is to be exported, write the join as the `CONSIDER` of [7.4](#e7-4) and not as `fromMaybe`: several exports refuse `fromMaybe`, and 7.4 says which.
 Those inner parentheses are load-bearing — `%` is a **postfix operator**, so `JUST 8%` reads as
 `(JUST 8)%` and is rejected with "The input to '%' is expected to be of type NUMBER but is here
 of type MAYBE OF NUMBER".
@@ -213,12 +214,11 @@ The reference page [Defaults without `TYPICALLY`](../../../../doc/reference/type
 - **A record whose fields have usual values:** write the usual record once, under a name, and copy it with `BUT WITH` where one case differs.
 - **A fixed value that nobody overrides:** a plain definition.
 
-**Write** the input a caller may leave out as a `MAYBE`, and the usual value as its own named definition, joined with `fromMaybe` as in [7.3](#e7-3):
+**Write** the input a caller may leave out as a `MAYBE`, and the usual value as its own named definition with its `GIVETH` line, and choose between them with a `CONSIDER` written in the rule itself:
 
 ```l4
-IMPORT prelude
-
 -- the usual notice period: the encoding's choice, the source states none
+GIVETH A NUMBER
 `the usual notice, in days` MEANS 28
 
 @export Is the notice long enough? Leave out the contract's period and the usual 28 days apply.
@@ -227,11 +227,20 @@ GIVEN `days of notice given` IS A NUMBER
 GIVETH A BOOLEAN
 `the notice is long enough` MEANS
     `days of notice given` AT LEAST
-      fromMaybe `the usual notice, in days` `days of notice the contract requires`
+      (CONSIDER `days of notice the contract requires`
+         WHEN NOTHING THEN `the usual notice, in days`
+         WHEN JUST days THEN days)
 ```
+
+Keep this shape if the rule may be exported.
+[7.3](#e7-3) joins the two with `fromMaybe`, which reads well and runs the same.
+The same rule written with `fromMaybe` was refused by `l4 export docassemble`, `l4 export openfisca` and `l4 export blawx`, and `l4 export dmn` wrote the L4 text `` `days of notice given` AT LEAST (fromMaybe OF ...) `` where the model's expression should be (`1 blocking`); only `l4 export catala` accepted it.
+Without the `GIVETH` line on the usual value, `l4 export catala` refuses either form: `helper ... has no GIVETH`.
+Do not put the `CONSIDER` in a helper rule that takes the input as its argument: `l4 export dmn` discards the argument of such a helper, so the model reads an input that no caller supplies.
 
 `#ASSERT` on `` `the notice is long enough` 30 NOTHING `` holds, and on `` `the notice is long enough` 30 (JUST 60) `` it does not.
 `l4 batch` with the case `{"days of notice given": 30}` answers `true` and lists `days of notice the contract requires` under `presumed`; with `"days of notice the contract requires": 60` it answers `false` and presumes nothing.
+On this shape `l4 export dmn`, `l4 export docassemble` and `l4 export catala` each exit 0 with no blocking note, and the DMN decision reads `days_of_notice_given >= (if days_of_notice_the_contract_requires != null then days_of_notice_the_contract_requires else the_usual_notice_in_days)`.
 In a file, a call has to say `NOTHING` or `JUST 60` for the input: a positional call that writes `60` is a type error, and a `WITH` call that leaves the input out is a check error.
 The input's published type is now `MAYBE NUMBER`, and a schema that used to show `"default": 28` shows no value.
 Two more changes are silent.
@@ -272,11 +281,12 @@ On an `ASSUME` the clause was checked and recorded and no run ever took it, so w
 
 **Not** a way to show inside the file that an answer rests on a presumption.
 `#EVAL` lists nothing here, because a call in a file writes `NOTHING` itself.
-`l4 batch` and the service list, under `presumed`, a `MAYBE` input that a case left out and the answer read.
+`l4 batch` lists, under `presumed`, a `MAYBE` input that a case left out and the answer read; the service does the same, as the reference page cited below describes.
 
-**Not** a way to give a client the usual value in the published schema, to take the question order of a wizard from a yes-or-no default, or to let a `WITH` override a section `GIVEN`'s usual value: none of these has a replacement yet.
+**Not** a way to give a client the usual value in the published schema, to take the question order of a wizard from a yes-or-no default, to let a `WITH` override a section `GIVEN`'s usual value, or to carry the default into an export: none of these has a replacement yet.
 If the brief needs one of them, ask the user before writing `TYPICALLY`: it still works today, but it is deprecated, and the encoding will have to change when it goes (decided by Claude 2026-12-26, pending Meng's review).
-`l4 export openfisca` and `l4 export blawx` refused a rule written the `MAYBE` way when run on it; the reference page has the detail.
+An export that must carry the default is in that list: `l4 export openfisca` and `l4 export blawx` refused every `MAYBE` form tried (a helper rule, an inline `CONSIDER`, and `fromMaybe`), and `l4 export dmn`, `docassemble` and `catala` carry the fallback as an expression, not as a default.
+The reference page has the detail.
 
 **See** the reference page [Defaults without `TYPICALLY`](../../../../doc/reference/types/defaults-without-typically.md), whose example files `doc/reference/types/defaults-without-typically-maybe.l4`, `-record.l4`, `-constant.l4` and `-age.l4` run each recipe.
 

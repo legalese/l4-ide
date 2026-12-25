@@ -1,4 +1,4 @@
--- TYPICALLY: default values (rebuttable presumptions)
+-- TYPICALLY (deprecated, to be removed): default values (rebuttable presumptions)
 --
 -- What a default means is in doc/reference/types/TYPICALLY.md, which says where
 -- one is used and where it is not (an ASSUME, a lambda's GIVEN). The parts below

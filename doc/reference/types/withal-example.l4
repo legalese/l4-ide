@@ -1,4 +1,4 @@
--- WITHAL: a record built from every one of its usual values
+-- WITHAL (deprecated, to be removed): a record built from every one of its usual values
 -- Reference: doc/reference/types/WITHAL.md
 
 DECLARE Colour IS ONE OF Red, Green

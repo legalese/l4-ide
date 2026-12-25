@@ -6,6 +6,7 @@
 -- states it once, under a name.
 
 -- The tenant has 14 days to pay.
+GIVETH A NUMBER
 `days allowed` MEANS 14
 
 @export Is the rent late? The tenant has 14 days to pay.

@@ -8,16 +8,16 @@ You are here because you want a rule to carry a usual value, such as "unless the
 Perhaps you found `TYPICALLY` in an older file or on an older page.
 This page says what to write instead, shows each recipe on a file you can run, and says plainly which uses of `TYPICALLY` have no replacement yet.
 
-Meng ruled on 2026-12-10 that `TYPICALLY` is to be removed from `unstable`, and called it a deprecation on 2026-12-11.
+Removing `TYPICALLY` was decided on 2026-12-10 and described as a deprecation the next day; no date has been set for the removal itself.
 `WITHAL` builds a record from the usual values that `TYPICALLY` gives its fields, so it goes with `TYPICALLY`.
-The ruling is recorded at the head of `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md`.
+The record of the decision is at the head of `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md`.
 It says that what must be replaced is the author's ability to give an input a usual value, not the way `TYPICALLY` behaves.
 The pages [`TYPICALLY`](TYPICALLY.md) and [`WITHAL`](WITHAL.md) still describe how the two behave today, for a reader who has a file that uses them.
 
 ## What to write instead
 
 Decided by Claude 2026-12-26, pending Meng's review: which recipe replaces which use of `TYPICALLY`.
-The ruling names `BUT WITH` (recipe 2) as the first alternative and does not choose the others.
+The record of the ruling names `BUT WITH` (recipe 2) as the first alternative and does not choose the others.
 
 | You want                                                 | Write                                                            | Recipe                                                |
 | -------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------- |
@@ -34,26 +34,32 @@ The ruling names `BUT WITH` (recipe 2) as the first alternative and does not cho
 A **`MAYBE`** input is one that holds either a value (`JUST 10`) or nothing (`NOTHING`); see [Types](README.md#lists-optional-values-and-choices).
 Make the input a `MAYBE`, and write in the rule what to use when there is nothing.
 Here a lease may state its own grace period for the rent, and when it states none the usual 5 days apply.
-The usual value is written once, in the small rule `grace period of`, where a reader looking for "what happens when nothing was given" will find it.
+The usual value is written once, as a named definition, where a reader looking for "what happens when nothing was given" will find it.
+The rule says in place which of the two to use: `CONSIDER` takes the value when there is one (`WHEN JUST days`) and the usual value when there is none (`WHEN NOTHING`).
 
 ```l4
-GIVEN stated IS A MAYBE NUMBER
 GIVETH A NUMBER
-`grace period of` stated MEANS
-  CONSIDER stated
-    WHEN NOTHING THEN 5
-    WHEN JUST days THEN days
+`the usual grace period` MEANS 5
 
 @export Is the rent late? Leave out the lease's grace period and the usual 5 days apply.
 GIVEN `days since the rent was due` IS A NUMBER
       `grace period in the lease` IS A MAYBE NUMBER
 GIVETH A BOOLEAN
 `the rent is late` MEANS
-  `days since the rent was due` GREATER THAN `grace period of` `grace period in the lease`
+  `days since the rent was due` GREATER THAN
+    (CONSIDER `grace period in the lease`
+       WHEN NOTHING THEN `the usual grace period`
+       WHEN JUST days THEN days)
 ```
 
 The whole file, with its checks: [defaults-without-typically-maybe.l4](defaults-without-typically-maybe.l4).
-The older way to say the same thing was to write `` `grace period in the lease` IS A NUMBER TYPICALLY 5 `` and no helper.
+The older way to say the same thing was to write `` `grace period in the lease` IS A NUMBER TYPICALLY 5 `` and nothing else.
+
+Write this shape, with the `GIVETH` line on the usual value and the `CONSIDER` in the rule itself.
+It is the shape that `l4 export dmn`, `l4 export docassemble` and `l4 export catala` accept (see [what has no replacement yet](#what-has-no-replacement-yet)).
+Do not move the `CONSIDER` into a small rule of its own that takes the input as its argument, as in ``GIVEN stated IS A MAYBE NUMBER ... `grace period of` stated MEANS ...``.
+It runs the same in L4, but `l4 export dmn` discards the argument of such a helper, with an advisory note only (`D-PARAM-AS-INPUT`).
+The DMN model then reads an input named `stated` that no caller supplies, and never reads `grace period in the lease`.
 
 ### What to expect
 
@@ -105,12 +111,14 @@ GIVEN citizenship IS A Citizenship
       `age limit` IS A MAYBE NUMBER
 GIVETH A BOOLEAN
 `may drink` MEANS
-  age AT LEAST (CONSIDER `age limit`
-                  WHEN NOTHING THEN `drinking age of` citizenship
-                  WHEN JUST limit THEN limit)
+  age AT LEAST
+    (CONSIDER `age limit`
+       WHEN NOTHING THEN (IF citizenship EQUALS American THEN 21 ELSE 18)
+       WHEN JUST limit THEN limit)
 ```
 
-The whole file, with the rule `drinking age of` and its checks: [defaults-without-typically-age.l4](defaults-without-typically-age.l4).
+The whole file, which also declares `Citizenship`, with its checks: [defaults-without-typically-age.l4](defaults-without-typically-age.l4).
+The fallback is an `IF` and not a second `CONSIDER`: with a `CONSIDER` inside the `CONSIDER`, `l4 export dmn` wrote L4 text where the model's expression should be (`1 blocking`, `D-LITERALEXPR`).
 Three cases, with the answers they gave when run:
 
 | Case                                        | Answer  | `presumed`  |
@@ -129,10 +137,10 @@ Two things change loudly: L4 refuses the old call, and says what to change.
 - **A call in a file that names its inputs with `WITH` can no longer leave the input out.**
   `` `the rent is late` WITH `days since the rent was due` IS 7 `` is refused: ``you have not supplied these inputs: `grace period in the lease` of type MAYBE OF NUMBER``.
   Say `NOTHING`.
-  Only a case sent to `l4 batch` or to the **decision service**, the program that publishes rules for applications and AI agents to call, treats a fact it leaves out as `NOTHING`.
+  Only a case sent to `l4 batch` treats a fact it leaves out as `NOTHING`, and so does a case sent to the **decision service**, the program that publishes rules for applications and AI agents to call (as [the `TYPICALLY` page](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) describes).
   The older file accepted that `WITH` call, and its `#EVAL` printed `NOTE: grace period in the lease took its default 5`.
 
-Four things change silently, because the file still checks and still answers:
+These change silently, because the file still checks and still answers:
 
 - **The published schema no longer carries the usual value.**
   The schema is the list of facts a rule asks for, with the kind of each and whether it is required; `jl4-schema` writes it in JSON Schema, a standard way of describing the shape of JSON, and the decision service publishes it (see [the OpenAPI page](../../tutorials/legalese-cloud/openapi-spec.md)).
@@ -151,6 +159,14 @@ Four things change silently, because the file still checks and still answers:
   A case with `"grace period in the leas"` leaves the input out, so it is `NOTHING` and listed under `presumed`, and the unknown name is ignored.
   With a `TYPICALLY` the same case was refused, `Unknown field ... (did you mean ...?)`, in case the name misspelt the fact that was left out.
   `--presumption hard` still refuses it, as a missing input.
+- **`presumed` no longer lists a usual value that your own rules take.**
+  Suppose a rule calls another rule by name and leaves out an input that has a `TYPICALLY`, as `scaled WITH base IS b` leaves out `rate`.
+  `l4 batch` then listed `"presumed":["WITH scaled: rate"]`, an entry for a usual value that no case could have supplied.
+  With a `MAYBE` input the call has to say `rate IS NOTHING`, and `presumed` is `[]` for the same answer.
+- **A redeploy treats the change differently.**
+  [Version control for rules](../../tutorials/getting-started/version-control-for-rules.md) says that a redeploy stops a change of an input's type or the removal of an input, and only reports a changed default.
+  It also says that a rate written inside a rule's body is not a default, so changing it is not reported.
+  Read from that page and not measured on a service: moving a deployed input to recipe 1 changes its type, moving it to recipe 3 removes it, and a later change to the fallback goes unreported.
 
 ## 2. A record whose fields have usual values
 
@@ -214,6 +230,7 @@ A plain definition states it once, under a name:
 
 ```l4
 -- The tenant has 14 days to pay.
+GIVETH A NUMBER
 `days allowed` MEANS 14
 ```
 
@@ -225,6 +242,11 @@ The older form was an input, `` `days allowed` IS A NUMBER TYPICALLY 14 ``.
 - **No case and no `WITH` can change it any more.**
   ``... WITH `days allowed` IS 20`` is refused: ``I could not find a definition for the identifier `days allowed` ``.
   If a case may need another value, you want recipe 1, not this one.
+- **Keep the `GIVETH` line, and expect OpenFisca to refuse the rule.**
+  Without `GIVETH A NUMBER`, `l4 export catala` refuses the file: ``helper `days allowed` has no GIVETH; a Catala toplevel declaration needs its result type stated``.
+  With it, `l4 export dmn`, `docassemble`, `catala` and `blawx` all exit 0.
+  `l4 export openfisca` refuses a rule that reads a named constant, with or without the line: ``unbound reference `days allowed` (recursion, prelude values, and local bindings are not supported)``.
+  The same rule written with `` `days allowed` IS A NUMBER TYPICALLY 14 `` exported to all five.
 - **The answer no longer says it rests on the 14.**
   For the older file, a case that left `days allowed` out came back with `"presumed":["days allowed"]`; for this file, `"presumed":[]`, and `days allowed` is no longer in the published schema.
   The answer is the same.
@@ -262,6 +284,8 @@ An export still read the old clause: `l4 export docassemble` of the older file w
 
 Do not carry the `TYPICALLY` across to the `GIVEN`.
 The checker's warning for an `ASSUME` that carries a `TYPICALLY` still shows a `GIVEN` line that carries it across, and says that this can change an answer.
+So does the script `etc/migrate-assume.mjs`, which [`ASSUME`](ASSUME.md) names: run with `--write --add-heading` on a copy of the older file, it wrote ``GIVEN `monthly rate` IS A NUMBER TYPICALLY 3``.
+Delete the clause from its output.
 If you want a usual value on that fact now, write it with recipe 1.
 
 ## What has no replacement yet
@@ -279,21 +303,34 @@ If your file depends on one of them, `TYPICALLY` is still the only way to say it
   A section `GIVEN` with no usual value is a fact nobody has supplied: `#EVAL doubled` stops, ``I could not continue evaluating, because I needed to know the value of `the rate` but it is an assumed term``.
   A section `GIVEN` that is a `MAYBE` does give `NOTHING` to a case sent to `l4 batch` that leaves it out, and the line lists it under `presumed`.
   In a file, `#EVAL doubled` still stops, and the call has to say ``doubled WITH `the rate` IS NOTHING``.
+  The tools that work out a contract outside a run stop the same way.
+  Take a deadline `` WITHIN `the refund period` `` where the section `GIVEN` is `` `the refund period` IS A NUMBER TYPICALLY 14 ``: `l4 explore --contract "the refund duty"` explored 3 states and 4 transitions, exit 0.
+  With the section `GIVEN` a `MAYBE` and the deadline written `WITHIN (fromMaybe 14 `the refund period`)`, it explored 1 state and 0 transitions, exit 2, listing the act and the deadline as untried because the `GIVEN` is an assumed term.
+  With a plain definition, `` `the refund period` MEANS 14 ``, it explored the same 3 states and 4 transitions, exit 0, but a `WITH` cannot override the 14.
+  [`l4 lts`](../regulative/lts-list.md) and the position the [instance ledger](../regulative/ledger.md) serves are described as reading the default in the same way (not run for this page).
 - **The notes and defaults the exports write.**
   `l4 export catala` turns an input with a usual value into a Catala `context` variable with a default, `l4 export docassemble` pre-fills the question (`DA-TYPICALLY`), `l4 export openfisca` writes a `default_value`, and `l4 export dmn` and `l4 export blawx` say in their fidelity reports that the usual value is dropped (`D-TYPICALLY`, `R-TYPICALLY`).
   [Exports](../../exports/README.md#what-each-export-does-with-typically) says what each format does, BPMN included.
   A file written with a `MAYBE` input gets none of these: no `context` default, no pre-fill, no `default_value`, and no `TYPICALLY` note.
-  Where the fallback travels at all, it travels as part of the rule's expression: `l4 export dmn-md` of a rule that reads a `MAYBE` printed `(if rate != null then rate else 3) * base`.
-  Two of the exports also refuse such a file outright.
-  `l4 export openfisca` refuses the rent rule of recipe 1, ``cannot compile the call to `grace period of`: it is not an @export decision, and the export does not inline helpers``, and `l4 export blawx` refuses it, `MAYBE beyond isJust/isNothing/fromMaybe: a MAYBE-valued parameter or result is outside the M1 fragment`.
-  The same rule written with `TYPICALLY 5` exported to both.
-  `l4 export dmn`, `l4 export docassemble` and `l4 export catala` accepted the file with the `MAYBE` input.
+  What each export does with the `MAYBE` shape of recipe 1, run on the example files `-maybe.l4`, `-age.l4` and `-field.l4`:
+
+  - `l4 export dmn` exits 0 and writes the fallback into the decision, `days_since_the_rent_was_due > (if grace_period_in_the_lease != null then grace_period_in_the_lease else the_usual_grace_period)`, with a `lossy` note, `D-MAYBE-NULL`: DMN has one `null`, so `NOTHING` and "could not be computed" can no longer be told apart.
+  - `l4 export docassemble` exits 0 (an advisory note about floating-point numbers only), and asks a paired "is there an answer?" question for the input.
+  - `l4 export catala` exits 0, with the input as `optional of decimal`.
+  - `l4 export openfisca` exits 1 on all three: ``CONSIDER: `NOTHING` is not a constructor of an enum declared in this module`` for the first two, and for the record input of `-field.l4`, ``field `grace period` of `Lease` has type MAYBE OF NUMBER, which the OpenFisca export cannot represent as an input variable``.
+  - `l4 export blawx` exits 1 on all three: `MAYBE beyond isJust/isNothing/fromMaybe: a MAYBE-valued parameter or result is outside the M1 fragment` for the first two, `CONSIDER with a binding pattern` for `-field.l4`.
+  - `l4 export dmn-md` exits 0 but reports 2 or 3 blocking notes on these files, as it does on the `TYPICALLY` form (it has no form for the expression); it is not a target for this shape.
+
+  OpenFisca and Blawx refused every `MAYBE` form tried: the helper rule, an inline `CONSIDER`, and the prelude's `fromMaybe`.
+  The same rent rule written with `TYPICALLY 5` exported to both.
+
 - **The question order a yes-or-no default gives a wizard.**
-  The ladder and the interview drawn from a rule take a yes-or-no input that has a `TYPICALLY` as likely to have its usual value, which can change the order of the questions; see [Query planning](../query-planning/README.md#what-it-asks-first).
+  The planner that orders the questions of the ladder and of the interview drawn from a rule takes a yes-or-no input on a rule's own `GIVEN`, or a yes-or-no `ASSUME`, that has a `TYPICALLY` as likely to have its usual value, which can change the order of the questions; see [Query planning](../query-planning/README.md#what-it-asks-first).
+  A default on a record field does not reach it.
   A `MAYBE` input gives it no such hint.
 - **The note that names the value used.**
   `#EVAL` prints `NOTE: grace period in the lease took its default 5` for a usual value taken, and a trace shows it too ([`TYPICALLY`](TYPICALLY.md#in-a-trace)).
-  With a `MAYBE` input, `presumed` still lists the input's name for a case sent to `l4 batch` or to the decision service, but nothing prints the value the fallback used.
+  With a `MAYBE` input, `presumed` still lists the input's name for a case sent to `l4 batch` (and, as the `TYPICALLY` page describes, to the decision service), but nothing prints the value the fallback used.
 - **Leaving an input out of a call in a file.**
   A call that names its inputs with `WITH` could leave out an input that had a usual value.
   With a `MAYBE` input the call has to say `NOTHING` (recipe 1).
@@ -301,11 +338,12 @@ If your file depends on one of them, `TYPICALLY` is still the only way to say it
 ## What does not change
 
 - **`presumed`.**
-  An answer from `l4 batch` or the decision service still lists the facts a case left out that the answer used.
-  A `MAYBE` input that a case left out is listed there already (recipe 1).
-- **`--presumption soft` and `--presumption hard`**, and the `presumption` field of a request to the decision service.
+  An answer from `l4 batch` or the decision service still lists the facts a case left out that the answer used, and a `MAYBE` input that a case left out is listed there already (recipe 1).
+  What goes is the entry for a usual value that the rules take themselves, `WITH scaled: rate` (see recipe 1).
+- **`--presumption soft` and `--presumption hard`**, and the `presumption` field of a request to the decision service, as [the `TYPICALLY` page](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) describes it for the service.
   `soft` is the default.
   `hard` refuses a case that leaves a fact out and names it, a `MAYBE` input included (recipe 1).
+  It does not refuse `null` or `{}` for a `MAYBE` input (see recipe 1).
 - **A left-out `MAYBE` is `NOTHING`**, at `l4 batch` and at the decision service, as [the `TYPICALLY` page](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) describes.
   That was never a `TYPICALLY`.
 
