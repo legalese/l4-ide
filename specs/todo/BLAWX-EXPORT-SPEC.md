@@ -1267,8 +1267,11 @@ For each condition of a rule, the complement has one rule that holds the conditi
 The complement of `p` is `-p`, of `-p` is `p`, of `NOT c` is `c`, and of a comparison is the opposite comparison.
 A projection of a field and a call that returns a value are never complemented and stay positive, so an unanswered field still gives no model.
 A decision with several rules gets one helper predicate for each rule that fails in more than one way, so the size is linear.
-A decision that is recursive, whose arguments are not distinct variables, that ranges over a variable no field or call fixes, or that depends on a list collected from inputs has no sound complement.
-A `NOT` over such a decision is refused by name, and there is no fallback to `not p`.
+The export builds no complement for a decision that is recursive, that has no rules, whose arguments are not distinct variables, that has a rule testing a bare BOOLEAN or a boolean field without TRUE or FALSE, that ranges over a variable no field or call fixes, or that depends on a list collected from inputs.
+For a recursive decision, a decision with no rules and a pattern head a sound complement exists; the lowering does not build it.
+A `NOT` over such a decision is refused by name, with the rule that negates it, and there is no fallback to `not p`.
+Writing the condition another way does not help for a collected list: the positive form (`basket total b LESS THAN 100`) exports and answers "yes" for an unanswered price, which predates this amendment and is not covered by the R5 promise.
+The `interview` test declares each boolean input abducible in both signs (an `assume` block holding a `logical_negation`), because a `-p` rule can only be satisfied there by assuming `-p`; measured under s(CASP) 1.1.4, the interviews of `rodents` and `alcohol` have an answer with both and none with the positive one only.
 The header line this section required is reworded to say how `NOT` is written.
 Measured on the corpus on 2026-12-25: ten of the 45 files that export negate a computed decision, all ten still export, and none is newly refused.
 L4 decides `a AND b` and `a OR b` from either side, and the complement reads a rule's conditions in order.

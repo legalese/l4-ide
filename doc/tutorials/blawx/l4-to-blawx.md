@@ -183,8 +183,9 @@ bridge:
    `damage to contents …` and `ensuing covered loss` are _computed_ predicates, so their negations compile to classical negation (`-…`, the "it is not the case that" block).
    Each of them gets a rule that concludes its own complement, worked out from its definition, which you can see in sections 3 and 4 of the same file.
    A negated _input_ becomes the same `-p`, a fact supplied by the scenario.
-   Negation as failure (`not …`) is never written, because it would read an unanswered input as "no".
+   Negation as failure (`not …`) is not written for a `NOT` in a rule, because it would read an unanswered input as "no".
    An input that is neither asserted, denied, nor abducible yields **no model** — loudly unknown, never silently false.
+   (One shape is not covered: a total over a list collected from input fields comes out short when an item's field is unanswered, and the export page lists that gap.)
 3. **The defeasibility triple**, even though nothing here is defeasible:
    every conclusion still routes through
    `according_to → holds → predicate`, with both defeat checkboxes off.
@@ -199,8 +200,10 @@ constraint, s(CASP)'s integrity-constraint idiom). The expected answers are
 _not_ baked into the artifact: the L4 oracle stays outside, in comments and
 in the harness, so the artifact never carries a claim it cannot check
 (ruling R11). Finally the exporter emits one extra `interview` test with
-every input predicate declared `#abducible` — which is what makes Blawx's
-scenario editor able to _ask_ for the facts it is missing.
+every input predicate declared `#abducible` — a boolean one both as true and
+as false, so that a rule that negates it can be satisfied by assuming it false —
+which is what makes Blawx's scenario editor able to _ask_ for the facts it is
+missing.
 
 ### Fidelity: the re-save fixpoint
 
