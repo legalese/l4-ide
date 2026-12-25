@@ -18,8 +18,10 @@ File: withal-in-a-default.l4
       `standard Inner` MEANS Inner WITH a IS 1, <the other fields>
       `standard Inner` BUT WITH a IS <another value>
 
-    Then use the standard value wherever a `Inner` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Inner` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
 
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -34,10 +36,9 @@ File: withal-in-a-default.l4
   Message:
     The TYPICALLY value for `inner` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    declare the input IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression.
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -56,8 +57,10 @@ File: withal-in-a-default.l4
       `standard Outer` MEANS Outer WITH inner IS Inner WITHAL, <the other fields>
       `standard Outer` BUT WITH inner IS <another value>
 
-    Then use the standard value wherever a `Outer` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Outer` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
 
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -103,8 +106,10 @@ File: withal-in-a-default.l4
       `standard Outer` MEANS Outer WITH n IS 2, <the other fields>
       `standard Outer` BUT WITH n IS <another value>
 
-    Then use the standard value wherever a `Outer` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Outer` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
 
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -144,7 +149,14 @@ File: withal-in-a-default.l4
     Nothing is broken: the file still checks, runs and exports as before.
 
     This one gives the input `p` the standard value Inner WITHAL.
-    To let a caller leave `p` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `p` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+
+      p MEANS Inner WITHAL
+
+    A case that still sends `p` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN p IS A MAYBE <type>
 
@@ -154,11 +166,9 @@ File: withal-in-a-default.l4
         WHEN NOTHING THEN Inner WITHAL
         WHEN JUST v THEN v
 
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-
-      p MEANS Inner WITHAL
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -198,7 +208,6 @@ File: withal-in-a-default.l4
   Message:
     The TYPICALLY value for `p` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    declare the input IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression.

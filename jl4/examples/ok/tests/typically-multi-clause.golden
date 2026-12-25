@@ -13,8 +13,10 @@ typically-multi-clause.l4:6:26-39:
       `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
       `standard Paint` BUT WITH colour IS <another value>
     
-    Then use the standard value wherever a `Paint` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Paint` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -25,7 +27,14 @@ typically-multi-clause.l4:12:24-35:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `rate` the standard value 3.
-    To let a caller leave `rate` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `rate` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      rate MEANS 3
+    
+    A case that still sends `rate` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN rate IS A MAYBE <type>
     
@@ -35,11 +44,9 @@ typically-multi-clause.l4:12:24-35:
         WHEN NOTHING THEN 3
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      rate MEANS 3
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -52,7 +59,14 @@ typically-multi-clause.l4:13:24-35:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `mult` the standard value 6.
-    To let a caller leave `mult` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `mult` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      mult MEANS 6
+    
+    A case that still sends `mult` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN mult IS A MAYBE <type>
     
@@ -62,11 +76,9 @@ typically-multi-clause.l4:13:24-35:
         WHEN NOTHING THEN 6
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      mult MEANS 6
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -119,7 +131,14 @@ typically-multi-clause.l4:63:22-33:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `r2` the standard value 4.
-    To let a caller leave `r2` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `r2` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      r2 MEANS 4
+    
+    A case that still sends `r2` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN r2 IS A MAYBE <type>
     
@@ -129,11 +148,9 @@ typically-multi-clause.l4:63:22-33:
         WHEN NOTHING THEN 4
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      r2 MEANS 4
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

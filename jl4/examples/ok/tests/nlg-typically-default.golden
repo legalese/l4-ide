@@ -13,8 +13,10 @@ nlg-typically-default.l4:21:23-37:
       `standard With defaults` MEANS `With defaults` WITH flag [the flag] IS TRUE, <the other fields>
       `standard With defaults` BUT WITH flag [the flag] IS <another value>
     
-    Then use the standard value wherever a `With defaults` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `With defaults` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -31,8 +33,10 @@ nlg-typically-default.l4:23:24-37:
       `standard With defaults` MEANS `With defaults` WITH colour [the colour] IS Red, <the other fields>
       `standard With defaults` BUT WITH colour [the colour] IS <another value>
     
-    Then use the standard value wherever a `With defaults` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `With defaults` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -49,8 +53,10 @@ nlg-typically-default.l4:25:23-34:
       `standard With defaults` MEANS `With defaults` WITH bonus [the bonus] IS 5, <the other fields>
       `standard With defaults` BUT WITH bonus [the bonus] IS <another value>
     
-    Then use the standard value wherever a `With defaults` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `With defaults` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -67,8 +73,10 @@ nlg-typically-default.l4:27:23-36:
       `standard With defaults` MEANS `With defaults` WITH label [the label] IS "x", <the other fields>
       `standard With defaults` BUT WITH label [the label] IS <another value>
     
-    Then use the standard value wherever a `With defaults` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `With defaults` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -83,7 +91,14 @@ nlg-typically-default.l4:54:27-41:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `flag` the standard value TRUE.
-    To let a caller leave `flag` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `flag` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      flag [the flag] MEANS TRUE
+    
+    A case that still sends `flag` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN flag [the flag] IS A MAYBE <type>
     
@@ -93,11 +108,9 @@ nlg-typically-default.l4:54:27-41:
         WHEN NOTHING THEN TRUE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      flag [the flag] MEANS TRUE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -110,7 +123,14 @@ nlg-typically-default.l4:55:27-40:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `colour` the standard value Red.
-    To let a caller leave `colour` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `colour` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      colour [the colour] MEANS Red
+    
+    A case that still sends `colour` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN colour [the colour] IS A MAYBE <type>
     
@@ -120,11 +140,9 @@ nlg-typically-default.l4:55:27-40:
         WHEN NOTHING THEN Red
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      colour [the colour] MEANS Red
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -137,7 +155,14 @@ nlg-typically-default.l4:56:27-38:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `bonus` the standard value 5.
-    To let a caller leave `bonus` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `bonus` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      bonus [the bonus] MEANS 5
+    
+    A case that still sends `bonus` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN bonus [the bonus] IS A MAYBE <type>
     
@@ -147,11 +172,9 @@ nlg-typically-default.l4:56:27-38:
         WHEN NOTHING THEN 5
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      bonus [the bonus] MEANS 5
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -168,7 +191,14 @@ nlg-typically-default.l4:71:27-41:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `flag` the standard value TRUE.
-    To let a caller leave `flag` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `flag` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      flag [the flag] MEANS TRUE
+    
+    A case that still sends `flag` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN flag [the flag] IS A MAYBE <type>
     
@@ -178,11 +208,9 @@ nlg-typically-default.l4:71:27-41:
         WHEN NOTHING THEN TRUE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      flag [the flag] MEANS TRUE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -195,7 +223,14 @@ nlg-typically-default.l4:73:27-40:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `colour` the standard value Red.
-    To let a caller leave `colour` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `colour` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      colour [the colour] MEANS Red
+    
+    A case that still sends `colour` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN colour [the colour] IS A MAYBE <type>
     
@@ -205,11 +240,9 @@ nlg-typically-default.l4:73:27-40:
         WHEN NOTHING THEN Red
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      colour [the colour] MEANS Red
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

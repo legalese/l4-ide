@@ -12,7 +12,14 @@ File: typically-unresolved.l4
     Nothing is broken: the file still checks, runs and exports as before.
 
     This one gives the input `x` the standard value zzz.
-    To let a caller leave `x` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `x` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+
+      x MEANS zzz
+
+    A case that still sends `x` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN x IS A MAYBE <type>
 
@@ -22,11 +29,9 @@ File: typically-unresolved.l4
         WHEN NOTHING THEN zzz
         WHEN JUST v THEN v
 
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-
-      x MEANS zzz
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -58,10 +63,9 @@ File: typically-unresolved.l4
   Message:
     The TYPICALLY value for `x` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    declare the input IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression.
 
 File: typically-unresolved.l4
   Hidden: no
@@ -80,8 +84,10 @@ File: typically-unresolved.l4
       `standard Gauge` MEANS Gauge WITH level IS yyy, <the other fields>
       `standard Gauge` BUT WITH level IS <another value>
 
-    Then use the standard value wherever a `Gauge` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Gauge` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
 
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically

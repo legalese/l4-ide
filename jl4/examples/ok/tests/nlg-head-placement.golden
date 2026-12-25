@@ -77,7 +77,14 @@ nlg-head-placement.l4:297:26-39:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `floor` the standard value 100.
-    To let a caller leave `floor` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `floor` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      floor [the floor] MEANS 100
+    
+    A case that still sends `floor` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN floor [the floor] IS A MAYBE <type>
     
@@ -87,11 +94,9 @@ nlg-head-placement.l4:297:26-39:
         WHEN NOTHING THEN 100
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      floor [the floor] MEANS 100
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -104,7 +109,14 @@ nlg-head-placement.l4:299:26-37:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `amount` the standard value 0.
-    To let a caller leave `amount` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `amount` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      amount [the sum of money] MEANS 0
+    
+    A case that still sends `amount` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN amount [the sum of money] IS A MAYBE <type>
     
@@ -114,11 +126,9 @@ nlg-head-placement.l4:299:26-37:
         WHEN NOTHING THEN 0
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      amount [the sum of money] MEANS 0
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

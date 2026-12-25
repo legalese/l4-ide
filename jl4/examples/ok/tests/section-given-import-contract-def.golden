@@ -4,22 +4,28 @@ section-given-import-contract-def.l4:20:26-37:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `dl` the standard value 5.
-  To let a caller leave `dl` out, declare it as a MAYBE:
+  This one gives the section input `dl` the standard value 5.
+  Which replacement fits depends on who gives `dl` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    dl MEANS 5
+  
+  A case that still sends `dl` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN dl IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER dl
       WHEN NOTHING THEN 5
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    dl MEANS 5
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH dl IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -30,22 +36,28 @@ section-given-import-contract-def.l4:29:28-39:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `rate` the standard value 2.
-  To let a caller leave `rate` out, declare it as a MAYBE:
+  This one gives the section input `rate` the standard value 2.
+  Which replacement fits depends on who gives `rate` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    rate MEANS 2
+  
+  A case that still sends `rate` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN rate IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER rate
       WHEN NOTHING THEN 2
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    rate MEANS 2
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH rate IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   

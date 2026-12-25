@@ -13,8 +13,10 @@ typically-basic.l4:12:29-43:
       `standard Person` MEANS Person WITH has_capacity IS TRUE, <the other fields>
       `standard Person` BUT WITH has_capacity IS <another value>
     
-    Then use the standard value wherever a `Person` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Person` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -31,8 +33,10 @@ typically-basic.l4:13:32-47:
       `standard Person` MEANS Person WITH is_under_duress IS FALSE, <the other fields>
       `standard Person` BUT WITH is_under_duress IS <another value>
     
-    Then use the standard value wherever a `Person` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Person` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -49,8 +53,10 @@ typically-basic.l4:17:23-35:
       `standard Config` MEANS Config WITH timeout IS 30, <the other fields>
       `standard Config` BUT WITH timeout IS <another value>
     
-    Then use the standard value wherever a `Config` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Config` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -67,8 +73,10 @@ typically-basic.l4:18:27-38:
       `standard Config` MEANS Config WITH max_retries IS 3, <the other fields>
       `standard Config` BUT WITH max_retries IS <another value>
     
-    Then use the standard value wherever a `Config` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Config` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -85,8 +93,10 @@ typically-basic.l4:22:29-50:
       `standard Contract` MEANS Contract WITH governing_law IS "Singapore", <the other fields>
       `standard Contract` BUT WITH governing_law IS <another value>
     
-    Then use the standard value wherever a `Contract` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Contract` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -103,8 +113,10 @@ typically-basic.l4:27:21-33:
       `standard Widget` MEANS Widget WITH price IS 10, <the other fields>
       `standard Widget` BUT WITH price IS <another value>
     
-    Then use the standard value wherever a `Widget` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Widget` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -127,8 +139,7 @@ typically-basic.l4:32:8-20:
     This one carries TYPICALLY "SG". TYPICALLY is deprecated, and is to be
     removed. As an ASSUME its default is checked and kept, but a run never takes
     it, so the GIVEN above leaves it off, and the file does what it does now.
-    The manual says how a fact takes a value, such as "SG", when a case
-    leaves it out:
+    The manual says how a fact takes a value when a case leaves it out:
     https://legalese.com/l4/reference/types/defaults-without-typically
     
     (If this ASSUME instead marked a case the rules cannot answer, that is
@@ -153,8 +164,7 @@ typically-basic.l4:33:8-29:
     This one carries TYPICALLY TRUE. TYPICALLY is deprecated, and is to be
     removed. As an ASSUME its default is checked and kept, but a run never takes
     it, so the GIVEN above leaves it off, and the file does what it does now.
-    The manual says how a fact takes a value, such as TRUE, when a case
-    leaves it out:
+    The manual says how a fact takes a value when a case leaves it out:
     https://legalese.com/l4/reference/types/defaults-without-typically
     
     (If this ASSUME instead marked a case the rules cannot answer, that is
@@ -173,8 +183,10 @@ typically-basic.l4:36:37-51:
       `standard Buyer` MEANS Buyer WITH `of age` IS TRUE, <the other fields>
       `standard Buyer` BUT WITH `of age` IS <another value>
     
-    Then use the standard value wherever a `Buyer` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Buyer` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -191,8 +203,10 @@ typically-basic.l4:37:37-52:
       `standard Buyer` MEANS Buyer WITH `is emancipated` IS FALSE, <the other fields>
       `standard Buyer` BUT WITH `is emancipated` IS <another value>
     
-    Then use the standard value wherever a `Buyer` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Buyer` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -203,7 +217,14 @@ typically-basic.l4:44:40-55:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `has spousal approval` the standard value FALSE.
-    To let a caller leave `has spousal approval` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `has spousal approval` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      `has spousal approval` MEANS FALSE
+    
+    A case that still sends `has spousal approval` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `has spousal approval` IS A MAYBE <type>
     
@@ -213,11 +234,9 @@ typically-basic.l4:44:40-55:
         WHEN NOTHING THEN FALSE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      `has spousal approval` MEANS FALSE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -230,7 +249,14 @@ typically-basic.l4:46:40-55:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `has parental approval` the standard value FALSE.
-    To let a caller leave `has parental approval` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `has parental approval` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      `has parental approval` MEANS FALSE
+    
+    A case that still sends `has parental approval` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `has parental approval` IS A MAYBE <type>
     
@@ -240,11 +266,9 @@ typically-basic.l4:46:40-55:
         WHEN NOTHING THEN FALSE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      `has parental approval` MEANS FALSE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -257,7 +281,14 @@ typically-basic.l4:59:24-39:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `married` the standard value FALSE.
-    To let a caller leave `married` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `married` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      married MEANS FALSE
+    
+    A case that still sends `married` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN married IS A MAYBE <type>
     
@@ -267,11 +298,9 @@ typically-basic.l4:59:24-39:
         WHEN NOTHING THEN FALSE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      married MEANS FALSE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -284,7 +313,14 @@ typically-basic.l4:60:23-35:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `age` the standard value 18.
-    To let a caller leave `age` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `age` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      age MEANS 18
+    
+    A case that still sends `age` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN age IS A MAYBE <type>
     
@@ -294,11 +330,9 @@ typically-basic.l4:60:23-35:
         WHEN NOTHING THEN 18
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      age MEANS 18
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -311,7 +345,14 @@ typically-basic.l4:61:23-34:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `bonus` the standard value 5.
-    To let a caller leave `bonus` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `bonus` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      bonus MEANS 5
+    
+    A case that still sends `bonus` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN bonus IS A MAYBE <type>
     
@@ -321,11 +362,9 @@ typically-basic.l4:61:23-34:
         WHEN NOTHING THEN 5
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      bonus MEANS 5
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

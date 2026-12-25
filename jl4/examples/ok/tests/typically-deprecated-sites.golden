@@ -13,8 +13,10 @@ typically-deprecated-sites.l4:15:26-39:
       `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
       `standard Paint` BUT WITH colour IS <another value>
     
-    Then use the standard value wherever a `Paint` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Paint` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -31,8 +33,10 @@ typically-deprecated-sites.l4:16:26-37:
       `standard Paint` MEANS Paint WITH coats IS 2, <the other fields>
       `standard Paint` BUT WITH coats IS <another value>
     
-    Then use the standard value wherever a `Paint` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Paint` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -46,7 +50,7 @@ typically-deprecated-sites.l4:20:33-44:
     Write every field of `Circle` wherever one is built, and take the
     TYPICALLY off the declaration.
     
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Once the TYPICALLY is gone, the service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -57,7 +61,14 @@ typically-deprecated-sites.l4:24:25-37:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `grace` the standard value 14.
-    To let a caller leave `grace` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `grace` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      grace MEANS 14
+    
+    A case that still sends `grace` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN grace IS A MAYBE <type>
     
@@ -67,11 +78,9 @@ typically-deprecated-sites.l4:24:25-37:
         WHEN NOTHING THEN 14
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      grace MEANS 14
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -113,8 +122,7 @@ typically-deprecated-sites.l4:34:8-20:
     This one carries TYPICALLY 3. TYPICALLY is deprecated, and is to be
     removed. As an ASSUME its default is checked and kept, but a run never takes
     it, so the GIVEN above leaves it off, and the file does what it does now.
-    The manual says how a fact takes a value, such as 3, when a case
-    leaves it out:
+    The manual says how a fact takes a value when a case leaves it out:
     https://legalese.com/l4/reference/types/defaults-without-typically
     
     (If this ASSUME instead marked a case the rules cannot answer, that is
@@ -125,22 +133,28 @@ typically-deprecated-sites.l4:38:34-45:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `the rate` the standard value 3.
-  To let a caller leave `the rate` out, declare it as a MAYBE:
+  This one gives the section input `the rate` the standard value 3.
+  Which replacement fits depends on who gives `the rate` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    `the rate` MEANS 3
+  
+  A case that still sends `the rate` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the rate` IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER `the rate`
       WHEN NOTHING THEN 3
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    `the rate` MEANS 3
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH `the rate` IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   

@@ -5,22 +5,28 @@ typically-trace.l4:9:39-50:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `the rate` the standard value 3.
-  To let a caller leave `the rate` out, declare it as a MAYBE:
+  This one gives the section input `the rate` the standard value 3.
+  Which replacement fits depends on who gives `the rate` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    `the rate` MEANS 3
+  
+  A case that still sends `the rate` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the rate` IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER `the rate`
       WHEN NOTHING THEN 3
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    `the rate` MEANS 3
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH `the rate` IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -31,22 +37,28 @@ typically-trace.l4:10:39-53:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `has capacity` the standard value TRUE.
-  To let a caller leave `has capacity` out, declare it as a MAYBE:
+  This one gives the section input `has capacity` the standard value TRUE.
+  Which replacement fits depends on who gives `has capacity` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    `has capacity` MEANS TRUE
+  
+  A case that still sends `has capacity` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `has capacity` IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER `has capacity`
       WHEN NOTHING THEN TRUE
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    `has capacity` MEANS TRUE
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH `has capacity` IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -57,22 +69,28 @@ typically-trace.l4:11:39-50:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `the unused` the standard value 7.
-  To let a caller leave `the unused` out, declare it as a MAYBE:
+  This one gives the section input `the unused` the standard value 7.
+  Which replacement fits depends on who gives `the unused` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    `the unused` MEANS 7
+  
+  A case that still sends `the unused` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the unused` IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER `the unused`
       WHEN NOTHING THEN 7
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    `the unused` MEANS 7
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH `the unused` IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -83,22 +101,28 @@ typically-trace.l4:12:39-60:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `the venue` the standard value "Singapore".
-  To let a caller leave `the venue` out, declare it as a MAYBE:
+  This one gives the section input `the venue` the standard value "Singapore".
+  Which replacement fits depends on who gives `the venue` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    `the venue` MEANS "Singapore"
+  
+  A case that still sends `the venue` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `the venue` IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER `the venue`
       WHEN NOTHING THEN "Singapore"
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    `the venue` MEANS "Singapore"
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH `the venue` IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   

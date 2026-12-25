@@ -6,7 +6,14 @@ grounding-variants.l4:95:46-60:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `the applicant is of age` the standard value TRUE.
-    To let a caller leave `the applicant is of age` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `the applicant is of age` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      `the applicant is of age` MEANS TRUE
+    
+    A case that still sends `the applicant is of age` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `the applicant is of age` IS A MAYBE <type>
     
@@ -16,11 +23,9 @@ grounding-variants.l4:95:46-60:
         WHEN NOTHING THEN TRUE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      `the applicant is of age` MEANS TRUE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -33,7 +38,14 @@ grounding-variants.l4:96:46-61:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `the applicant is bankrupt` the standard value FALSE.
-    To let a caller leave `the applicant is bankrupt` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `the applicant is bankrupt` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      `the applicant is bankrupt` MEANS FALSE
+    
+    A case that still sends `the applicant is bankrupt` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `the applicant is bankrupt` IS A MAYBE <type>
     
@@ -43,11 +55,9 @@ grounding-variants.l4:96:46-61:
         WHEN NOTHING THEN FALSE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      `the applicant is bankrupt` MEANS FALSE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -60,7 +70,14 @@ grounding-variants.l4:97:46-61:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `a guarantor has signed` the standard value FALSE.
-    To let a caller leave `a guarantor has signed` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `a guarantor has signed` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      `a guarantor has signed` MEANS FALSE
+    
+    A case that still sends `a guarantor has signed` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN `a guarantor has signed` IS A MAYBE <type>
     
@@ -70,11 +87,9 @@ grounding-variants.l4:97:46-61:
         WHEN NOTHING THEN FALSE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      `a guarantor has signed` MEANS FALSE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -87,7 +102,14 @@ grounding-variants.l4:142:22-36:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `p` the standard value TRUE.
-    To let a caller leave `p` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `p` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      p MEANS TRUE
+    
+    A case that still sends `p` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN p IS A MAYBE <type>
     
@@ -97,11 +119,9 @@ grounding-variants.l4:142:22-36:
         WHEN NOTHING THEN TRUE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      p MEANS TRUE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -114,7 +134,14 @@ grounding-variants.l4:144:22-37:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `r` the standard value FALSE.
-    To let a caller leave `r` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `r` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      r MEANS FALSE
+    
+    A case that still sends `r` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN r IS A MAYBE <type>
     
@@ -124,11 +151,9 @@ grounding-variants.l4:144:22-37:
         WHEN NOTHING THEN FALSE
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      r MEANS FALSE
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     

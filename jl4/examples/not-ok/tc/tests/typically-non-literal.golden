@@ -10,10 +10,9 @@ File: typically-non-literal.l4
   Message:
     The TYPICALLY value for `x` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    declare the input IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression.
 
 File: typically-non-literal.l4
   Hidden: no
@@ -32,8 +31,10 @@ File: typically-non-literal.l4
       `standard Flags` MEANS Flags WITH x IS TRUE AND FALSE, <the other fields>
       `standard Flags` BUT WITH x IS <another value>
 
-    Then use the standard value wherever a `Flags` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Flags` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
 
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically

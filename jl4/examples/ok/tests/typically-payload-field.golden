@@ -10,7 +10,7 @@ typically-payload-field.l4:12:33-44:
     Write every field of `Circle` wherever one is built, and take the
     TYPICALLY off the declaration.
     
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Once the TYPICALLY is gone, the service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -24,7 +24,7 @@ typically-payload-field.l4:13:30-41:
     Write every field of `Rect` wherever one is built, and take the
     TYPICALLY off the declaration.
     
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Once the TYPICALLY is gone, the service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -38,7 +38,7 @@ typically-payload-field.l4:15:31-42:
     Write every field of `Square` wherever one is built, and take the
     TYPICALLY off the declaration.
     
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Once the TYPICALLY is gone, the service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically

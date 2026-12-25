@@ -5,22 +5,28 @@ dated-trace-default.l4:11:31-43:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `grace` the standard value 14.
-  To let a caller leave `grace` out, declare it as a MAYBE:
+  This one gives the section input `grace` the standard value 14.
+  Which replacement fits depends on who gives `grace` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    grace MEANS 14
+  
+  A case that still sends `grace` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN grace IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER grace
       WHEN NOTHING THEN 14
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    grace MEANS 14
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH grace IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -31,22 +37,28 @@ dated-trace-default.l4:12:34-46:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `late day` the standard value 20.
-  To let a caller leave `late day` out, declare it as a MAYBE:
+  This one gives the section input `late day` the standard value 20.
+  Which replacement fits depends on who gives `late day` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    `late day` MEANS 20
+  
+  A case that still sends `late day` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `late day` IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER `late day`
       WHEN NOTHING THEN 20
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    `late day` MEANS 20
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH `late day` IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   
@@ -57,22 +69,28 @@ dated-trace-default.l4:13:35-46:
   TYPICALLY is deprecated, and is to be removed.
   Nothing is broken: the file still checks, runs and exports as before.
   
-  This one gives the input `early day` the standard value 2.
-  To let a caller leave `early day` out, declare it as a MAYBE:
+  This one gives the section input `early day` the standard value 2.
+  Which replacement fits depends on who gives `early day` a value.
+  If nobody ever gives it another value, take the GIVEN away and define it with
+  MEANS, and take away every WITH that names it:
+  
+    `early day` MEANS 2
+  
+  A case that still sends `early day` is then ignored.
+  If callers must be able to give it another value, declare it as a MAYBE:
   
     GIVEN `early day` IS A MAYBE <type>
   
-  and where the rule reads it, say what it stands for when it is NOTHING:
+  and where the rules read it, say what it stands for when it is NOTHING:
   
     CONSIDER `early day`
       WHEN NOTHING THEN 2
       WHEN JUST v THEN v
   
-  A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-  If nobody needs to give it another value, take the GIVEN away and define it
-  with MEANS instead:
-  
-    `early day` MEANS 2
+  A WITH that gives it then writes JUST <value>, and an #EVAL that leaves it out
+  can no longer be answered: write WITH `early day` IS NOTHING there.
+  A case sent to l4 batch or to the service may still leave it out, or send
+  null; by default that is NOTHING.
   
   Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
   

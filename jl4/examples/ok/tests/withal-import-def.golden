@@ -12,8 +12,10 @@ withal-import-def.l4:10:26-39:
       `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
       `standard Paint` BUT WITH colour IS <another value>
     
-    Then use the standard value wherever a `Paint` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Paint` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -30,8 +32,10 @@ withal-import-def.l4:11:26-37:
       `standard Paint` MEANS Paint WITH coats IS 2, <the other fields>
       `standard Paint` BUT WITH coats IS <another value>
     
-    Then use the standard value wherever a `Paint` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Paint` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -48,8 +52,10 @@ withal-import-def.l4:16:28-39:
       `standard Order` MEANS Order WITH quantity IS 1, <the other fields>
       `standard Order` BUT WITH quantity IS <another value>
     
-    Then use the standard value wherever a `Order` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Order` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically

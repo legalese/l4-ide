@@ -12,7 +12,14 @@ File: typically-overloaded-name.l4
     Nothing is broken: the file still checks, runs and exports as before.
 
     This one gives the input `rate` the standard value 0.02.
-    To let a caller leave `rate` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `rate` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+
+      rate MEANS 0.02
+
+    A case that still sends `rate` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN rate IS A MAYBE <type>
 
@@ -22,11 +29,9 @@ File: typically-overloaded-name.l4
         WHEN NOTHING THEN 0.02
         WHEN JUST v THEN v
 
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-
-      rate MEANS 0.02
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -75,7 +80,14 @@ File: typically-overloaded-name.l4
     Nothing is broken: the file still checks, runs and exports as before.
 
     This one gives the input `rate` the standard value 3.
-    To let a caller leave `rate` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `rate` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+
+      rate MEANS 3
+
+    A case that still sends `rate` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN rate IS A MAYBE <type>
 
@@ -85,11 +97,9 @@ File: typically-overloaded-name.l4
         WHEN NOTHING THEN 3
         WHEN JUST v THEN v
 
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-
-      rate MEANS 3
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 

@@ -18,8 +18,10 @@ File: typically-actor-default.l4
       `standard Msg` MEANS Msg WITH sender IS Alice, <the other fields>
       `standard Msg` BUT WITH sender IS <another value>
 
-    Then use the standard value wherever a `Msg` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Msg` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
 
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -36,7 +38,14 @@ File: typically-actor-default.l4
     Nothing is broken: the file still checks, runs and exports as before.
 
     This one gives the input `sender` the standard value Alice.
-    To let a caller leave `sender` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `sender` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+
+      sender MEANS Alice
+
+    A case that still sends `sender` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN sender IS A MAYBE <type>
 
@@ -46,11 +55,9 @@ File: typically-actor-default.l4
         WHEN NOTHING THEN Alice
         WHEN JUST v THEN v
 
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-
-      sender MEANS Alice
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 

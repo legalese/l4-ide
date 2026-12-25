@@ -12,7 +12,14 @@ File: typically-non-literal-input.l4
     Nothing is broken: the file still checks, runs and exports as before.
 
     This one gives the input `base` the standard value g.
-    To let a caller leave `base` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `base` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+
+      base MEANS g
+
+    A case that still sends `base` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN base IS A MAYBE <type>
 
@@ -22,11 +29,9 @@ File: typically-non-literal-input.l4
         WHEN NOTHING THEN g
         WHEN JUST v THEN v
 
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-
-      base MEANS g
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -58,10 +63,9 @@ File: typically-non-literal-input.l4
   Message:
     The TYPICALLY value for `base` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    declare the input IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression.
 
 File: typically-non-literal-input.l4
   Hidden: no
@@ -74,7 +78,14 @@ File: typically-non-literal-input.l4
     Nothing is broken: the file still checks, runs and exports as before.
 
     This one gives the input `b` the standard value a.
-    To let a caller leave `b` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `b` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+
+      b MEANS a
+
+    A case that still sends `b` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN b IS A MAYBE <type>
 
@@ -84,11 +95,9 @@ File: typically-non-literal-input.l4
         WHEN NOTHING THEN a
         WHEN JUST v THEN v
 
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-
-      b MEANS a
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -120,10 +129,9 @@ File: typically-non-literal-input.l4
   Message:
     The TYPICALLY value for `b` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    declare the input IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression.
 
 File: typically-non-literal-input.l4
   Hidden: no
@@ -136,7 +144,14 @@ File: typically-non-literal-input.l4
     Nothing is broken: the file still checks, runs and exports as before.
 
     This one gives the input `n` the standard value h 3.
-    To let a caller leave `n` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `n` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+
+      n MEANS h 3
+
+    A case that still sends `n` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
 
       GIVEN n IS A MAYBE <type>
 
@@ -146,11 +161,9 @@ File: typically-non-literal-input.l4
         WHEN NOTHING THEN h 3
         WHEN JUST v THEN v
 
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-
-      n MEANS h 3
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
 
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
 
@@ -182,7 +195,6 @@ File: typically-non-literal-input.l4
   Message:
     The TYPICALLY value for `n` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    declare the input IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression.

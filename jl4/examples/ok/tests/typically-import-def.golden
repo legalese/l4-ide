@@ -12,8 +12,10 @@ typically-import-def.l4:8:26-39:
       `standard Paint` MEANS Paint WITH colour IS Red, <the other fields>
       `standard Paint` BUT WITH colour IS <another value>
     
-    Then use the standard value wherever a `Paint` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Paint` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -30,8 +32,10 @@ typically-import-def.l4:10:32-49:
       `standard Paint` MEANS Paint WITH note IS NOTHING, <the other fields>
       `standard Paint` BUT WITH note IS <another value>
     
-    Then use the standard value wherever a `Paint` was built with this field left out.
-    Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
+    Use the standard value wherever a `Paint` was built with this field left out,
+    and take the TYPICALLY off the declaration. A case sent to l4 batch or to the
+    service must then give the field: one that leaves it out is refused, and the
+    service's schema lists the field as required.
     
     The manual explains what to write instead:
     https://legalese.com/l4/reference/types/defaults-without-typically
@@ -42,7 +46,14 @@ typically-import-def.l4:12:24-35:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `rate` the standard value 3.
-    To let a caller leave `rate` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `rate` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      rate MEANS 3
+    
+    A case that still sends `rate` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN rate IS A MAYBE <type>
     
@@ -52,11 +63,9 @@ typically-import-def.l4:12:24-35:
         WHEN NOTHING THEN 3
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      rate MEANS 3
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
@@ -69,7 +78,14 @@ typically-import-def.l4:14:26-41:
     Nothing is broken: the file still checks, runs and exports as before.
     
     This one gives the input `colour` the standard value Green.
-    To let a caller leave `colour` out, declare it as a MAYBE:
+    Which replacement fits depends on who gives `colour` a value.
+    If nobody ever gives it another value, define it with MEANS, and take it out
+    of the GIVEN, of the rule's head if it is written there, and of every call:
+    
+      colour MEANS Green
+    
+    A case that still sends `colour` is then ignored.
+    If callers must be able to give it another value, declare it as a MAYBE:
     
       GIVEN colour IS A MAYBE <type>
     
@@ -79,11 +95,9 @@ typically-import-def.l4:14:26-41:
         WHEN NOTHING THEN Green
         WHEN JUST v THEN v
     
-    A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING.
-    If nobody needs to give it another value, take the GIVEN away and define it
-    with MEANS instead:
-    
-      colour MEANS Green
+    Every call of the rule must then pass it, as JUST <value> or as NOTHING.
+    A case sent to l4 batch or to the service may still leave it out, or send
+    null; by default that is NOTHING.
     
     Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema.
     
