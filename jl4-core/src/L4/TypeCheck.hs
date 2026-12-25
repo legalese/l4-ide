@@ -1306,14 +1306,19 @@ checkFieldDefaults :: TypeDecl Name -> Declare Resolved -> Check (Declare Resolv
 checkFieldDefaults t (MkDeclare dann dsig daf rt) =
   MkDeclare dann dsig daf <$> case (t, rt) of
     (RecordDecl _ _ tns, RecordDecl rann mcon rtns) ->
-      RecordDecl rann mcon <$> fields tns rtns
+      RecordDecl rann mcon <$> fields TypicallyOnRecordField recordName tns rtns
     (EnumDecl _ cds, EnumDecl rann rcds) ->
       EnumDecl rann <$> zipWithM conFields cds rcds
     _ -> pure rt
  where
-  conFields (MkConDecl _ _ tns) (MkConDecl cann cn rtns) = MkConDecl cann cn <$> fields tns rtns
-  fields = zipWithM \ (MkTypedName _ n _ mTypically _) (MkTypedName fann fn fty _ fmeans) -> do
+  recordName = case daf of MkAppForm _ rn _ _ -> Just (getName rn)
+  conFields (MkConDecl _ _ tns) (MkConDecl cann cn rtns) =
+    MkConDecl cann cn <$> fields TypicallyOnPayloadField (Just (getName cn)) tns rtns
+  -- Each field's @TYPICALLY@ is warned of where it is checked, once, with the
+  -- annotation it was written in.
+  fields site owner = zipWithM \ (MkTypedName fieldAnn n _ mTypically _) (MkTypedName fann fn fty _ fmeans) -> do
     rTypically <- checkTypicallyIn True n fty mTypically
+    warnDeprecatedTypically site owner fieldAnn n mTypically
     pure (MkTypedName fann fn fty rTypically fmeans)
 
 -- | Where an 'Assume' node came from. Only an author-written @ASSUME@ is the
@@ -1386,8 +1391,8 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
           -- the suggested line: a section @GIVEN@ carries one the same way.
           let declaredType = fromMaybe dHead.resultType rmt
               role = assumeRoleOf dHead declaredType
-          let replacementLine = assumeReplacementLine dHead declaredType rTypically role
-          carried <- assumeCarriedDefault replacementLine rTypically
+          let replacementLine = assumeReplacementLine dHead declaredType role
+          carried <- assumeCarriedDefault role rTypically
           warnDeprecatedAssume origin ann headName role
             replacementLine
             (assumeAliases dHead.rappForm)
@@ -1419,6 +1424,50 @@ warnDeprecatedAssume origin ann n role mReplacement aliases carried =
     , annotated = isJust ann.extra.desc || isJust (view annRef ann)
     , carriesDefault = carried
     }
+
+-- | The deprecation warning for one @TYPICALLY \<default\>@ clause
+-- ('DeprecatedTypically'), drawn where the clause is written: one warning for
+-- each clause, none for a node with no default. It changes nothing else about
+-- the check; the default is still checked and kept as before.
+--
+-- An @ASSUME@'s own @TYPICALLY@ draws none of its own, because the
+-- 'DeprecatedAssume' warning already speaks of it. A section @GIVEN@'s is
+-- warned from the section ('inferSection'), where its concrete syntax is: the
+-- @ASSUME@ the checker elaborates it into is token-free, and has no keyword to
+-- anchor the warning on.
+warnDeprecatedTypically :: TypicallySite -> Maybe Name -> Anno -> Name -> Maybe (Expr Name) -> Check ()
+warnDeprecatedTypically _ _ _ _ Nothing = pure ()
+warnDeprecatedTypically site owner ann n (Just d) =
+  addWarning $ DeprecatedTypically MkDeprecatedTypicallyInfo
+    { range = typicallyClauseRange ann d
+    , name = n
+    , owner
+    , site
+    , value = prettyLayout d
+    }
+
+-- | The @TYPICALLY \<default\>@ text: from the keyword to the end of the
+-- default. The keyword is read back off the node's concrete syntax, as
+-- 'Syntax.exactlyKeywordRange' reads @EXACTLY@; a node with no such token (one
+-- the checker built) gives the default's own range.
+typicallyClauseRange :: Anno -> Expr Name -> Maybe SrcRange
+typicallyClauseRange ann d = case (typicallyKeywordRange ann, rangeOf d) of
+  (Just kw, Just dr)
+    | kw.moduleUri == dr.moduleUri ->
+        -- the hull of the two, as 'hullRange' makes one of clause heads
+        Just MkSrcRange { start = kw.start, end = dr.end, length = kw.length + dr.length, moduleUri = kw.moduleUri }
+  (_, dr) -> dr
+
+-- | The range of the @TYPICALLY@ keyword in a node's own annotation, if the
+-- node was written with one.
+typicallyKeywordRange :: Anno -> Maybe SrcRange
+typicallyKeywordRange ann =
+  listToMaybe
+    [ t.range
+    | AnnoCsn _ cluster <- ann.payload
+    , t <- allClusterTokens cluster
+    , t.payload == Lexer.TKeywords Lexer.TKTypically
+    ]
 
 -- | R3: the deprecation warning for an @EXACTLY@ written in a regulative
 -- action pattern. Fires only inside an action ('CheckEnv.actionPatternPos'),
@@ -1701,8 +1750,10 @@ termInputTypesOf dHead = [ ty | MkCheckInfo _ (KnownTerm ty _) _ <- dHead.argume
 -- the parser and is the spelling every page teaches; a @FOR ALL@ type takes
 -- none, because @IS A FOR ALL …@ does not parse); a head with inputs
 -- (@ASSUME f x IS A BOOLEAN@ under @GIVEN x IS A BOOLEAN@) becomes a @GIVEN@ of
--- the corresponding function type; a @TYPICALLY@ default is carried across,
--- except by a head with inputs (see @typically@ below).
+-- the corresponding function type. A @TYPICALLY@ default is left off the line:
+-- TYPICALLY is deprecated, and an @ASSUME@'s default is checked and kept but a
+-- run never takes it, so the line without it is the one that keeps every
+-- answer the file gives ('assumeCarriedDefault' says so in the message).
 -- The type is replaced by a @<type>@ hole when it cannot be written down at
 -- the destination: it mentions one of the declaration's own type variables
 -- (a section @GIVEN@ has no @GIVEN a IS A TYPE@ of its own), it still holds
@@ -1713,14 +1764,14 @@ termInputTypesOf dHead = [ ty | MkCheckInfo _ (KnownTerm ty _) _ <- dHead.argume
 -- A name that is also a keyword usable in type-head position (@LIST@) is
 -- printed bare by 'prettyLayout' and must be quoted here, since a @GIVEN@
 -- parameter is not a type head.
-assumeReplacementLine :: FunTypeSig -> Type' Resolved -> Maybe (Expr Resolved) -> AssumeRole -> Maybe Text
-assumeReplacementLine dHead declaredType mTypically = \ case
+assumeReplacementLine :: FunTypeSig -> Type' Resolved -> AssumeRole -> Maybe Text
+assumeReplacementLine dHead declaredType = \ case
   AssumeTypeRole    -> Just ("DECLARE " <> prettyLayout dHead.rappForm)
   AssumeAnyTypeRole -> Nothing
   AssumeUntypedRole -> Just (givenLine "A <type>")
   AssumeTermRole
-    | mentionsOwnTypeVariable fullType || hasInferenceVariable fullType -> Just (givenLine "A <type>")
-    | otherwise -> Just (givenLine (spellType fullType) <> typically)
+    | not (assumeLineSpellsType dHead declaredType) -> Just (givenLine "A <type>")
+    | otherwise -> Just (givenLine (spellType fullType))
   where
     givenLine t = "GIVEN " <> headText <> " IS " <> t
     headText =
@@ -1731,17 +1782,24 @@ assumeReplacementLine dHead declaredType mTypically = \ case
     spellType t = case t of
       Forall {} -> prettyLayout t
       _         -> "A " <> prettyLayout t
-    -- A head with inputs becomes a @GIVEN@ of function type, and its default is
-    -- for the result, which that @GIVEN@ cannot take: @GIVEN f IS A FUNCTION
-    -- FROM NUMBER TO NUMBER TYPICALLY 5@ is a type mismatch. So the line leaves
-    -- it off; a run never takes an @ASSUME@'s default as the fact's value, so nothing
-    -- the file does is lost.
-    typically
-      | null (termInputTypesOf dHead) = maybe "" (\ e -> " TYPICALLY " <> prettyLayout e) mTypically
-      | otherwise = ""
-    fullType = case termInputTypesOf dHead of
-      [] -> declaredType
-      tys -> Fun emptyAnno [ MkOptionallyNamedType emptyAnno Nothing ty | ty <- tys ] declaredType
+    fullType = assumeLineType dHead declaredType
+
+-- | The type the line 'assumeReplacementLine' offers declares: the declared
+-- type, or the function type of the head's inputs to it.
+assumeLineType :: FunTypeSig -> Type' Resolved -> Type' Resolved
+assumeLineType dHead declaredType = case termInputTypesOf dHead of
+  [] -> declaredType
+  tys -> Fun emptyAnno [ MkOptionallyNamedType emptyAnno Nothing ty | ty <- tys ] declaredType
+
+-- | Can the line write the type down at its destination? Not when the type
+-- mentions one of the declaration's own type variables (a section @GIVEN@ has no
+-- @GIVEN a IS A TYPE@ of its own) or still holds an inference variable; the line
+-- then has a @<type>@ hole.
+assumeLineSpellsType :: FunTypeSig -> Type' Resolved -> Bool
+assumeLineSpellsType dHead declaredType =
+  not (mentionsOwnTypeVariable fullType || hasInferenceVariable fullType)
+  where
+    fullType = assumeLineType dHead declaredType
     own = ownTypeVariablesOf dHead
     mentionsOwnTypeVariable = \ case
       Type _         -> False
@@ -1750,20 +1808,18 @@ assumeReplacementLine dHead declaredType mTypically = \ case
       Forall _ _ t'  -> mentionsOwnTypeVariable t'
       InfVar {}      -> False
 
--- | The @TYPICALLY@ default, as printed, that the suggested line of a
--- @DeprecatedAssume@ carries across, if it does. The line carries it exactly
--- when it ends with it ('assumeReplacementLine' leaves it off when the type is a
--- hole), so that is what this reads, and the advice never claims a default the
--- line it shows does not have. Only a literal is reported: any other default is
--- an error already.
-assumeCarriedDefault :: Maybe Text -> Maybe (Expr Resolved) -> Check (Maybe Text)
-assumeCarriedDefault (Just line) (Just e)
-  | (" TYPICALLY " <> d) `Text.isSuffixOf` line = do
-      -- A default that is no literal is already an error of its own, and the
-      -- line prints it without the brackets it needs; say nothing about it.
-      literal <- isTypicallyLiteral e
-      pure (if literal then Just d else Nothing)
-  where d = prettyLayout e
+-- | The @TYPICALLY@ default, as printed, that the @ASSUME@ of a
+-- @DeprecatedAssume@ carries, which the suggested line leaves off and the
+-- message says so of, with that TYPICALLY is deprecated. An @ASSUME@ that is a
+-- term has one whatever its line is: a plain @GIVEN@, one of function type for a
+-- head with inputs, or one with a @\<type\>@ hole. Only a literal is reported:
+-- any other default is an error already.
+assumeCarriedDefault :: AssumeRole -> Maybe (Expr Resolved) -> Check (Maybe Text)
+assumeCarriedDefault AssumeTermRole (Just e) = do
+  -- A default that is no literal is already an error of its own; say nothing
+  -- about it.
+  literal <- isTypicallyLiteral e
+  pure (if literal then Just (prettyLayout e) else Nothing)
 assumeCarriedDefault _ _ = pure Nothing
 
 -- | The literal time stamp one of a @#TRACE@'s events carries, when it is not
@@ -1886,6 +1942,14 @@ inferSection (MkSection ann mn maka mgiven topdecls) = do
     case rmn of
       Nothing -> pure Nothing -- we do not support anonymous sections with AKAs
       Just rn -> traverse (inferAka rn) maka
+
+  -- A section @GIVEN@'s @TYPICALLY@ is warned of here, from the @GIVEN@ the
+  -- section keeps, which still has its concrete syntax. The @ASSUME@ the
+  -- checker elaborates each parameter into draws none ('warnDeprecatedTypically'),
+  -- so a clause is warned of once.
+  for_ mgiven \ (MkGivenSig _ otns) ->
+    for_ otns \ (MkOptionallyTypedName pann nm _ mTypically) ->
+      warnDeprecatedTypically TypicallyOnInput Nothing pann nm mTypically
 
   -- Push this section while inferring its bodies so that unqualified references
   -- resolve to the nearest enclosing section (lexical scoping).
@@ -3109,6 +3173,7 @@ mkref r (MkOptionallyTypedName ann n mt mTypically) = do
   rn <- ref n r
   rmt <- traverse inferType mt
   rTypically <- checkTypicallyOpt n rmt mTypically
+  warnDeprecatedTypically TypicallyOnInput Nothing ann n mTypically
   pure (MkOptionallyTypedName ann rn rmt rTypically)
 
 appFormType :: AppForm Resolved -> Type' Resolved
@@ -3435,12 +3500,14 @@ inferLamGivens (MkGivenSig ann otns) = do
       rn <- def n
       v <- fresh (rawName n)
       rTypically <- checkTypically n v mTypically
+      warnDeprecatedTypically TypicallyOnInput Nothing ann' n mTypically
       recordDescForParam ann' rn
       pure (MkOptionallyTypedName ann' rn (Just v) rTypically, v, [makeKnown rn (KnownTerm v Local)])
     inferOptionallyTypedName (MkOptionallyTypedName ann' n (Just t) mTypically) = do
       rn <- def n
       rt <- inferType t
       rTypically <- checkTypically n rt mTypically
+      warnDeprecatedTypically TypicallyOnInput Nothing ann' n mTypically
       recordDescForParam ann' rn
       pure (MkOptionallyTypedName ann' rn (Just rt) rTypically, rt, [makeKnown rn (KnownTerm rt Local)])
 
@@ -7067,7 +7134,13 @@ inferExpr' expected g =
       -- named site by its name is reason enough to refuse.
       (ornes, rt) <-
         if null nes
-          then inferWithal (not (null nameRivals)) rn t
+          then do
+            -- The deprecation warning for the spelling, one for each @T WITHAL@;
+            -- a name that is not in scope has its own error and no more to say.
+            case rn of
+              OutOfScope {} -> pure ()
+              _             -> addWarning $ DeprecatedWithal MkDeprecatedWithalInfo { range = rangeOf ann, name = n }
+            inferWithal (not (null nameRivals)) rn t
           else do
             noDefault <- siteTakesNoDefault rn t nes nameRivals
             inferAppNamed noDefault rn t nes
@@ -11241,6 +11314,28 @@ prettyCheckError (RegulativeActorMismatch party performer actionName) =
       <> ", not by " <> quotedName (getActual party) <> "."
   ]
 
+-- | A name as it is written in a line the author can paste: bare when it can
+-- be, in backticks when it has to be (a name with spaces, or one that is also a
+-- keyword, which 'prettyLayout' prints bare).
+pasteableName :: Name -> Text
+pasteableName n = case rawName n of
+  NormalName t | Map.member t Lexer.keywords -> "`" <> t <> "`"
+  _                                          -> prettyLayout n
+
+-- | Where the manual explains what to write in place of @TYPICALLY@ and
+-- @WITHAL@: the page, as a URL on a line of its own so that a terminal makes it
+-- clickable, and as the file in the repository.
+defaultsWithoutTypicallyUrl :: Text
+defaultsWithoutTypicallyUrl = "https://legalese.com/l4/reference/types/defaults-without-typically"
+
+defaultsWithoutTypicallyManual :: [Text]
+defaultsWithoutTypicallyManual =
+  [ ""
+  , "The manual explains what to write instead:"
+  , defaultsWithoutTypicallyUrl
+  , "(doc/reference/types/defaults-without-typically.md)"
+  ]
+
 prettyCheckWarning :: CheckWarning -> [Text]
 prettyCheckWarning = \ case
   PatternMatchRedundant b ->
@@ -11571,6 +11666,77 @@ prettyCheckWarning = \ case
       what = case s.shadowed of
         ShadowedConstructor -> "constructor"
         ShadowedDefinition  -> "definition"
+  DeprecatedTypically info ->
+    [ "TYPICALLY is deprecated, and is to be removed."
+    , "Nothing is broken: the file still checks, runs and exports as before."
+    , ""
+    ] <> advice <> defaultsWithoutTypicallyManual
+    where
+      -- The wording is decided by Claude 2026-12-26, pending Meng's review.
+      -- Prose names a thing in backticks; a line to paste writes it as it is
+      -- written in a file ('pasteableName').
+      field = quotedName info.name
+      theField = pasteableName info.name
+      theValue = info.value
+      ownerText = maybe "the record" quotedName info.owner
+      theOwner = maybe "<the record>" pasteableName info.owner
+      -- the standard value the replacement names: @standard Paint@
+      standard = "`standard " <> maybe "value" (rawNameToText . rawName) info.owner <> "`"
+      noSchema = "Once the TYPICALLY is gone, the value is no longer published as a default in the service's schema."
+      advice = case info.site of
+        TypicallyOnInput ->
+          [ "This one gives the input " <> field <> " the standard value " <> theValue <> "."
+          , "To let a caller leave " <> field <> " out, declare it as a MAYBE:"
+          , ""
+          , "  GIVEN " <> theField <> " IS A MAYBE <type>"
+          , ""
+          , "and where the rule reads it, say what it stands for when it is NOTHING:"
+          , ""
+          , "  CONSIDER " <> theField
+          , "    WHEN NOTHING THEN " <> theValue
+          , "    WHEN JUST v THEN v"
+          , ""
+          , "A MAYBE input that a case sent to l4 batch or to the service leaves out is NOTHING."
+          , "If nobody needs to give it another value, take the GIVEN away and define it"
+          , "with MEANS instead:"
+          , ""
+          , "  " <> theField <> " MEANS " <> theValue
+          , ""
+          , noSchema
+          ]
+        TypicallyOnRecordField ->
+          [ "This one gives the field " <> field <> " of " <> ownerText <> " the standard value " <> theValue <> "."
+          , "Write the standard value out once, as a definition of its own, and build"
+          , "the variants of it with BUT WITH:"
+          , ""
+          , "  " <> standard <> " MEANS " <> theOwner <> " WITH " <> theField <> " IS " <> theValue <> ", <the other fields>"
+          , "  " <> standard <> " BUT WITH " <> theField <> " IS <another value>"
+          , ""
+          , "Then use the standard value wherever a " <> ownerText <> " was built with this field left out."
+          , noSchema
+          ]
+        TypicallyOnPayloadField ->
+          [ "This one gives the field " <> field <> " of " <> ownerText <> " the standard value " <> theValue <> "."
+          , "Write every field of " <> ownerText <> " wherever one is built, and take the"
+          , "TYPICALLY off the declaration."
+          , ""
+          , noSchema
+          ]
+  DeprecatedWithal info ->
+    [ "WITHAL is deprecated, and is to be removed."
+    , "Nothing is broken: the file still checks, runs and exports as before."
+    , ""
+    , quotedName info.name <> " WITHAL builds a " <> quotedName info.name <> " that takes the standard value of every"
+    , "field that has a TYPICALLY. Write the standard value out once, as a definition"
+    , "of its own, and build the variants of it with BUT WITH:"
+    , ""
+    , "  " <> standard <> " MEANS " <> pasteableName info.name <> " WITH <field> IS <value>, <the other fields>"
+    , "  " <> standard <> " BUT WITH <field> IS <another value>"
+    , ""
+    , "Then use the standard value where " <> quotedName info.name <> " WITHAL stood."
+    ] <> defaultsWithoutTypicallyManual
+    where
+      standard = "`standard " <> rawNameToText (rawName info.name) <> "`"
   DeprecatedAssume info ->
     [ "ASSUME is an older way of introducing a name, and it is being retired."
     , reassurance
@@ -11624,19 +11790,20 @@ prettyCheckWarning = \ case
         ]
       manual page = ["", "The manual explains the move: " <> page]
       -- An ASSUME's TYPICALLY is checked and kept but a run never takes it as the
-      -- fact's value; the GIVEN
-      -- the advice offers carries it across, and on a GIVEN it counts. Say so,
-      -- so that the move is not taken for a respelling (S2).
+      -- fact's value, and TYPICALLY itself is deprecated: the GIVEN the advice
+      -- offers leaves it off, which is what keeps every answer the file gives. Say
+      -- so, and say where to read how a fact takes a value when a case leaves it
+      -- out (S2; the wording decided by Claude 2026-12-26, pending Meng's review).
       defaultNote = case info.carriesDefault of
         Nothing -> []
         Just d ->
           [ ""
-          , "This one carries TYPICALLY " <> d <> ". As an ASSUME the default is checked"
-          , "and kept, but a run never takes it as the fact's value. The GIVEN above"
-          , "carries it across, and on a GIVEN it counts, so a case that leaves the"
-          , "fact out takes " <> d <> ", where today the file supplies no value for it."
-          , "That can change an answer, so this is more than a respelling. To keep"
-          , "what the file does now, write the GIVEN without the TYPICALLY."
+          , "This one carries TYPICALLY " <> d <> ". TYPICALLY is deprecated, and is to be"
+          , "removed. As an ASSUME its default is checked and kept, but a run never takes"
+          , "it, so the GIVEN above leaves it off, and the file does what it does now."
+          , "The manual says how a fact takes a value, such as " <> d <> ", when a case"
+          , "leaves it out:"
+          , defaultsWithoutTypicallyUrl
           ]
       body = case info.role of
         AssumeTermRole ->

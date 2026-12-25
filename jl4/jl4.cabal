@@ -247,6 +247,7 @@ test-suite l4-cli-test
     CliTest.HistoryNote
     CliTest.SiblingReads
     CliTest.WithOverride
+    CliTest.DeprecatedTypically
     CliTest.Extensions
     CliTest.HangupHeard
     CliTest.NumberTraceClock

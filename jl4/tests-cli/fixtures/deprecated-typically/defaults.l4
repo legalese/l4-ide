@@ -1,0 +1,15 @@
+-- A file with a TYPICALLY on a record field and on a rule input, and two exports
+-- that read them. `l4 check` warns that TYPICALLY is deprecated, twice, once for
+-- each clause. `l4 batch` checks this source again with a wrapper after it, and
+-- the wrapper declares the input's default with a TYPICALLY of its own: none of
+-- that draws the warning, and a row's diagnostics are what they were.
+-- (CliTest.DeprecatedTypically)
+
+DECLARE Paint
+  HAS coats IS A NUMBER TYPICALLY 2
+
+@export
+GIVEN grace IS A NUMBER TYPICALLY 14
+      base  IS A NUMBER
+GIVETH A NUMBER
+`with grace` MEANS base PLUS grace

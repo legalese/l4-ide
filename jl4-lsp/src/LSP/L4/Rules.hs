@@ -1938,7 +1938,22 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
         initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) dependencies
-        result = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
+        checked = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
+        -- A program that carries a request (@l4 batch@, the service's wrapper
+        -- path: 'EvaluateLazy.requestRecord') is the author's own source,
+        -- printed again, with a wrapper written by a tool after it, and the
+        -- wrapper declares its inputs' @TYPICALLY@ defaults in text the author
+        -- never wrote. The deprecation warnings about @TYPICALLY@ and @WITHAL@
+        -- belong to the author's file, which reports them itself when it is
+        -- checked as the author's file, so they are dropped here: otherwise
+        -- they would reach a row's @diagnostics@ or a service error twice
+        -- over, about text nobody wrote. A filter here, where the diagnostics
+        -- are made, and not one in each consumer, so that no consumer has to
+        -- know of it. (Decided by Claude 2026-12-26, pending Meng's review.)
+        result
+          | Maybe.isJust evalConfig.requestRecord =
+              checked { TypeCheck.errors = filter (not . TypeCheck.isTypicallyDeprecation . (.kind)) checked.errors }
+          | otherwise = checked
         -- NOTE: only 'SError' diagnostics count against 'success'; 'SInfo' and
         -- 'SWarn' (e.g. exhaustiveness/redundancy warnings) are non-fatal.
         -- All diagnostics are still published to the editor below regardless
@@ -2325,13 +2340,15 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           -- A deprecation warning is tagged so that editors render the retired
           -- spelling the way they render any other deprecated one (typically
           -- struck through), on top of the warning squiggle. The spellings being
-          -- retired: ASSUME, EXACTLY in a regulative action (R3 of
+          -- retired: ASSUME, TYPICALLY and WITHAL, EXACTLY in a regulative action (R3 of
           -- specs/todo/PATTERN-REFERENCE-RULE-SPEC.md), and the old names of
           -- two built-ins, `IS INTEGER` and `WAIT UNTIL` (Note [Renamed
           -- built-ins] in L4.TypeCheck.Environment).
         , _tags = case checkError.kind of
             TypeCheck.CheckWarning (TypeCheck.DeprecatedAssume {}) -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.DeprecatedExactly {}) -> Just [LSP.DiagnosticTag_Deprecated]
+            TypeCheck.CheckWarning (TypeCheck.DeprecatedTypically {}) -> Just [LSP.DiagnosticTag_Deprecated]
+            TypeCheck.CheckWarning (TypeCheck.DeprecatedWithal {})  -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.RenamedBuiltin {})    -> Just [LSP.DiagnosticTag_Deprecated]
             _                                                      -> Nothing
         , _relatedInformation = Nothing

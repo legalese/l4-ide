@@ -286,6 +286,7 @@ test-suite jl4-core-test
     UnifySpec
     WarningViableForkSpec
     DeprecatedAssumeSpec
+    DeprecatedTypicallySpec
     AtomKeyDigestSpec
     AtomKeyFixtures
     AtomKeySpec

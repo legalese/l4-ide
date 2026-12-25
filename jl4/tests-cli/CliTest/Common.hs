@@ -358,6 +358,25 @@ jsonEnvelope bin args = do
 withoutClockLines :: [String] -> [String]
 withoutClockLines = filter (not . ("NOTE: the clock stands at" `isPrefixOf`) . dropWhile (== ' '))
 
+-- | A command's diagnostics without the deprecation warnings about @TYPICALLY@
+-- and @WITHAL@ ('lint/deprecated-typically', 'lint/deprecated-withal'). Each
+-- clause of a fixture that uses them draws one, naming the field or input and
+-- its default, so a test that says something is NOT in the diagnostics of such
+-- a fixture, a field or the word @TYPICALLY@, means the rest of them. A
+-- diagnostic is the lines from its @File:@ line to the next one.
+withoutDeprecationWarnings :: String -> String
+withoutDeprecationWarnings = unlines . concat . filter (not . deprecation) . diagnostics . lines
+  where
+    deprecation d = any isDeprecationCode d
+    isDeprecationCode l =
+      let l' = dropWhile (== ' ') l
+      in "Code:" `isPrefixOf` l'
+           && any (`isInfixOf` l') ["lint/deprecated-typically", "lint/deprecated-withal"]
+    diagnostics [] = []
+    diagnostics (l : ls) =
+      let (body, rest) = break ("File:" `isPrefixOf`) ls
+      in (l : body) : diagnostics rest
+
 objField :: Value -> String -> Maybe Value
 objField (Object km) k = KeyMap.lookup (Key.fromString k) km
 objField _ _ = Nothing

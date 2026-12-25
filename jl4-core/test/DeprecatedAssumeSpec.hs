@@ -28,8 +28,8 @@ deprecations source = case checkWithImports emptyVFS source of
       ]
     )
 
--- | For each deprecation warning a module draws, the @TYPICALLY@ default its
--- suggested line carries across, as printed ('carriesDefault').
+-- | For each deprecation warning a module draws, the @TYPICALLY@ default the
+-- @ASSUME@ carries and its suggested line leaves off, as printed ('carriesDefault').
 carried :: Text -> IO [Maybe Text]
 carried source = case checkWithImports emptyVFS source of
   Left errs -> fail ("parse/import: " <> Text.unpack (Text.unlines errs))
@@ -131,7 +131,7 @@ spec = describe "ASSUME deprecation warning" $ do
       , (AssumeTermRole, Just "GIVEN `LIST` IS A NUMBER")
       ]
 
-  it "spells the function type out from the head's inputs, and carries TYPICALLY across" $ do
+  it "spells the function type out from the head's inputs, and leaves TYPICALLY off" $ do
     (_, ws) <- deprecations $ Text.unlines
       [ "GIVEN n IS A NUMBER"
       , "ASSUME `is large` n IS A BOOLEAN"
@@ -139,30 +139,31 @@ spec = describe "ASSUME deprecation warning" $ do
       ]
     ws `shouldBe`
       [ (AssumeTermRole, Just "GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN")
-      , (AssumeTermRole, Just "GIVEN rate IS A NUMBER TYPICALLY 0.2")
+      , (AssumeTermRole, Just "GIVEN rate IS A NUMBER")
       ]
 
   -- S2 (TYPICALLY-ONE-BEHAVIOUR-SPEC.md): an ASSUME's default is checked and kept
-  -- but a run never takes it as the fact's value, and the GIVEN the warning suggests carries it across,
-  -- where it counts. The warning says so exactly when the line it shows carries
-  -- a default, so it never describes one the line lacks.
-  it "records the TYPICALLY the suggested line carries across, and only then" $ do
+  -- but a run never takes it as the fact's value. TYPICALLY is deprecated, so the
+  -- GIVEN the warning suggests leaves it off, which keeps every answer the file
+  -- gives, and the warning says that the ASSUME carries one and that it is
+  -- deprecated, whatever the line is.
+  it "records the TYPICALLY the ASSUME carries, which the suggested line leaves off" $ do
     ws <- carried $ Text.unlines
       [ "GIVEN n IS A NUMBER"
       , "ASSUME age IS A NUMBER"
       , "ASSUME rate IS A NUMBER TYPICALLY 0.2"
       , "ASSUME `applicable law` IS A STRING TYPICALLY \"Singapore\""
-      -- a head with inputs becomes a GIVEN of function type, which cannot take
-      -- a default for the result, so its line leaves the TYPICALLY off
+      -- a head with inputs becomes a GIVEN of function type, which has no result
+      -- for a default to belong to, and its default is still named
       , "ASSUME `is large` n IS A NUMBER TYPICALLY 5"
       ]
-    ws `shouldBe` [Nothing, Just "0.2", Just "\"Singapore\"", Nothing]
-    -- a type hole: the line cannot carry the default either
+    ws `shouldBe` [Nothing, Just "0.2", Just "\"Singapore\"", Just "5"]
+    -- a type hole: the line has no type to write, and the default is still named
     holeWs <- carried $ Text.unlines
       [ "GIVEN b IS A TYPE"
       , "ASSUME lst IS A LIST OF b TYPICALLY EMPTY"
       ]
-    holeWs `shouldBe` [Nothing]
+    holeWs `shouldBe` [Just "EMPTY"]
     -- a default that is no literal is an error of its own, and the advice says
     -- nothing about it
     nonLiteralWs <- carried $ Text.unlines
@@ -175,7 +176,7 @@ spec = describe "ASSUME deprecation warning" $ do
       ]
     lines' `shouldBe` [(AssumeTermRole, Just "GIVEN `is large` IS A FUNCTION FROM NUMBER TO NUMBER")]
 
-  it "says it in the message, after the suggested line, naming that default and no other" $ do
+  it "says it in the message, after the suggested line, naming that default and no other, and where to read more" $ do
     msgs <- rendered $ Text.unlines
       [ "GIVEN n IS A NUMBER"
       , "ASSUME age IS A NUMBER"
@@ -189,10 +190,16 @@ spec = describe "ASSUME deprecation warning" $ do
               (_, rest) | Text.null rest -> False
                         | otherwise -> b `Text.isInfixOf` Text.drop (Text.length a) rest
         carriesNote plain `shouldBe` False
-        carriesNote headWithInputs `shouldBe` False
         withDefault `shouldSatisfy` carriesNote
-        withDefault `shouldSatisfy` Text.isInfixOf "This one carries TYPICALLY 0.2."
-        withDefault `shouldSatisfy` Text.isInfixOf "takes 0.2,"
-        withDefault `shouldSatisfy` appearsBefore "GIVEN rate IS A NUMBER TYPICALLY 0.2" "This one carries TYPICALLY 0.2."
+        headWithInputs `shouldSatisfy` carriesNote
+        withDefault `shouldSatisfy` Text.isInfixOf "This one carries TYPICALLY 0.2. TYPICALLY is deprecated, and is to be"
+        withDefault `shouldSatisfy` Text.isInfixOf "so the GIVEN above leaves it off, and the file does what it does now."
+        withDefault `shouldSatisfy` Text.isInfixOf "such as 0.2, when a case"
+        headWithInputs `shouldSatisfy` Text.isInfixOf "This one carries TYPICALLY 5."
+        -- the line leaves the TYPICALLY off, the paragraph follows it, and the
+        -- address is on a line of its own
+        withDefault `shouldSatisfy` appearsBefore "GIVEN rate IS A NUMBER\n" "This one carries TYPICALLY 0.2."
+        withDefault `shouldNotSatisfy` Text.isInfixOf "GIVEN rate IS A NUMBER TYPICALLY"
+        Text.lines withDefault `shouldSatisfy` elem "https://legalese.com/l4/reference/types/defaults-without-typically"
         mapM_ (`shouldSatisfy` Text.isInfixOf "Nothing is broken") msgs
       _ -> expectationFailure ("expected three warnings, got " <> show (length msgs))
