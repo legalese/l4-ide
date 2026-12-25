@@ -3,7 +3,7 @@ IMPORT prelude
 -- was made in, not under the directive's root context.
 --
 -- `snap` is written under EVAL UNDER VALID TIME 2023-06-01 and holds a
--- RECALL of `rate`, still unevaluated at the write. As of that day `rate`
+-- RECALL of `rate`, which was still unevaluated at the write. As of that day `rate`
 -- is 7 (the 9 is only valid from 2024). The #EVAL's own result forces the
 -- RECALL under the clause and says 7. Before the fix the "Ledger:" block
 -- forced the same RECALL at the root, where no valid time is pinned, and

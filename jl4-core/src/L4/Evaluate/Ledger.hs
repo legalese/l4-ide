@@ -112,10 +112,11 @@ data Provenance =
     , writeCtx :: !TemporalContext
       -- ^ the whole temporal context in force at the write: every axis an
       -- enclosing @EVAL UNDER \/ AS OF@ clause had pinned, 'vtFrom' among
-      -- them. A stored value is a 'WHNF' whose parts are still unevaluated
-      -- at the write, and a part that reads the context (a @RECALL@, a
-      -- @TODAY@) must be forced under the context the write was made in to
-      -- mean what the writer's @#EVAL@ meant; the display pass in
+      -- them. A stored value is a 'WHNF' whose parts were worked out at the
+      -- write or are worked out later as of then
+      -- ('L4.EvaluateLazy.Machine.wholeRecord'); the body of a function is not.
+      -- It must be forced under the context the write was made in to mean what
+      -- the writer's @#EVAL@ meant; the display pass in
       -- 'L4.EvaluateLazy.nfDirectiveWith' forces each row under this.
     , operand :: ![(Int, Int)]
       -- ^ NORM-LOG-SPEC N18: the operand path of the write, a list of

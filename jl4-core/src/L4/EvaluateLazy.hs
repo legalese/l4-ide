@@ -2028,6 +2028,11 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   presumable <- newIORef IntMap.empty
   writtenThunks <- newIORef Map.empty
   readThunks <- newIORef Map.empty
+  laterParts <- newIORef Map.empty
+  recordedParts <- newIORef Set.empty
+  moment     <- newIORef Nothing
+  sidesClash <- newIORef False
+  afresh     <- newIORef Map.empty
   instantSupply <- newIORef 0
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
@@ -2040,6 +2045,9 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
     , normLogForce = \ env e -> do
         fresh <- liftIO (newIORef emptyStack)
         void (local (\ st -> st {stack = fresh}) (runConfig (ForwardMachine env e)))
+    , evalBeside = \ rf -> do
+        fresh <- liftIO (newIORef emptyStack)
+        local (\ st -> st {stack = fresh}) (runConfig (EvalRefMachine rf))
     , evalTime = actualTime, temporalContext, ctxReads
     , tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode
     , reofferedEvents, notes, unknownSteps, displaySteps, unknownReached, deonticLog
@@ -2057,7 +2065,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
     , presume = evalConfig.presumeDefaults
     , requestRecord = evalConfig.requestRecord
       -- filled by 'withDefaultsKnown' for a module run
-    , presumableDefs = Map.empty, writtenThunks, readThunks, presumable, recordDefaults = Map.empty, recordOwners = Map.empty, presumed
+    , presumableDefs = Map.empty, writtenThunks, readThunks, laterParts, recordedParts, moment, sidesClash, afresh, presumable, recordDefaults = Map.empty, recordOwners = Map.empty, presumed
     , answerInJust = evalConfig.answerInJust, maxFrameDepth
     , tracePostprocessor = evalConfig.tracePostprocessor
     }

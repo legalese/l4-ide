@@ -315,6 +315,9 @@ data Frame =
   -- beneath the compound's 'RBinOp1', so it runs after the 'RBinOp2' or the
   -- @ROR@ short-circuit has combined the operands.
   | RestoreSibling OperandPath Clock [Host]
+  -- a part of a recorded value has been worked out as of the moment of the record: back
+  -- to now ('goBackTo')
+  | EndAsOf Return
   -- smucclaw/l4-ide#1069: restore the sibling-read check's 'ssBehind' once
   -- what follows a barrier, which can take again events the compounds around
   -- it have taken, has evaluated ('takenBefore').
@@ -612,6 +615,25 @@ data EvalState =
                                      -- ^ TEST ONLY: evaluates an expression on a stack of
                                      -- its own; what 'MutantForce' calls. Set by the
                                      -- directive driver, which is where 'runConfig' is
+    , evalBeside :: !(Reference -> Eval WHNF)
+                                     -- ^ evaluates a reference on a stack of its own; for the
+                                     -- parts of a recorded value ('wholeRecord'). Set by the
+                                     -- directive driver, which is where 'runConfig' is
+    , laterParts :: !(IORef (Map.Map Address LaterPart))
+                                     -- ^ the parts of recorded values that were not worked
+                                     -- out when the record was made ('laterPart')
+    , recordedParts :: !(IORef (Set.Set Address))
+                                     -- ^ what is of a record's moment, with everything in
+                                     -- it: a later record that holds it need not look
+    , moment :: !(IORef (Maybe Moment))
+                                     -- ^ the moment a part of a recorded value is being
+                                     -- worked out as of; 'Nothing' at all other times, when
+                                     -- a read is of 'envLedger' ('readStore')
+    , afresh :: !(IORef (Map.Map Address Reference))
+                                     -- ^ while a part is worked out as of a moment: names
+                                     -- that are being worked out now, and are worked out
+                                     -- again as of then ('evalRef')
+    , sidesClash :: !(IORef Bool)    -- ^ has 'siblingCheck' refused? For 'wholeRecord'
     , operandsInStep :: !Bool
                                      -- ^ smucclaw/l4-ide#1069: run a @RAND@'s operands in
                                      -- step (Note [Operands in step]). 'False' only to
@@ -993,8 +1015,14 @@ replayReads rds = unless (Map.null rds) do
 -- with ledger writes, the operand evaluating now has reached them (N18), and
 -- so has any thunk it is forcing. The maps ('writtenThunks', 'readThunks') are
 -- empty for almost every run, and the 'Map.null' tests are all such a run pays.
+-- What is worked out as of an earlier 'Moment' reaches nothing now.
 noteReach :: Reference -> Eval ()
-noteReach rf = do
+noteReach rf = readEvalRef (.moment) >>= \ case
+  Just _  -> pure ()
+  Nothing -> noteReachNow rf
+
+noteReachNow :: Reference -> Eval ()
+noteReachNow rf = do
   m <- readEvalRef (.writtenThunks)
   unless (Map.null m) $
     lookupWritten rf >>= traverse_ \ writes -> do
@@ -1074,6 +1102,35 @@ emptyStack = MkStack 0 []
 newtype Eval a = MkEval (EvalState -> IO a)
   deriving (Functor, Applicative, Monad, MonadReader EvalState, MonadIO)
     via ReaderT EvalState IO
+
+-- | What a part of a recorded value is worked out as of: the ledgers and their version,
+-- who was acting, and the temporal context ('wholeRecord').
+data Moment = MkMoment
+  { ledger  :: !LedgerStore
+  , version :: !Int
+  , party   :: !(Maybe WHNF)
+  , context :: !TemporalContext
+  , record  :: !Text          -- ^ the record, as a message names it
+  , inSide  :: !Bool          -- ^ did a side of a compound make it?
+  }
+  deriving stock Show
+
+-- | A part of a recorded value that was not worked out when the record was made.
+data LaterPart
+  = AsOf Reference Moment
+  | Fails EvalException
+
+-- | Where the evaluation was when it went back to a 'Moment'.
+data Return = MkReturn
+  { rtMoment  :: !(Maybe Moment)
+  , rtParty   :: !(Maybe WHNF)
+  , rtContext :: !TemporalContext
+  , rtPath    :: !OperandPath
+  , rtClock   :: !Clock
+  , rtHosts   :: ![Host]
+  , rtAfresh  :: !(Map.Map Address Reference)
+  }
+  deriving stock Show
 
 -- | The historical name of the evaluation monad; the machine code below is
 -- written against this alias.
@@ -2314,6 +2371,7 @@ unwindFrame = \ case
     putCurrentParty mOriginal
     when scoped leaveRelookScope
   RestoreSibling path clock hosts        -> restoreSibling path clock hosts
+  EndAsOf back                           -> comeBack back
   RestoreBehind n                        -> restoreBehind n
   Lockstep ls                            -> unwindLockstep ls
   UpdateThunk rf saved displaced         -> do
@@ -3066,20 +3124,19 @@ tellEventRouted :: EventRoute -> LedgerEvent -> Eval ()
 tellEventRouted route ev = do
   refuseEffectUnderUnknown
   noteLedgerWrite -- a write POISONS the current force span (T6+ledger): write-once
-  store <- asks (.envLedger)
   case route of
     RouteOfficial ->
-      liftIO (modifyIORef' store (storeAppendOfficial ev))
+      changeStore (storeAppendOfficial ev)
     RouteOwn -> do
       party <- actingKey
-      liftIO (modifyIORef' store (storeAppendOwn party ev))
+      changeStore (storeAppendOwn party ev)
     -- ADVISE (a recipient-qualified RECORD; first called NOTIFY v1): the acting
     -- party performs the write, but the event lands in the NAMED recipient's
     -- own ledger (keyed by 'keyParty', the same key a cross-party @RECALL@
     -- reads). 'storeAppendOwn' already takes a 'Text' key — we simply pass the
     -- recipient key instead of the acting party.
     RouteNotify recipientKey ->
-      liftIO (modifyIORef' store (storeAppendOwn recipientKey ev))
+      changeStore (storeAppendOwn recipientKey ev)
 
 -- | Read the /current acting party's/ own ledger (M1.5 @RECALL@ semantics).
 currentLedgerEval :: Eval Ledger
@@ -3087,19 +3144,35 @@ currentLedgerEval = do
   noteLedgerRead -- a RECALL marks the span as a ledger READ: snapshot per scope
   party <- actingKey
   noteBareLedgerRead party
-  storeOwnLedger party <$> readEvalRef (.envLedger)
+  storeOwnLedger party <$> readStore
 
 -- | Read a NAMED party's own ledger (M4.5 cross-party @RECALL@).
 partyLedgerEval :: Text -> Eval Ledger
 partyLedgerEval key = do
   noteLedgerRead -- see 'currentLedgerEval'
-  storeOwnLedger key <$> readEvalRef (.envLedger)
+  storeOwnLedger key <$> readStore
 
 -- | Read the shared official record (M4.5 @RECALL OFFICIAL's@).
 officialLedgerEval :: Eval Ledger
 officialLedgerEval = do
   noteLedgerRead -- see 'currentLedgerEval'
-  (.officialLedger) <$> readEvalRef (.envLedger)
+  (.officialLedger) <$> readStore
+
+-- | The ledgers as a read sees them: as they are, or as they were at the moment that a
+-- part of a recorded value is being worked out as of.
+readStore :: Eval LedgerStore
+readStore = maybe (readEvalRef (.envLedger)) (pure . (.ledger)) =<< readEvalRef (.moment)
+
+-- | Their version, for a cached value that holds a read.
+readVersion :: Eval Int
+readVersion = maybe (storeVersion <$> readEvalRef (.envLedger)) (pure . (.version)) =<< readEvalRef (.moment)
+
+-- | Write to the ledgers. Not from a part of a recorded value that is worked out later:
+-- its record would be made at that moment, and land after those that were made since.
+changeStore :: (LedgerStore -> LedgerStore) -> Eval ()
+changeStore f = readEvalRef (.moment) >>= \ case
+  Just m  -> userException (UserError (recordsLate m.record))
+  Nothing -> asks (.envLedger) >>= \ store -> liftIO (modifyIORef' store f)
 
 -- | The party whose HENCE/LEST we are currently inside (M4): as it was handed over,
 -- or, once a read or a write of its own ledger has needed it, its key ('keyParty').
@@ -3239,7 +3312,7 @@ siblingCheck stepIt = do
     -- U4): as dates on a dated trace
     inst <- instantRenderer
     case stepIt inst st of
-      Left msg  -> userException (UserError msg)
+      Left msg  -> writeEvalRef (.sidesClash) True >> userException (UserError msg)
       Right st' -> liftIO (writeIORef sref st')
 
 -- | The contract instant the evaluation is now at, when it is inside a
@@ -4293,7 +4366,7 @@ noteLedgerWrite = noteCtxRead noReads { crLedgerWrite = True }
 -- a ledger that has since been written re-forces against the current ledger.
 noteLedgerRead :: Eval ()
 noteLedgerRead = do
-  version <- storeVersion <$> readEvalRef (.envLedger)
+  version <- readVersion
   noteCtxRead noReads { crLedgerRead = True, crLedgerVersion = ReadEq version }
 
 -- | A bare @RECALL@ reads the acting party's own record, so the party is part
@@ -4304,7 +4377,7 @@ noteBareLedgerRead party = noteCtxRead noReads { crLedgerParty = ReadEq party }
 -- | The ledger's version and the acting party, now.
 ledgerNow :: Eval LedgerNow
 ledgerNow = do
-  version <- storeVersion <$> readEvalRef (.envLedger)
+  version <- readVersion
   party <- actingKey
   pure (MkLedgerNow version party)
 
@@ -4792,9 +4865,10 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     -- both the cell ('cellVal') and the value ('val') are evaluated: append the
     -- Assign event to the ledger (D2 / Rung 3). Then M5: with a HENCE, become the
     -- continuation (forward [time, events] to it); without, return the value (M1).
+    whole <- wholeRecord (recordName isOfficial mRecipientKey cellVal site) val
     getCurrentParty >>= \ case
-      Just party | not isOfficial, isNothing mRecipientKey -> keyParty party (KeyOwnWrite cellVal val env mHence site)
-      _ -> runRecord cellVal val isOfficial env mHence mRecipientKey site
+      Just party | not isOfficial, isNothing mRecipientKey -> keyParty party (KeyOwnWrite cellVal whole env mHence site)
+      _ -> runRecord cellVal whole isOfficial env mHence mRecipientKey site
   Just (WholeParty party todo left next) -> wholeParty party (toList val <> todo) left next
   Just (ReadCell1 mParty isOfficial mode env site) -> do
     -- the cell has evaluated to 'val' (a String path). Route to the right
@@ -4822,6 +4896,13 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     -- a RECORD write does ('keyParty'), so a cross-party read matches a
     -- write, then read that party's own ledger and finish (M4.5), in 'mode'.
     keyParty val (KeyRead cellVal mode site)
+  Just (EndAsOf back) -> do
+    -- what was read then is not read now, and the value is what it is from now on
+    mine <- swapCtxReads noReads
+    noteCtxRead noReads {crLedgerWrite = mine.crLedgerWrite, crWrites = mine.crWrites}
+    was <- readEvalRef (.moment)
+    comeBack back
+    continueBackward =<< maybe (pure val) (`broughtBack` val) was
   Just (RestoreSibling path clock hosts) -> do
     restoreSibling path clock hosts
     continueBackward val
@@ -8130,11 +8211,12 @@ finishRead mode cellVal key site ledger = do
   cell <- expectString cellVal
   -- smucclaw/l4-ide#1069: rules 1 and 3 of the sibling-read check. The
   -- @key@ is the ledger the caller chose, keyed as a write to it is.
-  store <- readEvalRef (.envLedger)
+  store <- readStore
   case key of
     OwnKey party -> checkWhoseCell party store [cell]
     OfficialKey  -> pure ()
   siblingCheck (checkRead key cell (mode == RecallAll) (skippedAt store) site)
+  readEvalRef (.moment) >>= traverse_ \ m -> when m.inSide (noteUnchecked m.record)
   noteCtxRead noReads {crLedgerReads = Map.singleton (readKeyOf key cell (mode == RecallAll)) site}
   -- Bitemporal read bounds (smucclaw/l4-ide#914 §2B): RECALL reads THROUGH
   -- the ambient temporal context. @EVAL AS OF SYSTEM TIME t@ hides entries
@@ -10653,6 +10735,221 @@ snapshotRef d memo r
       liftIO (writeIORef r'.pointer (WHNF v'))
       pure (memo'', r')
 
+-- ----------------------------------------------------------------------------
+-- What a record holds (legalese/l4-ide#1093)
+-- ----------------------------------------------------------------------------
+
+-- | The value of a @RECORD@, a @COMMIT@, an @ATTEST@ or an @ADVISE@: as it was when it
+-- was made, with everything in it. Its parts used to be worked out when something first
+-- needed them, from the records there were by then, so a @RECALL@ inside a @LIST@ that
+-- was recorded on one day could answer with what was recorded on a later one.
+--
+-- A part that is not worked out when the record is made is worked out when it is needed,
+-- as before, but from that 'Moment': the records, the acting party and the temporal
+-- context there were ('workedLater'). So whoever reads it gets what it was, a record
+-- takes no answer away, and one that nobody reads costs nothing. A part that fails,
+-- never ends or waits for an input nobody supplied matters only to who reads it (card
+-- LED, ruled by Meng 2026-10-24: a verdict stands beside a recorded value that nobody
+-- needed).
+--
+-- The parts are worked out at once as far as 'recordingSteps' go, outside the directive's
+-- counted budgets as the listing's work is. The value is the same either way. What it
+-- buys is the check on the two sides of a compound: a read made at once is a read of the
+-- side that records, and is refused where the same @RECALL@ recorded bare is. One made
+-- later is not checked.
+--
+-- A part that makes a record of its own is worked out in those steps or not at all: later
+-- its record would land after those that were made since ('changeStore').
+--
+-- As under a pin, the body of a function is left alone: it reads what there is when it
+-- is applied.
+--
+-- (Decided by Claude 2026-12-25, pending Meng's review.)
+wholeRecord :: Text -> WHNF -> Machine WHNF
+wholeRecord what value
+  | null value = pure value
+  | otherwise = do
+      moment <- thisMoment what
+      budget <- liftIO (newIORef recordingSteps)
+      copies <- liftIO (newIORef Map.empty)
+      -- a value in which nothing depends on the moment is recorded as it is
+      needed <- liftIO (newIORef False)
+      let whole v = traverse part v
+          part r = do
+            done <- readEvalRef (.recordedParts)
+            copied <- Map.lookup r.address <$> liftIO (readIORef copies)
+            case copied of
+              _ | r.address `Set.member` done -> pure r
+              Just r' -> pure r'
+              Nothing -> do
+                r' <- workedAt r
+                r' <$ liftIO (modifyIORef' copies (Map.insert r.address r'))
+          workedAt r = attempt budget r >>= \ case
+            Worked v -> do
+              dated  <- readThunk r >>= \ case { WHNFWhen {} -> pure True; _ -> pure False }
+              marked <- (\ rds wrs -> isJust rds || isJust wrs) <$> lookupRead r <*> lookupWritten r
+              when (dated || marked) $ liftIO (writeIORef needed True)
+              r' <- allocateValue v
+              lookupPresumable r >>= traverse_ (registerPresumable r')
+              -- before its own parts, which may lead back to it
+              liftIO (modifyIORef' copies (Map.insert r.address r'))
+              v' <- whole v
+              r' <$ liftIO (writeIORef r'.pointer (WHNF v'))
+            NotNow -> liftIO (writeIORef needed True) >> workedLater moment r
+            GivenUp e -> liftIO (writeIORef needed True) >> failsAs r e
+      copy <- whole value
+      copied <- liftIO (readIORef needed)
+      parts <- liftIO (readIORef copies)
+      done <- asks (.recordedParts)
+      liftIO (modifyIORef' done (Set.union (if copied then Set.fromList (map (.address) (Map.elems parts)) else Map.keysSet parts)))
+      pure (if copied then copy else value)
+  where
+    -- one step for looking at a part, so that a value with very many ends
+    attempt budget r = do
+      left <- liftIO (atomicModifyIORef' budget \ n -> (n - 1, n))
+      readThunk r >>= \ case
+        _ | left <= 0 -> pure NotNow
+        WHNF v        -> pure (Worked v)
+        _             -> do
+          -- no step of this is counted as the program's own on an unknown (§4.5), nor is
+          -- an input it meets one that the answer turns on. In a part of a part, or in a
+          -- row of the listing, the budget that is running goes on
+          steps   <- readEvalRef (.unknownSteps)
+          reached <- readEvalRef (.unknownReached)
+          nested  <- (>= 0) <$> readEvalRef (.displaySteps)
+          before  <- swapCtxReads noReads
+          tracing <- asks (.evalTrace)
+          traced  <- liftIO (newIORef mempty)
+          unless nested $ writeEvalRef (.displaySteps) left
+          writeEvalRef (.sidesClash) False
+          beside <- asks (.evalBeside)
+          result <- local (\ st -> st {evalTrace = traced <$ tracing}) (tryOutsideCountedBudgets (beside r))
+          unless nested do
+            readEvalRef (.displaySteps) >>= liftIO . writeIORef budget
+            stopDisplayBudget
+          writeEvalRef (.unknownSteps) steps
+          writeEvalRef (.unknownReached) reached
+          mine <- swapCtxReads noReads
+          noteCtxRead (before <> mine)
+          clash <- readEvalRef (.sidesClash)
+          case result of
+            Right v -> do
+              -- its trace is the run's, in a frame of its own like that of any other value
+              -- that is waited for (a run on a stack of its own ends in a 'Pop' already)
+              for_ tracing \ tr -> liftIO (readIORef traced >>= \ tas -> modifyIORef' tr (<> DList.cons Push tas))
+              pure (Worked v)
+            Left e
+              | clash                                                       -> raiseException e
+              | UserEvalException (OverBudget _) <- e                       -> raiseException e
+              | UserEvalException (NotEvaluated _ _) <- e                   -> raiseException e
+              | UserEvalException DisplayBudgetExhausted <- e, nested       -> raiseException e
+              -- it would record again if it were worked out again
+              | mine.crLedgerWrite -> pure $ GivenUp case e of
+                  UserEvalException DisplayBudgetExhausted -> UserEvalException (UserError (recordsLate what))
+                  _                                        -> e
+              | otherwise                                                   -> pure NotNow
+
+-- | Why a part of a recorded value that records in its turn was not worked out.
+recordsLate :: Text -> Text
+recordsLate what = "A part of what " <> what <> " makes a record of its own, and was not worked out in the first "
+  <> Text.textShow recordingSteps <> " steps, which L4 takes when a record is made. Its record would come too late. Make that record first."
+
+-- | A read that is made as of an earlier record is not checked against the other sides of
+-- the compound that the record was made in, and the run says so, once for each record.
+noteUnchecked :: Text -> Eval ()
+noteUnchecked what = tellNote $ "Not checked: a RECALL in what " <> what <> ". When the record was made, L4 worked out the first "
+  <> Text.textShow recordingSteps <> " steps of its value, and did not reach this RECALL. It answers from the records there were then,"
+  <> " but L4 did not check whether another side of the RAND or the ROR made one of them at the same time."
+
+-- | How many steps the parts of one record may take when it is made.
+recordingSteps :: Int
+recordingSteps = 10_000
+
+-- | What came of a part of a recorded value when the record was made.
+data RecordedPart
+  = Worked WHNF
+  | NotNow
+  | GivenUp EvalException
+
+-- | A record as a message names it.
+recordName :: Bool -> Maybe Text -> WHNF -> Maybe SrcRange -> Text
+recordName isOfficial mRecipient cell site = "the " <> verb <> " of `" <> named <> "` at " <> prettySrcRangeM site <> " holds"
+  where
+    verb | isOfficial        = "COMMIT"
+         | isJust mRecipient = "ADVISE"
+         | otherwise         = "RECORD"
+    named = case cell of
+      ValString t -> t
+      v           -> prettyLayout v
+
+-- | The moment it is, for a record.
+thisMoment :: Text -> Eval Moment
+thisMoment what = readEvalRef (.moment) >>= \ case
+  Just m  -> (\ party context -> m {party, context}) <$> getCurrentParty <*> getTemporalContext
+  Nothing -> do
+    store <- readEvalRef (.envLedger)
+    side  <- inCompound <$> readEvalRef (.siblings)
+    party <- getCurrentParty
+    context <- getTemporalContext
+    pure MkMoment {ledger = store, version = storeVersion store, party, context, record = what, inSide = side}
+
+-- | A part of a recorded value that is worked out when it is needed, as of the moment
+-- of the record ('evalRef').
+workedLater :: Moment -> Reference -> Eval Reference
+workedLater m r = laterPart r (AsOf r m)
+
+-- | A part of a recorded value that fails for whoever reads it, as it failed when it was
+-- recorded.
+failsAs :: Reference -> EvalException -> Eval Reference
+failsAs r e = laterPart r (Fails e)
+
+laterPart :: Reference -> LaterPart -> Eval Reference
+laterPart r how = do
+  address <- newAddress
+  thunk <- readThunk r
+  -- 'evalRef' goes by the address; this is what a reader that evaluates nothing sees
+  pointer <- liftIO $ newIORef case thunk of
+    Unevaluated _ e env -> Unevaluated Set.empty e env
+    WHNFWhen _ _ e env  -> Unevaluated Set.empty e env
+    WHNF _              -> Unevaluated Set.empty (Lit emptyAnno (StringLit emptyAnno "…")) Map.empty
+  later <- asks (.laterParts)
+  liftIO (modifyIORef' later (Map.insert address how))
+  pure (MkReference address pointer)
+
+-- | Go back to a moment, for a value that is worked out as of it. The evaluation is in
+-- no side of a compound meanwhile: what it reads was there to be read when the record was
+-- made, and is not read now.
+goBackTo :: Moment -> Machine ()
+goBackTo m = do
+  st <- readEvalRef (.siblings)
+  now <- readEvalRef (.moment)
+  party <- getCurrentParty
+  context <- getTemporalContext
+  again <- readEvalRef (.afresh)
+  pushFrame (EndAsOf MkReturn {rtMoment = now, rtParty = party, rtContext = context, rtPath = st.ssPath, rtClock = st.ssClock, rtHosts = st.ssHosts, rtAfresh = again})
+  writeEvalRef (.afresh) Map.empty
+  writeEvalRef (.moment) (Just m)
+  putCurrentParty m.party
+  putTemporalContext m.context
+  restoreSibling [] st.ssClock []
+
+comeBack :: Return -> Eval ()
+comeBack r = do
+  writeEvalRef (.moment) r.rtMoment
+  writeEvalRef (.afresh) r.rtAfresh
+  putCurrentParty r.rtParty
+  putTemporalContext r.rtContext
+  restoreSibling r.rtPath r.rtClock r.rtHosts
+
+-- | A value that was worked out as of a moment, for use now: what is not worked out in
+-- it yet is of that moment too.
+broughtBack :: Moment -> WHNF -> Eval WHNF
+broughtBack m = traverse \ r -> readThunk r >>= \ case
+  WHNF v | null v -> do
+    marked <- (\ rds wrs -> isJust rds || isJust wrs) <$> lookupRead r <*> lookupWritten r
+    if marked then allocateValue v else pure r
+  _ -> workedLater m r
+
 -- | Is this thunk currently being forced by THIS thread?
 --
 -- Such a reference is a back-edge into a force we are still inside: a
@@ -10792,8 +11089,32 @@ evalRef rf = do
       if validFor tc now fp
         then replayReads fp.crLedgerReads >> noteCtxRead fp >> noteReach rf >> whnfConfig val
         else forceIt
-    Unevaluated{} -> forceIt
+    Unevaluated _ e env -> do
+      later <- readEvalRef (.laterParts)
+      case if Map.null later then Nothing else Map.lookup rf.address later of
+        Nothing            -> do
+          -- a name that is being worked out now may be needed as of an earlier record,
+          -- such as a total that adds to the one recorded before
+          back <- isJust <$> readEvalRef (.moment)
+          busy <- if back then blackholedHere rf else pure False
+          if busy then workedAfresh e env else forceIt
+        Just (Fails err)   -> raiseException err
+        Just (AsOf part m) -> do
+          saved <- swapCtxReads noReads
+          pushFrame (UpdateThunk rf saved Nothing)
+          traceEval (Enter e)
+          goBackTo m
+          continueRef part
   where
+    -- the second time round, the copy is what is being worked out, and a loop is a loop
+    workedAfresh e env = readEvalRef (.afresh) >>= \ again -> case Map.lookup rf.address again of
+      _ | any ((== rf.address) . (.address)) again -> forceIt
+      Just copy -> continueRef copy
+      Nothing   -> do
+        copy <- newAddress >>= \ address -> MkReference address <$> liftIO (newIORef (Unevaluated Set.empty e env))
+        writeEvalRef (.afresh) (Map.insert rf.address copy again)
+        continueRef copy
+
     -- The UpdateThunk frame goes on BEFORE the thunk is marked, so that an
     -- exception between the two finds a frame and no mark, and 'unwindFrame'
     -- ('restoreThunkOnUnwind' ignores a thunk without our mark); the other
