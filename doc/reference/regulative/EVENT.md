@@ -49,10 +49,22 @@ GIVETH A DEONTIC Person Action
 
 ## How events are read
 
-- Events are read in order, and each moves the clock to its time. A `#TRACE` that starts at a number first puts the events written with `AT` in time order, whether a time is a number or a name for one, and events at one time stay in the order you wrote them; a `WAITUNTIL` stays where you wrote it, and so does an event whose time cannot be worked out before the trace runs ([Dated traces](dated-traces.md)). `EVALTRACE` reads the list it is given as it stands.
+- Events are read in order, and each moves the clock to its time. A `#TRACE` that starts at a number first puts the events written with `AT`, or as `EVENT p a t`, in time order, whether a time is a number or a name for one, and events at one time stay in the order you wrote them; a `WAITUNTIL` stays where you wrote it, and so does an event whose time cannot be worked out before the trace runs, and an event given as any other expression ([Dated traces](dated-traces.md)). `EVALTRACE` reads the list it is given as it stands ([The order events are taken in](#the-order-events-are-taken-in)).
 - An event by the rule's party whose action matches the rule fulfils it (or, for a prohibition, breaches it).
 - An event by another party, or with another action, is skipped; only its time counts.
 - An event after a deadline shows that the deadline has passed, and the rule moves on to `LEST` (or, for a `SHANT`, to `HENCE`, because the prohibition was kept), which is offered that same event; see [Deadlines and consequences](consequences.md#within).
+
+## The order events are taken in
+
+A `#TRACE` that starts at a number puts its events in time order before it looks at any, so an event written after a later one is still taken first.
+An `EVALTRACE` that is given its own list does not: it takes the events in the order they are given, so a list that is out of time order runs out of time order, and in two calls the second goes on from where the first ended.
+An event written `EVENT p a t` is put in order by its time `t` as one written `PARTY p DOES a AT t` is.
+A `WAITUNTIL` stays where it is written in a `#TRACE`, so one written before an earlier event takes the clock forward first.
+In [trace-order-example.l4](trace-order-example.l4) the rent is due within 10, and a ping at 12 and a payment at 5 are given four ways.
+As a `#TRACE` the payment comes first, and the rent is fulfilled.
+As one `EVALTRACE` list the ping comes first, after the deadline, and the contract is breached by it.
+In two calls, `[ping 12]` and then `[pay 5]`, the first call ends in the same breach, and the payment at 5 after it does not undo it.
+A `#TRACE` that writes `WAITUNTIL 12` and then the payment at 5 is breached too: the `WAITUNTIL` stays where it is written, so the clock reaches 12 before the payment is looked at.
 
 ## WAITUNTIL
 

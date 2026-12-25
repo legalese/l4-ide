@@ -269,6 +269,9 @@ Explore the contract from its own start, with the earlier events given to [`--fr
 
 A `#TRACE` records what has happened so far: the seller delivered on day 2.
 With `--from-trace`, `l4 explore` replays each trace's events first, as `l4 run` replays them, and explores what can happen after them.
+The events are replayed in the order `l4 run` takes them, which is time order for a trace that starts at a number ([The order events are taken in](EVENT.md#the-order-events-are-taken-in)), except in the two cases [A trace that starts at a number says where its clock stands](dated-traces.md#a-trace-that-starts-at-a-number-says-where-its-clock-stands) names.
+Each event is numbered by where it is written.
+A trace that starts at a date, with its events not written in date order, is refused in the words `l4 run` and `l4 lts` refuse it in.
 The graph is then the map of the contract from where it stands now, not from its outset.
 
 ```bash
