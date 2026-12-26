@@ -160,10 +160,10 @@ refusalReasonsApart setApart mods = reasonsOf
 -- not its body. So a @TBD@ of a project's own, and a @REFUSE@ written with the
 -- same words as the prelude's, are refusals like any other. A prelude that
 -- @library@ does not recognise has no placeholders, so its @TBD@ is an ordinary
--- refusal, and the rule that reaches it is declined: @libraryFile@ recognises
--- only the copy compiled into the binary and a path under
--- @/jl4-core/libraries/@, so a copy of the libraries that @JL4_LIBRARY_PATH@
--- names elsewhere, or the data directory's, is not one. A module that @library@
+-- refusal, as any other @REFUSE@ is to a reader of 'refusalReasonsApart'.
+-- @libraryFile@ recognises only the copy compiled into the binary and a path
+-- under @/jl4-core/libraries/@, so a copy of the libraries that
+-- @JL4_LIBRARY_PATH@ names elsewhere, or the data directory's, is not one. A module that @library@
 -- does recognise is trusted as the prelude by its path, whatever its body says.
 placeholderDefinitions :: (NormalizedUri -> Maybe Text) -> [Module Resolved] -> Set Unique
 placeholderDefinitions library mods =
