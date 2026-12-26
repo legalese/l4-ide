@@ -1744,7 +1744,7 @@ Decided by Claude 2026-12-26, pending Meng's review:
 - the JSON names `mayRefuse`, `refusals`, `placeholders`, `summary.mayRefuse`, `summary.placeholders` and `failOnMayRefuse`, and the text of the mark, the reasons, the warning and the summary sentences;
 - a rule that may refuse is marked, counted and failed on by the switch whether or not `l4 verify` analyses it (the wide reading of the ruling: the switch is about whether a rule may refuse, which is read off what is written, and not about whether this command could analyse it);
 - `ok` in the JSON report follows the exit status, so it is true for a marked rule unless the switch is given; the mark and `summary.mayRefuse` are what say it may refuse;
-- the warning for `TBD` goes on every decision that reaches it, analysed or not (an assumption, not a ruling);
+- the warning for `TBD` goes on every decision that reaches it, analysed or not;
 - the wording "where the rule answers" is given to the seven findings above and to no other.
 
 ### 11.10 R10 — Backends. RULED 2026-09-04 (marked accept).

@@ -214,8 +214,9 @@ propositionalBound =
     , "  one is analysed exactly as any other, and its findings are reported;"
     , "  its line says MAY REFUSE, and says \"no propositional findings\" only"
     , "  \"where it answers\". One that is not analysed, because it does not"
-    , "  return BOOLEAN or is too large, keeps the reason it was not, and is"
-    , "  marked as well. A refusal is not a value this analysis models: it is"
+    , "  return BOOLEAN, is too large or is written as clauses the ladder cannot"
+    , "  break down, keeps the reason it was not, and is marked as well. A"
+    , "  refusal is not a value this analysis models: it is"
     , "  read as one more opaque leaf, so a rule that can only refuse or be FALSE"
     , "  has no finding, and without the mark would read as one with nothing"
     , "  wrong with it. A rule may refuse if a REFUSE is written in it, or in a"
@@ -1599,8 +1600,8 @@ verifyJson file vr =
           , "analysed" .= length analysed
           , "skipped" .= (length reports - length analysed)
           , "findings" .= total
-          , -- Analysed decisions that may refuse: marked, with the reasons they
-            -- may refuse with, and never reported clean. Not a finding, and so
+          , -- Decisions that may refuse, analysed or not: marked, with the
+            -- reasons they may refuse with, and never reported clean. Not a finding, and so
             -- not counted in "findings" (decided by Claude 2026-12-26, pending
             -- Meng's review).
             "mayRefuse" .= mayRefuseCount vr
