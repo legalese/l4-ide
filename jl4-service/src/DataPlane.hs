@@ -370,16 +370,16 @@ batchFunctionHandler vis deployId fnName mTraceHeader mTraceParam mGraphViz batc
     outputCase (rid, simpleRes, _) = case simpleRes of
       SimpleResponse r -> OutputCase
         { id = rid, attributes = r.fnResult, graphviz = r.graphviz
-        , presumed = r.presumed, outcome = CaseAnswered }
+        , presumed = r.presumed, warnings = r.warnings, outcome = CaseAnswered }
       SimpleError (EvaluatorRefused reason presumedInputs) -> OutputCase
         { id = rid, attributes = Map.empty, graphviz = Nothing
-        , presumed = presumedInputs, outcome = CaseRefused reason }
+        , presumed = presumedInputs, warnings = [], outcome = CaseRefused reason }
       SimpleError (EvaluatorLimited hit msg) -> OutputCase
         { id = rid, attributes = Map.empty, graphviz = Nothing
-        , presumed = [], outcome = CaseLimited hit msg }
+        , presumed = [], warnings = [], outcome = CaseLimited hit msg }
       SimpleError err -> OutputCase
         { id = rid, attributes = Map.empty, graphviz = Nothing
-        , presumed = [], outcome = CaseErrored (prettyEvaluatorError err) }
+        , presumed = [], warnings = [], outcome = CaseErrored (prettyEvaluatorError err) }
     outputCases = map outputCase responses
 
     nSuccessful = length [ () | c <- outputCases, not (isErrored c.outcome) ]

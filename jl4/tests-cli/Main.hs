@@ -78,6 +78,7 @@ import qualified CliTest.BuildIdentity as BuildIdentity
 import qualified CliTest.BuildVersion as BuildVersion
 import qualified CliTest.Catala as Catala
 import qualified CliTest.RecordUpdate as RecordUpdate
+import qualified CliTest.UnknownNames as UnknownNames
 import qualified CliTest.Coverage as Coverage
 import qualified CliTest.CoverageDates as CoverageDates
 import qualified CliTest.CoverageDayNumbers as CoverageDayNumbers
@@ -1405,6 +1406,7 @@ runSuite = do
          , Ledger.fixtures
          , Lint.fixtures
          , RecordUpdate.fixtures
+         , UnknownNames.fixtures
          , ListExports.fixtures
          , ManyFiles.fixtures
          , AllocationBudget.fixtures
@@ -11395,6 +11397,7 @@ spec bin = do
   OpenFisca.spec bin
   Yscript.spec bin
   RecordUpdate.spec bin
+  UnknownNames.spec bin
   Blawx.spec bin
   Docassemble.spec bin
   Catala.spec bin

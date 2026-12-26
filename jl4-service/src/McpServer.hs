@@ -50,7 +50,7 @@ import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUID
 import Control.Exception (SomeException, catch)
 
-import Backend.Api (EvalBackend (..), EvaluatorError (EvaluatorRefused), FnLiteral (..), LimitHit, Presumption (..), ResponseWithReason, RunFunction (..), TraceLevel (..))
+import Backend.Api (EvalBackend (..), EvaluatorError (EvaluatorRefused), FnLiteral (..), LimitHit, Presumption (..), ResponseWithReason, RunFunction (..), TraceLevel (..), mapWarnings)
 import Options (Options (..))
 
 -- ----------------------------------------------------------------------------
@@ -650,6 +650,9 @@ data McpCall = McpCall
   , presumption :: Presumption
   -- ^ The call's reserved @presumption@ argument ('presumptionKey'); soft when
   -- the call does not send one, as @/evaluation@ reads it.
+  , inToolNames :: Text -> Text
+  -- ^ Puts the rule's input names in a text as the call's tool lists them
+  -- ('sanitizeFieldNamesInText'), for the warnings of an answer.
   }
 
 -- | Split a tools/call invocation into a 'McpCall', applying the
@@ -667,7 +670,9 @@ data McpCall = McpCall
 -- function tool and is never an input; a rule with an input of that name is
 -- refused before this is called ('presumptionCollision'). It is @"soft"@ or
 -- @"hard"@ and anything else is refused ('Left'), naming what was sent, rather
--- than read as soft; a @null@ is a key left out, as in HTTP.
+-- than read as soft; a @null@ is a key left out, as in HTTP, an @arguments@ of
+-- @null@ included (it is not passed on as an input of that name, for the
+-- service would warn of it, or under hard refuse it).
 buildMcpCall :: Map Text Text -> Parameters -> Aeson.Value -> Either Text McpCall
 buildMcpCall reverseMap params arguments = case arguments of
   Aeson.Object obj -> do
@@ -681,12 +686,16 @@ buildMcpCall reverseMap params arguments = case arguments of
     case Aeson.KeyMap.lookup "arguments" obj of
       Just v | v /= Aeson.Null, Maybe.isNothing (inputSanitizedTo "arguments" params) -> Left strayArgumentsMessage
       _ -> Right ()
+    let nullArguments = Aeson.KeyMap.lookup "arguments" obj == Just Aeson.Null
+          && Maybe.isNothing (inputSanitizedTo "arguments" params)
     pure McpCall
-      { inputs = pairs (without [presumptionKey] obj)
+      { inputs = pairs (without ([presumptionKey] <> ["arguments" | nullArguments]) obj)
       , presumption
+      , inToolNames
       }
-  _ -> Right McpCall { inputs = [], presumption = PresumeSoft }
+  _ -> Right McpCall { inputs = [], presumption = PresumeSoft, inToolNames }
  where
+  inToolNames = sanitizeFieldNamesInText reverseMap
   readPresumption = \case
     Nothing -> Right PresumeSoft
     Just v -> case Aeson.Types.parseEither Aeson.parseJSON v of
@@ -757,13 +766,18 @@ runMcpEvaluationIO cfg vf call =
       case Map.lookup JL4 vf.fnEvaluator of
         Nothing -> pure $ ToolFailed "No evaluator available"
         Just runFn ->
-          fmap mcpOutcome $ withEvalLimits cfg $
+          fmap (mcpOutcome call.inToolNames) $ withEvalLimits cfg $
             runExceptT (runFn.runFunction call.inputs Nothing TraceNone False call.presumption)
 
 -- | An evaluation's outcome as an MCP result: the answer, the refusal or the
--- error, each as the text the evaluation request answers it with.
-mcpOutcome :: Either (LimitHit, Int64) (Either EvaluatorError ResponseWithReason, Int64) -> ToolOutcome
-mcpOutcome = \case
+-- error, each as the text the evaluation request answers it with. The warnings
+-- of an answer (legalese/l4-ide#1390) have the rule's input names put as the
+-- tool lists them, as the text of an error has them: a warning that says @did
+-- you mean 'factor to apply'?@ to a caller whose tool lists @factor-to-apply@
+-- names an input it cannot send. It costs an answer with none a @map@ over an
+-- empty list.
+mcpOutcome :: (Text -> Text) -> Either (LimitHit, Int64) (Either EvaluatorError ResponseWithReason, Int64) -> ToolOutcome
+mcpOutcome inToolNames = \case
   Left _ -> ToolFailed "Evaluation resource limit exceeded"
   -- An evaluation's answer and its error are both the body the HTTP
   -- route returns, so each states its report (UNKNOWN-EVALUATION-SPEC
@@ -775,7 +789,7 @@ mcpOutcome = \case
          EvaluatorRefused _ _ -> ToolRefused encoded
          _ -> ToolFailed encoded
   Right (Right rwr, _) ->
-    ToolAnswered (Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode (SimpleResponse rwr))))
+    ToolAnswered (Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode (SimpleResponse (mapWarnings (map inToolNames) rwr)))))
 
 -- ----------------------------------------------------------------------------
 -- Tasks extension (2026-07-28)

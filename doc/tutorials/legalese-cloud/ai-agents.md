@@ -90,7 +90,7 @@ What this covers, and what it does not:
 - A `jl4-service` that you run yourself advertises `presumption` in its MCP tools and reads it, and so do the WebMCP script's tools.
   The hosted servers on Legalese Cloud, at the `https://mcp.legalese.cloud/...` addresses above, work from their own copy of each rule's schema, so one may not list `presumption` until that server is updated.
   Look at the tool list (`tools/list`, or `get_schema` on the all-deployments server) before relying on it.
-  A server that does not know the argument reads it as it reads any name that matches none of a rule's inputs: where the call leaves out an input that has a default, it refuses the call, naming `presumption`, and where the call leaves out no such input, it ignores the argument.
+  A server that does not know the argument reads it as it reads any name that matches none of a rule's inputs: where the call leaves out an input that has a default, it refuses the call, naming `presumption`, and where the call leaves out no such input, it answers as it would without the argument.
   Where it is not listed, the REST API's `presumption` field does the same thing.
 - A rule with an input called `presumption` cannot be offered as a tool, because the argument would be taken for the input or the input for the argument.
   The server leaves that rule's tool out of its list, and a call to it is refused and names the input.

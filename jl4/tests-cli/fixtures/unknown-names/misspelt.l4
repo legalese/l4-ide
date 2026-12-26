@@ -1,0 +1,10 @@
+IMPORT prelude
+
+@export Scale an amount; the factor is 3 unless the case gives one.
+GIVEN base IS A NUMBER
+      factor IS A MAYBE NUMBER
+GIVETH A NUMBER
+scaled MEANS
+  base TIMES (CONSIDER factor
+                WHEN NOTHING THEN 3
+                WHEN JUST f THEN f)
