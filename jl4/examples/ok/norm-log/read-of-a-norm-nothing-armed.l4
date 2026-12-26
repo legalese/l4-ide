@@ -1,0 +1,32 @@
+-- A read that matches no norm of the log says "no", whatever any compound had decided: the
+-- compound's outcome, written after its operands have run their event, cannot change an
+-- answer about a norm that was never armed (legalese/l4-ide#1450, the first remedy). It used
+-- to be refused with the reads that could be changed by it.
+--
+-- `supply` is a duty with a follow-on duty, beside a price: Alice's duty fails at 2, which
+-- breaches the contract, and Bob's follow-on duty is never armed.
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF a0, a1, a2, look1
+
+GIVETH A DEONTIC Person Action
+supply MEANS
+  (PARTY Alice MUST a0 WITHIN 2 HENCE (PARTY Bob MUST a1 WITHIN 3))
+  RAND (PARTY Carol MUST a2 WITHIN 100)
+
+-- nothing matches `Bob MUST a1`: answered (the contract breached at 2, and the read says it is not outstanding)
+GIVETH A DEONTIC Person Action
+`asks about a norm nothing armed` MEANS
+  (supply) RAND (PARTY Obs MAY look1 PROVIDED NOT OUTSTANDING (PARTY Bob MUST a1))
+
+#TRACE `asks about a norm nothing armed` AT 0 WITH
+  WAITUNTIL 5
+  PARTY Obs DOES look1 AT 6
+
+-- `Alice MUST a0` is armed and the contract decided about it at 2: still refused by name
+GIVETH A DEONTIC Person Action
+`asks about a norm that was decided` MEANS
+  (supply) RAND (PARTY Obs MAY look1 PROVIDED NOT OUTSTANDING (PARTY Alice MUST a0))
+
+#TRACE `asks about a norm that was decided` AT 0 WITH
+  WAITUNTIL 5
+  PARTY Obs DOES look1 AT 6
