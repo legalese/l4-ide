@@ -145,7 +145,7 @@ Two things change loudly: L4 refuses the old call, and says what to change.
   Only a case sent to `l4 batch` or to the **decision service**, the program that publishes rules for applications and AI agents to call, treats a fact it leaves out as `NOTHING` (for the service, as [the `TYPICALLY` page](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) describes).
   The older file accepted that `WITH` call, and its `#EVAL` printed `NOTE: grace period in the lease took its default 5`.
 
-These change silently, because the file still checks and still answers:
+These change without an error, because the file still checks and still answers:
 
 - **The published schema no longer carries the usual value.**
   The schema is the list of facts a rule asks for, with the kind of each and whether it is required; `jl4-schema` writes it in JSON Schema, a standard way of describing the shape of JSON, and the decision service publishes it (see [the OpenAPI page](../../tutorials/legalese-cloud/openapi-spec.md)).
