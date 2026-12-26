@@ -2211,6 +2211,14 @@ spec = describe "integration" do
             answered path resp
             warningsOfResp resp `shouldBe` [ignoredText "colour" "", ignoredText "factro" factroGuess]
 
+      it "counts a name sent as null as sent: warned of in soft, refused with hard" do
+        withServiceFromSources "unk-null" scaleSource \baseUrl mgr ->
+          forM_ paths \(_, inputs) -> do
+            soft <- evalFunction baseUrl mgr "unk-null" "scale it" (args (inputs ["factro" Aeson..= Aeson.Null]))
+            warningsOfResp soft `shouldBe` [ignoredText "factro" factroGuess]
+            refused <- evalFunction baseUrl mgr "unk-null" "scale it" (hard (inputs ["factro" Aeson..= Aeson.Null]))
+            expectError refused "Unknown parameter 'factro' (did you mean 'factor'?). Presumption is hard"
+
       it "is refused with presumption hard, naming the name, on the direct path and the wrapper path" do
         withServiceFromSources "unk-hard" scaleSource \baseUrl mgr ->
           forM_ paths \(_, inputs) -> do

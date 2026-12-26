@@ -30,7 +30,7 @@ import CliTest.Common
 dir :: FilePath
 dir = fixtureDir </> "unknown-names"
 
-removed, misspelt, sendsFactor, sendsFactorYaml, misspeltJson, twoNames, sometimes, labelled, clean, knownSection :: FilePath
+removed, misspelt, sendsFactor, sendsFactorYaml, misspeltJson, twoNames, sometimes, labelled, clean, knownSection, nullFactor :: FilePath
 removed         = dir </> "removed.l4"
 misspelt        = dir </> "misspelt.l4"
 sendsFactor     = dir </> "sends-factor.json"
@@ -41,6 +41,7 @@ sometimes       = dir </> "sometimes.json"
 labelled        = dir </> "labelled.csv"
 clean           = dir </> "clean.json"
 knownSection    = dir </> "known-section.json"
+nullFactor      = dir </> "null-factor.json"
 
 -- | A section @GIVEN@ with a @TYPICALLY@, and a file whose first row misspells
 -- it while leaving it out, and whose second row misspells it while giving it.
@@ -51,7 +52,7 @@ sectionTypos = fixtureDir </> "batch-typically-typo.json"
 fixtures :: [FilePath]
 fixtures =
   [ removed, misspelt, sendsFactor, sendsFactorYaml, misspeltJson, twoNames
-  , sometimes, labelled, clean, knownSection, sectionRule, sectionTypos
+  , sometimes, labelled, clean, knownSection, nullFactor, sectionRule, sectionTypos
   ]
 
 -- | The warnings a run printed, one for each line that says so.
@@ -134,6 +135,11 @@ soft bin = describe "with presumption soft, the answer is what it was and the ru
     case warningsOf out of
       [w] -> w `shouldSatisfy` ("Unknown field 'factro' (did you mean 'factor'?). A name that matches no input is ignored" `isInfixOf`)
       ws -> expectationFailure ("expected one warning, got " <> show ws)
+
+  it "a name sent as null counts as sent" $ do
+    out <- runL4 bin ["batch", removed, "-i", nullFactor]
+    out.outExit `shouldBe` ExitSuccess
+    length (warningsOf out) `shouldBe` 1
 
   it "the same name from a YAML file" $ do
     out <- runL4 bin ["batch", removed, "-i", sendsFactorYaml]
@@ -223,6 +229,13 @@ hard bin = describe "with --presumption hard, the case is refused" $ do
     statusesOf rows `shouldBe` replicate 5 (Just (String "error"))
     map said rows `shouldSatisfy` all ("Unknown field 'id'." `isInfixOf`)
     warningsOf out `shouldBe` []
+
+  it "a name sent as null is refused too" $ do
+    out <- runL4 bin ["batch", removed, "-i", nullFactor, "-c", "--presumption", "hard", "--format", "json"]
+    out.outExit `shouldBe` ExitFailure 1
+    rows <- rowsOf out
+    statusesOf rows `shouldBe` [Just (String "error")]
+    map said rows `shouldSatisfy` all ("Unknown field 'factor'. Presumption is hard" `isInfixOf`)
 
   it "--validate-only calls such a row invalid" $ do
     out <- runL4 bin ["batch", removed, "-i", sendsFactor, "--presumption", "hard", "--validate-only", "--format", "json"]
