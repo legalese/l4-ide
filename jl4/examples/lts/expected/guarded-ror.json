@@ -84,7 +84,7 @@
       "PARTY bob DOES sign AT 1"
     ],
     "format": 1,
-    "line": 42,
+    "line": 45,
     "nextDeadline": {
       "at": 10,
       "whose": [
@@ -239,7 +239,7 @@
       "PARTY bob DOES sign AT 1"
     ],
     "format": 1,
-    "line": 47,
+    "line": 50,
     "nextDeadline": {
       "at": 10,
       "whose": [
@@ -465,7 +465,7 @@
       "PARTY bob DOES pay OF 5 AT 1"
     ],
     "format": 1,
-    "line": 53,
+    "line": 56,
     "nextDeadline": {
       "at": 10,
       "whose": [

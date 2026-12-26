@@ -11646,7 +11646,7 @@ prettyCheckWarning = \ case
         | otherwise = "The two sides of this " <> w.op <> " may read each other's records:"
       runs
         | isEvery   = "L4 runs the members of an EVERY one after another, each over the whole trace,"
-        | w.op == "ROR" = "A side of this ROR can refuse, uses an assumed name or holds an EVERY … ONCE, so L4 runs one side over the whole trace before it starts the other,"
+        | w.op == "ROR" = "A side of this ROR uses an assumed name, so L4 runs one side over the whole trace before it starts the other,"
         | otherwise = "L4 runs one side of " <> article <> " " <> w.op <> " over the whole trace before it starts the other,"
       article = if w.op == "ROR" then "an" else "a"
       safe

@@ -5,10 +5,11 @@
 -- at the event where it happens, in either written order). The file's first
 -- commit recorded what l4 answered before N17 was built, so the S2 build's
 -- PR 3a shows as moved goldens. N17 is built there, except for an ROR whose
--- alternative could refuse, read an unknown input or hold a barrier, which
--- still runs one alternative after the other (one that could write a record
--- joined the rest with N18's skip of a dropped side's records); S1's held
--- refusal is not built. The cases come from the denotational-semantics
+-- alternative could read an unknown input, which still runs one alternative
+-- after the other (one that could write a record joined the rest with N18's
+-- skip of a dropped side's records). S1's held refusal is built (its first
+-- step: conditions (2) and (3) are not), so an ROR whose alternative can
+-- refuse runs in step too. The cases come from the denotational-semantics
 -- probes d04 and d09.
 -- Card S4 of the same bench (2026-12-16, option C, CSL's answer, amending
 -- R-T3 for ROR): a lost ROR's breach names only the alternatives that decide
@@ -53,11 +54,9 @@ qyErr10 MEANS PARTY Q MUST y PROVIDED boom GREATER THAN 0 WITHIN 10
     PARTY P DOES x AT 2
 
 -- d04 C. A refusal at 1, a fulfilment at 2, in both orders. One alternative
--- after the other, the first order is FULFILLED (the right never runs) and
--- the second refuses. Under S1 the refusal waits and the fulfilment
--- outweighs it, in both; that is not built, so an ROR whose alternative can
--- refuse still runs one alternative after the other, and these answer as
--- they did before N17.
+-- after the other, the first order was FULFILLED (the right never ran) and
+-- the second refused. Under S1 the refusal waits and the fulfilment
+-- outweighs it, in both, and both answer FULFILLED.
 #TRACE px ROR qyRef AT 0 WITH
     PARTY Q DOES y AT 1
     PARTY P DOES x AT 2

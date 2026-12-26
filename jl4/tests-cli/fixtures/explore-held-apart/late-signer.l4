@@ -1,9 +1,11 @@
--- An ROR that the machine runs apart from its other alternative (a LEST that can
--- REFUSE holds it apart) logs the second alternative's look at the history
+-- An ROR that the machine runs apart from its other alternative (a LEST that reads
+-- an input that is not known holds it apart) logs the second alternative's look at the history
 -- again, further on in the log than the point where the log parts from the
 -- position's. What a transition caused is what the log has that the position's
 -- did not: bob's window, which alice's sign at 2 had lapsed already, is not
 -- something alice's act or a tick caused (legalese/l4-ide#1324).
+ASSUME unknown IS A BOOLEAN
+
 DECLARE Actor IS ONE OF alice, bob
 DECLARE Act IS ONE OF
   pay HAS amount IS A NUMBER
@@ -15,7 +17,7 @@ GIVETH A DEONTIC Actor Act
 `guarded` who least MEANS
   PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
   HENCE (PARTY who MUST sign WITHIN 10)
-  LEST (IF FALSE THEN REFUSE "never" ELSE BREACH BY who)
+  LEST (IF FALSE AND unknown THEN FULFILLED ELSE BREACH BY who)
 
 GIVEN who IS AN Actor
       least IS A NUMBER

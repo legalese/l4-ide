@@ -689,7 +689,7 @@ Two parties that the source writes alike, a rule input that holds different valu
 This is done only where the step log holds a failure (a breach, a missed deadline that breaches, a barrier that fails or whose join deadline passes, as in `lost by join`) or an `ROR` that was decided on one side, and only at a site that has more steps waiting than the residual lists as live.
 It is a heuristic, and it errs towards naming: a barrier beside such a part whose own `LEST` has fired has members that no longer run, and the state can name one of them all the same.
 The cost is a run that exits 2 for a contract with nothing missing, never a wrong answer.
-The same holds for the other side of an `ROR` that has been fulfilled, when a side holds a refusal and L4 runs the sides one after the other (`jl4/tests-cli/fixtures/sibling-reads/ror-in-rand-swapped.l4`): a plain duty there is a move, and the members of an `EVERY` and twin duties there are named unread (`sibling fork`).
+The same holds for the other side of an `ROR` that has been fulfilled, when a side reads an input that is not known and L4 runs the sides one after the other (`jl4/tests-cli/fixtures/sibling-reads/ror-in-rand-swapped.l4`): a plain duty there is a move, and the members of an `EVERY` and twin duties there are named unread (`sibling fork`).
 `jl4-core/test/LtsExploreSpec.hs`, block 15, follows those histories through the graph and through the evaluator and requires the same names, and the reasons where a party can lose two sides for different reasons.
 
 `jl4-core/test/LtsExploreSpec.hs`, block 14, checks this on the evaluator.

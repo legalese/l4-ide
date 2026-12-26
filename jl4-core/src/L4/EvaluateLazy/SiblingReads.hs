@@ -13,10 +13,11 @@
 -- either. An @EVERY … UPON EACH@ and the distributive @EVERY@ fold their
 -- members into the same right-nested @RAND@, so their members run in step
 -- too, with or without an evaluation trace (@#EVALTRACE@, the REPL). An
--- @ROR@ runs in step too (NORM-LOG-SPEC N17), except one with an alternative
--- that could refuse, read an unknown input or hold a barrier
--- ('L4.EvaluateLazy.Machine.heldBackFromStep'), which still runs
--- operand-major, the left operand over the whole trace and then the right.
+-- @ROR@ runs in step too (NORM-LOG-SPEC N17), an alternative that refuses
+-- included (card S1's held refusal), except one with an alternative that
+-- reads an unknown input ('L4.EvaluateLazy.Machine.heldBackFromStep'), which
+-- still runs operand-major, the left operand over the whole trace and then
+-- the right.
 -- All operands share one ledger, whose entries carry no contract instant.
 --
 -- In Hvitved's contract specification language, which L4's contract evaluator

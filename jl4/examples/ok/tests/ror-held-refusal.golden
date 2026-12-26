@@ -1,0 +1,44 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ror-held-refusal.l4:80:1-81:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:82:1-83:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:84:1-85:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:86:1-87:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:88:1-89:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:90:1-91:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:103:1-104:24:
+  FULFILLED
+ror-held-refusal.l4:106:1-107:24:
+  FULFILLED
+ror-held-refusal.l4:114:1-116:24:
+  FULFILLED
+ror-held-refusal.l4:122:1-123:24:
+  FULFILLED
+ror-held-refusal.l4:130:1-131:24:
+  FULFILLED
+ror-held-refusal.l4:147:1-148:24:
+  The model refuses to answer:
+    not modelled
+ror-held-refusal.l4:150:1-151:24:
+  The model refuses to answer:
+    not modelled
+ror-held-refusal.l4:153:1-154:24:
+  The model refuses to answer:
+    not modelled
+ror-held-refusal.l4:163:1-165:24:
+  FULFILLED
+ror-held-refusal.l4:170:1-171:24:
+  FULFILLED

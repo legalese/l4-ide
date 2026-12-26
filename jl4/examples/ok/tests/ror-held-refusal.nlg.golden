@@ -1,0 +1,16 @@
+executing contract `left` at 0 with the following events: party `P` did `x` at 1
+executing contract `right` at 0 with the following events: party `P` did `x` at 1
+executing contract `bare` at 0 with the following events: party `P` did `x` at 1
+executing contract `refusal between` at 0 with the following events: party `P` did `x` at 1
+executing contract `refusal first, right` at 0 with the following events: party `P` did `x` at 1
+executing contract `refusal first, left` at 0 with the following events: party `P` did `x` at 1
+executing contract `fulfilled, refused` at 0 with the following events: party `P` did `x` at 1
+executing contract `refused, fulfilled` at 0 with the following events: party `P` did `x` at 1
+executing contract `fulfilled before the refusal` at 0 with the following events: party `P` did `x` at 1 party `R` did `z` at 2
+executing contract `refusal at the settling event` at 0 with the following events: party `P` did `x` at 1
+executing contract `refusal before the settling event` at 0 with the following events: party `P` did `x` at 4
+executing contract `refused, owed` at 0 with the following events: party `R` did `z` at 1
+executing contract `refused, breached` at 0 with the following events: party `R` did `z` at 4
+executing contract `two refused` at 0 with the following events: party `R` did `z` at 1
+executing contract `held inside a RAND` at 0 with the following events: party `P` did `x` at 1 party `Q` did `y` at 2
+executing contract `held inside an ROR` at 0 with the following events: party `P` did `x` at 1
