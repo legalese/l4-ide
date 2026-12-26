@@ -127,6 +127,10 @@ Loud, each a named error and never a quiet "no":
 - A read as at an instant between the group deadline of an `EVERY` barrier that was missed and the event that showed it was missed (`jl4/examples/ok/norm-log/read-at-a-barrier-deadline.l4`).
   What the miss arms, a breach or a norm, is logged at the deadline and not at that event (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445), so such a read saw a compound decided, or a norm armed, that the specification counts from the event.
   A second program written from the specification found 88 such reads in the 49,709 reads it made of contracts with a barrier, each answering `OUTSTANDING`, `UNCURED` or `REPAIRED` wrongly with no error; now each is refused by name.
+- A read made inside a compound, by a guard at an event, when the compound had already decided at an earlier instant (`jl4/examples/ok/norm-log/read-inside-a-decided-compound.l4`).
+  The machine writes a compound's outcome after its operands have run their event, so such a read found no decision in the log and answered `OUTSTANDING` for a norm of a `RAND` that a `BREACH` had decided at the start.
+  A second program written from the specification found it on fresh seeds; the read is now refused by name, as a read beside a sibling is.
+  A read at the event that decides the compound is answered: the decision is the consequence of that event.
 - A read as at an instant between a declared `BREACH`'s logged instant and the instant of the event that showed the miss that armed it (`jl4/examples/ok/norm-log/read-at-a-breach-logged-early.l4`).
   A `BREACH` that a `LEST` reaches through a compound is logged at the deadline, not at that event, and the compounds it decides with it, so such a read saw a compound decided that the specification counts from the event; found on fresh seeds by the second program, and refused by name (legalese/l4-ide#1445).
 - A read that runs with the record switched off, which can happen only for a read in an imported module (below).

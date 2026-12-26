@@ -822,7 +822,7 @@ normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) 
 -- checked as before.
 checkNormWrite :: Bool -> Bool -> Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
 checkNormWrite isArming rootArming cell seen site inst st
-  | not (inCompound st) = Right st
+  | not (inCompound st) && cell /= joinCell = Right st
   | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now || (rootArming && t <= now) = Right st
   | otherwise = case conflict of
       Just msg -> Left msg
@@ -834,10 +834,31 @@ checkNormWrite isArming rootArming cell seen site inst st
     readsToCheck
       | cell == joinCell = [ (c, r0) | ((k, c), cl') <- Map.toList st.ssCells, k == normLogKey, r0 <- reverse (resolved st cl').clReads ]
       | otherwise        = [ (cell, r0) | r0 <- reverse cl.clReads ]
-    conflict = listToMaybe
+    conflict = listToMaybe (siblingConflicts <> insideConflicts)
+    siblingConflicts =
       [ normRefusal inst st c s r w
       | (c, r0) <- readsToCheck, Just (s, r, w) <- [apart st r0 theWrite]
       , Just d <- [r.acSeen], inPast d w, not (precedes s r w) ]
+    -- a read made inside the compound whose outcome this is, before the outcome
+    -- was written, as at an instant by which it had decided: the machine writes a
+    -- compound's outcome at the end of a round of its operands, so the read could
+    -- not see a decision that the specification counts from an earlier instant
+    -- (found by a second program written from the specification on fresh seeds,
+    -- 2026-12-27: a guard inside a RAND that a BREACH had decided at 0 answered
+    -- "outstanding" for a norm of that RAND)
+    insideConflicts
+      | cell /= joinCell = []
+      | otherwise =
+          [ normRefusalInside inst c r theWrite
+          | (c, r) <- readsToCheck, inside theWrite.acPath r.acPath
+          , Just d <- [r.acSeen], Just t <- [seen], Just ri <- [r.acInstant]
+          , t <= d, t < ri ]
+    -- Only a decision shown at an earlier instant than the read's own event counts: one at the
+    -- event itself is the consequence of the act the read is part of, or of a sibling's at the same
+    -- event, and a read does not see those (N19); a fulfilled compound has no instant to compare.
+    -- the path of the read passes through the compound whose outcome is written: the write's
+    -- path, outside it, is the end of the read's (paths are innermost first)
+    inside w r = length w < length r && drop (length r - length w) r == w
 
 -- | Whether the first access was made strictly before the second, where the
 -- compound with scope @s@ parts them. An entry of the log is ordered by its
@@ -856,6 +877,22 @@ precedes s a b
 -- | Is an entry that a write made in a read's past, a read as at @d@?
 inPast :: Rational -> Access -> Bool
 inPast d w = maybe True (<= d) w.acSeen
+
+-- | The message of a read of the norm log made inside a compound whose own outcome,
+-- written after the read, could decide it.
+normRefusalInside :: (Rational -> Text) -> Text -> Access -> Access -> Text
+normRefusalInside inst cell r w = Text.unwords
+  [ "A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about,"
+  , "but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order,"
+  , "and evaluation stops here."
+  , "The read of the norms of `" <> r.acVerb <> "`" <> (if cell /= r.acVerb && cell /= joinCell then " (and what a failure of it armed, `" <> cell <> "`)" else "")
+      <> maybe "" (\ d -> " as at " <> inst d) r.acSeen <> siteOf r.acSite <> ","
+  , "was made before the compound's outcome" <> maybe "" (\ t -> ", which holds from " <> inst t <> ",") w.acSeen <> " was written."
+  , "L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built)."
+  , "Ask as at an instant before the compound decided, or move the read outside it."
+  ]
+  where
+    siteOf = maybe "" (\ rg -> " (line " <> Text.pack (show rg.start.line) <> ")")
 
 -- | The message of a read of the norm log that a sibling's entry could decide.
 -- The read's 'acVerb' is the action it names, and @cell@ is the one its answer

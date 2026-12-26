@@ -1,0 +1,3 @@
+executing contract `decided at the start` at 0 with the following events: party `Bob` did `a0` at 3
+executing contract `decided at 2` at 0 with the following events: `WAITUNTIL` with 2 party `Bob` did `a0` at 3
+executing contract `undecided` at 0 with the following events: party `Bob` did `a0` at 3

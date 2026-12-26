@@ -1,0 +1,43 @@
+-- A read in a guard inside a compound that had already decided. The machine writes
+-- a compound's outcome after its operands have run their event, so a guard that
+-- asks about a norm of the compound at an event after the compound decided found
+-- no decision in the log and answered "outstanding", where the specification
+-- counts the norm as not outstanding from the instant the compound decided. Found
+-- by a second program written from the specification on fresh seeds (2026-12-27).
+-- Such a read is refused by name; one made at the event that decides the compound is
+-- the consequence of that event and is answered (the control, `undecided`).
+--
+-- `decided at the start`: the RAND with a BREACH decided at 0; Bob's guard asks at 3.
+-- `decided at 2`: Alice's duty to a2 (WITHIN 1) failed, shown at 2; Bob's guard asks at 3.
+DECLARE Person IS ONE OF Alice, Bob, Carol
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+
+GIVETH A DEONTIC Person Action
+`decided at the start` MEANS
+  (PARTY Carol MUST a1 WITHIN 3)
+  RAND ((PARTY Bob MUST a0 PROVIDED OUTSTANDING (PARTY Carol MUST a1) WITHIN 3 HENCE BREACH)
+        RAND (BREACH))
+
+GIVETH A DEONTIC Person Action
+`decided at 2` MEANS
+  (PARTY Carol MUST a1 WITHIN 3)
+  RAND ((PARTY Bob MUST a0 PROVIDED OUTSTANDING (PARTY Carol MUST a1) WITHIN 3 HENCE BREACH)
+        RAND (PARTY Alice MUST a2 WITHIN 1))
+
+GIVETH A DEONTIC Person Action
+undecided MEANS
+  (PARTY Carol MUST a1 WITHIN 3)
+  RAND (PARTY Bob MUST a0 PROVIDED OUTSTANDING (PARTY Carol MUST a1) WITHIN 3 HENCE BREACH)
+
+#TRACE `decided at the start` AT 0 WITH
+  PARTY Bob DOES a0 AT 3
+
+#TRACE `decided at 2` AT 0 WITH
+  WAITUNTIL 2
+  PARTY Bob DOES a0 AT 3
+
+#TRACE undecided AT 0 WITH
+  PARTY Bob DOES a0 AT 3
