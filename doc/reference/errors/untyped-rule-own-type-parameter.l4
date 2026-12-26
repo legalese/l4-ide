@@ -1,0 +1,18 @@
+-- `helper` is used inside `pass it on`, a rule that works for any type, and
+-- passed a value of its type `a`. So `helper` gets a type parameter of its own
+-- and writes all its types; then it can be used at any type, there and
+-- anywhere else.
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+helper x MEANS x
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`pass it on` x MEANS helper x
+
+#EVAL helper 3
+#EVAL helper "three"
+#EVAL `pass it on` 3
