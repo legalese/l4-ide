@@ -397,6 +397,15 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
       states 2 anyNorm es `shouldSatisfy` either (const False) (const True)
       -- a miss shown at the event of its own deadline has no window
       states 1 anyNorm [ armedAt 0 1, (compound FateJoinExpired 7) {neEffective = Just 1, neObserved = Just 1} ] `shouldSatisfy` either (const False) (const True)
+    it "a read as at an instant between a declared breach's logged instant and the event that showed the miss that armed it is refused (legalese/l4-ide#1445)" do
+      -- norm 1 failed to its LEST at 3 and was shown by the event at 8; its LEST reached a BREACH that is
+      -- logged at 3, though nothing could have shown it before 8
+      let es = [ armedAt 0 1, (fateAt (FateFailed FailedToLest) 8 1) {neEffective = Just 3}, breachFrom 1 3 ]
+      states 4 anyNorm es `shouldBe` Left (BreachLoggedEarly (ref 1) 3 8)
+      states 2 anyNorm es `shouldSatisfy` either (const False) (const True)
+      states 8 anyNorm es `shouldSatisfy` either (const False) (const True)
+      -- a breach logged at the instant of its cause has no window
+      states 4 anyNorm [ armedAt 0 1, (fateAt (FateFailed FailedToLest) 8 1) {neEffective = Just 3}, breachFrom 1 8 ] `shouldSatisfy` either (const False) (const True)
     it "a failure under a compound that was fulfilled by an ROR is a refusal, not a failure: the reader cannot tell it from one the compound made moot" do
       let es = settled <> [ within [9] (fateAt (FateFailed FailedToBreach) 11 3), winner ]
       states 12 anyNorm es `shouldBe` Left (CompoundNoInstant (ref 9))

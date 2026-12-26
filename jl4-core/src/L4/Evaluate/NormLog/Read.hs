@@ -163,6 +163,11 @@ data Refusal
     -- barrier (the join's effective instant) and the event that showed it was
     -- missed (its observed instant): what the miss armed is logged at the
     -- deadline (legalese/l4-ide#1445)
+  | BreachLoggedEarly !NormRef !Rational !Rational
+    -- ^ asked as at an instant between a declared breach's logged instant and the
+    -- instant of the event that showed the miss that armed it: the norm that
+    -- armed it, the breach's instant, the instant of the miss's fate
+    -- (legalese/l4-ide#1445)
   | FutureInstant !Rational !(Maybe Rational)
     -- ^ asked as at an instant the contract has not reached: the instant, and
     -- the latest instant the run has been at ('Nothing': it has not started)
@@ -188,6 +193,11 @@ prettyRefusal = \case
       <> " and was shown by the event at " <> ratText obs
       <> ", and what the miss arms (a breach, a norm) is logged at the deadline and not at that event,"
       <> " so a read as at an instant between them cannot be answered (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445)"
+  BreachLoggedEarly p t shown ->
+    "a breach that the norm at " <> siteText p <> " armed is logged at " <> ratText t
+      <> ", but the event that showed the miss it answers was at " <> ratText shown
+      <> ", and the compounds that breach decided are logged at " <> ratText t
+      <> " too, so a read as at an instant between them cannot be answered (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445)"
   FutureInstant d horizon ->
     "the read asks as at " <> ratText d <> ", "
       <> (case horizon of
@@ -292,7 +302,7 @@ instantOf r e = maybe (Left (NoInstant r e.neFate)) Right e.neObserved
 -- order. See the module header for what each state means and when a read
 -- refuses.
 readNorms :: Rational -> NormPattern -> [NormEntry] -> Either Refusal [NormView]
-readNorms d p es = case barrierMissWindow d es of
+readNorms d p es = case listToMaybe (catMaybes [barrierMissWindow d es, breachLoggedEarlyWindow d es]) of
   Just r  -> Left r
   Nothing -> catMaybes <$> traverse matching ctx.cxOrder
   where
@@ -318,6 +328,26 @@ barrierMissWindow d es = listToMaybe
   [ BarrierMissNotPlaced c eff obs
   | e <- es, e.neFate == FateJoinExpired, Just c <- [e.neNorm]
   , Just eff <- [e.neEffective], Just obs <- [e.neObserved], eff <= d, d < obs ]
+
+-- | A declared breach that an earlier norm's hand-off armed is logged at the
+-- hand-off's clock, and not at the event that showed the miss, when the events
+-- the breach was handed do not start with that event (a @LEST@ that is a
+-- compound, a barrier's state layer): its instant is then earlier than the
+-- instant its cause was shown, which cannot be, and the compounds it decides are
+-- logged at its instant too. A read as at an instant between the two saw a
+-- compound decided that the specification counts from the event (found by a
+-- second program written from the specification on fresh seeds, 2026-12-27;
+-- the instant itself is legalese/l4-ide#1445). Such a read is refused.
+breachLoggedEarlyWindow :: Rational -> [NormEntry] -> Maybe Refusal
+breachLoggedEarlyWindow d es = listToMaybe
+  [ BreachLoggedEarly p t shown
+  | e <- es, e.neFate == FateBreached, Just o <- [e.neOrigin], let p = o.noParent
+  , Just t <- [e.neObserved]
+  , Just shown <- [shownAt p], t < shown, t <= d, d < shown ]
+  where
+    shownAt p = case [ x | f <- es, f.neNorm == Just p, f.neFate /= FateArmed, Just x <- [f.neObserved] ] of
+      [] -> Nothing
+      xs -> Just (maximum xs)
 
 armedOf :: NormEntry -> [NormEntry] -> NormEntry
 armedOf g grp = fromMaybe g (find (\ e -> e.neFate == FateArmed) grp)
