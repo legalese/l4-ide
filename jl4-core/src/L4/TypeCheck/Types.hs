@@ -204,8 +204,23 @@ data CheckError =
     --
     -- Arguments: the name as written, and each function that has it, by its
     -- defining name and its type. One function is 'ActionPatternNotComparable'.
+  | ImportUnderHeading Text (Maybe SrcRange) (Maybe SrcRange)
+    -- ^ An @IMPORT@ stands inside a @§@ section. Imports are read only from the
+    -- top of the root section, so this one is not read: the module it names is
+    -- not looked for and none of its names come in, and, until this error,
+    -- nothing said so (smucclaw\/l4-ide#1136, legalese\/l4-ide#1437). Carries
+    -- the module's name, the range of the @IMPORT@ and the range of the file's
+    -- first heading.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
+
+-- | Whether an error is 'ImportUnderHeading'. A check run with
+-- 'L4.EvaluateLazy.allowImportsUnderHeadings' leaves these errors out of its
+-- result ('LSP.L4.Rules').
+isImportUnderHeading :: CheckError -> Bool
+isImportUnderHeading = \ case
+  ImportUnderHeading {} -> True
+  _ -> False
 
 -- | Why a clause of a multi-clause group is never tried.
 --
@@ -491,6 +506,8 @@ checkErrorCode = \ case
   ActionPatternNotComparableNames {} -> "check/action-pattern-not-comparable"
   ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
   ActionPatternNotComparableHolds {} -> "check/action-pattern-not-comparable"
+  -- legalese/l4-ide#1437
+  ImportUnderHeading {}          -> "import/under-heading"
 
 -- | The code of a checker warning. See 'checkErrorCode'.
 checkWarningCode :: CheckWarning -> Text
@@ -601,6 +618,7 @@ instance HasSrcRange CheckError where
   rangeOf (ActionPatternNotComparableNames n _) = rangeOf n
   rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
   rangeOf (ActionPatternNotComparableHolds e _) = rangeOf e
+  rangeOf (ImportUnderHeading _ mr _)       = mr
   rangeOf _                                 = Nothing
 
 -- | A checked function signature.

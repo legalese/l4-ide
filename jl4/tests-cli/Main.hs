@@ -6070,6 +6070,43 @@ spec bin = do
       occurrences warning astErr `shouldBe` 0
       removePathForcibly work
 
+    -- An IMPORT below a § heading is not read, and is an error that says where to
+    -- move it (legalese/l4-ide#1437). The case that gave a wrong answer with no
+    -- error is the one with two modules that define the same name: the second
+    -- IMPORT is below a heading, so `twice of` came from the first.
+    it "refuses an IMPORT below a heading, prints no result, and tells a file that imports one that has the fault" $ do
+      tmp <- getTemporaryDirectory
+      let work    = tmp </> "l4-import-under-heading"
+          refusal = "An IMPORT must stand before the first § heading"
+          twiceBy k = unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`twice of` n MEANS n TIMES " <> k]
+      removePathForcibly work
+      createDirectoryIfMissing True work
+      writeFile (work </> "helperlib.l4") (twiceBy "2")
+      writeFile (work </> "otherlib.l4") (twiceBy "3")
+      writeFile (work </> "twolibs.l4") (unlines
+        ["IMPORT helperlib", "", "§ Rates", "", "IMPORT otherlib", "", "#EVAL `twice of` 4"])
+      writeFile (work </> "faulty.l4") (unlines
+        [ "§ Rates", "", "IMPORT helperlib", ""
+        , "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`doubled` n MEANS `twice of` n" ])
+      writeFile (work </> "importer.l4") (unlines ["IMPORT faulty", "", "#EVAL `doubled` 4"])
+      let runIn args = runL4EmbeddedOnlyIn (Just work) bin args
+      -- positive control: with the IMPORT above the heading the file runs, and prints its result
+      writeFile (work </> "fixed.l4") (unlines
+        ["IMPORT helperlib", "", "§ Rates", "", "#EVAL `twice of` 4"])
+      Output fixedCode fixedOut fixedErr <- runIn ["run", "fixed.l4"]
+      fixedCode `shouldBe` ExitSuccess
+      (fixedOut <> fixedErr) `shouldSatisfy` isInfixOf "Result:"
+      Output code out err <- runIn ["run", "twolibs.l4"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      (out <> err) `shouldSatisfy` isInfixOf refusal
+      (out <> err) `shouldSatisfy` isInfixOf "Move this IMPORT (line 5) to above the first § heading, which is on line 3"
+      (out <> err) `shouldSatisfy` (not . isInfixOf "Result:")
+      -- the file that imports the one with the fault is told so, on its IMPORT
+      Output _ _ importerErr <- runIn ["check", "importer.l4"]
+      importerErr `shouldSatisfy` isInfixOf "The imported module faulty has errors"
+      importerErr `shouldSatisfy` isInfixOf refusal
+      removePathForcibly work
+
   Prove.spec bin
   Verify.spec bin
   Coverage.spec bin

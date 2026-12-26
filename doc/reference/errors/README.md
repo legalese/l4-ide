@@ -35,6 +35,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [Module not found](#module-not-found)
+- [An IMPORT below a § heading](#import-under-heading)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
 - [Import cycle](#import-cycle)
 - [An imported module has errors](#import-module-has-errors)
@@ -548,7 +549,7 @@ L4 met a name that nothing in scope defines. The usual causes:
 - **A library is not imported.** `map`, `filter`, `all`, `any`, `sum`, `fromMaybe` and `APPEND` come from the prelude, which is never loaded automatically. Add `IMPORT prelude`. The same goes for `Date` (`IMPORT daydate`) and the other [standard libraries](../libraries/README.md).
 - **A typo or a different spelling**, in a function name or a field name: `person's fullname` where the record declares `full name`. The type L4 shows helps: for a field it is `FUNCTION FROM Person TO ...`.
 - **The wrong case.** Keywords and built-in values are upper case: `TRUE` and `FALSE`, not `True` or `true`; `NOTHING`, `JUST`, `LEFT`, `RIGHT`.
-- **An `IMPORT` below a section heading.** `IMPORT` lines count only before the first `§`; one placed after it is ignored, so the names it should bring in are not defined. Move it to the top of the file.
+- **An `IMPORT` below a section heading.** `IMPORT` lines count only before the first `§`; one placed after it is not read, so the names it should bring in are not defined. L4 reports the `IMPORT` itself as an error, [An IMPORT below a § heading](#import-under-heading). Move it to the top of the file.
 - **A name defined somewhere it cannot be seen.** A name defined in the `WHERE` or `LET` of one definition exists only inside that definition.
 - **A type that was never declared**, such as `Money` in `GIVEN amount IS A Money`. L4 reports the type at every place it is written, each at its own position, and nothing else about it: a `Money` in two `GIVEN`s and a `GIVETH` is three errors, and the rule that uses a `Money` is not also reported as having the wrong type.
 
@@ -610,6 +611,43 @@ The line never names the file you are in.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
 
 [IMPORT](../libraries/README.md#import) describes module names and where they are found; [How IMPORT finds libraries](../libraries/resolution.md) gives the full search order for operators and library developers.
+
+---
+
+<a id="import-under-heading"></a>
+
+### An IMPORT below a § heading
+
+**Error:**
+
+```
+An IMPORT must stand before the first § heading of the file, and this one, IMPORT otherlib, stands below one, so it is not read.
+The module otherlib is not looked for, and none of its names come in.
+Move this IMPORT (line 5) to above the first § heading, which is on line 3, or delete it if that module is already imported there.
+```
+
+An `IMPORT` counts only above the first `§` heading of a file.
+One written below a heading, at any depth, is not read: L4 does not look for the module it names, and none of that module's names come into the file.
+The error is on the `IMPORT`, and it names the line to move and the line of the first heading.
+L4 does not read the `IMPORT` where it stands, so the rule is the one the documentation has always given; what is new is that L4 now says so.
+Before, it said nothing, and two things followed:
+
+- A module that does not exist checked clean when its `IMPORT` was below a heading, because the `IMPORT` was never read.
+- A name the author meant to take from that module could be found in another module instead, with no error. With `IMPORT helperlib` at the top and `IMPORT otherlib` below a `§` heading, a rule that read `` `twice of` `` used the one from `helperlib`, whichever the author had in mind.
+
+An `IMPORT` lower down in a file with no heading above it is read, as it always was, and gets no error.
+What counts is whether the layout puts the `IMPORT` inside a `§` section: one at the left margin after a section whose body is indented is back at the top of the file, and is read too.
+
+The error stops the file as any error does: `l4 run` prints it and no results, so the `#EVAL` lines do not run.
+`l4 deploy` checks a file as `l4 check` does and uploads nothing that fails, and the service refuses a new deploy of a bundle that holds such a file, and an update of a deployment to one.
+A deployment that the service stored before this check existed, and that holds such an `IMPORT`, is not taken away when the service restarts: the service compiles the stored files as they are, without this error, and logs a warning for each such `IMPORT`, with the deployment, the file, the line and the module.
+The `IMPORT` was never read, so the deployment answers as it did.
+An update of that deployment to the same files, or a deploy of them under another name, is refused until the `IMPORT` is moved; the same files posted again under the same name are answered, as any identical post is, with the deployment as it stands.
+When no other module supplies a name that the `IMPORT` was meant to bring in, that name is reported as [not defined](#check-unknown-identifier) as well, and this error is the one to fix first.
+A file that imports a file with this error is told so on its `IMPORT`, as for any [imported module with errors](#import-module-has-errors), and the error itself is reported in the file that has it.
+
+**How to fix it:** move the `IMPORT` to the top of the file, above the first `§` heading, one module per line.
+If the module does not exist, the [Module not found](#import-module-not-found) error follows once the `IMPORT` is where it is read.
 
 ---
 

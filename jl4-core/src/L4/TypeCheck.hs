@@ -12,6 +12,9 @@ module L4.TypeCheck
   , initialCheckEnv
   , isClausesBinding
   , isQuantifier
+  -- the @IMPORT@s below a @§@ heading, which the checker rejects and a service
+  -- that restores an older deployment logs; exported so that both use it
+  , importsUnderHeadings
   , prettyCheckError
   , prettyCheckErrorWithContext
   , prettyMissingPattern
@@ -96,7 +99,7 @@ import qualified Base.Text as Text
 import L4.Annotation
 import L4.Names
 import L4.Parser.ResolveAnnotation (pickDesc)
-import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM, SrcRange (..), zeroSrcPos)
+import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM, SrcPos (..), SrcRange (..), zeroSrcPos)
 import L4.Print (clauseBodies, prettyLayout, prettyTypeForDisplay, quotedName)
 import L4.Syntax
 import L4.TypeCheck.Annotation
@@ -240,6 +243,7 @@ checkProgram written = do
   withDeclares rdeclares do
     module' <- separateOverloads written
     warnClauseArityChange module'
+    rejectImportsUnderHeadings module'
     rdecides <- scanFunSigModule module'
     withDecides rdecides do
       -- Every binding made from here on is local, inside a body: see
@@ -279,6 +283,54 @@ warnClauseArityChange (MkModule _ _ sec) = goSection sec
       for_ decls \ case
         Section _ sub -> goSection sub
         _ -> pure ()
+
+-- | An error for each @IMPORT@ that stands below a @§@ heading, at any depth.
+--
+-- The modules a file imports are found from the declarations at the top of its
+-- root section ('L4.Import.Resolution.extractImportNames' reads them with
+-- 'foldTopDecls', which does not go down into a heading), so an @IMPORT@ under
+-- a heading was never read: its module was not looked for, a module that does
+-- not exist checked clean, and a name meant for it could be found in another
+-- import instead (legalese\/l4-ide#1437). The checker does go into headings, so
+-- it is here that the @IMPORT@ is seen. It is still not read, as the
+-- documentation says it is not; it is refused, with the line to move.
+--
+-- An @IMPORT@ lower down with no heading above it is at the top of the root
+-- section, is read, and is not touched.
+rejectImportsUnderHeadings :: Module Name -> Check ()
+rejectImportsUnderHeadings m =
+  for_ (importsUnderHeadings m) \ (modName, mimport) ->
+    addError (ImportUnderHeading modName mimport (firstHeadingRange m))
+
+-- | The @IMPORT@s that stand below a @§@ heading, at any depth, in the order
+-- they are written: each one's module name as it would be written (with
+-- backticks where it needs them) and the range of the @IMPORT@.
+--
+-- This is the one place that says which @IMPORT@s these are. The checker
+-- reports each of them ('rejectImportsUnderHeadings'), and a service that
+-- keeps a deployment stored before that error existed, and does not refuse
+-- it for these, uses it to log a warning for each, so the two cannot disagree.
+-- What counts is whether the layout puts the @IMPORT@ inside a section: one at
+-- the left margin after a section whose body is indented is at the top of the
+-- root section, and is not listed.
+importsUnderHeadings :: Module Name -> [(Text, Maybe SrcRange)]
+importsUnderHeadings (MkModule _ _ (MkSection _ _ _ decls)) =
+  concat [ underHeading sub | Section _ sub <- decls ]
+  where
+    underHeading (MkSection _ _ _ under) = concat
+      [ case d of
+          Import _ (MkImport a n _) -> [(prettyLayout n, rangeOf a)]
+          Section _ sub -> underHeading sub
+          _ -> []
+      | d <- under
+      ]
+
+-- | The range of the first @§@ heading of a module that has one, which is
+-- named in the error for an @IMPORT@ below it. The error is reported whether or
+-- not a heading has a range.
+firstHeadingRange :: Module Name -> Maybe SrcRange
+firstHeadingRange (MkModule _ _ (MkSection _ _ _ decls)) =
+  listToMaybe [ r | Section ann _ <- decls, Just r <- [rangeOf ann] ]
 
 -- | Turn each run of clauses that the parser grouped only because their bare
 -- names differ ('L4.Parser.decidePatternMatch') back into the separate
@@ -6397,6 +6449,18 @@ prettyCheckError (ActionPatternNotComparableNames n fns) =
   , "Pin something that can be compared, or -- if you meant a name that stands"
   , "for anything here -- give it a spelling nothing else is using."
   ]
+prettyCheckError (ImportUnderHeading modName mimport mheading) =
+  [ "An IMPORT must stand before the first § heading of the file, and this one, IMPORT " <> modName <> ", stands below one, so it is not read."
+  , "The module " <> modName <> " is not looked for, and none of its names come in."
+  , "Move this IMPORT"
+      <> maybe "" (\ l -> " (line " <> Text.textShow l <> ")") (lineOf mimport)
+      <> " to above the first § heading"
+      <> maybe "" (\ l -> ", which is on line " <> Text.textShow l) (lineOf mheading)
+      <> ", or delete it if that module is already imported there."
+  ]
+ where
+  lineOf :: Maybe SrcRange -> Maybe Int
+  lineOf = fmap (\ r -> r.start.line)
 
 prettyCheckWarning :: CheckWarning -> [Text]
 prettyCheckWarning = \ case

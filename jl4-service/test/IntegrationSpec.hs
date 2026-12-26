@@ -2,8 +2,15 @@
 {-# LANGUAGE QuasiQuotes #-}
 
 -- | The helpers are exported for "StdlibResolutionSpec", which needs the same
--- in-process service but must control the environment around it.
-module IntegrationSpec (spec, withServiceFromSources, evalFunction, assertSuccess, testOptions) where
+-- in-process service but must control the environment around it, and for
+-- "ImportUnderHeadingSpec", which deploys over HTTP and restarts from a store.
+module IntegrationSpec
+  ( spec
+  , withServiceFromSources, evalFunction, assertSuccess, testOptions
+  , withEmptyService, withServicesRestarted, assertRecompiled
+  , buildMultipartRequest, buildMultipartMethod, createZipBundle, pollUpdate, httpGet, wireAt, statusCode'
+  , answerOrError
+  ) where
 
 import Test.Hspec
 

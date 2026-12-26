@@ -1,0 +1,9 @@
+-- An IMPORT of a module that exists, below the first § heading. It is not
+-- read, so the name the author meant to take from it is not found as well
+-- (legalese/l4-ide#1437).
+
+§ Intro
+
+IMPORT prelude
+
+#EVAL sum (LIST 1, 2, 3)

@@ -112,6 +112,16 @@ data EvalConfig = EvalConfig
     -- 'False' applies every operand afresh, as before there was a memo, and
     -- never works out a key. No command line option, service setting or other
     -- surface sets it: a test sets it to compare the answers of the two.
+  , allowImportsUnderHeadings :: !Bool
+    -- ^ 'False', the default: an @IMPORT@ below a @§@ heading is an error,
+    -- @import/under-heading@ ('L4.TypeCheck.importsUnderHeadings'). 'True'
+    -- leaves that error out of every module the rules check
+    -- ('LSP.L4.Rules', where the diagnostics are made), so the module checks
+    -- as it did before the error existed: the @IMPORT@ is still not read.
+    -- jl4-service sets it when it restores a deployment stored by an earlier
+    -- build, which it logs a warning for instead, and when it evaluates a
+    -- deployment it has compiled; a new deploy is checked without it, and is
+    -- refused.
   }
 
 resolveEvalConfig :: Maybe UTCTime -> TracePolicy -> IO EvalConfig
@@ -119,7 +129,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace True)
+  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace True False)
 
 -- | Resolve the eval time: use the fixed time if set, otherwise get the wall clock.
 resolveEvalTime :: EvalConfig -> IO UTCTime

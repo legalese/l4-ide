@@ -161,6 +161,7 @@ Errors, except `import/case-variant-skipped`, which is a warning.
 | `import/module-not-found`     | No module has this name, spelled with these capitals.                                                                                          |
 | `import/self-import`          | A file imports itself.                                                                                                                         |
 | `import/self-dependency`      | Walking the files that depend on this one came back to it. A file that imports itself does that, and so does an `IMPORT` that finds no module. |
+| `import/under-heading`        | An `IMPORT` stands below a `§` heading, where it is not read; it must stand before the first heading.                                          |
 
 ## file/
 

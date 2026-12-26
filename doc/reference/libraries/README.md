@@ -37,7 +37,7 @@ Functions built into the language, such as `TOSTRING`, `CONCAT` or `FETCH`, need
 
 ## IMPORT
 
-`IMPORT` makes the definitions of another L4 file available in the current file. Put the `IMPORT` lines at the top of the file, before the first `§` section, one module per line. An `IMPORT` below a section heading is ignored without a warning: the names it should bring in are then reported as [not defined](../errors/README.md#i-could-not-find-a-definition-for-the-identifier).
+`IMPORT` makes the definitions of another L4 file available in the current file. Put the `IMPORT` lines at the top of the file, before the first `§` section, one module per line. An `IMPORT` below a section heading is not read, and L4 reports it as an error that says where to move it: [An IMPORT below a § heading](../errors/README.md#import-under-heading). An `IMPORT` lower down with no heading above it is read.
 
 **Example:** [import-example.l4](import-example.l4)
 

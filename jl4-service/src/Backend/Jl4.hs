@@ -218,7 +218,11 @@ bundleScope = Rules.EmbeddedStdlibOnly
 -- session's store, which this function does not hand back, and a bundle with an
 -- unresolvable IMPORT still compiles.
 typecheckAndEvalBundle
-  :: ModuleContext
+  :: Bool
+  -- ^ Whether an IMPORT below a § heading is let through
+  -- ('Eval.allowImportsUnderHeadings'): 'True' when a deployment stored by an
+  -- earlier build is restored, 'False' for a new deploy, which it refuses.
+  -> ModuleContext
   -- ^ All source files in the bundle (filepath -> content)
   -> [FilePath]
   -- ^ Files that need evaluator import environments (i.e., files with exports).
@@ -234,9 +238,10 @@ typecheckAndEvalBundle
         , [(FilePath, Text)]
         -- ^ IMPORTs that resolved to nothing: (importing file, module name)
         )
-typecheckAndEvalBundle moduleContext evalFiles = do
+typecheckAndEvalBundle allowUnderHeadings moduleContext evalFiles = do
   fixedNow <- Eval.readFixedNowEnv
-  evalConfig <- Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  baseConfig <- Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  let evalConfig = baseConfig { Eval.allowImportsUnderHeadings = allowUnderHeadings }
 
   -- Core libraries (prelude, …) to register as virtual files, unless the
   -- deployment ships a file of the same basename. They are registered at
@@ -1460,8 +1465,7 @@ buildImportEnvironment
   -> EntityInfo
   -> IO EvalEnv.Environment
 buildImportEnvironment filepath source moduleContext _entityInfo = do
-  fixedNow <- Eval.readFixedNowEnv
-  evalConfig <- Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- compiledEvalConfig apiDefaultPolicy
 
   result <- oneshotL4ActionAndErrorsIn bundleScope evalConfig filepath $ \nfp -> do
     let uri = normalizedFilePathToUri nfp
@@ -1758,10 +1762,24 @@ serializeBreachReason ei = \case
 -- L4 helpers
 -- ----------------------------------------------------------------------------
 
+-- | The configuration of a session that checks or evaluates the sources of a
+-- deployment once they are being compiled or served ('typecheckModule',
+-- 'evaluateModule', 'buildImportEnvironment'). Those sources have passed a new
+-- deploy's check, which refuses an IMPORT below a § heading, or are a stored
+-- deployment that a restore let through with that IMPORT
+-- ('typecheckAndEvalBundle'), so 'Eval.allowImportsUnderHeadings' is set here:
+-- otherwise such a restored deployment would compile and then fail at its
+-- first call. For a new deploy's sources it changes nothing, as they hold no
+-- such IMPORT.
+compiledEvalConfig :: TracePolicy -> IO Eval.EvalConfig
+compiledEvalConfig policy = do
+  fixedNow <- Eval.readFixedNowEnv
+  cfg <- Eval.resolveEvalConfig fixedNow policy
+  pure cfg { Eval.allowImportsUnderHeadings = True }
+
 typecheckModule :: (MonadIO m) => FilePath -> Text -> ModuleContext -> m ([Text], Maybe Rules.TypeCheckResult)
 typecheckModule file input moduleContext = do
-  fixedNow <- liftIO Eval.readFixedNowEnv
-  evalConfig <- liftIO $ Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- liftIO $ compiledEvalConfig apiDefaultPolicy
   liftIO $ oneshotL4ActionAndErrorsIn bundleScope evalConfig file \nfp -> do
     let
       uri = normalizedFilePathToUri nfp
@@ -1784,8 +1802,7 @@ typecheckModule file input moduleContext = do
 -- depth of an answer and give the same verdict.
 evaluateModule :: (MonadIO m) => AnswerShape -> FilePath -> Text -> ModuleContext -> m ([Text], Maybe [Eval.EvalDirectiveResult])
 evaluateModule shape file input moduleContext = do
-  fixedNow <- liftIO Eval.readFixedNowEnv
-  baseConfig <- liftIO $ Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  baseConfig <- liftIO $ compiledEvalConfig apiDefaultPolicy
   let evalConfig = baseConfig { Eval.answerInJust = shape == WrappedInJust }
   liftIO $ oneshotL4ActionAndErrorsIn bundleScope evalConfig file \nfp -> do
     let

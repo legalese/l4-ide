@@ -3,6 +3,7 @@
 -- Used by Application (eager/lazy startup) and DataPlane (compile-on-first-request).
 module DeploymentLoader (
   loadAndRegister,
+  warnImportsUnderHeadings,
   loadAllAndRegister,
   triggerCompilationIfPending,
   tryCompileWithTimeout,
@@ -11,7 +12,7 @@ module DeploymentLoader (
 
 import qualified BundleStore
 import BundleStore (BundleStore)
-import Compiler (compileBundle)
+import Compiler (compileStoredBundle)
 import Logging (Logger, logInfo, logWarn, logError, logDebug)
 import Options (Options (..))
 import qualified Shared
@@ -24,12 +25,17 @@ import Control.Exception (ErrorCall (..), SomeAsyncException, SomeException, bra
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Reader (asks, ask)
 import Data.Aeson (toJSON)
-import Control.Monad (when)
+import Control.Monad (forM_, when)
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
+import L4.Parser (execProgramParser)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
+import L4.TypeCheck (importsUnderHeadings)
+import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
+import System.FilePath (takeExtension)
 import qualified Version
 import GHC.Conc (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import GHC.IO.Exception (AllocationLimitExceeded (..))
@@ -41,8 +47,10 @@ import System.Timeout (timeout)
 -- same @--compile-timeout@ and @--max-compile-memory-mb@. Nothing is kept of an
 -- earlier compile: a deployment is exactly what its sources compile to now, so
 -- one that no longer parses or type-checks is registered as failed, with the
--- errors a deploy of those sources would get. A @bundle.cbor@ that an older
--- build left beside the sources is not read, and not touched.
+-- errors a deploy of those sources would get. The one exception is an
+-- @IMPORT@ below a @§@ heading, which a new deploy is refused for and a restore
+-- lets through with a warning ('compileFromSource'). A @bundle.cbor@ that an
+-- older build left beside the sources is not read, and not touched.
 --
 -- A deployment that cannot be loaded does not stop the service. The compiler
 -- can raise an error instead of refusing a source (inputs whose names collide
@@ -141,6 +149,35 @@ loadAndRegisterThrowing logger options registry store deployId = do
         [ ("deploymentId", toJSON deployId)
         , ("error", toJSON err)
         ]
+
+-- | A WARN for each @IMPORT@ below a @§@ heading in the sources of a stored
+-- deployment (the deployment, the file, the line and the module's name).
+--
+-- Such an @IMPORT@ is not read, and a new deploy that holds one is refused
+-- (the checker's @import/under-heading@). A deployment stored before that
+-- error existed may hold one, and refusing it at the next restart would take
+-- away a deployment that was serving. So a restore compiles the stored sources
+-- as they are, with that one error left out ('Compiler.compileStoredBundle'),
+-- and says so here. The @IMPORT@ was never read, so the deployment answers as
+-- it did.
+--
+-- Which @IMPORT@s are named is what 'importsUnderHeadings' names, the function
+-- the checker's error is made from, so the two cannot disagree. A file that
+-- does not parse is passed over here, and the compile reports it.
+warnImportsUnderHeadings :: Logger -> Text -> Map.Map FilePath Text -> IO ()
+warnImportsUnderHeadings logger deployId sources =
+  forM_ (Map.toList sources) \ (path, content) ->
+    when (takeExtension path == ".l4" && "IMPORT" `Text.isInfixOf` content) $
+      case execProgramParser (normalizedFilePathToUri (toNormalizedFilePath ("./" <> path))) content of
+        Left _ -> pure ()
+        Right (m, _) ->
+          forM_ (importsUnderHeadings m) \ (name, mrange) ->
+            logWarn logger "Stored deployment has an IMPORT below a § heading, which is not read; a new deploy of it would be refused"
+              [ ("deploymentId", toJSON deployId)
+              , ("file", toJSON path)
+              , ("line", toJSON ((\ r -> r.start.line) <$> mrange))
+              , ("module", toJSON name)
+              ]
 
 -- | Load every deployment of a store, as many at once as there are
 -- capabilities.
@@ -257,6 +294,11 @@ waitForResult registryTVar deployId timeoutMicros = do
     Just r  -> r
 
 -- | Compile from source with timeout and memory limit.
+--
+-- The stored sources are compiled as they are, letting an @IMPORT@ below a
+-- @§@ heading through with a warning for each ('warnImportsUnderHeadings',
+-- 'Compiler.compileStoredBundle'). The warnings are worked out inside the
+-- limits, since that parses each file that has an @IMPORT@.
 compileFromSource
   :: Logger
   -> Int  -- ^ timeout in microseconds
@@ -269,7 +311,8 @@ compileFromSource logger timeoutMicros memLimitMb deployId sources = do
       compileLimited = do
         setAllocationCounter memLimitBytes
         enableAllocationLimit
-        compileBundle logger deployId sources
+        warnImportsUnderHeadings logger deployId sources
+        compileStoredBundle logger deployId sources
   -- The limit is lifted when the compile ends, as 'DataPlane.timeoutAction'
   -- lifts an evaluation's: a lazy load compiles on the thread that serves the
   -- connection's next request.

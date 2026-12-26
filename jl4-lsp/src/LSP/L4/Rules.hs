@@ -1599,7 +1599,19 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
         initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) dependencies
-        result = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
+        checked = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
+        -- jl4-service restores a deployment stored by an earlier build, which
+        -- may hold an IMPORT below a section heading, with
+        -- 'EvaluateLazy.allowImportsUnderHeadings' set, and logs a warning
+        -- for each such IMPORT instead ('DeploymentLoader'). The error is
+        -- left out here, where the diagnostics are made and before 'success'
+        -- is worked out, so that the module, and every module that imports
+        -- it, checks as it did before the error existed. The IMPORT is not
+        -- read either way.
+        result
+          | evalConfig.allowImportsUnderHeadings =
+              checked { TypeCheck.errors = filter (not . TypeCheck.isImportUnderHeading . (.kind)) checked.errors }
+          | otherwise = checked
         -- NOTE: only 'SError' diagnostics count against 'success'; 'SInfo' and
         -- 'SWarn' (e.g. exhaustiveness/redundancy warnings) are non-fatal.
         -- All diagnostics are still published to the editor below regardless

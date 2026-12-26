@@ -1,0 +1,13 @@
+-- An IMPORT of a module that does not exist, below the first § heading. The
+-- IMPORT is not read, so nothing used to look for the module: the file
+-- checked clean. It is now an error that says where to move the line, and the
+-- missing module is reported once the IMPORT is where it is read
+-- (legalese/l4-ide#1437).
+
+§ Intro
+
+IMPORT `zz-no-such-module-1437`
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`plain` n MEANS n TIMES 2
