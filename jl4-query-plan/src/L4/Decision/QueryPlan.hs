@@ -106,9 +106,10 @@ data CachedDecisionQuery = CachedDecisionQuery
     -- as 'BDQ.BRefuse' and so is never asked; a plan that reaches one says so in
     -- 'refusal'. Fill it from the ladder's state ('getRefusingAtoms').
     --
-    -- Empty in every plan a query planner gives: each declines a rule that may
-    -- refuse before it draws the ladder, so no plan reaches a refusing leaf (see
-    -- 'BDQ.BRefuse').
+    -- No plan reaches a refusing leaf: each query planner declines a rule that
+    -- may refuse before it builds a plan (see 'BDQ.BRefuse'). The service still
+    -- draws such a rule's ladder, for its ladder route, and then this map holds
+    -- the rule's refusing leaves; no plan is built from that cache.
   , leafKeyByUnique :: !(IntMap Text)
     -- ^ The C1 key of every ladder leaf's term, by leaf id, exactly as the ladder
     -- recorded it while drawing ("L4.Viz.AtomKey"). Every atomId the plan names

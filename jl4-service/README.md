@@ -601,7 +601,7 @@ It is answered with `400` and a body that says why:
 A rule may refuse when a `REFUSE` is written in it, or in a definition it uses directly or through others, in its own file or in a file it imports, whether or not any input reaches that `REFUSE`.
 The prelude's `TBD` and a date written with `YMD` count, since both refuse.
 This answer comes before any of the ones below, so a rule that may refuse and does not return a boolean gets it too.
-`GET .../ladder` reads the same plan, so it answers a rule that may refuse in the same way.
+Only `/query-plan` declines: `GET .../ladder` goes on drawing a rule that may refuse (see [Ladder Diagrams](#ladder-diagrams)).
 
 Any other rule that cannot be planned is answered with `400` and `{"error": "…"}` alone.
 A rule that does not return a boolean gets "Can only visualize, as a ladder diagram, a DECIDE that returns a boolean."
@@ -621,13 +621,11 @@ Returns a `RenderAsLadderInfo` — `{"verDocId": …, "funDecl": {"name", "param
 where `body` is the `And`/`Or`/`Not`/`Implies`/`UBoolVar`/`App` tree the IDE's ladder
 renderer consumes.
 
-This is **the same value** that every `query-plan` 200 already returns in its
-`ladder` field; both read one memoised structure per function, so the GET adds
-no information the POST did not already expose. Only `@export`ed,
-boolean-returning `DECIDE`s can be visualized — anything else is a `400`, as is a
-rule that may refuse (the decline described under [Query
-Planning](#query-planning)) and any decision whose ladder exceeds
-`--max-ladder-nodes` (see [Resource Limits](#resource-limits)).
+For a rule that cannot refuse, this is **the same value** that every `query-plan` 200 already returns in its `ladder` field.
+Both read one memoised structure per function, so the GET adds no information the POST did not already expose.
+A rule that may refuse is the one difference: `query-plan` declines it, as described under [Query Planning](#query-planning), and this route draws it, so the GET gives a picture that the POST does not.
+The picture says nothing about which inputs settle an answer, which is what a plan would say.
+Only `@export`ed, boolean-returning `DECIDE`s can be visualized — anything else is a `400`, as is any decision whose ladder exceeds `--max-ladder-nodes` (see [Resource Limits](#resource-limits)).
 
 Ladder leaves and `query-plan` atoms are now in **one** `atomId` namespace. Every
 `atomId` the plan reports — in `ranked`, `stillNeeded`, `asks[].atoms`, and as a

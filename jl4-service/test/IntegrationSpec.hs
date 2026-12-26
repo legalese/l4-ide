@@ -4071,15 +4071,25 @@ spec = describe "integration" do
             , "rule" Aeson..= ("checked" :: Text)
             , "reasons" Aeson..= (["insurance is not modelled", "minors are not modelled"] :: [Text])
             ])
-      -- Decided by Claude 2026-12-26, pending Meng's review: GET /ladder reads
-      -- the one cache that /query-plan reads, so it answers a rule that may
-      -- refuse with the same decline, as on main.
-      it "is declined on /ladder with the same body, which reads the same cache" do
+      -- Decided by Claude 2026-12-26, pending Meng's review: Meng's ruling is
+      -- about the question list, not the picture, so GET /ladder goes on
+      -- drawing a rule that may refuse, and only /query-plan declines. The
+      -- ladder is fetched first, so that the cache it builds and stores is
+      -- there when the plan is asked for: the decline must not depend on the
+      -- cache being empty.
+      it "has its ladder drawn on /ladder, which /query-plan declines even when the ladder came first" do
         withServiceFromSources "qp-may-refuse-ladder" sources \baseUrl mgr -> do
-          declined <- queryPlan' baseUrl mgr "qp-may-refuse-ladder" "covered" noArguments
           ladder <- getLadder baseUrl mgr "qp-may-refuse-ladder" "covered"
-          (statusCode' declined, statusCode' ladder) `shouldBe` (400, 400)
-          responseBody ladder `shouldBe` responseBody declined
+          statusCode' ladder `shouldBe` 200
+          lookupKey "funDecl" (decodeObject (responseBody ladder)) `shouldSatisfy` Maybe.isJust
+          declined <- queryPlan' baseUrl mgr "qp-may-refuse-ladder" "covered" noArguments
+          statusCode' declined `shouldBe` 400
+          Aeson.decode (responseBody declined) `shouldBe` Just (Aeson.object
+            [ "error" Aeson..= ("No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"." :: Text)
+            , "kind" Aeson..= ("declined" :: Text)
+            , "rule" Aeson..= ("covered" :: Text)
+            , "reasons" Aeson..= (["insurance is not modelled"] :: [Text])
+            ])
 
   describe "ladder" do
     it "returns the ladder IR for a boolean DECIDE" do

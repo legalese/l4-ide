@@ -9,17 +9,22 @@
 -- a @WHERE@ or a @LET@. House style writes each refusal as such a definition,
 -- one per reason (R7).
 --
--- Every query planner asks 'planDecline' before it draws a rule's ladder, and
--- declines a rule that may refuse ('refusalReasons' is not empty), with the
--- reasons it may refuse with. QUESTIONS, option A, accepted by Meng
--- 2026-12-26 and confirmed after the count: a rule that may refuse has no
--- question list, and the planner says why. So no planner reaches
--- 'alwaysRefusing' or the refusing leaves it gives the ladder
--- ('L4.Decision.BooleanDecisionQuery.BRefuse'): a leaf that always refuses
--- sits in a rule whose 'refusalReasons' holds its reason, and that rule is
--- declined before its ladder is drawn. 'alwaysRefusing' remains for the
--- ladder's own drawing, and the planner's functions that read a refusing leaf
--- remain for the callers that build a plan from a ladder directly.
+-- Every query planner asks 'planDecline' before it builds a plan, and declines
+-- a rule that may refuse ('refusalReasons' is not empty), with the reasons it
+-- may refuse with. QUESTIONS, option A, accepted by Meng 2026-12-26 and
+-- confirmed after the count: a rule that may refuse has no question list, and
+-- the planner says why. The ladder is not declined: it is still drawn, and its
+-- drawing still computes 'alwaysRefusing' and marks the refusing leaves it
+-- finds, which nothing that is drawn reads.
+--
+-- So no planner builds a plan from 'alwaysRefusing' or the refusing leaves it
+-- gives the ladder ('L4.Decision.BooleanDecisionQuery.BRefuse'): a leaf that
+-- always refuses sits in a rule whose 'refusalReasons' holds its reason, and
+-- that rule is declined. They are unreachable from every planner, and kept for
+-- the tests that name them (@BooleanDecisionQuerySpec@, and the "a refusal"
+-- example of @QueryPlanSpec@, which plans from a ladder of its own), for
+-- @jl4/measure/M3Measure.hs@, and so that @l4 verify@, which matches
+-- 'BRefuse' and never builds one, stays total.
 --
 -- A definition that refuses on only some paths (a @REFUSE@ on one arm of an
 -- @IF@, a @BRANCH@ or a @CONSIDER@) is NOT one of those that 'alwaysRefusing'

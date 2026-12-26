@@ -165,7 +165,7 @@ When an `#ASSERT REFUSED` fails or could not be evaluated, `l4 run` exits with a
 | the export schema     | nothing. A refusal is not an input, so it is not a parameter                                                                                                                                                                      |
 | the query plan        | no plan for a rule that may refuse, and one sentence that names each reason: `No query plan for eligible: it may refuse to answer, with the reason "the other conditions are not modelled".` A wizard asks nothing of such a rule |
 
-The row before that one is what the corpus migration of 2026-09-06 made visible. Until then the encoding
+The export schema row is what the corpus migration of 2026-09-06 made visible. Until then the encoding
 floor in `jl4/examples/canon/us/regcf/cleanroom/` was an `ASSUME`, so it appeared in the exported JSON
 schema as
 
@@ -246,9 +246,9 @@ A decline claims nothing about any answer: it says that the rule may refuse, not
 Each place that plans says it in its own way:
 
 - The decision service answers `/query-plan` with `400`, a body whose `"kind"` is `"declined"`, the `"rule"`, its `"reasons"`, and the sentence under `"error"`, also when the request carries an answer for every input.
-  The route that serves a rule's ladder diagram reads the same plan, so it answers the same way.
+  Only the plan is declined: the route that serves a rule's ladder diagram goes on drawing it.
   A rule beside it that cannot refuse is planned as usual.
-- The editor's decision graph and the web editor give the rule no verdict, count no questions, and show `no answer`, with the sentence on hover.
+- The editor's decision graph and the web editor draw the rule, give it no verdict, count no questions, and show `no answer`, with the sentence written under the bar.
 - The REPL's `:queryplan` prints the sentence.
 
 [The decision graph and the query plan](../functions/DECIDE.md#the-decision-graph-and-the-query-plan) says what else a plan can be refused for.

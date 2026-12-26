@@ -55,14 +55,16 @@ data BoolExpr v
     -- by evaluation's own order ('compileLazy'), for which @x AND r@ is FALSE
     -- when @x@ is but @r AND x@ refuses.
     --
-    -- No query planner builds one for a rule it plans: each declines a rule that
-    -- may refuse before it draws the rule's ladder ('L4.Refusal.planDecline';
-    -- QUESTIONS, option A, accepted by Meng 2026-12-26), and a leaf evaluation
-    -- can only refuse at sits in a rule whose reasons hold its @REFUSE@. So this
-    -- is unreachable from the service's query plan, the language server's
+    -- No query planner builds a plan from one: each declines a rule that may
+    -- refuse before it builds a plan ('L4.Refusal.planDecline'; QUESTIONS,
+    -- option A, accepted by Meng 2026-12-26), and a leaf evaluation can only
+    -- refuse at sits in a rule whose reasons hold its @REFUSE@. So this is
+    -- unreachable from the service's query plan, the language server's
     -- @l4/queryPlan@, the web editor's planner and the REPL's @:queryplan@. It
-    -- remains for a caller that builds a plan from a ladder of its own
-    -- ('LSP.L4.Viz.QueryPlan.queryPlanFromLadder'), and the planner's own tests.
+    -- remains for this module's own tests and the "a refusal" example of
+    -- @QueryPlanSpec@, which plan from a ladder of their own
+    -- ('LSP.L4.Viz.QueryPlan.queryPlanFromLadder'), for @jl4/measure/M3Measure.hs@,
+    -- and so that @l4 verify@, which matches it and never builds one, stays total.
     BRefuse !v
   deriving stock (Eq, Ord, Show)
 

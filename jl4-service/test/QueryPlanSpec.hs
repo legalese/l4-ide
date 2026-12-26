@@ -241,21 +241,33 @@ DECIDE compliant IF
 -- Helpers
 -- ----------------------------------------------------------------------------
 
--- | What the service's plan builder answers for the rule of that name, in
--- @main.l4@ checked beside the given files, under the shipped node budget.
+-- | The module @main.l4@, checked beside the given files and compiled for the
+-- rule of that name, as a deployment compiles it.
+serviceCompiled :: [(FilePath, Text)] -> Text -> Text -> IO CompiledModule
+serviceCompiled neighbours fnName source = do
+  result <- precompileModule "main.l4" source (Map.fromList neighbours) (NormalName fnName)
+  either (fail . ("Compilation failed: " <>) . show) pure result
+
+-- | What the service's plan route answers for the rule of that name, in
+-- @main.l4@ checked beside the given files: the 400 body that the compile
+-- recorded ('compiledDecline'), which 'DataPlane.queryPlanHandler'' gives
+-- before it asks for the cache that a plan is built from, or 'Nothing'.
+serviceDecline :: [(FilePath, Text)] -> Text -> Text -> IO (Maybe Aeson.Value)
+serviceDecline neighbours fnName source =
+  fmap Aeson.toJSON . (.compiledDecline) <$> serviceCompiled neighbours fnName source
+
+-- | What the service's builder answers for the rule of that name, in
+-- @main.l4@ checked beside the given files, under the shipped node budget: the
+-- cache that a plan and the ladder route are built from. A rule that may
+-- refuse has one too ('serviceDecline' says whether it has a plan).
 serviceAnswer :: [(FilePath, Text)] -> Text -> Text -> IO (Either ServerError Service.CachedDecisionQuery)
 serviceAnswer neighbours fnName source = do
-  result <- precompileModule "main.l4" source (Map.fromList neighbours) (NormalName fnName)
-  cm <- either (fail . ("Compilation failed: " <>) . show) pure result
+  cm <- serviceCompiled neighbours fnName source
   runExceptT $ Service.buildDecisionQueryCacheFromCompiled defaultLadderNodeBudget fnName cm source
 
--- | The answer is the 400 that declines a rule, with this body.
-declinedWith :: Either ServerError a -> Aeson.Value -> Expectation
-declinedWith answer body = case answer of
-  Left err -> do
-    errHTTPCode err `shouldBe` 400
-    Aeson.decode (errBody err) `shouldBe` Just body
-  Right _ -> expectationFailure "a plan was built for a rule that may refuse"
+-- | The plan route declines the rule, with this body.
+declinedWith :: Maybe Aeson.Value -> Aeson.Value -> Expectation
+declinedWith answer body = answer `shouldBe` Just body
 
 -- | The decline of a rule, as the 400 body gives it.
 declineBody :: Text -> [Text] -> Text -> Aeson.Value
@@ -683,37 +695,49 @@ serviceTests = do
       let r = svcQP c [("a", False), ("b", True)]
       r.determined `shouldBe` Just True
 
-  -- A rule that may refuse to answer gets no plan: the builder declines it
-  -- before it draws a ladder, from what the rule and the definitions it calls
-  -- are written to do, in a file it imports or in its own.
-  -- QUESTIONS, option A, accepted by Meng 2026-12-26.
+  -- A rule that may refuse to answer gets no plan: the compile records the
+  -- decline, from what the rule and the definitions it calls are written to do,
+  -- in a file it imports or in its own, and the plan route answers with it
+  -- before it asks for a cache. QUESTIONS, option A, accepted by Meng
+  -- 2026-12-26. The ladder is not declined, so the builder still gives such a
+  -- rule a cache with its ladder (Decided by Claude 2026-12-26, pending Meng's
+  -- review: Meng's ruling is about the question list, not the picture).
   describe "a rule that may refuse" do
     it "is declined with a 400 that names the rule and the reason of a definition it imports" do
-      answer <- serviceAnswer [("helper.l4", insuredHelperL4)] "covered" coveredL4
+      answer <- serviceDecline [("helper.l4", insuredHelperL4)] "covered" coveredL4
       answer `declinedWith` declineBody "covered"
         ["insurance is not modelled"]
         "No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"."
     it "is declined with the reason of a definition in its own file" do
-      answer <- serviceAnswer [] "covered" coveredHereL4
+      answer <- serviceDecline [] "covered" coveredHereL4
       answer `declinedWith` declineBody "covered"
         ["insurance is not modelled"]
         "No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"."
     it "is declined whatever it answers with, a number here" do
-      answer <- serviceAnswer [] "fee" feeL4
+      answer <- serviceDecline [] "fee" feeL4
       answer `declinedWith` declineBody "fee"
         ["a negative fee is not modelled"]
         "No query plan for fee: it may refuse to answer, with the reason \"a negative fee is not modelled\"."
     it "is declined where it refuses through a rule of no inputs, which a plan once reached as a refusal (R7)" do
-      answer <- serviceAnswer [] "eligible" refusingL4
+      answer <- serviceDecline [] "eligible" refusingL4
       answer `declinedWith` declineBody "eligible"
         ["the other conditions are not modelled"]
         "No query plan for eligible: it may refuse to answer, with the reason \"the other conditions are not modelled\"."
     it "is declined where it refuses on one path only, which a plan once asked as a question" do
-      answer <- serviceAnswer [] "eligible" oneArmRefusesL4
+      answer <- serviceDecline [] "eligible" oneArmRefusesL4
       answer `declinedWith` declineBody "eligible"
         ["payment is not modelled"]
         "No query plan for eligible: it may refuse to answer, with the reason \"payment is not modelled\"."
+    it "has its ladder drawn all the same, which the ladder route serves" do
+      declined <- serviceDecline [("helper.l4", insuredHelperL4)] "covered" coveredL4
+      declined `shouldSatisfy` Maybe.isJust
+      answer <- serviceAnswer [("helper.l4", insuredHelperL4)] "covered" coveredL4
+      case answer of
+        Left err -> expectationFailure ("no ladder: " <> show err)
+        Right c -> ladderAtomIdsOf c.ladderInfo `shouldSatisfy` (not . null)
     it "is planned when the definition it imports has an answer for every input" do
+      declined <- serviceDecline [("helper.l4", insuredHelperAnswersL4)] "covered" coveredL4
+      declined `shouldBe` Nothing
       answer <- serviceAnswer [("helper.l4", insuredHelperAnswersL4)] "covered" coveredL4
       case answer of
         Left err -> expectationFailure ("no plan: " <> show err)
@@ -757,13 +781,13 @@ serviceTests = do
         c.core.refusalsByUnique `shouldBe` mempty
     it "the exemption is available is declined, with both its reasons" do
       (name, src) <- regcf "the exemption is available"
-      answer <- serviceAnswer [] name src
+      answer <- serviceDecline [] name src
       answer `declinedWith` declineBody "`the exemption is available`"
         ["YMD refused an out-of-range month or day", "no encoding of Part 227 exists for rule dates before 2022-09-20"]
         "No query plan for `the exemption is available`: it may refuse to answer, with the reason \"YMD refused an out-of-range month or day\" or \"no encoding of Part 227 exists for rule dates before 2022-09-20\"."
     it "the person is a disqualifying covered person is declined, through YMD" do
       (name, src) <- regcf "the person is a disqualifying covered person"
-      answer <- serviceAnswer [] name src
+      answer <- serviceDecline [] name src
       answer `declinedWith` declineBody "`the person is a disqualifying covered person`"
         ["YMD refused an out-of-range month or day"]
         "No query plan for `the person is a disqualifying covered person`: it may refuse to answer, with the reason \"YMD refused an out-of-range month or day\"."
