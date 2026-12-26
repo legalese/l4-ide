@@ -1,0 +1,51 @@
+-- A finding says what a rule does, and for a rule that may refuse that holds
+-- where the rule answers: a refusal can come where the rule is thought to
+-- answer, and deleting a condition can change when it comes. So seven findings
+-- are worded "where the rule answers, " for a rule that may refuse: a condition
+-- already entailed, an alternative already covered, a limb that cannot hold, a
+-- requirement the scope already entails, a decision true for every assignment,
+-- a scope nobody is in ("still evaluates TRUE") and a rule that reaches nobody
+-- who is not in breach ("necessarily in breach"). `redundant` is the control:
+-- the same entailed condition in a rule that cannot refuse, with the wording it
+-- always had. Each other rule has a REFUSE and one of the seven findings.
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `redundant` a b IF a AND (a OR b)
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `redundant, may refuse` a b IF a AND (a OR b) AND REFUSE "the rest is not modelled"
+
+GIVEN x IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `covered alternative` x IF
+  x OR (x AND REFUSE "not modelled")
+
+GIVEN x IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `dead limb` x IF
+  x AND (NOT x OR REFUSE "not modelled")
+
+GIVEN x IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `scope entails requirement` x IF
+  (x AND REFUSE "not modelled") IMPLIES x
+
+GIVEN x IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `true for every assignment` x IF
+  x OR NOT x OR REFUSE "not modelled"
+
+GIVEN x IS A BOOLEAN
+      y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `scope nobody is in` x y IF
+  (REFUSE "not modelled" AND x AND NOT x) IMPLIES y
+
+GIVEN x IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `always in breach` x IF
+  x IMPLIES (REFUSE "not modelled" AND NOT x)

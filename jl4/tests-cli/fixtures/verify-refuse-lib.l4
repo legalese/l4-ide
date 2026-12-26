@@ -1,0 +1,10 @@
+-- The imported half of verify-refuse-imports.l4, and the far end of the chain
+-- in verify-refuse-twohop.l4, which imports verify-refuse-mid.l4, which imports this.
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `the age limit is modelled` y IF y AND REFUSE "the age limit is not modelled"
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `the plain rule` y IF y

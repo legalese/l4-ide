@@ -1,0 +1,7 @@
+-- A refusal message that holds a double quote, a backslash and a line break.
+-- The text report shows it the way a string literal is written, with each of
+-- the three escaped, so the sentence round it stays one line.
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a message with a quote` y IF y AND REFUSE "say \"no\" to 5\\6\nthen stop"

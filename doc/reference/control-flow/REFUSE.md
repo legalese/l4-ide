@@ -256,11 +256,31 @@ us or from a wrong answer.
   does not parse. That is stricter than it needs to be for the grammar's sake, and deliberately so —
   the comparison is decided statically, so a payload the evaluator could not read would degrade into
   "this directive constrains nothing", i.e. an assertion satisfied by _any_ refusal reason.
-- **`l4 verify` does not know about refusals.** The propositional verifier treats `REFUSE` as an
-  opaque leaf, like any other expression it cannot lower, so a decision that can only ever refuse —
-  `` `combo` y MEANS `eligible` y AND REFUSE "…" `` — is reported clean, with no findings. This
-  follows from `verify`'s stated "every leaf is an opaque atom" model rather than from anything
-  specific to refusals, and the fix is `Ref(f)` below.
+- **`l4 verify` does not model a refusal; it marks a rule that may refuse.**
+  The propositional verifier has no place for a refusal in the questions it draws, and reads a `REFUSE` as one more opaque leaf.
+  So a rule that can only ever refuse or be false, such as `` `combo` y MEANS `eligible` y AND REFUSE "…" ``, has no finding.
+  Without a mark, "no findings" would read as it does for a rule with nothing wrong with it.
+  So `l4 verify` analyses the rule as it does any other and reports what it finds, and lists the rule as one that **may refuse**, with each reason it may refuse with.
+  It never lists such a rule as clean: where it would say "no propositional findings" it says "no propositional findings where it answers".
+  The JSON entry of the rule has `mayRefuse` and a `refusals` list, and `summary.mayRefuse` counts these rules.
+  A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one.
+  That is read off what is written, not worked out from the inputs, so a `REFUSE` on one path only, or one that no input reaches, still marks the rule.
+  A rule that `l4 verify` does not analyse, such as one that does not return a boolean, is listed with the reason it was not, and is marked as well if it may refuse.
+  By default a marked rule leaves the exit status alone, so a run that ends `0 finding(s)` with a marked rule in it has not shown that rule to be sound: read the marks as well as the exit status.
+  `l4 verify --fail-on-may-refuse` makes a marked rule fail the run, analysed or not, with exit status 1, as a finding does.
+  Removing a condition can change when a rule that may refuse refuses, so there the finding that a condition adds nothing holds "where the rule answers", and says so; so do the two findings that say what the rule evaluates to.
+  **A rule that writes a date with `YMD` from the `daydate` library may refuse, even when the date is valid, as `YMD 2026 5 1` is.**
+  `YMD` refuses an out-of-range month or day, such as `YMD 2026 28 7`, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
+  The reason listed for it is then `YMD refused an out-of-range month or day`, beside a date that is plainly in range, and the rule is analysed all the same.
+  **The prelude's `TBD` is the exception, by ruling R7**: `l4 verify` reports a rule's refusals per reason, with the prelude's `TBD` set apart and warned of separately, as the design asks of `Ref(f)`.
+  A rule whose only refusal in reach is `TBD` is not marked, and is analysed with `TBD` as one more opaque leaf.
+  Every decision that reaches `TBD`, whether it was analysed or not, gets a warning that it reaches a placeholder that refuses with `TBD: this rule has not been written yet`.
+  The JSON entry of such a decision has a `placeholders` list, and `summary.placeholders` counts them.
+  A rule with any other refusal in reach is marked, and the reasons listed for it do not include the reason of `TBD`.
+  `TBD` is recognised by its name and by where it is defined, not by what it says, so a `TBD` of your own, or a `REFUSE` worded like it, is a refusal like any other.
+  It is the prelude's only when `l4` reads the prelude built into it, or the one in the `jl4-core/libraries` directory of a checkout of the L4 source.
+  A copy of the prelude that `l4` loads from another directory, such as one `JL4_LIBRARY_PATH` names, is not recognised, so its `TBD` counts as an ordinary refusal and the rule that reaches it is marked.
+  Modelling a refusal in the analysis, so that a rule that may refuse could be checked for the inputs where it answers, is not built.
 - **Order-dependence under lazy `AND` / `OR`**, as above, and no demand order at all under
   `RAND` / `ROR`.
 - **The query plan sees a refusal only where it can name one**: a `REFUSE` written in the rule, or
@@ -308,8 +328,10 @@ us or from a wrong answer.
 - **The refusal set `Ref(f)` is not built.** The design calls for every function to carry its
   reachable refusal reasons on hover and in the export schema, the way it already carries its
   read-set. It is not here yet.
-- **`TBD` is not distinguished from a hand-written refusal.** It reports as an ordinary refusal
-  whose reason begins `TBD:`. Warning separately on placeholders needs `Ref(f)` first.
+- **`TBD` is distinguished from a hand-written refusal in `l4 verify` only.**
+  `l4 verify` sets it apart by ruling R7 (the limit on `l4 verify` above).
+  Where it is reported as a refusal, its reason begins `TBD:`.
+  Warning separately on placeholders elsewhere needs `Ref(f)` first.
 - **Most curated refusals in the corpus are now a `REFUSE`** (2026-09-06): the encoding floor in
   `jl4/examples/canon/us/regcf/cleanroom/`, the DMN exhibits `jl4/examples/dmn/gst-rate.l4` and
   `ymd-dates.l4`, and `jl4-core/libraries/daydate.l4`'s out-of-range `YMD`. That last one

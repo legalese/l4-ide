@@ -1,0 +1,19 @@
+§ `VerifyRefuseContradiction`
+
+-- A rule that may refuse is analysed as any other, so a finding in it is
+-- reported, and the rule is marked as one that may refuse as well.
+-- `needs y and not y` asks for both, and has a REFUSE in another part of it.
+-- `needs y and not y, no refusal` is the control: the same contradiction, and
+-- nothing to refuse, so it is reported and not marked.
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `needs y and not y` y z IF
+  y AND NOT y AND (z OR REFUSE "z is not modelled")
+
+GIVEN y IS A BOOLEAN
+      z IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `needs y and not y, no refusal` y z IF
+  y AND NOT y AND z

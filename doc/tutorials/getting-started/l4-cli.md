@@ -821,7 +821,7 @@ A cases file or a rules file that does not exist ends the command with the opera
 
 ### `l4 verify`, `l4 coverage` and `l4 prove` — check every case
 
-- `l4 verify myfile.l4` finds conditions that can never matter in a yes-or-no rule.
+- `l4 verify myfile.l4` finds conditions that can never matter in a yes-or-no rule, and marks a rule that may refuse.
 - `l4 coverage myfile.l4` lists every combination of a rule's conditions, with an input that reaches it and the rule's answer there.
 - `l4 prove myfile.l4` proves or refutes each `#ASSERT` the evaluator cannot decide because it reads a section `GIVEN` or an `ASSUME`, with the z3 solver (and cvc5 where z3 gives no answer, if you have it).
 
