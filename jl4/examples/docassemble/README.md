@@ -67,7 +67,6 @@ recognise the same program.
 | `AND`/`OR`/`NOT`, comparisons                 | Python operators; operand order preserved = question order (R5)        |
 | `IS ONE OF` (nullary constructors)            | `datatype: radio`, values = constructor names as strings (R6)          |
 | `CONSIDER … WHEN … OTHERWISE`                 | `if…elif…else` over `==` string comparisons (R6)                       |
-| `TYPICALLY`                                   | `default:` prefill, Advisory note (R7)                                 |
 | `MAYBE BOOLEAN`                               | `yesnomaybe` — `None` IS `NOTHING`, exact (R8)                         |
 | `MAYBE STRING`                                | `required: False`, `''` read as `NOTHING`, Advisory (R8)               |
 | `MAYBE NUMBER`/`MAYBE DATE`                   | TWO questions: `<var>_known`, then the value guarded by `show if: {code: <var>_known}` — an empty number submits as `0`, so absence needs a carrier a blank widget cannot forge (R8, M4) |
@@ -96,8 +95,9 @@ recognise the same program.
   the Complies / InBreach / NotApplicable verdicts (the R4 golden).
 - `enum-triage.l4` — 3-way `IS ONE OF` enum + `CONSIDER` with `OTHERWISE`;
   one #EVAL per arm (the R6 golden).
-- `defaults.l4` — `TYPICALLY` prefill + `MAYBE BOOLEAN` + `MAYBE STRING`,
-  present and absent paths (the R7/R8 golden). Its `promotional code used`
+- `defaults.l4` — `MAYBE BOOLEAN` + `MAYBE STRING`,
+  present and absent paths (the R8 golden; it once also carried the `TYPICALLY`
+  prefill of R7, and `TYPICALLY` has been removed). Its `promotional code used`
   `@desc` deliberately begins with `%` and contains a literal `${ ... }`, so
   the R9 Mako escaping is exercised by the corpus, not assumed.
 - `computed-and-shadow.l4` — a stored field named `alternative` (a DAObject

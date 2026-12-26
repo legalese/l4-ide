@@ -64,8 +64,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Assumed terms and refusals**
 
 - [ASSUME is being retired](#assume-is-being-retired)
-- [TYPICALLY is deprecated](#typically-is-deprecated)
-- [WITHAL is deprecated](#withal-is-deprecated)
+- [TYPICALLY has been removed](#typically-has-been-removed)
+- [WITHAL has been removed](#withal-has-been-removed)
 - [Needed the value of an assumed term](#needed-the-value-of-an-assumed-term)
 - [Refusal reported instead of a result](#refusal-reported-instead-of-a-result)
 
@@ -1649,18 +1649,8 @@ REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
 The manual explains the move: doc/reference/types/ASSUME.md.
 ```
 
-The suggested `GIVEN` line never carries a `TYPICALLY` across, because `TYPICALLY` is deprecated ([TYPICALLY is deprecated](#typically-is-deprecated), and [Defaults without `TYPICALLY`](../types/defaults-without-typically.md#5-an-assume-with-a-typically)): an `ASSUME`'s default is checked and kept, but no run takes it, so the line without it is the one that keeps every answer the file gives.
-When the `ASSUME` carries a `TYPICALLY` that the line leaves off, the message adds a paragraph after the line, naming the default and where to read how a fact takes a value when a case leaves it out:
-
-```
-This one carries TYPICALLY 0.2. TYPICALLY is deprecated, and is to be
-removed. As an ASSUME its default is checked and kept, but a run never takes
-it, so the GIVEN above leaves it off, and the file does what it does now.
-The manual says how a fact takes a value when a case leaves it out:
-https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
-```
-
-The paragraph is given for every `ASSUME` that is a term and has a literal default, whichever line the message suggests: a plain `GIVEN`, a `GIVEN` of function type for a head with inputs (`ASSUME f x IS A NUMBER TYPICALLY 5`), or one with a `<type>` hole.
+The suggested `GIVEN` line never carries a `TYPICALLY` across, because `TYPICALLY` has been removed ([TYPICALLY has been removed](#typically-has-been-removed), and [Defaults without `TYPICALLY`](../types/defaults-without-typically.md#5-an-assume-with-a-typically)): an `ASSUME`'s default was checked and kept, but no run took it, so the line without it is the one that keeps every answer the file gives.
+The clause on the `ASSUME` draws its own error, which says to delete it.
 
 `l4 check` and `l4 run` print the warning under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
 
@@ -1674,13 +1664,12 @@ DECIDE `is adult` IF age >= 18
 
 **What went wrong:** Nothing is broken. The file still checks, runs and exports exactly as it did, and it will until the keyword is removed. (The exception is an `ASSUME` with no type written: a published rule that reads one is [an error](#an-export-that-reads-an-assume-with-no-type), and the warning's second line says so instead: `Retiring it breaks nothing, but an @export cannot read this one while it has no type.`) `ASSUME` was one keyword doing four unrelated jobs, three of which the warning can tell apart from the shape of the declaration alone ([ASSUME](../types/ASSUME.md) has the table). The warning reads that shape and names the spelling that replaces it:
 
-- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it leaves a `TYPICALLY` default off, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe for an export: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. It is a respelling, and no answer changes: the line leaves the `TYPICALLY` off, which the `ASSUME` never used ([`TYPICALLY`](../types/TYPICALLY.md#on-an-assume-checked-and-recorded-not-used)). Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
+- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it leaves a `TYPICALLY` default off, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe for an export: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. It is a respelling, and no answer changes: the line leaves the `TYPICALLY` off, which the `ASSUME` never used ([Defaults without `TYPICALLY`](../types/defaults-without-typically.md#5-an-assume-with-a-typically)). Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
 - _A kind of thing with no stated parts_ (`ASSUME Person IS A TYPE`): a [`DECLARE Person`](../types/DECLARE.md#opaque-types) with nothing after the name — what the DECLARE page calls an **"opaque type"**, a type that is named but not described. That message ends "The manual explains the move: doc/reference/types/DECLARE.md, under Opaque Types".
 - _A name that could be of any type_ (`GIVEN a IS A TYPE` followed by `ASSUME gap IS AN a`, with no inputs): no value can ever be supplied for it, so that message offers [`REFUSE`](../control-flow/REFUSE.md) alone and ends "The manual explains the move: doc/reference/control-flow/REFUSE.md." An `ASSUME` with no type written at all (`ASSUME w`) is a different case: the message asks you to write the type in, on a `GIVEN` line with a `<type>` hole.
 
-Two exports are different.
+One export is different.
 `l4 export dmn` and `dmn-md` write nothing for a model that would name an `ASSUME` declared in an imported file, because no input would stand behind the name (see [DMN and BPMN](../../exports/dmn-bpmn.md#what-they-consume)).
-`l4 export yscript` writes nothing when the exported rule reads an `ASSUME` that carries a `TYPICALLY`, because the consultation would ask for a fact the source had already answered (see [yscript](../../exports/yscript.md)).
 
 **How to fix it:** Move the declaration under the heading of the section whose rules read it, and indent it past the `§`:
 
@@ -1695,16 +1684,17 @@ The warning is given once per `ASSUME`, on the declared name (for an infix patte
 
 ---
 
+<a id="check-typically-removed"></a>
 <a id="lint-deprecated-typically"></a>
 
-### TYPICALLY is deprecated
+### TYPICALLY has been removed
 
-**Warning:**
+**Error:**
 
 ```text
-TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
-This one gives the input `grace` of `with grace` the standard value 14.
-The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+TYPICALLY has been removed from L4. Write the usual value in the rule instead, or require the input.
+This one gave the input `grace` of `with grace` the standard value 14.
+Take the input as MAYBE and write the usual value in the rule (after IMPORT prelude, `fromMaybe <value> x` is the usual value when x is NOTHING; every call then passes JUST <value> or NOTHING), or delete the clause and let every caller give a value.
 https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 ```
 
@@ -1717,34 +1707,41 @@ GIVETH A NUMBER
 `with grace` MEANS base PLUS grace
 ```
 
-**What it means:** `TYPICALLY` gives an input or a field a standard value that a case may leave out.
-The feature is deprecated, and is to be removed, so each use draws this warning, once for each `TYPICALLY` clause: on an input of a rule, of a section `GIVEN` or of a function written `GIVEN ... YIELD`, on a field of a record, and on a field of an enum constructor that carries data.
-The warning is four lines, and no more, whatever the use: the first says that nothing breaks, the second says which use it is, the third says that the replacements can change an answer (some of them with no message), and the fourth is the address of the manual page, alone on its line.
+**What it means:** `TYPICALLY` gave an input or a field a standard value that a case could leave out.
+The word has been removed, so each use is an error with the code `check/typically-removed`, once for each `TYPICALLY` clause: on an input of a rule, of a section `GIVEN` or of a function written `GIVEN ... YIELD`, on a field of a record, on a field of an enum constructor that carries data, and on an `ASSUME`.
+The error is four lines, and no more, whatever the use: the first says that the word has been removed, the second says which use it is, the third says what to write there, and the fourth is the address of the manual page, alone on its line.
 It is under the words `TYPICALLY 14`, not under the whole input.
-Nothing is broken, and no answer changes: the default is checked and used as it was, the file still checks, runs and exports, and `l4 check` and `l4 run` still exit 0.
-In the editor the clause is marked as deprecated (most editors strike it through).
+The words are still read, so that an old file gets this explanation and not a parse error, and the rest of the file is checked as if the standard value had been kept, so nothing after the clause is hidden.
+The code of the warning that this error replaced, `lint/deprecated-typically`, is retired and is never used again.
 
-What to write instead depends on the use, and what each replacement changes is not in the warning: [Defaults without `TYPICALLY`](../types/defaults-without-typically.md) gives a recipe for each use, says what changes and what does not, and says which uses have no replacement yet.
-The address in the warning is the file on `unstable`, until the page is on `main`.
+The third line depends on the use:
 
-A `TYPICALLY` on an `ASSUME` draws no warning of its own: the [`ASSUME` warning](#assume-is-being-retired) says it is deprecated too, and its suggested `GIVEN` leaves the `TYPICALLY` off.
-A section `GIVEN`'s default is warned of once, where it is written, and a module that imports a file that uses `TYPICALLY` is not warned for the import's clauses.
-The program `l4 batch` and the service check for each case is your source, printed again, with a wrapper written by a tool after it; the wrapper declares its inputs' defaults with a `TYPICALLY` of its own, and neither that nor your own clauses draws this warning there.
+- _An input of a rule or function:_ take the input as `MAYBE` and write the usual value in the rule, or delete the clause and let every caller give a value.
+- _An input of a section (a heading):_ a heading can no longer give a value that a call may override; write it as a plain definition (`name MEANS <value>`), which no call can override, or make it an input of each rule that needs it.
+- _A field of a record or of an enum alternative:_ delete the clause and write the field wherever a value of this type is built; a record that leaves a field out is refused.
+- _An `ASSUME`:_ delete the clause; a run never took an `ASSUME`'s default as the fact's value, so no answer changes.
+
+What each replacement changes is not in the error: [Defaults without `TYPICALLY`](../types/defaults-without-typically.md) gives a recipe for each use, says what changes and what does not, and says which uses have no replacement.
+The address in the error is the file on `unstable`, until the page is on `main`.
+
+A section `GIVEN`'s clause is reported once, where it is written.
+The source that `l4 batch` and the service check for each case is your source, printed again, with a wrapper written by a tool after it; the wrapper declares its inputs' defaults with a `TYPICALLY` of its own, and that draws no error there.
 
 **How to fix it:** Follow the recipe on the manual page for the use the second line names, then remove the `TYPICALLY`.
 
 ---
 
+<a id="check-withal-removed"></a>
 <a id="lint-deprecated-withal"></a>
 
-### WITHAL is deprecated
+### WITHAL has been removed
 
-**Warning:**
+**Error:**
 
 ```text
-WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
-This one builds `Paint` from the standard value of every field.
-The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+WITHAL has been removed from L4. Write out every field of the record instead.
+This one built `Paint` from the standard value of every field.
+Write every field of the record out (Type WITH field IS value, other IS value) where WITHAL stood.
 https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 ```
 
@@ -1759,12 +1756,13 @@ GIVETH A Paint
 `stock paint` MEANS Paint WITHAL
 ```
 
-**What it means:** `Paint WITHAL` builds a `Paint` with the standard value of every field that has a `TYPICALLY`.
-It is deprecated with `TYPICALLY`, and is to be removed.
-The warning is under `Paint WITHAL`, once for each use, and has the same four lines as the one for `TYPICALLY`; the fields' own `TYPICALLY` clauses draw their own warnings ([TYPICALLY is deprecated](#typically-is-deprecated)).
-Nothing is broken, and no answer changes.
+**What it means:** `Paint WITHAL` built a `Paint` with the standard value of every field that had a `TYPICALLY`.
+`WITHAL` has been removed with `TYPICALLY`, so each use is an error with the code `check/withal-removed`, under `Paint WITHAL`, with the same four lines as the one for `TYPICALLY`.
+The file above draws three errors: one for each field's `TYPICALLY` ([TYPICALLY has been removed](#typically-has-been-removed)) and one for the `WITHAL` that read them.
+The code of the warning that this error replaced, `lint/deprecated-withal`, is retired and is never used again.
 
-**How to fix it:** [Defaults without `TYPICALLY`](../types/defaults-without-typically.md), recipe 2, writes the standard value out once and builds the variants of it with `BUT WITH`.
+**How to fix it:** Write the record out, `Paint WITH coats IS 2, rush IS FALSE`, where `Paint WITHAL` stood.
+[Defaults without `TYPICALLY`](../types/defaults-without-typically.md), recipe 2, writes the standard value out once and builds the variants of it with `BUT WITH`.
 
 ---
 

@@ -32,9 +32,9 @@ A brief that says the target is `main` means this build or a later one, and this
   Of the 108 `.l4` files under `doc/` at `b932724d3`, `main` rejects 42 and the shelf build rejects none.
   The shelf build is six commits older than that tree and still rejects none, so none of the 42 is the shelf being too old: the zero is the control.
 - **The probes.**
-  `references/dialect-probes/` holds 106 small files, each the whole of one test, named by what they show:
+  `references/dialect-probes/` holds 102 small files, each the whole of one test, named by what they show:
 
-  - a number, `01` to `58`: `unstable` accepts it and `main` build 98 rejects it (but see "Build 98 to build 112": seven of them now pass on `main`);
+  - a number, `01` to `58`: `unstable` accepts it and `main` build 98 rejects it (but see "Build 98 to build 112": seven of them now pass on `main`); probes 13 to 16 showed `TYPICALLY` and have no file any more, because the word was removed, and their numbers are kept because other pages cite them;
   - `alt-`: the spelling to write on `main` instead, which passes on both;
   - `same-`: reads the same on both (where there are assertions, their counts match);
   - `degrades-`: passes `l4 check` on both and means something else, or less, on `main` (but see "Build 98 to build 112": one of them now reads on `main`);
@@ -202,7 +202,7 @@ Read the row before you read the message.
 | Spelling | `unstable` | `main` build 98 | On `main`, write instead |
 | --- | --- | --- | --- |
 | A section `GIVEN` (probes 06 to 12) | In scope for every rule under the heading. | **rejects**: Belongs to the next rule only. Seven different messages, listed below this table. | A `GIVEN` on every rule that reads the input (`alt-section-given-on-each-rule`). |
-| `BOOLEAN TYPICALLY TRUE` on a field (15) | Accepted. | **rejects**: `The arities of the types do not match. I expected 0 arguments, but I found 2.` | Leave the default out; see the `TYPICALLY` row below. |
+| `BOOLEAN TYPICALLY TRUE` on a field (15) | An error on every build that has the removal of `TYPICALLY` (`check/typically-removed`); an older `unstable` build accepts it. | **rejects**: `The arities of the types do not match. I expected 0 arguments, but I found 2.` | Leave the default out; see the `TYPICALLY` row below. |
 | `DECLARE Applicant` with no body (17) | Accepted: an opaque type. | **rejects**: `unexpected GIVEN`, at the next declaration. | Give the type one field (`alt-record-not-opaque`). |
 | `RULES EFFECTIVE DATE AT LEAST d` (36) | Accepted. | **rejects**: ``There are multiple definitions for the identifier `__GEQ__` `` | Take the date as a `GIVEN` input of the rule (`alt-rule-date-as-input`). |
 | A date made with `YMD` and compared: `d AT LEAST YMD 2025 7 1` (53) | Accepted. | **rejects**: ``There are multiple definitions for the identifier `__GEQ__` ``. Passes `l4 check` on `main` 1.6.112: see "Build 98 to build 112". | `d AT LEAST (Date 1 7 2025)`, day first (`alt-date-compared`). Alone, the same `YMD` fails plainly: see "Loud and plain" below. |
@@ -242,7 +242,7 @@ What `main` says depends on what follows the `GIVEN`:
 | `#ASSERT REFUSED e` (03) | Accepted. | **rejects**: `I could not find a definition for the identifier REFUSED`. Passes `l4 check` on `main` 1.6.112: see "Build 98 to build 112". | On the `MAYBE` spelling, `#ASSERT e EQUALS NOTHING` (`alt-maybe-nothing`). |
 | `#ASSERT REFUSED e BECAUSE "reason"` (04) | Accepted. | **rejects**: `unexpected BECAUSE`. Passes `l4 check` on `main` 1.6.112: see "Build 98 to build 112". | Nothing: a `MAYBE` carries no reason. Put the reason in a comment. |
 | `YMD 2026 10 19` (05) | Accepted; refuses an out-of-range month or day. | **rejects**: `I could not find a definition for the identifier YMD`. Passes `l4 check` on `main` 1.6.112: see "Build 98 to build 112". | `Date 19 10 2026`, day first (`alt-date`). `Date` rolls an out-of-range day over instead of refusing, on both compilers: `Date 29 2 2023` is `Date 1 3 2023` (`alt-date-rolls-over`, read with `l4 run`). Compared with a date, `YMD` fails differently: see above. |
-| `TYPICALLY 2` or `TYPICALLY "Singapore"` on a field; `TYPICALLY 18` on a `GIVEN` (13, 14, 16) | Accepted: the default for a case that leaves the fact out. Deprecated on `unstable`, to be removed: do not write it in a new file (`TYPICALLY` and `WITHAL` are both deprecated; the recipes that replace them are in [entry 7.4](source-patterns/07-presumptions-and-defaults.md#e7-4)). | **rejects**: `unexpected 2`, `unexpected "Singapore"`, `unexpected 18` | Leave it out (`alt-no-typically`). `main` has no defaults: put the presumed value in the `@desc`, and have the caller supply every fact. |
+| `TYPICALLY 2` or `TYPICALLY "Singapore"` on a field; `TYPICALLY 18` on a `GIVEN` (13, 14, 16) | An error on every build that has the removal of `TYPICALLY` and `WITHAL` (`check/typically-removed`, `check/withal-removed`): the recipes that replace them are in [entry 7.4](source-patterns/07-presumptions-and-defaults.md#e7-4). An older `unstable` build accepts it, as the default for a case that leaves the fact out. | **rejects**: `unexpected 2`, `unexpected "Singapore"`, `unexpected 18` | Leave it out (`alt-no-typically`). `main` has no defaults: put the presumed value in the `@desc`, and have the caller supply every fact. |
 | Sets: `SET OF`, `setFromList`, `setSize`, `` `is in` ``, `UNION` (18 to 22) | In the prelude, with `emptySet`, `setToList`, `is subset of`, `set equals`, `INTERSECT`, `LESS`, `WITHOUT` | **rejects**: `I could not find a definition for the identifier`, for each name | A `LIST OF` and `elem` (`alt-list-elem`). Five names have probes here; the rest are in the same block of the unstable prelude, and a second reader's probes of them found each missing on `main` too. |
 | `IMPORT hierarchy`, ``IMPORT `negation-as-failure` `` (49, 50) | In the binary. | **rejects**: `I could not find a module with this name` | Nothing. The other libraries under `jl4-core/libraries/` import on both compilers, except `periods` and `calendar`, which `main` does not have. |
 | The ledger: `RECORD`, `COMMIT`, `ATTEST`, `RECALL`, `RECALL OFFICIAL's` (23 to 27, 52) | Accepted. | **rejects**: `unexpected IS` after `RECORD`, `COMMIT` and `ATTEST`; `could not find a definition` for `RECALL` | Nothing: do not encode a ledger on `main`. Pass the facts in as `GIVEN` inputs. |
@@ -289,7 +289,7 @@ Two kinds of evidence are used.
   `reference/syntax/comment-example.l4` and `identifier-example.l4` (probe 10),
   `tutorials/section-given/what-a-section-needs-to-know.l4` (probe 06).
 - **Section `GIVEN` and a second cause (2):**
-  `reference/syntax/section-given-example.l4`, whose first error is `TYPICALLY 2` (probe 13);
+  `reference/syntax/section-given-example.l4`, whose first error was `TYPICALLY 2` (probe 13), which the file no longer has, so that whether `main` now fails on it for the section `GIVEN` alone is not measured here;
   `reference/syntax/field-opening-example.l4`, whose first error is field opening (probe 41).
 - **`REFUSE`, `REFUSED`, `BECAUSE` (3):**
   `reference/control-flow/refuse-example.l4`, `concepts/legal-modeling/non-answers-example.l4`, `tutorials/refuse/when-a-rule-cannot-answer.l4` (probes 02 to 04).
@@ -297,7 +297,7 @@ Two kinds of evidence are used.
 - **`EVERY`, `WHOSE` (3):** `reference/regulative/every-example.l4`, `every-run-example.l4`, `whose-example.l4` (probes 28 to 30).
 - **`OF THE DEADLINE`, `OF THE JOIN` (3):** `reference/regulative/within-example.l4`, `reference/regulative/after-example.l4`, `tutorials/obligations/what-follows.l4` (probe 31).
 - **`BREACH BY LIST` (1):** `reference/regulative/because-example.l4` (probe 34).
-- **`TYPICALLY` (1):** `reference/types/typically-example.l4` (probes 13, 14).
+- **`TYPICALLY` (1):** `reference/types/typically-example.l4` (probes 13, 14), which has been deleted with the word.
 - **Opaque `DECLARE` (1):** `reference/types/opaque-example.l4` (probe 17).
 - **The ledger (1):** `tutorials/multi-temporal-modeling/bna-adoption-two-axes.l4` (probe 52).
 - **`RULES EFFECTIVE DATE` (1):** `tutorials/multi-temporal-modeling/gst-rate-change-example.l4` (probe 36).

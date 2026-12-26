@@ -21,8 +21,8 @@ If it is answered `TRUE`, both are still needed.
 
 An input that can no longer change the outcome is not asked.
 Of the inputs still needed, the planner puts first the one whose answer is expected to tell the most about the outcome.
-It treats each input as equally likely to be answered either way, except a `BOOLEAN` input on the rule's own `GIVEN`, or a `BOOLEAN` `ASSUME`, that has a [TYPICALLY](../types/TYPICALLY.md) value: that one is taken as likely to have its usual value, which can change the order.
-`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
+It treats each input as equally likely to be answered either way.
+A `BOOLEAN` input with a `TYPICALLY` value used to be taken as likely to have its usual value; `TYPICALLY` has been removed, so no input carries that hint now (see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md#what-has-no-replacement-yet)).
 
 ## Where you meet it
 
@@ -136,4 +136,4 @@ Written with the input `b` itself where the clauses have the pattern `TRUE`, it 
 
 ## See also
 
-- [TYPICALLY](../types/TYPICALLY.md): writing down the usual value of an input
+- [Defaults without `TYPICALLY`](../types/defaults-without-typically.md): writing down the usual value of an input

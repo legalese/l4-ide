@@ -44,9 +44,8 @@ Each tool's description is your `@export` text, and its input schema comes from 
 
 ### Telling a rule not to assume anything
 
-Some rules give an input a default (see [TYPICALLY](../../reference/types/TYPICALLY.md)): a value the rule uses when a caller leaves that input out.
-By default an agent that leaves such an input out gets an answer computed from the default, and the result lists it under `presumed` so that the agent can tell the user what was assumed.
-`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md).
+Some rules give an input a usual value: the input is a `MAYBE`, and the rule uses the usual value when a caller leaves the input out (see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md), which also says what replaced the removed `TYPICALLY`).
+By default an agent that leaves such an input out gets an answer computed from the usual value, and the result lists it under `presumed` so that the agent can tell the user what was assumed.
 
 An agent that must not assume anything the user did not say can send the argument `presumption` with the value `"hard"`.
 Then no default is used: if the call leaves out an input that has a default, the tool refuses the call and names the input, instead of answering.
