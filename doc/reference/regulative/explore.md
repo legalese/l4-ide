@@ -984,6 +984,11 @@ These are sorted by which signal carries them.
   A rule of the same file that reads such a `GIVEN` is not tried: the call, as the contract holds it, stops with the evaluator's internal error, as it did on `unstable`.
   Where the contract has already worked the `GIVEN` out (`the forced deal`) a party written in place is read back and tried.
   A rule that reads a `GIVEN` a `WITH` names stays untried whatever the contract has worked out, with the same reason, which is then less exact, as for an act: the rule, called as the contract holds it, cannot be evaluated outside the run.
+- **An act that names a value the rule was handed or defines is tried with the value, and one the explorer cannot read back is untried (exit 2).**
+  `MUST pay price`, with `price` an input the `#TRACE` gave a number, `MUST pay (price PLUS 50)`, `` MUST `the act` `` with the whole act an input, and a name a `WHERE` defines are read back, as a party is, and tried with their value: `s0 -> s1  PARTY buyer DOES pay OF 1000`.
+  `l4 lts` reads them the same way, in the same code, so what it lists as tried the explorer draws, and what it lists as not tried the explorer says is untried (`jl4/examples/lts/act-input.l4`, run by both).
+  What is not read back is untried with ``the action binds `price`, which the what-if cannot choose``: a value the `#TRACE` leaves unknown (an `ASSUME`d price), and a function the rule holds (the next entry).
+  Before legalese/l4-ide#1415 every act of this kind was untried, and `sale OF 1000`, whose price was read from the input, had 3 states and 3 transitions with `UNTRIED 2` where it now has 4 states, 6 transitions and nothing untried (measured 2026-12-26).
 - **An act that applies a function local to the rule (exit 2).** `pay (f 3)`, with `f` an input of the rule or a function a `WHERE` defines, however it is applied (``pay (`twice` WITH y IS 3)``), is untried with ``the action applies `f`, a function local to the rule, which the what-if cannot supply``.
   It was untried on `unstable` too, but with the evaluator's `Internal error: f is not in scope. Please report this as a bug.` as its reason, over four lines (`jl4/tests-cli/fixtures/explore-actions/local-function.l4`, measured 2026-11-25).
 - **Positions that differ only in the clock are one state (exit 2).** The line has `UNTRIED` and `positions that differ only in the clock`.

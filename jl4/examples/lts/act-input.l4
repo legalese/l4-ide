@@ -1,0 +1,123 @@
+-- A rule can take what has to be done as an input: the price to pay, or the
+-- whole act. `l4 lts` works each input in the act out, as the machine does when
+-- an act arrives, and lists the act with its value from the first line of the
+-- trace on.
+--
+-- The last traces are the ones where it cannot: a value that has no written
+-- form, and one whose evaluation fails. It says so under "What could not be
+-- tried".
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Goods HAS name IS A STRING
+                  `delivered on` IS A DATETIME
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+  deliver HAS goods IS A STRING
+  record HAS what IS A Goods
+
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`sale` MEANS
+  PARTY buyer
+  MUST pay price
+  WITHIN 30
+  LEST
+    PARTY buyer
+    MUST pay (price TIMES 105%)
+    WITHIN 15
+
+-- before anything has happened
+#TRACE (`sale` 1000) AT 0 WITH
+
+-- after time has passed and nobody has acted: the late price
+#TRACE (`sale` 1000) AT 0 WITH
+  WAITUNTIL 31
+
+-- after an act that is not the one owed, which made the machine work the price out
+#TRACE (`sale` 1000) AT 0 WITH
+  PARTY buyer DOES pay 1 AT 3
+
+-- the price is computed by the #TRACE
+#TRACE (`sale` (10 TIMES 100)) AT 0 WITH
+
+-- the whole act is an input
+GIVEN `the act` IS AN Action
+GIVETH DEONTIC Side Action
+`one act` MEANS
+  PARTY seller
+  MUST `the act`
+  WITHIN 3
+
+#TRACE (`one act` (deliver "one car")) AT 0 WITH
+
+-- the act reads a name the rule defines, and applies a function it defines
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`with a fee` MEANS
+  PARTY buyer
+  MUST pay (`with the fee` price)
+  WITHIN 30
+  WHERE
+    fee MEANS 25
+    `with the fee` p MEANS p PLUS fee
+
+#TRACE (`with a fee` 1000) AT 0 WITH
+
+-- the act is forbidden
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`not below` MEANS
+  PARTY seller
+  SHANT pay price
+  WITHIN 30
+
+#TRACE (`not below` 1000) AT 0 WITH
+
+-- the payment is left open, and the condition on it reads an input
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`at least` MEANS
+  PARTY buyer
+  MUST pay paid PROVIDED paid AT LEAST price
+  WITHIN 30
+
+#TRACE (`at least` 1000) AT 0 WITH
+
+-- the payment is left open, and the condition on it computes with an input
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`at least half` MEANS
+  PARTY buyer
+  MUST pay paid PROVIDED paid AT LEAST price DIVIDED BY 2
+  WITHIN 30
+
+#TRACE (`at least half` 1000) AT 0 WITH
+
+-- a name of the file's own stays as the rule writes it
+`the list price` MEANS 1000
+
+GIVETH DEONTIC Side Action
+`listed sale` MEANS
+  PARTY buyer
+  MUST pay (`the list price` PLUS 50)
+  WITHIN 30
+
+#TRACE `listed sale` AT 0 WITH
+
+-- a value with no written form
+GIVEN goods IS A Goods
+GIVETH DEONTIC Side Action
+`record of` MEANS
+  PARTY seller
+  MUST record goods
+  WITHIN 30
+
+#TRACE (`record of` (Goods "car" (DATETIME_FROM_DTZ (DATE_FROM_DMY 1 1 2000) (TIME_FROM_HMS 9 0 0) "Asia/Singapore"))) AT 0 WITH
+
+-- a value the #TRACE leaves unknown
+ASSUME `agreed price` IS A NUMBER
+
+#TRACE (`sale` `agreed price`) AT 0 WITH
+
+-- a value whose evaluation fails
+#TRACE (`sale` (1 DIVIDED BY 0)) AT 0 WITH

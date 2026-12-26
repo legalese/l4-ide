@@ -1,0 +1,14 @@
+-- legalese/l4-ide#1415: an act that binds one of its operands (`kind`, which any
+-- member of the declared type may take) and names another that the rule was
+-- handed (`price`) is tried for each member, with the price read back.
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Kind IS ONE OF big, small
+DECLARE Act IS ONE OF
+    buy HAS kind IS A Kind, price IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`purchase` MEANS PARTY Alice MUST buy kind price WITHIN 10
+
+#TRACE (`purchase` 1000) AT 0 WITH
