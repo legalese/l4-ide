@@ -17,7 +17,8 @@
 -- * for every obligation in force, the act that is its own @(party, action)@
 --   shape, stamped at the position's clock — the party as the machine forced
 --   it, or else evaluated in the obligation's own environment ('partyOf'),
---   and the action pattern instantiated ('patternExpr'); and
+--   and the action pattern instantiated ('patternExpr'), an operand that names
+--   a local of the rule worked out the same way ('actionOf'); and
 -- * for every distinct live deadline, a clock tick to just past it — a
 --   @WAITUNTIL@, the machine's own no-party event, stamped by 'tickPast' so
 --   that no other live deadline lies between.
@@ -28,17 +29,16 @@
 -- rule's own text establishes are kept apart there; nothing about the
 -- machine's routing is re-derived.
 --
--- A shape the what-if cannot instantiate — one that NAMES a local the residual
--- holds unforced and the replay cannot resolve (a @GIVEN@ nothing has read
--- yet), a party that cannot be worked out or has no written form ('partyOf'),
--- a binder of a type this module can build no value of — is
--- still listed, as 'Left' with the reason. It is not silently dropped: an
--- enabled set that omitted it would say "nothing else can happen". The
--- unforced-local one is told from a module-level name STATICALLY
--- ('openLocals'), before any replay: the replay evaluates the hypothetical in
--- the module's top-level environment, whose keys 'position' records
--- ('posReplayScope'), so a name the obligation closed over that is not among
--- them can only fail there.
+-- A shape the what-if cannot instantiate — a party or an operand of the action
+-- that cannot be worked out or has no written form ('valueIn'), a binder of a
+-- type this module can build no value of — is still listed, as 'Left' with the
+-- reason. It is not silently dropped: an enabled set that omitted it would say
+-- "nothing else can happen". An operand that names a local (a @GIVEN@, a
+-- @WHERE@ name) is told from one that names only what the module defines
+-- STATICALLY ('localsIn'), before any replay: the replay evaluates the
+-- hypothetical in the module's top-level environment, whose keys 'position'
+-- records ('posReplayScope'), so a name the obligation closed over that is not
+-- among them can only fail there.
 --
 -- == Deadlines
 --
@@ -57,7 +57,8 @@
 -- every prior event re-scrutinised before the hypothetical is. For a trace of
 -- /n/ events and /k/ live obligations with /d/ distinct deadlines that is
 -- /k + d/ evaluations of /n + 1/ events each. Nothing is cached across
--- candidates. This is what having no second semantics costs.
+-- candidates. Each party, and each operand that names a local, is evaluated
+-- once more to build the act. This is what having no second semantics costs.
 module L4.Lts.WhatIf
   ( -- * The rig: a checked module and a @#TRACE@ in it
     Rig (..)
@@ -104,8 +105,7 @@ module L4.Lts.WhatIf
   , patternBinders
   , binderTypes
   , fillBinders
-  , closedAction
-  , openLocals
+  , localsIn
   , unqualifiedName
   , reifyExpr
   , reifyNF
@@ -305,7 +305,7 @@ data Position = MkPosition
     -- itself is 'posDocEnv'), and the imports' ('rigEnv'). Builtins are known
     -- by their sort and are not listed. A local an obligation closed over — a
     -- pattern-bound or @GIVEN@-bound name — is not among them, which is how
-    -- 'openLocals' tells the two apart without a second resolver.
+    -- 'localsIn' tells the two apart without a second resolver.
   , posDocEnv :: !Environment
     -- ^ the environment the module's own declarations are evaluated in: its
     -- top-level bindings, as the replay's own pass built them, over the
@@ -431,13 +431,13 @@ data Candidate = MkCandidate
   , cdHypothetical :: !(Either Text Hypothetical)
     -- ^ 'Left' names why the shape could not be instantiated
   , cdShape        :: !(Maybe (Expr Resolved))
-    -- ^ for an act, the action as far as the residual could instantiate it
-    -- ('patternExpr' then 'reifyExpr'), kept for NAMING the candidate even
-    -- when 'cdHypothetical' is 'Left' because a local in it is still open
-    -- ('closedAction'). A pattern that BINDS keeps its binder standing by its
-    -- own name here, so the shape is the SET's: @Pay (Tenant OF "Alice")
-    -- (Landlord OF "Ms Ng") amount@. 'Nothing' when the pattern has no
-    -- expression form at all (a list pattern), and for a tick.
+    -- ^ for an act, the action as far as it could be instantiated
+    -- ('actionOf'), kept for NAMING the candidate even when 'cdHypothetical'
+    -- is 'Left' because an operand of it could not be worked out, which then
+    -- stands as the rule wrote it. A pattern that BINDS keeps its binder
+    -- standing by its own name here, so the shape is the SET's: @Pay (Tenant
+    -- OF "Alice") (Landlord OF "Ms Ng") amount@. 'Nothing' when the pattern
+    -- has no expression form at all (a list pattern), and for a tick.
   , cdBound        :: !(Maybe BoundAct)
     -- ^ when the action pattern binds: what the set is, and the witness the
     -- hypothetical carries. 'Nothing' for every other candidate.
@@ -549,13 +549,12 @@ data BoundScope
   deriving stock (Eq, Show)
 
 -- | Read the candidates off the position. In 'IO' because instantiating an
--- act reads the residual's heap, through 'reifyExpr' for the action, and works
--- out the party, which is evaluated ('partyOf').
+-- act reads the residual's heap, and works out the party ('partyOf') and each
+-- operand of the action that names a local of the rule ('actionOf').
 --
--- The action is checked before any replay for a name the replay cannot
--- resolve ('closedAction'), and the party is a value with no names in it but
--- constructors, so a candidate that cannot be built is listed with the list's
--- own sentence and never with the evaluator's internal error.
+-- An act is built only of values and of names the replay resolves, so a
+-- candidate that cannot be built is listed with the list's own sentence and
+-- never with the evaluator's internal error.
 --
 -- Each candidate's 'LiveNorm' is rendered ('renderLive') from the very
 -- 'RawObligation' its act is built from, so the label and the act cannot come
@@ -571,17 +570,17 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
     acts <- for (zip paired refs) \ ((raw, live), ref) -> do
       partyRead <- partyOf rig pos.posDocEnv raw
       let party = fst <$> partyRead
-      shape <- patternExpr raw.roEnv raw.roAction.action
-      bound <- boundActOf rig tr raw.roEnv raw.roAction
+      (shape, notWorkedOut) <- actionOf rig pos raw
+      bound <- boundActOf rig tr pos.posDocEnv raw.roEnv raw.roAction
       let hyp = do
             p <- party
             s <- shape
-            filled <- case bound of
+            traverse_ Left notWorkedOut
+            a <- case bound of
               Nothing -> Right s
               Just b  -> case b.baWitness of
                 Left why -> Left (noWitness b why)
                 Right vs -> Right (fillBinders vs s)
-            a <- closedAction pos.posReplayScope raw.roEnv filled
             pure Act {hyParty = p, hyAction = a, hyAt = clock}
       pure MkCandidate
         { cdKind = ActBy live
@@ -637,34 +636,79 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
 -- the lines that read such a thunk say what they read, whichever way it came
 -- to be known.
 --
--- Two things leave the act untried, each with a sentence that says which: the
+-- What leaves the act untried is 'valueIn''s to say.
+partyOf :: Rig -> Environment -> RawObligation NF -> IO (Either Text (Expr Resolved, Text))
+partyOf rig docEnv raw = case raw.roParty of
+  Right v -> spelled what (MkNF v)
+  Left e  -> valueIn rig docEnv raw.roEnv what e
+  where
+    what = MkSought {soughtName = "the party", soughtFor = "so the list cannot build an act by it"}
+
+-- | The action of an obligation in force, as an expression the replay can
+-- evaluate, and why any operand of it could not be worked out.
+--
+-- An operand is worked out when it names a local of the rule that the machine
+-- has not forced: @pay price@, with @price@ an input that no event has been
+-- compared with yet. The machine works it out when an act arrives, in the
+-- obligation's own environment, and so does this ('valueIn'), as 'partyOf'
+-- does the party. The act is then built with the value, and listed with it.
+--
+-- Any other operand is left as the rule writes it, read through the residual's
+-- heap ('patternExpr'): the names in it are ones the replay resolves.
+--
+-- An operand that cannot be worked out keeps its own words in the shape, so
+-- that the act can still be named, and its reason comes back beside it.
+actionOf :: Rig -> Position -> RawObligation NF -> IO (Either Text (Expr Resolved), [Text])
+actionOf rig pos raw = do
+  (worked, reasons) <- workOut raw.roAction.action
+  shape <- patternExpr raw.roEnv worked
+  pure (shape, reasons)
+  where
+    workOut = \ case
+      p@(PatExpr a e) -> do
+        read' <- reifyExpr raw.roEnv e
+        if null (localsIn pos.posReplayScope raw.roEnv read')
+          then pure (p, [])
+          else valueIn rig pos.posDocEnv raw.roEnv (operand e) e >>= \ case
+            Right (value, _) -> pure (PatExpr a value, [])
+            Left why         -> pure (p, [why])
+      PatApp a con ps -> do
+        worked <- traverse workOut ps
+        pure (PatApp a con (map fst worked), concatMap snd worked)
+      p -> pure (p, [])
+    operand e = MkSought {soughtName = "the value of " <> prettyLayout e, soughtFor = "so the list cannot build the act"}
+
+-- | What 'valueIn' is asked for, in the words of the sentence that says it has
+-- none: its name, and what that keeps the list from doing.
+data Sought = MkSought {soughtName :: !Text, soughtFor :: !Text}
+
+-- | What an expression of an obligation comes to, in the obligation's own
+-- environment: spelled as an expression the replay evaluates to the same
+-- value, and printed as the machine prints it.
+--
+-- Two things leave it without one, each with a sentence that says which: the
 -- evaluation failed, which is the evaluator's own message and is given as
 -- such, or the value cannot be spelled ('unwritable' names the part that
 -- cannot: a function, an assumed term, a date with a time and a zone, or a
 -- value nested beyond the depth at which the evaluator reads one).
-partyOf :: Rig -> Environment -> RawObligation NF -> IO (Either Text (Expr Resolved, Text))
-partyOf rig docEnv raw = case raw.roParty of
-  Right v -> spelled (MkNF v)
-  Left e -> do
-    r <- evalExprInEnvironment rig.rigConfig rig.rigEntityInfo rig.rigModule docEnv raw.roEnv e
-    case r of
-      Left msg -> pure (Left ("the party could not be worked out; the evaluator says: " <> msg))
-      Right nf' -> spelled nf'
-  where
-    spelled nf' = maybe (Left (noWrittenForm nf')) (\ e -> Right (e, prettyLayout nf')) <$> reifyNF nf'
+valueIn :: Rig -> Environment -> Environment -> Sought -> Expr Resolved -> IO (Either Text (Expr Resolved, Text))
+valueIn rig docEnv env what e =
+  evalExprInEnvironment rig.rigConfig rig.rigEntityInfo rig.rigModule docEnv env e >>= \ case
+    Left msg  -> pure (Left (what.soughtName <> " could not be worked out; the evaluator says: " <> msg))
+    Right nf' -> spelled what nf'
 
--- | The sentence for a party that has no written form, naming the part of it
--- that has none.
-noWrittenForm :: NF -> Text
-noWrittenForm nf' = "the party " <> fromMaybe "has no written form" (unwritable nf') <> ", so the list cannot build an act by it"
+-- | A normal form as 'valueIn' gives one.
+spelled :: Sought -> NF -> IO (Either Text (Expr Resolved, Text))
+spelled what nf' = maybe (Left noWrittenForm) (\ e -> Right (e, prettyLayout nf')) <$> reifyNF nf'
+  where
+    noWrittenForm = what.soughtName <> " " <> fromMaybe "has no written form" (unwritable nf') <> ", " <> what.soughtFor
 
 -- | The first part of a normal form that 'reifyValue' cannot spell and that
--- this names, said as a predicate of the party: that the party /is/ it, when
--- the party as a whole is, and that it /holds/ it when only a part of it is (a
--- record with a function in a field). 'Nothing' when every part can be
--- spelled, and when a part cannot be but is of a kind that this does not name
--- (a breach, say); 'noWrittenForm' then says no more than that the party has
--- no written form.
+-- this names, said as a predicate of the whole: that it /is/ it, when the
+-- whole is, and that it /holds/ it when only a part of it is (a record with a
+-- function in a field). 'Nothing' when every part can be spelled, and when a
+-- part cannot be but is of a kind that this does not name (a breach, say);
+-- 'spelled' then says no more than that it has no written form.
 unwritable :: NF -> Maybe Text
 unwritable = go True
   where
@@ -946,10 +990,6 @@ witnessPassedOver b vs = Text.concat
 -- the module declares. The set is still described — that is a fact of the
 -- rule's text — and the sentence says plainly that nothing was replayed, so it
 -- is never read as the machine's word.
---
--- This is deliberately NOT 'cannotChoose'. That sentence belongs to the other
--- refusal, a name the residual holds unforced ('openLocals'): there the
--- what-if cannot even say what the set is.
 noWitness :: BoundAct -> Text -> Text
 noWitness b why = Text.concat
   [ bindsClause b
@@ -973,8 +1013,8 @@ noWitness b why = Text.concat
 bindsClause :: BoundAct -> Text
 bindsClause b = "the rule binds " <> Text.intercalate " and " (map binderText b.baBinders)
 
--- | A binder, spelled as the rule wrote it and without its section — the same
--- spelling 'cannotChoose' uses, and the one the action printed beside it uses.
+-- | A binder, spelled as the rule wrote it and without its section — the
+-- spelling the action printed beside it uses.
 binderText :: Resolved -> Text
 binderText r = "`" <> unqualifiedName (getOriginal r) <> "`"
 
@@ -1130,10 +1170,9 @@ replay rig tr extra = do
 -- left standing as its own name. A pattern that binds therefore yields the
 -- SET's shape — @Pay (Tenant OF "Alice") (Landlord OF "Ms Ng") amount@ — and
 -- it is 'patternBinders' that says which names are open and 'candidatesOf'
--- that fills them with a witness ('BoundAct') or refuses. Whether what is left
--- still names a local the replay cannot resolve is 'closedAction''s question,
--- asked by 'candidatesOf' on the whole instantiated action, since a
--- constructor pattern's operands are each read here on their own.
+-- that fills them with a witness ('BoundAct') or refuses. An operand that
+-- names a local the machine has not forced is worked out before this is asked
+-- ('actionOf').
 patternExpr :: Environment -> Pattern Resolved -> IO (Either Text (Expr Resolved))
 patternExpr env = \ case
   PatVar _ v -> pure (Right (Var emptyAnno v))
@@ -1160,15 +1199,18 @@ patternBinders = go BoundWholeAction
 -- | What the what-if knows about a binding action pattern: the set, and one
 -- act drawn from it to try. 'Nothing' when the pattern binds nothing, which is
 -- every other candidate.
-boundActOf :: Rig -> Trace -> Environment -> RAction Resolved -> IO (Maybe BoundAct)
-boundActOf rig tr env act = case patternBinders act.action of
+boundActOf :: Rig -> Trace -> Environment -> Environment -> RAction Resolved -> IO (Maybe BoundAct)
+boundActOf rig tr docEnv env act = case patternBinders act.action of
   [] -> pure Nothing
   bs -> do
     let types = binderTypes rig.rigEntityInfo act.action
-    guardText <- for (guardOn (map (getUnique . snd) bs) act.provided) \ g ->
-      prettyLayout <$> reifyExpr env g
+        binders = map (getUnique . snd) bs
     values <- for bs \ (scope, v) ->
-      fmap (v,) <$> witnessFor rig tr env act.provided (Map.lookup (getUnique v) types) scope v
+      fmap (v,) <$> witnessFor rig tr docEnv env binders act.provided (Map.lookup (getUnique v) types) scope v
+    -- read after the witnesses, which work a threshold out, so that it is
+    -- printed as the number it comes to
+    guardText <- for (guardOn binders act.provided) \ g ->
+      prettyLayout <$> reifyExpr env g
     pure $ Just MkBoundAct
       { baScope   = if any ((== BoundWholeAction) . fst) bs then BoundWholeAction else BoundArgument
       , baBinders = map snd bs
@@ -1190,11 +1232,12 @@ fillBinders vs = Optics.transformOf (Optics.gplate @(Expr Resolved)) subst
 -- would be a guess, and the what-if guesses nothing:
 --
 --   1. the other side of a comparison in the @PROVIDED@ guard that has the
---      binder as a whole operand ('guardOther'), read through the residual's
---      heap: for @price >= 20@ that is @20@, and for a threshold the machine
---      has already computed it is the value the machine computed. Nothing here
---      decides whether the guard then HOLDS — a @price > 20@ whose threshold is
---      20 is passed over on the replay and 'confirmBound' says so;
+--      binder as a whole operand ('guardOther'): for @price >= 20@ that is
+--      @20@, and for a threshold that is a name or a computation it is the
+--      value it comes to ('valueIn'). One that reads a binder itself comes to
+--      nothing on its own and is not asked for. Nothing here decides whether
+--      the guard then HOLDS — a @price > 20@ whose threshold is 20 is passed
+--      over on the replay and 'confirmBound' says so;
 --   2. else the simplest value of the binder's declared type
 --      ('binderTypes'): @0@ for a @NUMBER@, @\"\"@ for a @STRING@, and the
 --      first constructor that takes no fields for a declared type;
@@ -1214,15 +1257,21 @@ fillBinders vs = Optics.transformOf (Optics.gplate @(Expr Resolved)) subst
 -- as the evaluator's internal error, or, silently and therefore worse, as the
 -- contract's answer for a value the contract was never given. A value that
 -- does not fit falls to route 2 rather than being shipped.
-witnessFor :: Rig -> Trace -> Environment -> Maybe (Expr Resolved) -> Maybe (Type' Resolved) -> BoundScope -> Resolved -> IO (Either Text (Expr Resolved))
-witnessFor rig tr env mprovided mty scope v = do
+witnessFor :: Rig -> Trace -> Environment -> Environment -> [Unique] -> Maybe (Expr Resolved) -> Maybe (Type' Resolved) -> BoundScope -> Resolved -> IO (Either Text (Expr Resolved))
+witnessFor rig tr docEnv env binders mprovided mty scope v = do
+  let usable e = closedValue rig.rigEntityInfo e
+        && all (\ ty -> fitsType rig.rigEntityInfo ty e) mty
+      readsBinder = any ((`elem` binders) . getUnique) . namesIn
+      -- its sentences are never shown: a threshold that has no value leaves
+      -- the witness to the next route
+      threshold = MkSought {soughtName = "the threshold", soughtFor = "so it gives no witness"}
   fromGuard <- case mprovided >>= guardOther (getUnique v) of
-    Nothing -> pure Nothing
-    Just e  -> do
-      e' <- reifyExpr env e
-      let usable = closedValue rig.rigEntityInfo e'
-            && all (\ ty -> fitsType rig.rigEntityInfo ty e') mty
-      pure (if usable then Just e' else Nothing)
+    Just e | not (readsBinder e) -> do
+      worked <- if closedValue rig.rigEntityInfo e
+        then pure (Just e)
+        else either (const Nothing) (Just . fst) <$> valueIn rig docEnv env threshold e
+      pure (mfilter usable worked)
+    _ -> pure Nothing
   pure case fromGuard of
     Just e  -> Right e
     Nothing -> case mty of
@@ -1270,10 +1319,8 @@ subExprs :: Expr Resolved -> [Expr Resolved]
 subExprs = Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved)))
 
 -- | Is this a value the replay can carry with no environment of its own —
--- built only from literals, lists and constructor applications? 'reifyExpr'
--- substitutes what the heap has FORCED and leaves everything else as written,
--- so this is how a threshold the machine has computed is told from the name of
--- one it has not.
+-- built only from literals, lists and constructor applications? This is how a
+-- threshold that is written out is told from one that has to be worked out.
 closedValue :: EntityInfo -> Expr Resolved -> Bool
 closedValue info = \ case
   Lit  _ _    -> True
@@ -1393,42 +1440,6 @@ nullaryConstructors info ty =
 unqualifiedName :: Name -> Text
 unqualifiedName = unqualifiedRawNameToText . rawName
 
--- | The refusal wording for a name the what-if would have to supply and
--- cannot: a local the residual holds unforced ('openLocals'). A bound variable
--- is a different case, with its own sentences ('noWitness',
--- 'witnessPassedOver'): there the what-if can say what the SET of acts is,
--- where an unforced local leaves it unable to say even that.
---
--- The name is spelled as the rule wrote it, without its section, so the two
--- halves of one line spell one name one way.
-cannotChoose :: Name -> Text
-cannotChoose v = "the action binds `" <> unqualifiedName v <> "`, which the list cannot choose"
-
--- | The refusal wording for a function local to the rule that the action
--- applies (@pay (f 3)@, with @f@ an input of the rule or a @WHERE@ local),
--- which the replay cannot resolve and the residual cannot read back: a
--- function is not a value 'reifyRef' can spell.
-appliesLocal :: Name -> Text
-appliesLocal f = "the action applies `" <> unqualifiedName f <> "`, a function local to the rule, which the list cannot supply"
-
--- | An instantiated action the replay can evaluate, or the reason it cannot:
--- the first local it still names that the residual holds unforced and the
--- replay's scope does not resolve. Asked BEFORE the replay, so the refusal is
--- the list's own sentence and never the evaluator's "Internal error:
--- amount is not in scope".
---
--- The action is read by 'reifyExpr', which leaves an unforced local standing
--- as its own name. The party needs no such check: 'partyOf' evaluates it.
-closedAction :: Set Unique -> Environment -> Expr Resolved -> Either Text (Expr Resolved)
-closedAction scope env e = case openLocals scope env e of
-  (v : _) -> Left (cannotChoose v)
-  []
-    -- a local named where 'openLocals' does not look, the head of an
-    -- application (@f 3@, @`twice` WITH y IS 3@): 'cannotChoose' would say the
-    -- act binds it, which it does not
-    | (f : _) <- openRefs scope env e -> Left (appliesLocal (getOriginal f))
-    | otherwise -> Right e
-
 -- | Every name an expression mentions, at every node: a variable, the head of
 -- an application whether its arguments are positional or named, the rule a
 -- genitive applies, and any other place a constructor of 'Expr' or of what it
@@ -1438,36 +1449,22 @@ closedAction scope env e = case openLocals scope env e of
 namesIn :: Expr Resolved -> [Resolved]
 namesIn = Optics.toListOf (Optics.gplate @Resolved)
 
--- | 'openLocals' over every name in the expression ('namesIn'), not only its
--- variables: a local applied as a function (@`f` 3@, @`f` WITH x IS 3@) is one
--- too. 'closedAction' asks 'openLocals' first, whose refusal the list's
--- consumers key on, and this only for a local it applies.
-openRefs :: Set Unique -> Environment -> Expr Resolved -> [Resolved]
-openRefs scope env e =
-  [ r
-  | r <- namesIn e
-  , let u = getUnique r
-  , Map.member u env
-  , u.sort /= 'b'
-  , not (Set.member u scope)
-  ]
-
--- | The names in an expression that the replay cannot resolve and the residual
--- cannot supply: each @Var@ whose unique the obligation's environment holds —
--- a local it closed over, still there after 'reifyExpr' because it is unforced
--- or unspellable — and that is neither a module top-level name nor an import
--- (the replay's scope, 'posReplayScope') nor a builtin (sort @\'b\'@, minted by
--- "L4.TypeCheck.Environment.TH"). In source order, once per occurrence.
+-- | The names in an expression that only the obligation can resolve: each one
+-- its environment holds — a local it closed over, still there after
+-- 'reifyExpr' because it is unforced or unspellable — that is neither a module
+-- top-level name nor an import (the replay's scope, 'posReplayScope') nor a
+-- builtin (sort @\'b\'@, minted by "L4.TypeCheck.Environment.TH"). Every name
+-- counts, not only the variables: a local applied as a function (@`f` 3@,
+-- @`f` WITH x IS 3@) is one too.
 --
--- A @Var@ the environment does NOT hold is left alone: it is bound inside the
+-- A name the environment does NOT hold is left alone: it is bound inside the
 -- expression itself (a @WHERE@ local, a lambda's input), or it is genuinely
 -- broken — and a genuinely broken one must reach the replay and fail there,
--- loudly, as 'Untried' with the evaluator's own message. This function narrows
--- only the case it can name with confidence.
-openLocals :: Set Unique -> Environment -> Expr Resolved -> [Name]
-openLocals scope env e =
-  [ getOriginal r
-  | Var _ r <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) e
+-- loudly, as 'Untried' with the evaluator's own message.
+localsIn :: Set Unique -> Environment -> Expr Resolved -> [Resolved]
+localsIn scope env e =
+  [ r
+  | r <- namesIn e
   , let u = getUnique r
   , Map.member u env
   , u.sort /= 'b'
@@ -1477,15 +1474,13 @@ openLocals scope env e =
 -- | Substitute what the residual's heap has already forced. A @Var@ bound in
 -- the obligation's environment to a forced value becomes that value's literal
 -- form ('reifyRef'); anything unforced, or not a value this can spell, is left
--- as written and resolves — or fails, loudly, as 'Untried' — when the replay
--- evaluates it in the module's environment ('closedAction' catches the
--- unforced-local case first). Every @Var@ in the expression is visited, under
--- any operator.
+-- as written. Every @Var@ in the expression is visited, under any operator.
 --
 -- This is how the action, the guard and the deadline are read. It does not
 -- look inside a reference that has not been evaluated, so an input of the rule
--- that the machine never forced stands as its own name. The party is not read
--- this way: 'partyOf' evaluates it.
+-- that the machine never forced stands as its own name. An operand of the
+-- action that still names one is then worked out ('actionOf'), and so is the
+-- party, which is not read this way at all ('partyOf').
 reifyExpr :: Environment -> Expr Resolved -> IO (Expr Resolved)
 reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
   Var a r -> case Map.lookup (getUnique r) env of

@@ -154,7 +154,7 @@ instance Pretty Log where
     LogRules msg -> pretty msg
     LogWebsocket wmsg -> "Websocket:" <+> pretty wmsg
     LogWorkingDirectory wd -> "Starting with working directory:" <+> pretty wd
-    LogAnalysisSlots n -> "Analyses (l4/verify, l4/coverage, l4/prove) run at most" <+> pretty n <+> "at once"
+    LogAnalysisSlots n -> "Analyses (l4/verify, l4/coverage, l4/prove, l4/obligations) run at most" <+> pretty n <+> "at once"
 
 instance Pretty WebsocketLog where
   pretty = \ case
@@ -199,7 +199,7 @@ serverOptionsParser =
           (Opa.long "cwd" <> Opa.metavar "DIR" <> Opa.help "The project folder. Default: the current folder"))
     <*> Opa.optional (Opa.option positive
           (Opa.long "max-analyses" <> Opa.metavar "N"
-            <> Opa.help "Run at most N analyses (l4/verify, l4/coverage, l4/prove) at once; more wait their turn. Default: half the server's threads, at least 1"))
+            <> Opa.help "Run at most N analyses (l4/verify, l4/coverage, l4/prove, l4/obligations) at once; more wait their turn. Default: half the server's threads, at least 1"))
     <*> (Opa.hsubparser
           (Opa.command "ws"
             (Opa.info

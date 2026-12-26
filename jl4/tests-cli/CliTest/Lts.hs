@@ -224,7 +224,7 @@ spec bin = describe "l4 lts" do
     sout `shouldBe` ""
     serr `shouldSatisfy` ("Type checking failed — nothing to list" `isInfixOf`)
 
-  it "says there is nothing to list, and exits 0, for a file with no #TRACE" do
+  it "says there is nothing to do, and exits 0, for a file with no #TRACE" do
     (code, sout, _) <- l4 ["lts", noTraceFixture]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("Nothing to list: the file has no #TRACE directive." `isInfixOf`)
+    lines sout `shouldBe` ["No #TRACE directives found in this file. Nothing to do."]

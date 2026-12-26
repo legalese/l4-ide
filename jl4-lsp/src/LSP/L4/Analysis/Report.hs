@@ -113,6 +113,9 @@ data Surface = Surface
   , evaluatorName :: Text
     -- ^ what evaluates a file's directives, for a report that leaves some
     -- to it
+  , contractsReader :: Text
+    -- ^ what reads a contract (a rule that returns DEONTIC), for a report that
+    -- passes contracts over
   , heading  :: Bool
     -- ^ whether the report starts with the analysis's name and the file, as
     -- a command's output does; a tool result has its own heading
@@ -124,6 +127,7 @@ cliSurface = Surface
   { option = ("--" <>)
   , helpHint = Just "see --help"
   , evaluatorName = "l4 run"
+  , contractsReader = "l4 lts"
   , heading = True
   }
 
@@ -140,6 +144,7 @@ serverSurface = Surface
       other -> other
   , helpHint = Nothing
   , evaluatorName = "evaluating the file"
+  , contractsReader = "the obligations analysis"
   , heading = False
   }
 
