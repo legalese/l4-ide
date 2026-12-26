@@ -169,6 +169,26 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **Not askable, because the record does not keep it** (Meng, card STATES, condition 3, 2026-12-26): whether a violated prohibition was made good; whether a right was claimed without its conditions being met, which leaves no trace; which emergency or which right it was, because the arguments of an action are not compared (`pay _` asks about every `pay`).
 - **There is no order, no chain and no cause in a read yet**: "performed before the second payment", "the one that armed this" and "because of" are for the pattern language that the words will be rebuilt on (card STATES; not built).
 
+### How often it refuses
+
+Measured on 2026-12-27 with a second program written from the specification, which made 80,000 reads of 2,000 random contracts (nested `RAND` and `ROR`, `LEST` under `LEST`, `EVERY`, rules used twice, many of them with a literal `BREACH`) and compared each with L4's.
+Of the reads it could answer, L4 answered 68% and refused 32%, and no answer it gave differed from the specification except in the open questions on this page.
+The refusals depend on what the contract had done at the read:
+
+| the contract at the read                                                            | refused |
+| ----------------------------------------------------------------------------------- | ------- |
+| no compound has decided                                                             | 0.2%    |
+| a `RAND` or `ROR` inside the contract has decided                                   | 26.9%   |
+| the contract itself, a top `RAND` or `ROR`, has breached, and no part inside it has | 71.5%   |
+| the contract itself has breached, and a part inside it has decided                  | 80.0%   |
+
+The program also made 16,000 reads of contracts that are chains of norms with `HENCE` and `LEST` and no compound; 4.5% of those were refused.
+A read made after a compound has decided is refused by name, whether or not the decision bears on it: the log cannot say which compound a read depends on, and the machine writes a compound's outcome after its operands have run.
+More than two fifths of those refusals are of a read that matches no norm at all, which would have answered "no" whatever the decision was; refusing them is the price of the check being blunt.
+The way out is to ask as at an instant before the decision, with `AS OF`, which is answered, or to ask before the compound decides.
+Guards written inside the contract are refused less: 24.9% of the 3,662 runs in which a guard was evaluated (a run counts if any of its guards was refused).
+Reducing these refusals without answering wrongly is legalese/l4-ide#1450.
+
 ## Beside a sibling
 
 A read may stand inside an operand of `RAND`, `ROR` or `EVERY`, and then it is answered from the record as the operands left it at earlier events, with the deadlines that the event shows have passed settled first, in the order they passed.
