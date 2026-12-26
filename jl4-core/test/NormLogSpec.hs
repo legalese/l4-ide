@@ -54,7 +54,7 @@ import L4.EvaluateLazy
   )
 import L4.Parser (execProgramParser)
 import L4.Print (prettyLayout)
-import L4.Syntax (DeonticModal (..), RawName (..), moduleReadsNormLog)
+import L4.Syntax (DeonticModal (..), RawName (..), ReadWord (..), moduleReadsNormLog, readWordFits, readWordText, readWordsFor)
 import L4.TypeCheck.Types (AnchorRefusal (..), CheckResult (..), CheckErrorWithContext (..), CheckError (..), CheckWarning (..), ReadRefusal (..))
 import L4.TracePolicy (apiDefaultPolicy)
 
@@ -1446,7 +1446,9 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         -- deliver was armed from the top level, so under LEST there is none
         holds (lestPay "EVER FAILED (PARTY Alice MUST deliver UNDER LEST)") `shouldReturn` False
         -- a MAY read of a norm that is only ever a MUST is a check error (R9), not a run
-        refusals (lestPay "EVER FAILED (PARTY Alice MAY deliver)") `shouldBe` [ReadMatchesNoSite (NormalName "deliver")]
+        refusals (lestPay "LAPSED (PARTY Alice MAY deliver)") `shouldBe` [ReadMatchesNoSite (NormalName "deliver")]
+        -- and a word that cannot fit a MAY (a permission does not fail) is refused for that, first
+        refusals (lestPay "EVER FAILED (PARTY Alice MAY deliver)") `shouldSatisfy` (ReadWordNotForModal ReadEverFailed DMay `elem`)
 
       it "R3: AS OF reads the past: a norm performed at 4 was still outstanding as of 2, and not as of 5" do
         let asOf t =
@@ -1471,8 +1473,8 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
               , "  PARTY Alice DOES pay 2 AT 6"
               ]
             both rs = (length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed ])
-        rsA <- run False (src (inside "FAILED AND NOT CURED"))
-        rsB <- run False (src (inside "CURED BY REPARATION"))
+        rsA <- run False (src (inside "UNCURED"))
+        rsB <- run False (src (inside "REPAIRED"))
         -- the first pay is performed in either; the second only where the read holds
         both rsA `shouldBe` 2
         both rsB `shouldBe` 1
@@ -1548,12 +1550,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
             event w = [ "x MEANS " <> w <> " (PARTY Tenant DOES pay AT 30)" ]
             -- with a modal in the same place the text is a regulative
             regulative w = [ "x MEANS " <> w <> " (PARTY Tenant MUST pay)" ]
-        -- CURED BY REPARATION is not in this list: BY is a keyword, so
-        -- that text was never an application, with or without a read
-        for_ [ "OUTSTANDING", "EVER FAILED", "FAILED AND NOT CURED" ] \ w ->
+        -- each of the nine phrases (the words are readWordText's: none contains a keyword)
+        let phrases = map readWordText [minBound .. maxBound]
+        length phrases `shouldBe` 9
+        for_ phrases \ w ->
           (w, isRead (event w)) `shouldBe` (w, Just False)
-        -- the control: each of the four is a read of a bracketed regulative
-        for_ [ "OUTSTANDING", "EVER FAILED", "FAILED AND NOT CURED", "CURED BY REPARATION" ] \ w ->
+        -- the control: each is a read of a bracketed regulative
+        for_ phrases \ w ->
           (w, isRead (regulative w)) `shouldBe` (w, Just True)
 
       it "R13: an argument other than _ in a read pattern is a parse error (loud, and it does not say why)" do
@@ -1684,6 +1687,140 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         checked own `shouldBe` True
         rs <- run False (src own)
         length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "deliver" ] `shouldBe` 1
+
+      -- STATES B (Meng's instruction of 2026-12-26: build B first, with comprehensive tests of
+      -- every word against every kind of rule; then C; then B again on C's primitives). The
+      -- table is the proof the rebuild on C has to pass: it asks every word that fits a kind of
+      -- rule at every state the rule can be in, with the asker and the rule on the two sides of
+      -- a RAND written both ways round, and every word that does not fit is a check error.
+      describe "STATES B: every word against every kind of rule" do
+        let prologueS =
+              [ "DECLARE Person IS ONE OF Alice, Bob"
+              , "DECLARE Action IS ONE OF deliver, repair, ask"
+              , ""
+              , "GIVETH DEONTIC Person Action"
+              ]
+            srcS body = Text.unlines (prologueS <> body)
+            errorsS body = case checkWithImports (vfsFromList []) (srcS body) of
+              Left _  -> Nothing
+              Right r -> Just r.tcdErrors
+            refusalsS body = case errorsS body of
+              Just es -> [ r | e <- es, ReadNormRefused r _ <- [e.kind] ]
+              Nothing -> []
+            modalText = \ case { DMust -> "MUST"; DMay -> "MAY"; DMustNot -> "SHANT"; DDo -> "DO" }
+            askedOf w m = readWordText w <> " (PARTY Alice " <> modalText m <> " deliver)"
+            -- Bob asks at 20, if the read holds as at 20
+            bobAsks w m = "PARTY Bob MUST ask PROVIDED " <> askedOf w m <> " WITHIN 100"
+            -- a kind of rule in a state: Alice's side, the events before Bob's at 20, and the
+            -- words that are true of it then. An event of Alice's that nothing takes ("ask" at
+            -- 10) lets the deadlines before it settle, so that what they decided is in the log
+            -- at an earlier event than Bob's read (N19: a sibling's entry at the same event is
+            -- not seen).
+            scenarios :: [(String, DeonticModal, Text.Text, [Text.Text], [ReadWord])]
+            scenarios =
+              [ ("a MUST still owed", DMust, "PARTY Alice MUST deliver WITHIN 50", [], [ReadOutstanding])
+              , ("a MUST performed", DMust, "PARTY Alice MUST deliver WITHIN 50", ["PARTY Alice DOES deliver AT 1"], [ReadPerformed])
+              , ("a MUST failed, its reparation still owed", DMust
+                , "PARTY Alice MUST deliver WITHIN 3 LEST (PARTY Alice MUST repair WITHIN 100)"
+                , ["PARTY Alice DOES ask AT 10"], [ReadEverFailed, ReadUncured])
+              , ("a MUST failed, its reparation performed", DMust
+                , "PARTY Alice MUST deliver WITHIN 3 LEST (PARTY Alice MUST repair WITHIN 100)"
+                , ["PARTY Alice DOES ask AT 10", "PARTY Alice DOES repair AT 12"], [ReadEverFailed, ReadRepaired])
+              , ("a MAY still open", DMay, "PARTY Alice MAY deliver WITHIN 50", [], [ReadOutstanding])
+              , ("a MAY exercised", DMay, "PARTY Alice MAY deliver WITHIN 50", ["PARTY Alice DOES deliver AT 1"], [ReadExercised])
+              , ("a MAY lapsed", DMay, "PARTY Alice MAY deliver WITHIN 3", ["PARTY Alice DOES ask AT 10"], [ReadLapsed])
+              , ("a SHANT still binding", DMustNot, "PARTY Alice SHANT deliver WITHIN 50", [], [ReadOutstanding])
+              , ("a SHANT violated", DMustNot
+                , "PARTY Alice SHANT deliver WITHIN 50 LEST (PARTY Alice MUST repair WITHIN 100)"
+                , ["PARTY Alice DOES deliver AT 1"], [ReadViolated])
+              , ("a SHANT kept", DMustNot, "PARTY Alice SHANT deliver WITHIN 3", ["PARTY Alice DOES ask AT 10"], [ReadKept])
+              ]
+        for_ scenarios \ (name, m, aliceSide, prior, truths) ->
+          for_ (readWordsFor m) \ w ->
+            for_ [False, True] \ swapped ->
+              it (name <> ", " <> Text.unpack (readWordText w) <> (if swapped then ", the sides written the other way round" else "")) do
+                let side1 = "(" <> aliceSide <> ")"
+                    side2 = "(" <> bobAsks w m <> ")"
+                    (l, r) = if swapped then (side2, side1) else (side1, side2)
+                    body = [ "c MEANS " <> l <> " RAND " <> r, "#TRACE c AT 0 WITH" ]
+                           <> map ("  " <>) (prior <> ["PARTY Bob DOES ask AT 20"])
+                fmap null (errorsS body) `shouldBe` Just True
+                rs <- run False (srcS body)
+                map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+                let bobAsked = not (null [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "ask" ])
+                bobAsked `shouldBe` (w `elem` truths)
+
+        it "a word that cannot fit the kind of rule it asks about is a check error, for every word and every kind of rule" do
+          for_ [DMust, DMay, DMustNot] \ m ->
+            for_ [minBound .. maxBound :: ReadWord] \ w -> do
+              let body =
+                    [ "c MEANS"
+                    , "  PARTY Alice " <> modalText m <> " deliver WITHIN 3"
+                    , "  HENCE (PARTY Bob MUST ask PROVIDED " <> askedOf w m <> " WITHIN 10)"
+                    ]
+              -- the module checked at all (a parse error would give no refusal and pass for the wrong reason)
+              (m, w, isJust (errorsS body)) `shouldBe` (m, w, True)
+              (m, w, refusalsS body) `shouldBe` (m, w, if readWordFits w m then [] else [ReadWordNotForModal w m])
+              -- a word that fits is a clean check; one that does not is the only error
+              fmap length (errorsS body) `shouldBe` Just (if readWordFits w m then 0 else 1)
+
+        -- a read beside a sibling's write (STATES condition 5; N19, N20): the answer never depends
+        -- on which side is written first, which member is listed first, or which goes first
+        describe "a read beside a sibling's write, the sides in either order" do
+          let prologueE =
+                [ "IMPORT prelude"
+                , "DECLARE Actor IS ONE OF P, Q"
+                , "DECLARE Step IS ONE OF"
+                , "    Go HAS who IS AN Actor"
+                , "    Look"
+                , ""
+                , "GIVETH A DEONTIC Actor Step"
+                ]
+              srcE body = Text.unlines (prologueE <> body)
+              exercised rs h = length [ () | e <- fatesOf 0 rs, e.neFate == FateExercised, e.neActionHead == Just h ]
+              refused rs = "here the norm log" `Text.isInfixOf` Text.pack (show (map (.result) rs))
+              guardNot = "PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100"
+              lookRead = "PARTY P MAY Look PROVIDED EXERCISED (PARTY _ MAY Go _) WITHIN 100"
+          for_ ["P, Q", "Q, P"] \ listing ->
+            for_ [("P", "Q"), ("Q", "P")] \ (first, second) ->
+              it ("EVERY, members listed " <> Text.unpack listing <> ", " <> Text.unpack first <> " goes first: the one that goes second is blocked") do
+                rs <- run False (srcE
+                  [ "c MEANS EVERY a IN LIST " <> listing <> " MAY Go a " <> guardNot
+                  , "#TRACE c AT 0 WITH"
+                  , "  PARTY " <> first <> " DOES Go " <> first <> " AT 1"
+                  , "  PARTY " <> second <> " DOES Go " <> second <> " AT 2" ])
+                refused rs `shouldBe` False
+                exercised rs "Go" `shouldBe` 1
+          it "EVERY, two members for one party at one event: refused by name, whichever it is that reads" do
+            rs <- run False (srcE
+              [ "c MEANS EVERY a IN LIST P, P MAY Go a " <> guardNot
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY P DOES Go P AT 1" ])
+            refused rs `shouldBe` True
+          for_ ["P, Q", "Q, P"] \ listing ->
+            for_ [False, True] \ swapped -> do
+              let members = "(EVERY a IN LIST " <> listing <> " MAY Go a WITHIN 100)"
+                  pair r = if swapped then "(" <> r <> ") RAND " <> members else members <> " RAND (" <> r <> ")"
+                  how = " (listed " <> Text.unpack listing <> ", sides " <> (if swapped then "swapped" else "as written") <> ")"
+              it ("a reader beside EVERY, at a later event than the member's write: answered" <> how) do
+                rs <- run False (srcE
+                  [ "c MEANS " <> pair lookRead
+                  , "#TRACE c AT 0 WITH"
+                  , "  PARTY Q DOES Go Q AT 1"
+                  , "  PARTY P DOES Look AT 2" ])
+                refused rs `shouldBe` False
+                (exercised rs "Go", exercised rs "Look") `shouldBe` (1, 1)
+              it ("a reader beside EVERY, at the same event as the member's write: refused by name" <> how) do
+                rs <- run False (srcE
+                  [ "c MEANS " <> pair ("PARTY P MAY Go P " <> guardNot)
+                  , "#TRACE c AT 0 WITH"
+                  , "  PARTY P DOES Go P AT 1" ])
+                refused rs `shouldBe` True
+
+        it "every word fits at least one kind of rule, and OUTSTANDING fits them all" do
+          for_ [minBound .. maxBound :: ReadWord] \ w ->
+            filter (readWordFits w) [DMust, DMay, DMustNot] `shouldNotBe` []
+          filter (readWordFits ReadOutstanding) [DMust, DMay, DMustNot, DDo] `shouldBe` [DMust, DMay, DMustNot, DDo]
 
       it "R17: a MUST pattern reads a norm written with DO, as the checker already takes it to (review of P2b, B3)" do
         -- the checker maps DO to MUST when it looks for a site, so a read of

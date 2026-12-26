@@ -1065,11 +1065,35 @@ CURED BY REPARATION  (PARTY _ MUST `pay` _ _ UNDER HENCE)
 3. **A bare pattern matches every branch.**
    `UNDER LEST` narrows it to the norms armed by a `LEST`, `UNDER HENCE` to those armed by a `HENCE`.
 4. **Four phrases, and nothing else.**
+   _Superseded 2026-12-26 by the two rulings below: nine phrases, and `FAILED AND NOT CURED` and `CURED BY REPARATION` are now `UNCURED` and `REPAIRED`._
    `OUTSTANDING`, `EVER FAILED`, `FAILED AND NOT CURED`, `CURED BY REPARATION`, each with an optional `AS OF <instant>`, and `THE INSTANT` (§6.4).
    `EVER FAILED` is §6.1 N13's "failed"; the counts and windows are P3's and are not built.
    An argument pattern other than `_` is not part of the grammar (the entry holds the action as written, not as evaluated, §6.4): it is a parse error at the argument, loud and not named (test R13), and the number of `_` that the constructor's fields need is checked by name (R5).
 5. **`NOW` stays the wall clock**, with the warning inside a `PROVIDED` that §6.4 built.
    The words of the read are in one table in the source, so a ruling for other words changes that table and the tests that name them.
+
+**Rulings of 2026-12-26 on the words: cards CURED and STATES** (bench page https://claude.ai/artifact/H5KduqPLFBoPaZtsB8pQGc, "Open Rulings", read from Meng's marks at 2026-12-26T02:56Z).
+
+- **CURED: accepted, option A, at 02:36Z: the words `REPAIRED` and `UNCURED`.**
+  Meng's note: "Against B on greppability grounds. I know `\b` but most people apparently don't."
+  The card's conditions, all in force:
+  (1) a permission that merely lapsed is not a repair (built: `Read.hs`, `fulfilled`, `Lapsed -> Right False`; before it a lapse counted as a cure, decided by Claude 2026-11-24, which the paragraph under N8 above records);
+  (2) the reference page says that a duty which never failed is neither, and what the words do not cover: a waiver, a payment by a guarantor, a failure that went straight to breach, and a broken ban;
+  (3) it says that both can be true when several duties match, and explains `REPAIRED` as repaired by the party that failed;
+  (4) two sentences of the how-to draft that defined "failed" and "cured" wrongly are corrected;
+  (5) the change is made in #893, which also depended on STATES.
+  Built 2026-12-26 on #893's branch: `FAILED AND NOT CURED` is `UNCURED`, `CURED BY REPARATION` is `REPAIRED` (`ReadUncured`, `ReadRepaired`), the reference page and the how-to draft use the new words, and no old spelling is kept.
+- **STATES: no mark was set at the time of reading; Meng's note at 02:39Z is the instruction:** "Let's build B first with comprehensive tests. Then we build C and then rebuild B as a product on top of C's primitives."
+  His lean: "Can we do C and then compose B on top of C?"
+  Option B is built with its printed conditions (assumed, not ruled, because no mark was set: the note is read as the instruction to build B first):
+  (1) the new words are `PERFORMED`, `VIOLATED`, `KEPT`, `EXERCISED` and `LAPSED`; each can be asked `AS OF` an instant; `EVER FAILED` stays, and there is no general `EVER`;
+  (2) every phrase, old or new, that cannot fit the kind of rule it is asked about is a check error that names the right word (`ReadWordNotForModal`): asking `EVER FAILED` about a ban points to `VIOLATED` or `KEPT`;
+  (3) the reference page says what cannot be asked: whether a broken ban was made good; whether a right was claimed without meeting its conditions, which leaves no trace; and which emergency or which right it was, because arguments are not compared;
+  (4) the wildcard is `_` and nothing else, which goes past two earlier rulings, the three readable states (N13) and "only the four phrases" (N4b), and this paragraph says so;
+  (5) before #893 goes forward it is brought up to date and tested again, and the treaty example is written and run (done 2026-12-26: `jl4/examples/ok/norm-log/treaty-article-4.l4`; it was refused at run time because the two rules run side by side, so making that safe was built, as its own commit: the paragraph on a read inside an operand, below);
+  (6) no order, chains or causes in this step.
+  The tests of every word against every kind of rule are "STATES B" in `NormLogReadSpec.hs` (the pure reader: every word at every state of a `MUST`, a `DO`, a `MAY` and a `SHANT`) and `NormLogSpec.hs` (a run: every word that fits each kind of rule, at every state it can be in, with the asker and the rule on the two sides of a `RAND` written both ways round; and the check error for every word that does not fit): they are the proof the rebuild on the pattern language (C) has to pass.
+  C, the pattern language, is not designed here and not built.
 
 **What I decided myself (assumed, not ruled).**
 

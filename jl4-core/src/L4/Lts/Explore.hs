@@ -2947,7 +2947,7 @@ finish ex acc = MkGraph
                         (Just [ i | k <- Set.toList acc.acMergedKeys, Just i <- [Map.lookup k acc.acSeen] ])
                     | not (Set.null acc.acMerged) ]
                  <> [ MkUntriedNote "positions that differ only in the norm log"
-                        "a rule reads the norm log (OUTSTANDING, EVER FAILED, FAILED AND NOT CURED or CURED BY REPARATION), and a state does not keep it: two positions that differ only in what became of a norm are one state here, so an answer that depends on such a read is not shown for every history that reaches the state"
+                        "a rule reads the norm log (OUTSTANDING, PERFORMED, EVER FAILED, UNCURED, REPAIRED, EXERCISED, LAPSED, VIOLATED or KEPT), and a state does not keep it: two positions that differ only in what became of a norm are one state here, so an answer that depends on such a read is not shown for every history that reaches the state"
                         0
                         Nothing
                     | ex.exSites.rsReadsNormLog ]

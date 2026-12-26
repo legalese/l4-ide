@@ -18,7 +18,7 @@ module NormLogReadSpec (spec) where
 
 import qualified Data.Text as Text
 import Data.Foldable (for_)
-import Data.List (find)
+import Data.List (find, sort)
 
 import L4.Evaluate.NormLog
 import L4.Evaluate.NormLog.Read
@@ -264,6 +264,14 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
     it "a party the machine never forced stops the read instead of being guessed" do
       let es = ofNorm 2 (\ e -> e {neBearer = UnknownBearer}) (failedAt10 <> [ fateAt FatePerformed 12 2 ])
       cured 12 es 1 `shouldBe` Left (BearerNotKnown (ref 2) UnknownBearer)
+    it "a MAY reparation that merely lapsed is not a repair: REPAIRED is false and UNCURED true (CURED card, condition 1)" do
+      let es = failedAt10 <> [ modalled DMay (fateAt FateLapsed 12 2) ]
+          topPay = (readPattern AnyBearer DMust "pay" ReadAnyBranch) {npBranch = TopLevel}
+      cured 12 es 1 `shouldBe` Right False
+      answerRead ReadRepaired 12 topPay es `shouldBe` Right False
+      answerRead ReadUncured 12 topPay es `shouldBe` Right True
+      -- a reparation that was performed is one
+      answerRead ReadRepaired 12 topPay (failedAt10 <> [ fateAt FatePerformed 12 2 ]) `shouldBe` Right True
     it "a lapsed MAY whose own LEST reached a BREACH is not a cure" do
       let es = failedAt10 <> [ fateAt FateLapsed 12 2, breachFrom 2 12 ]
       cured 11 es 1 `shouldBe` Right False
@@ -403,15 +411,63 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
       ask ReadEverFailed 30 (failedAt10 <> [ fateAt FatePerformed 12 2 ]) `shouldBe` Right True
       let violated = [ modalled DMustNot (armedAt 1 1), modalled DMustNot (fateAt FateViolated 3 1) ]
       answerRead ReadEverFailed 9 (readPattern AnyBearer DMustNot "pay" ReadAnyBranch) violated `shouldBe` Right False
-    it "FAILED AND NOT CURED, and CURED BY REPARATION, follow N8's cure" do
+    it "UNCURED, and REPAIRED, follow N8's cure" do
       let repaired = failedAt10 <> [ fateAt FatePerformed 12 2 ]
-      ask ReadFailedNotCured 11 repaired `shouldBe` Right True
-      ask ReadCuredByReparation 11 repaired `shouldBe` Right False
-      ask ReadFailedNotCured 12 repaired `shouldBe` Right False
-      ask ReadCuredByReparation 12 repaired `shouldBe` Right True
+      ask ReadUncured 11 repaired `shouldBe` Right True
+      ask ReadRepaired 11 repaired `shouldBe` Right False
+      ask ReadUncured 12 repaired `shouldBe` Right False
+      ask ReadRepaired 12 repaired `shouldBe` Right True
       -- a norm that never failed is neither
-      ask ReadFailedNotCured 30 [ armedAt 1 1, fateAt FatePerformed 3 1 ] `shouldBe` Right False
-      ask ReadCuredByReparation 30 [ armedAt 1 1, fateAt FatePerformed 3 1 ] `shouldBe` Right False
+      ask ReadUncured 30 [ armedAt 1 1, fateAt FatePerformed 3 1 ] `shouldBe` Right False
+      ask ReadRepaired 30 [ armedAt 1 1, fateAt FatePerformed 3 1 ] `shouldBe` Right False
+    describe "STATES B: every word against every state a norm of every modal can be in" do
+      -- the nine words, each as at 20 over a norm armed at 1 and decided by the entries given;
+      -- a table of the words that are true, and only those. The pattern reads the norms armed
+      -- from the top level, so that a reparation a failure armed is not itself read.
+      let allWords = [minBound .. maxBound] :: [ReadWord]
+          top m = (readPattern AnyBearer m "pay" ReadAnyBranch) {npBranch = TopLevel}
+          armed m = modalled m (armedAt 1 1)
+          fate m f t n = modalled m (fateAt f t n)
+          reparation m = child ViaLest 1 (modalled m (armedAt 10 2))
+          table :: [(String, DeonticModal, [NormEntry], [ReadWord])]
+          table =
+            [ ("a MUST armed", DMust, [armed DMust], [ReadOutstanding])
+            , ("a MUST performed", DMust, [armed DMust, fate DMust FatePerformed 5 1], [ReadPerformed])
+            , ("a MUST failed to its LEST, the reparation owed", DMust
+              , [armed DMust, fate DMust (FateFailed FailedToLest) 10 1, reparation DMust], [ReadEverFailed, ReadUncured])
+            , ("a MUST failed to its LEST, the reparation performed", DMust
+              , [armed DMust, fate DMust (FateFailed FailedToLest) 10 1, reparation DMust, fate DMust FatePerformed 12 2]
+              , [ReadEverFailed, ReadRepaired])
+            , ("a MUST failed to its LEST, the reparation failed too", DMust
+              , [armed DMust, fate DMust (FateFailed FailedToLest) 10 1, reparation DMust, fate DMust (FateFailed FailedToBreach) 12 2]
+              , [ReadEverFailed, ReadUncured])
+            , ("a MUST failed to a breach", DMust, [armed DMust, fate DMust (FateFailed FailedToBreach) 10 1], [ReadEverFailed, ReadUncured])
+            , ("a MUST failed to a join", DMust, [armed DMust, fate DMust (FateFailed FailedToJoin) 10 1], [ReadEverFailed, ReadUncured])
+            , ("a DO armed", DDo, [armed DDo], [ReadOutstanding])
+            , ("a DO performed", DDo, [armed DDo, fate DDo FatePerformed 5 1], [ReadPerformed])
+            , ("a DO failed", DDo, [armed DDo, fate DDo (FateFailed FailedToBreach) 10 1], [ReadEverFailed, ReadUncured])
+            , ("a MAY armed", DMay, [armed DMay], [ReadOutstanding])
+            , ("a MAY exercised", DMay, [armed DMay, fate DMay FateExercised 5 1], [ReadExercised])
+            , ("a MAY lapsed", DMay, [armed DMay, fate DMay FateLapsed 10 1], [ReadLapsed])
+            , ("a SHANT armed", DMustNot, [armed DMustNot], [ReadOutstanding])
+            , ("a SHANT violated", DMustNot, [armed DMustNot, fate DMustNot FateViolated 5 1], [ReadViolated])
+            , ("a SHANT kept", DMustNot, [armed DMustNot, fate DMustNot FateKept 10 1], [ReadKept])
+            ]
+          -- the pattern reads a DO as a MUST, as a rule's own is written
+          patternFor = \ case { DDo -> DMust; m -> m }
+      for_ table \ (name, m, es, truths) ->
+        it (name <> ": the words that are true at 20, and no other") do
+          let trueAt d = [ w | w <- allWords, answerRead w d (top (patternFor m)) es == Right True ]
+          trueAt 20 `shouldBe` filter (`elem` truths) allWords
+      for_ table \ (name, m, es, _) ->
+        it (name <> ": before it was armed no word is true") do
+          [ w | w <- allWords, answerRead w 0 (top (patternFor m)) es /= Right False ] `shouldBe` []
+      for_ table \ (name, m, es, _) ->
+        it (name <> ": between its arming and its first fate only OUTSTANDING is true") do
+          let fates = [ t | e <- es, e.neNorm == Just (ref 1), e.neFate /= FateArmed, Just t <- [e.neObserved] ]
+          for_ (take 1 (sort fates)) \ t0 ->
+            [ w | w <- allWords, answerRead w (t0 - 1) (top (patternFor m)) es == Right True ] `shouldBe` [ReadOutstanding]
+
     it "UNDER LEST and UNDER HENCE narrow the pattern to the norms armed that way" do
       let reparation = readPattern AnyBearer DMust "pay" ReadUnderLest
           fresh = readPattern AnyBearer DMust "pay" ReadUnderHence

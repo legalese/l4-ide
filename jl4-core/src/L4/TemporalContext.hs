@@ -211,7 +211,7 @@ data CtxReads = MkCtxReads
   , crNormRead :: !Bool
     -- ^ NORM-LOG-SPEC N4b (built by Claude 2026-11-24, pending Meng's review):
     -- did the force READ THE NORM LOG (an @OUTSTANDING@, @EVER FAILED@,
-    -- @FAILED AND NOT CURED@ or @CURED BY REPARATION@)? Unlike a @RECALL@'s
+    -- @UNCURED@ or @REPAIRED@)? Unlike a @RECALL@'s
     -- snapshot per scope, such a value is never served again: the norm log
     -- grows between one guard and the next within one scope and one instant,
     -- so a rule with no inputs that reads a fate, used in two guards, must

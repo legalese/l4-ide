@@ -6,9 +6,12 @@ A second payment counts only once the first is settled.
 A waiver applies only to a duty that is still outstanding.
 While a contract runs, L4 keeps a record of what became of each duty, permission and prohibition in it, and the phrases on this page ask that record a question from inside a rule.
 
-**Status (2026-11-27): the spelling on this page is decided by Claude 2026-11-24, pending Meng's review, and so are five of the rules it describes, each marked where it stands: an `AS OF` after the contract's clock is refused, `MUST` matches a norm written with `DO`, and `UNDER LEST` and `UNDER HENCE` are not checked against the module (all decided by Claude 2026-11-26); the clock and the norms of a run are kept after it, and a contract run started inside another is part of it (both decided by Claude 2026-11-27).**
-Whether the four phrases below are the right words is a question for Meng (card N4b of the norm log's rulings, `specs/todo/NORM-LOG-SPEC.md` §6.5).
-If Meng rules for other words, the words on this page change and what they do does not.
+**Status (2026-12-26): the words on this page were ruled by Meng on 2026-12-26 (the cards CURED and STATES of the open rulings), and the rest of the spelling and five of the rules it describes are decided by Claude, pending Meng's review, each marked where it stands: an `AS OF` after the contract's clock is refused, `MUST` matches a norm written with `DO`, and `UNDER LEST` and `UNDER HENCE` are not checked against the module (all decided by Claude 2026-11-26); the clock and the norms of a run are kept after it, and a contract run started inside another is part of it (both decided by Claude 2026-11-27).**
+**Meng ruled card CURED on 2026-12-26: option A, the words `REPAIRED` and `UNCURED`, with five conditions (a permission that merely lapsed is not a repair; the page says what the words do not cover; both can be true when several duties match).**
+His note: "Against B on greppability grounds. I know `\b` but most people apparently don't."
+**On card STATES he set no mark and wrote:** "Let's build B first with comprehensive tests. Then we build C and then rebuild B as a product on top of C's primitives."
+So this page has one word for each state the record keeps, and nothing else yet (no order, no chains, no causes).
+The tests that every word keeps its meaning against every kind of rule are in `jl4-core/test/NormLogSpec.hs` and `NormLogReadSpec.hs` ("STATES B"), and are what the later rebuild on the pattern language has to pass.
 Nothing on this page is in a released `l4` until the branch that builds it is merged.
 
 ## Words used here
@@ -16,21 +19,33 @@ Nothing on this page is in a released `l4` until the branch that builds it is me
 A **"norm"** is one duty (`MUST`), permission (`MAY`) or prohibition (`SHANT`) as it applies to one party in one running contract.
 The **"norm log"** is the record L4 keeps while the contract runs, of what became of each norm: it was armed, performed, left to lapse, failed, or repaired by a `LEST`.
 A norm **"failed"** when its deadline passed with nothing done.
-A prohibited thing that was done is **"violated"** instead, and a permission nobody took up **"lapses"**; neither counts as failed here.
-A failure is **"cured"** when the reparation its `LEST` armed was itself fulfilled.
+A norm is **"performed"** when the duty was done, a permission is **"exercised"** when it was used and **"lapses"** when nobody used it before its deadline, and a prohibition is **"violated"** when the prohibited thing was done and **"kept"** when its window ended with it not done; none of these counts as failed here.
+A failure is **"repaired"** when the reparation its `LEST` armed was itself performed (or kept, or exercised: a permission that merely lapsed repairs nothing).
 An **"instant"** is a time on the contract's own clock, a `NUMBER` like the times in a `#TRACE`.
 
-## The four questions
+## The nine questions
 
 Each phrase is a question about a norm, as at an instant.
 Each is a `BOOLEAN`: true when any norm that matches the pattern (below) is in that state.
+There is one word for each state, and each kind of rule has the words that fit it:
 
-| Phrase                 | True when, as at the instant                                                   |
-| ---------------------- | ------------------------------------------------------------------------------ |
-| `OUTSTANDING`          | the norm has been armed and nothing has been decided about it yet              |
-| `EVER FAILED`          | the norm has failed, whether or not a reparation later cured it                |
-| `FAILED AND NOT CURED` | the norm has failed and the reparation its `LEST` armed has not been fulfilled |
-| `CURED BY REPARATION`  | the norm has failed and the reparation its `LEST` armed has been fulfilled     |
+| Phrase        | True when, as at the instant                                                                    | Asked of                |
+| ------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
+| `OUTSTANDING` | the norm has been armed and nothing has been decided about it yet                               | every kind of rule      |
+| `PERFORMED`   | the duty was done                                                                               | a duty (`MUST`)         |
+| `EVER FAILED` | the duty failed, whether or not a reparation later put it right                                 | a duty (`MUST`)         |
+| `UNCURED`     | the duty failed and the reparation its `LEST` armed has not been fulfilled                      | a duty (`MUST`)         |
+| `REPAIRED`    | the duty failed and the reparation its `LEST` armed has been fulfilled by the party that failed | a duty (`MUST`)         |
+| `EXERCISED`   | the permission was used                                                                         | a permission (`MAY`)    |
+| `LAPSED`      | nobody used the permission before its deadline                                                  | a permission (`MAY`)    |
+| `VIOLATED`    | the prohibited thing was done                                                                   | a prohibition (`SHANT`) |
+| `KEPT`        | the prohibition's window ended with the prohibited thing not done                               | a prohibition (`SHANT`) |
+
+Asking a word of a kind of rule it does not fit is a check error that names the words that do: `EVER FAILED (PARTY Alice SHANT deliver)` stops at the check and says to ask `VIOLATED` or `KEPT`, instead of answering "no" on every trace.
+A duty written with `DO` is asked as a `MUST`.
+The two words about a failure are opposites for any one failed duty, and both can be true when several duties match the pattern (one of two instalments put right and the other not).
+
+Meng's reason for these two words was greppability: the other pair on the card, `REPAIRED` and `UNREPAIRED`, would have made a search for `REPAIRED` find both.
 
 ## The pattern
 
@@ -98,9 +113,8 @@ Loud, each a named error and never a quiet "no":
 
 - A `_` anywhere but inside a read pattern.
 - A read with no instant: not in a `PROVIDED` and with no `AS OF`.
-- A read inside an operand of `RAND`, `ROR` or `EVERY`.
-  The operands run side by side, so what the read saw would depend on which sibling ran first; the check that makes this safe is not built.
-  A read written in the operand itself is a check error; one written in a rule the operand uses stops the run when it is reached.
+- A word that does not fit the kind of rule it asks about (above): a check error that names the words that do.
+- A read beside a sibling, inside an operand of `RAND`, `ROR` or `EVERY`, that a sibling's entry made at the same event could decide (below).
 - An `AS OF` later than the contract's clock, and any read made before a contract has run (a plain `#EVAL` of a read): decided by Claude 2026-11-26, pending Meng's review.
 - The wrong number of `_` for the action's fields.
 - Anything but `_` in an argument place, such as `pay 3`: a parse error at that argument, which does not say that only `_` is allowed.
@@ -118,16 +132,28 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
   That was left as it is (decided by Claude 2026-11-26, pending Meng's review), because the check needs, for each action, which `LEST` and `HENCE` arm it.
 - **The arguments are not compared.**
   `pay _` asks about every payment, not about a payment of a given amount.
-- **A permission that lapsed counts as a cure** of the failure it repairs, because a `MAY` that is not exercised is not a breach.
-  That is a reading of the rule, decided by Claude 2026-11-24, pending Meng's review.
-- **`EVER FAILED` counts a failure that was later cured**; ask `FAILED AND NOT CURED` for the ones still standing.
+- **A permission that merely lapsed is not a repair** (Meng, card CURED, condition 1, 2026-12-26): a failure whose reparation is a `MAY` that nobody took up is `UNCURED`, and `REPAIRED` is false.
+  Before 2026-12-26 a lapse counted as a cure, because a `MAY` that is not exercised is not a breach (decided by Claude 2026-11-24).
+  A `SHANT` reparation that was kept still counts, which is assumed, not ruled.
+- **Not covered by the two words about a failure**: a waiver by the other party, a payment by a guarantor (the reparation must be fulfilled by the party that failed), and a failure that went straight to a breach, which has nothing to repair it with and so is `UNCURED`.
+- **`EVER FAILED` counts a failure that was later repaired**; ask `UNCURED` for the ones still standing.
 - **From inside a reparation's own continuation, a failure is not yet cured**, because the continuation is part of what has to be fulfilled.
-  `CURED BY REPARATION` asked there is false, and `FAILED AND NOT CURED` is true.
+  `REPAIRED` asked there is false, and `UNCURED` is true.
   A permission that the reparation arms is inside that continuation, so a guard on it that asks whether the original failure is cured can never let it be exercised: the guard passes only once the permission has lapsed, by which time it can no longer be exercised.
   A library that arms `borrowing` after a late return and a fine writes ``PROVIDED NOT (EVER FAILED (PARTY Patron MUST `pay fine`))``, which asks whether the fine failed, not whether the lateness was cured.
-- **A prohibition that was violated or kept, and a permission that was exercised or lapsed, are not failures, so none of the four phrases is true of them once they are decided.**
-  `OUTSTANDING` is true only while nothing has been decided, and the other three are about failures: a violated `SHANT` answers "no" to all four, as a kept one does.
-  There is no phrase for "was violated" or "was exercised".
+- **Not askable, because the record does not keep it** (Meng, card STATES, condition 3, 2026-12-26): whether a violated prohibition was made good; whether a right was claimed without its conditions being met, which leaves no trace; which emergency or which right it was, because the arguments of an action are not compared (`pay _` asks about every `pay`).
+- **There is no order, no chain and no cause in a read yet**: "performed before the second payment", "the one that armed this" and "because of" are for the pattern language that the words will be rebuilt on (card STATES; not built).
+
+## Beside a sibling
+
+A read may stand inside an operand of `RAND`, `ROR` or `EVERY`, and then it is answered from the record as the operands left it at earlier events, with the deadlines that the event shows have passed settled first, in the order they passed.
+A read that a sibling's entry made at the same event could decide is refused, by name: L4 does not answer from a sibling's entry made at the same event, because which sibling ran first would then decide the answer.
+The entries of the read's own side are not a sibling's.
+It is the same check that a `RECALL` has between two sides, extended to the record (assumed, not ruled, where it goes past NORM-LOG-SPEC N19: a cell is an action's name, so an entry for another party of the same action at the same event also stops the read, which it need not).
+To avoid it, ask as at an earlier instant, read after the event, or put the read on the side that writes the norm.
+`jl4/examples/ok/norm-log/treaty-article-4.l4` is the case that asked for this: one State may suspend a right in an emergency, and another's right to object counts only once it did.
+`jl4/examples/ok/norm-log/read-beside-siblings.l4` is the table of every read beside every kind of write, with the sides written both ways round.
+`l4 explore` does not keep the record in a state, so two positions that differ only in what became of a norm are one state there, and a rule that reads the record says so in the coverage as untried.
 
 ## When the record is kept
 

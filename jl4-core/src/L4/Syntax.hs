@@ -486,14 +486,23 @@ data Expr n =
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
   deriving anyclass (SOP.Generic, NFData)
 
--- | The four questions a read of the norm log asks (NORM-LOG-SPEC N4b, the
+-- | The questions a read of the norm log asks (NORM-LOG-SPEC N4b, the
 -- phrases of @specs/todo/norm-log-howto-draft.md@; the keyword table of the
--- read lives here, in 'readWordText', and nowhere else).
+-- read lives here, in 'readWordText', and nowhere else). One word for each
+-- state the log keeps (STATES card, 2026-12-26: build B first, then C, then B
+-- again on C's primitives): a @MUST@ is performed or fails (and a failure is
+-- repaired or not), a @MAY@ is exercised or lapses, a @SHANT@ is violated or
+-- kept; @OUTSTANDING@ is for all three.
 data ReadWord
   = ReadOutstanding         -- ^ @OUTSTANDING@: armed, with no fate yet (N13)
+  | ReadPerformed           -- ^ @PERFORMED@: a @MUST@ that was done
   | ReadEverFailed          -- ^ @EVER FAILED@: the spec's FAILED, cured or not
-  | ReadFailedNotCured      -- ^ @FAILED AND NOT CURED@ (N8)
-  | ReadCuredByReparation   -- ^ @CURED BY REPARATION@ (N8)
+  | ReadUncured             -- ^ @UNCURED@: failed, and the reparation its @LEST@ armed not fulfilled (CURED card, 2026-12-26; N8)
+  | ReadRepaired            -- ^ @REPAIRED@: failed, and the reparation its @LEST@ armed fulfilled (CURED card; N8)
+  | ReadExercised           -- ^ @EXERCISED@: a @MAY@ that was used
+  | ReadLapsed              -- ^ @LAPSED@: a @MAY@ nobody used before its deadline
+  | ReadViolated            -- ^ @VIOLATED@: a @SHANT@ that was done
+  | ReadKept                -- ^ @KEPT@: a @SHANT@ whose window ended with it not done
   deriving stock (GHC.Generic, Eq, Ord, Show, Enum, Bounded)
   deriving anyclass (SOP.Generic, NFData)
 
@@ -510,10 +519,30 @@ data ReadBranch
 -- the highlighter's list read this.
 readWordText :: ReadWord -> Text
 readWordText = \ case
-  ReadOutstanding       -> "OUTSTANDING"
-  ReadEverFailed        -> "EVER FAILED"
-  ReadFailedNotCured    -> "FAILED AND NOT CURED"
-  ReadCuredByReparation -> "CURED BY REPARATION"
+  ReadOutstanding -> "OUTSTANDING"
+  ReadPerformed   -> "PERFORMED"
+  ReadEverFailed  -> "EVER FAILED"
+  ReadUncured     -> "UNCURED"
+  ReadRepaired    -> "REPAIRED"
+  ReadExercised   -> "EXERCISED"
+  ReadLapsed      -> "LAPSED"
+  ReadViolated    -> "VIOLATED"
+  ReadKept        -> "KEPT"
+
+-- | The words that fit a rule of this modal (STATES card, condition 2, 2026-12-26):
+-- a @MUST@ (or a @DO@, which fails on the same terms) is performed or fails, a
+-- @MAY@ is exercised or lapses, a @SHANT@ is violated or kept, and any of them is
+-- outstanding until one of those happens.
+readWordsFor :: DeonticModal -> [ReadWord]
+readWordsFor = \ case
+  DMust    -> [ReadOutstanding, ReadPerformed, ReadEverFailed, ReadUncured, ReadRepaired]
+  DDo      -> readWordsFor DMust
+  DMay     -> [ReadOutstanding, ReadExercised, ReadLapsed]
+  DMustNot -> [ReadOutstanding, ReadViolated, ReadKept]
+
+-- | Is the word one a rule of this modal can be asked?
+readWordFits :: ReadWord -> DeonticModal -> Bool
+readWordFits w m = w `elem` readWordsFor m
 
 -- | @UNDER LEST@, @UNDER HENCE@, or nothing.
 readBranchText :: ReadBranch -> Text

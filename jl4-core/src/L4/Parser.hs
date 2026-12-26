@@ -3313,7 +3313,11 @@ recallExpr =
 --
 -- > OUTSTANDING (PARTY patron MUST `return` _) [AS OF e]
 -- > EVER FAILED (PARTY _ MUST pay _ UNDER LEST)
--- > FAILED AND NOT CURED (...)  |  CURED BY REPARATION (...)
+-- > UNCURED (...)  |  REPAIRED (...)  |  PERFORMED (...)  |  EXERCISED (...)
+-- > LAPSED (...)  |  VIOLATED (...)  |  KEPT (...)
+--
+-- One word for each state the log keeps (Meng's rulings of 2026-12-26 on the
+-- cards CURED and STATES); 'L4.Syntax.readWordText' is the one table of them.
 --
 -- The phrases are not reserved words: they are matched by SPELLING, as the
 -- lifecycle nouns are ('lifecycleWords'), so a program may still name a value
@@ -3387,13 +3391,17 @@ readHead = do
 -- | The four phrases, as the tokens they are spelled with.
 readWordTokens :: AnnoParser ReadWord
 readWordTokens =
-      tryParser (ReadFailedNotCured <$ (word "FAILED" *> kw TKAnd *> kw TKNot *> word "CURED"))
-  <|> tryParser (ReadEverFailed <$ (word "EVER" *> word "FAILED"))
-  <|> tryParser (ReadCuredByReparation <$ (word "CURED" *> kw TKBy *> word "REPARATION"))
+      tryParser (ReadEverFailed <$ (word "EVER" *> word "FAILED"))
+  <|> ReadUncured <$ word "UNCURED"
+  <|> ReadRepaired <$ word "REPAIRED"
   <|> ReadOutstanding <$ word "OUTSTANDING"
+  <|> ReadPerformed <$ word "PERFORMED"
+  <|> ReadExercised <$ word "EXERCISED"
+  <|> ReadLapsed <$ word "LAPSED"
+  <|> ReadViolated <$ word "VIOLATED"
+  <|> ReadKept <$ word "KEPT"
   where
     word = annoLexeme . spacedToken_ . TIdentifiers . TIdentifier
-    kw = annoLexeme . spacedKeyword_
 
 -- | The modal of a read pattern. @SHANT@ and @MUST NOT@ are one modal, as
 -- they are in a rule.

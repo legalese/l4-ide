@@ -1154,6 +1154,10 @@ data ReadRefusal
   = ReadNoInstant
     -- ^ written outside a @PROVIDED@ guard with no @AS OF@: a read is true or
     -- false as at an instant, and only a guard has the event's own
+  | ReadWordNotForModal ReadWord DeonticModal
+    -- ^ a phrase that cannot fit the kind of rule it asks about (@EVER FAILED@
+    -- about a @SHANT@): it would be "no" for every trace, so it names the
+    -- words that fit (STATES card, condition 2)
   | ReadArity RawName Int Int
     -- ^ the action's constructor, how many fields it has, how many @_@ were
     -- written for them

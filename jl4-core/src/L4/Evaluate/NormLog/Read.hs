@@ -495,7 +495,7 @@ isCured d es v = case v.nvState of
 
     -- An ROR that was fulfilled was settled by an alternative that was
     -- itself fulfilled, as at the instant: its norm performed (or kept, or
-    -- exercised, or lapsed) and everything its own continuation armed
+    -- exercised; a lapsed permission repairs nothing) and everything its own continuation armed
     -- fulfilled in turn, so an alternative whose @HENCE@ reached a breach is
     -- not the one, and neither is one whose continuation is still owed or
     -- failed. The alternatives are read by their own entries, because the ROR
@@ -549,7 +549,10 @@ isCured d es v = case v.nvState of
             Performed      -> by r `andThenM` childrenFulfilled stateOf by seen' r
             Exercised      -> by r `andThenM` childrenFulfilled stateOf by seen' r
             Kept           -> childrenFulfilled stateOf by seen' r
-            Lapsed         -> childrenFulfilled stateOf by seen' r
+            -- a permission nobody took up is no repair (CURED card, condition 1,
+            -- 2026-12-26: "a permission that merely lapsed is not a repair"); before
+            -- it, a lapse counted as one (decided by Claude 2026-11-24)
+            Lapsed         -> Right False
       where seen' = Set.insert r seen
 
     performedBy r = case (who, instanceBearer (entriesOf r)) of
@@ -600,10 +603,15 @@ answerRead :: ReadWord -> Rational -> NormPattern -> [NormEntry] -> Either Refus
 answerRead word d pat es = do
   vs <- readNorms d pat es
   case word of
-    ReadOutstanding       -> Right (any (\ v -> v.nvState == Outstanding) vs)
-    ReadEverFailed        -> Right (any failed vs)
-    ReadFailedNotCured    -> anyM (\ v -> if failed v then not <$> isCured d es v else Right False) vs
-    ReadCuredByReparation -> anyM (\ v -> if failed v then isCured d es v else Right False) vs
+    ReadOutstanding -> Right (any (\ v -> v.nvState == Outstanding) vs)
+    ReadPerformed   -> Right (any (\ v -> v.nvState == Performed) vs)
+    ReadEverFailed  -> Right (any failed vs)
+    ReadUncured     -> anyM (\ v -> if failed v then not <$> isCured d es v else Right False) vs
+    ReadRepaired    -> anyM (\ v -> if failed v then isCured d es v else Right False) vs
+    ReadExercised   -> Right (any (\ v -> v.nvState == Exercised) vs)
+    ReadLapsed      -> Right (any (\ v -> v.nvState == Lapsed) vs)
+    ReadViolated    -> Right (any (\ v -> v.nvState == Violated) vs)
+    ReadKept        -> Right (any (\ v -> v.nvState == Kept) vs)
   where
     failed v = case v.nvState of { Failed _ -> True; _ -> False }
 

@@ -7518,6 +7518,8 @@ inferExpr' expected g =
       guarded <- asks (.inGuard)
       let refuse r = addError (ReadNormRefused r g)
       when (not guarded && isNothing asOf) (refuse ReadNoInstant)
+      -- a word that cannot fit this kind of rule would answer "no" for every trace
+      when (not (readWordFits word modal)) (refuse (ReadWordNotForModal word modal))
       mParty' <- traverse (\ p -> do
                    partyT <- fresh (NormalName "party")
                    checkExpr ExpectRegulativePartyContext p partyT) mParty
@@ -11441,12 +11443,18 @@ prettyCheckError (ReadNormRefused reason _) =
     ReadNoInstant ->
       [ "This read of the norm log has no instant to be true at."
       , ""
-      , "OUTSTANDING, EVER FAILED, FAILED AND NOT CURED and CURED BY REPARATION are"
-      , "true or false as at an instant, and only a PROVIDED guard has one: the"
+      , "OUTSTANDING, PERFORMED, EVER FAILED, UNCURED, REPAIRED, EXERCISED, LAPSED,"
+      , "VIOLATED and KEPT are true or false as at an instant, and only a PROVIDED"
+      , "guard has one: the"
       , "event it is matched against (THE INSTANT)."
       , ""
       , "Write it in a PROVIDED, or say when it is asked: AS OF <a NUMBER>."
       ]
+    ReadWordNotForModal word modal ->
+      [ readWordText word <> " cannot be asked of " <> modalNoun modal <> ": it would be \"no\" for every trace."
+      , ""
+      , "A " <> modalKind modal <> " is asked with " <> orList (map readWordText (readWordsFor modal)) <> "."
+      ] <> readWordHint word modal
     ReadMatchesNoSite con ->
       [ "No norm in this module has this modal and the action " <> rawNameToText con <> ","
       , "so this read matches nothing, and its answer would be \"no\" for every trace."
@@ -12594,3 +12602,43 @@ prettyNameWithRange n =
 --
 --    inferX :: X Name -> Check (X Resolved, Type' Resolved)
 --    checkX :: X Name -> Type' Resolved -> Check (X Resolved)
+
+
+-- | What a rule of this modal is called in the message of 'ReadWordNotForModal'.
+modalNoun :: DeonticModal -> Text
+modalNoun = \ case
+  DMust    -> "a duty (MUST)"
+  DDo      -> "a duty (DO)"
+  DMay     -> "a permission (MAY)"
+  DMustNot -> "a prohibition (SHANT)"
+
+modalKind :: DeonticModal -> Text
+modalKind = \ case
+  DMust    -> "duty"
+  DDo      -> "duty"
+  DMay     -> "permission"
+  DMustNot -> "prohibition"
+
+-- | The word to ask instead, where there is a natural one: the failure words of a
+-- duty have their counterpart in a prohibition (it is violated, or kept) and in a
+-- permission (it is exercised or lapses).
+readWordHint :: ReadWord -> DeonticModal -> [Text]
+readWordHint word modal = case (word, modal) of
+  (w, DMustNot) | w `elem` [ReadEverFailed, ReadUncured, ReadRepaired, ReadPerformed] ->
+    [ "", "A prohibition is not failed or performed: it is violated when it is done, and kept when its window ends with it not done. Ask VIOLATED or KEPT." ]
+  (w, DMay) | w `elem` [ReadEverFailed, ReadUncured, ReadRepaired, ReadPerformed, ReadViolated, ReadKept] ->
+    [ "", "A permission does not fail: it is exercised when it is used, and lapses when nobody uses it. Ask EXERCISED or LAPSED." ]
+  (w, m) | w `elem` [ReadExercised, ReadLapsed, ReadViolated, ReadKept], m `elem` [DMust, DDo] ->
+    [ "", "A duty is performed when it is done, and fails when its deadline passes with it not done. Ask PERFORMED or EVER FAILED." ]
+  (w, DMustNot) | w `elem` [ReadExercised, ReadLapsed] ->
+    [ "", "Ask VIOLATED or KEPT." ]
+  (w, DMay) | w `elem` [ReadViolated, ReadKept] ->
+    [ "", "Ask EXERCISED or LAPSED." ]
+  _ -> []
+
+-- | @a, b or c@.
+orList :: [Text] -> Text
+orList = \ case
+  []  -> ""
+  [x] -> x
+  xs  -> Text.intercalate ", " (init xs) <> " or " <> last xs
