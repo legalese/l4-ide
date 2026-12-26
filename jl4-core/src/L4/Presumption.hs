@@ -181,7 +181,11 @@ nearestName k candidates =
   fst <$> listToMaybe (sortOn snd [ (c, editDistance (Text.toLower k) (Text.toLower c)) | c <- candidates ])
 
 -- | 'nearestName', when it is close: within two edits, or a third of the
--- unknown name's length if that is more. The refusal of review M1 names the
+-- unknown name's length if that is more, and fewer edits than either name has
+-- letters, so that a short name is never "near" an input that is as short, as
+-- every two-letter name is within two edits of every one-letter input (the
+-- second bound is round 2 of legalese\/l4-ide#1390, decided by Claude
+-- 2026-12-26, pending Meng's review). The refusal of review M1 names the
 -- nearest declared name whatever its distance, because it is made only where
 -- an input was left out, and that input is then very likely what the name
 -- misspells. A name that matches no input at all is as often a label the
@@ -191,7 +195,8 @@ nearestName k candidates =
 nearbyName :: Text -> [Text] -> Maybe Text
 nearbyName k candidates = do
   n <- nearestName k candidates
-  guard (editDistance (Text.toLower k) (Text.toLower n) <= max 2 (Text.length k `div` 3))
+  let distance = editDistance (Text.toLower k) (Text.toLower n)
+  guard (distance <= max 2 (Text.length k `div` 3) && distance < min (Text.length k) (Text.length n))
   pure n
 
 editDistance :: Text -> Text -> Int

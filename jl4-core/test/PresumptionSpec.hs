@@ -67,6 +67,20 @@ spec = describe "L4.Presumption: a name that matches no input" $ do
     it "names nothing where nothing is declared" $
       nearbyName "factor" [] `shouldBe` Nothing
 
+    -- every name of two letters is within two edits of every input of one or
+    -- two, which is no nearness at all
+    it "names no input of one letter for a short name, and none that is as short as the edits" $ do
+      nearbyName "id" ["n"] `shouldBe` Nothing
+      nearbyName "zz" ["d"] `shouldBe` Nothing
+      nearbyName "m" ["n"] `shouldBe` Nothing
+      nearbyName "ab" ["cd"] `shouldBe` Nothing
+
+    it "keeps the guess where one edit leaves letters in common" $ do
+      nearbyName "rat" ["rate"] `shouldBe` Just "rate"
+      nearbyName "ab" ["ac"] `shouldBe` Just "ac"
+      nearbyName "ratee" ["rate"] `shouldBe` Just "rate"
+      nearbyName "factro" ["base", "factor"] `shouldBe` Just "factor"
+
     it "lets a longer name be further from its input" $
       nearbyName "the applicant's annual incom" ["the applicant's annual income", "base"]
         `shouldBe` Just "the applicant's annual income"
