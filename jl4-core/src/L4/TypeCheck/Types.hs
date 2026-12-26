@@ -778,6 +778,15 @@ data CheckWarning
     -- EVENT@, ruled 2026-12-26, card STAMP). The old words still read as the
     -- same lifecycle point, so nothing changes but the warning, for one more
     -- prerelease ('L4.TypeCheck.checkLifecycle').
+  | DatedTimeOfTheEvent (Maybe SrcRange) Text Rational Bool
+    -- ^ A guard compares THE TIME OF THE EVENT with a number below 365, in a
+    -- rule that a @#TRACE@ starting on a date runs: the range of the
+    -- comparison, the operator as written, the number, and whether the
+    -- comparison holds on every date (so the other way, on none). On a dated
+    -- trace the time of the event is a day number, 739981 for 1 January 2026,
+    -- so the comparison never separates one date from another
+    -- ('L4.TypeCheck.warnDatedTimeOfTheEvent'; 365 is the day number of
+    -- 1 January 0001, below which calendar.l4 refuses a day number as a date).
   | LestWithoutDeadline LestWithoutDeadlineInfo
     -- ^ smucclaw/l4-ide#1097: a @LEST@ that nothing can ever reach, because
     -- the rule's modal reaches its @LEST@ only when its deadline passes and
@@ -1427,6 +1436,7 @@ checkWarningCode = \ case
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
   RenamedLifecycleNoun {}         -> "lint/renamed-lifecycle-noun"
+  DatedTimeOfTheEvent {}          -> "lint/dated-time-of-the-event"
   -- codes decided by Claude 2026-11-22, pending Meng's review
   CycleAlarm w                    -> cycleTroubleCode w.trouble
   -- smucclaw/l4-ide#1097 (code decided by Claude 2026-11-25, pending Meng's review)
@@ -1575,6 +1585,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (PercentReachChanged c)) = c.range
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
   rangeOf (CheckWarning (RenamedLifecycleNoun r _ _)) = r
+  rangeOf (CheckWarning (DatedTimeOfTheEvent r _ _ _)) = r
   rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
   rangeOf (CheckWarning (SameRuleOnBothSides c)) = c.compound

@@ -1,0 +1,29 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+dated-time-of-the-event.l4:16:12-43:
+  THE TIME OF THE EVENT <= 10 holds on no date.
+  A #TRACE in this file starts on a date, and on a dated trace the time of the
+  event is a day number: 739981 for 1 January 2026. A number below 365 comes
+  before 1 January 0001, so the comparison cannot tell one date from another.
+  
+  Compare with a date instead, for example DATE_SERIAL (YMD 2026 1 10),
+  or with the difference from the start of the contract.
+dated-time-of-the-event.l4:24:12-43:
+  THE TIME OF THE EVENT <= 10 holds on no date.
+  A #TRACE in this file starts on a date, and on a dated trace the time of the
+  event is a day number: 739981 for 1 January 2026. A number below 365 comes
+  before 1 January 0001, so the comparison cannot tell one date from another.
+  
+  Compare with a date instead, for example DATE_SERIAL (YMD 2026 1 10),
+  or with the difference from the start of the contract.
+dated-time-of-the-event.l4:43:1-44:54:
+  PARTY Buyer MUST `pay invoice` amount PROVIDED (THE TIME OF THE EVENT AT MOST 10 AND amount AT LEAST 80) BEFORE 2026-01-31, Saturday HENCE FULFILLED
+dated-time-of-the-event.l4:46:1-47:54:
+  PARTY Buyer MUST `pay invoice` amount PROVIDED (10 AT LEAST THE TIME OF THE EVENT AND amount AT LEAST 80) BEFORE 2026-01-31, Saturday HENCE FULFILLED
+dated-time-of-the-event.l4:49:1-50:54:
+  FULFILLED
+dated-time-of-the-event.l4:52:1-53:54:
+  FULFILLED
+dated-time-of-the-event.l4:56:1-57:41:
+  FULFILLED

@@ -110,6 +110,7 @@ import L4.Parser.SrcSpan (inRange, prettySrcRange, prettySrcRangeM, SrcPos (..),
 import L4.Print (clauseBodies, hasInferenceVariable, prettyLayout, prettyTypeForDisplay, quotedName)
 import Data.Ratio (denominator)
 import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
+import L4.Instant (isDatedStart)
 import L4.Syntax
 import L4.TypeCheck.Annotation
 import L4.TypeCheck.Environment as X
@@ -704,6 +705,7 @@ checkProgram written = do
       -- 'scopeDepth'.
       (rprog, topEnv) <- local (set #scopeDepth 1) (withCheckedFieldDefaults module' (inferProgram module'))
       warnRenamedBuiltins rprog
+      warnDatedTimeOfTheEvent rprog
       -- Build the mixfix registry from THIS module's function signatures
       -- so it can be propagated to importing modules
       let localMixfixRegistry = buildMixfixRegistry rdecides
@@ -761,6 +763,70 @@ warnRenamedBuiltins rprog =
         , rawName written == NormalName old
         , Just r <- [rangeOf written]
         ]
+
+-- | Warn about a guard that compares THE TIME OF THE EVENT with a number below
+-- 365, in a rule that a @#TRACE@ starting on a date runs.
+--
+-- On a dated trace the time of the event is a day number ('L4.Instant'), and
+-- no date from 1 January 0001 on has a day number below 365 (calendar.l4's
+-- floor, U2 condition 2), so
+-- @PROVIDED THE TIME OF THE EVENT <= 10@ holds on no date at all: the rule
+-- written for a number trace never fires, and nothing said so. Assumed, not
+-- ruled: the floor, and that a rule is run by a trace when the trace's contract
+-- expression names it, directly or through the rules it names. Rules from an
+-- imported module are not followed, and neither is a number that reaches the
+-- guard through a function's argument; a number trace is not warned about, and
+-- neither is a comparison of a difference, such as
+-- @THE TIME OF THE EVENT - start <= 10@, which is the form that reads on
+-- a date.
+--
+-- The question asked first, whether any trace is dated, costs a walk over the
+-- directives only, as for 'mentionsJsonDecode', since this runs on every module.
+warnDatedTimeOfTheEvent :: Module Resolved -> Check ()
+warnDatedTimeOfTheEvent rprog
+  | null datedRoots = pure ()
+  | otherwise = for_ (Map.toList sites) \ (r, (op, n, always)) -> addWarning (DatedTimeOfTheEvent (Just r) op n always)
+  where
+    pieces = modulePieces rprog
+    datedRoots =
+      [ e | Right (Directive _ (Contract _ e rt _)) <- pieces, isDatedStart rt ]
+    bodies :: Map.Map Unique (Expr Resolved)
+    bodies = Map.fromList
+      [ (getUnique n, body) | Right (Decide _ (MkDecide _ _ (MkAppForm _ n _ _) body)) <- pieces ]
+    reachable = go Set.empty (concatMap names datedRoots)
+      where
+        names = map getUnique . toList
+        go seen [] = [ b | (u, b) <- Map.toList bodies, u `Set.member` seen ]
+        go seen (u : rest)
+          | u `Set.member` seen = go seen rest
+          | otherwise = go (Set.insert u seen) (maybe [] names (Map.lookup u bodies) <> rest)
+    sites =
+      Map.fromList
+        [ (r, (op, n, always))
+        | root <- datedRoots <> reachable
+        , e <- toListOf cosmosExpr root
+        , Just (op, n, always) <- [smallComparison e]
+        , Just r <- [rangeOf e]
+        ]
+    smallComparison :: Expr Resolved -> Maybe (Text, Rational, Bool)
+    -- the checker has turned each comparison into the application of its
+    -- operator ('desugarBinOpToFunction'), one operator for each type
+    smallComparison = \ case
+      App _ f [a, b]
+        | u `elem` leqUniques -> cmp "<=" ">=" a b (<=)
+        | u `elem` geqUniques -> cmp ">=" "<=" a b (>=)
+        | u `elem` ltUniques -> cmp "<" ">" a b (<)
+        | u `elem` gtUniques -> cmp ">" "<" a b (>)
+        | u == equalsUnique -> cmp "EQUALS" "EQUALS" a b (==)
+        where u = getUnique f
+      _ -> Nothing
+    -- the comparison on a day number far above any small n, read with the
+    -- noun first: the operator as written when it is, turned round when not
+    cmp op turned a b f = case (a, b) of
+      (Lifecycle _ LifecycleInstant, Lit _ (NumericLit _ n)) | n < 365 -> Just (op, n, f big n)
+      (Lit _ (NumericLit _ n), Lifecycle _ LifecycleInstant) | n < 365 -> Just (turned, n, f n big)
+      _ -> Nothing
+    big = 739981 :: Rational
 
 -- | Turn each run of clauses that the parser grouped only because their bare
 -- names differ ('L4.Parser.decidePatternMatch') back into the separate
@@ -11744,6 +11810,15 @@ prettyCheckWarning = \ case
     , "Nothing is broken: the old words still mean the same thing, so this file"
     , "checks and runs as before. A later release will stop reading " <> old <> ","
     , "so write " <> new <> "."
+    ]
+  DatedTimeOfTheEvent _ op n always ->
+    [ "THE TIME OF THE EVENT " <> op <> " " <> prettyRatio n <> (if always then " holds on every date." else " holds on no date.")
+    , "A #TRACE in this file starts on a date, and on a dated trace the time of the"
+    , "event is a day number: 739981 for 1 January 2026. A number below 365 comes"
+    , "before 1 January 0001, so the comparison cannot tell one date from another."
+    , ""
+    , "Compare with a date instead, for example DATE_SERIAL (YMD 2026 1 10),"
+    , "or with the difference from the start of the contract."
     ]
   CycleAlarm w -> cycleWarningText w
   LestWithoutDeadline info ->

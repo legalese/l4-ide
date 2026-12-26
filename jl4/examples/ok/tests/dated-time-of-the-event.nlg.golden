@@ -1,0 +1,5 @@
+executing contract `discount in the first ten days` at 1 January 2026 with the following events: party `Buyer` did `pay invoice` with 80 at 7 January 2026
+executing contract `discount if paid early` at 1 January 2026 with the following events: party `Buyer` did `pay invoice` with 80 at 7 January 2026
+executing contract `discount until the tenth` at 1 January 2026 with the following events: party `Buyer` did `pay invoice` with 80 at 7 January 2026
+executing contract `discount within ten days of the start` at 1 January 2026 with the following events: party `Buyer` did `pay invoice` with 80 at 7 January 2026
+executing contract `discount in the first ten days` at 0 with the following events: party `Buyer` did `pay invoice` with 80 at 7

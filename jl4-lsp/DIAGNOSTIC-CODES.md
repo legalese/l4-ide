@@ -171,6 +171,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/unreachable-clause`              | `check`  | A clause that is never used.                                                               |
 | `lint/action-pattern-reference`        | `check`  | A bare name in an action was read as a reference to what it names. Severity Information.   |
 | `lint/fractional-trace-stamp`          | `check`  | A fractional `#TRACE` event stamp, which `l4 explore` ignores. Severity Information.       |
+| `lint/dated-time-of-the-event`         | `check`  | THE TIME OF THE EVENT compared with a number below 365, on a dated trace.                  |
 | `lint/deprecated-assume`               | `check`  | An ASSUME, which is deprecated.                                                            |
 | `lint/deprecated-exactly`              | `check`  | An EXACTLY in an action, which is deprecated.                                              |
 | `lint/deprecated-typically`            | `check`  | A TYPICALLY default, which is deprecated and is to be removed.                             |
