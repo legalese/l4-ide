@@ -105,6 +105,7 @@ module L4.Lts.Explore
     -- * What the modules read
   , ReadSites (..)
   , readSitesOf
+  , readsNormLogRefusal
   , keepCells
     -- * The graph
   , Graph (..)
@@ -2334,23 +2335,24 @@ newExplorerWith hint opts sites rig0 start = do
 -- missing positions and still read as complete.
 explore :: ExploreOptions -> ReadSites -> Rig -> Start -> IO (Either Text Graph)
 explore opts sites rig0 start0
-  | sites.rsReadsNormLog = pure (Left readsNormLogRefusal)
+  | sites.rsReadsNormLog = pure (Left (readsNormLogRefusal "l4 explore"))
   | otherwise =
   handle (\ (LimitStopped why) -> pure (Left ("the evaluator stopped at a limit " <> why))) $
     resolveStart rig0 start0 >>= \ case
       Left e      -> pure (Left e)
       Right start -> exploreFrom opts sites rig0 start
 
--- | Why a module that reads the norm log is not explored. A read is answered
+-- | Why a module that reads the norm log is not explored (and its what-if,
+-- @l4 lts@, which replays the same way, is not listed). A read is answered
 -- inside a run of the contract, which the explorer's replay does not start, so
 -- each move whose guard reads it was dropped, with a reason that was not the
 -- true one, and the graph looked as complete as one with no read could (review
 -- of 2026-12-26, F4). A state does not keep the log either, so two positions
 -- that differ only in what became of a norm would have been one state.
-readsNormLogRefusal :: Text
-readsNormLogRefusal = Text.unwords
+readsNormLogRefusal :: Text -> Text
+readsNormLogRefusal command = Text.unwords
   [ "This module reads the norm log (OUTSTANDING, PERFORMED, EVER FAILED, UNCURED, REPAIRED, EXERCISED, LAPSED, VIOLATED or KEPT),"
-  , "and l4 explore does not support that yet:"
+  , "and " <> command <> " does not support that yet:"
   , "a read is answered inside a run of the contract, which the explorer's replay does not start,"
   , "so each move whose guard reads it would be dropped and the graph would look more complete than it is,"
   , "and a state does not keep the log, so two positions that differ only in what became of a norm would be one state."

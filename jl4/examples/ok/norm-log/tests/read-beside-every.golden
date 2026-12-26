@@ -9,14 +9,13 @@ read-beside-every.l4:83:1-85:25:
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=2]
     FATE exercised MAY Go (EXACTLY a)   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-every.l4:86:1-89:
-  FULFILLED
+  a norm-log read (EXERCISED) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 3 entries for `Go` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=2]
     FATE exercised MAY Go (EXACTLY a)   [bearer=P, effective=1, observed=1, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=3]
-    FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=2, observed=2, activation=3]
-    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=2]
 read-beside-every.l4:89:1-91:25:
   (PARTY P MAY Go a PROVIDED (NOT EXERCISED (PARTY _ MAY Go _)) WITHIN 98 HENCE FULFILLED) RAND FULFILLED
   NOTE: the clock stands at 2
@@ -25,16 +24,15 @@ read-beside-every.l4:89:1-91:25:
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=2]
     FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=2]
 read-beside-every.l4:92:1-89:
-  FULFILLED
+  a norm-log read (EXERCISED) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 3 entries for `Go` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=2]
     FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=2]
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=1, observed=1, activation=3]
-    FATE exercised MAY Go (EXACTLY a)   [bearer=P, effective=2, observed=2, activation=3]
-    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=2]
 read-beside-every.l4:95:1-96:25:
-  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. P's obligation read the norms of `Go` as at 1 (line 36), but P's obligation, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
+  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. P's obligation read the norms of `Go` as at 1 (line 36), but P's obligation, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=1]
@@ -50,8 +48,8 @@ read-beside-every.l4:99:1-101:25:
     FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=2]
     FATE exercised MAY Look   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-every.l4:102:1-89:
-  ((PARTY P MAY Go a WITHIN 98 HENCE FULFILLED) RAND FULFILLED) RAND PARTY P MAY Look PROVIDED (EXERCISED (PARTY _ MAY Go _)) WITHIN 98 HENCE FULFILLED
-  NOTE: the clock stands at 2
+  a norm-log read (EXERCISED) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 3 entries for `Go` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=2]
@@ -60,7 +58,7 @@ read-beside-every.l4:102:1-89:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=1, observed=1, activation=3]
     FATE armed MAY Look   [bearer=P, effective=1, observed=1, activation=2]
 read-beside-every.l4:105:1-106:25:
-  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. the right side (line 44) read the norms of `Go` as at 1 (line 44), but P's obligation, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
+  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. the right side (line 44) read the norms of `Go` as at 1 (line 44), but P's obligation, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=1]
@@ -77,8 +75,8 @@ read-beside-every.l4:109:1-111:25:
     FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=2]
     FATE exercised MAY Look   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-every.l4:112:1-89:
-  (PARTY P MAY Look PROVIDED (EXERCISED (PARTY _ MAY Go _)) WITHIN 98 HENCE FULFILLED) RAND (PARTY P MAY Go a WITHIN 98 HENCE FULFILLED) RAND FULFILLED
-  NOTE: the clock stands at 2
+  a norm-log read (EXERCISED) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 3 entries for `Go` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
   Norm log:
     FATE armed MAY Look   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=1]
@@ -102,14 +100,13 @@ read-beside-every.l4:119:1-121:25:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=2]
     FATE exercised MAY Go (EXACTLY a)   [bearer=P, effective=1, observed=1, activation=2]
 read-beside-every.l4:122:1-89:
-  FULFILLED
+  a norm-log read (EXERCISED) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 3 entries for `Go` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=2]
     FATE exercised MAY Go (EXACTLY a)   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=3]
-    FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=2, observed=2, activation=3]
-    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=2]
 read-beside-every.l4:125:1-127:25:
   FULFILLED RAND PARTY P MAY Go a PROVIDED (NOT EXERCISED (PARTY _ MAY Go _)) WITHIN 98 HENCE FULFILLED
   NOTE: the clock stands at 2
@@ -118,16 +115,15 @@ read-beside-every.l4:125:1-127:25:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=2]
     FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=1]
 read-beside-every.l4:128:1-89:
-  FULFILLED
+  a norm-log read (EXERCISED) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 3 entries for `Go` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=2]
     FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=1, observed=1, activation=3]
-    FATE exercised MAY Go (EXACTLY a)   [bearer=P, effective=2, observed=2, activation=3]
-    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=2]
 read-beside-every.l4:131:1-132:25:
-  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. P's obligation read the norms of `Go` as at 1 (line 64), but P's obligation, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
+  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. P's obligation read the norms of `Go` as at 1 (line 64), but P's obligation, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=1]
@@ -143,8 +139,8 @@ read-beside-every.l4:135:1-137:25:
     FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=1]
     FATE exercised MAY Look   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-every.l4:138:1-90:
-  (FULFILLED RAND PARTY P MAY Go a WITHIN 98 HENCE FULFILLED) RAND PARTY P MAY Look PROVIDED (EXERCISED (PARTY _ MAY Go _)) WITHIN 98 HENCE FULFILLED
-  NOTE: the clock stands at 2
+  a norm-log read (EXERCISED) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 3 entries for `Go` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=0, observed=0, activation=2]
@@ -153,7 +149,7 @@ read-beside-every.l4:138:1-90:
     FATE armed MAY Go (EXACTLY a)   [bearer=P, effective=1, observed=1, activation=3]
     FATE armed MAY Look   [bearer=P, effective=1, observed=1, activation=2]
 read-beside-every.l4:141:1-142:25:
-  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. the right side (line 72) read the norms of `Go` as at 1 (line 72), but P's obligation, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
+  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. the right side (line 72) read the norms of `Go` as at 1 (line 72), but P's obligation, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=1]
@@ -170,8 +166,8 @@ read-beside-every.l4:145:1-147:25:
     FATE exercised MAY Go (EXACTLY a)   [bearer=Q, effective=1, observed=1, activation=1]
     FATE exercised MAY Look   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-every.l4:148:1-90:
-  (PARTY P MAY Look PROVIDED (EXERCISED (PARTY _ MAY Go _)) WITHIN 98 HENCE FULFILLED) RAND FULFILLED RAND PARTY P MAY Go a WITHIN 98 HENCE FULFILLED
-  NOTE: the clock stands at 2
+  a norm-log read (EXERCISED) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 3 entries for `Go` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
   Norm log:
     FATE armed MAY Look   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY Go (EXACTLY a)   [bearer=Q, effective=0, observed=0, activation=1]

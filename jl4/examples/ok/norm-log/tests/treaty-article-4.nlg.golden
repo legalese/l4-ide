@@ -2,3 +2,7 @@ executing contract `the treaty` at 0 with the following events: party `Alpha` di
 executing contract `the treaty, sides swapped` at 0 with the following events: party `Alpha` did `suspend` at 5 party `Alpha` did `notify` at 6 party `Beta` did `object` at 7
 executing contract `the treaty` at 0 with the following events: party `Beta` did `object` at 3 party `Alpha` did `suspend` at 5 party `Alpha` did `notify` at 6
 executing contract `the treaty, sides swapped` at 0 with the following events: party `Beta` did `object` at 3 party `Alpha` did `suspend` at 5 party `Alpha` did `notify` at 6
+`EVALTRACE` with `EVALTRACE` with `the treaty`, 0 and list of , 0 and list of `EVENT` with `Alpha`, `suspend` and 5, `EVENT` with `Alpha`, `notify` and 6 and `EVENT` with `Beta`, `object` and 7
+`EVALTRACE` with `EVALTRACE` with `the treaty`, 0 and list of `EVENT` with `Alpha`, `suspend` and 5, 5 and list of `EVENT` with `Alpha`, `notify` and 6 and `EVENT` with `Beta`, `object` and 7
+`EVALTRACE` with `EVALTRACE` with `the treaty`, 0 and list of `EVENT` with `Alpha`, `suspend` and 5 and `EVENT` with `Alpha`, `notify` and 6, 6 and list of `EVENT` with `Beta`, `object` and 7
+`EVALTRACE` with `EVALTRACE` with `the treaty`, 0 and list of `EVENT` with `Alpha`, `suspend` and 5, `EVENT` with `Alpha`, `notify` and 6 and `EVENT` with `Beta`, `object` and 7, 7 and list of 

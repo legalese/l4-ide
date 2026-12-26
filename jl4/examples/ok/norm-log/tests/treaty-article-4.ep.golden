@@ -1,4 +1,4 @@
--- The treaty case that session Poland met encoding article 4 of the International
+-- A treaty case, from encoding article 4 of the International
 -- Covenant on Civil and Political Rights: a State may suspend a right in an
 -- emergency, and another rule must know whether it did. The two rules stand
 -- side by side, as the two sides of a RAND, and the second reads what became of
@@ -64,3 +64,12 @@ GIVETH A DEONTIC State Step
   PARTY Beta DOES object AT 3
   PARTY Alpha DOES suspend AT 5
   PARTY Alpha DOES notify AT 6
+
+-- The same trace cut in two calls, at each event: a run that goes on from an earlier one does not
+-- have that run's record, so Beta's read of what Alpha did is refused by name, and never answered
+-- "no" as if Alpha had never suspended (NORM-LOG-SPEC N11; cut after the last event, there is
+-- no second read, and the answer is the whole trace's).
+#EVAL EVALTRACE (EVALTRACE `the treaty` 0 (LIST)) 0 (LIST (EVENT Alpha suspend 5), (EVENT Alpha notify 6), (EVENT Beta object 7))
+#EVAL EVALTRACE (EVALTRACE `the treaty` 0 (LIST (EVENT Alpha suspend 5))) 5 (LIST (EVENT Alpha notify 6), (EVENT Beta object 7))
+#EVAL EVALTRACE (EVALTRACE `the treaty` 0 (LIST (EVENT Alpha suspend 5), (EVENT Alpha notify 6))) 6 (LIST (EVENT Beta object 7))
+#EVAL EVALTRACE (EVALTRACE `the treaty` 0 (LIST (EVENT Alpha suspend 5), (EVENT Alpha notify 6), (EVENT Beta object 7))) 7 (LIST)

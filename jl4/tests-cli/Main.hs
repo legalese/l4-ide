@@ -10472,6 +10472,10 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` ("reads the norm log" `isInfixOf`)
       serr `shouldSatisfy` ("l4 run" `isInfixOf`)
+      -- and so does the what-if, which replays the same way
+      Output code' _ serr' <- runL4 bin ["lts", "examples/ok/norm-log/treaty-article-4.l4"]
+      code' `shouldBe` ExitFailure 1
+      serr' `shouldSatisfy` ("l4 lts does not support that yet" `isInfixOf`)
 
     it "refuses --goal without --by" $ do
       Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--goal", "fulfilled"]

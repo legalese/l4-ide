@@ -11,10 +11,10 @@
 --   D  a sibling reads what a member wrote at an earlier event: answered;
 --   D2 a sibling reads what a member writes at the same event: refused by name.
 --
--- The `#EVAL EVALTRACE (EVALTRACE ...)` directives cut each trace in two calls. A cut run
--- answers differently from the whole run where a read looks at what the first call wrote: the
--- second call keeps its own record (a run keeps its own record, N11), so what it reads is
--- only what it wrote. That is not an order dependence, and the table shows it on purpose.
+-- The `#EVAL EVALTRACE (EVALTRACE ...)` directives cut each trace in two calls. A run that goes
+-- on from an earlier one does not have that run's record (a run keeps its own record, N11), so a
+-- read whose answer could turn on it is refused by name where the whole trace answers it; it is
+-- never answered "no" as if the first call had not happened.
 
 IMPORT prelude
 

@@ -144,6 +144,8 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **A failure, a lapse or a kept prohibition counts from the first event that observed it, not from its deadline** (NORM-LOG-SPEC N13, which compares an entry's observed instant with the instant asked).
   A `MUST` with a deadline of 5 and no event until 9 is still `OUTSTANDING` as of 8, and `EVER FAILED` only as of 9 (measured 2026-12-26: a guard `EVER FAILED (...) AS OF 8` stayed false at an event at 9, and `AS OF 9` held).
   So `AS OF` the instant after a deadline asks about the record as the machine had it, which is outstanding unless an event fell between.
+- **A permission with no `WITHIN` never lapses.**
+  An unused right stays `OUTSTANDING`, so "was it not used" is `NOT EXERCISED` as at an instant, and not `LAPSED` (measured 2026-12-26: `LAPSED` on a `MAY` with no deadline stayed false at an event at 50).
 - **Not askable, because the record does not keep it** (Meng, card STATES, condition 3, 2026-12-26): whether a violated prohibition was made good; whether a right was claimed without its conditions being met, which leaves no trace; which emergency or which right it was, because the arguments of an action are not compared (`pay _` asks about every `pay`).
 - **There is no order, no chain and no cause in a read yet**: "performed before the second payment", "the one that armed this" and "because of" are for the pattern language that the words will be rebuilt on (card STATES; not built).
 
@@ -164,6 +166,9 @@ A read of `UNCURED` or `REPAIRED` is filed under the action it names and under e
 L4 keeps the record only for a contract that reads it: running a module that contains a read switches it on.
 A read written in a module that is imported does not switch it on, so the read stops with an error naming it.
 Each contract run in one directive (two `EVALTRACE`s in one `#EVAL`) keeps its own record: a read in the second does not see the first's norms, whether or not the first saw an event.
+A run that goes on from an earlier one, `EVALTRACE` applied to what an earlier `EVALTRACE` returned (a trace cut in two calls), does not have that run's record either, and a read there would answer "no" about what the first call did.
+So a read in such a run is refused by name ("this run goes on from an earlier one, whose record it does not have") when the earlier record holds an entry for an action and modal the read matches; where it holds none, for example a rule armed only in this run, the read is answered (decided by Claude 2026-12-26, pending Meng's review: telling whether the answer could turn on the earlier record exactly would cost more than comparing the action and modal, so it is refused whenever it might).
+`jl4/examples/ok/norm-log/treaty-article-4.l4` cuts the treaty at each event: the whole trace answers, the cuts after the first three events refuse, and the cut after the last has no read left to make.
 A contract run started inside another one (an `EVALTRACE` written in a guard or a `LEST`) is part of the run that holds it: it reads that run's norms and they read its (decided by Claude 2026-11-27, pending Meng's review: keeping a stack of runs needs a ruling on what an outer read sees of an inner run's norms).
 A named inner run that reads is run again by each outer run that uses it, and writes its norms again: probed with two outer runs of one directive that share one inner run, its norm was written once for each, where a run named once and used twice at the top is run once.
 Whether two uses inside one outer run do the same was not probed.

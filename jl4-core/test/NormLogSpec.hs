@@ -1882,6 +1882,68 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
                       (what, refusedR rs i) `shouldBe` (what, refusedR rs j)
                       when (not (refusedR rs i)) $ (what, logOf rs i) `shouldBe` (what, logOf rs j)
 
+        -- the GM session's decision of 2026-12-26, pending Meng's review: a run that goes on from an earlier one (EVALTRACE on what an
+        -- earlier EVALTRACE returned) does not have that run's record. A read whose answer could
+        -- turn on it is refused by name; it is never answered "no" as if the first call had not
+        -- happened. The treaty cut in two calls at each event.
+        describe "a run that goes on from an earlier one" do
+          let prologueT =
+                [ "DECLARE State IS ONE OF Alpha, Beta"
+                , "DECLARE Step IS ONE OF suspend, notify, object"
+                , ""
+                , "GIVETH A DEONTIC State Step"
+                , "alpha MEANS PARTY Alpha MAY suspend WITHIN 100 HENCE (PARTY Alpha MUST notify WITHIN 10) LEST FULFILLED"
+                , "GIVETH A DEONTIC State Step"
+                ]
+              treaty guard =
+                [ "treaty MEANS alpha RAND (PARTY Beta MAY object PROVIDED " <> guard <> " WITHIN 100)" ]
+              events = [ ("Alpha", "suspend", 5 :: Int), ("Alpha", "notify", 6), ("Beta", "object", 7) ]
+              lst es = "(LIST " <> Text.intercalate ", " [ "(EVENT " <> p <> " " <> a <> " " <> Text.pack (show t) <> ")" | (p, a, t) <- es ] <> ")"
+              cutAt k = let (f, r) = splitAt k events
+                            t0 = if null f then 0 else (\ (_, _, t) -> t) (last f)
+                        in "#EVAL EVALTRACE (EVALTRACE treaty 0 " <> lst f <> ") " <> Text.pack (show t0) <> " " <> lst r
+              srcT guard cutK = Text.unlines (prologueT <> treaty guard
+                <> [ "#EVAL EVALTRACE treaty 0 " <> lst events, cutAt cutK ])
+              objected rs i = not (null [ () | e <- fatesOf i rs, e.neFate == FateExercised, e.neActionHead == Just "object" ])
+              goesOn rs i = "goes on from an earlier one" `Text.isInfixOf` Text.pack (show (map (.result) (take 1 (drop i rs))))
+          for_ ["NOT (OUTSTANDING (PARTY Alpha MAY suspend))", "EXERCISED (PARTY Alpha MAY suspend)"] \ guard ->
+            for_ [0, 1, 2, 3 :: Int] \ k ->
+              it ("the treaty, " <> Text.unpack guard <> ", cut after " <> show k <> " events: refused by name, or the whole trace's answer") do
+                rs <- run False (srcT guard k)
+                -- the whole trace answers: Alpha suspended at 5, so Beta may object at 7
+                objected rs 0 `shouldBe` True
+                if k == 3
+                  then (goesOn rs 1, length (fatesOf 1 rs) > 0) `shouldBe` (False, True)  -- no event left for a read to be made at
+                  else do
+                    goesOn rs 1 `shouldBe` True
+                    objected rs 1 `shouldBe` False
+        it "a read of a norm that the earlier call never recorded is answered" do
+          -- `ask` is first armed after the cut: the answer cannot turn on the first call
+          let prologueU =
+                [ "DECLARE Person IS ONE OF Alice, Bob"
+                , "DECLARE Action IS ONE OF deliver, repair, ask, report"
+                , ""
+                , "GIVETH DEONTIC Person Action"
+                , "c MEANS"
+                , "  PARTY Alice MUST deliver WITHIN 100"
+                , "  HENCE (PARTY Alice MUST repair WITHIN 100"
+                , "    HENCE (PARTY Bob MUST ask WITHIN 100"
+                , "      HENCE (PARTY Alice MUST report PROVIDED PERFORMED (PARTY Bob MUST ask) WITHIN 100)))"
+                ]
+              ev p a t = "(EVENT " <> p <> " " <> a <> " " <> t <> ")"
+              all4 = [ev "Alice" "deliver" "1", ev "Alice" "repair" "2", ev "Bob" "ask" "3", ev "Alice" "report" "4"]
+              lstU es = "(LIST " <> Text.intercalate ", " es <> ")"
+              cutU k = let (f, r) = splitAt k all4
+                       in "#EVAL EVALTRACE (EVALTRACE c 0 " <> lstU f <> ") " <> (if k == 0 then "0" else Text.pack (show k)) <> " " <> lstU r
+              reported rs i = not (null [ () | e <- fatesOf i rs, e.neFate == FatePerformed, e.neActionHead == Just "report" ])
+              goesOnU rs i = "goes on from an earlier one" `Text.isInfixOf` Text.pack (show (map (.result) (take 1 (drop i rs))))
+          rs <- run False (Text.unlines (prologueU <> [ "#EVAL EVALTRACE c 0 " <> lstU all4, cutU 1, cutU 2 ]))
+          reported rs 0 `shouldBe` True
+          -- cut after the first event: `ask` is armed only in the second call, so the read answers
+          (goesOnU rs 1, reported rs 1) `shouldBe` (False, True)
+          -- cut after the second: `ask` was armed in the first call, whose record the read lacks
+          goesOnU rs 2 `shouldBe` True
+
         it "every word fits at least one kind of rule, and OUTSTANDING fits them all" do
           for_ [minBound .. maxBound :: ReadWord] \ w ->
             filter (readWordFits w) [DMust, DMay, DMustNot] `shouldNotBe` []

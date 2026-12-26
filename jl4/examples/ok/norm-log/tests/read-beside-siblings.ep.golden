@@ -1,7 +1,9 @@
 -- A read of the norm log inside an operand, beside a sibling that writes the norm it reads
 -- (NORM-LOG-SPEC, STATES condition 5, 2026-12-26; N19 and N20): every pair of a read
 -- and a sibling's write, with the sides written both ways round, under RAND and ROR,
--- with the trace run whole and cut in two calls.
+-- with the trace run whole and cut in two calls. Cut in two, the second call does not have the
+-- first call's record (a run keeps its own record, N11), so a read whose answer could turn on it
+-- is refused by name ("this run goes on from an earlier one") where the whole trace answers it.
 --
 -- A read at a later event than the write answers, and answers alike whichever side is
 -- written first; a read at the same event as the write is refused by name, whichever

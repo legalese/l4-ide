@@ -8,16 +8,15 @@ trace-exception-in-operand-with-read.l4:29:5-31:26:
       OTHERWISE
     
 trace-exception-in-operand-with-read.l4:64:1-74:
-  The model refuses to answer:
-    not modelled
-  
+  FULFILLED
+  Norm log:
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
   ─────
   ┌ EVALTRACE OF `refuse then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
   │└ `refuse leg` ROR FULFILLED
-  │• ↯ refused: not modelled
-  └ ↯ refused: not modelled
+  └ FULFILLED
 trace-exception-in-operand-with-read.l4:65:1-74:
   FULFILLED
   Norm log:
@@ -95,13 +94,12 @@ trace-exception-in-operand-with-read.l4:70:1-73:
   │• ↯ stuck
   └ ↯ stuck
 trace-exception-in-operand-with-read.l4:71:1-59:
-  The model refuses to answer:
-    not modelled
-  
+  FULFILLED
+  Norm log:
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
   ─────
   ┌ EVALTRACE OF nested, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
   │└ (`refuse leg` RAND `plain del`) ROR FULFILLED
-  │• ↯ refused: not modelled
-  └ ↯ refused: not modelled
+  └ FULFILLED

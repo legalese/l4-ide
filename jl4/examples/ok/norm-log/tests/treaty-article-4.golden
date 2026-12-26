@@ -39,3 +39,45 @@ treaty-article-4.l4:63:1-66:31:
     FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=1]
     FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=1]
     FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 1 (line 20), activation=1]
+treaty-article-4.l4:72:1-130:
+  a norm-log read (OUTSTANDING) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 1 entry for `suspend` that the read matches, so what it says could turn on it. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
+  Norm log:
+    FATE armed MAY suspend   [bearer=Alpha, effective=-, observed=-, activation=1]
+    FATE armed MAY object   [bearer=Beta, effective=-, observed=-, activation=1]
+    FATE armed MAY suspend   [bearer=Alpha, effective=0, observed=0, activation=2]
+    FATE armed MAY object   [bearer=Beta, effective=0, observed=0, activation=2]
+    FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=2]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 2 (line 20), activation=1]
+    FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 2 (line 20), activation=1]
+treaty-article-4.l4:73:1-129:
+  a norm-log read (OUTSTANDING) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 2 entries for `suspend` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
+  Norm log:
+    FATE armed MAY suspend   [bearer=Alpha, effective=0, observed=0, activation=1]
+    FATE armed MAY object   [bearer=Beta, effective=0, observed=0, activation=1]
+    FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=1]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=2]
+    FATE armed MAY object   [bearer=Beta, effective=5, observed=5, activation=2]
+    FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 1 (line 20), activation=2]
+treaty-article-4.l4:74:1-129:
+  a norm-log read (OUTSTANDING) cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds 2 entries for `suspend` that the read matches, so what it says could turn on them. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter.
+  
+  Norm log:
+    FATE armed MAY suspend   [bearer=Alpha, effective=0, observed=0, activation=1]
+    FATE armed MAY object   [bearer=Beta, effective=0, observed=0, activation=1]
+    FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=1]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE armed MAY object   [bearer=Beta, effective=6, observed=6, activation=2]
+treaty-article-4.l4:75:1-130:
+  FULFILLED
+  Norm log:
+    FATE armed MAY suspend   [bearer=Alpha, effective=0, observed=0, activation=1]
+    FATE armed MAY object   [bearer=Beta, effective=0, observed=0, activation=1]
+    FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=1]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE exercised MAY object   [bearer=Beta, effective=7, observed=7, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]

@@ -2145,6 +2145,9 @@ armNormKey env party act = do
     _                       -> pure Nothing
   -- the entry an earlier run left waiting and this one goes on with
   resumes <- maybe (pure Nothing) (\ l -> resumedFrom l env) mlog
+  -- a norm that goes on from one an earlier run left waiting means this run
+  -- does not have the record of that run, whichever evaluation left it
+  for_ mlog \ l -> when (Map.member lifecycleResumedUnique env) (liftIO (writeIORef l.dlResumedRun True))
   -- N13 (P2): the compounds whose operand this norm is armed inside, and for
   -- a member of an @EVERY ... ONCE@ barrier, the barrier itself: it is not an
   -- AND or an OR, so no scope names it, and when it fails it leaves its other
@@ -3482,6 +3485,7 @@ beginNormRun val rs = when (startsRun val) $ whenDeonticLog \ l -> when l.dlWrit
     liftIO (writeIORef l.dlRunDepth 1)
     store <- readEvalRef (.envLedger)
     liftIO (writeIORef l.dlRunStart (length (toList store.normLedger)))
+    liftIO (writeIORef l.dlResumedRun False)
     liftIO (writeIORef l.dlHorizon Nothing)
     accRef <- asks (.ctxReads)
     before <- liftIO ((.crNormRead) <$> readIORef accRef)
@@ -3565,6 +3569,17 @@ finishNormRead word d who modal con branch site = do
       let entries = [ e | Fate e <- drop start (toList store.normLedger) ]
           pat = readPattern who modal (nameToText (getOriginal con)) branch
           acts = nameToText (getOriginal con)
+      -- a run that goes on from an earlier one (the residual of an @EVALTRACE@ applied to
+      -- more events) does not have that run's record, and a read whose answer could turn
+      -- on it is refused, not answered "no" (NORM-LOG-SPEC N11: a run keeps its own record;
+      -- the GM session's decision of 2026-12-26, pending Meng's review, on the treaty cut in two calls). The answer could turn on
+      -- it where the earlier record holds a norm the read matches by action and modal.
+      resumed <- liftIO (readIORef l.dlResumedRun)
+      let before = [ e | Fate e <- take start (toList store.normLedger), NormRead.shapeMatches pat e ]
+      when (resumed && not (null before)) $ userException $ UserError $
+        "a norm-log read (" <> readWordText word <> ") cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds "
+        <> Text.pack (show (length before)) <> (if length before == 1 then " entry for `" else " entries for `") <> acts <> "` that the read matches, so what it says could turn on " <> (if length before == 1 then "it. " else "them. ")
+        <> "Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter."
       -- filed under each action the answer depends on (review of 2026-12-26, F1)
       for_ (NormRead.readCells word pat entries) \ cell ->
         siblingCheck (checkNormRead acts cell d site)

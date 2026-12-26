@@ -627,6 +627,12 @@ data DeonticLog = MkDeonticLog
     -- ^ how many entries the norm ledger held when the current run began: a
     -- read sees the entries from there on, so a second run in one directive
     -- (@EVALTRACE@ twice) does not read the first's norms (review of P2b, B2)
+  , dlResumedRun  :: !(IORef Bool)
+    -- ^ the current run arms a norm that goes on from one an earlier run left
+    -- waiting (@EVALTRACE@ on what an earlier @EVALTRACE@ returned): the
+    -- record of that earlier run is not this run's, so a read whose answer
+    -- could turn on it is refused ('finishNormRead'; the GM session's decision of 2026-12-26, pending Meng's review,
+    -- on the treaty cut in two calls)
   }
 
 -- | The step log: steps kept, no fates written.
@@ -640,4 +646,4 @@ newDeonticLogWith keep write =
   MkDeonticLog <$> newIORef mempty <*> newIORef Map.empty <*> newIORef Map.empty <*> newIORef Map.empty
     <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
-    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0
+    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef False

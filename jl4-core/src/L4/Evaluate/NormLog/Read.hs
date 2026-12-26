@@ -82,6 +82,7 @@ module L4.Evaluate.NormLog.Read
   , readPattern
   , isCured
   , readCells
+  , shapeMatches
   , isJoinOutcome
   ) where
 
