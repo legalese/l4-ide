@@ -54,6 +54,11 @@ Three rules of thumb fall out of the table:
 - **`JL4_LIBRARY_PATH` is absolute.** When it is set, the embedded copy is not
   consulted _at all_ — the operator has taken full control of the library
   store. (The ambient tiers are still searched after it, for extras.)
+  So the library it names has to match your `l4`.
+  An older `l4` can fail on a newer library, and a newer `l4` can refuse an older one.
+  For example, an older prelude does not write the result type of its `pairToDict`, and an `l4` that requires a rule working for any type to write all its types refuses it: see [A rule that works for any type leaves a type out](../errors/README.md#check-rule-types-left-out).
+  Every file that imports the prelude then reports that the imported module has errors.
+  Unset the variable to use the library built into your `l4`, or update the library to match it.
 
 **Capitals count on every tier.**
 A tier holds `<mod>` only when it has a file spelled exactly `<mod>.l4`, so `IMPORT dayDate` does not find `daydate.l4` in any folder, on any disk, in any host.
