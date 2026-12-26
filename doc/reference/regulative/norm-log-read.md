@@ -173,22 +173,23 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 ### How often it refuses
 
 Measured on 2026-12-27 with a second program written from the specification, which made 80,000 reads of 2,000 random contracts (nested `RAND` and `ROR`, `LEST` under `LEST`, `EVERY`, rules used twice, many of them with a literal `BREACH`) and compared each with L4's.
-Of the reads it could answer, L4 answered 68% and refused 32%, and no answer it gave differed from the specification except in the open questions on this page.
-The mix is heavy in breaches, so 32% is not a figure for ordinary contracts: most of the refusals are of contracts that had already breached or of a compound that was settled, as the table shows.
+Of the reads it could answer, L4 answered 79% and refused 21%, and no answer it gave differed from the specification except in the open questions on this page.
+The mix is heavy in breaches, so 21% is not a figure for ordinary contracts: most of the refusals are of contracts that had already breached or of a compound that was settled, as the table shows.
 The refusals depend on what the contract had done at the read:
 
 | the contract at the read                                                            | refused |
 | ----------------------------------------------------------------------------------- | ------- |
 | no compound has decided                                                             | 0.2%    |
-| a `RAND` or `ROR` inside the contract has decided                                   | 26.9%   |
-| the contract itself, a top `RAND` or `ROR`, has breached, and no part inside it has | 71.5%   |
-| the contract itself has breached, and a part inside it has decided                  | 80.0%   |
+| a `RAND` or `ROR` inside the contract has decided                                   | 27.2%   |
+| the contract itself, a top `RAND` or `ROR`, has breached, and no part inside it has | 35.8%   |
+| the contract itself has breached, and a part inside it has decided                  | 40.5%   |
 
-The program also made 16,000 reads of contracts that are chains of norms with `HENCE` and `LEST` and no compound; 4.5% of those were refused.
-A read made after a compound has decided is refused by name, whether or not the decision bears on it: the log cannot say which compound a read depends on, and the machine writes a compound's outcome after its operands have run.
-More than two fifths of those refusals are of a read that matches no norm at all, which would have answered "no" whatever the decision was; refusing them is the price of the check being blunt.
+The program also made 16,000 reads of contracts that are chains of norms with `HENCE` and `LEST` and no compound; 2.4% of those were refused.
+By family, of all the reads it could answer: 9.3% were of a norm on the dropped side of a settled `ROR`, or of a pattern that matches both sides of one that one side settled; 8.5% were reads of `OUTSTANDING`, `UNCURED` or `REPAIRED` made inside a compound that had decided earlier; 2.2% were beside a `RAND` that had breached while a part was still open.
+A read of one of those three words made after a compound has decided is refused by name, whether or not the decision bears on it: the log cannot say which compound a read depends on, and the machine writes a compound's outcome after its operands have run.
+The other six words are not refused for that reason.
 The way out is to ask as at an instant before the decision, with `AS OF`, which is answered, or to ask before the compound decides.
-Guards written inside the contract are refused less: 24.9% of the 3,662 runs in which a guard was evaluated (a run counts if any of its guards was refused).
+Guards written inside the contract are refused less often than probes made after it: 23.0% of the 3,539 runs in which a guard was evaluated (a run counts if any of its guards was refused).
 Reducing these refusals without answering wrongly is legalese/l4-ide#1450.
 
 ## Beside a sibling
