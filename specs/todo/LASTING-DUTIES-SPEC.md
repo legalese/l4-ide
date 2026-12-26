@@ -377,7 +377,7 @@ GIVEN p         IS A TYPE
       last      IS A NUMBER
 GIVETH A DEONTIC p a
 `in order until` MEANS
-  UNTIL ANY PARTY DOES act PROVIDED THE INSTANT AT MOST limit AND (breaks act OR `last day` (mends act) AT LEAST THE INSTANT)
+  UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE EVENT AT MOST limit AND (breaks act OR `last day` (mends act) AT LEAST THE TIME OF THE EVENT)
     IF last AT LEAST ends
     THEN PARTY who MAY act PROVIDED FALSE WITHIN 0 OF ends
     ELSE PARTY who MAY act PROVIDED FALSE WITHIN 0 OF limit LEST failed who breaks mends opens ends then otherwise limit
@@ -404,7 +404,7 @@ GIVEN p         IS A TYPE
       due       IS A NUMBER
 GIVETH A DEONTIC p a
 `out of order` MEANS
-  UNTIL ANY PARTY DOES act PROVIDED THE INSTANT AT MOST due AND `last day` (mends act) AT LEAST THE INSTANT
+  UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE EVENT AT MOST due AND `last day` (mends act) AT LEAST THE TIME OF THE EVENT
     PARTY who MAY act PROVIDED FALSE WITHIN 0 OF due LEST failed who breaks mends opens ends then otherwise due
   HENCE `in order until` who breaks mends opens ends then otherwise (`last day` (mends act))
 
@@ -427,7 +427,7 @@ failed MEANS
   WHERE
     late MEANS PARTY who MUST act PROVIDED FALSE WITHIN 0 OF (day MINUS 1) LEST otherwise
     again MEANS
-      UNTIL ANY PARTY DOES act PROVIDED `last day` (mends act) AT LEAST THE INSTANT
+      UNTIL ANY PARTY DOES act PROVIDED `last day` (mends act) AT LEAST THE TIME OF THE EVENT
         PARTY who MAY act PROVIDED FALSE WITHIN 0 OF ends
       HENCE `in order until` who breaks mends opens ends then otherwise (`last day` (mends act))
 ```

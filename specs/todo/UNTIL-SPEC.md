@@ -44,7 +44,7 @@ HENCE PARTY Seller MUST `return the deposit` WITHIN 30
 
 ```
 EXPIRES ON end
-  WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE INSTANT)
+  WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE EVENT)
   UNLESS PARTY Recipient DOES `withdraw the notice` end WITHIN 5
     `the services` RAND `the notice clause`
 HENCE PARTY Recipient MUST `pay the termination charges` WITHIN 30
@@ -385,13 +385,13 @@ The notice names the last day, and the 45 days are a test of whether it is good.
 ```
 `the agreement` MEANS
   EXPIRES ON end
-    WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE INSTANT)
+    WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE EVENT)
     UNLESS PARTY Recipient DOES `withdraw the notice` end WITHIN 5
       `the services from month` 1 RAND `the notice clause`
   HENCE PARTY Recipient MUST `pay the termination charges` WITHIN 30
 
 `the notice clause` MEANS
-  PARTY Recipient MAY `give notice` end PROVIDED `gives 45 days` end (THE INSTANT)
+  PARTY Recipient MAY `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE EVENT)
     HENCE `the handover plan` end RAND `the notice clause`
 
 `the handover plan` MEANS                 -- GIVEN end IS A NUMBER
@@ -403,7 +403,6 @@ The notice names the last day, and the 45 days are a test of whether it is good.
   It also keeps the part open: while a notice can still be given, not everything has been done.
 - The test is written once, under a name, and used in both places.
 - `EXPIRES ON` takes any expression: `EXPIRES ON (THE JOIN PLUS 45)` for a notice that names no day.
-- `THE INSTANT` was renamed `THE TIME OF THE ACTION` on 2026-12-26; the snippets here keep `THE INSTANT`, as the trial build printed it.
 - The time for withdrawing can count from another act than the notice, such as the other party's answer: that act is put on the record, and the line asks for it.
 
 ### 6.3 The rules

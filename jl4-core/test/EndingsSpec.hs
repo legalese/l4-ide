@@ -65,7 +65,7 @@ spec = do
     it "has the day that a notice names in the last day, the withdrawal, the condition and what follows" $
       clean
         [ "EXPIRES ON end"
-        , "  WHEN PARTY Buyer DOES `give notice` end PROVIDED end AT LEAST (THE INSTANT PLUS 45)"
+        , "  WHEN PARTY Buyer DOES `give notice` end PROVIDED end AT LEAST (THE TIME OF THE EVENT PLUS 45)"
         , "  UNLESS PARTY Buyer DOES `withdraw` end WITHIN 5"
         , "    sale"
         , "HENCE PARTY Buyer MUST pay WITHIN (end DIVIDED BY 10)" ]
@@ -252,7 +252,7 @@ forms =
   , ("several endings, each with its own HENCE", several)
   , ("an ending on a day", ["EXPIRES ON 90", "  deposit", "HENCE deposit"])
   , ("an ending after a length of time", ["EXPIRES AFTER 365", "  deposit"])
-  , ("an ending on notice", ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end PROVIDED end AT LEAST (THE INSTANT PLUS 45)", "    deposit"])
+  , ("an ending on notice", ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end PROVIDED end AT LEAST (THE TIME OF THE EVENT PLUS 45)", "    deposit"])
   , ("a notice that can be withdrawn", ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end", "  UNLESS PARTY Buyer DOES `withdraw` end WITHIN 5", "    deposit", "HENCE deposit"])
   , ("an ending in an ending", ["UNTIL PARTY Seller DOES terminate", "  EXPIRES ON 90", "    deposit"])
   , ("an ending in an ending, with what follows it and what stands beside it",
