@@ -3,7 +3,7 @@
 -- and records `x` = 2 at 10. Nothing inside the RAND reads `x`. In time the
 -- record is 1 then 2 (NORM-LOG-SPEC N20, ruled 2026-10-26: every deadline an
 -- event reveals is settled before the event is matched).
--- Here the left side records `x` for the event at 10 before the right side, settling its missed deadline, records it for 2, so L4 refuses: the cell's last entry would be the older one.
+-- Until legalese/l4-ide#1200 the left side recorded `x` for the event at 10 before the right side settled its missed deadline, and L4 refused.
 IMPORT prelude
 DECLARE Party IS ONE OF P
 DECLARE Act IS ONE OF go, stay

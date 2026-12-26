@@ -358,6 +358,7 @@ test-suite jl4-core-test
     ApiImportsSpec
     RecordLedgerSpec
     RorSkipSpec
+    SettleInstantSpec
     LedgerRenderingSpec
     M4PartyLedgerSpec
     M45ReadSpec

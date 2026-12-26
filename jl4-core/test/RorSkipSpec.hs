@@ -283,28 +283,31 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
       o <- run backwards
       refusedWith ["read each other's records", "OFFICIAL's `m`", "settles an ROR"] o
 
-  -- over-refusal, by design (assumed, not ruled): the read at 7 is before the
-  -- act at 20, but L4 does not know that an act, and not the passing of time,
-  -- settled the choice, and neither does a fulfilment say when
-  it "stops a read dated before an act that settles on the same event" $ do
+  -- the event at 20 shows first that the read's deadline passed, at 7, and then,
+  -- as an act, settles the choice at 20 (legalese/l4-ide#1200; refused before)
+  it "a read dated before the act that settles, on the same event, sees it" $ do
     let late = ("reader", "PARTY R MUST z WITHIN 7 LEST COMMIT `saw` IS (RECALL OFFICIAL's `m`) HENCE FULFILLED")
     for_ besideReader \ compound -> do
       o <- run (program [writer "30", ("winner", "PARTY Q MUST y WITHIN 30"), late] compound
                   ["PARTY Q DOES y AT 20"])
-      refusedWith ["read each other's records", "OFFICIAL's `m`", "settles an ROR on the event at 20"] o
+      (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
+      (compound, entries "m" o) `shouldBe` (compound, [("COMMIT `m` IS 1", True)])
 
   -- where there is no count of events (here a reader inside an ROR that runs
-  -- one side after the other), a read already made at the settle passes only
-  -- if it is dated before the ROR that settles started; one made afterwards, and dated
-  -- after the settling event, passes and skips
-  it "stops a read with no count of events made before a later settle, and passes one made after" $ do
+  -- one side after the other), a read and a settle are told apart by their
+  -- instants alone, and at one instant cannot be
+  it "orders a read with no count of events against a settle by their instants, and stops when they are at one" $ do
     let stopper = ("stopper", "PARTY S MUST go WITHIN 4 HENCE FULFILLED LEST (IF FALSE THEN REFUSE \"never\" ELSE (PARTY S MUST go WITHIN 0))")
         held = ("held", "`stopper` ROR `reader`")
     for_ (both "RAND" "`held`" "(`writer` ROR `winner`)") \ compound -> do
       o <- run (program [writer "30", ("winner", "PARTY Q MUST y WITHIN 30"), stopper
                         , reader "reader" "R MUST z" "saw" plainM, held] compound
                   ["PARTY R DOES z AT 3", "PARTY Q DOES y AT 5"])
-      refusedWith ["read each other's records", "OFFICIAL's `m`"] o
+      (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS JUST OF 1"])
+      together <- run (program [writer "30", ("winner", "PARTY Q MUST y WITHIN 30"), stopper
+                            , reader "reader" "R MUST z" "saw" plainM, held] compound
+                      ["PARTY R DOES z AT 5", "PARTY Q DOES y AT 5"])
+      refusedWith ["read each other's records", "OFFICIAL's `m`"] together
       madeAfter <- run (program [writer "30", ("winner", "PARTY Q MUST y WITHIN 30"), stopper
                             , reader "reader" "R MUST z" "saw" plainM, held] compound
                       ["PARTY Q DOES y AT 5", "PARTY R DOES z AT 8"])
@@ -319,12 +322,12 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
         go lapser events compound =
           run (program [writer "10", ("lapser", lapser), late] compound events)
 
-    it "stops when one event shows both the lapse and the deadline of the read, in every written order" $
+    it "answers when one event shows both the lapse and the later deadline of the read, in every written order (legalese/l4-ide#1200)" $
       for_ lapsers \ lapser -> for_ compounds \ compound -> do
         o <- go lapser ["PARTY S DOES go AT 20"] compound
-        refusedWith ["read each other's records", "OFFICIAL's `m`", "settles an ROR on the event at 20"] o
+        (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS NOTHING"])
 
-    it "answers once an earlier event, on which nobody acts, has shown the lapse" $
+    it "answers the same when an earlier event, on which nobody acts, has shown the lapse" $
       for_ lapsers \ lapser -> for_ compounds \ compound -> do
         o <- go lapser ["PARTY S DOES go AT 6", "PARTY S DOES go AT 20"] compound
         (compound, values "saw" o) `shouldBe` (compound, ["COMMIT `saw` IS NOTHING"])
@@ -347,7 +350,7 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
       for_ besideReader \ compound -> do
         o <- run (datedProgram [writer "10", winner, reader "reader" "Q MUST y" "saw" plainM] compound
                     [("PARTY Q DOES y", 5)])
-        refusedWith ["read each other's records", "settles an ROR on the event at 2026-06-05"] o
+        refusedWith ["read each other's records", "settles an ROR at 2026-06-05"] o
 
   it "a name the winning side reaches too keeps its record (TIMESHARE)" $ do
     let note = ("note", "COMMIT `m` IS 1 HENCE FULFILLED")

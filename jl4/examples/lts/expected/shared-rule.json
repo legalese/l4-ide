@@ -2156,27 +2156,9 @@
     },
     "steps": [
       {
-        "clock": 2,
-        "event": {
-          "action": "pay OF …",
-          "at": 2,
-          "kind": "act",
-          "party": "alice"
-        },
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "actionMismatch"
-        },
-        "scrutiny": "witnessedOnly"
-      },
-      {
         "clock": 0,
         "event": {
-          "action": "pay OF …",
+          "action": null,
           "at": 2,
           "kind": "act",
           "party": "alice"
@@ -2192,6 +2174,26 @@
           "what": "expired"
         },
         "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "bob",
+          "names": [
+            {
+              "due": 1,
+              "missed": "MUST sign",
+              "party": "bob"
+            }
+          ],
+          "operator": "and",
+          "result": "breached",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
       },
       {
         "clock": 2,
@@ -2228,26 +2230,6 @@
           "what": "actionMismatch"
         },
         "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": null,
-        "outcome": {
-          "anchor": 0,
-          "by": "bob",
-          "names": [
-            {
-              "due": 1,
-              "missed": "MUST sign",
-              "party": "bob"
-            }
-          ],
-          "operator": "and",
-          "result": "breached",
-          "tieBreak": false,
-          "what": "joined",
-          "winner": "right"
-        },
-        "scrutiny": "noEvent"
       },
       {
         "clock": 2,

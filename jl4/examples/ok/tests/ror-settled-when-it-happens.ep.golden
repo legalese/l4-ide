@@ -1,0 +1,118 @@
+-- A choice is settled when it happens, not when someone notices
+-- (ruled 2026-12-22, legalese/l4-ide#1200; NORM-LOG-SPEC N20).
+--
+-- An event shows which deadlines have passed. Each of them lapsed when it passed,
+-- so what follows from it, the end of an ROR included, comes before the event
+-- itself, in the order of the instants. An event that nobody acts on, put anywhere
+-- into a trace, therefore changes neither the answer nor the record.
+DECLARE Person IS ONE OF Alice, Bob, Carol
+DECLARE Act IS ONE OF ship, pay
+
+-- Carol's side lapses at 1 and is fulfilled then, with `y` recorded. Alice's is open until 6.
+GIVETH A DEONTIC Person Act
+`ship, or a miss` MEANS
+        (PARTY Alice MAY ship WITHIN 6 HENCE (COMMIT `x` IS TRUE HENCE FULFILLED))
+    ROR (PARTY Carol MUST ship WITHIN 1 LEST (COMMIT `y` IS TRUE HENCE FULFILLED))
+
+-- 1. The choice was settled at 1, so Alice's act at 5 finds nothing to do: `y` alone.
+#TRACE `ship, or a miss` AT 0 WITH
+    PARTY Alice DOES ship AT 5
+
+-- 2. The same, with the passing of time noted first.
+#TRACE `ship, or a miss` AT 0 WITH
+    WAITUNTIL 2
+    PARTY Alice DOES ship AT 5
+
+-- 3. Alice's act is before Carol's deadline and settles the choice: `x` alone.
+#TRACE `ship, or a miss` AT 0 WITH
+    PARTY Alice DOES ship AT 0
+
+-- 4. At Carol's deadline, which passes only at a later instant: `x` alone.
+#TRACE `ship, or a miss` AT 0 WITH
+    PARTY Alice DOES ship AT 1
+
+-- 5. Just after it: `y` alone.
+#TRACE `ship, or a miss` AT 0 WITH
+    PARTY Alice DOES ship AT 2
+
+-- 6. The late act is Carol's own.
+#TRACE `ship, or a miss` AT 0 WITH
+    PARTY Carol DOES ship AT 5
+
+-- Alice's act would not fulfil her side, which goes on to a payment.
+GIVETH A DEONTIC Person Act
+`ship and pay, or a miss` MEANS
+        (PARTY Alice MAY ship WITHIN 6 HENCE (COMMIT `x` IS TRUE HENCE (PARTY Alice MUST pay WITHIN 3)))
+    ROR (PARTY Carol MUST ship WITHIN 1 LEST (COMMIT `y` IS TRUE HENCE FULFILLED))
+
+-- 7 and 8. `y` alone, whether or not the passing of time is noted.
+#TRACE `ship and pay, or a miss` AT 0 WITH
+    PARTY Alice DOES ship AT 5
+
+#TRACE `ship and pay, or a miss` AT 0 WITH
+    WAITUNTIL 2
+    PARTY Alice DOES ship AT 5
+
+-- Carol's miss at 1 gives her another nine days, so her side is fulfilled by an act of hers and not by the miss.
+GIVETH A DEONTIC Person Act
+`ship, or a second chance` MEANS
+        (PARTY Alice MAY ship WITHIN 6 HENCE (COMMIT `x` IS TRUE HENCE FULFILLED))
+    ROR (PARTY Carol MUST ship WITHIN 1 LEST (PARTY Carol MUST ship WITHIN 9 HENCE (COMMIT `y` IS TRUE HENCE FULFILLED)))
+
+-- 9 and 10. Two acts at one instant count in the order they are written: `y`, and then `x`.
+#TRACE `ship, or a second chance` AT 0 WITH
+    PARTY Carol DOES ship AT 5
+    PARTY Alice DOES ship AT 5
+
+#TRACE `ship, or a second chance` AT 0 WITH
+    PARTY Alice DOES ship AT 5
+    PARTY Carol DOES ship AT 5
+
+-- Both sides lapse at 2 and are fulfilled then. Neither came first, so both stand.
+GIVETH A DEONTIC Person Act
+`two misses on one day` MEANS
+        (PARTY Alice MUST ship WITHIN 2 LEST (COMMIT `x` IS TRUE HENCE FULFILLED))
+    ROR (PARTY Carol MUST pay WITHIN 2 LEST (COMMIT `y` IS TRUE HENCE FULFILLED))
+
+-- 11. `x` and `y`.
+#TRACE `two misses on one day` AT 0 WITH
+    PARTY Bob DOES pay AT 5
+
+-- What one side recorded before the other settled the choice stays in the record, and a RECALL skips it.
+GIVETH A DEONTIC Person Act
+`a miss, and a later one` MEANS
+        (PARTY Alice MUST ship WITHIN 1 LEST (COMMIT `x` IS TRUE HENCE (PARTY Alice MUST pay WITHIN 3)))
+    ROR (PARTY Carol MUST pay WITHIN 2 LEST (COMMIT `y` IS TRUE HENCE FULFILLED))
+
+-- 12. One event shows both: `x` at 1, and `y` at 2, which settles the choice.
+#TRACE `a miss, and a later one` AT 0 WITH
+    PARTY Bob DOES pay AT 5
+
+-- A side can be a compound, or a group with a deadline on its ONCE line. Bob and Carol both had until 3 as a
+-- group, and until 9 each.
+GIVETH A DEONTIC Person Act
+`ship, or a group's miss` MEANS
+        (PARTY Alice MAY ship WITHIN 6 HENCE (COMMIT `x` IS TRUE HENCE FULFILLED))
+    ROR (   (EVERY p IN (LIST Bob, Carol) MUST pay WITHIN 9 ONCE ALL HAVE WITHIN 3 LEST (COMMIT `y` IS TRUE HENCE FULFILLED))
+        RAND (PARTY Bob MAY ship WITHIN 2))
+
+-- 13. The group fails at 3, and with that the right side is fulfilled: `y` alone.
+#TRACE `ship, or a group's miss` AT 0 WITH
+    PARTY Alice DOES ship AT 5
+
+-- 14. Everybody has paid by 3, which fulfils the right side at 3, by Carol's act: nothing is recorded.
+#TRACE `ship, or a group's miss` AT 0 WITH
+    PARTY Bob DOES pay AT 1
+    PARTY Carol DOES pay AT 3
+    PARTY Alice DOES ship AT 5
+
+-- On both sides of a RAND too, the record is in the order of the instants, whichever side is written first, and
+-- an act sees what a deadline that passed before it recorded.
+GIVETH A DEONTIC Person Act
+`Alice relies on Carol's miss` MEANS
+         (PARTY Alice MAY ship PROVIDED (RECALL OFFICIAL's `missed`) EQUALS JUST TRUE WITHIN 9 HENCE (COMMIT `shipped` IS TRUE HENCE FULFILLED))
+    RAND (PARTY Carol MUST ship WITHIN 1 LEST (COMMIT `missed` IS TRUE HENCE FULFILLED))
+
+-- 15. `missed` at 1, and `shipped` at 5.
+#TRACE `Alice relies on Carol's miss` AT 0 WITH
+    PARTY Alice DOES ship AT 5

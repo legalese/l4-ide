@@ -1,0 +1,3 @@
+executing contract `a` and `b` at 0 with the following events: `WAITUNTIL` with 20
+executing contract `b` and `a` at 0 with the following events: `WAITUNTIL` with 20
+executing contract `b` and `a` at 0 with the following events: `WAITUNTIL` with 7 `WAITUNTIL` with 20
