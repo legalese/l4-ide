@@ -11,7 +11,7 @@
 -- analysis (@LSP.L4.Analysis.Verify@, decided by Claude 2026-12-26, pending
 -- Meng's review), and the last examples of the suite hold the request's report
 -- to the command's, on every @verify-*.l4@ file of @tests-cli/fixtures@ and
--- every file of @tests-cli/fixtures/verify@ but one ('verifyFixtures'); the
+-- every file of @tests-cli/fixtures/verify@ ('verifyFixtures'); the
 -- other inputs of the command's tests (a file with an error, the Reg CF source,
 -- sources written to temporary files) are not run here. @l4 coverage@
 -- and @l4 prove@ are still a separate implementation from their requests (D1
@@ -39,7 +39,7 @@ import qualified Data.Text.IO as Text
 import GHC.Clock (getMonotonicTime)
 import System.Directory (copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, exeExtension, findExecutable, listDirectory, makeAbsolute, removeFile)
 import System.Environment (lookupEnv)
-import System.FilePath (takeFileName, (<.>), (</>))
+import System.FilePath ((<.>), (</>))
 import System.IO (hClose)
 import qualified System.Info as Info
 import System.Process (callProcess, getPid, getProcessExitCode, readProcessWithExitCode)
@@ -376,7 +376,7 @@ requestCancelled = -32800
 
 -- | The files the agreement examples run, as paths from this package's
 -- directory: every file in @tests-cli/fixtures/verify@ (main's folder of
--- fixtures, which no test of l4-cli-test runs here) but 'tooWide', and every
+-- fixtures, of which l4-cli-test runs only @wide-alternatives.l4@), and every
 -- @verify-*.l4@ file in @tests-cli/fixtures@ (the ones l4-cli-test's @l4 verify@
 -- examples run, and the files they import). Not the other inputs of those
 -- examples: a file with an error, the Reg CF source, and sources written to
@@ -390,13 +390,7 @@ verifyFixtures = do
     there <- doesDirectoryExist folder
     if there then map (folder </>) . filter (".l4" `isSuffixOf`) <$> listDirectory folder else pure []
   beside <- map (fixtures </>) . filter (\f -> "verify-" `isPrefixOf` f && ".l4" `isSuffixOf` f) <$> listDirectory fixtures
-  pure (sort [f | f <- inFolder <> beside, takeFileName f `notElem` tooWide])
- where
-  -- main's @wide-alternatives.l4@, an OR of 22 ANDs: main skips it before the
-  -- normal form is built, which is 2^22 clauses. This tree's analysis builds
-  -- that form first, so neither the command nor the request answers it in
-  -- reasonable time or memory (stopped after ten minutes, 2026-12-26).
-  tooWide = ["wide-alternatives.l4"]
+  pure (sort (inFolder <> beside))
 
 -- | Ask @l4/verify@ for a file that is open under its own path, so that what it
 -- imports is found where the command finds it.
