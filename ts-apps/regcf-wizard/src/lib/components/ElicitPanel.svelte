@@ -1,6 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { queryPlan, fetchLadder, NetworkError } from '$lib/api/client'
+  import {
+    queryPlan,
+    fetchLadder,
+    NetworkError,
+    PlanDeclinedError,
+  } from '$lib/api/client'
   import { LADDER_FN } from '$lib/config'
   import {
     bindKey,
@@ -27,7 +32,7 @@
    */
   let { fn }: { fn: string } = $props()
 
-  type Phase = 'loading' | 'asking' | 'settled' | 'error'
+  type Phase = 'loading' | 'asking' | 'settled' | 'declined' | 'error'
 
   let phase = $state<Phase>('loading')
   let plan = $state<QueryPlanResponse | null>(null)
@@ -77,7 +82,9 @@
     } catch (e) {
       errorMsg = e instanceof Error ? e.message : 'Something went wrong.'
       errorKind = e instanceof NetworkError ? 'network' : 'service'
-      phase = 'error'
+      // A rule that may refuse to answer has no questions, and the service says
+      // why; the picture is still served, so the reader sees it and the reason.
+      phase = e instanceof PlanDeclinedError ? 'declined' : 'error'
     } finally {
       busy = false
     }
@@ -118,6 +125,15 @@
 
 {#if phase === 'loading'}
   <StateViews kind="loading" />
+{:else if phase === 'declined'}
+  {#if funDecl}
+    <Ladder
+      {funDecl}
+      {valuationByUnique}
+      caption="The rule as drawn. Every box is a limb of the rule."
+    />
+  {/if}
+  <StateViews kind="declined" message={errorMsg ?? undefined} />
 {:else if phase === 'error'}
   <StateViews
     kind="schemaError"

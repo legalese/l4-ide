@@ -1,11 +1,10 @@
--- THE INSTANT: the time of the event a PROVIDED condition is checked against.
--- See consequences.md, under PROVIDED.
+-- THE INSTANT, the words THE TIME OF THE EVENT had until 2026-12-26. They are
+-- still read, for one more prerelease, and mean the same; the checker warns
+-- and names the new words. Each use draws one warning.
 
 DECLARE Party IS ONE OF Buyer
 DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
 
--- The discounted price of 80 counts only if it arrives by day 10;
--- after that the full 100 is due.
 GIVETH A DEONTIC Party Action
 `discounted payment` MEANS
   PARTY Buyer

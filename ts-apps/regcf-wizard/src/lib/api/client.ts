@@ -5,7 +5,7 @@ import {
   ladderUrl,
   SERVICE_BASE_URL,
 } from '$lib/config'
-import { noResultMessage } from './envelope'
+import { declinedMessage, noResultMessage } from './envelope'
 import type {
   ExportedFunctionInfo,
   FormState,
@@ -18,6 +18,13 @@ import type {
 export class NetworkError extends Error {}
 /** Got a body, but it was an Error envelope or a shape we cannot read. */
 export class ServiceError extends Error {}
+/**
+ * The query-plan route declined the rule: it may refuse to answer, and a plan
+ * would say which inputs settle an answer the rule may not give. The message is
+ * the service's own sentence, which names the rule and every reason it may
+ * refuse with. The diagram of such a rule is still served (`fetchLadder`).
+ */
+export class PlanDeclinedError extends ServiceError {}
 
 // A stalled connection (accepted-but-never-answered) would otherwise leave the
 // loading spinner hanging forever with no recovery. Cap every request so the
@@ -145,6 +152,8 @@ export async function queryPlan(
 ): Promise<QueryPlanResponse> {
   const raw = await postJson(queryPlanUrl(fn), { arguments: bindings })
   if (!isRecord(raw)) throw new ServiceError('Could not read the query plan.')
+  const declined = declinedMessage(raw)
+  if (declined !== undefined) throw new PlanDeclinedError(declined)
   if (raw.tag === 'Error') {
     const contents = isRecord(raw.contents) ? raw.contents : undefined
     throw new ServiceError(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { noResultMessage } from './envelope'
+import { declinedMessage, noResultMessage } from './envelope'
 
 describe('noResultMessage', () => {
   it('gives the message of an evaluation that stopped with an error', () => {
@@ -50,5 +50,32 @@ describe('noResultMessage', () => {
         contents: { result: { value: true }, presumed: [] },
       })
     ).toBeUndefined()
+  })
+})
+
+describe('declinedMessage', () => {
+  const sentence =
+    'No query plan for `can this company raise`: it may refuse to answer, with the reason "YMD refused an out-of-range month or day".'
+
+  it('gives the service’s own sentence for a rule that may refuse, not a generic error', () => {
+    expect(
+      declinedMessage({
+        error: sentence,
+        kind: 'declined',
+        rule: '`can this company raise`',
+        reasons: ['YMD refused an out-of-range month or day'],
+      })
+    ).toBe(sentence)
+  })
+
+  it('gives nothing for a plan, an error envelope, or an error that is not a decline', () => {
+    expect(
+      declinedMessage({ verdict: 'Undetermined', ranked: [] })
+    ).toBeUndefined()
+    expect(
+      declinedMessage({ tag: 'Error', contents: { contents: 'x' } })
+    ).toBeUndefined()
+    expect(declinedMessage({ error: 'too big to draw' })).toBeUndefined()
+    expect(declinedMessage({ kind: 'declined' })).toBeUndefined()
   })
 })

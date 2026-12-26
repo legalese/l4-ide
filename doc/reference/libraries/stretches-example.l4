@@ -1,0 +1,62 @@
+IMPORT stretches
+
+-- Noisy works and the exams: the stretches library at work in a contract.
+-- See stretches.md.
+
+DECLARE Actor IS ONE OF Contractor
+DECLARE Act IS ONE OF
+    `do noisy works` HAS `when` IS A Stretch
+    `start works`
+    `stop works`
+
+-- days 10 to 20, both counted
+`the exams` MEANS `the days from` 10 `through` 20
+
+-- 1. One event, reported at the end, that carries its own stretch of time.
+GIVETH A DEONTIC Actor Act
+`no works in the exams` MEANS
+  PARTY Contractor
+  SHANT `do noisy works` w PROVIDED w `shares time with` `the exams`
+  WITHIN 100
+
+-- works on days 5 to 9 and 21 to 24: neither shares a day with the exams
+#TRACE `no works in the exams` AT 0 WITH
+  PARTY Contractor DOES `do noisy works` (`the days from` 5 `through` 9) AT 9
+  PARTY Contractor DOES `do noisy works` (`the days from` 21 `through` 24) AT 24
+  WAITUNTIL 101
+
+-- works on days 5 to 10: day 10 is the first day of the exams
+#TRACE `no works in the exams` AT 0 WITH
+  PARTY Contractor DOES `do noisy works` (`the days from` 5 `through` 10) AT 10
+
+-- works on days 5 to 25: they run through the exams
+#TRACE `no works in the exams` AT 0 WITH
+  PARTY Contractor DOES `do noisy works` (`the days from` 5 `through` 25) AT 25
+
+-- 2. Two events, a start and a stop; the start is remembered by THE JOIN.
+GIVETH A DEONTIC Actor Act
+`works watched` MEANS
+  PARTY Contractor
+  MAY `start works`
+  WITHIN 100
+  HENCE PARTY Contractor
+        SHANT `stop works` PROVIDED (`the days from` THE JOIN `through` THE TIME OF THE EVENT) `shares time with` `the exams`
+        WITHIN 100
+
+-- started on day 5 and stopped on day 25: the works ran through the exams
+#TRACE `works watched` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 5
+  PARTY Contractor DOES `stop works` AT 25
+
+-- started on day 5 and stopped on day 9: the works were over before the exams
+#TRACE `works watched` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 5
+  PARTY Contractor DOES `stop works` AT 9
+  WAITUNTIL 106
+
+-- 3. What the library cannot do: started on day 5 and never reported as stopped.
+-- A stretch needs both ends, and there is no second end. The works may be
+-- running still, through the exams, and nothing in the contract can tell.
+#TRACE `works watched` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 5
+  WAITUNTIL 106

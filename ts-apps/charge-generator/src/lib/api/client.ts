@@ -145,6 +145,8 @@ export async function queryPlan(
 ): Promise<QueryPlanResponse> {
   const raw = await postJson(queryPlanUrl(fn), { arguments: bindings })
   if (!isRecord(raw)) throw new ServiceError('Could not read the query plan.')
+  if (raw.kind === 'declined' && typeof raw.error === 'string')
+    throw new ServiceError(raw.error)
   if (raw.tag === 'Error') {
     const contents = isRecord(raw.contents) ? raw.contents : undefined
     throw new ServiceError(

@@ -109,7 +109,11 @@ export type Verdict =
   | 'Complies'
   | 'InBreach'
   | 'NotApplicable'
-  /** Evaluation of this case refuses to answer (REFUSE, R7); `refusal` says why. */
+  /**
+   * Evaluation of this case refuses to answer (REFUSE, R7); `refusal` says why.
+   * No query planner gives it for a rule it plans: each declines a rule that may
+   * refuse first ({@link QueryPlanDecline}).
+   */
   | 'Refused'
 
 export type QueryOutcome = {
@@ -159,7 +163,8 @@ export type QueryPlanResponse = {
   /**
    * Where evaluation of this case is sure to refuse (REFUSE, R7): the reasons it
    * refuses with, and the refusing leaves it can reach first. `null` everywhere
-   * else.
+   * else, which is everywhere a query planner gives a plan: it declines a rule
+   * that may refuse first ({@link QueryPlanDecline}).
    */
   refusal?: { reasons: string[]; atoms: QueryAtom[] } | null
   /** The CONSIDERs whose answer still matters, each asked as one question. */

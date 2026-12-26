@@ -1,0 +1,407 @@
+IMPORT stretches
+
+-- The stretches library (jl4-core/libraries/stretches.l4): which days count,
+-- Allen's thirteen relations, the refusals, and stretches of dates. The 225
+-- assertions on the 15 stretches of days 1 to 5 were written by a script
+-- that works the relation out from Allen's definitions on half-open
+-- intervals, apart from the library; the rest are by hand.
+
+§ `Which days count`
+
+-- both ends count
+#ASSERT `the days from` 10 `through` 20 EQUALS Stretch OF 10, 20
+-- the last day does not count
+#ASSERT `the days from` 10 `up to but not including` 21 EQUALS `the days from` 10 `through` 20
+-- the day counted from does not count (B6): days 11, 12 and 13
+#ASSERT 3 `days after` 10 EQUALS `the days from` 11 `through` 13
+#ASSERT `the number of days in` (`the days from` 1 `through` 10) EQUALS 10
+#ASSERT `the number of days in` (3 `days after` 10) EQUALS 3
+#ASSERT `the number of days in` (`the days from` 5 `through` 5) EQUALS 1
+
+-- one day is a stretch: it is the same stretch whichever way it is written
+#ASSERT (`the days from` 7 `through` 7) `is the same stretch as` (`the days from` 7 `up to but not including` 8)
+#ASSERT (`the days from` 7 `through` 7) `is the same stretch as` (1 `days after` 6)
+
+-- ten through twenty and one through ten share day ten; one through ten and eleven through twenty do not
+#ASSERT (`the days from` 1 `through` 10) `shares time with` (`the days from` 10 `through` 20)
+#ASSERT NOT ((`the days from` 1 `through` 10) `shares time with` (`the days from` 11 `through` 20))
+#ASSERT (`the days from` 1 `through` 10) `runs straight into` (`the days from` 11 `through` 20)
+#ASSERT NOT ((`the days from` 1 `through` 10) `runs straight into` (`the days from` 10 `through` 20))
+
+§ `The everyday relations`
+
+#ASSERT (`the days from` 12 `through` 15) `falls within` (`the days from` 10 `through` 20)
+#ASSERT (`the days from` 10 `through` 15) `falls within` (`the days from` 10 `through` 20)
+#ASSERT (`the days from` 10 `through` 20) `falls within` (`the days from` 10 `through` 20)
+#ASSERT NOT ((`the days from` 9 `through` 15) `falls within` (`the days from` 10 `through` 20))
+#ASSERT (`the days from` 10 `through` 20) `covers` (`the days from` 12 `through` 15)
+#ASSERT NOT ((`the days from` 10 `through` 20) `covers` (`the days from` 9 `through` 15))
+#ASSERT (`the days from` 1 `through` 10) `is over before the start of` (`the days from` 11 `through` 20)
+#ASSERT (`the days from` 1 `through` 10) `is over before the start of` (`the days from` 15 `through` 20)
+#ASSERT NOT ((`the days from` 1 `through` 10) `is over before the start of` (`the days from` 10 `through` 20))
+#ASSERT (`the days from` 15 `through` 20) `begins after the end of` (`the days from` 1 `through` 10)
+#ASSERT (`the days from` 11 `through` 20) `begins after the end of` (`the days from` 1 `through` 10)
+#ASSERT NOT ((`the days from` 10 `through` 20) `begins after the end of` (`the days from` 1 `through` 10))
+
+§ `Allen's thirteen, one pair each, and which one holds`
+
+#ASSERT (Stretch OF 1, 1) `leaves a gap before` (Stretch OF 3, 3)
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 3, 3) EQUALS Before
+#ASSERT (Stretch OF 1, 1) `runs straight into` (Stretch OF 2, 2)
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 2, 2) EQUALS Meets
+#ASSERT (Stretch OF 1, 2) `overlaps the start of` (Stretch OF 2, 3)
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 2, 3) EQUALS Overlaps
+#ASSERT (Stretch OF 1, 1) `is the opening part of` (Stretch OF 1, 2)
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 1, 2) EQUALS Starts
+#ASSERT (Stretch OF 2, 2) `falls strictly inside` (Stretch OF 1, 3)
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 1, 3) EQUALS During
+#ASSERT (Stretch OF 2, 2) `is the closing part of` (Stretch OF 1, 2)
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 1, 2) EQUALS Finishes
+#ASSERT (Stretch OF 1, 1) `is the same stretch as` (Stretch OF 1, 1)
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 1, 1) EQUALS Equals
+#ASSERT (Stretch OF 3, 3) `follows with a gap after` (Stretch OF 1, 1)
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 1, 1) EQUALS After
+#ASSERT (Stretch OF 2, 2) `follows straight on from` (Stretch OF 1, 1)
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 1, 1) EQUALS `Met by`
+#ASSERT (Stretch OF 2, 3) `overlaps the end of` (Stretch OF 1, 2)
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 1, 2) EQUALS `Overlapped by`
+#ASSERT (Stretch OF 1, 2) `has as its opening part` (Stretch OF 1, 1)
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 1, 1) EQUALS `Started by`
+#ASSERT (Stretch OF 1, 3) `strictly contains` (Stretch OF 2, 2)
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 2, 2) EQUALS Contains
+#ASSERT (Stretch OF 1, 2) `has as its closing part` (Stretch OF 2, 2)
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 2, 2) EQUALS `Finished by`
+
+§ `Each pair of the 15 stretches of days 1 to 5: the oracle's answer`
+
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 1, 1) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 1, 2) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 1, 3) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 1, 4) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 1, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 2, 2) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 2, 3) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 2, 4) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 2, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 3, 3) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 3, 4) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 3, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 4, 4) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 4, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 1) `to` (Stretch OF 5, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 1, 1) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 1, 2) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 1, 3) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 1, 4) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 1, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 2, 2) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 2, 3) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 2, 4) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 2, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 3, 3) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 3, 4) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 3, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 4, 4) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 4, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 2) `to` (Stretch OF 5, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 1, 1) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 1, 2) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 1, 3) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 1, 4) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 1, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 2, 2) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 2, 3) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 2, 4) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 2, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 3, 3) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 3, 4) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 3, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 4, 4) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 4, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 3) `to` (Stretch OF 5, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 1, 1) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 1, 2) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 1, 3) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 1, 4) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 1, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 2, 2) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 2, 3) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 2, 4) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 2, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 3, 3) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 3, 4) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 3, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 4, 4) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 4, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 1, 4) `to` (Stretch OF 5, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 1, 1) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 1, 2) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 1, 3) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 1, 4) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 1, 5) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 2, 2) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 2, 3) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 2, 4) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 2, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 3, 3) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 3, 4) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 3, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 4, 4) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 4, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 1, 5) `to` (Stretch OF 5, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 1, 1) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 1, 2) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 1, 3) EQUALS During
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 1, 4) EQUALS During
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 1, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 2, 2) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 2, 3) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 2, 4) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 2, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 3, 3) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 3, 4) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 3, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 4, 4) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 4, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 2, 2) `to` (Stretch OF 5, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 1, 1) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 1, 2) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 1, 3) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 1, 4) EQUALS During
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 1, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 2, 2) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 2, 3) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 2, 4) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 2, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 3, 3) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 3, 4) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 3, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 4, 4) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 4, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 2, 3) `to` (Stretch OF 5, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 1, 1) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 1, 2) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 1, 3) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 1, 4) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 1, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 2, 2) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 2, 3) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 2, 4) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 2, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 3, 3) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 3, 4) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 3, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 4, 4) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 4, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 2, 4) `to` (Stretch OF 5, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 1, 1) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 1, 2) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 1, 3) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 1, 4) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 1, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 2, 2) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 2, 3) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 2, 4) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 2, 5) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 3, 3) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 3, 4) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 3, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 4, 4) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 4, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 2, 5) `to` (Stretch OF 5, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 1, 1) EQUALS After
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 1, 2) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 1, 3) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 1, 4) EQUALS During
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 1, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 2, 2) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 2, 3) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 2, 4) EQUALS During
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 2, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 3, 3) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 3, 4) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 3, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 4, 4) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 4, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 3, 3) `to` (Stretch OF 5, 5) EQUALS Before
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 1, 1) EQUALS After
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 1, 2) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 1, 3) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 1, 4) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 1, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 2, 2) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 2, 3) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 2, 4) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 2, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 3, 3) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 3, 4) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 3, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 4, 4) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 4, 5) EQUALS Overlaps
+#ASSERT `the relation of` (Stretch OF 3, 4) `to` (Stretch OF 5, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 1, 1) EQUALS After
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 1, 2) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 1, 3) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 1, 4) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 1, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 2, 2) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 2, 3) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 2, 4) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 2, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 3, 3) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 3, 4) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 3, 5) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 4, 4) EQUALS Contains
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 4, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 3, 5) `to` (Stretch OF 5, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 1, 1) EQUALS After
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 1, 2) EQUALS After
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 1, 3) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 1, 4) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 1, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 2, 2) EQUALS After
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 2, 3) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 2, 4) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 2, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 3, 3) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 3, 4) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 3, 5) EQUALS During
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 4, 4) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 4, 5) EQUALS Starts
+#ASSERT `the relation of` (Stretch OF 4, 4) `to` (Stretch OF 5, 5) EQUALS Meets
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 1, 1) EQUALS After
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 1, 2) EQUALS After
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 1, 3) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 1, 4) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 1, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 2, 2) EQUALS After
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 2, 3) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 2, 4) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 2, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 3, 3) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 3, 4) EQUALS `Overlapped by`
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 3, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 4, 4) EQUALS `Started by`
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 4, 5) EQUALS Equals
+#ASSERT `the relation of` (Stretch OF 4, 5) `to` (Stretch OF 5, 5) EQUALS `Finished by`
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 1, 1) EQUALS After
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 1, 2) EQUALS After
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 1, 3) EQUALS After
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 1, 4) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 1, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 2, 2) EQUALS After
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 2, 3) EQUALS After
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 2, 4) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 2, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 3, 3) EQUALS After
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 3, 4) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 3, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 4, 4) EQUALS `Met by`
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 4, 5) EQUALS Finishes
+#ASSERT `the relation of` (Stretch OF 5, 5) `to` (Stretch OF 5, 5) EQUALS Equals
+
+§ `Over the 21 stretches of days 1 to 6: exactly one of the thirteen holds, and it is the one named`
+
+`the stretches of days 1 to 6` MEANS
+  concat (map (GIVEN f YIELD map (GIVEN l YIELD Stretch OF f, l) (range f 6)) (range 1 6))
+
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A NUMBER
+`how many of the thirteen hold` a b MEANS
+  sum (map (GIVEN holds YIELD IF holds THEN 1 ELSE 0) (LIST a `leaves a gap before` b, a `runs straight into` b, a `overlaps the start of` b, a `is the opening part of` b, a `falls strictly inside` b, a `is the closing part of` b, a `is the same stretch as` b, a `follows with a gap after` b, a `follows straight on from` b, a `overlaps the end of` b, a `has as its opening part` b, a `strictly contains` b, a `has as its closing part` b))
+
+GIVEN r IS A `Allen relation`
+      a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+`the function for` r `holds between` a `and` b MEANS
+  CONSIDER r
+    WHEN Before THEN a `leaves a gap before` b
+    WHEN Meets THEN a `runs straight into` b
+    WHEN Overlaps THEN a `overlaps the start of` b
+    WHEN Starts THEN a `is the opening part of` b
+    WHEN During THEN a `falls strictly inside` b
+    WHEN Finishes THEN a `is the closing part of` b
+    WHEN Equals THEN a `is the same stretch as` b
+    WHEN After THEN a `follows with a gap after` b
+    WHEN `Met by` THEN a `follows straight on from` b
+    WHEN `Overlapped by` THEN a `overlaps the end of` b
+    WHEN `Started by` THEN a `has as its opening part` b
+    WHEN Contains THEN a `strictly contains` b
+    WHEN `Finished by` THEN a `has as its closing part` b
+
+GIVEN r IS A `Allen relation`
+GIVETH A `Allen relation`
+`the inverse of` r MEANS
+  CONSIDER r
+    WHEN Before THEN After
+    WHEN Meets THEN `Met by`
+    WHEN Overlaps THEN `Overlapped by`
+    WHEN Starts THEN `Started by`
+    WHEN During THEN Contains
+    WHEN Finishes THEN `Finished by`
+    WHEN Equals THEN Equals
+    WHEN After THEN Before
+    WHEN `Met by` THEN Meets
+    WHEN `Overlapped by` THEN Overlaps
+    WHEN `Started by` THEN Starts
+    WHEN Contains THEN During
+    WHEN `Finished by` THEN Finishes
+
+#ASSERT all (GIVEN a YIELD all (GIVEN b YIELD `how many of the thirteen hold` a b EQUALS 1) (`the stretches of days 1 to 6`)) (`the stretches of days 1 to 6`)
+
+#ASSERT all (GIVEN a YIELD all (GIVEN b YIELD `the function for` (`the relation of` a `to` b) `holds between` a `and` b) (`the stretches of days 1 to 6`)) (`the stretches of days 1 to 6`)
+
+-- b to a is the inverse of a to b
+#ASSERT all (GIVEN a YIELD all (GIVEN b YIELD `the relation of` b `to` a EQUALS `the inverse of` (`the relation of` a `to` b)) (`the stretches of days 1 to 6`)) (`the stretches of days 1 to 6`)
+
+-- the everyday relations are the unions of Allen's they are said to be
+#ASSERT all (GIVEN a YIELD all (GIVEN b YIELD (a `falls within` b) EQUALS (elem (`the relation of` a `to` b) (LIST Starts, During, Finishes, Equals))) (`the stretches of days 1 to 6`)) (`the stretches of days 1 to 6`)
+#ASSERT all (GIVEN a YIELD all (GIVEN b YIELD (a `covers` b) EQUALS (elem (`the relation of` a `to` b) (LIST `Started by`, Contains, `Finished by`, Equals))) (`the stretches of days 1 to 6`)) (`the stretches of days 1 to 6`)
+#ASSERT all (GIVEN a YIELD all (GIVEN b YIELD (a `shares time with` b) EQUALS (NOT (elem (`the relation of` a `to` b) (LIST Before, Meets, `Met by`, After)))) (`the stretches of days 1 to 6`)) (`the stretches of days 1 to 6`)
+#ASSERT all (GIVEN a YIELD all (GIVEN b YIELD (a `is over before the start of` b) EQUALS (elem (`the relation of` a `to` b) (LIST Before, Meets))) (`the stretches of days 1 to 6`)) (`the stretches of days 1 to 6`)
+#ASSERT all (GIVEN a YIELD all (GIVEN b YIELD (a `begins after the end of` b) EQUALS (elem (`the relation of` a `to` b) (LIST After, `Met by`))) (`the stretches of days 1 to 6`)) (`the stretches of days 1 to 6`)
+
+§ `Stretches of dates`
+
+-- the same words, on dates: every day from 25 December to 5 January is counted, across the year's end
+`the holidays` MEANS `the days from` (YMD 2026 12 25) `through` (YMD 2027 1 5)
+#ASSERT `the number of days in` `the holidays` EQUALS 12
+#ASSERT (`the days from` (YMD 2027 1 5) `through` (YMD 2027 1 10)) `shares time with` `the holidays`
+#ASSERT NOT ((`the days from` (YMD 2027 1 6) `through` (YMD 2027 1 10)) `shares time with` `the holidays`)
+#ASSERT (`the days from` (YMD 2027 1 6) `through` (YMD 2027 1 10)) `follows straight on from` `the holidays`
+#ASSERT (`the days from` (YMD 2027 1 7) `through` (YMD 2027 1 10)) `follows with a gap after` `the holidays`
+#ASSERT (`the days from` (YMD 2026 12 28) `through` (YMD 2026 12 31)) `falls strictly inside` `the holidays`
+#ASSERT `the relation of` (`the days from` (YMD 2026 12 20) `through` (YMD 2026 12 30)) `to` `the holidays` EQUALS Overlaps
+#ASSERT `the relation of` (`the days from` (YMD 2026 12 25) `through` (YMD 2027 1 5)) `to` `the holidays` EQUALS Equals
+-- 3 days after 30 December is 31 December, 1 January and 2 January; 30 December itself is not counted
+#ASSERT 3 `days after` (YMD 2026 12 30) EQUALS `the days from` (YMD 2026 12 31) `through` (YMD 2027 1 2)
+#ASSERT `the days from` (YMD 2026 12 25) `up to but not including` (YMD 2027 1 6) EQUALS `the holidays`
+-- and a stretch of dates agrees with the stretch of its day numbers
+#ASSERT `the days of` `the holidays` EQUALS `the days from` (DATE_SERIAL (YMD 2026 12 25)) `through` (DATE_SERIAL (YMD 2027 1 5))
+#ASSERT `the dates of` (`the days of` `the holidays`) EQUALS `the holidays`
+#ASSERT `the relation of` (`the days from` (YMD 2026 1 1) `through` (YMD 2026 1 10)) `to` (`the days from` (YMD 2026 1 11) `through` (YMD 2026 1 20)) EQUALS Meets
+#ASSERT `the relation of` (`the days from` (YMD 2026 1 1) `through` (YMD 2026 1 10)) `to` (`the days from` (YMD 2026 1 10) `through` (YMD 2026 1 20)) EQUALS Overlaps
+
+§ `What is refused, and why`
+
+#ASSERT REFUSED (`the days from` 10 `through` 5) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED (`the days from` (YMD 2026 1 10) `through` (YMD 2026 1 5)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED (`the days from` 10 `up to but not including` 10) BECAUSE "a stretch up to but not including a day must start before that day: this one has no day in it"
+#ASSERT REFUSED (`the days from` 10 `up to but not including` 3) BECAUSE "a stretch up to but not including a day must start before that day: this one has no day in it"
+#ASSERT REFUSED (0 `days after` 10) BECAUSE "a stretch of days after a day needs at least one day"
+#ASSERT REFUSED (`the dates of` (Stretch OF 1.5, 3)) BECAUSE "a stretch counts whole days: a first or last day that is not a whole number is not a day"
+#ASSERT REFUSED (`the dates of` (Stretch OF 5, 3)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED (`the days from` 1.5 `through` 4) BECAUSE "a stretch counts whole days: a first or last day that is not a whole number is not a day"
+#ASSERT REFUSED (`the days from` 1 `through` 4.5) BECAUSE "a stretch counts whole days: a first or last day that is not a whole number is not a day"
+-- a stretch written with its fields is refused when a relation reads it, whichever relation and whichever side
+#ASSERT REFUSED ((Stretch OF 20, 10) `falls within` (Stretch OF 1, 30)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED ((Stretch OF 1, 30) `falls within` (Stretch OF 20, 10)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED ((Stretch OF 20, 10) `shares time with` (Stretch OF 1, 30)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED ((Stretch OF 1, 30) `is over before the start of` (Stretch OF 20, 10)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED (`the relation of` (Stretch OF 20, 10) `to` (Stretch OF 1, 30)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED (`the relation of` (Stretch OF 1, 30) `to` (Stretch OF 20, 10)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED (`the number of days in` (Stretch OF 20, 10)) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"
+#ASSERT REFUSED ((Stretch OF 1.5, 10) `runs straight into` (Stretch OF 11, 12)) BECAUSE "a stretch counts whole days: a first or last day that is not a whole number is not a day"
+#ASSERT REFUSED ((`Dated stretch` OF (YMD 2026 1 10), (YMD 2026 1 5)) `falls within` (`Dated stretch` OF (YMD 2026 1 1), (YMD 2026 1 30))) BECAUSE "a stretch cannot end before it starts: its last day comes before its first day"

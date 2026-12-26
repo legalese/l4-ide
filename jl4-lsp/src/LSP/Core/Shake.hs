@@ -155,6 +155,7 @@ import System.Time.Extra
 import UnliftIO (MonadUnliftIO (withRunInIO))
 import qualified "list-t" ListT
 import L4.Parser.SrcSpan
+import L4.Refusal (PlanDecline)
 import L4.Syntax
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import qualified Base.Text as Text
@@ -321,6 +322,12 @@ data RecentlyVisualised = RecentlyVisualised
     annotated. @l4/queryPlan@ plans from this pair rather than drawing the
     decision again: with call expansions on, drawing it again costs every
     expansion, and the plan reads none of them (WHERE-INLINING-SPEC §10).
+  -}
+  , decline   :: !(Maybe PlanDecline)
+  {- ^ What the query planner answers for the rule in place of a plan, if it
+    may refuse to answer: decided when the graph is drawn, from the rule
+    drawn and the type check it is drawn from, with that type check's
+    imports ('L4.Refusal.planDecline').
   -}
   }
   deriving stock (Show)

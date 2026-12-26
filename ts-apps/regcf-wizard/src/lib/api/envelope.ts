@@ -22,3 +22,21 @@ export function noResultMessage(
     ? 'The rules decline to answer.'
     : 'The rules service reported an error.'
 }
+
+/**
+ * The sentence of a query-plan answer that declines the rule, or `undefined`
+ * for an answer that does not.
+ *
+ * A rule that may refuse to answer has no plan: a plan would say which inputs
+ * settle an answer the rule may not give. The route answers `400` with
+ * `{"kind": "declined", "rule", "reasons", "error"}`, and `error` is one
+ * sentence that names the rule and every reason it may refuse with. The rule's
+ * diagram is still served, so a reader can be shown the picture and the reason.
+ */
+export function declinedMessage(
+  raw: Record<string, unknown>
+): string | undefined {
+  return raw.kind === 'declined' && typeof raw.error === 'string'
+    ? raw.error
+    : undefined
+}

@@ -6,7 +6,9 @@ import * as path from 'node:path'
 import { describe, test } from 'node:test'
 
 import {
+  programOnPath,
   serverCommand,
+  serverNamed,
   serverOnPath,
   usersServerPath,
 } from '../server-command.js'
@@ -66,47 +68,119 @@ describe('usersServerPath', () => {
   })
 })
 
-describe('serverOnPath', () => {
-  const withFolders = (
-    folders: string[][],
-    act: (searchPath: string) => void
-  ) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'l4-on-path-'))
-    try {
-      const dirs = folders.map((names, i) => {
-        const dir = path.join(root, String(i))
-        fs.mkdirSync(dir)
-        for (const name of names) fs.writeFileSync(path.join(dir, name), '')
-        return dir
-      })
-      act(dirs.join(path.delimiter))
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+/** Calls `act` with a PATH where programs of these names are, and its folders. */
+const withFolders = (
+  folders: string[][],
+  act: (searchPath: string, dirs: string[]) => void
+) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'l4-on-path-'))
+  try {
+    const dirs = folders.map((names, i) => {
+      const dir = path.join(root, String(i))
+      fs.mkdirSync(dir)
+      for (const name of names)
+        fs.writeFileSync(path.join(dir, name), '', { mode: 0o755 })
+      return dir
+    })
+    act(dirs.join(path.delimiter), dirs)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
   }
-  const jl4Lsp = { command: 'jl4-lsp', args: [] }
-  const l4Lsp = { command: 'l4', args: ['lsp'] }
+}
 
+describe('serverOnPath', () => {
   test('takes jl4-lsp before l4, whichever comes first on the PATH', () => {
-    withFolders([['l4'], ['jl4-lsp']], (p) =>
-      assert.deepEqual(serverOnPath(p, 'linux'), jl4Lsp)
+    withFolders([['l4'], ['jl4-lsp']], (p, dirs) =>
+      assert.deepEqual(serverOnPath(p, 'linux'), {
+        command: path.join(dirs[1]!, 'jl4-lsp'),
+        args: [],
+      })
     )
   })
 
-  test('takes l4 where there is no jl4-lsp, and where there is neither', () => {
-    withFolders([['l4']], (p) =>
-      assert.deepEqual(serverOnPath(p, 'linux'), l4Lsp)
+  test('takes l4 where there is no jl4-lsp, the first on the PATH', () => {
+    withFolders([[], ['l4'], ['l4']], (p, dirs) =>
+      assert.deepEqual(serverOnPath(p, 'linux'), {
+        command: path.join(dirs[1]!, 'l4'),
+        args: ['lsp'],
+      })
     )
-    withFolders([[]], (p) => assert.deepEqual(serverOnPath(p, 'linux'), l4Lsp))
-    assert.deepEqual(serverOnPath('', 'linux'), l4Lsp)
+  })
+
+  test('takes none where there is neither', () => {
+    withFolders([[]], (p) => assert.equal(serverOnPath(p, 'linux'), undefined))
+    assert.equal(serverOnPath('', 'linux'), undefined)
   })
 
   test('looks for .exe files on Windows', () => {
-    withFolders([['jl4-lsp.exe', 'l4.exe']], (p) =>
-      assert.deepEqual(serverOnPath(p, 'win32'), jl4Lsp)
+    withFolders([['jl4-lsp.exe', 'l4.exe']], (p, dirs) =>
+      assert.deepEqual(serverOnPath(p, 'win32'), {
+        command: path.join(dirs[0]!, 'jl4-lsp.exe'),
+        args: [],
+      })
     )
-    withFolders([['jl4-lsp', 'l4.exe']], (p) =>
-      assert.deepEqual(serverOnPath(p, 'win32'), l4Lsp)
+    withFolders([['jl4-lsp', 'l4.exe']], (p, dirs) =>
+      assert.deepEqual(serverOnPath(p, 'win32'), {
+        command: path.join(dirs[0]!, 'l4.exe'),
+        args: ['lsp'],
+      })
+    )
+  })
+})
+
+describe('serverNamed', () => {
+  test('looks on the PATH for the name of a program', () => {
+    withFolders([['l4.exe', 'my.server.exe', 'my-server', 'l4']], (p, dirs) => {
+      const at = (name: string) => path.join(dirs[0]!, name)
+      assert.deepEqual(serverNamed('my-server', p, 'linux'), {
+        command: at('my-server'),
+        args: [],
+      })
+      for (const name of ['l4', 'l4.exe'])
+        assert.deepEqual(serverNamed(name, p, 'win32'), {
+          command: at('l4.exe'),
+          args: ['lsp'],
+        })
+      assert.deepEqual(serverNamed('my.server', p, 'win32'), {
+        command: at('my.server.exe'),
+        args: [],
+      })
+      assert.equal(serverNamed('jl4-lsp', p, 'linux'), undefined)
+    })
+  })
+
+  test('takes a path as it is written', () => {
+    for (const program of ['/opt/l4/bin/l4', 'C:\\tools\\l4.exe']) {
+      assert.deepEqual(serverNamed(program, ''), {
+        command: program,
+        args: ['lsp'],
+      })
+    }
+  })
+})
+
+describe('programOnPath', () => {
+  test('gives the full path of a program', () => {
+    withFolders([[], [], ['l4'], ['l4']], (_, dirs) => {
+      fs.mkdirSync(path.join(dirs[0]!, 'l4'))
+      if (process.platform !== 'win32')
+        fs.writeFileSync(path.join(dirs[1]!, 'l4'), '', { mode: 0o644 })
+      // On Windows this is a full path if the temporary folder is on another drive.
+      const relative = path.relative('.', dirs[3]!)
+      const searchPath = path.isAbsolute(relative) ? dirs : [relative, ...dirs]
+      assert.equal(
+        programOnPath('l4', searchPath.join(path.delimiter), 'linux'),
+        path.join(dirs[2]!, 'l4')
+      )
+    })
+  })
+
+  test('reads a PATH with quotation marks', () => {
+    withFolders([['l4']], (p, dirs) =>
+      assert.equal(
+        programOnPath('l4', `"${p}"`, 'linux'),
+        path.join(dirs[0]!, 'l4')
+      )
     )
   })
 })

@@ -110,6 +110,7 @@ import L4.Parser.SrcSpan (inRange, prettySrcRange, prettySrcRangeM, SrcPos (..),
 import L4.Print (clauseBodies, hasInferenceVariable, prettyLayout, prettyTypeForDisplay, quotedName)
 import Data.Ratio (denominator)
 import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
+import L4.Instant (isDatedStart)
 import L4.Syntax
 import L4.TypeCheck.Annotation
 import L4.TypeCheck.Environment as X
@@ -741,6 +742,7 @@ checkProgram written = do
       -- 'scopeDepth'.
       (rprog, topEnv) <- local (set #scopeDepth 1) (withCheckedFieldDefaults module' (inferProgram module'))
       warnRenamedBuiltins rprog
+      warnDatedTimeOfTheEvent rprog
       -- Build the mixfix registry from THIS module's function signatures
       -- so it can be propagated to importing modules
       let localMixfixRegistry = buildMixfixRegistry rdecides
@@ -798,6 +800,70 @@ warnRenamedBuiltins rprog =
         , rawName written == NormalName old
         , Just r <- [rangeOf written]
         ]
+
+-- | Warn about a guard that compares THE TIME OF THE EVENT with a number below
+-- 365, in a rule that a @#TRACE@ starting on a date runs.
+--
+-- On a dated trace the time of the event is a day number ('L4.Instant'), and
+-- no date from 1 January 0001 on has a day number below 365 (calendar.l4's
+-- floor, U2 condition 2), so
+-- @PROVIDED THE TIME OF THE EVENT <= 10@ holds on no date at all: the rule
+-- written for a number trace never fires, and nothing said so. Assumed, not
+-- ruled: the floor, and that a rule is run by a trace when the trace's contract
+-- expression names it, directly or through the rules it names. Rules from an
+-- imported module are not followed, and neither is a number that reaches the
+-- guard through a function's argument; a number trace is not warned about, and
+-- neither is a comparison of a difference, such as
+-- @THE TIME OF THE EVENT - start <= 10@, which is the form that reads on
+-- a date.
+--
+-- The question asked first, whether any trace is dated, costs a walk over the
+-- directives only, as for 'mentionsJsonDecode', since this runs on every module.
+warnDatedTimeOfTheEvent :: Module Resolved -> Check ()
+warnDatedTimeOfTheEvent rprog
+  | null datedRoots = pure ()
+  | otherwise = for_ (Map.toList sites) \ (r, (op, n, always)) -> addWarning (DatedTimeOfTheEvent (Just r) op n always)
+  where
+    pieces = modulePieces rprog
+    datedRoots =
+      [ e | Right (Directive _ (Contract _ e rt _)) <- pieces, isDatedStart rt ]
+    bodies :: Map.Map Unique (Expr Resolved)
+    bodies = Map.fromList
+      [ (getUnique n, body) | Right (Decide _ (MkDecide _ _ (MkAppForm _ n _ _) body)) <- pieces ]
+    reachable = go Set.empty (concatMap names datedRoots)
+      where
+        names = map getUnique . toList
+        go seen [] = [ b | (u, b) <- Map.toList bodies, u `Set.member` seen ]
+        go seen (u : rest)
+          | u `Set.member` seen = go seen rest
+          | otherwise = go (Set.insert u seen) (maybe [] names (Map.lookup u bodies) <> rest)
+    sites =
+      Map.fromList
+        [ (r, (op, n, always))
+        | root <- datedRoots <> reachable
+        , e <- toListOf cosmosExpr root
+        , Just (op, n, always) <- [smallComparison e]
+        , Just r <- [rangeOf e]
+        ]
+    smallComparison :: Expr Resolved -> Maybe (Text, Rational, Bool)
+    -- the checker has turned each comparison into the application of its
+    -- operator ('desugarBinOpToFunction'), one operator for each type
+    smallComparison = \ case
+      App _ f [a, b]
+        | u `elem` leqUniques -> cmp "<=" ">=" a b (<=)
+        | u `elem` geqUniques -> cmp ">=" "<=" a b (>=)
+        | u `elem` ltUniques -> cmp "<" ">" a b (<)
+        | u `elem` gtUniques -> cmp ">" "<" a b (>)
+        | u == equalsUnique -> cmp "EQUALS" "EQUALS" a b (==)
+        where u = getUnique f
+      _ -> Nothing
+    -- the comparison on a day number far above any small n, read with the
+    -- noun first: the operator as written when it is, turned round when not
+    cmp op turned a b f = case (a, b) of
+      (Lifecycle _ LifecycleInstant, Lit _ (NumericLit _ n)) | n < 365 -> Just (op, n, f big n)
+      (Lit _ (NumericLit _ n), Lifecycle _ LifecycleInstant) | n < 365 -> Just (turned, n, f n big)
+      _ -> Nothing
+    big = 739981 :: Rational
 
 -- | Turn each run of clauses that the parser grouped only because their bare
 -- names differ ('L4.Parser.decidePatternMatch') back into the separate
@@ -4409,13 +4475,25 @@ checkAnchor edge pos a = case a of
 -- The checker refuses by where the noun is WRITTEN either way.
 checkLifecycle :: LifecyclePoint -> Expr Name -> Check ()
 checkLifecycle p e = do
+  guarded <- asks (.inGuard)
+  -- THE INSTANT, the spelling until 2026-12-26: still read, and said so
+  -- where it is written ('RenamedLifecycleNoun'). Not where it is refused
+  -- below: that error is the one to read, and a file with it does not check.
+  when (p == LifecycleInstant && guarded) $
+    for_ (writtenAsTheInstant e) \ r ->
+      addWarning $ RenamedLifecycleNoun (Just r) "THE INSTANT" (lifecyclePointWords p)
   -- A value of the program's own spelled like the noun is no longer what
   -- @THE <noun>@ reaches (LifecycleNounHidesName): say so where it is written.
   -- Which of those this module defines decides the remedy the warning
   -- offers: an imported one may live in a file the importer does not own.
   -- Only a value counts: a type of that spelling is not what a bare noun in
   -- an expression reaches, and the warning's remedy (drop THE) would fail.
-  spelled <- lookupRawNameInEnvironment (NormalName (lifecyclePointNoun p))
+  -- Not for THE TIME OF THE EVENT: five words are no article and a name, so
+  -- no value can hide them, and the remedy (write the name without THE) would
+  -- not parse as the value. The old spelling THE INSTANT does not warn either.
+  spelled <- if p == LifecycleInstant
+    then pure []
+    else lookupRawNameInEnvironment (NormalName (lifecyclePointNoun p))
   let hidden = [ c | c@(_, _, KnownTerm{}) <- spelled ]
   curUri <- asks (.moduleUri)
   unless (null hidden) $
@@ -4426,7 +4504,6 @@ checkLifecycle p e = do
   menc <- asks (.enclosingObligation)
   owned <- asks (.inOwnSlots)
   let refuse = addError . LifecycleUnavailable p e
-  guarded <- asks (.inGuard)
   case p of
     LifecycleArming
       | owned || isJust menc -> pure ()
@@ -4446,6 +4523,26 @@ checkLifecycle p e = do
       Just enc
         | enc.hasDeadline -> pure ()
         | otherwise -> refuse EnclosingHasNoDeadline
+
+-- | Where this lifecycle value was written @THE INSTANT@, the old spelling of
+-- @THE TIME OF THE EVENT@, from the @THE@ to the end of @INSTANT@; 'Nothing'
+-- when it was written any other way. Read off the node's own concrete syntax,
+-- where the parser put the noun's tokens: both spellings are the one
+-- 'LifecycleInstant'. (The node's own range runs on over the token after it,
+-- which a strike-through in the editor would cross out.)
+writtenAsTheInstant :: Expr Name -> Maybe SrcRange
+writtenAsTheInstant e =
+  case break isInstant toks of
+    (before, inst : _) ->
+      let from = case reverse (filter isThe before) of
+            the : _ -> the
+            [] -> inst
+      in Just (MkSrcRange from.range.start inst.range.end (from.range.length + inst.range.length) from.range.moduleUri)
+    _ -> Nothing
+  where
+    toks = [ t | AnnoCsn _ cluster <- (getAnno e).payload, t <- allClusterTokens cluster ]
+    isInstant t = t.payload == Lexer.TIdentifiers (Lexer.TIdentifier "INSTANT")
+    isThe t = t.payload == Lexer.TKeywords Lexer.TKThe
 
 -- | The part of a deonton after its subject: the action (with its PROVIDED
 -- guard), the deadline, and the two continuations. Shared by both subjects.
@@ -4659,7 +4756,7 @@ checkAction MkAction {anno, modal, action, provided = mprovided} actionT given =
   provided <- forM mprovided \provided -> do
     providedR <- extendKnownBound bounds $ local (\ env -> env {inGuard = True}) do
       checkExpr ExpectRegulativeProvidedContext provided boolean
-    -- N4 (P2): NOW here is the wall clock; the time of the event is THE INSTANT.
+    -- N4 (P2): NOW here is the wall clock; the time of the event is THE TIME OF THE EVENT.
     -- Only this guard is walked, never the module.
     for_ (wallClockReads providedR) \ (word, e) -> addWarning (NowInGuard word (rangeOf e))
     pure providedR
@@ -11402,12 +11499,12 @@ prettyCheckError (AnchorUnavailable edge a reason) =
       , "instant, a NUMBER or DATE expression."
       ]
     InstantOutsideGuard ->
-      [ "THE INSTANT cannot anchor " <> article <> " " <> kw <> "."
+      [ "THE TIME OF THE EVENT cannot anchor " <> article <> " " <> kw <> "."
       , ""
-      , "THE INSTANT is the contract clock inside a PROVIDED guard, not a"
-      , "position in the life of an obligation, so nothing can be counted from it"
-      , "with OF. Anchor to THE JOIN, THE DEADLINE or THE ARMING, or to an instant"
-      , "you compute."
+      , "THE TIME OF THE EVENT is the contract clock inside a PROVIDED guard, not"
+      , "a position in the life of an obligation, so nothing can be counted from"
+      , "it with OF. Anchor to THE JOIN, THE DEADLINE or THE ARMING, or to an"
+      , "instant you compute."
       ]
     JoinUnderLest ->
       [ "OF THE JOIN cannot anchor " <> article <> " " <> kw <> " under LEST."
@@ -11491,7 +11588,7 @@ prettyCheckError (LifecycleUnavailable p _ reason) =
       , "used there."
       ]
     InstantOutsideGuard ->
-      [ "THE INSTANT can only be read inside a PROVIDED guard."
+      [ "THE TIME OF THE EVENT can only be read inside a PROVIDED guard."
       , ""
       , "It is the contract clock at the point the guard is evaluated: the stamp"
       , "of the event the guard is matched against. Elsewhere there is no such"
@@ -11500,7 +11597,7 @@ prettyCheckError (LifecycleUnavailable p _ reason) =
       , ""
       , "Write it in the PROVIDED of the action it is about. To use it in a"
       , "function or a rule defined elsewhere, pass it as an argument from there:"
-      , "PROVIDED f THE INSTANT."
+      , "PROVIDED f THE TIME OF THE EVENT."
       ]
     JoinUnderLest ->
       [ "THE JOIN cannot be read under LEST."
@@ -11525,7 +11622,7 @@ prettyCheckError (LifecycleUnavailable p _ reason) =
       LifecycleJoin     -> "join"
       LifecycleDeadline -> "deadline"
       LifecycleArming   -> "arming"
-      LifecycleInstant  -> "instant"
+      LifecycleInstant  -> "time of the event"
 prettyCheckError (ArmingUnavailable _) =
   [ "THE ARMING cannot be read here: no obligation has been entered where this"
   , "is written."
@@ -11691,7 +11788,8 @@ prettyCheckWarning = \ case
     , "runs, not the time of the event the condition is checked against."
     , ""
     , "So the same trace can give different answers on different days. To test"
-    , "the time of the event, in the contract's own timeline, write THE INSTANT."
+    , "the time of the event, in the contract's own timeline, write"
+    , "THE TIME OF THE EVENT."
     , "If the wall clock is what you mean, this warning can be ignored."
     ]
   LifecycleNounHidesName p _ defined imported ->
@@ -11798,6 +11896,21 @@ prettyCheckWarning = \ case
     , ""
     , "Write " <> new <> ", in one word and without backquotes, as every other"
     , "built-in is written. Some versions of L4 no longer accept the old spelling."
+    ]
+  RenamedLifecycleNoun _ old new ->
+    [ old <> " has been renamed " <> new <> "."
+    , "Nothing is broken: the old words still mean the same thing, so this file"
+    , "checks and runs as before. A later release will stop reading " <> old <> ","
+    , "so write " <> new <> "."
+    ]
+  DatedTimeOfTheEvent _ op n always ->
+    [ "THE TIME OF THE EVENT " <> op <> " " <> prettyRatio n <> (if always then " holds on every date." else " holds on no date.")
+    , "A #TRACE in this file starts on a date, and on a dated trace the time of the"
+    , "event is a day number: 739981 for 1 January 2026. A number below 365 comes"
+    , "before 1 January 0001, so the comparison cannot tell one date from another."
+    , ""
+    , "Compare with a date instead, for example DATE_SERIAL (YMD 2026 1 10),"
+    , "or with the difference from the start of the contract."
     ]
   CycleAlarm w -> cycleWarningText w
   LestWithoutDeadline info ->

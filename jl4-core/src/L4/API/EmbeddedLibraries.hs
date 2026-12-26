@@ -67,7 +67,7 @@ embeddedLibraries = Map.fromList $ map (\(n, c) -> (Text.pack n, Text.pack c)) $
         , "actus-state", "actus-terms", "calendar", "currency", "date-compat", "datetime"
         , "daydate", "excel-date", "hierarchy", "holdings", "jurisdiction"
         , "legal-persons", "llm", "math", "negation-as-failure", "periods"
-        , "prelude", "time", "timezone"
+        , "prelude", "stretches", "time", "timezone"
         ]
 
   -- Get the data directory at compile time

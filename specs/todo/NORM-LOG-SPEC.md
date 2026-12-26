@@ -318,6 +318,7 @@ So P2 builds the contract-clock name as `THE INSTANT`: the contract-clock instan
 `NOW` keeps meaning the wall clock and gets the warning this ruling requires.
 Changing the spelling later is one token, so this settles nothing the ruling reserved.
 _Built in P2 (2026-11-23):_ `THE INSTANT` parses as the fourth lifecycle noun and reads the stamp of the event a `PROVIDED` guard is matched against, a `NUMBER` on the trace's clock.
+_Renamed (2026-12-26, ANSWERED, card STAMP of the Open Rulings bench, option D, Meng):_ `THE INSTANT` is now written `THE TIME OF THE EVENT`; the sections below keep the first name as they were written, and mean the same thing. `THE INSTANT` is still read for one more prerelease, with a warning that names the new words (`lint/renamed-lifecycle-noun`).
 It is available inside a guard and nowhere else (decided by Claude 2026-11-23, pending Meng's review: the ruling says "a guard" needs a name for its own clock, and the contract-clock instant of a continuation is a different question, because a `LEST`'s hand-off has two instants, effective and observed, and nothing here says which a continuation means).
 Written elsewhere (at the top level, in a `WHERE` of the rule, in a `HENCE` or `LEST`, as an anchor after `OF`, in the body of a function) it is a check error naming the reason, which is the loud failure; a guard that calls a function passes it in as an argument.
 It takes no address from the evaluation's supply, so a guard that does not mention it prints what it printed before.

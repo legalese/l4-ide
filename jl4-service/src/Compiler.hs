@@ -35,6 +35,7 @@ import L4.Export (ExportedFunction (..), ExportedParam (..), expandRequired, get
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import L4.Print (prettyTypeForDisplay)
+import L4.Refusal (planDecline)
 import L4.Syntax (Resolved, Declare(..), Type'(..), RawName(..), Name, LifecyclePoint, getActual, lifecyclePointNoun, lifecyclePointWords, rawName, rawNameToText)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import Logging (Logger, logInfo, logWarn)
@@ -457,6 +458,7 @@ processTypecheckedFile logger deployId filepath content moduleContext unresolved
               , Jl4.sharedSource = content
               , Jl4.sharedAllDeclares = Map.elems allDeclares
               , Jl4.sharedUndeclared = Jl4.undeclaredNamesOf moduleContext unresolved tcResult
+              , Jl4.sharedDeclineOf = planDecline (resolvedModule : map (.module') (Rules.transitiveDependencies tcResult))
               }
 
         fns <- forM exports $ \export -> do

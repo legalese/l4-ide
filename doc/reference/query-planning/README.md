@@ -29,6 +29,11 @@ It treats each input as equally likely to be answered either way, except a `BOOL
 - The ladder diagram, in the web app and in VS Code, uses the plan to show which inputs are still needed and which to ask next.
 - `jl4-service` answers the same question for a deployed rule, at `POST /deployments/{id}/functions/{fn}/query-plan`; the service's README describes the request and the reply.
 
+## A rule that may refuse
+
+A rule that may refuse to answer has no query plan, whatever inputs are already known: the planner declines it, and says why, naming each reason the rule may refuse with.
+[The query plan declines a rule that may refuse](../control-flow/REFUSE.md#the-query-plan-declines-a-rule-that-may-refuse) says which rules these are, and what each place that plans shows.
+
 ## Rules written as clauses
 
 A rule that answers yes or no can be written as a list of clauses, one `DECIDE` line for each case, instead of as one `CONSIDER`.

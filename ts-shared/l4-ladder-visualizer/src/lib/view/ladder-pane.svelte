@@ -29,6 +29,7 @@
   import { look, type Font, type LookScene, type Measure } from './look.js'
   import LeafNode from './leaf-node.svelte'
   import ChipNode from './chip-node.svelte'
+  import DeclinedNote from './declined-note.svelte'
   import LookLayer from './look-layer.svelte'
   import ZoomGroup from './zoom-group.svelte'
   import './pane.css'
@@ -513,6 +514,9 @@
       />
     </div>
   </div>
+  {#if model.declined}
+    <DeclinedNote sentence={model.declined} />
+  {/if}
   <div class="canvas">
     <span class="sr-only" role="status" aria-live="polite"
       >{lamp.label}{lamp.detail ? `, ${lamp.detail}` : ''}</span

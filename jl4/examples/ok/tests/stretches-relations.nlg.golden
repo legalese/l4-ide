@@ -1,0 +1,315 @@
+the days from 10 through 20 inclusive is equal to `Stretch` with 10 and 20
+the days from 10 up to but not including 21 is equal to the days from 10 through 20 inclusive
+the 3 days after 10 is equal to the days from 11 through 13 inclusive
+the number of days in the days from 1 through 10 inclusive is equal to 10
+the number of days in the 3 days after 10 is equal to 3
+the number of days in the days from 5 through 5 inclusive is equal to 1
+the days from 7 through 7 inclusive and the days from 7 up to but not including 8 have the same first day and the same last day
+the days from 7 through 7 inclusive and the 1 day after 6 have the same first day and the same last day
+the days from 1 through 10 inclusive and the days from 10 through 20 inclusive have at least one day in common
+not the days from 1 through 10 inclusive and the days from 11 through 20 inclusive have at least one day in common
+the days from 11 through 20 inclusive begins the day after the days from 1 through 10 inclusive ends
+not the days from 10 through 20 inclusive begins the day after the days from 1 through 10 inclusive ends
+every day of the days from 12 through 15 inclusive is a day of the days from 10 through 20 inclusive
+every day of the days from 10 through 15 inclusive is a day of the days from 10 through 20 inclusive
+every day of the days from 10 through 20 inclusive is a day of the days from 10 through 20 inclusive
+not every day of the days from 9 through 15 inclusive is a day of the days from 10 through 20 inclusive
+every day of the days from 12 through 15 inclusive is a day of the days from 10 through 20 inclusive
+not every day of the days from 9 through 15 inclusive is a day of the days from 10 through 20 inclusive
+the days from 1 through 10 inclusive is over before the days from 11 through 20 inclusive begins
+the days from 1 through 10 inclusive is over before the days from 15 through 20 inclusive begins
+not the days from 1 through 10 inclusive is over before the days from 10 through 20 inclusive begins
+the days from 15 through 20 inclusive begins after the days from 1 through 10 inclusive is over
+the days from 11 through 20 inclusive begins after the days from 1 through 10 inclusive is over
+not the days from 10 through 20 inclusive begins after the days from 1 through 10 inclusive is over
+`Stretch` with 1 and 1 is over, and at least one day passes before `Stretch` with 3 and 3 begins
+the way `Stretch` with 1 and 1 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Before`
+`Stretch` with 2 and 2 begins the day after `Stretch` with 1 and 1 ends
+the way `Stretch` with 1 and 1 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Meets`
+`Stretch` with 1 and 2 begins first, `Stretch` with 2 and 3 begins before `Stretch` with 1 and 2 is over, and `Stretch` with 2 and 3 ends last
+the way `Stretch` with 1 and 2 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+`Stretch` with 1 and 1 and `Stretch` with 1 and 2 begin together, and `Stretch` with 1 and 1 ends first
+the way `Stretch` with 1 and 1 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Starts`
+`Stretch` with 2 and 2 begins after `Stretch` with 1 and 3 begins and ends before `Stretch` with 1 and 3 ends
+the way `Stretch` with 2 and 2 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `During`
+`Stretch` with 2 and 2 and `Stretch` with 1 and 2 end together, and `Stretch` with 2 and 2 begins after `Stretch` with 1 and 2
+the way `Stretch` with 2 and 2 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Finishes`
+`Stretch` with 1 and 1 and `Stretch` with 1 and 1 have the same first day and the same last day
+the way `Stretch` with 1 and 1 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Equals`
+`Stretch` with 1 and 1 is over, and at least one day passes before `Stretch` with 3 and 3 begins
+the way `Stretch` with 3 and 3 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `After`
+`Stretch` with 2 and 2 begins the day after `Stretch` with 1 and 1 ends
+the way `Stretch` with 2 and 2 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Met by`
+`Stretch` with 1 and 2 begins first, `Stretch` with 2 and 3 begins before `Stretch` with 1 and 2 is over, and `Stretch` with 2 and 3 ends last
+the way `Stretch` with 2 and 3 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+`Stretch` with 1 and 2 and `Stretch` with 1 and 1 begin together, and `Stretch` with 1 and 1 ends first
+the way `Stretch` with 1 and 2 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Started by`
+`Stretch` with 1 and 3 begins before `Stretch` with 2 and 2 begins and ends after `Stretch` with 2 and 2 ends
+the way `Stretch` with 1 and 3 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Contains`
+`Stretch` with 1 and 2 and `Stretch` with 2 and 2 end together, and `Stretch` with 1 and 2 begins before `Stretch` with 2 and 2
+the way `Stretch` with 1 and 2 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 1 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 2 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 3 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 1 and 4 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 1 and 5 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 2 and 2 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 2 and 3 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 2 and 4 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 2 and 5 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 3 and 3 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Before`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way `Stretch` with 3 and 4 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Contains`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 3 and 5 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `During`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Starts`
+the way `Stretch` with 4 and 4 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Meets`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Overlapped by`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Started by`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Equals`
+the way `Stretch` with 4 and 5 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Finished by`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 1 and 1 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 1 and 2 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 1 and 3 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 1 and 4 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 1 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 2 and 2 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 2 and 3 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 2 and 4 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 2 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 3 and 3 in time, as one of Allen's thirteen relations is equal to `After`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 3 and 4 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 3 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 4 and 4 in time, as one of Allen's thirteen relations is equal to `Met by`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 4 and 5 in time, as one of Allen's thirteen relations is equal to `Finishes`
+the way `Stretch` with 5 and 5 stands to `Stretch` with 5 and 5 in time, as one of Allen's thirteen relations is equal to `Equals`
+given `a` then given `b` then `how many of the thirteen hold` with `a` and `b` is 1 holds for every item of `the stretches of days 1 to 6` holds for every item of `the stretches of days 1 to 6`
+given `a` then given `b` then the function for (the way `a` stands to `b` in time, as one of Allen's thirteen relations) holds between `a` and `b` holds for every item of `the stretches of days 1 to 6` holds for every item of `the stretches of days 1 to 6`
+given `a` then given `b` then the way `b` stands to `a` in time, as one of Allen's thirteen relations is `the inverse of` with the way `a` stands to `b` in time, as one of Allen's thirteen relations holds for every item of `the stretches of days 1 to 6` holds for every item of `the stretches of days 1 to 6`
+given `a` then given `b` then every day of `a` is a day of `b` is the way `a` stands to `b` in time, as one of Allen's thirteen relations is one of list of `Starts`, `During`, `Finishes` and `Equals` holds for every item of `the stretches of days 1 to 6` holds for every item of `the stretches of days 1 to 6`
+given `a` then given `b` then every day of `b` is a day of `a` is the way `a` stands to `b` in time, as one of Allen's thirteen relations is one of list of `Started by`, `Contains`, `Finished by` and `Equals` holds for every item of `the stretches of days 1 to 6` holds for every item of `the stretches of days 1 to 6`
+given `a` then given `b` then `a` and `b` have at least one day in common is not the way `a` stands to `b` in time, as one of Allen's thirteen relations is one of list of `Before`, `Meets`, `Met by` and `After` holds for every item of `the stretches of days 1 to 6` holds for every item of `the stretches of days 1 to 6`
+given `a` then given `b` then `a` is over before `b` begins is the way `a` stands to `b` in time, as one of Allen's thirteen relations is one of list of `Before` and `Meets` holds for every item of `the stretches of days 1 to 6` holds for every item of `the stretches of days 1 to 6`
+given `a` then given `b` then `a` begins after `b` is over is the way `a` stands to `b` in time, as one of Allen's thirteen relations is one of list of `After` and `Met by` holds for every item of `the stretches of days 1 to 6` holds for every item of `the stretches of days 1 to 6`
+the number of days in `the holidays` is equal to 12
+the dates from 5 January 2027 through 10 January 2027 inclusive and `the holidays` have at least one day in common
+not the dates from 6 January 2027 through 10 January 2027 inclusive and `the holidays` have at least one day in common
+the dates from 6 January 2027 through 10 January 2027 inclusive begins the day after `the holidays` ends
+`the holidays` is over, and at least one day passes before the dates from 7 January 2027 through 10 January 2027 inclusive begins
+the dates from 28 December 2026 through 31 December 2026 inclusive begins after `the holidays` begins and ends before `the holidays` ends
+the way the dates from 20 December 2026 through 30 December 2026 inclusive stands to `the holidays` in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the way the dates from 25 December 2026 through 5 January 2027 inclusive stands to `the holidays` in time, as one of Allen's thirteen relations is equal to `Equals`
+the 3 days after 30 December 2026 is equal to the dates from 31 December 2026 through 2 January 2027 inclusive
+the dates from 25 December 2026 up to but not including 6 January 2027 is equal to `the holidays`
+the day numbers of `the holidays` is equal to the days from `DATE_SERIAL` with 25 December 2026 through `DATE_SERIAL` with 5 January 2027 inclusive
+the calendar dates of the day numbers of `the holidays` is equal to `the holidays`
+the way the dates from 1 January 2026 through 10 January 2026 inclusive stands to the dates from 11 January 2026 through 20 January 2026 inclusive in time, as one of Allen's thirteen relations is equal to `Meets`
+the way the dates from 1 January 2026 through 10 January 2026 inclusive stands to the dates from 10 January 2026 through 20 January 2026 inclusive in time, as one of Allen's thirteen relations is equal to `Overlaps`
+the following must refuse: the days from 10 through 5 inclusive because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: the dates from 10 January 2026 through 5 January 2026 inclusive because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: the days from 10 up to but not including 10 because “a stretch up to but not including a day must start before that day: this one has no day in it”
+the following must refuse: the days from 10 up to but not including 3 because “a stretch up to but not including a day must start before that day: this one has no day in it”
+the following must refuse: the 0 days after 10 because “a stretch of days after a day needs at least one day”
+the following must refuse: the calendar dates of `Stretch` with 1.5 and 3 because “a stretch counts whole days: a first or last day that is not a whole number is not a day”
+the following must refuse: the calendar dates of `Stretch` with 5 and 3 because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: the days from 1.5 through 4 inclusive because “a stretch counts whole days: a first or last day that is not a whole number is not a day”
+the following must refuse: the days from 1 through 4.5 inclusive because “a stretch counts whole days: a first or last day that is not a whole number is not a day”
+the following must refuse: every day of `Stretch` with 20 and 10 is a day of `Stretch` with 1 and 30 because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: every day of `Stretch` with 1 and 30 is a day of `Stretch` with 20 and 10 because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: `Stretch` with 20 and 10 and `Stretch` with 1 and 30 have at least one day in common because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: `Stretch` with 1 and 30 is over before `Stretch` with 20 and 10 begins because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: the way `Stretch` with 20 and 10 stands to `Stretch` with 1 and 30 in time, as one of Allen's thirteen relations because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: the way `Stretch` with 1 and 30 stands to `Stretch` with 20 and 10 in time, as one of Allen's thirteen relations because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: the number of days in `Stretch` with 20 and 10 because “a stretch cannot end before it starts: its last day comes before its first day”
+the following must refuse: `Stretch` with 11 and 12 begins the day after `Stretch` with 1.5 and 10 ends because “a stretch counts whole days: a first or last day that is not a whole number is not a day”
+the following must refuse: every day of `Dated stretch` with 10 January 2026 and 5 January 2026 is a day of `Dated stretch` with 1 January 2026 and 30 January 2026 because “a stretch cannot end before it starts: its last day comes before its first day”

@@ -27,6 +27,7 @@ import qualified L4.Lexer as Lexer
 import L4.Names (isSynthesisedAnno)
 import L4.Parser.SrcSpan
 import L4.Print
+import L4.Refusal (PlanDecline, planDecline)
 import qualified L4.SmartPunctuation as SP
 import L4.Syntax
 import L4.TypeCheck
@@ -342,7 +343,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
   let uri = verTextDocId._uri
 
   -- Try to pinpoint a Decide (and VizConfig) based on how the command was issued (autorefresh vs code action/code lens)
-  mdecide :: Maybe (Decide Resolved, Ladder.VizConfig) <- case msrcPos of
+  mdecide :: Maybe (Decide Resolved, Ladder.VizConfig, Maybe PlanDecline) <- case msrcPos of
     -- a. the command was issued by autorefresh
     -- NOTE: when we get the typecheck results via autorefresh, we can be lenient about it, i.e. we return 'Nothing
     -- exits by returning Nothing instead of throwing an error
@@ -352,7 +353,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
       -- Since this is from autorefresh, we want to get the most up-to-date version of the Decide
       decide <- hoistMaybe $ (.getOne) $  foldTopLevelDecides (matchOnAvailableDecides recentlyVisualised) (ladderModule tcRes)
       let updatedVizConfig = updateVizConfig verTextDocId tcRes recentlyVisualised
-      pure (decide, updatedVizConfig)
+      pure (decide, updatedVizConfig, drawnDecline tcRes decide)
 
     -- b. the command was issued by a code action or codelens
     Just (srcPos, simp, opts) -> do
@@ -369,14 +370,14 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
               vizConfig
                 | opts.expandCalls = Ladder.withCallExpansions baseConfig
                 | otherwise = baseConfig
-          in pure $ Just (decide, vizConfig)
+          in pure $ Just (decide, vizConfig, drawnDecline tcRes decide)
         -- NOTE: if this becomes a problem, we should use
         -- https://hackage.haskell.org/package/lsp-types-2.3.0.1/docs/Language-LSP-Protocol-Types.html#t:VersionedTextDocumentIdentifier
         _ -> defaultResponseError "The program was changed in the time between pressing the code lens and rendering the program"
 
   -- Makes a 'RecentlyVisualised' iff the given 'Decide' has a valid range and a resolved type.
   -- Assumes the vizConfig in the given vizState is up-to-date.
-  let recentlyVisualisedDecide decide@(MkDecide Anno {range = Just range, extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} _tydec appform _expr) vizState ladderInfo
+  let recentlyVisualisedDecide decide@(MkDecide Anno {range = Just range, extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} _tydec appform _expr) vizState ladderInfo decline
         = Just RecentlyVisualised
           { pos = range.start
           , name = rawName $ getName appform
@@ -384,15 +385,16 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
           , vizState = vizState
           , decide
           , ladderInfo
+          , decline
           }
-      recentlyVisualisedDecide _ _ _ = Nothing
+      recentlyVisualisedDecide _ _ _ _ = Nothing
 
   case mdecide of
     Nothing -> pure (InR Null)
-    Just (decide, vizConfig) ->
+    Just (decide, vizConfig, decline) ->
       case Ladder.doVisualize decide vizConfig of
         Right (vizProgramInfo, vizState) -> do
-          traverse_ (lift . setRecVis) $ recentlyVisualisedDecide decide vizState vizProgramInfo
+          traverse_ (lift . setRecVis) $ recentlyVisualisedDecide decide vizState vizProgramInfo decline
           pure $ InL $ Aeson.toJSON (VizQueryPlan.annotateLadderWithAtomIds vizProgramInfo vizState)
         Left vizError ->
           defaultResponseError $ Text.unlines
@@ -450,6 +452,22 @@ queryPlanForRecent recentViz fnName bindings =
   VizQueryPlan.queryPlanFromLadder fnName
     (VizQueryPlan.buildParamsByUnique recentViz.ladderInfo)
     recentViz.ladderInfo recentViz.vizState bindings
+
+{- | The query planner's answer for a rule whose decision graph is drawn, in
+place of a plan, if the rule may refuse to answer ('planDecline'): read from
+the rule as the type check the graph is drawn from has it, through that type
+check's module, as the graph is drawn from it ('ladderModule'), and every
+module it imports. Decided when the graph is drawn and kept with it
+('RecentlyVisualised'), so @l4/queryPlan@ answers for the rule whose graph was
+drawn last, the plan and the decline alike.
+
+QUESTIONS, option A, accepted by Meng 2026-12-26: no question list for such a
+rule, and the answer says why. So the plan that 'queryPlanForRecent' builds
+never meets a leaf evaluation can only refuse at: such a leaf is a @REFUSE@ the
+rule's reasons hold.
+-}
+drawnDecline :: TypeCheckResult -> Decide Resolved -> Maybe PlanDecline
+drawnDecline tcRes = planDecline (ladderModule tcRes : map (.module') (transitiveDependencies tcRes))
 
 {- | Make a new 'Ladder.VizConfig' by combining (i) old config (e.g. whether to
 simplify) from the 'RecentlyVisualised' (which itself contains a VizConfig) with

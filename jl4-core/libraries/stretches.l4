@@ -1,0 +1,564 @@
+IMPORT prelude
+IMPORT daydate
+
+§ `Stretches of time`
+
+-- STATUS: draft, built 2026-12-26 for card STAMP (Open Rulings bench, Meng:
+-- "Yes do all three STAMP steps"). Nothing in this file is ruled except what
+-- is said to be: the counting rule is B6's (EVERY-EACH-QUANTIFIER-SPEC §2.6,
+-- ruled 2026-09-21: the day a period is counted from is not counted, its last
+-- day is), which periods.l4 and calendar.l4 already follow. The rest is
+-- assumed, not ruled, and is listed on doc/reference/libraries/stretches.md:
+-- the library's name, the phrases below, that a stretch counts WHOLE days,
+-- and that a stretch with no day in it is refused as a backwards one is.
+--
+-- WHAT THIS IS. A stretch of time is a run of days with a first day and a
+-- last day, and BOTH of them are days of the stretch: `the days from 1
+-- through 10` is ten days, the first and the last included, as a lawyer who
+-- writes "from 1 January to 10 January inclusive" means them. James Allen's
+-- calculus (1983) names the thirteen ways two such stretches can stand to each
+-- other; every one is a function below, and exactly one of them holds for
+-- any two stretches (`the relation of` says which). Allen's own stretches are
+-- pairs of points, and a pair of points does not say whether the last day
+-- counts. This library does, and in the L4, not in a comment: the two fields
+-- are called `first day` and `last day`, and a stretch is built by one of
+-- three phrases that each say which days count.
+--
+--   `the days from` a `through` b                   a and b both count
+--   `the days from` a `up to but not including` b   b does not count
+--   n `days after` d                                d does not count (B6)
+--
+-- So "10 through 20" and "10 up to but not including 21" are one stretch, and
+-- "3 days after day 10" is days 11, 12 and 13. Two stretches that "meet" in
+-- Allen's sense have no day between them and no day in common: day 1
+-- through day 10 `runs straight into` day 11 through day 20. Day 1 through
+-- day 10 and day 10 through day 20 share day 10, and say so.
+--
+-- A number counts days of the trace's clock (whole units; on a dated trace,
+-- the days of THE JOIN, THE ARMING and the like); a DATE counts calendar
+-- days. A stretch of numbers and a stretch of dates are different types, so
+-- one is never compared with the other by mistake. The phrases that build a
+-- stretch, and the relations, work on both; `the days of` and `the dates of`
+-- go from one to the other.
+--
+-- WHAT IT REFUSES. A first or last day that is not a whole number, a last day
+-- before the first (a backwards stretch), and a count of days below one. Each
+-- refusal says why; a stretch written with its fields, `Stretch OF 20, 10`,
+-- is refused when a relation reads it, not when it is written.
+
+DECLARE Stretch HAS
+    `first day` IS A NUMBER
+    `last day`  IS A NUMBER
+
+DECLARE `Dated stretch` HAS
+    `first day` IS A DATE
+    `last day`  IS A DATE
+
+-- Allen's thirteen relations of a stretch `a` to a stretch `b`. Each is also a
+-- function below, in the words a lawyer reads: the comment says which.
+DECLARE `Allen relation` IS ONE OF
+    Before         -- `leaves a gap before`
+    Meets          -- `runs straight into`
+    Overlaps       -- `overlaps the start of`
+    Starts         -- `is the opening part of`
+    During         -- `falls strictly inside`
+    Finishes       -- `is the closing part of`
+    Equals         -- `is the same stretch as`
+    After          -- `follows with a gap after`
+    `Met by`       -- `follows straight on from`
+    `Overlapped by` -- `overlaps the end of`
+    `Started by`   -- `has as its opening part`
+    Contains       -- `strictly contains`
+    `Finished by`  -- `has as its closing part`
+
+§§ `Building a stretch: which days count`
+
+GIVEN first IS A NUMBER
+      last IS A NUMBER
+GIVETH A Stretch
+@nlg the days from %first% through %last% inclusive
+`the days from` first `through` last MEANS
+  `checked stretch` (Stretch OF first, last)
+
+GIVEN first IS A NUMBER
+      end IS A NUMBER
+GIVETH A Stretch
+@nlg the days from %first% up to but not including %end%
+`the days from` first `up to but not including` end MEANS
+  IF end AT MOST first
+    THEN REFUSE "a stretch up to but not including a day must start before that day: this one has no day in it"
+    ELSE `checked stretch` (Stretch OF first, end MINUS 1)
+
+GIVEN n IS A NUMBER
+      day IS A NUMBER
+GIVETH A Stretch
+@nlg the %n% days after %day%
+n `days after` day MEANS
+  IF n LESS THAN 1
+    THEN REFUSE "a stretch of days after a day needs at least one day"
+    ELSE `checked stretch` (Stretch OF (day PLUS 1), (day PLUS n))
+
+GIVEN first IS A DATE
+      last IS A DATE
+GIVETH A `Dated stretch`
+@nlg the dates from %first% through %last% inclusive
+`the days from` first `through` last MEANS
+  `the dates of` (`the days from` (DATE_SERIAL first) `through` (DATE_SERIAL last))
+
+GIVEN first IS A DATE
+      end IS A DATE
+GIVETH A `Dated stretch`
+@nlg the dates from %first% up to but not including %end%
+`the days from` first `up to but not including` end MEANS
+  `the dates of` (`the days from` (DATE_SERIAL first) `up to but not including` (DATE_SERIAL end))
+
+GIVEN n IS A NUMBER
+      day IS A DATE
+GIVETH A `Dated stretch`
+@nlg the %n% days after %day%
+n `days after` day MEANS
+  `the dates of` (n `days after` (DATE_SERIAL day))
+
+§§ `Checking a stretch, and moving between numbers and dates`
+
+-- The stretch itself if it holds together, and a refusal that says why if not.
+-- Every relation below reads its stretches through this.
+GIVEN s IS A Stretch
+GIVETH A Stretch
+@nlg %s%, refused if it ends before it begins
+`checked stretch` s MEANS
+  IF NOT (ISINTEGER (s's `first day`) AND ISINTEGER (s's `last day`))
+    THEN REFUSE "a stretch counts whole days: a first or last day that is not a whole number is not a day"
+    ELSE IF s's `last day` LESS THAN s's `first day`
+      THEN REFUSE "a stretch cannot end before it starts: its last day comes before its first day"
+      ELSE s
+
+-- The days of a stretch of dates, as numbers: DATE_SERIAL counts them, so 1
+-- June 2026 is day 740132. A refusal of a backwards stretch of dates comes from
+-- the relation that reads it, as for numbers.
+GIVEN s IS A `Dated stretch`
+GIVETH A Stretch
+@nlg the day numbers of %s%
+`the days of` s MEANS
+  Stretch OF (DATE_SERIAL (s's `first day`)), (DATE_SERIAL (s's `last day`))
+
+GIVEN s IS A Stretch
+GIVETH A `Dated stretch`
+@nlg the calendar dates of %s%
+`the dates of` s MEANS
+  `Dated stretch` OF (DATE_FROM_SERIAL ((`checked stretch` s)'s `first day`)), (DATE_FROM_SERIAL ((`checked stretch` s)'s `last day`))
+
+-- How many days are in the stretch: `the days from 1 through 10` has ten.
+GIVEN s IS A Stretch
+GIVETH A NUMBER
+@nlg the number of days in %s%
+`the number of days in` s MEANS
+  (`checked stretch` s)'s `last day` MINUS (`checked stretch` s)'s `first day` PLUS 1
+
+GIVEN s IS A `Dated stretch`
+GIVETH A NUMBER
+@nlg the number of days in %s%
+`the number of days in` s MEANS
+  `the number of days in` (`the days of` s)
+
+§§ `The relations people say every day`
+
+-- A stretch of numbers is read first; the same phrase on stretches of dates follows it.
+
+-- every day of the first stretch is a day of the second; they may begin or end together (Allen: starts, during, finishes, equals)
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg every day of %a% is a day of %b%
+a `falls within` b MEANS
+  bFirst AT MOST aFirst AND aLast AT MOST bLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg every day of %a% is a day of %b%
+a `falls within` b MEANS
+  (`the days of` a) `falls within` (`the days of` b)
+
+-- the other way round: every day of the second stretch is a day of the first (Allen: started by, contains, finished by, equals)
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg every day of %b% is a day of %a%
+a `covers` b MEANS
+  aFirst AT MOST bFirst AND bLast AT MOST aLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg every day of %b% is a day of %a%
+a `covers` b MEANS
+  (`the days of` a) `covers` (`the days of` b)
+
+-- at least one day belongs to both (every relation of Allen but before, meets, met by and after)
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% and %b% have at least one day in common
+a `shares time with` b MEANS
+  aFirst AT MOST bLast AND bFirst AT MOST aLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% and %b% have at least one day in common
+a `shares time with` b MEANS
+  (`the days of` a) `shares time with` (`the days of` b)
+
+-- the first stretch ends before the second begins, with a gap or none (Allen: before, meets)
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% is over before %b% begins
+a `is over before the start of` b MEANS
+  aLast LESS THAN bFirst
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% is over before %b% begins
+a `is over before the start of` b MEANS
+  (`the days of` a) `is over before the start of` (`the days of` b)
+
+-- the first stretch begins after the second is over, with a gap or none (Allen: after, met by)
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% begins after %b% is over
+a `begins after the end of` b MEANS
+  bLast LESS THAN aFirst
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% begins after %b% is over
+a `begins after the end of` b MEANS
+  (`the days of` a) `begins after the end of` (`the days of` b)
+
+§§ `Allen's thirteen relations`
+
+-- Exactly one of these holds for any two stretches. `the relation of` names it.
+
+-- Before: at least one day lies between them, and a is first
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% is over, and at least one day passes before %b% begins
+a `leaves a gap before` b MEANS
+  aLast PLUS 1 LESS THAN bFirst
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% is over, and at least one day passes before %b% begins
+a `leaves a gap before` b MEANS
+  (`the days of` a) `leaves a gap before` (`the days of` b)
+
+-- Meets: no day between them and no day in common: a ends, and the next day b begins
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %b% begins the day after %a% ends
+a `runs straight into` b MEANS
+  aLast PLUS 1 EQUALS bFirst
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %b% begins the day after %a% ends
+a `runs straight into` b MEANS
+  (`the days of` a) `runs straight into` (`the days of` b)
+
+-- Overlaps: a begins first, b begins while a is still running, and b ends last
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% begins first, %b% begins before %a% is over, and %b% ends last
+a `overlaps the start of` b MEANS
+  aFirst LESS THAN bFirst AND bFirst AT MOST aLast AND aLast LESS THAN bLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% begins first, %b% begins before %a% is over, and %b% ends last
+a `overlaps the start of` b MEANS
+  (`the days of` a) `overlaps the start of` (`the days of` b)
+
+-- Starts: they begin together, and a ends sooner
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% and %b% begin together, and %a% ends first
+a `is the opening part of` b MEANS
+  aFirst EQUALS bFirst AND aLast LESS THAN bLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% and %b% begin together, and %a% ends first
+a `is the opening part of` b MEANS
+  (`the days of` a) `is the opening part of` (`the days of` b)
+
+-- During: a begins after b does and ends before b does
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% begins after %b% begins and ends before %b% ends
+a `falls strictly inside` b MEANS
+  bFirst LESS THAN aFirst AND aLast LESS THAN bLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% begins after %b% begins and ends before %b% ends
+a `falls strictly inside` b MEANS
+  (`the days of` a) `falls strictly inside` (`the days of` b)
+
+-- Finishes: they end together, and a begins later
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% and %b% end together, and %a% begins after %b%
+a `is the closing part of` b MEANS
+  aLast EQUALS bLast AND bFirst LESS THAN aFirst
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% and %b% end together, and %a% begins after %b%
+a `is the closing part of` b MEANS
+  (`the days of` a) `is the closing part of` (`the days of` b)
+
+-- Equals: the same first day and the same last day
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% and %b% have the same first day and the same last day
+a `is the same stretch as` b MEANS
+  aFirst EQUALS bFirst AND aLast EQUALS bLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% and %b% have the same first day and the same last day
+a `is the same stretch as` b MEANS
+  (`the days of` a) `is the same stretch as` (`the days of` b)
+
+-- After: at least one day lies between them, and b is first
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %b% is over, and at least one day passes before %a% begins
+a `follows with a gap after` b MEANS
+  bLast PLUS 1 LESS THAN aFirst
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %b% is over, and at least one day passes before %a% begins
+a `follows with a gap after` b MEANS
+  (`the days of` a) `follows with a gap after` (`the days of` b)
+
+-- Met by: no day between them and no day in common: b ends, and the next day a begins
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% begins the day after %b% ends
+a `follows straight on from` b MEANS
+  bLast PLUS 1 EQUALS aFirst
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% begins the day after %b% ends
+a `follows straight on from` b MEANS
+  (`the days of` a) `follows straight on from` (`the days of` b)
+
+-- Overlapped by: b begins first, a begins while b is still running, and a ends last
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %b% begins first, %a% begins before %b% is over, and %a% ends last
+a `overlaps the end of` b MEANS
+  bFirst LESS THAN aFirst AND aFirst AT MOST bLast AND bLast LESS THAN aLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %b% begins first, %a% begins before %b% is over, and %a% ends last
+a `overlaps the end of` b MEANS
+  (`the days of` a) `overlaps the end of` (`the days of` b)
+
+-- Started by: they begin together, and b ends sooner
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% and %b% begin together, and %b% ends first
+a `has as its opening part` b MEANS
+  aFirst EQUALS bFirst AND bLast LESS THAN aLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% and %b% begin together, and %b% ends first
+a `has as its opening part` b MEANS
+  (`the days of` a) `has as its opening part` (`the days of` b)
+
+-- Contains: b begins after a does and ends before a does
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% begins before %b% begins and ends after %b% ends
+a `strictly contains` b MEANS
+  aFirst LESS THAN bFirst AND bLast LESS THAN aLast
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% begins before %b% begins and ends after %b% ends
+a `strictly contains` b MEANS
+  (`the days of` a) `strictly contains` (`the days of` b)
+
+-- Finished by: they end together, and b begins later
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A BOOLEAN
+@nlg %a% and %b% end together, and %a% begins before %b%
+a `has as its closing part` b MEANS
+  aLast EQUALS bLast AND aFirst LESS THAN bFirst
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A BOOLEAN
+@nlg %a% and %b% end together, and %a% begins before %b%
+a `has as its closing part` b MEANS
+  (`the days of` a) `has as its closing part` (`the days of` b)
+
+§§ `Which relation holds`
+
+-- The one of Allen's thirteen that holds between two stretches. It is what a
+-- CONSIDER can match on, and what the thirteen functions above must agree with.
+GIVEN a IS A Stretch
+      b IS A Stretch
+GIVETH A `Allen relation`
+@nlg the way %a% stands to %b% in time, as one of Allen's thirteen relations
+`the relation of` a `to` b MEANS
+  IF aLast LESS THAN bFirst
+    THEN (IF aLast PLUS 1 EQUALS bFirst THEN Meets ELSE Before)
+    ELSE
+      IF bLast LESS THAN aFirst
+        THEN (IF bLast PLUS 1 EQUALS aFirst THEN `Met by` ELSE After)
+        ELSE
+          IF aFirst EQUALS bFirst
+            THEN (IF aLast EQUALS bLast THEN Equals ELSE IF aLast LESS THAN bLast THEN Starts ELSE `Started by`)
+            ELSE
+              IF aFirst LESS THAN bFirst
+                THEN (IF aLast EQUALS bLast THEN `Finished by` ELSE IF aLast LESS THAN bLast THEN Overlaps ELSE Contains)
+                ELSE (IF aLast EQUALS bLast THEN Finishes ELSE IF aLast LESS THAN bLast THEN During ELSE `Overlapped by`)
+  WHERE
+    aFirst MEANS (`checked stretch` a)'s `first day`
+    aLast  MEANS (`checked stretch` a)'s `last day`
+    bFirst MEANS (`checked stretch` b)'s `first day`
+    bLast  MEANS (`checked stretch` b)'s `last day`
+
+GIVEN a IS A `Dated stretch`
+      b IS A `Dated stretch`
+GIVETH A `Allen relation`
+@nlg the way %a% stands to %b% in time, as one of Allen's thirteen relations
+`the relation of` a `to` b MEANS
+  `the relation of` (`the days of` a) `to` (`the days of` b)
