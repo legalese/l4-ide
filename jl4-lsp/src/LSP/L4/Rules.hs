@@ -1954,9 +1954,20 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- where the diagnostics are made, and not one in each consumer, so that
         -- no consumer has to know of it. (Decided by Claude 2026-12-26, pending
         -- Meng's review.)
+        --
+        -- jl4-service restores a deployment stored by an earlier build, which
+        -- may hold an IMPORT below a section heading, with
+        -- 'EvaluateLazy.allowImportsUnderHeadings' set, and logs a warning
+        -- for each such IMPORT instead ('DeploymentLoader'). The error is
+        -- left out here too, before 'success' is worked out, so that the
+        -- module, and every module that imports it, checks as it did before
+        -- the error existed. The IMPORT is not read either way. The two
+        -- conditions are independent.
+        dropped e = (Maybe.isJust evalConfig.requestRecord && TypeCheck.isTypicallyRemoval e)
+          || (evalConfig.allowImportsUnderHeadings && TypeCheck.isImportUnderHeading e)
         result
-          | Maybe.isJust evalConfig.requestRecord =
-              checked { TypeCheck.errors = filter (not . TypeCheck.isTypicallyRemoval . (.kind)) checked.errors }
+          | Maybe.isJust evalConfig.requestRecord || evalConfig.allowImportsUnderHeadings =
+              checked { TypeCheck.errors = filter (not . dropped . (.kind)) checked.errors }
           | otherwise = checked
         -- NOTE: only 'SError' diagnostics count against 'success'; 'SInfo' and
         -- 'SWarn' (e.g. exhaustiveness/redundancy warnings) are non-fatal.

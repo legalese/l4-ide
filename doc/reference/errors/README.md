@@ -1093,7 +1093,12 @@ An `IMPORT` lower down in a file with no heading above it is read, as it always 
 What counts is whether the layout puts the `IMPORT` inside a `§` section: one at the left margin after a section whose body is indented is back at the top of the file, and is read too.
 
 The error stops the file as any error does: `l4 run` prints it and no results, so the `#EVAL` lines do not run.
-`l4 deploy` checks a file as `l4 check` does and uploads nothing that fails, and the service refuses a bundle that holds such a file, including a deployment stored before this check existed, when a restart compiles it again.
+`l4 deploy` checks a file as `l4 check` does and uploads nothing that fails, and the service refuses a new deploy of a bundle that holds such a file, and an update of a deployment to one.
+A deployment that the service stored before this check existed, and that holds such an `IMPORT`, is not taken away when the service restarts: the service compiles the stored files as they are, without this error, and logs a warning for each such `IMPORT`, with the deployment, the file, the line and the module.
+The `IMPORT` was never read, so the deployment answers as it did.
+An update of that deployment to the same files, or a deploy of them under another name, is refused until the `IMPORT` is moved; the same files posted again under the same name are answered, as any identical post is, with the deployment as it stands.
+`jl4-service --check-store` lists each such `IMPORT` beside the deployment that holds it, and the deployment is `ok` there.
+The service's instance ledger runs such a deployment's sources as they were deployed, and is not stopped by the `IMPORT` either.
 When no other module supplies a name that the `IMPORT` was meant to bring in, that name is reported as [not defined](#check-unknown-identifier) as well, and this error is the one to fix first.
 A file that imports a file with this error is told so on its `IMPORT`, as for any [imported module with errors](#import-module-has-errors), and the error itself is reported in the file that has it.
 

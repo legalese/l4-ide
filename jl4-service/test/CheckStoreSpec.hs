@@ -56,6 +56,28 @@ illTyped, unparseable :: [(FilePath, Text)]
 illTyped = [("qualifies.l4", Text.replace "walks AND eats AND drinks" "walks AND eats AND 5" qualifiesJL4)]
 unparseable = [("qualifies.l4", qualifiesJL4 <> "\nDECIDE ( IS\n")]
 
+-- | A deployment as an older build may have stored it: two IMPORTs below a
+-- heading, one of a module that exists and one of a module that does not.
+-- Neither is read. A new deploy of these files is refused (import/under-heading),
+-- and a restart lets them through.
+underHeading :: [(FilePath, Text)]
+underHeading =
+  [ ( "main.l4"
+    , Text.unlines
+        [ "§ Rates"                        -- 1
+        , ""                               -- 2
+        , "IMPORT rates"                   -- 3
+        , "IMPORT `no such module`"        -- 4
+        , ""                               -- 5
+        , "@export Works out a number"     -- 6
+        , "GIVEN x IS A NUMBER"            -- 7
+        , "GIVETH A NUMBER"                -- 8
+        , "DECIDE worked x IS x TIMES 2"   -- 9
+        ]
+    )
+  , ("rates.l4", "DECIDE `the rate` IS 2\n")
+  ]
+
 -- | A source whose inputs collide once their names are sanitised, so that the
 -- compiler raises an error instead of refusing it.
 colliding :: [(FilePath, Text)]
@@ -199,6 +221,47 @@ spec = describe "jl4-service --check-store" do
           , "second\tok\t1 function"
           , "2 deployments: 2 ok, 0 failed"
           ]
+
+  describe "a deployment with an IMPORT below a § heading" do
+    -- A restart compiles it without the error that a new deploy is refused
+    -- for, so it is ok; the report says which IMPORTs it holds, so that the ok
+    -- is not read as saying that a new deploy of the same files would be accepted.
+    it "is ok, and the report names each IMPORT by file, line and module, in the text and in the JSON" do
+      withStore [("plain", good), ("under", underHeading)] \dir -> do
+        r <- report testOptions dir
+        reportExitCode r `shouldBe` ExitSuccess
+        [c.checkResult | c <- r.reportChecks] `shouldBe` [Right 1, Right 1]
+        [c.checkUnderHeadings | c <- r.reportChecks] `shouldBe`
+          [[], [("main.l4", Just 3, "rates"), ("main.l4", Just 4, "`no such module`")]]
+        renderText r `shouldBe`
+          [ "plain\tok\t1 function"
+          , "under\tok\t1 function; 2 IMPORTs below a § heading, not read, which a new deploy would refuse: main.l4 line 3 (rates), main.l4 line 4 (`no such module`)"
+          , "2 deployments: 2 ok, 0 failed"
+          ]
+        let listed = [KeyMap.lookup "importsBelowHeading" o | o <- deploymentsOf (renderJson r)]
+        listed `shouldBe`
+          [ Just (Aeson.toJSON ([] :: [Aeson.Value]))
+          , Just (Aeson.toJSON
+              [ Aeson.object ["file" Aeson..= ("main.l4" :: Text), "line" Aeson..= (3 :: Int), "module" Aeson..= ("rates" :: Text)]
+              , Aeson.object ["file" Aeson..= ("main.l4" :: Text), "line" Aeson..= (4 :: Int), "module" Aeson..= ("`no such module`" :: Text)]
+              ])
+          ]
+
+    it "is listed for a deployment that fails for another reason too, and a file that does not parse is passed over" do
+      let illBody = Text.stripEnd (Text.replace "walks AND eats AND drinks" "walks AND eats AND 5" qualifiesJL4)
+          -- the IMPORT is the fourth line after the body: a blank, the heading, a blank, the IMPORT
+          below body = body <> "\n\n§ Rates\n\nIMPORT rates\n"
+          importLine body = length (Text.lines body) + 4
+          rates' = ("rates.l4", "DECIDE `the rate` IS 2\n")
+          failing = [("qualifies.l4", below illBody), rates']
+          unparsed = [("qualifies.l4", below (qualifiesJL4 <> "\nDECIDE ( IS")), rates']
+      withStore [("failing", failing), ("unparsed", unparsed)] \dir -> do
+        r <- report testOptions dir
+        reportExitCode r `shouldBe` ExitFailure 1
+        failureOf r "failing" `shouldSatisfy` maybe False ("is expected to be of type" `Text.isInfixOf`)
+        failureOf r "unparsed" `shouldSatisfy` maybe False ("unexpected (" `Text.isInfixOf`)
+        [(c.checkId, c.checkUnderHeadings) | c <- r.reportChecks] `shouldBe`
+          [("failing", [("qualifies.l4", Just (importLine illBody), "rates")]), ("unparsed", [])]
 
   describe "an empty store" do
     it "exits 0 and says there are no deployments" do

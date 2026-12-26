@@ -57,7 +57,7 @@ Add `--json` and the report is one JSON document, with each error exactly as it 
 jl4-service --check-store /var/lib/jl4-service/store --json
 ```
 
-Each deployment has an `id`, a `status` of `ok` or `failed`, a `functions` count (or `null`), an `error` (or `null`), and a `bundleCbor` entry (see below). The `summary` has the totals.
+Each deployment has an `id`, a `status` of `ok` or `failed`, a `functions` count (or `null`), an `error` (or `null`), an `importsBelowHeading` list (see below), and a `bundleCbor` entry (see below). The `summary` has the totals.
 
 ---
 
@@ -66,6 +66,12 @@ Each deployment has an `id`, a `status` of `ok` or `failed`, a `functions` count
 - **It does not change the store.** It does not create the folder, remove the leftovers of an interrupted deploy, or write the version numbers and caches that starting the service writes. You can run it on the live store while the old version is serving.
 - **It compiles; it does not run your rules.** A deployment that compiles can still answer a call differently under a new version. Compare a few answers from both versions before you rely on it.
 - **It uses the same limits as starting the service.** The compile time and memory limits are the ones you pass (`--compile-timeout`, `--max-compile-memory-mb`; the defaults are 60 seconds and 256 MB). A deployment that is slow enough to fail the check would fail when the service starts. The memory limit rarely stops a compile in practice, so a deployment is more likely to fail the time limit than the memory limit.
+- **An `ok` is not a promise that a new deploy of the same files would be accepted.**
+  L4 does not read an `IMPORT` that stands below a `§` heading, and a new deploy of rules that hold one is refused (see [An IMPORT below a § heading](../../reference/errors/README.md#import-under-heading)).
+  A deployment that holds one and was stored by an earlier version keeps serving when the service starts, and the check compiles it the same way, so it is `ok`.
+  The line says which `IMPORT`s are involved, after the number of functions: for example `; 1 IMPORT below a § heading, not read, which a new deploy would refuse: rules.l4 line 7 (rates)`.
+  In the JSON they are the `importsBelowHeading` list, each with a `file`, a `line` and a `module`, and the list is empty when there are none.
+  Move such an `IMPORT` to the top of its file before you update the deployment: an update that still holds it is refused.
 - **It does not read an old `bundle.cbor`.** Earlier versions of the service left a file called `bundle.cbor` beside the sources of each deployment. The service no longer reads it, and the check does not touch it. If the folder is there, the line says `bundle.cbor present, written by an unknown build`, because nothing in the file says which version wrote it. In the JSON, `bundleCbor.present` is `true` and `bundleCbor.writtenBy` is `null`.
 
 ---

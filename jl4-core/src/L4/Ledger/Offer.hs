@@ -49,7 +49,7 @@ import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Annotation (getAnno)
 import L4.EvaluateLazy (EntityInfo)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
-import L4.Ledger.Replay (Deployment (..))
+import L4.Ledger.Replay (Deployment (..), blockingErrors)
 import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
@@ -107,10 +107,9 @@ data Arg
 offersFor :: Deployment -> Either Text Offers
 offersFor dep = do
   r <- first Text.unlines (checkWithImports (vfsFromList dep.deploymentImports) dep.deploymentSource)
-  if r.tcdSuccess
-    then Right (offersOf r.tcdEntityInfo r.tcdModule)
-    else Left (Text.unlines
-      [ l | e <- r.tcdErrors, TypeCheck.severity e == TypeCheck.SError, l <- TypeCheck.prettyCheckErrorWithContext e ])
+  case blockingErrors r of
+    [] -> Right (offersOf r.tcdEntityInfo r.tcdModule)
+    errs -> Left (Text.unlines [ l | e <- errs, l <- TypeCheck.prettyCheckErrorWithContext e ])
 
 offersOf :: EntityInfo -> Module Resolved -> Offers
 offersOf info m = MkOffers
