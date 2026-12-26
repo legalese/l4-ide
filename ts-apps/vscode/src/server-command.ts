@@ -18,6 +18,21 @@ export function serverCommand(program: string): ServerCommand {
 }
 
 /**
+ * The program that `jl4.serverExecutablePath` names in the user's own settings,
+ * or undefined if it names none. `jl4Settings` is VS Code's configuration of the
+ * `jl4` settings. The `globalValue` that it gives is the user's. In a remote
+ * window (SSH, WSL, a container) that is the one set for the remote machine.
+ */
+export function usersServerPath(jl4Settings: {
+  inspect(key: string): { globalValue?: unknown } | undefined
+}): string | undefined {
+  const program = jl4Settings.inspect('serverExecutablePath')?.globalValue
+  return typeof program === 'string' && program.trim() !== ''
+    ? program
+    : undefined
+}
+
+/**
  * The language server among the folders of `searchPath` (a PATH): `jl4-lsp`,
  * which every way of installing `l4` has put there, or else `l4`. An `l4` older
  * than `l4 lsp` came with a `jl4-lsp`, so `jl4-lsp` is looked for first.
