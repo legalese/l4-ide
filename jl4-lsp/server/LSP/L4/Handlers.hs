@@ -71,6 +71,7 @@ import LSP.L4.EmbeddedLibrary
 import qualified LSP.L4.BlockingErrors as BlockingErrors
 import qualified LSP.L4.Inspector as Inspector
 import qualified LSP.L4.Analysis.Coverage as Coverage
+import qualified LSP.L4.Analysis.Obligations as Obligations
 import qualified LSP.L4.Analysis.Protocol as Analysis
 import qualified LSP.L4.Analysis.Prove as Prove
 import LSP.L4.Analysis.Report (plainStyle)
@@ -1180,10 +1181,10 @@ handlers evalConfig slots proofs recorder =
                 [ "ok"       Aeson..= tcResult.success
                 , "ontology" Aeson..= Ontology.extractOntology (ontologyModules tcResult)
                 ]
-      -- The analyses of `l4 verify`, `l4 coverage` and `l4 prove`, on the file
-      -- as this server has it. Each is called on purpose, never on an edit:
-      -- what it finds is a question about the rules, often about the text they
-      -- formalize, for the reader to weigh (see "LSP.L4.Analysis.Protocol").
+      -- The analyses of `l4 verify`, `l4 coverage`, `l4 prove` and `l4 lts`, on
+      -- the file as this server has it. Each is called on purpose, never on an
+      -- edit: what it finds is a question about the rules, often about the text
+      -- they formalize, for the reader to weigh (see "LSP.L4.Analysis.Protocol").
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.VerifyMethodName)) $ \ide params ->
         analysisRequest slots Analysis.verifyConfigFrom params \(p :: Analysis.VerifyParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
@@ -1237,6 +1238,17 @@ handlers evalConfig slots proofs recorder =
                 Left why -> Left (Failed why)
                 Right rep -> Right (Analysis.AnalysisResult (Prove.proveJson file rep) (Prove.proveText plainStyle file rep))
             _ -> pure (Left (NotChecked "proved"))
+      -- A contract is run once more for every act and deadline tried, so an
+      -- outbound call in it would be made as often: safe mode makes none.
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ObligationsMethodName)) $ \ide params ->
+        analysisRequest slots Analysis.obligationsConfigFrom params \(p :: Analysis.ObligationsParams) cfg -> do
+          (mTc, importEnv) <- runAction "l4/obligations" ide $
+            Coverage.loadCoverageInputs (toNormalizedUri p.textDocument._uri)
+          case mTc of
+            Just tc | tc.success && tc.importsOk -> do
+              r <- Obligations.listObligations cfg evalConfig { EL.safeMode = True } tc importEnv
+              pure (Right (Analysis.AnalysisResult (Obligations.obligationsJson r) (Obligations.obligationsText r)))
+            _ -> pure (Left (NotChecked "listed"))
       -- The editor's: the Inspector re-proves an #ASSERT it tracks after an
       -- edit, while it is on screen, and cancels a proof an edit has made
       -- out of date.

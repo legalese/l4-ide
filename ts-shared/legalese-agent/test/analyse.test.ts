@@ -116,6 +116,30 @@ describe('l4__analyse', () => {
     )
   })
 
+  test("asks for a file's obligations, with the step log when wanted", async () => {
+    const { l4, tools } = session()
+    l4.analysis = async () => ({
+      text: 'No #TRACE directives found in this file. Nothing to do.',
+    })
+    assert.equal(
+      await tools.analyse({ path: 'rules.l4', analysis: 'obligations' }),
+      '[rules.l4 obligations]\nNo #TRACE directives found in this file. Nothing to do.'
+    )
+    await tools.analyse({
+      path: 'rules.l4',
+      analysis: 'obligations',
+      steps: true,
+    })
+    assert.deepEqual(l4.analysesAsked, [
+      { uri: uriOf('/ws/rules.l4'), kind: 'obligations', options: {} },
+      {
+        uri: uriOf('/ws/rules.l4'),
+        kind: 'obligations',
+        options: { steps: true },
+      },
+    ])
+  })
+
   test('cuts a long report, and says how to ask for less', async () => {
     const { l4, tools } = session()
     l4.analysis = async () => ({ text: 'x'.repeat(ANALYSE_MAX_CHARS + 10) })
