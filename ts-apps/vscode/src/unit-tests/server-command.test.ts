@@ -5,7 +5,11 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { describe, test } from 'node:test'
 
-import { serverCommand, serverOnPath } from '../server-command.js'
+import {
+  serverCommand,
+  serverOnPath,
+  usersServerPath,
+} from '../server-command.js'
 
 describe('serverCommand', () => {
   test('starts l4 as `l4 lsp`, wherever it is', () => {
@@ -32,6 +36,33 @@ describe('serverCommand', () => {
     ]) {
       assert.deepEqual(serverCommand(program), { command: program, args: [] })
     }
+  })
+})
+
+describe('usersServerPath', () => {
+  /** The `jl4` settings of someone who set the path to `globalValue`. */
+  const settings = (globalValue?: unknown) => ({
+    inspect: (key: string) =>
+      key === 'serverExecutablePath'
+        ? { key: `jl4.${key}`, defaultValue: '', globalValue }
+        : undefined,
+  })
+
+  test("takes the path in the user's own settings, as it is written", () => {
+    for (const program of [
+      '/opt/l4/bin/l4',
+      'C:\\my tools\\l4.exe',
+      'jl4-lsp',
+    ]) {
+      assert.equal(usersServerPath(settings(program)), program)
+    }
+  })
+
+  test('takes none where the user has set none, or left it empty', () => {
+    for (const unset of [undefined, null, '', '  ']) {
+      assert.equal(usersServerPath(settings(unset)), undefined)
+    }
+    assert.equal(usersServerPath({ inspect: () => undefined }), undefined)
   })
 })
 
