@@ -577,10 +577,11 @@ GIVETH A DEONTIC Party Action
 
 The payment of 50 does not count; the payment of 150 fulfils the rule. Without `PROVIDED`, the condition is TRUE.
 
-### THE TIME OF THE EVENT
+### THE TIME OF THE ACTION
 
-Inside a `PROVIDED`, `THE TIME OF THE EVENT` is the time of the event being checked, a `NUMBER` on the same clock as the times in a `#TRACE`.
-It lets a condition depend on _when_ the act happened, not only on what it was.
+Inside a `PROVIDED`, `THE TIME OF THE ACTION` is the time of the action being checked, a `NUMBER` on the same clock as the times in a `#TRACE`.
+It lets a condition depend on _when_ the party acted, not only on what they did.
+It is not the time the duty began, and not the time a deadline passed; the table below sets it beside the other three times of a duty.
 
 ```l4
 DECLARE Party IS ONE OF Buyer
@@ -590,7 +591,7 @@ GIVETH A DEONTIC Party Action
 `discounted payment` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED IF THE TIME OF THE EVENT <= 10 THEN amount >= 80 ELSE amount >= 100
+  PROVIDED IF THE TIME OF THE ACTION <= 10 THEN amount >= 80 ELSE amount >= 100
   WITHIN 30
 
 #TRACE `discounted payment` AT 0 WITH
@@ -600,32 +601,65 @@ GIVETH A DEONTIC Party Action
 
 The discounted 80 counts only if it arrives by day 10.
 At day 12 it does not, so the payment of 80 is skipped, and the payment of 100 at day 13 fulfils the rule.
-**Example file:** [the-time-of-the-event-example.l4](the-time-of-the-event-example.l4)
+
+#### Four times in one duty
+
+The duty above, `discounted payment`, begins on day 0: pay 80 by day 10, or 100 after it, within 30.
+A payment of 80 on day 12 does not count, and a payment of 100 on day 13 does.
+L4 can name four times in it:
+
+| Name                     | What it is                                                                | In this run |
+| ------------------------ | ------------------------------------------------------------------------- | ----------- |
+| `THE ARMING`             | when the duty began                                                       | 0           |
+| `THE TIME OF THE ACTION` | when the act being checked happened                                       | 12, then 13 |
+| `THE DEADLINE`           | when time runs out                                                        | 30          |
+| `THE JOIN`               | when the duty was met, the time that what `HENCE` starts next counts from | 13          |
+
+`THE TIME OF THE ACTION` works only inside a `PROVIDED`: it is the time of an action that is being checked, and there is no such action anywhere else.
+If nobody acts, there is no action to check, so it is never used; for this `MUST`, the deadline passes, and the duty goes to its `LEST`, or to `BREACH` if it has none.
+`THE JOIN` and `THE DEADLINE` can be read only in what follows the duty: `THE DEADLINE` under its `HENCE` or `LEST`, and `THE JOIN` under its `HENCE` (and, for a prohibition that was broken, under its `LEST`).
+The example file reads them in a clerk's note under the payment's `HENCE`.
+For a `MUST`, `DO` or `MAY` the join is the act that completed it, and a prohibition has its own join, as [Anchoring a deadline with OF](#anchoring-a-deadline-with-of) says.
+`THE ARMING` can be read in the duty's own lines as well.
+All three are explained under [The anchor words as values](#the-anchor-words-as-values).
+They are times of the duty, not of one action.
+
+**Why "action".**
+`THE TIME OF THE ACTION` is the time of what the party does.
+It is not the start of the duty, and it is not the passing of a deadline.
+For an action that takes time, such as work that goes on from one day to another, it is the time that the report of it bears.
+Such an action can go into the trace as separate acts, one for each time that matters, such as its start and its stop, or as one report that carries its own stretch of time.
+Each act has its own `THE TIME OF THE ACTION`, and [stretches](../libraries/stretches.md) compares a stretch of time with another.
+
+The example file asks L4 for each number.
+A guard that holds only when `THE TIME OF THE ACTION` is 12, or 13, is met by a payment on that day and passes over one on another day.
+A clerk's note after the duty is accepted only if it gives 0, 30 and 13 for the arming, the deadline and the join, and stays owing otherwise.
+**Example file:** [the-time-of-the-action-example.l4](the-time-of-the-action-example.l4)
+
+#### What to know about `THE TIME OF THE ACTION`
 
 Until 2026-12-26 this was written `THE INSTANT`, in two words.
 The old words are still read, and mean the same, for one more prerelease: the checker warns, names the new words, and the file runs as before.
-Documentation elsewhere still says "an instant" for any point in time; `THE TIME OF THE EVENT` is the time of one event.
+Documentation elsewhere still says "an instant" for any point in time; `THE TIME OF THE ACTION` is the time of one action.
 
-What to know about it:
-
-- **It is the event's time, not the obligation's.** The obligation above was entered at 0, and the event came at 12; `THE TIME OF THE EVENT` is 12. For the time the obligation was entered, use `THE ARMING` (see [The anchor words as values](#the-anchor-words-as-values) above).
-- **It is only available inside a `PROVIDED`.** Written anywhere else, at the top level, in a `WHERE` of the rule (a `WHERE` inside the condition itself is part of it, and is fine), in a `HENCE` or `LEST`, as an anchor after `OF`, or in the body of a function, it is a check error that says so, because there is no event there for it to be the time of. To use it in a function, pass it in: `PROVIDED late THE TIME OF THE EVENT`, where `late` takes a number.
-- **It is not `NOW`.** `NOW` is the computer's own clock at the moment the program runs, and so are `TODAY` and `CURRENTTIME`; a `PROVIDED` that reads any of them gets a warning. `THE TIME OF THE EVENT` is a time in the contract's own timeline, so the same trace gives the same answer however and whenever it is run.
+- **It is the action's time, not the obligation's.** The obligation above was entered at 0, and the action was taken at 12; `THE TIME OF THE ACTION` is 12. For the time the obligation was entered, use `THE ARMING` (see [The anchor words as values](#the-anchor-words-as-values) above).
+- **It is only available inside a `PROVIDED`.** Written anywhere else, at the top level, in a `WHERE` of the rule (a `WHERE` inside the condition itself is part of it, and is fine), in a `HENCE` or `LEST`, as an anchor after `OF`, or in the body of a function, it is a check error that says so, because there is no action there for it to be the time of. To use it in a function, pass it in: `PROVIDED late THE TIME OF THE ACTION`, where `late` takes a number.
+- **It is not `NOW`.** `NOW` is the computer's own clock at the moment the program runs, and so are `TODAY` and `CURRENTTIME`; a `PROVIDED` that reads any of them gets a warning. `THE TIME OF THE ACTION` is a time in the contract's own timeline, so the same trace gives the same answer however and whenever it is run.
 - **On a contract that starts on a date, it is a day number.** See below.
 
 #### On a contract that starts on a date
 
 On a [dated trace](dated-traces.md) the clock counts days, as `DATE_SERIAL` counts them: 1 January 2026 is day 739981, not day 0.
-`THE TIME OF THE EVENT` is that day number, a `NUMBER`, even though the events are written as dates.
+`THE TIME OF THE ACTION` is that day number, a `NUMBER`, even though the events are written as dates.
 So the rule above, run on a contract that starts on 1 January 2026, compares a number of about 740 000 with 10.
 The comparison never holds, and the payment of 80 on 7 January does not count.
 The run reports no breach and no error; the obligation is left owing.
-The checker warns about it (`lint/dated-time-of-the-event`) when a `#TRACE` that starts on a date runs a rule whose guard compares `THE TIME OF THE EVENT` with a number below 365, as `THE TIME OF THE EVENT <= 10` does, because every date from 1 January 0001 on has a day number of 365 or more.
+The checker warns about it (`lint/dated-time-of-the-action`) when a `#TRACE` that starts on a date runs a rule whose guard compares `THE TIME OF THE ACTION` with a number below 365, as `THE TIME OF THE ACTION <= 10` does, because every date from 1 January 0001 on has a day number of 365 or more.
 It sees a comparison written in the guard itself, in the rules the trace's contract names, with the noun and the number written out.
-It does not see the same trap by another route: a number that reaches the guard through a function's argument (as `PROVIDED late THE TIME OF THE EVENT` does), a name for the number or the noun (`limit MEANS 10`, or a `WHERE` that names the noun), a sum such as `5 + 5`, or a rule of an imported file.
-It checks `THE TIME OF THE EVENT` only; `THE JOIN`, `THE DEADLINE` and `THE ARMING` are day numbers on a dated trace too, and a comparison of one of them with a small number is not warned about.
+It does not see the same trap by another route: a number that reaches the guard through a function's argument (as `PROVIDED late THE TIME OF THE ACTION` does), a name for the number or the noun (`limit MEANS 10`, or a `WHERE` that names the noun), a sum such as `5 + 5`, or a rule of an imported file.
+It checks `THE TIME OF THE ACTION` only; `THE JOIN`, `THE DEADLINE` and `THE ARMING` are day numbers on a dated trace too, and a comparison of one of them with a small number is not warned about.
 A rule that the contract names only where it can never be reached, such as in a branch that is never taken, counts as run.
-It does not warn about a trace that starts at a number, where `10` means day 10, or about a comparison with a date or with a difference such as `THE TIME OF THE EVENT MINUS start <= 10`.
+It does not warn about a trace that starts at a number, where `10` means day 10, or about a comparison with a date or with a difference such as `THE TIME OF THE ACTION MINUS start <= 10`.
 
 ```l4
 IMPORT daydate
@@ -637,7 +671,7 @@ GIVETH A DEONTIC Party Action
 `discounted payment by date` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED IF THE TIME OF THE EVENT <= DATE_SERIAL (YMD 2026 1 10) THEN amount >= 80 ELSE amount >= 100
+  PROVIDED IF THE TIME OF THE ACTION <= DATE_SERIAL (YMD 2026 1 10) THEN amount >= 80 ELSE amount >= 100
   WITHIN 30
 
 #TRACE `discounted payment by date` AT (YMD 2026 1 1) WITH

@@ -123,7 +123,7 @@ A stretch written with its fields, `Stretch OF 20, 10`, is checked when a relati
 
 The example file has the contractor promise no noisy works in the exams, in two shapes.
 In the first, the report of the works carries its own stretch of time.
-In the second, a start and a stop are two events, and the stretch runs from the start (`THE JOIN`) through the time of the stop (`THE TIME OF THE EVENT`).
+In the second, a start and a stop are two events, and the stretch runs from the start (`THE JOIN`) through the time of the stop (`THE TIME OF THE ACTION`).
 The block below is the first shape with the second trace of that shape, works on days 5 to 10, which is breached.
 
 ```l4
@@ -157,6 +157,8 @@ The last trace in the example file starts the works on day 5 and reports no stop
 It answers `FULFILLED`: no stop was reported, so nothing in the contract breaks the promise, though the works may be running still, through the exams.
 The library cannot tell that an act is still going on, and neither can the rule, unless something reports its end.
 The fourth and fifth traces of the example file show what it can do when the end is reported.
+How a contract is to say that something goes on from one day to another is set out in `specs/todo/LASTING-DUTIES-SPEC.md`.
+Its status, on 26 December 2026, is that the way is ruled, the details are assumed, and nothing is built.
 
 ## What was assumed
 

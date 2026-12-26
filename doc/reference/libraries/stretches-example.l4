@@ -40,7 +40,7 @@ GIVETH A DEONTIC Actor Act
   MAY `start works`
   WITHIN 100
   HENCE PARTY Contractor
-        SHANT `stop works` PROVIDED (`the days from` THE JOIN `through` THE TIME OF THE EVENT) `shares time with` `the exams`
+        SHANT `stop works` PROVIDED (`the days from` THE JOIN `through` THE TIME OF THE ACTION) `shares time with` `the exams`
         WITHIN 100
 
 -- started on day 5 and stopped on day 25: the works ran through the exams
