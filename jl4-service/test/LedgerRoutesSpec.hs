@@ -90,6 +90,7 @@ spec = do
   importedRuleSpec
   refusingGuardSpec
   partyGivenSpec
+  readsNormLogSpec
 
 ----------------------------------------------------------------------------
 -- The service
@@ -652,3 +653,29 @@ partyGivenSpec = describe "an instance whose party reads a section GIVEN (legale
     listIn "discharging" pos `shouldBe` []
     listIn "passedOver" pos `shouldBe` []
     whys pos `shouldSatisfy` any ("the party reads `the payer`, a section GIVEN, which a WITH can supply" `Text.isInfixOf`)
+
+-- | A contract that reads the norm log has no instance: the ledger decides each act
+-- by a replay that cannot answer a read, and recorded an act the contract took as
+-- passed over (probed 2026-12-27, found with the review of legalese/l4-ide#893).
+readsNormLogSpec :: Spec
+readsNormLogSpec = describe "an instance of a contract that reads the norm log" do
+  let bundle guard = Map.fromList [("reading.l4", Text.unlines
+        [ "DECLARE Party IS ONE OF Customer, Provider"
+        , "DECLARE Act IS ONE OF deliver, terminate"
+        , "GIVETH A DEONTIC Party Act"
+        , "`no ending` MEANS"
+        , "  (PARTY Customer MAY terminate PROVIDED " <> guard <> " WITHIN 100) RAND (PARTY Provider MUST deliver WITHIN 3)"
+        ])]
+      createIn name guard = withStoreDir ("ledger-routes-reads-" <> name) \ dir -> do
+        clk <- newIORef 0
+        withService dir clk [(Text.pack name, bundle guard)] \ s ->
+          request s "POST" ("/deployments/" <> name <> "/instances")
+            (Just (Aeson.object ["instance" Aeson..= ("i1" :: Text), "contract" Aeson..= ("`no ending`" :: Text)]))
+  it "is refused by name when the instance is created, and the same contract without the read is not" do
+    (code, body) <- createIn "reading" "EVER FAILED (PARTY Provider MUST deliver)"
+    code `shouldBe` 422
+    str "result" body `shouldBe` Just "refused"
+    maybe "" id (str "because" body) `shouldSatisfy` Text.isInfixOf "reads the norm log"
+    (code', body') <- createIn "twin" "TRUE"
+    code' `shouldBe` 201
+    str "result" body' `shouldBe` Just "appended"

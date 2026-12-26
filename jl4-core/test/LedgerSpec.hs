@@ -577,6 +577,28 @@ timeSpec deps = describe "ticks (WPO1)" do
     -- the instance is FULFILLED, so no deadline is left and nothing more is due
     atClock env 75800 (appendDueTicks l inst) >>= \ r -> either (const [-1]) (map (.seqNo)) r `shouldBe` []
 
+  -- found with an instance of a contract that reads the norm log (2026-12-27): the replay behind
+  -- the ledger cannot answer a read, so it passed over an act the contract took and would not see
+  -- a deadline pass; the ledger now refuses such a contract by name, at every route
+  it "refuses a contract that reads the norm log, by name, and still takes the same contract without the read" do
+    let source guard = Text.unlines
+          [ "DECLARE Party IS ONE OF Customer, Provider"
+          , "DECLARE Act IS ONE OF deliver, terminate"
+          , "GIVETH A DEONTIC Party Act"
+          , "`no ending` MEANS"
+          , "  (PARTY Customer MAY terminate PROVIDED " <> guard <> " WITHIN 100) RAND (PARTY Provider MUST deliver WITHIN 3)"
+          ]
+        dep guard = deps.dinner {deploymentSource = source guard, deploymentImports = []}
+        events = [(OpeningEvent "`no ending`", 0), (ActEvent "Provider" "deliver", 1)]
+    case liftEvents (dep "EVER FAILED (PARTY Provider MUST deliver)") events of
+      Left (Malformed why) -> do
+        why `shouldSatisfy` Text.isInfixOf "reads the norm log"
+        why `shouldSatisfy` Text.isInfixOf "instance ledger"
+      other -> expectationFailure ("a refusal by name, got " <> either show (show . length) other)
+    case liftEvents (dep "TRUE") events of
+      Right [_] -> pure ()
+      other -> expectationFailure ("the same contract without a read is taken, got " <> either show (show . length) other)
+
   it "a tick row lifts to the WAITUNTIL that the what-if builds for a tick (D-O3)" do
     eventLine TickEvent 75601 `shouldBe` Right "(WAITUNTIL 75601)"
     case liftEvents deps.dinner [(OpeningEvent "`the arrangement`", 64800), (ActEvent "World" check, 65100), (TickEvent, 75601)] of
