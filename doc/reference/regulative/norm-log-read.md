@@ -173,6 +173,7 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 
 Measured on 2026-12-27 with a second program written from the specification, which made 80,000 reads of 2,000 random contracts (nested `RAND` and `ROR`, `LEST` under `LEST`, `EVERY`, rules used twice, many of them with a literal `BREACH`) and compared each with L4's.
 Of the reads it could answer, L4 answered 68% and refused 32%, and no answer it gave differed from the specification except in the open questions on this page.
+The mix is heavy in breaches, so 32% is not a figure for ordinary contracts: most of the refusals are of contracts that had already breached or of a compound that was settled, as the table shows.
 The refusals depend on what the contract had done at the read:
 
 | the contract at the read                                                            | refused |
