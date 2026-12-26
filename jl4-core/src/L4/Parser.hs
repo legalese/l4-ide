@@ -4020,13 +4020,15 @@ onItsLine :: InEnding
 onItsLine _ = singleLineExpr
 
 endingActs :: InEnding -> Pos -> Parser [EndingAct Name]
-endingActs slot current = (:) <$> endingAct slot current <*> many (try (withIndent GT current (const (spacedKeyword_ TKOr)) *> endingAct slot current))
+endingActs slot current = (:) <$> endingAct slot current <*> many (try (withIndent GT current (const (lookAhead (hidden (spacedKeyword_ TKOr))))) *> endingAct slot current)
 
 -- | @PARTY p DOES a [PROVIDED g] [AFTER …] [WITHIN … or BEFORE …]@.
 endingAct :: InEnding -> Pos -> Parser (EndingAct Name)
 endingAct slot current = attachAnno $
   MkEndingAct emptyAnno
-    <$> annoHole (attachAnno
+    -- between two acts, the OR is a token of the second
+    <$  optional (annoLexeme (spacedKeyword_ TKOr))
+    <*> annoHole (attachAnno
           (   AnyParty emptyAnno <$ annoLexeme (spacedToken_ (TIdentifiers (TIdentifier "ANY"))) <* annoLexeme (spacedKeyword_ TKParty)
           <|> OneParty emptyAnno <$ annoLexeme (spacedKeyword_ TKParty) <*> annoHole (indentedExpr current) ))
     <*> annoHole (attachAnno

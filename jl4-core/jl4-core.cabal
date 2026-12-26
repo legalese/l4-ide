@@ -199,6 +199,7 @@ library
     L4.Lexer
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
+    L4.Lint.Endings
     L4.Lint.SiblingReads
     L4.Lint.Override
     L4.Mixfix

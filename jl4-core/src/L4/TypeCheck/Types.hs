@@ -11,6 +11,7 @@ import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
 import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..))
 import L4.Lexer (PosToken, FixityDirection)
+import L4.Lint.Endings (EndingNotice (..))
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingRead (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
@@ -744,6 +745,9 @@ data CheckWarning
     -- ('L4.Lint.SiblingReads'). A warning, as NORM-LOG-SPEC N10 requires of
     -- a static check: the run-time check is the refusal, and a
     -- writer-before-reader order is legitimate.
+  | EndingRemark EndingNotice
+    -- ^ what an @UNTIL@ or @EXPIRES@ drops, or does not do, that its reader may
+    -- not expect ('L4.Lint.Endings')
   | SameRuleOnBothSides CopiesOfARule
     -- ^ legalese/l4-ide#1252: the same rule, with the same inputs, appears
     -- more than once in one chain of @RAND@s and makes a record
@@ -1438,6 +1442,13 @@ checkWarningCode = \ case
   DeprecatedWithal {}             -> "lint/deprecated-withal"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
   SameRuleOnBothSides {}          -> "lint/same-rule-on-both-sides"
+  EndingRemark n                  -> case n of
+    PerformanceUnpaid {} -> "lint/ending-drops-a-duty"
+    FollowsDropped {}    -> "lint/ending-drops-what-follows"
+    WindowOnPower {}     -> "lint/time-on-an-ending-line"
+    BanForbidsEnding {}  -> "lint/ending-act-is-forbidden"
+    EndsAtAnything {}    -> "lint/ending-names-no-act"
+    ExitByRor {}         -> "lint/exit-by-ror"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
@@ -1596,6 +1607,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
   rangeOf (CheckWarning (SameRuleOnBothSides c)) = c.compound
+  rangeOf (CheckWarning (EndingRemark n)) = n.site
   rangeOf (CheckWarning (CycleAlarm w)) = w.at
   rangeOf (CheckWarning (OpenedFieldShadowsDefinition s)) = rangeOf s.fieldRead
   rangeOf (SuspiciousBinderPattern b _)     = rangeOf b

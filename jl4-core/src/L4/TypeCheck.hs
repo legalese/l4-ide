@@ -144,6 +144,7 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
+import L4.Lint.Endings (EndingNotice (..), Render (..), dueOnALastDay, endingNotices)
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingOperand (..), SiblingRead (..), copiesOfARule, siblingReads)
 import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
@@ -409,12 +410,24 @@ doCheckProgramWithDependencies checkState checkEnv program =
                   [ MkCheckErrorWithContext (CheckWarning (SameRuleOnBothSides c)) None
                   | c <- copiesOfARule prettyLayout rprog
                   ]
+                  ++
+                  -- what an UNTIL or EXPIRES leaves behind (UNTIL-SPEC)
+                  [ MkCheckErrorWithContext (CheckWarning (EndingRemark n)) None
+                  | n <- endingNotices MkRender {expr = prettyLayout, pat = prettyLayout} rprog
+                  ]
                 -- smucclaw/l4-ide#1078. Read by both: a decode is either typed
                 -- (its type is concrete), refused (it mentions one of these),
                 -- or left as it was (its type is unsolved).
                 typeParams = moduleTypeParameters s'.substitution rprog
                 decodeErrs = decodesAtTypeParameters s'.substitution typeParams rprog
-                others = substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs
+                -- a rule with no deadline whose LEST an EXPIRES can reach, by a
+                -- name used in its part
+                onALastDay = dueOnALastDay rprog
+                outOfReach = \ case
+                  MkCheckErrorWithContext (CheckWarning (LestWithoutDeadline info)) _ | Just r <- info.range ->
+                    not (any (\ d -> d.moduleUri == r.moduleUri && d.start <= r.start && r.end <= d.end) onALastDay)
+                  _ -> True
+                others = filter outOfReach substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs
                 -- smucclaw/l4-ide#1075: the rules that start themselves again
                 -- ('L4.Cycles.cycleNotices'). Only on a module with no error:
                 -- the cycles of one that does not check are not worth a
@@ -11999,6 +12012,55 @@ prettyCheckWarning = \ case
       at verb = \ case
         Just rng -> " (" <> verb <> ", line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> " (" <> verb <> ")"
+  EndingRemark n -> case n of
+    PerformanceUnpaid {} ->
+      [ "If this contract is ended after " <> n.after <> " and before this is done, it is dropped:"
+      , ""
+      , "  " <> n.duty
+      , ""
+      , "What follows from a failure is kept, and what follows from a performance is not" <> upTo n.endedAt <> "."
+      , "To keep it, take it out of the part that ends, and write beside that part, joined with RAND:"
+      , ""
+      , "  " <> n.beside
+      ]
+    FollowsDropped {} ->
+      [ "This follows an ending that is itself in a part that can be ended" <> upTo n.endedAt <> "."
+      , "If that comes first, or before this is done, this is dropped:"
+      , ""
+      , "  " <> n.follows
+      , ""
+      , "To keep it, write beside the outer part, joined with RAND, a clause of its own:"
+      , ""
+      , "  " <> n.beside
+      ]
+    WindowOnPower {} ->
+      [ n.window <> " here says until when this act can end the part. The part does not end when that time is over."
+      , "To end it on a day, use EXPIRES ON or EXPIRES AFTER."
+      ]
+    BanForbidsEnding {} ->
+      [ "The act that ends this part" <> upTo n.endedAt <> " is one that this ban in it forbids:"
+      , ""
+      , "  " <> n.ban
+      , ""
+      , "The act that ends a promise is not judged by it, so doing it is no breach."
+      , "To make it one, write the ban beside the part, with an ending of its own that this act does not match."
+      ]
+    EndsAtAnything {} ->
+      [ quotedText n.newName <> " is not the name of an act, so it is a new name, and any act by " <> n.doer <> " ends the part."
+      , "If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE."
+      ]
+    ExitByRor {} ->
+      [ "This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten:"
+      , ""
+      , "  " <> n.exit
+      , ""
+      , "If it is meant to end the contract, write this over the other side, as a heading:"
+      , ""
+      , "  " <> n.heading
+      ]
+    where
+      upTo = maybe "" (\ r -> " (the ending on line " <> Text.pack (show r.start.line) <> ")")
+      quotedText t = "`" <> Text.dropAround (== '`') t <> "`"
   SameRuleOnBothSides c ->
     [ "This " <> c.op <> " has the same rule " <> times <> ", " <> quoted <> ":"
     , ""
