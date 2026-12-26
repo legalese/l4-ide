@@ -19,15 +19,16 @@ The pages [`TYPICALLY`](TYPICALLY.md) and [`WITHAL`](WITHAL.md) still describe h
 Decided by Claude 2026-12-26, pending Meng's review: which recipe replaces which use of `TYPICALLY`.
 The record of the decision names `BUT WITH` (recipe 2) as the first alternative and does not choose the others.
 
-| You want                                                 | Write                                                            | Recipe                                                |
-| -------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------------------------------- |
-| an input that a caller may leave out, with a usual value | a `MAYBE` input, and a fallback in the rule                      | [1](#1-an-input-that-a-caller-may-leave-out)          |
-| the same, where the usual value depends on another input | the same, with the other input in the fallback                   | [1](#a-usual-value-that-depends-on-another-input)     |
-| a record whose fields have usual values                  | a named standard value, and `BUT WITH` for the case that differs | [2](#2-a-record-whose-fields-have-usual-values)       |
-| a record whose field a caller may leave out              | a `MAYBE` field, and a fallback in the rule                      | [2](#when-a-caller-may-leave-a-field-of-a-record-out) |
-| a fixed value that nobody overrides                      | a plain definition                                               | [3](#3-a-fixed-value-that-nobody-overrides)           |
-| a usual value on a field of a choice that carries facts  | write every field wherever the choice is built                   | [4](#4-a-field-of-a-choice-that-carries-facts)        |
-| an `ASSUME` with a `TYPICALLY`                           | move the `ASSUME` first, and drop the `TYPICALLY`                | [5](#5-an-assume-with-a-typically)                    |
+| You want                                                           | Write                                                            | Recipe                                                |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------- |
+| an input that a caller may leave out, with a usual value           | a `MAYBE` input, and a fallback in the rule                      | [1](#1-an-input-that-a-caller-may-leave-out)          |
+| the same, where the usual value depends on another input           | the same, with the other input in the fallback                   | [1](#a-usual-value-that-depends-on-another-input)     |
+| a record whose fields have usual values                            | a named standard value, and `BUT WITH` for the case that differs | [2](#2-a-record-whose-fields-have-usual-values)       |
+| a record whose field a caller may leave out                        | a `MAYBE` field, and a fallback in the rule                      | [2](#when-a-caller-may-leave-a-field-of-a-record-out) |
+| a fixed value that nobody overrides                                | a plain definition                                               | [3](#3-a-fixed-value-that-nobody-overrides)           |
+| a usual value on a field of a choice that carries facts            | write every field wherever the choice is built                   | [4](#4-a-field-of-a-choice-that-carries-facts)        |
+| an `ASSUME` with a `TYPICALLY`                                     | move the `ASSUME` first, and drop the `TYPICALLY`                | [5](#5-an-assume-with-a-typically)                    |
+| a usual value on the input of a function written `GIVEN ... YIELD` | take the `TYPICALLY` off                                         | [6](#6-an-input-of-a-function-written-given--yield)   |
 
 ## 1. An input that a caller may leave out
 
@@ -215,6 +216,11 @@ you have not supplied these inputs:
 
 That is `Paint WITH coats IS 3` on a `Paint` that has no usual values.
 
+A case sent to `l4 batch` could also leave out a field that had a `TYPICALLY`.
+For an exported rule with `p IS A Paint`, where `coats` had `TYPICALLY 2`, the case `{"p": {"colour": "red"}}` gave the usual 2 coats and listed `p.coats` under `presumed`.
+After the move the case is refused, `Missing required field 'p.coats' in JSON object`, and the schema lists `coats` as `required`; `jl4-schema` showed `"default": 2` for it and left it out of `required`.
+Nothing replaces that use of a field's usual value: a case must give every field, or the field is a `MAYBE` (below).
+
 ### When a caller may leave a field of a record out
 
 The recipe above is for you, the author, building a record in a file.
@@ -250,6 +256,15 @@ The older form was an input, `` `days allowed` IS A NUMBER TYPICALLY 14 ``.
 - **No case and no `WITH` can change it any more.**
   ``... WITH `days allowed` IS 20`` is refused: ``I could not find a definition for the identifier `days allowed` ``.
   If a case may need another value, you want recipe 1, not this one.
+- **Take the input out of everything that names it.**
+  Out of the `GIVEN`, out of the rule's head if the head names it (`scaled rate x MEANS ...` becomes `scaled x MEANS ...`), and out of every call, by position or with `WITH`.
+  With only the `GIVEN` line gone, the call `scaled 5 2` is refused, `check/wrong-argument-count`.
+- **A case that still sends the input is ignored, without a word.**
+  Take `days allowed` as an input with `TYPICALLY 14`, and a rule that asks whether 15 days is more than it.
+  The case with `"days allowed": 20` gave `false`; after the move it gives `true`, because the 14 now belongs to the rule.
+  A case that sends `null` for it, or misspells its name (`"days alowed": 20`), was refused, and now gets `true` too, with no diagnostic.
+  Under `--presumption hard`, the case that leaves it out was refused (`Missing required field 'days allowed' in JSON object`), and is now answered.
+  `presumed` no longer lists it, as the last bullet says.
 - **Keep the `GIVETH` line, and expect OpenFisca to refuse the rule.**
   Without `GIVETH A NUMBER`, `l4 export catala` refuses the file: ``helper `days allowed` has no GIVETH; a Catala toplevel declaration needs its result type stated``.
   With it, `l4 export dmn`, `docassemble`, `catala` and `blawx` all exit 0.
@@ -274,6 +289,7 @@ The whole file: [defaults-without-typically-enum.l4](defaults-without-typically-
 A construction that leaves a field out is refused, naming it, as in recipe 2.
 Nothing changes for a case sent to `l4 batch`: it always had to give every field of such a choice, and `{"s": {"Circle": {}}}` is refused with `Missing required field 's.Circle.radius' in JSON object` whether the file says `TYPICALLY 1` or not.
 The decision service refuses it too, as [the `TYPICALLY` page](TYPICALLY.md#on-a-field-of-an-alternative-that-carries-data) describes.
+What does change is the schema, which lists the field as `required` once the `TYPICALLY` is gone: for `radius` with `TYPICALLY 1`, `jl4-schema` writes `"radius": {"default": 1, "type": "number"}` and does not require it, and without the `TYPICALLY` it writes `"radius": {"type": "number"}` and requires it.
 
 ## 5. An `ASSUME` with a `TYPICALLY`
 
@@ -291,10 +307,16 @@ The older file and this one gave the same two lines under `l4 batch --continue-o
 An export still read the old clause: `l4 export docassemble` of the older file wrote `default: 3` for the question, and of this one it writes no default.
 
 Do not carry the `TYPICALLY` across to the `GIVEN`.
-The checker's warning for an `ASSUME` that carries a `TYPICALLY` still shows a `GIVEN` line that carries it across, and says that this can change an answer.
-So does the script `etc/migrate-assume.mjs`, which [`ASSUME`](ASSUME.md) names: run with `--write --add-heading` on a copy of the older file, it wrote ``GIVEN `monthly rate` IS A NUMBER TYPICALLY 3``.
+The checker's warning for an `ASSUME` that carries a `TYPICALLY` shows a `GIVEN` line that leaves it off, and says that the `ASSUME` carries a default and that `TYPICALLY` is deprecated.
+The script `etc/migrate-assume.mjs`, which [`ASSUME`](ASSUME.md) names, does not leave it off: run with `--write --add-heading` on a copy of the older file, it wrote ``GIVEN `monthly rate` IS A NUMBER TYPICALLY 3``.
 Delete the clause from its output.
 If you want a usual value on that fact now, write it with recipe 1.
+
+## 6. An input of a function written `GIVEN ... YIELD`
+
+A function written inline accepts a `TYPICALLY` on its input and checks it, and no call can use it: a function is called by position, and a call by position gives every input (see [`TYPICALLY`](TYPICALLY.md)).
+So take the `TYPICALLY` off, and nothing else changes.
+`doubler MEANS GIVEN n IS A NUMBER TYPICALLY 2 YIELD n TIMES 2` and the same line without `TYPICALLY 2` give the same answers, `doubler 5` is 10 and `doubler 7` is 14, and `l4 run` exits 0 for both.
 
 ## What has no replacement yet
 
@@ -311,6 +333,8 @@ If your file depends on one of them, `TYPICALLY` is still the only way to say it
   A section `GIVEN` with no usual value is a fact nobody has supplied: `#EVAL doubled` stops, ``I could not continue evaluating, because I needed to know the value of `the rate` but it is an assumed term``.
   A section `GIVEN` that is a `MAYBE` does give `NOTHING` to a case sent to `l4 batch` that leaves it out, and the line lists it under `presumed`.
   In a file, `#EVAL doubled` still stops, and the call has to say ``doubled WITH `the rate` IS NOTHING``.
+  So does an `#ASSERT`, and so does any rule that reads the input through another rule: with `quad` calling `doubled`, `#ASSERT doubled EQUALS 6` and `#ASSERT quad EQUALS 12` were satisfied with the `TYPICALLY` and are "could not be evaluated" with the `MAYBE`, and `l4 run` exits 1 where it exited 0.
+  Writing ``WITH `the rate` IS NOTHING`` in each makes both answer again.
   The tools that work out a contract outside a run stop the same way.
   Take a deadline `` WITHIN `the refund period` `` where the section `GIVEN` is `` `the refund period` IS A NUMBER TYPICALLY 14 ``: `l4 explore --contract "the refund duty"` explored 3 states and 4 transitions, exit 0.
   With the section `GIVEN` a `MAYBE` and the deadline written as a `CONSIDER` on it (`WHEN NOTHING THEN 14`), it explored 1 state and 0 transitions, exit 2, listing the act and the deadline as untried because the `GIVEN` is an assumed term.

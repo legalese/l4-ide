@@ -3,6 +3,18 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: section-given-root-ambiguous.l4
   Hidden: no
+  Range: 17:27-17:38
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the section input `foo` the standard value 4.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: section-given-root-ambiguous.l4
+  Hidden: no
   Range: 22:7-22:13
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -27,3 +39,15 @@ File: section-given-root-ambiguous.l4
     them, or bridge at the call so that only one of them reaches here:
 
       <the rule that reads the other one> WITH foo IS foo
+
+File: section-given-root-ambiguous.l4
+  Hidden: no
+  Range: 25:27-25:39
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the section input `foo` the standard value 99.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md

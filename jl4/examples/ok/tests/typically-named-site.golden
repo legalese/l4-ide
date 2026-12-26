@@ -1,6 +1,12 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-named-site.l4:8:24-35:
+  I found a problem while checking the definition of `scaled`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:14:1-43:
   assertion satisfied
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
@@ -11,6 +17,30 @@ typically-named-site.l4:17:1-54:
 typically-named-site.l4:18:1-29:
   30
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
+typically-named-site.l4:24:26-39:
+  I found a problem while checking the definition of `describe the paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `colour` of `describe the paint` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-named-site.l4:25:25-42:
+  I found a problem while checking the definition of `describe the paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `label` of `describe the paint` the standard value "plain".
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-named-site.l4:26:27-42:
+  I found a problem while checking the definition of `describe the paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `urgent` of `describe the paint` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-named-site.l4:27:30-47:
+  I found a problem while checking the definition of `describe the paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `note` of `describe the paint` the standard value NOTHING.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:35:1-43:
   "plain red, no rush"
   NOTE: colour took its default Red (declared at typically-named-site.l4:24:36-39)
@@ -28,15 +58,39 @@ typically-named-site.l4:44:1-23:
 typically-named-site.l4:45:1-23:
   12
   NOTE: rate took its default 3 (declared at typically-named-site.l4:8:34-35)
+typically-named-site.l4:50:24-35:
+  I found a problem while checking the definition of `countdown`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `step` of `countdown` the standard value 1.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:54:1-28:
   5
   NOTE: step took its default 1 (declared at typically-named-site.l4:50:34-35)
 typically-named-site.l4:55:1-39:
   5
   NOTE: step took its default 1 (declared at typically-named-site.l4:50:34-35)
+typically-named-site.l4:61:25-36:
+  I found a problem while checking the definition of `inner`:
+    I found a problem while checking the definition of `use the local one`:
+      TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+      This one gives the input `k` of `inner` the standard value 2.
+      The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+      https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:66:1-37:
   assertion satisfied
   NOTE: k took its default 2 (declared at typically-named-site.l4:61:35-36)
+typically-named-site.l4:72:39-52:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `the surcharge` the standard value 100.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-named-site.l4:74:24-35:
+  I found a problem while checking the definition of `scaled with surcharge`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled with surcharge` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-named-site.l4:82:1-36:
   assertion satisfied
   NOTE: rate took its default 3 (declared at typically-named-site.l4:74:34-35)

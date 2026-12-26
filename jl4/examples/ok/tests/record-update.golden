@@ -75,6 +75,18 @@ record-update.l4:210:1-72:
   assertion satisfied
 record-update.l4:221:1-39:
   Labelled OF "first", 2
+record-update.l4:225:24-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `colour` of `Paint` the standard value "red".
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+record-update.l4:226:24-35:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `coats` of `Paint` the standard value 2.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 record-update.l4:230:1-68:
   assertion satisfied
 record-update.l4:231:1-67:

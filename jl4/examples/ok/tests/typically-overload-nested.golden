@@ -1,8 +1,20 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-overload-nested.l4:16:21-32:
+  I found a problem while checking the definition of `f`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `b` of `f` the standard value 1.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-overload-nested.l4:24:1-204:
   16384
+typically-overload-nested.l4:27:24-35:
+  I found a problem while checking the definition of `scaled`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-overload-nested.l4:41:1-37:
   30
   NOTE: rate took its default 3 (declared at typically-overload-nested.l4:27:34-35)

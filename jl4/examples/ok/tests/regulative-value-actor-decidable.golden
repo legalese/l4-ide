@@ -14,7 +14,19 @@ regulative-value-actor-decidable.l4:80:22-29:
       (send e Bob)
     
     in place of the EXACTLY and this rule means exactly what it means now.
+regulative-value-actor-decidable.l4:86:29-44:
+  I found a problem while checking the definition of `message to`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `sender` of `message to` the standard value Alice.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 regulative-value-actor-decidable.l4:106:1-107:46:
   FULFILLED
+regulative-value-actor-decidable.l4:113:29-44:
+  I found a problem while checking the definition of `write crossed`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `sender` of `write crossed` the standard value Alice.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 regulative-value-actor-decidable.l4:157:1-158:48:
   FULFILLED

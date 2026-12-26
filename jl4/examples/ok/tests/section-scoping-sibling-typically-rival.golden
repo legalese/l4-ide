@@ -1,6 +1,12 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+section-scoping-sibling-typically-rival.l4:12:21-32:
+  I found a problem while checking the definition of `f`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `a` of `f` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 section-scoping-sibling-typically-rival.l4:24:1-19:
   10
   NOTE: a took its default 3 (declared at section-scoping-sibling-typically-rival.l4:12:31-32)

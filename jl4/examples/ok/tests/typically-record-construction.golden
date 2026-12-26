@@ -1,6 +1,30 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-record-construction.l4:11:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `colour` of `Paint` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-record-construction.l4:13:32-49:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `note` of `Paint` the standard value NOTHING.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-record-construction.l4:14:26-43:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `label` of `Paint` the standard value "plain".
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-record-construction.l4:15:27-42:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `rush` of `Paint` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-record-construction.l4:26:1-21:
   Red
   NOTE: colour took its default Red (declared at typically-record-construction.l4:11:36-39)
@@ -34,6 +58,12 @@ typically-record-construction.l4:44:1-49:
   NOTE: colour took its default Red (declared at typically-record-construction.l4:11:36-39)
 typically-record-construction.l4:45:1-52:
   assertion satisfied
+typically-record-construction.l4:54:27-41:
+  I found a problem while checking the type declaration of `Brick`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `baked` of `Brick` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-record-construction.l4:56:1-40:
   assertion satisfied
   NOTE: baked took its default TRUE (declared at typically-record-construction.l4:54:37-41)

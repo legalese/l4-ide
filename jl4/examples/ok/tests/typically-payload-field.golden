@@ -1,6 +1,24 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-payload-field.l4:12:33-44:
+  I found a problem while checking the type declaration of `Shape`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `radius` of `Circle` the standard value 1.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-payload-field.l4:13:30-41:
+  I found a problem while checking the type declaration of `Shape`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `width` of `Rect` the standard value 2.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-payload-field.l4:15:31-42:
+  I found a problem while checking the type declaration of `Shape`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `side` of `Square` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-payload-field.l4:31:1-53:
   assertion satisfied
 typically-payload-field.l4:32:1-52:
@@ -11,8 +29,18 @@ typically-payload-field.l4:35:1-64:
 typically-payload-field.l4:38:1-43:
   assertion satisfied
   NOTE: radius took its default 1 (declared at typically-payload-field.l4:12:43-44)
+typically-payload-field.l4:38:19-34:
+  WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one builds `Circle` from the standard value of every field.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-payload-field.l4:39:1-43:
   assertion satisfied
   NOTE: side took its default 3 (declared at typically-payload-field.l4:15:41-42)
+typically-payload-field.l4:39:19-34:
+  WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one builds `Square` from the standard value of every field.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-payload-field.l4:42:1-43:
   assertion satisfied

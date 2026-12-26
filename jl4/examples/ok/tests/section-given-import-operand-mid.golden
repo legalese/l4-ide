@@ -1,6 +1,11 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+section-given-import-operand-mid.l4:9:29-40:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `bonus` the standard value 4.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 section-given-import-operand-mid.l4:17:1-26:
   34
   NOTE: bonus took its default 4 (declared at section-given-import-operand-mid.l4:9:39-40)

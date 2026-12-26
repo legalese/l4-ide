@@ -173,6 +173,8 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/fractional-trace-stamp`          | `check`  | A fractional `#TRACE` event stamp, which `l4 explore` ignores. Severity Information.       |
 | `lint/deprecated-assume`               | `check`  | An ASSUME, which is deprecated.                                                            |
 | `lint/deprecated-exactly`              | `check`  | An EXACTLY in an action, which is deprecated.                                              |
+| `lint/deprecated-typically`            | `check`  | A TYPICALLY default, which is deprecated and is to be removed.                             |
+| `lint/deprecated-withal`               | `check`  | A WITHAL, which is deprecated and is to be removed.                                        |
 | `lint/fixity-ignored-non-binary`       | `check`  | A fixity annotation on a definition that is not a binary infix operator.                   |
 | `lint/fixity-not-attached`             | `parser` | A fixity annotation attached to nothing.                                                   |
 | `lint/lifecycle-noun-hides-name`       | `check`  | THE JOIN, THE DEADLINE, THE ARMING or THE INSTANT where the program defines that word.     |

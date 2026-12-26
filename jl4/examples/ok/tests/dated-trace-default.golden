@@ -1,6 +1,21 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+dated-trace-default.l4:11:31-43:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `grace` the standard value 14.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+dated-trace-default.l4:12:34-46:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `late day` the standard value 20.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+dated-trace-default.l4:13:35-46:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `early day` the standard value 2.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 dated-trace-default.l4:45:1-46:47:
   PARTY Buyer MUST pay 100 BEFORE 2026-06-24, Wednesday HENCE FULFILLED
   NOTE: grace took its default 14 (declared at dated-trace-default.l4:11:41-43), to work out a date shown above

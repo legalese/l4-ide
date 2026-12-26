@@ -1,6 +1,24 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-multi-clause.l4:6:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `colour` of `Paint` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-multi-clause.l4:12:24-35:
+  I found a problem while checking the definition of `price of`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `price of` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-multi-clause.l4:13:24-35:
+  I found a problem while checking the definition of `price of`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `mult` of `price of` the standard value 6.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-multi-clause.l4:19:1-31:
   30
   NOTE: rate took its default 3 (declared at typically-multi-clause.l4:12:34-35)
@@ -41,6 +59,12 @@ typically-multi-clause.l4:58:1-21:
   NOTE: mult took its default 6 (declared at typically-multi-clause.l4:13:34-35)
 typically-multi-clause.l4:59:1-22:
   1
+typically-multi-clause.l4:63:22-33:
+  I found a problem while checking the definition of `one clause`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `r2` of `one clause` the standard value 4.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-multi-clause.l4:65:8-20:
   I found a problem while checking the definition of `one clause`:
     This clause does not cover all cases. The following clauses are still needed:

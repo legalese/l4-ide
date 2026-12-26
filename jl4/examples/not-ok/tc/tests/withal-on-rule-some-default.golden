@@ -3,6 +3,18 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: withal-on-rule-some-default.l4
   Hidden: no
+  Range: 5:24-5:35
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: withal-on-rule-some-default.l4
+  Hidden: no
   Range: 10:7-10:20
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -14,3 +26,15 @@ File: withal-on-rule-some-default.l4
 
     is not a record: it is a rule, or a field of one. To use a rule and leave
     some of its inputs to their defaults, name the other inputs with WITH.
+
+File: withal-on-rule-some-default.l4
+  Hidden: no
+  Range: 10:7-10:20
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `scaled` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md

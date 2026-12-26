@@ -1,0 +1,45 @@
+-- TYPICALLY and WITHAL are deprecated, and each use draws a warning that says so
+-- and says what to write instead: one for each default, and one for each WITHAL.
+-- This file has every kind of site, and the golden pins each message.
+-- Nothing here changes an answer: every default still counts, and the file still
+-- checks, runs and exports as it did. jl4-core/test/DeprecatedTypicallySpec.hs
+-- says where each warning is drawn, and what it names.
+--
+-- An ASSUME with a default draws the ASSUME warning only, which leaves the
+-- TYPICALLY off the GIVEN it suggests.
+
+DECLARE Colour IS ONE OF Red, Green
+
+-- a record field
+DECLARE Paint
+  HAS colour IS A Colour TYPICALLY Red
+      coats  IS A NUMBER TYPICALLY 2
+
+-- a payload field of an enum constructor
+DECLARE Shape IS ONE OF
+  Circle HAS radius IS A NUMBER TYPICALLY 1
+  Dot
+
+-- a rule's GIVEN
+GIVEN grace IS A NUMBER TYPICALLY 14
+      base  IS A NUMBER
+GIVETH A NUMBER
+`with grace` MEANS base PLUS grace
+
+-- WITHAL
+GIVETH A Paint
+`stock paint` MEANS Paint WITHAL
+
+-- an ASSUME
+ASSUME `usual rate` IS A NUMBER TYPICALLY 3
+
+-- a section's GIVEN
+§ `Rates`
+    GIVEN `the rate` IS A NUMBER TYPICALLY 3
+
+GIVETH A NUMBER
+doubled MEANS `the rate` TIMES 2
+
+#ASSERT doubled EQUALS 6
+#ASSERT (`with grace` WITH base IS 1) EQUALS 15
+#ASSERT `stock paint`'s coats EQUALS 2

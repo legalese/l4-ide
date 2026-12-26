@@ -1,0 +1,16 @@
+-- As defaults.l4, and a record of the name the batch wrapper declares for a
+-- row's inputs, so that the wrapper does not check and the row's diagnostics are
+-- what the checker said of the program: the clash, and not the deprecation
+-- warnings, which are about the file and are given for it by `l4 check`.
+-- (CliTest.DeprecatedTypically)
+
+DECLARE InputArgs HAS x IS A NUMBER
+
+DECLARE Paint
+  HAS coats IS A NUMBER TYPICALLY 2
+
+@export
+GIVEN grace IS A NUMBER TYPICALLY 14
+      base  IS A NUMBER
+GIVETH A NUMBER
+`with grace` MEANS base PLUS grace

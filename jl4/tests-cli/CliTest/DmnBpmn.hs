@@ -1533,14 +1533,18 @@ spec bin = do
       Output code sout serr <-
         runL4 bin ["export", "bpmn", bpmnTypicallyHence, "--rule", "the filing", "--fidelity-report"]
       code `shouldBe` ExitSuccess
-      serr `shouldSatisfy` (not . ("TYPICALLY" `isInfixOf`))
+      -- the fidelity report says nothing of a TYPICALLY; the deprecation warning
+      -- of the clause the fixture has is another matter
+      withoutDeprecationWarnings serr `shouldSatisfy` ("fidelity report" `isInfixOf`)
+      withoutDeprecationWarnings serr `shouldSatisfy` (not . ("TYPICALLY" `isInfixOf`))
       sout `shouldSatisfy` ("<bpmn:process" `isInfixOf`)
 
     it "says nothing of it when the HENCE passes the opposite of the default, either" $ do
       Output code _ serr <-
         runL4 bin ["export", "bpmn", bpmnTypicallyHenceFalse, "--rule", "the filing", "--fidelity-report"]
       code `shouldBe` ExitSuccess
-      serr `shouldSatisfy` (not . ("TYPICALLY" `isInfixOf`))
+      withoutDeprecationWarnings serr `shouldSatisfy` ("fidelity report" `isInfixOf`)
+      withoutDeprecationWarnings serr `shouldSatisfy` (not . ("TYPICALLY" `isInfixOf`))
 
     it "reports a default on an ASSUME that a rule reached through HENCE reads" $
       bpmnReportsTypically bin bpmnTypicallyHenceAssume "the filing"

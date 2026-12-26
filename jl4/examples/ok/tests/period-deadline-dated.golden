@@ -89,6 +89,11 @@ period-deadline-dated.l4:90:1-92:45:
       2026-02-28, Saturday
 period-deadline-dated.l4:101:1-102:43:
   PARTY Seller MUST deliver BEFORE 2026-06-03, Wednesday HENCE FULFILLED
+period-deadline-dated.l4:107:31-43:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `grace` the standard value 14.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 period-deadline-dated.l4:113:1-60:
   PARTY Buyer MUST pay 100 BEFORE 2026-06-15, Monday HENCE FULFILLED
   NOTE: grace took its default 14 (declared at period-deadline-dated.l4:107:41-43), to work out a date shown above

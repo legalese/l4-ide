@@ -1,4 +1,5 @@
 {-# LANGUAGE ExplicitNamespaces #-}
+{-# LANGUAGE PatternSynonyms #-}
 -- | Every diagnostic carries a stable code, so that tools never match on message
 -- text. These examples run the real rules, as @l4 run@ does.
 module DiagnosticCodesSpec (spec) where
@@ -16,14 +17,15 @@ import System.Timeout (timeout)
 
 import Language.LSP.Protocol.Types (CodeDescription (..), Diagnostic (..), DiagnosticSeverity (..), Uri (..), fromNormalizedUri, normalizedFilePathToUri, type (|?) (..))
 
-import L4.EvaluateLazy (resolveEvalConfig)
+import L4.EvaluateLazy (EvalConfig (..), resolveEvalConfig)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.Lexer (TokenType (..), keywords, tokenKindSlug)
 import L4.TracePolicy (lspDefaultPolicy)
 import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
 import qualified LSP.Core.Shake as Shake
 import LSP.L4.Oneshot (oneshotL4ActionAndDiagnostics)
-import LSP.L4.Rules (ExportCheck (..))
+import LSP.L4.Rules (ExportCheck (..), pattern TypeCheck)
+import L4.Presumption (requestRecordName)
 
 import ImportOnceSpec (Mode (..), fun, runTree, withTree)
 
@@ -47,6 +49,19 @@ diagnosticsWithin :: [(String, T.Text)] -> String -> IO [Diagnostic]
 diagnosticsWithin files entry =
   timeout 60000000 (diagnosticsOf files entry)
     >>= maybe (fail "no answer within 60 s: the rules waited on each other") pure
+
+-- | The codes of the type check's diagnostics of the file called @entry@, over
+-- these files, when the evaluation carries a request (@requestRecord@, as
+-- @l4 batch@ and the service's wrapper path set it) or does not.
+checkCodesOf :: Bool -> [(String, T.Text)] -> IO [T.Text]
+checkCodesOf carriesRequest files = withTree "check-codes" files \dir -> do
+  evalConfig0 <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
+  let evalConfig = evalConfig0 { requestRecord = if carriesRequest then Just requestRecordName else Nothing }
+  (_logs, diags, _) <- oneshotL4ActionAndDiagnostics evalConfig (dir </> "entry" <.> "l4") \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFileFromFS nfp
+    Shake.use TypeCheck uri
+  pure [c | d <- diags, "/entry.l4" `T.isSuffixOf` (fromNormalizedUri d.fdFilePath).getUri, Just c <- [codeOf d.fdLspDiagnostic]]
 
 -- | What the export check is asked of the file called @entry@, over these
 -- files: the diagnostics that are the entry's own, those of the files it imports
@@ -375,6 +390,30 @@ spec = describe "diagnostic codes" do
         d._source `shouldBe` Just "parser"
         d._severity `shouldBe` Just DiagnosticSeverity_Warning
         hasCodeAndLink d
+
+    -- The program @l4 batch@ and the service check is the author's source, printed
+    -- again, with a wrapper written by a tool after it (it declares each input's
+    -- default as a TYPICALLY of its own). The deprecation warnings of TYPICALLY and
+    -- WITHAL belong to the author's file, so a check that carries a request does not
+    -- give them (LSP.L4.Rules, the type-check rule), and every other diagnostic of the
+    -- file is the same either way.
+    it "of TYPICALLY and WITHAL are given for the author's file, and not for a program that carries a request" do
+      let source = T.unlines
+            [ "DECLARE Paint HAS coats IS A NUMBER TYPICALLY 2"
+            , ""
+            , "GIVEN rate IS A NUMBER TYPICALLY 3"
+            , "GIVETH A NUMBER"
+            , "`scaled` MEANS rate TIMES 2"
+            , ""
+            , "GIVETH A Paint"
+            , "`stock paint` MEANS Paint WITHAL"
+            , ""
+            , "ASSUME age IS A NUMBER"
+            ]
+      own <- checkCodesOf False [("entry", source)]
+      sort own `shouldBe` sort ["lint/deprecated-typically", "lint/deprecated-typically", "lint/deprecated-withal", "lint/deprecated-assume"]
+      carried <- checkCodesOf True [("entry", source)]
+      carried `shouldBe` ["lint/deprecated-assume"]
 
     it "never contains what the user wrote" do
       forM_ userText \(source, expected) -> do

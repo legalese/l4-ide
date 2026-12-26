@@ -3,6 +3,18 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: typically-unresolved.l4
   Hidden: no
+  Range: 12:21-12:34
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `x` of `f` the standard value zzz.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: typically-unresolved.l4
+  Hidden: no
   Range: 12:31-12:34
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -25,10 +37,22 @@ File: typically-unresolved.l4
   Message:
     The TYPICALLY value for `x` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    for an input, declare it IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression; for a field, write the expression
+    where the record is built.
+
+File: typically-unresolved.l4
+  Hidden: no
+  Range: 17:21-17:34
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `level` of `Gauge` the standard value yyy.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: typically-unresolved.l4
   Hidden: no

@@ -150,14 +150,13 @@ assume-heads-and-roles.l4:42:8-20:
     read it (add a § heading if the file has none):
     
       § <heading>
-          GIVEN `filing fee` IS A NUMBER TYPICALLY 100
+          GIVEN `filing fee` IS A NUMBER
     
-    This one carries TYPICALLY 100. As an ASSUME the default is checked
-    and kept, but a run never takes it as the fact's value. The GIVEN above
-    carries it across, and on a GIVEN it counts, so a case that leaves the
-    fact out takes 100, where today the file supplies no value for it.
-    That can change an answer, so this is more than a respelling. To keep
-    what the file does now, write the GIVEN without the TYPICALLY.
+    This one carries TYPICALLY 100. TYPICALLY is deprecated, and is to be
+    removed. As an ASSUME its default is checked and kept, but a run never takes
+    it, so the GIVEN above leaves it off, and the file does what it does now.
+    The manual says how a fact takes a value when a case leaves it out:
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
     
     Keep any @desc or @ref written above it: they go above the GIVEN line
     the same way.

@@ -1,14 +1,68 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+nlg-typically-default.l4:21:23-37:
+  I found a problem while checking the type declaration of `With defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `flag` of `With defaults` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+nlg-typically-default.l4:23:24-37:
+  I found a problem while checking the type declaration of `With defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `colour` of `With defaults` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+nlg-typically-default.l4:25:23-34:
+  I found a problem while checking the type declaration of `With defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `bonus` of `With defaults` the standard value 5.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+nlg-typically-default.l4:27:23-36:
+  I found a problem while checking the type declaration of `With defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `label` of `With defaults` the standard value "x".
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 nlg-typically-default.l4:48:1-106:
   TRUE
 nlg-typically-default.l4:49:1-112:
   TRUE
+nlg-typically-default.l4:54:27-41:
+  I found a problem while checking the definition of `trailing glosses, with defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `flag` of `trailing glosses, with defaults` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+nlg-typically-default.l4:55:27-40:
+  I found a problem while checking the definition of `trailing glosses, with defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `colour` of `trailing glosses, with defaults` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+nlg-typically-default.l4:56:27-38:
+  I found a problem while checking the definition of `trailing glosses, with defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `bonus` of `trailing glosses, with defaults` the standard value 5.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 nlg-typically-default.l4:66:1-85:
   TRUE
 nlg-typically-default.l4:67:1-88:
   TRUE
+nlg-typically-default.l4:71:27-41:
+  I found a problem while checking the definition of `own-line glosses, with defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `flag` of `own-line glosses, with defaults` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+nlg-typically-default.l4:73:27-40:
+  I found a problem while checking the definition of `own-line glosses, with defaults`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `colour` of `own-line glosses, with defaults` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 nlg-typically-default.l4:85:1-73:
   TRUE
 nlg-typically-default.l4:86:1-76:

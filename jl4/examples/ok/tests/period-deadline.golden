@@ -1,6 +1,11 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+period-deadline.l4:20:31-43:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `grace` the standard value 14.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 period-deadline.l4:62:1-63:33:
   WITHIN takes a calendar period here, which counts calendar days, but this trace does not start at a date: this obligation's clock read 0 when it was entered. Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates, or write the edge as a number of the trace's units.
 period-deadline.l4:67:1-69:33:

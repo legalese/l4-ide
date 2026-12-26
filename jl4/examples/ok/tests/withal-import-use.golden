@@ -1,6 +1,12 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+withal-import-use.l4:9:21-33:
+  I found a problem while checking the definition of `stock paint`:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Paint` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal-import-use.l4:11:1-44:
   assertion satisfied
   NOTE: colour took its default Red (declared at withal-import-def.l4:10:36-39)

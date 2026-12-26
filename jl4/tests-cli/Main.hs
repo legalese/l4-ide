@@ -101,6 +101,7 @@ import qualified CliTest.ArithLayout as ArithLayout
 import qualified CliTest.HistoryNote as HistoryNote
 import qualified CliTest.SiblingReads as SiblingReads
 import qualified CliTest.WithOverride as WithOverride
+import qualified CliTest.DeprecatedTypically as DeprecatedTypically
 import qualified CliTest.Extensions as Extensions
 import qualified CliTest.Docassemble as Docassemble
 import qualified CliTest.OpenFisca as OpenFisca
@@ -1396,6 +1397,7 @@ runSuite = do
          , StampOrder.fixtures
          , TraceOrder.fixtures
          , WithOverride.fixtures
+         , DeprecatedTypically.fixtures
          , Budgets.fixtures
          , JsonDecode.fixtures
          , Prove.fixtures
@@ -6283,7 +6285,9 @@ spec bin = do
       code `shouldSatisfy` (/= ExitSuccess)
       serr `shouldSatisfy` ("WITHAL takes the default of every field" `isInfixOf`)
       serr `shouldSatisfy` ("item of type STRING" `isInfixOf`)
-      serr `shouldSatisfy` (not . ("quantity" `isInfixOf`))
+      -- the deprecation warnings name each field that has a default, `quantity`
+      -- among them, so they are left out of what must not name it
+      withoutDeprecationWarnings serr `shouldSatisfy` (not . ("quantity" `isInfixOf`))
 
     it "is only the ordinary 'could not find a definition' on the name of a type" $ do
       Output code _ serr <- runL4 bin ["check", withalTypeName]
@@ -11408,6 +11412,7 @@ spec bin = do
   StampOrder.spec bin
   TraceOrder.spec bin
   WithOverride.spec bin
+  DeprecatedTypically.spec bin
   Deploy.spec bin
   Budgets.spec bin
   JsonDecode.spec bin
