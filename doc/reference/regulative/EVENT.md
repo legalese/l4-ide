@@ -104,7 +104,6 @@ This gives `2`.
 
 A `WAITUNTIL` is an event too, but nobody acted in it, so it has no real party and no real action.
 A rule that reads events can test an event's party or action for equality with your own values: `party EQUALS Seller` is `FALSE` for a `WAITUNTIL`.
-A `WHEN EVENT` branch that names a party or an action, such as `WHEN EVENT Seller action time`, does not match a `WAITUNTIL`.
 
 A `WAITUNTIL` matches a `WHEN EVENT` branch only if the branch gives the party and the action new names, such as `party` and `action` in `WHEN EVENT party action time`, instead of naming a value such as `Seller` or `delivery`.
 A `CONSIDER` of an event gives it to the first branch it matches, or else to the `OTHERWISE`.
