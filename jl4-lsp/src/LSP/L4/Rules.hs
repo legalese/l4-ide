@@ -2347,7 +2347,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           -- specs/todo/PATTERN-REFERENCE-RULE-SPEC.md), and the old names of
           -- two built-ins, `IS INTEGER` and `WAIT UNTIL` (Note [Renamed
           -- built-ins] in L4.TypeCheck.Environment), and THE INSTANT, now
-          -- THE TIME OF THE EVENT.
+          -- THE TIME OF THE ACTION.
         , _tags = case checkError.kind of
             TypeCheck.CheckWarning (TypeCheck.DeprecatedAssume {}) -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.DeprecatedExactly {}) -> Just [LSP.DiagnosticTag_Deprecated]

@@ -333,7 +333,7 @@ test-suite jl4-core-test
     CheckDirectiveResultsSpec
     TraceFractionalStampSpec
     LestWithoutDeadlineSpec
-    DatedTimeOfTheEventSpec
+    DatedTimeOfTheActionSpec
     ResolutionCascadeSpec
     BreachJsonSpec
     ResidualPrintScaleSpec

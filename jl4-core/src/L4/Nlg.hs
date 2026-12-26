@@ -1197,7 +1197,7 @@ instance Linearize (Expr Resolved) where
       LifecycleJoin     -> "the join"
       LifecycleDeadline -> "the deadline"
       LifecycleArming   -> "the arming"
-      LifecycleInstant  -> "the time of the event"
+      LifecycleInstant  -> "the time of the action"
 
 -- | An operand, in brackets if it is the kind of compound that flat text would
 -- regroup: @a AND (b OR c)@ reads "a and (b or c)", and not "a and b or c", which

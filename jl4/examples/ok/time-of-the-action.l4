@@ -1,8 +1,8 @@
 IMPORT daydate
 
--- THE TIME OF THE EVENT: the time of the event a PROVIDED condition is checked
+-- THE TIME OF THE ACTION: the time of the action a PROVIDED condition is checked
 -- against (until 2026-12-26 it was written THE INSTANT; see
--- time-of-the-event-old-spelling.l4). Five words, read as one noun, on a
+-- time-of-the-action-old-spelling.l4). Five words, read as one noun, on a
 -- number trace and on a dated one, as a value and as a named argument.
 
 DECLARE Party IS ONE OF Buyer
@@ -16,7 +16,7 @@ GIVETH A DEONTIC Party Action
 `discounted payment` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED IF `in time` THE TIME OF THE EVENT THEN amount >= 80 ELSE amount >= 100
+  PROVIDED IF `in time` THE TIME OF THE ACTION THEN amount >= 80 ELSE amount >= 100
   WITHIN 30
 
 #TRACE `discounted payment` AT 0 WITH
@@ -30,7 +30,7 @@ GIVETH A DEONTIC Party Action
 `discounted payment by name` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED IF `in time` WITH day IS THE TIME OF THE EVENT THEN amount >= 80 ELSE amount >= 100
+  PROVIDED IF `in time` WITH day IS THE TIME OF THE ACTION THEN amount >= 80 ELSE amount >= 100
   WITHIN 30
 
 #TRACE `discounted payment by name` AT 0 WITH
@@ -40,7 +40,7 @@ GIVETH A DEONTIC Party Action
 `discounted payment on the calendar` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED IF THE TIME OF THE EVENT <= DATE_SERIAL (YMD 2026 1 10) THEN amount >= 80 ELSE amount >= 100
+  PROVIDED IF THE TIME OF THE ACTION <= DATE_SERIAL (YMD 2026 1 10) THEN amount >= 80 ELSE amount >= 100
   WITHIN 30
 
 #TRACE `discounted payment on the calendar` AT (YMD 2026 1 1) WITH

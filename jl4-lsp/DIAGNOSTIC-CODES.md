@@ -116,7 +116,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/join-without-every`                  | A join line (ONCE ...) under a single PARTY, not an EVERY.                               |
 | `check/jsondecode-at-type-parameter`        | A JSONDECODE applied where the type to decode into mentions a type parameter.            |
 | `check/jsondecode-passed-at-type-parameter` | A bare JSONDECODE handed on as a function at a type that mentions a type parameter.      |
-| `check/lifecycle-unavailable`               | THE JOIN or THE DEADLINE with no such position; THE TIME OF THE EVENT outside a guard.   |
+| `check/lifecycle-unavailable`               | THE JOIN or THE DEADLINE with no such position; THE TIME OF THE ACTION outside a guard.  |
 | `check/means-on-alternative-field`          | A MEANS clause on a payload field of an enum constructor.                                |
 | `check/misattached-section-given`           | A column-1 GIVEN declares a name the declaration below it never uses.                    |
 | `check/misdelivered-implicit-supply`        | A WITH value checked against one section input would reach another of the same spelling. |
@@ -172,7 +172,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/unreachable-clause`              | `check`  | A clause that is never used.                                                               |
 | `lint/action-pattern-reference`        | `check`  | A bare name in an action was read as a reference to what it names. Severity Information.   |
 | `lint/fractional-trace-stamp`          | `check`  | A fractional `#TRACE` event stamp, which `l4 explore` ignores. Severity Information.       |
-| `lint/dated-time-of-the-event`         | `check`  | THE TIME OF THE EVENT compared with a number below 365, on a dated trace.                  |
+| `lint/dated-time-of-the-action`        | `check`  | THE TIME OF THE ACTION compared with a number below 365, on a dated trace.                 |
 | `lint/deprecated-assume`               | `check`  | An ASSUME, which is deprecated.                                                            |
 | `lint/deprecated-exactly`              | `check`  | An EXACTLY in an action, which is deprecated.                                              |
 | `lint/deprecated-typically`            | `check`  | A TYPICALLY default, which is deprecated and is to be removed.                             |
@@ -180,7 +180,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/fixity-ignored-non-binary`       | `check`  | A fixity annotation on a definition that is not a binary infix operator.                   |
 | `lint/fixity-not-attached`             | `parser` | A fixity annotation attached to nothing.                                                   |
 | `lint/lifecycle-noun-hides-name`       | `check`  | THE JOIN, THE DEADLINE or THE ARMING, if the program defines a value so spelled.           |
-| `lint/now-in-provided`                 | `check`  | NOW, TODAY or CURRENTTIME in a PROVIDED; THE TIME OF THE EVENT is the event's.             |
+| `lint/now-in-provided`                 | `check`  | NOW, TODAY or CURRENTTIME in a PROVIDED; THE TIME OF THE ACTION is the action's.           |
 | `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                      |
 | `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                   |
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                            |
@@ -188,7 +188,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                             |
 | `lint/percent-reach-changed`           | `check`  | A % after a call's last input, which divided the whole call until now. One release only.   |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
-| `lint/renamed-lifecycle-noun`          | `check`  | THE INSTANT, now spelled THE TIME OF THE EVENT. Read for one more prerelease.              |
+| `lint/renamed-lifecycle-noun`          | `check`  | THE INSTANT, now spelled THE TIME OF THE ACTION. Read for one more prerelease.             |
 | `lint/same-rule-on-both-sides`         | `check`  | The same rule twice in one RAND chain, and it makes a record.                              |
 | `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.          |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |

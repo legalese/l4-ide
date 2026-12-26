@@ -379,7 +379,7 @@ originCarrierLimit :: Int
 originCarrierLimit = 1073741823
 
 -- | The address of the @k@th instant carrier of an evaluation, @k@ counting
--- from zero: one per guard evaluation (@THE TIME OF THE EVENT@).
+-- from zero: one per guard evaluation (@THE TIME OF THE ACTION@).
 instantCarrierAddress :: Int -> Maybe Int
 instantCarrierAddress k
   | k < 0 || k >= instantCarrierLimit = Nothing

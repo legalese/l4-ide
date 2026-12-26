@@ -34,20 +34,18 @@ export function usersServerPath(jl4Settings: {
 
 /**
  * The full path of `program`, the first in the folders that `searchPath` (a PATH)
- * gives in full, or undefined if there is none. On Windows the `.exe` may be left
- * out.
+ * gives in full, or undefined if there is none. On Windows `program` may be
+ * written without its ending, one of `endings`.
  */
 export function programOnPath(
   program: string,
   searchPath: string,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  endings: string[] = ['.exe']
 ): string | undefined {
-  const names =
-    platform !== 'win32'
-      ? [program]
-      : path.extname(program) === ''
-        ? [`${program}.exe`]
-        : [program, `${program}.exe`]
+  const names = platform === 'win32' ? endings.map((e) => program + e) : []
+  if (platform !== 'win32' || path.extname(program) !== '')
+    names.unshift(program)
   return searchPath
     .split(path.delimiter)
     .map((folder) => folder.replace(/^"(.*)"$/, '$1'))
@@ -60,9 +58,14 @@ export function programOnPath(
 function isProgram(file: string): boolean {
   try {
     fs.accessSync(file, fs.constants.X_OK)
-    return fs.statSync(file).isFile()
   } catch {
     return false
+  }
+  try {
+    return fs.statSync(file).isFile()
+  } catch (err) {
+    // A program from the Microsoft Store can be started but not read.
+    return (err as NodeJS.ErrnoException).code === 'EACCES'
   }
 }
 

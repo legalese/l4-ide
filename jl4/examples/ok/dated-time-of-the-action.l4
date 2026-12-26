@@ -1,9 +1,9 @@
 IMPORT daydate
 
--- THE TIME OF THE EVENT on a contract that starts on a date is a day number
+-- THE TIME OF THE ACTION on a contract that starts on a date is a day number
 -- (1 January 2026 is 739981), so a comparison with a small number cannot tell
 -- one date from another. The checker warns about the first two rules below
--- (lint/dated-time-of-the-event), and about neither of the others.
+-- (lint/dated-time-of-the-action), and about neither of the others.
 
 DECLARE Party IS ONE OF Buyer
 DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
@@ -13,7 +13,7 @@ GIVETH A DEONTIC Party Action
 `discount in the first ten days` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED THE TIME OF THE EVENT <= 10 AND amount >= 80
+  PROVIDED THE TIME OF THE ACTION <= 10 AND amount >= 80
   WITHIN 30
 
 -- the same trap with the number first: 10 >= the time reads as the time <= 10
@@ -21,7 +21,7 @@ GIVETH A DEONTIC Party Action
 `discount if paid early` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED 10 >= THE TIME OF THE EVENT AND amount >= 80
+  PROVIDED 10 >= THE TIME OF THE ACTION AND amount >= 80
   WITHIN 30
 
 -- no warning: a comparison with a date
@@ -29,7 +29,7 @@ GIVETH A DEONTIC Party Action
 `discount until the tenth` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED THE TIME OF THE EVENT <= DATE_SERIAL (YMD 2026 1 10) AND amount >= 80
+  PROVIDED THE TIME OF THE ACTION <= DATE_SERIAL (YMD 2026 1 10) AND amount >= 80
   WITHIN 30
 
 -- no warning: a difference from the start, which is a number of days on any trace
@@ -37,7 +37,7 @@ GIVETH A DEONTIC Party Action
 `discount within ten days of the start` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED THE TIME OF THE EVENT MINUS DATE_SERIAL (YMD 2026 1 1) <= 10 AND amount >= 80
+  PROVIDED THE TIME OF THE ACTION MINUS DATE_SERIAL (YMD 2026 1 1) <= 10 AND amount >= 80
   WITHIN 30
 
 #TRACE `discount in the first ten days` AT (YMD 2026 1 1) WITH

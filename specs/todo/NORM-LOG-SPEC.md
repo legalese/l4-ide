@@ -318,15 +318,22 @@ So P2 builds the contract-clock name as `THE INSTANT`: the contract-clock instan
 `NOW` keeps meaning the wall clock and gets the warning this ruling requires.
 Changing the spelling later is one token, so this settles nothing the ruling reserved.
 _Built in P2 (2026-11-23):_ `THE INSTANT` parses as the fourth lifecycle noun and reads the stamp of the event a `PROVIDED` guard is matched against, a `NUMBER` on the trace's clock.
-_Renamed (2026-12-26, ANSWERED, card STAMP of the Open Rulings bench, option D, Meng):_ `THE INSTANT` is now written `THE TIME OF THE EVENT`; the sections below keep the first name as they were written, and mean the same thing. `THE INSTANT` is still read for one more prerelease, with a warning that names the new words (`lint/renamed-lifecycle-noun`).
+_Renamed (2026-12-26, ANSWERED, card STAMP of the Open Rulings bench, option D, then changed by Meng's typed line of 13:01Z):_ `THE INSTANT` was to be written `THE TIME OF THE EVENT`.
+Meng then asked, typed in GM at 12:56Z: "Does THE TIME OF THE EVENT mean when the deontic fires or when the action is taken before the deadline?"
+GM offered a table of the four times of a duty for the docs page, and Meng answered at 12:58Z: "Yes as the table but what do you think of renaming to "THE ACTION TIME"".
+He ruled at 13:01Z: "Change to THE TIME OF THE ACTION".
+So `THE INSTANT` is now written `THE TIME OF THE ACTION`: the time of what the party does, not the start of the duty or the passing of a deadline.
+No prerelease had carried `THE TIME OF THE EVENT`, so it is not read at all.
+`THE INSTANT` is still read for one more prerelease, with a warning that names the new words (`lint/renamed-lifecycle-noun`).
+The sections below keep the first name as they were written, and mean the same thing, except where a line says otherwise.
 It is available inside a guard and nowhere else (decided by Claude 2026-11-23, pending Meng's review: the ruling says "a guard" needs a name for its own clock, and the contract-clock instant of a continuation is a different question, because a `LEST`'s hand-off has two instants, effective and observed, and nothing here says which a continuation means).
 Written elsewhere (at the top level, in a `WHERE` of the rule, in a `HENCE` or `LEST`, as an anchor after `OF`, in the body of a function) it is a check error naming the reason, which is the loud failure; a guard that calls a function passes it in as an argument.
 It takes no address from the evaluation's supply, so a guard that does not mention it prints what it printed before.
 A `NOW` inside a guard draws the warning the ruling requires (`lint/now-in-provided`); `NOW` is still the wall clock.
 So do `TODAY` and `CURRENTTIME`, which read the same clock (decided by Claude 2026-11-24, pending Meng's review: the ruling names only `NOW`).
 A wall-clock read reached through a top-level helper that the guard calls is not warned: only the guard's own expression is walked.
-`INSTANT` is now a noun after `THE`, so a program that defines a value spelled `INSTANT` and writes `THE INSTANT` gets the lifecycle-noun-hides-name warning, and `jl4-service` refuses to deploy it, as it does for `JOIN`, `DEADLINE` and `ARMING`.
-No `.l4` file under `jl4/examples` (the canon mirror included), `jl4-core/libraries` or `doc` uses `INSTANT` as a name (`grep -w`, case-sensitive, 2026-11-23), so nothing in the tree changes meaning; a program outside it that wrote `THE INSTANT` for its own value would, and the warning is its notice.
+`INSTANT` is now a noun after `THE`, and unlike `JOIN`, `DEADLINE` and `ARMING` it draws no lifecycle-noun-hides-name warning when the program defines a value spelled `INSTANT` and writes `THE INSTANT` in a guard: the noun is read there, and the renaming warning is the one the file gets (decided by Claude on 2026-12-26 with the rename, assumed, not ruled).
+No `.l4` file under `jl4/examples` (the canon mirror included), `jl4-core/libraries` or `doc` uses `INSTANT` as a name (`grep -w`, case-sensitive, 2026-11-23), so nothing in the tree changes meaning; a program outside it that wrote `THE INSTANT` for its own value would, and the renaming warning (in a guard) or the check error (elsewhere) is its notice.
 The spelling of the read itself, which this ruling says returns as its own question, is not built.
 
 **N5 — ANSWERED 2026-09-27: a separate constructor, in a ledger of its own.**
