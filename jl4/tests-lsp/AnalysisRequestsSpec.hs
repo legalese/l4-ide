@@ -1,4 +1,5 @@
--- | The analysis requests (@l4/verify@, @l4/coverage@, @l4/prove@) as a client
+-- | The analysis requests (@l4/verify@, @l4/coverage@, @l4/prove@,
+-- @l4/obligations@) as a client
 -- meets them: a cancelled one stops, solver and all; a solver is stopped at
 -- the request's timeout; no more run at once than @--max-analyses@ allows,
 -- the rest waiting their turn; and a long analysis holds up no other request.
@@ -18,8 +19,10 @@ import Control.Monad (when)
 import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
 import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser, parseMaybe)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import qualified Data.Text.IO as Text
 import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
 import System.FilePath ((<.>), (</>))
 import System.Timeout (timeout)
@@ -50,6 +53,24 @@ slowRules = Text.unlines (concatMap decision [1 .. 20 :: Int])
     , ""
     ]
   tshow = Text.pack . show
+
+-- | A contract that takes the price as an input.
+sale :: Text
+sale = Text.unlines
+  [ "DECLARE Person IS ONE OF Buyer, Seller"
+  , "DECLARE Action IS ONE OF"
+  , "  pay HAS amount IS A NUMBER"
+  , ""
+  , "GIVEN price IS A NUMBER"
+  , "GIVETH A DEONTIC Person Action"
+  , "`the sale` price MEANS"
+  , "  PARTY Buyer"
+  , "  MUST pay price"
+  , "  WITHIN 7"
+  ]
+
+writeSale :: FilePath -> IO ()
+writeSale dir = Text.writeFile (dir </> "sale.l4") sale
 
 -- | A server whose z3 never answers a script: it keeps its arguments in
 -- @z3.args@ when it starts on one, and then rewrites @z3.alive@ every tenth of
@@ -250,6 +271,38 @@ spec = describe "the analysis requests" do
       cancel server 3
       fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (3, Just requestCancelled)
       solverEnds server `shouldReturn` True
+
+  describe "l4/obligations" do
+    let textOf server n file = do
+          requestOn server file n "l4/obligations" []
+          fromMaybe "" . reportText <$> answerTo server n
+    it "lists the #TRACEs of the file it is asked about, over a contract that another file defines" do
+      withClientUsing (\dir -> writeSale dir >> pure ([], [])) (object []) \server -> do
+        open server "task" 1 (Text.unlines ["IMPORT sale", "", "#TRACE `the sale` 1000 AT 0 WITH"])
+        t <- textOf server 2 "task"
+        t `shouldSatisfy` ("Buyer does pay OF 1000 now (at 0) \x2192 fulfilled" `Text.isInfixOf`)
+        t `shouldSatisfy` ("Next deadline: 7 (Buyer: pay OF 1000)" `Text.isInfixOf`)
+    it "has nothing to do for a file with contracts and no #TRACE, and does not list them" do
+      withClientUsing (const (pure ([], []))) (object []) \server -> do
+        open server "sale" 1 sale
+        textOf server 2 "sale" `shouldReturn` "No #TRACE directives found in this file. Nothing to do."
+    it "makes no outbound call" do
+      withClientUsing (const (pure ([], []))) (object []) \server -> do
+        open server "calls" 1 (Text.unlines
+          [ "DECLARE Person IS ONE OF Buyer, Seller"
+          , "DECLARE Action IS ONE OF"
+          , "  send HAS letter IS A STRING"
+          , ""
+          , "GIVETH A DEONTIC Person Action"
+          , "`the notice` MEANS"
+          , "  PARTY Buyer"
+          , "  MUST send (FETCH \"https://example.invalid/\")"
+          , "  WITHIN 7"
+          , ""
+          , "#TRACE `the notice` AT 0 WITH"
+          ])
+        t <- textOf server 2 "calls"
+        t `shouldSatisfy` ("safe mode" `Text.isInfixOf`)
 
   describe "a hover" do
     it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do

@@ -1,9 +1,9 @@
--- | The analyses: each of jl4-lsp's @l4/verify@, @l4/coverage@ and
--- @l4/prove@ reports what the @l4@ command of the same name reports with
--- @--json@, on every fixture of that command's tests in l4-cli-test. Both
--- run one engine ("LSP.L4.Analysis.Verify" and the rest); this holds the two
--- doors to it together, so neither can grow a check, a default or a field the
--- other lacks.
+-- | The analyses: each of jl4-lsp's @l4/verify@, @l4/coverage@, @l4/prove@
+-- and @l4/obligations@ reports what its @l4@ command (the one of the same
+-- name, and @l4 lts@ for the last) reports with @--json@, on every fixture of
+-- that command's own tests. Both run one engine ("LSP.L4.Analysis.Verify" and
+-- the rest); this holds the two doors to it together, so neither can grow a
+-- check, a default or a field the other lacks.
 --
 -- Where the doors differ by design, the difference is read past, and nothing
 -- else is: the server names the file by its URI and the command by the path
@@ -27,21 +27,27 @@ import Test.Hspec
 import Agreement.Lsp
 import Agreement.Process (runIn)
 
--- | The analyses, by command and by method.
-analyses :: [(String, T.Text)]
-analyses = [("verify", "l4/verify"), ("coverage", "l4/coverage"), ("prove", "l4/prove")]
+-- | The analyses, by command, by method and by where the command's fixtures
+-- are, under @jl4@.
+analyses :: [(String, T.Text, FilePath)]
+analyses =
+  [ ("verify", "l4/verify", "tests-cli" </> "fixtures" </> "verify")
+  , ("coverage", "l4/coverage", "tests-cli" </> "fixtures" </> "coverage")
+  , ("prove", "l4/prove", "tests-cli" </> "fixtures" </> "prove")
+  , ("lts", "l4/obligations", "examples" </> "lts")
+  ]
 
 analysesSpec :: Maybe FilePath -> FilePath -> Spec
 analysesSpec ml4 root =
   describe "each analysis of jl4-lsp reports what its l4 command reports with --json" do
-    forM_ analyses \(cmd, method) -> describe cmd do
-      files <- runIO (fixturesOf (root </> "jl4" </> "tests-cli" </> "fixtures" </> cmd))
+    forM_ analyses \(cmd, method, dir) -> describe cmd do
+      files <- runIO (fixturesOf (root </> "jl4" </> dir))
       it "has fixtures to compare" do
         files `shouldNotBe` []
       forM_ files \f -> it f do
         case ml4 of
           Just l4 -> do
-            file <- makeAbsolute (root </> "jl4" </> "tests-cli" </> "fixtures" </> cmd </> f)
+            file <- makeAbsolute (root </> "jl4" </> dir </> f)
             (_, out, _) <- runIn (takeDirectory file) l4 [cmd, "--json", file] ""
             answer <- withLspSession l4 file \sess ->
               sess.request method (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= sess.uri]])

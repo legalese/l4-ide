@@ -26,6 +26,9 @@
 --   function of an input. The list reads the party back and tries its act;
 --   where it cannot read it, it says so in its own words and never in the
 --   evaluator's.
+-- * @act-input@ is an act the rule is handed as an input, in part or whole. The
+--   list works it out and tries it with its value, before any event has made
+--   the machine do so; where it has no value to write, it says why.
 -- * @shared-rule@ is one rule used for two obligations, and for three: they
 --   are written at one place, and two of the parties print alike. An act that
 --   the contract passes over is listed with the reason of the obligation it was
@@ -96,6 +99,7 @@ cases =
   , MkCase "out-of-order" (\ d -> d </> "examples" </> "lts" </> "out-of-order.l4")
   , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4")
   , partyInputCase
+  , MkCase "act-input" (\ d -> d </> "examples" </> "lts" </> "act-input.l4")
   , sharedRuleCase
   , declaredBreachCase
   ]

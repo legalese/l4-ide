@@ -16,9 +16,12 @@ import {
 import {
   CoverageRequestType,
   GetExportedFunctionsRequestType,
+  ObligationsRequestType,
   ProveRequestType,
   VerifyRequestType,
+  type AnalysisResult,
   type ExportedFunctionInfo,
+  type L4RpcRequestType,
 } from 'jl4-client-rpc'
 import type { VSCodeL4LanguageClient } from '../vscode-l4-language-client.js'
 
@@ -29,6 +32,21 @@ const DIAGNOSTIC_SETTLE_MS = 400
 /** Longest wait for the check of a file's latest text. After this the
  *  result is reported as pending: never as clean. */
 const CHECK_TIMEOUT_MS = 15_000
+
+/** Each analysis's request. The options reach it already held to those its
+ *  analysis reads. */
+const ANALYSIS_REQUESTS: Record<
+  L4AnalysisKind,
+  L4RpcRequestType<
+    { textDocument: { uri: string } } & L4AnalysisOptions,
+    AnalysisResult
+  >
+> = {
+  verify: VerifyRequestType,
+  coverage: CoverageRequestType,
+  prove: ProveRequestType,
+  obligations: ObligationsRequestType,
+}
 
 /** A diagnostic as `l4/fileChecked` carries it. */
 export interface WireDiagnostic {
@@ -226,26 +244,12 @@ export class VsCodeL4Language implements L4Language {
     const cancel = (): void => source.cancel()
     if (signal.aborted) cancel()
     else signal.addEventListener('abort', cancel, { once: true })
-    const textDocument = { uri }
     try {
-      const result =
-        kind === 'verify'
-          ? await this.client.sendRequest(
-              VerifyRequestType,
-              { textDocument, ...options },
-              source.token
-            )
-          : kind === 'coverage'
-            ? await this.client.sendRequest(
-                CoverageRequestType,
-                { textDocument, ...options },
-                source.token
-              )
-            : await this.client.sendRequest(
-                ProveRequestType,
-                { textDocument, timeout: options.timeout },
-                source.token
-              )
+      const result = await this.client.sendRequest(
+        ANALYSIS_REQUESTS[kind],
+        { textDocument: { uri }, ...options },
+        source.token
+      )
       return { text: result?.text ?? '' }
     } finally {
       signal.removeEventListener('abort', cancel)

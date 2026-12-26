@@ -629,8 +629,9 @@ export const OntologyRequestType = makeL4RpcRequestType<
 >('l4/ontology')
 
 // ---------------------------------------------------------------------------
-// l4/verify, l4/coverage, l4/prove — the analyses of `l4 verify`, `l4 coverage`
-// and `l4 prove`, on a file as the server has it
+// l4/verify, l4/coverage, l4/prove, l4/obligations — the analyses of
+// `l4 verify`, `l4 coverage`, `l4 prove` and `l4 lts`, on a file as the server
+// has it
 // ---------------------------------------------------------------------------
 
 /** `l4/verify`: contradictions, dead branches and redundant conditions in the
@@ -665,11 +666,20 @@ export interface ProveParams {
   solvers?: string[]
 }
 
+/** `l4/obligations`: for each `#TRACE` in the file, where the contract stands,
+ *  what is owed by whom and by when, and what each act owed and each missed
+ *  deadline would lead to. */
+export interface ObligationsParams {
+  textDocument: { uri: string }
+  /** Also list what the contract did with each event. Default `false`. */
+  steps?: boolean
+}
+
 /** What every analysis answers. A parameter the matching `l4` command would
  *  refuse is refused with InvalidParams; a file with errors (or importing
  *  one) with RequestFailed. A cancelled request answers RequestCancelled. */
 export interface AnalysisResult {
-  /** The report, as `l4 <analysis> --json` prints it. */
+  /** The report, as the analysis's `l4` command prints it with `--json`. */
   report: unknown
   /** The same report as plain text. */
   text: string
@@ -689,3 +699,8 @@ export const ProveRequestType = makeL4RpcRequestType<
   ProveParams,
   AnalysisResult
 >('l4/prove')
+
+export const ObligationsRequestType = makeL4RpcRequestType<
+  ObligationsParams,
+  AnalysisResult
+>('l4/obligations')

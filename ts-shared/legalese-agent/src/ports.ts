@@ -208,19 +208,21 @@ export interface SemanticTokensSnapshot {
   data: ArrayLike<number>
 }
 
-/** The analyses `l4__analyse` runs: the language server's `l4/verify`,
- *  `l4/coverage` and `l4/prove`. */
-export type L4AnalysisKind = 'verify' | 'coverage' | 'prove'
+/** The analyses `l4__analyse` runs, each the language server's `l4/` request
+ *  of that name. */
+export type L4AnalysisKind = 'verify' | 'coverage' | 'prove' | 'obligations'
 
 /** The options of an analysis, named as the server names them. Each reads
  *  its own: verify `decisions` and `maxNodes`, coverage `decisions`, `all`
- *  and `timeout`, prove `timeout`. */
+ *  and `timeout`, prove `timeout`, obligations `steps`. */
 export interface L4AnalysisOptions {
   decisions?: string[]
   maxNodes?: number
   all?: boolean
   /** Seconds for each solver call and evaluation. */
   timeout?: number
+  /** Also list what a contract did with each event. */
+  steps?: boolean
 }
 
 export interface L4Language {

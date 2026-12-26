@@ -404,6 +404,28 @@ spec bin = describe "l4 verify" $ do
       (_, text, _) <- l4 ["verify", file]
       text `shouldSatisfy` ("skipped 1 decision that does not return BOOLEAN" `isInfixOf`)
 
+  -- A contract is skipped with the rest, and it is also what `l4 lts` reads.
+  it "counts the contracts among what it skipped, and says what lists them" $
+    withSystemTempDirectory "l4-verify-contract" \dir -> do
+      let file = dir </> "contract.l4"
+      writeFile file $ unlines
+        [ "DECLARE Person IS ONE OF Buyer, Seller"
+        , "DECLARE Action IS ONE OF pay, deliver"
+        , ""
+        , "GIVEN x IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "DECIDE `twice` x IS x TIMES 2"
+        , ""
+        , "GIVETH A DEONTIC Person Action"
+        , "`the sale` MEANS"
+        , "  PARTY Buyer"
+        , "  MUST pay"
+        , "  WITHIN 7"
+        ]
+      (_, text, _) <- l4 ["verify", file]
+      text `shouldSatisfy` ("skipped 2 decisions that do not return BOOLEAN" `isInfixOf`)
+      text `shouldSatisfy` ("1 contract among them: l4 lts lists" `isInfixOf`)
+
   -- analysed + skipped does not total the file: a definition nested in a
   -- WHERE is a DECIDE that is not checked as a rule of its own.
   it "counts the WHERE-nested decisions it did not visit" $ do

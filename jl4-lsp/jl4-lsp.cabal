@@ -102,6 +102,7 @@ library
 
     LSP.L4.Actions
     LSP.L4.Analysis.Coverage
+    LSP.L4.Analysis.Obligations
     LSP.L4.Analysis.Protocol
     LSP.L4.Analysis.Prove
     LSP.L4.Analysis.Report
