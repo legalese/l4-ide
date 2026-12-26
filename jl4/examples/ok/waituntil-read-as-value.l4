@@ -1,0 +1,139 @@
+-- A WAITUNTIL is an event that nobody acted in. Its party and its action have
+-- the types a rule declares for its events and are no value of them, so a rule
+-- can compare them and do nothing else with them. A rule that adds to the
+-- action, orders it, converts it or uses it as a condition stopped with
+-- "Internal error ... Please report this as a bug", or with NEVERMATCHESPARTY
+-- in the message (legalese/l4-ide#1163). It stops now with a message that says
+-- the event is a WAITUNTIL, and what the rule used the party or the action as.
+--
+-- What does not change, and is here so that it stays: the same rules on an
+-- event that somebody acted in, and a use behind a test that a WAITUNTIL fails.
+
+IMPORT prelude
+IMPORT daydate
+
+GIVEN e IS AN EVENT STRING NUMBER
+`more than three` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN action > 3
+
+GIVEN e IS AN EVENT STRING NUMBER
+`one more` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN action PLUS 1
+
+GIVEN e IS AN EVENT STRING NUMBER
+`added up` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN sum (LIST action, 1)
+
+GIVEN e IS AN EVENT STRING NUMBER
+`rounded` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN ROUND action
+
+GIVEN e IS AN EVENT STRING NUMBER
+`who did it` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN party APPEND " did it"
+
+GIVEN e IS AN EVENT STRING NUMBER
+`the name's length` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN STRINGLENGTH party
+
+GIVEN e IS AN EVENT STRING NUMBER
+`the action as text` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN TOSTRING action
+
+GIVEN e IS AN EVENT STRING NUMBER
+`the action as JSON` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN JSONENCODE action
+
+GIVEN e IS AN EVENT BOOLEAN NUMBER
+`if the party` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN IF party THEN 1 ELSE 2
+
+GIVEN e IS AN EVENT BOOLEAN NUMBER
+`the party and more` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN party AND TRUE
+
+GIVEN e IS AN EVENT BOOLEAN NUMBER
+`not the party` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN NOT party
+
+GIVEN e IS AN EVENT DATE NUMBER
+`the party's year` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN DATE_YEAR party
+
+GIVEN e IS AN EVENT TIME DATETIME
+`the party's hour` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN TIME_HOUR party
+
+GIVEN e IS AN EVENT TIME DATETIME
+`the action's day` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN DATETIME_DATE action
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF pay
+
+GIVEN e IS AN EVENT Person NUMBER
+GIVETH A DEONTIC Person Action
+`pay within the action` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN
+    PARTY Buyer MUST pay WITHIN action
+
+GIVEN e IS AN EVENT Person BOOLEAN
+GIVETH A DEONTIC Person Action
+`pay if the action` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN
+    PARTY Buyer MUST pay PROVIDED action WITHIN 5
+
+GIVEN e IS AN EVENT STRING NUMBER
+`what the seller added` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN
+    IF party EQUALS "seller" THEN action PLUS 1 ELSE 0
+
+-- an event that somebody acted in
+#EVAL `more than three` (EVENT "seller" 5 1)
+#EVAL `one more` (EVENT "seller" 5 1)
+#EVAL `who did it` (EVENT "seller" 5 1)
+#EVAL `the action as text` (EVENT "seller" 5 1)
+#EVAL `if the party` (EVENT TRUE 5 1)
+#EVAL `what the seller added` (EVENT "seller" 5 1)
+#TRACE `pay within the action` (EVENT Seller 5 1) AT 0 WITH
+  PARTY Buyer DOES pay AT 4
+
+-- a test that a WAITUNTIL fails
+#EVAL `what the seller added` (WAITUNTIL 2)
+
+-- the party or the action of a WAITUNTIL, used as a value
+#EVAL `more than three` (WAITUNTIL 2)
+#EVAL `one more` (WAITUNTIL 2)
+#EVAL `added up` (WAITUNTIL 2)
+#EVAL `rounded` (WAITUNTIL 2)
+#EVAL `who did it` (WAITUNTIL 2)
+#EVAL `the name's length` (WAITUNTIL 2)
+#EVAL `the action as text` (WAITUNTIL 2)
+#EVAL `the action as JSON` (WAITUNTIL 2)
+#EVAL `if the party` (WAITUNTIL 2)
+#EVAL `the party and more` (WAITUNTIL 2)
+#EVAL `not the party` (WAITUNTIL 2)
+#EVAL `the party's year` (WAITUNTIL 2)
+#EVAL `the party's hour` (WAITUNTIL 2)
+#EVAL `the action's day` (WAITUNTIL 2)
+#TRACE `pay within the action` (WAITUNTIL 2) AT 0 WITH
+  PARTY Buyer DOES pay AT 1
+#TRACE `pay if the action` (WAITUNTIL 2) AT 0 WITH
+  PARTY Buyer DOES pay AT 1

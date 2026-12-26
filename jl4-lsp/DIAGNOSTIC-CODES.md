@@ -146,6 +146,7 @@ Severity Information for `eval/result` and `eval/assertion-passed`, Warning for 
 | `eval/unsupported-equality`    | Equality on values that do not support it.                  |
 | `eval/user-error`              | A user-facing evaluation error, such as a missing TIMEZONE. |
 | `eval/value-too-deep`          | An #ASSERT REFUSED value too deep to read: undecided.       |
+| `eval/waituntil-part-used`     | A WAITUNTIL's party or action is used as a value.           |
 
 ## import/
 

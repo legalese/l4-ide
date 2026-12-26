@@ -114,6 +114,10 @@ data UserEvalException =
     -- CONSIDER was generated from the clauses of a multi-clause definition
     -- ('PmConsider'), so that the message is about the clauses the drafter
     -- wrote. What it could not match is in 'Unmatched'.
+  | WaitUntilPartUsed Text Text
+    -- ^ A rule used the party or the action of a WAITUNTIL (@party@ or
+    -- @action@) as a value of the type it declares for it, and as what
+    -- (legalese/l4-ide#1163).
   | StackOverflow Int
     -- ^ The frame limit that was reached: 'maximumFrameDepth', unless
     -- @JL4_MAX_FRAME_DEPTH@ set another.
@@ -143,6 +147,7 @@ evalExceptionCode = \ case
     BlackholeForced {}           -> "eval/infinite-loop"
     EqualityOnUnsupportedType {} -> "eval/unsupported-equality"
     NonExhaustivePatterns {}     -> "eval/non-exhaustive-patterns"
+    WaitUntilPartUsed {}         -> "eval/waituntil-part-used"
     StackOverflow _              -> "eval/stack-overflow"
     DivisionByZero {}            -> "eval/division-by-zero"
     NotAnInteger {}              -> "eval/not-an-integer"
@@ -239,6 +244,10 @@ prettyUserEvalException = \ case
         <> [ "Add a clause for this case, or end the clauses with one that matches every input." ]
     where
       h = quotedName (MkName emptyAnno g.groupHead)
+  WaitUntilPartUsed part purpose ->
+    [ "The event is a WAITUNTIL: nobody acted in it, so it has no " <> part <> " to use as " <> purpose <> "."
+    , "The " <> part <> " of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no " <> part <> " of yours."
+    ]
   StackOverflow depth ->
     [ "Stack overflow: "
     , "Recursion depth of " <> Text.textShow depth

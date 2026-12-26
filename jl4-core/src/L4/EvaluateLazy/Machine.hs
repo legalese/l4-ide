@@ -2215,7 +2215,7 @@ backward val = withPoppedFrame $ \ case
 
       ValAssumed r -> stuckOnAssumed r
 
-      _ -> internalException $ RuntimeTypeError $
+      _ -> notUsable val "a condition" $
         "expected a BOOLEAN but found: " <> prettyLayout val <> " when evaluating IF-THEN-ELSE"
   Just (ConsiderWhen1 _clauses _scrutinee e _branches env) -> do
     case val of
@@ -2679,7 +2679,7 @@ backwardContractFrame val = \ case
           tellDeonticStep (plainStep (Just stamp) (Just ev) WitnessedOnly norm GuardFailed)
         newTime <- allocateValue time
         tryNextEvent ScrutinizeEvents {party = Right party, time = newTime, ..} events
-      _ -> internalException $ RuntimeTypeError $
+      _ -> notUsable val "a condition" $
         "expected BOOLEAN but found: " <> prettyLayout val
   RBinOp1 MkRBinOp1 {..}
     -- NOTE: this is weirdly asymmetric because
@@ -2821,7 +2821,7 @@ backwardContractFrame val = \ case
 
     assertTime = \ case
       ValNumber i -> pure i
-      v -> internalException $ RuntimeTypeError $
+      v -> notUsable v "a NUMBER" $
         "expected a NUMBER but got: " <> prettyLayout v
 
 -- | Apply an operand of a RAND or ROR, now evaluated to a rule, to the
@@ -3033,6 +3033,17 @@ waitUntilPart = \ case
   ValNeverMatchesAct   -> Just "action"
   _                    -> Nothing
 
+-- | Stops the run on a value that is not of the kind the machine needs. The
+-- type checker rules that out, so it is an internal error, with the message
+-- given; but not of the party or the action of a WAITUNTIL, which have the
+-- types a rule declares for its events and are no value of them
+-- (legalese/l4-ide#1163). The rule's author is told that, and what the rule
+-- used it as.
+notUsable :: WHNF -> Text -> Text -> Machine a
+notUsable val purpose msg = case waitUntilPart val of
+  Just part -> userException (WaitUntilPartUsed part purpose)
+  Nothing   -> internalException (RuntimeTypeError msg)
+
 matchBranches :: Maybe PmGroup -> Reference -> Environment -> [Branch Resolved] -> Machine Config
 matchBranches clauses scrutinee _env [] = do
   -- The scrutinee has been forced by the failed branch matches, so we can
@@ -3116,20 +3127,20 @@ expectNumber = \ case
   ValNumber f -> pure f
   -- an ASSUMEd value is waiting for an input, not of the wrong type
   ValAssumed r -> stuckOnAssumed r
-  v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
+  v -> notUsable v "a NUMBER" $ "expected a NUMBER but got: " <> prettyLayout v
 
 expectString :: WHNF -> Machine Text
 expectString = \ case
   ValString f -> pure f
   ValAssumed r -> stuckOnAssumed r
-  v -> internalException $ RuntimeTypeError $ "expected a STRING but got: " <> prettyLayout v
+  v -> notUsable v "a STRING" $ "expected a STRING but got: " <> prettyLayout v
 
 expectDateValue :: WHNF -> Machine Time.Day
 expectDateValue = \ case
   ValDate d -> pure d
   ValAssumed r -> stuckOnAssumed r
   ValNumber serial -> pure (Time.utctDay (serialToUTCTime serial))
-  v -> internalException $ RuntimeTypeError $ "expected a DATE but got: " <> prettyLayout v
+  v -> notUsable v "a DATE" $ "expected a DATE but got: " <> prettyLayout v
 
 expectInteger :: BinOp -> Rational -> Machine Integer
 expectInteger op n = do
@@ -3761,9 +3772,11 @@ coerceToString val = case val of
   _ ->
     incompatible
   where
-    incompatible =
-      userException $ UserError $
-        "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
+    incompatible = case waitUntilPart val of
+      Just part -> userException (WaitUntilPartUsed part "text")
+      Nothing ->
+        userException $ UserError $
+          "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
 
 formatDateIso :: Time.Day -> Text
 formatDateIso day =
@@ -3832,7 +3845,7 @@ runBuiltin es op mTy = do
           entityInfo <- getEntityInfo
           case Map.lookup (getUnique conRef) entityInfo of
             Nothing ->
-              internalException $ RuntimeTypeError $ "Cannot find constructor in entity info: " <> nameToText (TypeCheck.getName conRef)
+              notUsable es "JSON" $ "Cannot find constructor in entity info: " <> nameToText (TypeCheck.getName conRef)
             Just (_name, checkEntity) -> case checkEntity of
               TypeCheck.KnownTerm conType Constructor -> do
                 -- Extract field names from the constructor's function type
@@ -4269,6 +4282,8 @@ runBinOp BinOpCharAt     (ValString text) (ValNumber idx) =
      else continueBackward $ ValString (Text.singleton (Text.index text i))
 runBinOp _op         (ValAssumed r) _e2                          = stuckOnAssumed r
 runBinOp _op         _e1 (ValAssumed r)                          = stuckOnAssumed r
+runBinOp op          v1               v2
+  | Just part <- waitUntilPart v1 <|> waitUntilPart v2           = userException (WaitUntilPartUsed part ("an operand of " <> prettyLayout op))
 runBinOp _           _                _                          = internalException (RuntimeTypeError "running bin op with invalid operation / value combination")
 
 runBinOpEquals :: WHNF -> WHNF -> Machine Config
@@ -5410,13 +5425,13 @@ tryLoadTZPure name = unsafePerformIO $ tryLoadTZ (Text.unpack name)
 -- | Extract TimeOfDay from a WHNF value
 expectTimeValue :: WHNF -> Machine TimeOfDay
 expectTimeValue (ValTime tod) = pure tod
-expectTimeValue val = internalException $ RuntimeTypeError $
+expectTimeValue val = notUsable val "a TIME" $
   "Expected TIME value but got: " <> prettyLayout val
 
 -- | Extract UTCTime and timezone from a WHNF value
 expectDateTimeValue :: WHNF -> Machine (UTCTime, Text)
 expectDateTimeValue (ValDateTime utc tz) = pure (utc, tz)
-expectDateTimeValue val = internalException $ RuntimeTypeError $
+expectDateTimeValue val = notUsable val "a DATETIME" $
   "Expected DATETIME value but got: " <> prettyLayout val
 
 boolBinOpClosure :: Reference -> Reference -> (Resolved -> Resolved -> Expr Resolved) -> Machine (Value a)
