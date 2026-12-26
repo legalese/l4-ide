@@ -1444,9 +1444,14 @@ tellFate e = do
   -- read on a sibling may or may not have seen ('checkNormWrite'); the cell is
   -- the entry's action, which is what a read matches a norm by. The check
   -- comes first, so an entry that is refused is not in the log
-  -- (an entry with no action, a compound's outcome, is nothing a read matches by action)
-  for_ e.neActionHead \ cell ->
-    siblingCheck (checkNormWrite cell (case catMaybes [e.neEffective, e.neObserved] of { [] -> Nothing; ts -> Just (minimum ts) }) Nothing)
+  -- (a compound's outcome has no action: it is a write that a read of any of the
+  -- norms inside the compound can depend on, so it is filed under 'joinCell')
+  let seen = case catMaybes [e.neEffective, e.neObserved] of { [] -> Nothing; ts -> Just (minimum ts) }
+  case e.neActionHead of
+    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) cell seen Nothing)
+    Nothing | NormRead.isJoinOutcome e.neFate ->
+      siblingCheck (checkNormWrite False joinCell seen Nothing)
+    Nothing -> pure ()
   store <- asks (.envLedger)
   liftIO (modifyIORef' store (storeAppendNorm e))
   -- the deliberately wrong writer of the observer test: it also writes where
@@ -3438,13 +3443,16 @@ finishNormRead word d who modal con branch site = do
       -- first (NORM-LOG-SPEC N20), and refused by name where a sibling's entry
       -- at the same event could decide it (N19): the check on two sides, as
       -- for a RECALL ('checkNormRead'; STATES, condition 5, 2026-12-26)
-      siblingCheck (checkNormRead (nameToText (getOriginal con)) d site)
       store <- readEvalRef (.envLedger)
       -- review of P2b, B2: the entries of this run only; a second run in one
       -- directive (EVALTRACE twice) has its own norms
       start <- liftIO (readIORef l.dlRunStart)
       let entries = [ e | Fate e <- drop start (toList store.normLedger) ]
           pat = readPattern who modal (nameToText (getOriginal con)) branch
+          acts = nameToText (getOriginal con)
+      -- filed under each action the answer depends on (review of 2026-12-26, F1)
+      for_ (NormRead.readCells word pat entries) \ cell ->
+        siblingCheck (checkNormRead acts cell d site)
       -- review of P2b, B1: an instant the run has not reached is not in the
       -- log yet. The latest instant the run has been at is the later of the
       -- entries' and the event a guard is being matched at

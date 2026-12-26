@@ -10425,6 +10425,14 @@ spec bin = do
       sout `shouldSatisfy` ("The graph has no act left in it, so none of Buyer's is." `isInfixOf`)
       sout `shouldSatisfy` ("a breach that names nobody" `isInfixOf`)
 
+    it "refuses a module that reads the norm log, and says so (review of #893, 2026-12-26)" $ do
+      -- a read is answered inside a run, which the explorer's replay does not start: the graph
+      -- used to drop the moves whose guards read, with another reason, and look complete
+      Output code _ serr <- runL4 bin ["explore", "examples/ok/norm-log/treaty-article-4.l4", "--contract", "the treaty"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("reads the norm log" `isInfixOf`)
+      serr `shouldSatisfy` ("l4 run" `isInfixOf`)
+
     it "refuses --goal without --by" $ do
       Output code _ serr <- runL4 bin ["explore", cureDir </> "lease.l4", "--contract", "lease", "--goal", "fulfilled"]
       code `shouldBe` ExitFailure 1

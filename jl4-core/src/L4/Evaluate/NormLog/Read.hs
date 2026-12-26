@@ -81,6 +81,8 @@ module L4.Evaluate.NormLog.Read
   , answerRead
   , readPattern
   , isCured
+  , readCells
+  , isJoinOutcome
   ) where
 
 import Base
@@ -568,6 +570,29 @@ isCured d es v = case v.nvState of
       FateBreached         -> True
       FateJoinedBreached _ -> True
       _                    -> False
+
+-- | The actions whose entries the answer to a read depends on: the one the
+-- pattern names and, for the two words about a failure ('ReadUncured',
+-- 'ReadRepaired'), the action of every norm armed, directly or not, by a norm
+-- the pattern matches, because whether a failure is repaired is read from the
+-- fates of what its @LEST@ armed. The sibling-read check files a read under
+-- each of them (review of 2026-12-26, F1: it filed it under the pattern's
+-- action alone, so a sibling that performed the reparation at the reader's own
+-- event was not seen). An over-approximation: the bearer is not compared.
+readCells :: ReadWord -> NormPattern -> [NormEntry] -> [Text]
+readCells word pat es = nubOrd (maybe [] pure pat.npAction <> armedByIt)
+  where
+    armedByIt
+      | word `elem` [ReadUncured, ReadRepaired] =
+          [ h | e <- es, Just n <- [e.neNorm], n `Set.member` descendants, Just h <- [e.neActionHead] ]
+      | otherwise = []
+    matched = Set.fromList [ n | e <- es, shapeMatches pat e, Just n <- [e.neNorm] ]
+    parentOf = [ (o.noParent, n) | e <- es, Just n <- [e.neNorm], Just o <- [e.neOrigin] ]
+    descendants = grow Set.empty matched
+    grow seen frontier
+      | Set.null new = seen
+      | otherwise = grow (seen <> new) new
+      where new = Set.fromList [ n | (p, n) <- parentOf, p `Set.member` frontier, n `Set.notMember` seen ]
 
 -- | The pattern a written read means (NORM-LOG-SPEC N4b): the bearer, the
 -- modal and the action's constructor, and the branch. A bare pattern matches

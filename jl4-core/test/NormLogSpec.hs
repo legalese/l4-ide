@@ -1488,11 +1488,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         refusals [ aSite, "x MEANS OUTSTANDING (PARTY Alice MUST deliver) AS OF 3" ] `shouldBe` []
         -- inside a RAND operand it is no longer a check error: the run answers it from the log
         -- as the operands left it, or refuses by name (STATES, condition 5, 2026-12-26)
-        refusals
-          [ "c MEANS"
-          , "  (PARTY Alice MUST deliver WITHIN 3)"
-          , "  RAND (PARTY Bob MUST pay n PROVIDED OUTSTANDING (PARTY Alice MUST deliver) WITHIN 10)"
-          ] `shouldBe` []
+        let inRand =
+              [ "c MEANS"
+              , "  (PARTY Alice MUST deliver WITHIN 3)"
+              , "  RAND (PARTY Bob MUST pay n PROVIDED OUTSTANDING (PARTY Alice MUST deliver) WITHIN 10)"
+              ]
+        checked inRand `shouldBe` True   -- the module checks at all (`refusals` gives [] for one that does not)
+        refusals inRand `shouldBe` []
         -- the wrong number of _ for the constructor's fields
         refusals (lestPay "OUTSTANDING (PARTY Alice MUST pay _ _)") `shouldBe` [ReadArity (NormalName "pay") 1 2]
         refusals (lestPay "OUTSTANDING (PARTY Alice MUST pay)") `shouldBe` [ReadArity (NormalName "pay") 1 0]
@@ -1817,6 +1819,69 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
                   , "  PARTY P DOES Go P AT 1" ])
                 refused rs `shouldBe` True
 
+        -- the review of 2026-12-26 (the head 0ca3df9229): three cases the first matrix did not
+        -- have, and the comparison of the two orders that no test made
+        describe "the sides written either way round, from the review of #893" do
+          let prologueR =
+                [ "DECLARE Actor IS ONE OF P, Q"
+                , "DECLARE Step IS ONE OF go, pay, fee, look"
+                , ""
+                ]
+              srcR body = Text.unlines (prologueR <> body)
+              refusedR rs i = case drop i rs of
+                (r : _) -> "here the norm log" `Text.isInfixOf` Text.pack (show r.result)
+                []      -> False
+              logOf rs i = sort [ (show e.neFate, e.neActionHead) | e <- fatesOf i rs ]
+              decl n body = ["GIVETH A DEONTIC Actor Step", "`" <> n <> "` MEANS " <> body]
+              twoWays name l r trace = decl (name <> "1") (l <> " RAND " <> r) <> decl (name <> "2") (r <> " RAND " <> l)
+                <> ["#TRACE `" <> name <> "1` AT 0 WITH"] <> map ("  " <>) trace
+                <> ["#TRACE `" <> name <> "2` AT 0 WITH"] <> map ("  " <>) trace
+          it "a read of UNCURED beside the performance of the reparation at its own event: refused in both orders (F1)" do
+            -- the failure is of `go`, the reparation is `pay`: the read names `go`
+            for_ ["RAND", "ROR"] \ op -> do
+              let l = "(PARTY P MUST go WITHIN 3 LEST (PARTY P MUST pay WITHIN 10))"
+                  r = "(PARTY P MAY pay PROVIDED UNCURED (PARTY P MUST go) WITHIN 100)"
+                  body = decl "c1" (l <> " " <> op <> " " <> r) <> decl "c2" (r <> " " <> op <> " " <> l)
+                    <> ["#TRACE `c1` AT 0 WITH", "  PARTY P DOES pay AT 5", "#TRACE `c2` AT 0 WITH", "  PARTY P DOES pay AT 5"]
+              rs <- run False (srcR body)
+              (op, refusedR rs 0, refusedR rs 1) `shouldBe` (op, True, True)
+          it "a read beside a compound that decides at its event: refused in both orders (F3)" do
+            let l = "((PARTY P MUST go WITHIN 3 LEST (PARTY P MUST pay WITHIN 10)) ROR (PARTY P MUST fee WITHIN 50))"
+                r = "(PARTY P MAY pay PROVIDED OUTSTANDING (PARTY P MUST go) WITHIN 100)"
+            rs <- run False (srcR (twoWays "j" l r ["PARTY P DOES pay AT 5"]))
+            (refusedR rs 0, refusedR rs 1) `shouldBe` (True, True)
+          it "a norm armed at 0 and written at event 2 is not a write at event 2: the same answer in both orders (F2)" do
+            -- EVER FAILED as at 0 can have nothing to see, so the guard is false either way round
+            let l = "(PARTY P MUST go WITHIN 5)"
+                r = "(PARTY P MAY go PROVIDED EVER FAILED (PARTY P MUST go) AS OF 0 WITHIN 100)"
+            rs <- run False (srcR (twoWays "l" l r ["PARTY P DOES go AT 2"]))
+            (refusedR rs 0, refusedR rs 1) `shouldBe` (False, False)
+            logOf rs 0 `shouldBe` logOf rs 1
+            [ () | e <- fatesOf 0 rs, e.neFate == FateExercised ] `shouldBe` []
+          it "every word that fits, as the asker of a sibling that writes it, on every trace: the two orders answer alike, or both refuse" do
+            let writers = [ (DMay, "PARTY P MAY go WITHIN 100")
+                          , (DMust, "PARTY P MUST go WITHIN 3 LEST (PARTY P MUST pay WITHIN 10)") ]
+                askers = [ \ w -> "PARTY Q MAY look PROVIDED " <> w <> " WITHIN 100"
+                         , \ w -> "PARTY P MAY pay PROVIDED " <> w <> " WITHIN 100" ]
+                traces = [ ["PARTY P DOES go AT 1", "PARTY Q DOES look AT 2"]
+                         , ["PARTY Q DOES look AT 1", "PARTY P DOES go AT 2"]
+                         , ["PARTY P DOES pay AT 5"]
+                         , ["PARTY Q DOES look AT 5", "PARTY P DOES pay AT 6"] ]
+            for_ ["RAND", "ROR"] \ op ->
+              for_ writers \ (m, wr) ->
+                for_ (readWordsFor m) \ w ->
+                  for_ askers \ asker -> do
+                    let l = "(" <> wr <> ")"
+                        r = "(" <> asker (readWordText w <> " (PARTY P " <> modalText m <> " go)") <> ")"
+                        body = decl "c1" (l <> " " <> op <> " " <> r) <> decl "c2" (r <> " " <> op <> " " <> l)
+                          <> concat [ ["#TRACE `c1` AT 0 WITH"] <> map ("  " <>) t <> ["#TRACE `c2` AT 0 WITH"] <> map ("  " <>) t | t <- traces ]
+                    rs <- run False (srcR body)
+                    for_ (zip [0 ..] traces) \ (k, t) -> do
+                      let i = 2 * k; j = 2 * k + 1
+                          what = (op, wr, readWordText w, t)
+                      (what, refusedR rs i) `shouldBe` (what, refusedR rs j)
+                      when (not (refusedR rs i)) $ (what, logOf rs i) `shouldBe` (what, logOf rs j)
+
         it "every word fits at least one kind of rule, and OUTSTANDING fits them all" do
           for_ [minBound .. maxBound :: ReadWord] \ w ->
             filter (readWordFits w) [DMust, DMay, DMustNot] `shouldNotBe` []
@@ -2025,24 +2090,30 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         -- runs: once for each, where one run named once would write it once
         (delivers 0, delivers 1) `shouldBe` (1, 2)
 
-      it "R21: a read behind a rule an operand of RAND uses is answered from the log as the operands left it (STATES, condition 5)" do
-        -- the read of `a`'s guard is made at Alice's event, at 1, as at 0; what
-        -- `b` wrote was written at the start, in an earlier step of the RAND,
-        -- so the answer does not turn on which sibling ran first
-        let behind =
+      it "R21: a read behind a rule an operand of RAND uses is answered from the log as the operands left it, in either order (STATES, condition 5)" do
+        -- the read of `a`'s guard is made at Alice's event, at 1, as at 0, behind a called rule.
+        -- With EVER FAILED nothing has failed, so the guard is false and Alice's payment is
+        -- passed over; with OUTSTANDING the delivery Bob owes is armed at 0, so it is true and
+        -- the payment is performed. The two together show the read was answered (a read that
+        -- answered True always, or False always, fails one of them), and the sides written
+        -- either way round agree.
+        let behind w sides =
               [ "a MEANS PARTY Alice MUST pay n PROVIDED helper WITHIN 10"
               , "GIVETH A BOOLEAN"
-              , "helper MEANS EVER FAILED (PARTY _ MUST deliver) AS OF 0"
+              , "helper MEANS " <> w <> " (PARTY _ MUST deliver) AS OF 0"
               , "GIVETH DEONTIC Person Action"
               , "b MEANS PARTY Bob MUST deliver WITHIN 10"
               , "GIVETH DEONTIC Person Action"
-              , "c MEANS a RAND b"
+              , "c MEANS " <> sides
               , "#TRACE c AT 0 WITH"
               , "  PARTY Alice DOES pay 1 AT 1"
               ]
-        checked behind `shouldBe` True
-        rs <- run False (src behind)
-        map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+        for_ [("EVER FAILED", False), ("OUTSTANDING", True)] \ (w, expectPaid) ->
+          for_ ["a RAND b", "b RAND a"] \ sides -> do
+            checked (behind w sides) `shouldBe` True
+            rs <- run False (src (behind w sides))
+            map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+            performed rs 0 `shouldBe` expectPaid
 
       it "R8: a module's reads are found from its names, and the pass costs a fraction of one evaluation" do
         let readsLog body = case checkWithImports (vfsFromList []) (src body) of

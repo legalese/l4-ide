@@ -80,7 +80,7 @@ The clock is kept for the whole run and after it, so a read made outside any run
 A read written with no `AS OF` in a guard asks at the event's own instant, which is never in the future.
 A rule that holds a read is asked again every time something uses it, so its answer in one guard is never kept for the next.
 To share a read between guards, give the rule the instant it asks at, and pass `THE INSTANT` from each guard, as `pending (THE INSTANT)` below does: a rule cannot reach `THE INSTANT` itself.
-A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a constructor (`PARTY Alice`), which the machine knows when the norm is armed; with a party that is worked out (a rule input, a call) the read stops, as described below, because the norm has not met its party yet.
+A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a bare constructor (`PARTY Alice`), which the machine knows when the norm is armed (a constructor with arguments, such as `PARTY (Person "Alice" 30)`, is still only known as written); with a party that is worked out (a rule input, a call) the read stops, as described below, because the norm has not met its party yet.
 
 ```l4
 GIVETH A DEONTIC Person Action
@@ -139,8 +139,11 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **`EVER FAILED` counts a failure that was later repaired**; ask `UNCURED` for the ones still standing.
 - **From inside a reparation's own continuation, a failure is not yet cured**, because the continuation is part of what has to be fulfilled.
   `REPAIRED` asked there is false, and `UNCURED` is true.
-  A permission that the reparation arms is inside that continuation, so a guard on it that asks whether the original failure is cured can never let it be exercised: the guard passes only once the permission has lapsed, by which time it can no longer be exercised.
+  A permission that the reparation arms is inside that continuation, so a guard on it that asks whether the original failure is repaired can never let it be exercised: `REPAIRED` is false until the continuation is fulfilled, and a permission that merely lapses does not fulfil it.
   A library that arms `borrowing` after a late return and a fine writes ``PROVIDED NOT (EVER FAILED (PARTY Patron MUST `pay fine`))``, which asks whether the fine failed, not whether the lateness was cured.
+- **A failure, a lapse or a kept prohibition counts from the first event that observed it, not from its deadline** (NORM-LOG-SPEC N13, which compares an entry's observed instant with the instant asked).
+  A `MUST` with a deadline of 5 and no event until 9 is still `OUTSTANDING` as of 8, and `EVER FAILED` only as of 9 (measured 2026-12-26: a guard `EVER FAILED (...) AS OF 8` stayed false at an event at 9, and `AS OF 9` held).
+  So `AS OF` the instant after a deadline asks about the record as the machine had it, which is outstanding unless an event fell between.
 - **Not askable, because the record does not keep it** (Meng, card STATES, condition 3, 2026-12-26): whether a violated prohibition was made good; whether a right was claimed without its conditions being met, which leaves no trace; which emergency or which right it was, because the arguments of an action are not compared (`pay _` asks about every `pay`).
 - **There is no order, no chain and no cause in a read yet**: "performed before the second payment", "the one that armed this" and "because of" are for the pattern language that the words will be rebuilt on (card STATES; not built).
 
@@ -152,8 +155,9 @@ The entries of the read's own side are not a sibling's.
 It is the same check that a `RECALL` has between two sides, extended to the record (assumed, not ruled, where it goes past NORM-LOG-SPEC N19: a cell is an action's name, so an entry for another party of the same action at the same event also stops the read, which it need not).
 To avoid it, ask as at an earlier instant, read after the event, or put the read on the side that writes the norm.
 `jl4/examples/ok/norm-log/treaty-article-4.l4` is the case that asked for this: one State may suspend a right in an emergency, and another's right to object counts only once it did.
-`jl4/examples/ok/norm-log/read-beside-siblings.l4` is the table of every read beside every kind of write, with the sides written both ways round.
-`l4 explore` does not keep the record in a state, so two positions that differ only in what became of a norm are one state there, and a rule that reads the record says so in the coverage as untried.
+`jl4/examples/ok/norm-log/read-beside-siblings.l4` is a table of reads beside writes, with the sides written both ways round: `OUTSTANDING` and `EVER FAILED`, against a permission that is exercised and a duty that lapses, under `RAND` and `ROR`; `read-beside-every.l4` does the same for the members of an `EVERY`.
+A read of `UNCURED` or `REPAIRED` is filed under the action it names and under every action a failure of it armed, because whether a failure is repaired is read from the fates of what its `LEST` armed; and a compound that decides at the event (an `AND`, an `OR`, an `EVERY` barrier) is a write that a read of any norm inside it can depend on, so it stops such a read in either order.
+`l4 explore` refuses a module that reads the record, and says so: a read is answered inside a run of the contract, which the explorer's replay does not start, so each move whose guard reads it would be dropped and the graph would look more complete than it is, and a state does not keep the record (checked 2026-12-26: the page's own `late fee` example explored to 2 states where the same file without the read has 4).
 
 ## When the record is kept
 
@@ -167,7 +171,7 @@ Whether two uses inside one outer run do the same was not probed.
 ## Where the read has been run
 
 Through `l4 run` (`#EVAL` and `#TRACE`), by the tests and the example on this page.
-Not run with a read in it: `l4 explore`, `l4 lts --steps`, `jl4-service`, `l4 batch`, the REPL, and the WASM build.
+Not run with a read in it: `l4 lts --steps`, `jl4-service`, `l4 batch`, the REPL, and the WASM build; `l4 explore` was run with one and refuses (above).
 What each does with a read is not known yet, so do not rely on a read there until this page says it has been run.
 
 ## See also

@@ -151,6 +151,7 @@ module L4.EvaluateLazy.SiblingReads
   , checkNormRead
   , checkNormWrite
   , normLogKey
+  , joinCell
   , Change (..)
   , registerChange
   , registerUnrun
@@ -765,55 +766,104 @@ normLogKey = OwnKey "\NULnorm log"
 -- when it is made but is by the instant it carries, is refused by name, and
 -- not answered from: N19's snapshot, which would answer it, is not built.
 -- The entries of the read's own chain are not a sibling's.
-checkNormRead :: Text -> Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormRead cell d site inst st
+checkNormRead :: Text -> Text -> Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormRead pat cell d site inst st
   | not (inCompound st) = Right st
   | otherwise = case conflict of
       Just msg -> Left msg
       Nothing  -> Right (traceHere st) {ssCells = Map.insert (normLogKey, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
   where
-    cl = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) st.ssCells)
-    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site "READ" (takenOn st.ssPath st) Nothing Nothing st.ssHosts (Just d)
+    cl = normCell st cell
+    -- the writes that could decide the answer: those of this cell, and the
+    -- outcomes of compounds, which are for no action ('joinCell')
+    wild = normCell st joinCell
+    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site pat (takenOn st.ssPath st) Nothing Nothing st.ssHosts (Just d)
     conflict = listToMaybe
       [ normRefusal inst st cell s r w
-      | w0 <- toList cl.clWrites, Just (s, r, w) <- [apart st theRead w0]
-      , inPast d w, not (earlier s w r) ]
+      | w0 <- toList cl.clWrites <> toList wild.clWrites, Just (s, r, w) <- [apart st theRead w0]
+      , inPast d w, not (precedes s w r) ]
 
--- | An entry of the norm log, for the action @cell@, written now inside an
--- operand, from the instant @seen@ (or none). Refused when a sibling read that
--- should have seen it was made before it, and not strictly earlier in the
--- trace than it ('checkNormRead' is the other half).
-checkNormWrite :: Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormWrite cell seen site inst st
+-- | The cell of a compound's outcome (an @AND@\/@OR@ reduced, an @EVERY@
+-- barrier released or failed): an entry for no action, which any read of the
+-- norms inside the compound can depend on, so it conflicts with a read of any
+-- cell.
+joinCell :: Text
+joinCell = ""
+
+normCell :: SiblingState -> Text -> CellLog
+normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) st.ssCells)
+
+-- | An entry of the norm log, for the action @cell@ (or 'joinCell'), written
+-- now inside an operand, from the instant @seen@ (or none). Refused when a
+-- sibling read that should have seen it was made before it, and not strictly
+-- earlier in the trace than it ('checkNormRead' is the other half).
+--
+-- An arming entry written late is not a write at this event. The writer
+-- writes the entry that arms a norm when something first needs it, which can
+-- be an event after the instant it holds from (a norm armed at 0 that nothing
+-- looked at until event 2), and a read forces it before it answers
+-- ('flushArmed'), so what a read sees does not depend on who writes it. It is
+-- recorded at the instant it holds from, and what is checked is a write at
+-- that instant (review of 2026-12-26, F2).
+checkNormWrite :: Bool -> Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormWrite isArming cell seen site inst st
   | not (inCompound st) = Right st
+  | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now = Right st
   | otherwise = case conflict of
       Just msg -> Left msg
       Nothing  -> Right (traceHere st) {ssCells = Map.insert (normLogKey, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
   where
-    cl = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) st.ssCells)
-    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site "FATE" (takenOn st.ssPath st) Nothing Nothing st.ssHosts seen
+    cl = normCell st cell
+    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if cell == joinCell then "JOIN" else "FATE") (takenOn st.ssPath st) Nothing Nothing st.ssHosts seen
+    -- a compound's outcome can be what any read in the compound depends on
+    readsToCheck
+      | cell == joinCell = [ (c, r0) | ((k, c), cl') <- Map.toList st.ssCells, k == normLogKey, r0 <- reverse (resolved st cl').clReads ]
+      | otherwise        = [ (cell, r0) | r0 <- reverse cl.clReads ]
     conflict = listToMaybe
-      [ normRefusal inst st cell s r w
-      | r0 <- reverse cl.clReads, Just (s, r, w) <- [apart st r0 theWrite]
-      , Just d <- [r.acSeen], inPast d w, not (earlier s r w) ]
+      [ normRefusal inst st c s r w
+      | (c, r0) <- readsToCheck, Just (s, r, w) <- [apart st r0 theWrite]
+      , Just d <- [r.acSeen], inPast d w, not (precedes s r w) ]
+
+-- | Whether the first access was made strictly before the second, where the
+-- compound with scope @s@ parts them. An entry of the log is ordered by its
+-- instant ('earlier'); a compound's outcome (@\"JOIN\"@) is written at the
+-- end of a round of its operands and the clock it is written with is that of
+-- the compound's start, not of the event, so it is ordered by the round alone
+-- ('acTaken': how many events the compound's operands had taken). Review of
+-- 2026-12-26, F3.
+precedes :: Int -> Access -> Access -> Bool
+precedes s a b
+  | a.acVerb == "JOIN" || b.acVerb == "JOIN" = case (IntMap.lookup s a.acTaken, IntMap.lookup s b.acTaken) of
+      (Just m, Just n) -> m < n
+      _                -> False
+  | otherwise = earlier s a b
 
 -- | Is an entry that a write made in a read's past, a read as at @d@?
 inPast :: Rational -> Access -> Bool
 inPast d w = maybe True (<= d) w.acSeen
 
 -- | The message of a read of the norm log that a sibling's entry could decide.
+-- The read's 'acVerb' is the action it names, and @cell@ is the one its answer
+-- depends on (the same, or an action that a failure of it armed).
 normRefusal :: (Rational -> Text) -> SiblingState -> Text -> Int -> Access -> Access -> Text
 normRefusal inst st cell s r w = Text.unwords
   [ "The sides of " <> opName <> " " <> siblingReadMarker <> ", here the norm log,"
   , "so what the read saw depends on which side L4 runs first, not on when the norm was decided,"
   , "and evaluation stops here."
-  , readerName <> " read the norms of `" <> cell <> "`" <> maybe "" (\ d -> " as at " <> inst d) r.acSeen <> siteOf r.acSite <> ","
-  , "but " <> writerName <> ", on the other side, writes an entry for them" <> siteOf w.acSite <> maybe "" (\ t -> " that holds from " <> inst t) w.acSeen
+  , readerName <> " read the norms of `" <> pat <> "`" <> viaText <> maybe "" (\ d -> " as at " <> inst d) r.acSeen <> siteOf r.acSite <> ","
+  , "but " <> writerName <> ", on the other side, " <> writes <> siteOf w.acSite
   , "at the same event, or after the read, so that the read could have seen it or not."
   , "L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built)."
   , "Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm."
   ]
   where
+    pat = r.acVerb
+    viaText
+      | cell /= pat && cell /= joinCell = " (and what a failure of it armed, `" <> cell <> "`)"
+      | otherwise = ""
+    writes
+      | w.acVerb == "JOIN" = "decides a compound that the norms sit in (an AND, an OR or an EVERY barrier)"
+      | otherwise = "writes an entry for them" <> maybe "" (\ t -> " that holds from " <> inst t) w.acSeen
     sc = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) sc
     opName = (if op == "ROR" then "an " else "a ") <> op
