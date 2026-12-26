@@ -7,8 +7,7 @@
 -- `k` is 5, with thirty `+ 0`, each nested in the last, so that the memo that
 -- applies the operands of a RAND once keys it by where it is until it has been
 -- evaluated, and by its value after.
--- `l4 batch` leaves out a `#TRACE`, so only `l4 run` reads this file; the
--- `batch` in its name is from when `l4 batch` read it as well.
+-- `l4 batch` leaves out a `#TRACE`, so only `l4 run` reads this file.
 DECLARE Person IS ONE OF Alice, Bob
 DECLARE Action IS ONE OF deliver
 

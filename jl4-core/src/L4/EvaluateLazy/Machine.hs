@@ -1673,9 +1673,9 @@ eventListKey' memoR reofferedR rf = do
 -- replaced by the other, and every other compound keeps its place and its
 -- nesting. The rest is not rebuilt as a chain, because a residual that is
 -- stepped on with one call of EVALTRACE folds its compounds as they are nested,
--- as one run folds the contract as it was written, and the nesting was part of
--- the answer when a breach with no instant (a declared BREACH) was picked by its
--- position.
+-- as one run folds the contract as it was written, and of two breaches that
+-- took effect together the nesting decides which is named (the left operand's
+-- for a RAND, the right operand's for an ROR).
 --
 -- Which appearance is cut out ('cutOutRepeats'): that of the right operand
 -- for a RAND and of the left for an ROR, so that the first copy stays under a
@@ -1685,61 +1685,16 @@ eventListKey' memoR reofferedR rf = do
 -- the left operand still has and the first of those that the right operand
 -- still has, once the repeats before it (in the order they come in the left
 -- operand) have been cut out, which is cut out of the left for a RAND and of
--- the right for an ROR. That exception is there because cutting the
--- right copy of a RAND from @z RAND ((z RAND t) RAND y)@, with @z@ missing its
--- deadline at 6, @y@ at 4 and @t@ a declared BREACH, gave the breach of the
--- deadline at 6 when the residual was stepped on, and that of the deadline at 4
--- in one run.
+-- the right for an ROR. LateEventScaleSpec's @z RAND ((z RAND t) RAND (y ROR y))@
+-- is a contract of that shape.
 --
--- What this gives, and what it does not. One call of EVALTRACE on the residual
--- of a contract that names a rule twice gave the same verdict and the same
--- breach as one run in the seven contracts of LateEventScaleSpec, in the 1,432
--- of 1,500 random contracts of 4 or 5 leaves from four rules that name a rule
--- twice, and in the 190 of 300 of 3 to 5 leaves from six rules. It did not in 3
--- of 3,000 further random contracts of 4 to 7 leaves that all name a rule
--- twice. When the rest is rebuilt as a chain instead, 11 of those 3,000 differ,
--- and this answers all 11 as one run does; the 3 are other contracts, which the
--- chain answered as one run does. This is kept in place of the chain because,
--- in the nestings measured, it differs far less often. The generators of the
--- random contracts are not in the repository.
---
--- All of this was measured when a lost RAND or ROR was dated by the event that
--- revealed each failure. A lost RAND or ROR is now the breach of the operand
--- whose failure took effect first or last ('datingOperand'), with a tie going
--- to the left operand for a RAND and the right for an ROR as before, and a
--- declared BREACH reached in a run has an instant. The figures above were not
--- measured again, and the reason for the exception was not looked at again.
--- LateEventScaleSpec's contracts under "a residual that has dropped a copy of a
--- rule" were run: each is stepped on to the breach of one run, which includes
--- the three that were stepped on to another breach before, and contracts in
--- which the failure of the repeated rule ties with another failure.
---
--- In a model of the combination clauses of 'RBinOp1' and 'RBinOp2' that is not
--- in the repository either, over every nesting of every list of leaves under
--- one operator that names a leaf twice (at six leaves, the lists with at most
--- four different leaves), and every assignment to the leaves of
--- fulfilled, pending, a breach at 1, a breach at 2 and a breach with no
--- instant: of lists of 3 or 4 leaves, none of the 78 nestings under a RAND and
--- none of the 78 under an ROR differs; of lists of 5, 14 of the 714 nestings
--- under a RAND and 11 of the 714 under an ROR do, against 201 and 201 for a
--- chain of what is left and 87 and 84 for always keeping the first copy of a
--- RAND and the last of an ROR; of lists of 6, 488 of the 7,854 under a RAND and
--- 390 of the 7,854 under an ROR do, against 3,449 and 3,443 for the chain. Two
--- of the 25 five-leaf ones are @a RAND (b RAND ((a RAND c) RAND d))@ and
--- @(a RAND b) RAND (c RAND (b RAND d))@. Of the 25, 21 have no cut that is
--- exact for every assignment; the other 4 repeat two leaves at one node, as in
--- @(a RAND b) RAND ((a RAND b) RAND c)@, and have one. With no breach that lacks
--- an instant, no nesting differs under any of the three rules.
---
--- Some nestings are ones that the chain gets right and this does not: 3 of the
--- 25 five-leaf ones, @(a RAND (b RAND c)) RAND (b RAND c)@,
--- @(a ROR b) ROR ((a ROR c) ROR b)@ and @(a ROR (b ROR c)) ROR (d ROR c)@, and
--- 98 of the six-leaf ones (35 under a RAND, 63 under an ROR), against the 6,892
--- six-leaf nestings that the chain gets wrong and 878 that this does. For the 3
--- random contracts above that differ, no choice of which copy to cut out is
--- exact for every assignment, and the chain is exact for one of them.
--- LateEventScaleSpec pins three five-leaf contracts that the chain answers as
--- one run does and this does not.
+-- What is checked, and what is not. LateEventScaleSpec, under "a residual that
+-- has dropped a copy of a rule", steps each of 21 contracts that name a rule
+-- twice on with one call of EVALTRACE and compares the breach with that of one
+-- run. The two are the same in every one, among them contracts in which the
+-- failure of the repeated rule ties with another failure. For other nestings
+-- that name a rule twice, the cut-out is not shown to give the answer of one
+-- run.
 --
 -- The memo of NOTE [Applying RAND and ROR operands once] is what makes this
 -- arise: an operand answered from it returns the value the first application
@@ -2837,10 +2792,9 @@ backwardContractFrame val = \ case
       -- right for ROR. A breach with no instant (a declared BREACH whose
       -- hand-off clock was not a number) comes before every instant
       -- ('datingOperand'), as if it were in effect from the start. Nothing
-      -- else decides it, so a chain of RANDs or of RORs gives the same breach
-      -- however it is bracketed. Before this, the stamps of the revealing
-      -- events decided, so one event that revealed two misses reported
-      -- deadline 5 one way round and 10 the other.
+      -- else decides it, not even the stamps of the events that revealed the
+      -- failures, so a chain of RANDs or of RORs gives the same breach
+      -- however it is bracketed.
       let (operand, tieBreak) = datingOperand op r1 r2
           (reason, side) = case operand of
             LeftOperand  -> (r1, LeftSide)

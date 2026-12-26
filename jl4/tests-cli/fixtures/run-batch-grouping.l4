@@ -2,8 +2,7 @@
 -- at 8 and Bob's deposit at 5, and one event at 40 shows both missed. The
 -- breach is the one that took effect first, Bob's, however the chain is
 -- grouped and however many times `signs` is written.
--- `l4 batch` leaves out a `#TRACE`, so only `l4 run` reads this file; the
--- `batch` in its name is from when `l4 batch` read it as well.
+-- `l4 batch` leaves out a `#TRACE`, so only `l4 run` reads this file.
 DECLARE Person IS ONE OF Alice, Bob, Carol
 DECLARE Action IS ONE OF `sign the lease`, `pay the deposit`, notify
 
