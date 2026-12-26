@@ -1,0 +1,22 @@
+executing contract `e0` at 0 with the following events: party `P` did `Go` with `P` at 1 party `Q` did `Go` with `Q` at 2
+`EVALTRACE` with `EVALTRACE` with `e0`, 0 and list of `EVENT` with `P`, `Go` with `P` and 1, 1 and list of `EVENT` with `Q`, `Go` with `Q` and 2
+executing contract `e1` at 0 with the following events: party `Q` did `Go` with `Q` at 1 party `P` did `Go` with `P` at 2
+`EVALTRACE` with `EVALTRACE` with `e1`, 0 and list of `EVENT` with `Q`, `Go` with `Q` and 1, 1 and list of `EVENT` with `P`, `Go` with `P` and 2
+executing contract `e2` at 0 with the following events: party `P` did `Go` with `P` at 1
+executing contract `e3` at 0 with the following events: party `Q` did `Go` with `Q` at 1 party `P` did `Look` at 2
+`EVALTRACE` with `EVALTRACE` with `e3`, 0 and list of `EVENT` with `Q`, `Go` with `Q` and 1, 1 and list of `EVENT` with `P`, `Look` and 2
+executing contract `e4` at 0 with the following events: party `P` did `Go` with `P` at 1
+executing contract `e5` at 0 with the following events: party `Q` did `Go` with `Q` at 1 party `P` did `Look` at 2
+`EVALTRACE` with `EVALTRACE` with `e5`, 0 and list of `EVENT` with `Q`, `Go` with `Q` and 1, 1 and list of `EVENT` with `P`, `Look` and 2
+executing contract `e6` at 0 with the following events: party `P` did `Go` with `P` at 1
+executing contract `e7` at 0 with the following events: party `P` did `Go` with `P` at 1 party `Q` did `Go` with `Q` at 2
+`EVALTRACE` with `EVALTRACE` with `e7`, 0 and list of `EVENT` with `P`, `Go` with `P` and 1, 1 and list of `EVENT` with `Q`, `Go` with `Q` and 2
+executing contract `e8` at 0 with the following events: party `Q` did `Go` with `Q` at 1 party `P` did `Go` with `P` at 2
+`EVALTRACE` with `EVALTRACE` with `e8`, 0 and list of `EVENT` with `Q`, `Go` with `Q` and 1, 1 and list of `EVENT` with `P`, `Go` with `P` and 2
+executing contract `e9` at 0 with the following events: party `P` did `Go` with `P` at 1
+executing contract `e10` at 0 with the following events: party `Q` did `Go` with `Q` at 1 party `P` did `Look` at 2
+`EVALTRACE` with `EVALTRACE` with `e10`, 0 and list of `EVENT` with `Q`, `Go` with `Q` and 1, 1 and list of `EVENT` with `P`, `Look` and 2
+executing contract `e11` at 0 with the following events: party `P` did `Go` with `P` at 1
+executing contract `e12` at 0 with the following events: party `Q` did `Go` with `Q` at 1 party `P` did `Look` at 2
+`EVALTRACE` with `EVALTRACE` with `e12`, 0 and list of `EVENT` with `Q`, `Go` with `Q` and 1, 1 and list of `EVENT` with `P`, `Look` and 2
+executing contract `e13` at 0 with the following events: party `P` did `Go` with `P` at 1

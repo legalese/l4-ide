@@ -35,10 +35,11 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
+import L4.Lts.Explore (readsNormLogRefusal)
 import L4.Lts.List
 import L4.Lts.WhatIf (Rig (..), Trace (..), closedInWith, tracesOf)
 import L4.Print (prettyLayout)
-import L4.Syntax (Module, Resolved)
+import L4.Syntax (Module, Resolved, moduleReadsNormLog)
 
 import L4.Cli.Common
 import L4.Cli.Explore (importedModules)
@@ -110,6 +111,12 @@ ltsWith opts evalConfig = do
     Nothing -> do
       putDiagnostics errs
       hPutStrLn stderr "Type checking failed — nothing to list"
+      exitFailure
+    Just (rig, imported) | any moduleReadsNormLog (rig.rigModule : imported) -> do
+      -- the what-if replays candidates the way the explorer does, and a read of the norm log is
+      -- answered inside a run that its replay does not start: it listed "could not be tried" with
+      -- a reason that was not the true one (review of #893, 2026-12-26)
+      hPutStrLn stderr (Text.unpack (readsNormLogRefusal "l4 lts"))
       exitFailure
     Just (rig, imported) -> do
       (rig', traces) <- selectTraces rig opts.ltsContracts

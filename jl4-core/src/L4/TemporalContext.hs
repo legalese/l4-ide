@@ -208,6 +208,15 @@ data CtxReads = MkCtxReads
     -- so does 'validFor'): the @UpdateThunk@ arm remembers the thunk, so that
     -- a later serve of its value, which makes no read of its own, is shown to
     -- the check on two sides as the read it stands for.
+  , crNormRead :: !Bool
+    -- ^ NORM-LOG-SPEC N4b (built by Claude 2026-11-24, pending Meng's review):
+    -- did the force READ THE NORM LOG (an @OUTSTANDING@, @EVER FAILED@,
+    -- @UNCURED@ or @REPAIRED@)? Unlike a @RECALL@'s
+    -- snapshot per scope, such a value is never served again: the norm log
+    -- grows between one guard and the next within one scope and one instant,
+    -- so a rule with no inputs that reads a fate, used in two guards, must
+    -- be read again at the second. It vetoes 'validFor', and propagates
+    -- through the Semigroup to every thunk that consumed the read.
   }
   deriving stock (Eq, Show)
 
@@ -224,8 +233,8 @@ instance Semigroup CtxReads where
     | r == noReads = l
     | l == noReads = r
     | otherwise = case (l, r) of
-        (MkCtxReads a b v rv w r0 lv lp s ls, MkCtxReads a' b' v' rv' w' r0' lv' lp' s' ls') ->
-          MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r0 || r0') (lv <> lv') (lp <> lp') (s <> s') (Map.union ls ls')
+        (MkCtxReads a b v rv w r0 lv lp s ls n, MkCtxReads a' b' v' rv' w' r0' lv' lp' s' ls' n') ->
+          MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r0 || r0') (lv <> lv') (lp <> lp') (s <> s') (Map.union ls ls') (n || n')
 
 instance Monoid CtxReads where
   mempty = noReads
@@ -240,7 +249,7 @@ data LedgerNow = MkLedgerNow
 
 -- | The empty fingerprint: no axis was read.
 noReads :: CtxReads
-noReads = MkCtxReads NotRead NotRead NotRead NotRead False False NotRead NotRead IntSet.empty Map.empty
+noReads = MkCtxReads NotRead NotRead NotRead NotRead False False NotRead NotRead IntSet.empty Map.empty False
 
 -- | Did this force observe the temporal context at all?
 hasReads :: CtxReads -> Bool
@@ -260,10 +269,13 @@ hasReads r = r {crWrites = IntSet.empty, crLedgerReads = Map.empty} /= noReads
 -- (snapshot per temporal scope — see the field doc on 'crLedgerRead') and
 -- the ledger is at the version it read ('crLedgerVersion') and, for a bare
 -- @RECALL@, the same party is acting ('crLedgerParty'; the second argument
--- is the ledger and the acting party now).
+-- is the ledger and the acting party now). A fingerprint carrying 'crNormRead'
+-- never validates either: the norm log changes between two uses of a shared
+-- thunk.
 validFor :: TemporalContext -> LedgerNow -> CtxReads -> Bool
 validFor tc now r =
   not r.crLedgerWrite
+    && not r.crNormRead
     && axisValid now.lnVersion r.crLedgerVersion
     && axisValid now.lnParty r.crLedgerParty
     && axisValid tc.tcSystemTime r.crSystemTime

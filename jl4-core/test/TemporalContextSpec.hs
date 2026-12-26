@@ -102,6 +102,7 @@ ctxReadsSpec = describe "CtxReads pointwise Monoid" $ do
         , crLedgerParty = NotRead
         , crWrites = mempty
         , crLedgerReads = mempty
+        , crNormRead = False
         }
 
   it "hasReads distinguishes empty from non-empty" $ do
@@ -159,6 +160,14 @@ validForSpec = describe "validFor" $ do
     validFor ambient (MkLedgerNow 0 "") fp `shouldBe` False
     validFor (applyEvalClauses [AsOfSystemTime t2] ambient) (MkLedgerNow 0 "") fp `shouldBe` False
 
+  it "crNormRead vetoes: a force that read the norm log is never served again, on any axes" $ do
+    let fp = noReads { crNormRead = True, crSystemTime = ReadEq t1 }
+    validFor (applyEvalClauses [AsOfSystemTime t1] ambient) (MkLedgerNow 0 "") fp `shouldBe` False
+    validFor ambient (MkLedgerNow 0 "") (noReads { crNormRead = True }) `shouldBe` False
+    -- and it merges as OR, so a thunk that consumed such a read inherits it
+    (noReads { crSystemTime = ReadEq t1 } <> noReads { crNormRead = True }).crNormRead `shouldBe` True
+    (noReads <> noReads).crNormRead `shouldBe` False
+
   it "crLedgerRead does NOT veto: a read-only ledger fingerprint validates on its axes (#914 snapshot-per-scope)" $ do
     let fp = noReads { crLedgerRead = True, crSystemTime = ReadEq t1 }
     -- same scope: re-served
@@ -208,6 +217,7 @@ validForSpec = describe "validFor" $ do
             , crLedgerParty = NotRead
             , crWrites = mempty
             , crLedgerReads = mempty
+            , crNormRead = False
             }
         withTz = ambient { tcDocumentTimezone = Just "Etc/UTC" }
     validFor withTz (MkLedgerNow 0 "") fp `shouldBe` True
