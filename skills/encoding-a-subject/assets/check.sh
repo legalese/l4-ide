@@ -38,7 +38,7 @@
 # over the network, or reads ENV, does that twice, once with main. For such a module use
 # L4_TARGET=unstable and compare by hand, or keep it out of the directory you check against main.
 # The comparison is of COUNTS: equal counts can hide a different assertion failing on each side.
-# A `NOTE:` line (an assertion that took a TYPICALLY default) also moves the message
+# A `NOTE:` line (an assertion that read a value that took its default) also moves the message
 # below `Message:`; l4-cli-test runs this script on a module with both layouts.
 #
 # WHAT IT WRITES DOWN. A run that gets to the end records which l4 builds did the checking, in a list

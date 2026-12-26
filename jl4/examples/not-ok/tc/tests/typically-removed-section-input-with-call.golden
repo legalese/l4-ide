@@ -1,0 +1,14 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: typically-removed-section-input-with-call.l4
+  Hidden: no
+  Range: 6:28-6:39
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/typically-removed
+  Message:
+    TYPICALLY has been removed from L4. Write the usual value in the rule instead, or require the input.
+    This one gave the section input `rate` the standard value 3.
+    A heading can no longer give a value that a call may override. Write it as a plain definition (name MEANS <value>), which no call can override; or make it an input of each rule that needs it: declare it in that rule's GIVEN (a rule written with DECIDE also names it in its head), and pass it at each call.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md

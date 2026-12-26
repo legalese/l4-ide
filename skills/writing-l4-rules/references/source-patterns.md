@@ -52,8 +52,8 @@ most needed. If you add an entry to an area file, add its line here in the same 
   spelling to use instead. Write new inputs as a record parameter or a section `GIVEN`; see
   [entry 11.7](source-patterns/11-when-the-encoding-cannot-answer.md#e11-7) for migrating an old one.
 
-- **A usual value is written in the rule, and `TYPICALLY` is deprecated.**
-  `TYPICALLY` and `WITHAL` are deprecated, to be removed: do not write them in a new file.
+- **A usual value is written in the rule, and `TYPICALLY` has been removed.**
+  `TYPICALLY` and `WITHAL` have been removed: each use is an error that says what to write.
   To let a caller leave an input out, make it a `MAYBE` and say in the rule what to use when there is nothing.
   To start a record from its usual values, write the usual record once under a name and change it with `BUT WITH`.
   For a value nobody overrides, write a plain definition.
@@ -201,7 +201,7 @@ wanting a savings provision to reach past a `REFUSE`, the `REFUSE` was wrong.**
 - **7.1** ["shall be deemed to be", "shall be treated as"](source-patterns/07-presumptions-and-defaults.md#e7-1)
 - **7.2** ["unless the contrary is shown", "until the contrary is proved"](source-patterns/07-presumptions-and-defaults.md#e7-2)
 - **7.3** ["in the absence of agreement", "unless otherwise agreed" — a value the parties may displace](source-patterns/07-presumptions-and-defaults.md#e7-3)
-- **7.4** [A usual value for an input or a field — a `MAYBE` and a fallback, or a named standard value (`TYPICALLY` is deprecated)](source-patterns/07-presumptions-and-defaults.md#e7-4)
+- **7.4** [A usual value for an input or a field — a `MAYBE` and a fallback, or a named standard value (`TYPICALLY` and `WITHAL` are removed)](source-patterns/07-presumptions-and-defaults.md#e7-4)
 - **7.5** ["no presumption shall arise" — a definition carrier, not a boolean](source-patterns/07-presumptions-and-defaults.md#e7-5)
 - **7.6** ["no will shall be revoked by any presumption" — abolishing a doctrine](source-patterns/07-presumptions-and-defaults.md#e7-6)
 - **7.7** ["may be varied by the will", "subject to any contrary direction" — the default a whole rule sits under](source-patterns/07-presumptions-and-defaults.md#e7-7)

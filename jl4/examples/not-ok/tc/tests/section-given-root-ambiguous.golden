@@ -17,7 +17,7 @@ File: section-given-root-ambiguous.l4
       `foo`
 
     and there is no way to say which of them a value is for -- whichever one you
-    supplied, the other would fall back to its own default.
+    supplied, the other would still have no value.
 
     The inputs are:
       `1`.foo (defined at section-given-root-ambiguous.l4:17:11-14)

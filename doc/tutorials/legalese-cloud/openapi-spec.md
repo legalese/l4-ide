@@ -48,7 +48,7 @@ curl -X POST https://api.legalese.cloud/{orgSlug}/insurance-premium/functions/qu
 
 The answer is in `value`, under `result`. With the same applicant, `calculate-premium` gives `{ "value": 1400 }`.
 
-`presumed` lists the inputs the call left out that took a default (a `TYPICALLY` value, or `NOTHING` for a `MAYBE`) and that the answer used; here there are none. `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md). `report` says which report the answer carries; the default report is the only one so far.
+`presumed` lists the inputs the call left out that took a default (`NOTHING` for a `MAYBE`) and that the answer used; here there are none. `report` says which report the answer carries; the default report is the only one so far.
 
 `contents` has one more list, `warnings`, only when `arguments` held a name that matches no input of the rule, such as a misspelt input or one the rule no longer has.
 The answer is the one it would be without the name.
@@ -163,18 +163,18 @@ What else a case can carry:
 - **`@error`**: the case failed, and the message says why, for example a fact the rule needs that the case left out. Once the request has been accepted, a case that fails does not spoil the others: they still get their answers.
 - **`@limit`**, beside `@error`: the service stopped the case because it took longer than the service allows (`"time"`) or used more memory than it allows (`"memory"`). Sending it again may give an answer, for a `"time"` case especially when the service is less busy. A `"memory"` stop does not depend on what earlier cases worked out, so the same case sent again under the same limit is stopped again; a `"time"` stop can differ from one try to the next, because the time limit is measured on the clock and depends on how busy the service is. <!-- ruled by Meng 2026-11-26 (CLEANSLATE), smucclaw/l4-ide#1116 -->
 - **`@refused`**: the rule itself declined to answer this case, and says why. A case turned away before the rules ran is an `@error`, not `@refused`.
-- **`@presumed`**: the usual values the case's answer rests on, as [What `presumed` lists](../../reference/types/TYPICALLY.md#what-presumed-lists) describes them. An empty list means the answer rests only on what the case supplied.
+- **`@presumed`**: the usual values the case's answer rests on, as [Facts a case leaves out](../getting-started/l4-cli.md#facts-a-case-leaves-out) describes them. An empty list means the answer rests only on what the case supplied.
 - **`@warnings`**: one entry for each name in an answered case that matches no input of the rule, as the `warnings` of an `/evaluation` answer lists them. A case with none has no `@warnings` at all, and a refused or errored case has none.
 
 For every detail of the request and the response, see the [decision service's own documentation](../../../jl4-service/README.md#batch-evaluation).
 
 ## Turn the defaults off
 
-Some inputs have a default, written with [`TYPICALLY`](../../reference/types/TYPICALLY.md): a value the rule uses when a request leaves that input out, and `presumed` says so.
+Some inputs have a usual value: the input is a `MAYBE`, the rule uses the usual value when a request leaves that input out, and `presumed` says so (see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md)).
 To have a rule use no default at all, send `"presumption": "hard"`.
-The input the request leaves out is then missing, as it would be if it had no default.
+The input the request leaves out is then missing, as it would be if it had no usual value.
 That holds whether or not the rules would have read it.
-A request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Parameter 'c': missing required parameter (it has a TYPICALLY default, but presumption is hard, so the default is not used)`.
+A request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Parameter 'c': missing required parameter (a MAYBE left out is NOTHING only while presumption is soft)`.
 The value `"soft"` is the default: it uses the defaults, as a request without the field does.
 
 `"hard"` also refuses a name in `arguments` that matches no input of the rule, wherever it is.
@@ -208,7 +208,7 @@ A batch request is still answered with status 200, and a case that leaves such a
 
 ```json
 {
-  "@error": "Parameter 'b': missing required parameter (it has a TYPICALLY default, but presumption is hard, so the default is not used)",
+  "@error": "Parameter 'b': missing required parameter (a MAYBE left out is NOTHING only while presumption is soft)",
   "@id": 1,
   "@presumed": []
 }

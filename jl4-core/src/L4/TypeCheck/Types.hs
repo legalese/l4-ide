@@ -557,6 +557,25 @@ data CheckError =
     -- ^ A TYPICALLY default was written on a computed field (one with a MEANS
     -- clause). The field is derived, so a default would never be used
     -- (TYPICALLY-ONE-BEHAVIOUR-SPEC.md T1). Carries the field.
+  | TypicallyRemoved TypicallyRemovedInfo
+    -- ^ A @TYPICALLY \<default\>@ clause, anywhere it can be written: on a
+    -- rule's or a section's @GIVEN@, on a function's input, on a record field
+    -- or an enum payload field, or on an @ASSUME@. The word has been removed
+    -- from L4 (ruled by Meng 2026-12-26, Open Rulings card TYPICALLY, option
+    -- A), and this says what to write instead, in four lines, and points at
+    -- the manual page. The parser still reads the clause, so that the checker
+    -- can say so and so that an old file gets an explanation and not a parse
+    -- error; the tokens and the rule that keeps the explanation come with a
+    -- later change.
+    --
+    -- One error for each clause, drawn where the clause is written
+    -- ('L4.TypeCheck.reportTypicallyRemoved'). The check goes on as if the
+    -- default had been kept, so that nothing after it is hidden. The code is
+    -- @check/typically-removed@; it replaces the warning @lint/deprecated-typically@,
+    -- whose code is retired.
+  | WithalRemoved WithalRemovedInfo
+    -- ^ A @T WITHAL@ expression, removed for the same reason; the code is
+    -- @check/withal-removed@, which replaces @lint/deprecated-withal@.
   | MeansOnAlternativeField Name Name
     -- ^ A MEANS clause was written on a payload field of an enum constructor.
     -- Only a record's field can be computed: a constructor's payload is
@@ -734,22 +753,6 @@ data CheckWarning
     -- the elaborations 'L4.Desugar.desugarSectionGivens' prepends for a
     -- section @GIVEN@ reach the same code and never draw it
     -- ('L4.Names.isSectionBinderElaboration').
-  | DeprecatedTypically DeprecatedTypicallyInfo
-    -- ^ A @TYPICALLY \<default\>@ clause on a rule's or a section's @GIVEN@,
-    -- on a record field or on a payload field of an enum constructor. The
-    -- feature is deprecated and is to be removed; this says so, in four lines, and
-    -- points at the manual page, which says what to write site by site. A warning, never an error, and it changes no answer:
-    -- the default still counts as it did.
-    --
-    -- One warning for each clause, drawn where the clause is written
-    -- ('L4.TypeCheck.warnDeprecatedTypically'). A @TYPICALLY@ on an @ASSUME@
-    -- draws none of its own: the 'DeprecatedAssume' warning already speaks of
-    -- it. A section @GIVEN@'s clause is warned from the section, where its
-    -- concrete syntax is, and not from the @ASSUME@ the checker elaborates it
-    -- into.
-  | DeprecatedWithal DeprecatedWithalInfo
-    -- ^ A @T WITHAL@ expression: the same deprecation, for the spelling that
-    -- fills every field of @T@ that has a @TYPICALLY@ default.
   | CycleAlarm CycleWarning
     -- ^ smucclaw/l4-ide#1075: a rule whose HENCE or LEST leads back to
     -- itself, and that is not shown to come to an end ("could not check"),
@@ -849,8 +852,8 @@ data PercentReachChange = MkPercentReachChange
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
--- | Everything 'DeprecatedTypically' needs to say which use it is.
-data DeprecatedTypicallyInfo = MkDeprecatedTypicallyInfo
+-- | Everything 'TypicallyRemoved' needs to say which use it is.
+data TypicallyRemovedInfo = MkTypicallyRemovedInfo
   { range :: Maybe SrcRange
     -- ^ The @TYPICALLY \<default\>@ text: from the keyword to the end of the
     -- default. The default alone when the keyword's own token is not there
@@ -880,11 +883,13 @@ data TypicallySite
   | TypicallyOnRecordField
   | TypicallyOnPayloadField
     -- ^ On a field of an enum constructor that carries data.
+  | TypicallyOnAssume
+    -- ^ On an @ASSUME@ the author wrote.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
--- | Everything 'DeprecatedWithal' needs to phrase its advice.
-data DeprecatedWithalInfo = MkDeprecatedWithalInfo
+-- | Everything 'WithalRemoved' needs to phrase its advice.
+data WithalRemovedInfo = MkWithalRemovedInfo
   { range :: Maybe SrcRange
     -- ^ The @T WITHAL@ expression.
   , name :: Name
@@ -893,14 +898,14 @@ data DeprecatedWithalInfo = MkDeprecatedWithalInfo
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
--- | Is this one of the two deprecation warnings about @TYPICALLY@ and @WITHAL@?
+-- | Is this one of the two errors that say @TYPICALLY@ and @WITHAL@ have been removed?
 -- The rules that check generated source drop exactly these
 -- ('LSP.L4.Rules', the type-check rule).
-isTypicallyDeprecation :: CheckError -> Bool
-isTypicallyDeprecation = \ case
-  CheckWarning (DeprecatedTypically {}) -> True
-  CheckWarning (DeprecatedWithal {})    -> True
-  _                                     -> False
+isTypicallyRemoval :: CheckError -> Bool
+isTypicallyRemoval = \ case
+  TypicallyRemoved {} -> True
+  WithalRemoved {}    -> True
+  _                   -> False
 
 -- | Everything 'DeprecatedExactly' needs to phrase its advice.
 data DeprecatedExactlyInfo = MkDeprecatedExactlyInfo
@@ -984,15 +989,9 @@ data DeprecatedAssumeInfo = MkDeprecatedAssumeInfo
     -- @AKA@, so the advice names them.
   , annotated :: Bool
     -- ^ A @\@desc@ or @\@ref@ was written above the @ASSUME@; it moves with it.
-  , carriesDefault :: Maybe Text
-    -- ^ The @TYPICALLY@ default, as printed, that the @ASSUME@ carries, when it
-    -- is a term and the default is a literal. TYPICALLY is deprecated, so the
-    -- suggested line never carries it: an @ASSUME@'s default is checked and kept
-    -- but a run never takes it, and the line without it is the one that keeps
-    -- every answer the file gives (TYPICALLY-ONE-BEHAVIOUR-SPEC.md, S2). The
-    -- message says so, and where to read how a fact takes a value when a case
-    -- leaves it out. 'Nothing' when there is none, or when the default is no
-    -- literal.
+  , hasTypically :: Bool
+    -- ^ The @ASSUME@ carries a @TYPICALLY@, which has an error of its own
+    -- ('TypicallyRemoved'): the message must not say that nothing is broken.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
@@ -1438,6 +1437,8 @@ checkErrorCode = \ case
   TypicallyValueNotALiteral {}    -> "check/typically-value-not-a-literal"
   TypicallyRequiresType {}        -> "check/typically-requires-type"
   TypicallyOnTypeVariable {}      -> "check/typically-on-type-variable"
+  TypicallyRemoved {}             -> "check/typically-removed"
+  WithalRemoved {}                -> "check/withal-removed"
   NonassertableOnNonDefinition {} -> "check/nonassertable-on-non-definition"
   FixityAnnotationMalformed {}    -> "check/fixity-annotation-malformed"
   FixityConflict {}               -> "check/fixity-conflict"
@@ -1478,8 +1479,6 @@ checkWarningCode = \ case
   NlgOmitsNoInput {}              -> "lint/nlg-omits-no-input"
   OpenedFieldShadowsDefinition {} -> "lint/opened-field-shadows-definition"
   DeprecatedAssume {}             -> "lint/deprecated-assume"
-  DeprecatedTypically {}          -> "lint/deprecated-typically"
-  DeprecatedWithal {}             -> "lint/deprecated-withal"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
   SameRuleOnBothSides {}          -> "lint/same-rule-on-both-sides"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
@@ -1632,8 +1631,8 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (ClauseAnnotationUnused r _ _ _ _)) = Just r
   rangeOf (CheckWarning (ClauseArityChanged r _ _ _)) = Just r
   rangeOf (CheckWarning (DeprecatedAssume info)) = rangeOf info.name
-  rangeOf (CheckWarning (DeprecatedTypically info)) = info.range <|> rangeOf info.name
-  rangeOf (CheckWarning (DeprecatedWithal info)) = info.range <|> rangeOf info.name
+  rangeOf (TypicallyRemoved info) = info.range <|> rangeOf info.name
+  rangeOf (WithalRemoved info) = info.range <|> rangeOf info.name
   rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
   rangeOf (CheckWarning (PercentReachChanged c)) = c.range
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r

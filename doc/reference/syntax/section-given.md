@@ -143,9 +143,7 @@ parameter on the heading anyway — that is what the warning asks for.
 
 Two sibling headings may each declare the same name, and that is the point of
 "for the purposes of sections 1 and 2 … , and of sections 3 and 4 … " drafting:
-each heading's rules read their own. Reading both is fine — each takes its own
-`TYPICALLY` value, and the answer is settled.
-`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
+each heading's rules read their own, and reading both is fine.
 
 What is refused is **saying which** when there are two to choose from. If a
 `WITH` supplies a name and the rule it is calling needs two facts of that name,
@@ -162,7 +160,7 @@ needs more than one section input spelled
   `foo`
 
 and there is no way to say which of them a value is for -- whichever one you
-supplied, the other would fall back to its own default.
+supplied, the other would still have no value.
 
 The inputs are:
   `1`.foo (defined at fruit.l4:17:11-14)
@@ -192,7 +190,7 @@ There are three ways out, and which is right depends on what you meant:
 The reason this matters is a measured one. A rule reading one section's `foo`
 directly and another section's through a helper answered **991** when a `WITH`
 supplied `foo` — the value reached one of them and the other fell back to its
-own `TYPICALLY` default of 99 — and `l4 check` accepted it.
+own default of 99 (a `TYPICALLY`, which has since been removed) — and `l4 check` accepted it.
 
 **A published rule is held to more.** A rule marked `@export` is refused if its
 facts include two of one name whether or not anything supplies them, because
@@ -245,7 +243,7 @@ cannot introduce the hazard.
 **A section `GIVEN` that nothing supplies behaves as an assumed term, exactly
 as an older `ASSUME` did.** An **assumed term** is a name that a rule is told
 but that nobody has given a value: that is what an [`ASSUME`](../types/ASSUME.md)
-declares, and what a section `GIVEN` without a `TYPICALLY` is until something
+declares, and what a section `GIVEN` is until something
 supplies it. A rule whose answer depends on one cannot be run to
 an answer until the name is supplied; `#EVAL` on such a rule reports
 
@@ -264,11 +262,11 @@ takes the same form. This is the one thing an `ASSUME` never had; against an
 **The value you supply is checked against the kind of thing the `GIVEN` line
 says it is** — not against whatever that name happens to mean where you are
 writing. That matters because a name can mean something else there. A `WHERE`
-line, for instance, hides a section `GIVEN` completely (the `TYPICALLY` in this example is deprecated, to be removed):
+line, for instance, hides a section `GIVEN` completely:
 
 ```l4
 § `Rates`
-    GIVEN rate IS A NUMBER TYPICALLY 0.05
+    GIVEN rate IS A NUMBER
 
 GIVETH A NUMBER
 scaled MEANS 100 TIMES rate
@@ -321,18 +319,16 @@ What else works:
 
 - **The list of facts a published rule asks for.** A name that an `@export`ed
   rule reads — directly or through anything it relies on — becomes a request
-  input, carrying its `@desc` if it has one and its `TYPICALLY` value as the
-  JavaScript Object Notation (JSON) Schema `default`. A name with a
-  `TYPICALLY` value is optional, and so is one whose type is a `MAYBE`, which
-  a request may leave out to mean `NOTHING`; any other name is `required`.
+  input, carrying its `@desc` if it has one. A name whose type is a `MAYBE` is
+  optional, and a request may leave it out to mean `NOTHING`; any other name is
+  `required`.
 - **`l4 batch` and `jl4-service`**, which supply the names a rule reads from the
-  request the same way they supply a read `ASSUME`, and fill in a name's
-  `TYPICALLY` value when the request leaves it out (see
-  [TYPICALLY](../types/TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service)).
+  request the same way they supply a read `ASSUME` (see
+  [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out)).
   `l4 batch` hands the name to the rules by name, as `#EVAL` does, so an inner
   `WITH` that overrides it works. Two limits: a name
   whose every read is overridden is still read from the case, which has to give
-  it a value of the right kind or leave it out, and two section `GIVEN`s of one
+  it a value of the right kind, and two section `GIVEN`s of one
   name, one in a section and one in a section inside it, that a single rule
   reaches are refused by `l4 batch` where `#EVAL` answers. Both are described on
   [the `l4` command-line page](../../tutorials/getting-started/l4-cli.md).
@@ -447,14 +443,13 @@ reach, and the repeated rule `GIVEN` is still the right encoding today.
 
 A **value** for a section `GIVEN` does not reach across an `IMPORT`, and the
 same is true of `ASSUME`. The **name** does: `IMPORT` brings it in like any
-other, and a rule that merely reads it answers with the imported file's own
-`TYPICALLY` value. It is the supplying that stops at the boundary.
+other, and a rule that merely reads it stops as an assumed term, as it would
+inside the imported file. It is the supplying that stops at the boundary.
 
 Suppose module `B` imports module `A`, `A` declares a section `GIVEN` called
 `gst rate`, and one of `A`'s own rules reads it.
 
-**Calling that rule from `B` is fine.** `A`'s rule takes its own `TYPICALLY`
-value, or stops as an assumed term if it has none, exactly as it would inside
+**Calling that rule from `B` is fine.** `A`'s rule stops as an assumed term, exactly as it would inside
 `A`. Nothing is lost and nothing is quiet. Writing `WITH gst rate IS …` in `B`
 is refused, because the name is not one `B` may supply.
 
