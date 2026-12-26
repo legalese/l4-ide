@@ -1142,8 +1142,12 @@ besideInputs = ["presumption", "evalBackend", "fnEvalBackend"]
 -- that of 'McpServer''s @presumptionBesideArgumentsMessage@, for the mistake
 -- the other way round.
 besideSentence :: Text -> Text
-besideSentence k =
-  "`" <> k <> "` is read at the top level of the request, beside `arguments` (beside `cases` in a batch), and not as an input"
+besideSentence k
+  | k == "presumption" =
+      "`presumption` is read at the top level of the request, beside `arguments` (beside `cases` in a batch), and not as an input"
+  | otherwise =
+      -- only /evaluation reads the backend, and beside @arguments@
+      "`" <> k <> "` is read at the top level of an evaluation request, beside `arguments`, and not as an input"
 
 -- | The names a request may carry for a function: its inputs in declaration
 -- order, then every other name its published schema lists. A deployed file may

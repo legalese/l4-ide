@@ -327,7 +327,8 @@ A name that the function's published schema lists is an input here, whether or n
 The batch endpoint carries the same entries for an answered case as `@warnings`, beside its `@presumed`, and leaves the key out when there are none.
 With `"presumption": "hard"` such a name refuses the request instead (`Unknown parameter 'factro' (did you mean 'factor'?). Presumption is hard, so a name that matches no input is refused rather than ignored`), and a batch case that has one is an `@error` in the same words.
 With presumption soft it is refused too where an input left out takes its `TYPICALLY` default, in case the name misspells the input left out; under hard no default is taken, and the name is refused for being unknown.
-`presumption` and `evalBackend` sent among the arguments are not inputs: they are read at the top level of the request, beside `arguments`, so the warning says that, and that the request was answered with presumption soft.
+`presumption` and `evalBackend` sent among the arguments are not inputs: they are read at the top level of the request, beside `arguments`, so the warning says that.
+For `presumption` it also says that the request was answered with presumption soft.
 An MCP tool's answer has the names in the spelling its tool lists them.
 The query-plan endpoint is not changed: its `arguments` are keyed by an atom's `unique`, its `atomId` or an input's name.
 An input the rule never reached is not listed, even if it was left out.

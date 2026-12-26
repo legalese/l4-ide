@@ -214,6 +214,17 @@ soft bin = describe "with presumption soft, the answer is what it was and the ru
         take 1 (reverse rest) `shouldBe` ["["]
       [] -> expectationFailure "no output"
 
+  -- Where the reader of stdout has gone away (a pipe to a program that has
+  -- already exited), the flush before the warning fails with a broken pipe, and
+  -- GHC treats an uncaught one on stdout as a success: the run must not end
+  -- there, or a batch whose rows failed would exit 0. The status of the first
+  -- program of the pipeline is read back.
+  it "keeps its exit code where the reader of stdout has gone away" $ do
+    (code, _, _) <- readProcessWithExitCode "bash"
+      ["-c", "\"$0\" \"$@\" | true; exit ${PIPESTATUS[0]}", bin, "batch", removed, "-i", labelled
+      , "--presumption", "hard", "--format", "json"] ""
+    code `shouldBe` ExitFailure 1
+
   it "says nothing where every name is one the rule knows, a section GIVEN included" $ do
     plain <- runL4 bin ["batch", removed, "-i", clean]
     plain.outExit `shouldBe` ExitSuccess

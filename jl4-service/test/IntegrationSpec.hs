@@ -2277,7 +2277,7 @@ spec = describe "integration" do
           backend <- soft ["evalBackend" Aeson..= ("JL4" :: Text)]
           answered "backend" backend
           warningsOfResp backend `shouldBe`
-            [ "Unknown parameter 'evalBackend'. `evalBackend` is read at the top level of the request, beside `arguments` (beside `cases` in a batch), and not as an input, so it was ignored here" ]
+            [ "Unknown parameter 'evalBackend'. `evalBackend` is read at the top level of an evaluation request, beside `arguments`, and not as an input, so it was ignored here" ]
           both <- evalFunction baseUrl mgr "unk-beside" "scale it"
             (hard (direct ["presumption" Aeson..= ("hard" :: Text)]))
           expectError both "Unknown parameter 'presumption'. Presumption is hard, so a name that matches no input is refused rather than ignored. `presumption` is read at the top level of the request"

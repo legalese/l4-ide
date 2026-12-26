@@ -63,6 +63,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Vector as Vector
 import qualified Data.Yaml as Yaml
+import Control.Exception (IOException, try)
 import Control.Monad (void, when)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Maybe (fromMaybe, isJust)
@@ -426,8 +427,11 @@ batchCmd opts = do
     -- (UNKNOWN-EVALUATION-SPEC §4.7.4, U7b, build step 3). What it ignored is
     -- said on stderr after the rows are written, on every way it ends: the
     -- output is flushed first, so that where both go to one place the warning
-    -- follows the rows.
-    finish h report outcome = hFlush h >> report >> case outcome of
+    -- follows the rows. A reader of stdout that has already gone away makes
+    -- that flush fail, and that must neither lose the warning nor turn the exit
+    -- code of a failed batch into a success, so the failure is ignored here (the
+    -- shutdown flush fails the same way, and GHC ignores that one).
+    finish h report outcome = void (try (hFlush h) :: IO (Either IOException ())) >> report >> case outcome of
       RowFine         -> exitSuccess
       RowUndetermined -> exitFailure
       RowFailed       -> exitFailure
