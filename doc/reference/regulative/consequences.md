@@ -485,12 +485,13 @@ DEONTIC BREACHED:
 ### A limit: a run that stops early
 
 In one case, the breach a run names changes when later events are added.
-A `RAND` holds a rule that [starts after its deadline](#a-rule-that-starts-after-its-deadline), and an event stamped before the rule started shows that it missed.
-That rule fails when it started, and the `RAND` is lost then.
-Another rule of the `RAND` can have a deadline between that event and the start.
-Only a later event shows that it missed, and its miss took effect first.
-A run that ends before that later event names the first rule, and a run that reaches it names the other.
-The same holds for a run stepped on with `EVALTRACE` (see [DEONTIC](DEONTIC.md#evaluation)): it names the first rule, where one run over all the events names the other.
+It needs a `RAND` and an event stamped before a rule of the `RAND` started.
+That event shows that the rule missed its deadline, so the rule [fails when it started](#a-rule-that-starts-after-its-deadline), and the `RAND` is lost then.
+Another rule of the `RAND` has a deadline from the time of that event up to the start, so the event does not yet show that it missed.
+A later event shows it, and it failed at its deadline, which is no later than the start.
+A run that ends before that later event names the first rule.
+A run that reaches it names the second rule, unless both failed at the start and the second stands to the right of the first.
+The same holds for a run stepped on with `EVALTRACE` (see [DEONTIC](DEONTIC.md#evaluation)): it names the first rule, where one run over all the events names the second.
 
 In this example the tenant's rule starts on day 10 with a deadline of day 0, and the landlord's has a deadline of day 8.
 The event on day 5 shows that the tenant missed, and does not yet show that the landlord did.
