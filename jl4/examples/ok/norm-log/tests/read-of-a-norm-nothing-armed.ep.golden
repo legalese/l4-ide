@@ -30,3 +30,14 @@ GIVETH A DEONTIC Person Action
 #TRACE `asks about a norm that was decided` AT 0 WITH
   WAITUNTIL 5
   PARTY Obs DOES look1 AT 6
+
+-- a pattern names a party: `Bob MUST a0` matches nothing, though Alice's `MUST a0` is armed
+-- and the contract decided about it. The read is about Bob's norm, which does not exist, so it
+-- says "no" and is answered; naming Alice (the control above) is refused.
+GIVETH A DEONTIC Person Action
+`asks about another party's norm` MEANS
+  (supply) RAND (PARTY Obs MAY look1 PROVIDED NOT OUTSTANDING (PARTY Bob MUST a0))
+
+#TRACE `asks about another party's norm` AT 0 WITH
+  WAITUNTIL 5
+  PARTY Obs DOES look1 AT 6

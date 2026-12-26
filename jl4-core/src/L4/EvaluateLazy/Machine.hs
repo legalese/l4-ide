@@ -3683,7 +3683,7 @@ finishNormRead word d who modal con branch site = do
       -- decided (#1450, remedy 1), so it is no read of a compound's outcome. What a sibling
       -- arms or fails is still checked, in the cell of the action the read names
       let sensitive = word `elem` [ReadOutstanding, ReadUncured, ReadRepaired]
-                        && any (NormRead.shapeMatches pat) entries
+                        && NormRead.patternCouldMatch pat entries
       for_ (NormRead.readCells word pat entries) \ cell ->
         siblingCheck (checkNormRead acts cell d sensitive tieStamp site)
       -- review of P2b, B1: an instant the run has not reached is not in the

@@ -83,6 +83,7 @@ module L4.Evaluate.NormLog.Read
   , isCured
   , readCells
   , shapeMatches
+  , patternCouldMatch
   , isJoinOutcome
   ) where
 
@@ -367,6 +368,22 @@ shapeMatches p e =
          TopLevel     -> isNothing e.neOrigin
          ArmedByHence -> ((.noBranch) <$> e.neOrigin) == Just ViaHence
          ArmedByLest  -> ((.noBranch) <$> e.neOrigin) == Just ViaLest
+
+-- | Whether some norm of the log could be what the pattern means: one of its entries has the
+-- shape the pattern asks for, and its party is the one the pattern names or is not yet
+-- known. A read for which none could be says "no" whatever any compound decided, and
+-- whatever a sibling writes for another party's norm of the same action (#1450, remedy 1).
+patternCouldMatch :: NormPattern -> [NormEntry] -> Bool
+patternCouldMatch pat es =
+  any (\ e -> isNothing e.neNorm && shapeMatches pat e) es
+    || any possible (Map.elems (Map.fromListWith (flip (<>)) [ (n, [e]) | e <- es, Just n <- [e.neNorm] ]))
+  where
+    possible grp = any (shapeMatches pat) grp && case pat.npBearer of
+      AnyBearer  -> True
+      BearerIs t -> case instanceBearer grp of
+        KnownBearer k -> k == t
+        NobodyBearer  -> False
+        _             -> True
 
 -- | A pattern's modal against an entry's. A @DO@ norm is an obligation like a
 -- @MUST@ one (it fails on the same terms, 'L4.EvaluateLazy.Fates'), and the
