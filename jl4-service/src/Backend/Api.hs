@@ -231,11 +231,20 @@ data ResponseWithReason = ResponseWithReason
   -- response without one is byte-for-byte what it was (legalese\/l4-ide#1390;
   -- the name, and 'warnings' beside @presumed@ and not in a case's
   -- @diagnostics@, are assumed, not ruled, 2026-12-26: decided by Claude,
-  -- pending Meng's review). A refusal does not carry it, and nor does the
-  -- service's batch endpoint (@\@presumed@ is all that endpoint reports).
+  -- pending Meng's review). A refusal does not carry it (decided by Claude
+  -- 2026-12-26, pending Meng's review: 'EvaluatorRefused' has no slot for it,
+  -- and @presumed@ still lists the input a misspelt name left out). The batch
+  -- endpoint reports it for each answered case as @\@warnings@, beside
+  -- @\@presumed@.
   }
   deriving (Show, Read, Ord, Eq, Generic)
   deriving anyclass (NFData)
+
+-- | The same response with its warnings changed. A function of its own, because
+-- a record update of @warnings@ is ambiguous where "Types" is imported too:
+-- 'Types.OutputCase' has a field of that name.
+mapWarnings :: ([Text] -> [Text]) -> ResponseWithReason -> ResponseWithReason
+mapWarnings f rwr = rwr { warnings = f rwr.warnings }
 
 -- | Derive the response tag based on content present.
 responseTag :: ResponseWithReason -> Text

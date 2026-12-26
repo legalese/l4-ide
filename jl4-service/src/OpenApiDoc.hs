@@ -351,7 +351,7 @@ buildComponents = Aeson.object
                       , "warnings" .= Aeson.object
                           [ "type" .= ("array" :: Text)
                           , "items" .= Aeson.object ["type" .= ("string" :: Text)]
-                          , "description" .= ("One entry for each name in the request's arguments that matches no input of the rule: the name is ignored and the answer does not use it. Left out when there is none. With presumption hard such a request is refused instead, and a refusal has no warnings" :: Text)
+                          , "description" .= ("One entry for each name in the request's arguments that matches no input of the rule: the name is ignored and the answer does not use it. Left out when there is none. With presumption hard such a request is refused instead, and so it is with presumption soft where the request leaves out an input that has a TYPICALLY default. A refusal, whether the rule's or the request's, has no warnings" :: Text)
                           ]
                       ]
                   ]
@@ -475,8 +475,9 @@ batchRequestSchema fn =
 
 -- | The 200 response of the batch endpoint, as the ToJSON of 'BatchResponse'
 -- and 'OutputCase' in "Types" writes it. Every case has @\@id@ and
--- @\@presumed@; an answered case adds @value@, a refused one @\@refused@, an
--- errored one @\@error@, and one a limit stopped @\@error@ and @\@limit@.
+-- @\@presumed@; an answered case adds @value@, and @\@warnings@ when it has
+-- any, a refused one @\@refused@, an errored one @\@error@, and one a limit
+-- stopped @\@error@ and @\@limit@.
 batchResponseSchema :: FunctionSummary -> Aeson.Value
 batchResponseSchema fn =
   Aeson.object
@@ -493,6 +494,11 @@ batchResponseSchema fn =
                         [ "type" .= ("array" :: Text)
                         , "items" .= Aeson.object ["type" .= ("string" :: Text)]
                         , "description" .= ("The defaults its answer or refusal rests on. Most entries are inputs the case left out whose defaults were used, by name (a record field by its path); an entry that starts with WITH, such as WITH scaled: rate, is a default the rules themselves took, which no case could supply; one that starts with JSONDECODE, such as JSONDECODE Settings: limit, is a default in a decode the rules made, of JSON written in the rules or of text the case sent. The record is named as it is declared, behind its section heading; a record from an imported file is named without the heading" :: Text)
+                        ]
+                    , "@warnings" .= Aeson.object
+                        [ "type" .= ("array" :: Text)
+                        , "items" .= Aeson.object ["type" .= ("string" :: Text)]
+                        , "description" .= ("One entry for each name in the case that matches no input of the rule: the name is ignored and the answer does not use it. Only on an answered case, and left out when there is none. With presumption hard such a case is an @error instead, and so it is with presumption soft where the case leaves out an input that has a TYPICALLY default" :: Text)
                         ]
                     , "value" .= Aeson.object
                         [ "description" .= ("The answer, of type " <> fn.fsReturnType <> ". Only on an answered case" :: Text) ]

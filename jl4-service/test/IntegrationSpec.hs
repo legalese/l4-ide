@@ -396,6 +396,22 @@ spec = describe "integration" do
           resp <- call baseUrl mgr "big" args
           answerOrError resp `shouldBe` (200, Right (FnLitBool True))
 
+    -- legalese/l4-ide#1390, round 2: the schema of every export of the file lists
+    -- `flag` as a required input, so a caller that follows it sends `flag` to
+    -- `big` too, which never reads it. That is a name the service published, so
+    -- it is neither warned of, nor refused with presumption hard.
+    it "counts a name the published schema lists as known, so a caller that follows the schema is answered with no warning, soft or hard" do
+      withServiceFromSources "flagged-file" flagBundle \baseUrl mgr ->
+        forM_ bothPaths \args -> do
+          let sent = args <> [ "flag" Aeson..= True ]
+          soft <- call baseUrl mgr "big" sent
+          answerOrError soft `shouldBe` (200, Right (FnLitBool True))
+          show (responseBody soft) `shouldNotContain` "warnings"
+          hardResp <- evalFunction baseUrl mgr "flagged-file" "big"
+            (Aeson.object [ "arguments" Aeson..= Aeson.object sent, "presumption" Aeson..= ("hard" :: Text) ])
+          answerOrError hardResp `shouldBe` (200, Right (FnLitBool True))
+          show (responseBody hardResp) `shouldNotContain` "warnings"
+
     it "tells a function that reads the undeclared name which name it is and where, on both paths, with or without a value for it" do
       withServiceFromSources "flagged-file" flagBundle \baseUrl mgr ->
         forM_ [ args <> flag | args <- bothPaths, flag <- [[], [ "flag" Aeson..= True ]] ] \args -> do
@@ -2248,11 +2264,59 @@ spec = describe "integration" do
             Left msg -> msg `shouldSatisfy` Text.isInfixOf "Presumption is hard, so a name that matches no input is refused"
             Right r -> expectationFailure ("answered: " <> show r)
 
-      -- An MCP tool lists a spaced input as the tool's schema spells it, and an
-      -- error's text is put in those words; so is a warning, or the guess in it
-      -- would name an input the caller cannot send.
+      -- /evaluation reads `presumption` and `evalBackend` beside `arguments`. One
+      -- sent inside is not an input, and a caller who meant hard must be told it
+      -- was answered soft, and not that "Presumption hard refuses such a name".
+      it "says that presumption and evalBackend are read beside arguments, not inside it" do
+        withServiceFromSources "unk-beside" scaleSource \baseUrl mgr -> do
+          let soft more = evalFunction baseUrl mgr "unk-beside" "scale it" (args (direct more))
+          inside <- soft ["presumption" Aeson..= ("hard" :: Text)]
+          answered "inside" inside
+          warningsOfResp inside `shouldBe`
+            [ "Unknown parameter 'presumption'. `presumption` is read at the top level of the request, beside `arguments` (beside `cases` in a batch), and not as an input, so it was ignored here and the request was answered with presumption soft" ]
+          backend <- soft ["evalBackend" Aeson..= ("JL4" :: Text)]
+          answered "backend" backend
+          warningsOfResp backend `shouldBe`
+            [ "Unknown parameter 'evalBackend'. `evalBackend` is read at the top level of the request, beside `arguments` (beside `cases` in a batch), and not as an input, so it was ignored here" ]
+          both <- evalFunction baseUrl mgr "unk-beside" "scale it"
+            (hard (direct ["presumption" Aeson..= ("hard" :: Text)]))
+          expectError both "Unknown parameter 'presumption'. Presumption is hard, so a name that matches no input is refused rather than ignored. `presumption` is read at the top level of the request"
+
+      -- a null `arguments` of an MCP call is a key left out, as the comment of
+      -- buildMcpCall says, and not an input called "arguments"
+      it "does not take an MCP call's null arguments for an input" do
+        withServiceFromSources "unk-mcp-null" scaleSource \baseUrl mgr -> do
+          let call more = Aeson.object (direct ["factor" Aeson..= (2 :: Int), "arguments" Aeson..= Aeson.Null] <> more)
+          soft <- askMcpFull baseUrl mgr "unk-mcp-null" "scale it" (call [])
+          case soft of
+            Right r -> (Map.lookup "value" r.fnResult, r.warnings) `shouldBe` (Just (FnLitInt 20), [])
+            Left msg -> expectationFailure ("refused: " <> Text.unpack msg)
+          hardCall <- askMcpFull baseUrl mgr "unk-mcp-null" "scale it" (call ["presumption" Aeson..= ("hard" :: Text)])
+          case hardCall of
+            Right r -> (Map.lookup "value" r.fnResult, r.warnings) `shouldBe` (Just (FnLitInt 20), [])
+            Left msg -> expectationFailure ("refused: " <> Text.unpack msg)
+
+      -- the batch endpoint reports the warnings of an answered case, beside its
+      -- @presumed, and a case with none has no @warnings at all
+      it "is reported for each case of the batch endpoint, and a case with none has no @warnings" do
+        withServiceFromSources "unk-batch-w" scaleSource \baseUrl mgr -> do
+          let caseOf i more = Aeson.object (["@id" Aeson..= (i :: Int), "base" Aeson..= (10 :: Int), "unused flag" Aeson..= False] <> more)
+          req <- buildJsonPost (baseUrl <> "/deployments/unk-batch-w/functions/scale%20it/evaluation/batch")
+            (Aeson.object [ "outcomes" Aeson..= ([] :: [Text]), "cases" Aeson..= [caseOf 1 ["factro" Aeson..= (2 :: Int)], caseOf 2 ["factor" Aeson..= (2 :: Int)]] ])
+          resp <- httpLbs req mgr
+          statusCode' resp `shouldBe` 200
+          case Aeson.decode (responseBody resp) :: Maybe BatchResponse of
+            Just batch ->
+              map (\c -> (c.id, Map.lookup "value" c.attributes, c.warnings)) batch.cases `shouldBe`
+                [ (1, Just (FnLitInt 30), [ignoredText "factro" factroGuess]), (2, Just (FnLitInt 20), []) ]
+            Nothing -> expectationFailure ("not a batch response: " <> show (responseBody resp))
+          let rawCases = case decodeObject (responseBody resp) >>= Aeson.KeyMap.lookup "cases" of
+                Just (Aeson.Array cs) -> [ o | Aeson.Object o <- toList cs ]
+                _ -> []
+          map (Aeson.KeyMap.member "@warnings") rawCases `shouldBe` [True, False]
+
       -- a batch case is answered as it was, and with presumption hard is an @error
-      -- in the same words; the batch endpoint reports no warnings
+      -- in the same words
       it "is refused in a batch case with presumption hard, and answered without it" do
         withServiceFromSources "unk-batch" scaleSource \baseUrl mgr -> do
           let case1 = Aeson.object ["@id" Aeson..= (1 :: Int), "base" Aeson..= (10 :: Int), "unused flag" Aeson..= False, "factro" Aeson..= (2 :: Int)]
@@ -2263,6 +2327,9 @@ spec = describe "integration" do
             [Left msg] -> msg `shouldSatisfy` Text.isInfixOf "Unknown parameter 'factro' (did you mean 'factor'?). Presumption is hard, so a name that matches no input is refused rather than ignored"
             other -> expectationFailure ("expected one refused case, got " <> show other)
 
+      -- An MCP tool lists a spaced input as the tool's schema spells it, and an
+      -- error's text is put in those words; so is a warning, or the guess in it
+      -- would name an input the caller cannot send.
       it "names the nearest input as the MCP tool lists it" do
         withServiceFromSources "unk-mcp-spaced" [("spaced.l4", Text.unlines
           [ "@export default scale"

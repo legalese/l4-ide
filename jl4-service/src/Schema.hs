@@ -404,6 +404,7 @@ instance ToSchema BatchResponse where
                                       .~ [ ("@id", intRef)
                                          , ("@graphviz", graphvizRef)
                                          , ("@presumed", presumedRef)
+                                         , ("@warnings", presumedRef)
                                          ]
                           )
                  )

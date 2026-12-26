@@ -1098,6 +1098,15 @@ inputDefaults m decide@(MkDecide _ (MkTypeSig _ (MkGivenSig _ otns) _) _ _) =
 -- each, the list this returns (legalese\/l4-ide#1390; the second and third are
 -- assumed, not ruled, 2026-12-26: decided by Claude, pending Meng's review,
 -- spec §4.1).
+--
+-- The inputs it is given are 'requestNames': what the function's published
+-- schema lists, and not only what the rule declares, because a caller that
+-- follows the schema must be answered, and under hard not refused.
+--
+-- @presumption@ and @evalBackend@ sent among the arguments are not inputs: the
+-- request reads them beside @arguments@, so a caller who put one inside was
+-- answered without it, and the report says that instead of the general
+-- sentence ('besideSentence').
 refuseUnknownArguments
   :: Monad m
   => Presumption
@@ -1108,15 +1117,42 @@ refuseUnknownArguments
 refuseUnknownArguments presumption defaults inputs params
   | null unknown = pure []
   | presumption == PresumeHard = throwError $ InterpreterError $
-      unknownNamesText UnknownRefusedHard "parameter" [ (k, nearbyName k inputs) | k <- unknown ]
+      Text.intercalate ". " $
+        unknownNamesText UnknownRefusedHard "parameter" [ (k, nearbyName k inputs) | k <- unknown ]
+          : [ besideSentence k | k <- unknown, k `elem` besideInputs ]
   | tookDefault = throwError $ InterpreterError $
       unrecognisedMessage "parameter" [ (k, nearestName k inputs) | k <- unknown ]
   | otherwise = pure
-      [ unknownNamesText UnknownIgnored "parameter" [ (k, nearbyName k inputs) ] | k <- unknown ]
+      [ if k `elem` besideInputs
+          then "Unknown parameter '" <> k <> "'. " <> besideSentence k <> ", so it was ignored here"
+                 <> (if k == "presumption" then " and the request was answered with presumption soft" else "")
+          else unknownNamesText UnknownIgnored "parameter" [ (k, nearbyName k inputs) ]
+      | k <- unknown ]
   where
     given       = map fst params
     tookDefault = any (`notElem` given) (Map.keys defaults)
     unknown     = [ k | k <- given, k `notElem` inputs ]
+
+-- | What a request reads beside its @arguments@ ('FnArguments'), which is not
+-- an input when it is sent among them.
+besideInputs :: [Text]
+besideInputs = ["presumption", "evalBackend", "fnEvalBackend"]
+
+-- | Why such a name found among the arguments was not read. The register is
+-- that of 'McpServer''s @presumptionBesideArgumentsMessage@, for the mistake
+-- the other way round.
+besideSentence :: Text -> Text
+besideSentence k =
+  "`" <> k <> "` is read at the top level of the request, beside `arguments` (beside `cases` in a batch), and not as an input"
+
+-- | The names a request may carry for a function: its inputs in declaration
+-- order, then every other name its published schema lists. A deployed file may
+-- read a name it never declares (a name the checker reports as out of scope is
+-- promoted to an implicit parameter, 'Compiler'), and the schema of every
+-- export of that file lists it, required, whether or not that export reads it.
+requestNames :: FunctionDeclaration -> [Text] -> [Text]
+requestNames fnDecl declared =
+  declared <> [ n | n <- Set.toList fnDecl.longNames, n `notElem` declared ]
 
 -- | A function's inputs in declaration order: its GIVENs, then the ASSUMEs
 -- (section GIVENs included) it reads.
@@ -1205,7 +1241,7 @@ evaluateWithCompiled filepath fnDecl compiled sourceText modContext params0 trac
 
   warnings <- refuseUnknownArguments presumption
     (inputDefaults compiled.compiledModule compiled.compiledDecide)
-    (inputNames compiled.compiledModule compiled.compiledDecide) params
+    (requestNames fnDecl (inputNames compiled.compiledModule compiled.compiledDecide)) params
 
   checkWireForms compiled params
 
@@ -2050,7 +2086,7 @@ createFunction filepath fnDecl fnImpl moduleContext = do
                     plan = wrapperPlan presumption tcRes.module' funDecide params'
                              (givenParamTypes, binderParamTypes0, assumeParamTypes)
                 warnings <- refuseUnknownArguments presumption (inputDefaults tcRes.module' funDecide)
-                  (inputNames tcRes.module' funDecide) params'
+                  (requestNames fnDecl (inputNames tcRes.module' funDecide)) params'
 
                 -- 3. Filter IDE directives from the original source text
                 -- L4 is layout-sensitive, so we must preserve the original formatting
