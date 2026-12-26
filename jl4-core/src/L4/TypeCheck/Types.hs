@@ -511,12 +511,12 @@ data CheckError =
     -- Carries the edge's keyword, the expression, for its range, and the
     -- type it was found to have.
   | OpeningNotAnInstant (Expr Name) (Type' Resolved)
-  | LastDayNotADay (LastDay Name) (Type' Resolved)
-    -- ^ the day of an @EXPIRES ON@ that is neither a DATE nor a NUMBER, or the
-    -- length of an @EXPIRES AFTER@ that is neither a NUMBER nor a PERIOD
     -- ^ The expression after @AFTER@ (EVERY-EACH-QUANTIFIER-SPEC §5.1.2,
     -- R-X5) is neither a NUMBER (a duration) nor a DATE (the instant the
     -- window opens). Carries the expression, for its range, and its type.
+  | LastDayNotADay (LastDay Name) (Type' Resolved)
+    -- ^ the day of an @EXPIRES ON@ that is neither a DATE nor a NUMBER, or the
+    -- length of an @EXPIRES AFTER@ that is neither a NUMBER nor a PERIOD
   | AbsoluteEdgeAnchored (Anchor Name)
     -- ^ @AFTER date OF anchor@: a DATE is already an instant, so it has
     -- nothing to count from. Carries the anchor, for its range.

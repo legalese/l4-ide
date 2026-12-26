@@ -176,6 +176,7 @@ data Group = MkGroup
   , onceWithin :: GroupDeadline
   , taken      :: Int                 -- ^ how many events it has taken
   , actor      :: Maybe WHNF          -- ^ the party who was acting when it was armed
+  , logged     :: Maybe Reference     -- ^ which arming of the join it is in the step log, if one is kept
   , paused     :: Maybe Reference
     -- ^ in a group that has since been written as the next step of another
     -- contract, the clock it was left at: the time it has left runs again from

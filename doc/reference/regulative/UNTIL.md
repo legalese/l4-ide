@@ -61,6 +61,30 @@ The provider works every 30 days until the customer terminates, and then returns
 
 A ban can carry the line itself, as the only kind of rule that can: `PARTY Tenant SHANT sublet UNTIL PARTY Landlord DOES consent`.
 
+### Ending for cause
+
+Many contracts can be ended only once the other side has failed.
+The condition of the ending line can ask [what became of a duty](norm-log-read.md):
+
+```l4
+GIVETH A DEONTIC Party Act
+`terminable for cause` MEANS
+  UNTIL PARTY Customer DOES terminate PROVIDED EVER FAILED (PARTY Provider MUST deliver)
+    `the delivery`
+  HENCE PARTY Provider MUST `return the deposit` WITHIN 10
+          LEST BREACH BY Provider BECAUSE "deposit not returned"
+```
+
+The delivery is due on day 30.
+If the customer terminates on day 32, the contract ends, and the damages for the late delivery stay owed.
+On day 30 itself, or before it, nothing has failed yet, so the same act ends nothing.
+
+- `EVER FAILED` counts a failure that was made good later. `UNCURED` counts only one that was not.
+- The question is asked before the part has seen the act.
+- A contract that asks it has to be run in one go: a run that goes on from an earlier one stops at the question and says so.
+
+**Example file:** [until-for-cause-example.l4](until-for-cause-example.l4)
+
 ## What is kept, and what is dropped
 
 When a part ends, what is still pending in it is sorted by one question: is it there because somebody failed?
@@ -202,5 +226,6 @@ Now the deposit is due by day 120 whether or not the larger agreement has ended.
 ## What this does not do yet
 
 - A notice cannot put the last day off. An agreement that can be extended by notice has to be written another way.
+- **A notice may count although all was done before it.** That can happen where an `ROR` in the part reads an input that nobody supplied: L4 then runs its sides one after the other, and has not looked at the second side when the notice comes. The run adds a note, "is taken to count, and that may be wrong". Supply the input to be sure.
 - [`l4 explore`](explore.md) does not follow a contract with an ending in it, and says so. [`l4 lts`](lts-list.md) lists what is owed at the end of a trace, the ending lines and the last day included.
 - `l4 export bpmn` refuses a contract with an ending in it.

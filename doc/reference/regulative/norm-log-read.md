@@ -144,6 +144,9 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **A failure, a lapse or a kept prohibition counts from the first event that observed it, not from its deadline** (NORM-LOG-SPEC N13, which compares an entry's observed instant with the instant asked).
   A `MUST` with a deadline of 5 and no event until 9 is still `OUTSTANDING` as of 8, and `EVER FAILED` only as of 9 (measured 2026-12-26: a guard `EVER FAILED (...) AS OF 8` stayed false at an event at 9, and `AS OF 9` held).
   So `AS OF` the instant after a deadline asks about the record as the machine had it, which is outstanding unless an event fell between.
+- **A norm that an ending dropped answers "no" to all nine words.**
+  When [`UNTIL` or `EXPIRES`](UNTIL.md) ends a part of a contract, what was pending in it is neither outstanding nor failed, and no word asks about it (assumed, not ruled, 2026-12-27).
+  A reparation that the ending keeps is still the same norm, and one whose next step the ending dropped is not a repair.
 - **A permission with no `WITHIN` never lapses.**
   An unused right stays `OUTSTANDING`, so "was it not used" is `NOT EXERCISED` as at an instant, and not `LAPSED` (measured 2026-12-26: `LAPSED` on a `MAY` with no deadline stayed false at an event at 50).
 - **Not askable, because the record does not keep it** (Meng, card STATES, condition 3, 2026-12-26): whether a violated prohibition was made good; whether a right was claimed without its conditions being met, which leaves no trace; which emergency or which right it was, because the arguments of an action are not compared (`pay _` asks about every `pay`).

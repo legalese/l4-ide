@@ -504,11 +504,17 @@ Three of the four keep fees that the default drops, so the warning at check (OWE
 Built: the language, with each ending line's own `HENCE` and `EXPIRES AFTER`; the run; the checker's warnings; the state graph; the document; `l4 lts`; the service's answers; the documentation page.
 
 - **How the run is held to the rules.** A second program, written from §2 and §6 and knowing nothing of the evaluator, makes random contracts and says what each comes to.
-  It and the build gave the same answers on every contract tried, in one call, in one call with each day passing on its own, and cut into two calls.
+  On the final build it was asked about 11,040 random runs, in one call, in one call with each day passing on its own, and cut into two calls.
+  One answer differs, and it is the case of item 5 below.
   Twelve copies of that program, each with one rule wrong, all disagree with the build.
   The contracts include groups with a deadline of their own, and an `ROR` whose sides run one after the other because one of them could read an input that nobody supplied.
   A selection of the contracts is `jl4-core/test/golden/endings-cases.l4`, picked so that each of the twelve gets at least four of them wrong; `EndingsSpec` runs it.
 - **What a note says.** Which duties ended unfinished and which are kept, by whom and by when, with values and not the names of variables; what would have come next after a kept remedy, or after an ending inside a part that was ended first; that all was done before the ending came; that a withdrawal came too late; that a notice ends nothing.
+- **What the norm log says of an ending** (`NORM-LOG-SPEC.md`; assumed, not ruled, 2026-12-27).
+  What waits in the part and is not kept gets a fate of its own, `dropped`, and so do the ending lines that did not end it.
+  No word of a read sees that state, and it repairs nothing.
+  What is kept goes on as the norm it was.
+  A drop is written as the act of the whole `UNTIL`, after everything its ending lines have read, so an ending line may read about the part it ends.
 - **An `ROR` with a side that refuses** holds the refusal (card S1 in `NORM-LOG-SPEC.md`), so the order of §2 holds inside it.
   A refusal in a part, outside an `ROR`, is the answer of the whole.
 
@@ -521,5 +527,5 @@ Open:
 4. A notice that puts the end off (§6.6).
 5. An `ROR` runs its sides one after the other when one of them could read an input that nobody supplied.
    Then L4 looks at the second side only when the first is over.
-   If the second side was done before a notice came, and the first was still open, the part was over and the notice should end nothing (§1.7); the run counts the notice, and says nothing.
+   If the second side was done before a notice came, and the first was still open, the part was over and the notice should end nothing (§1.7); the run counts the notice, and a note says that it may be wrong.
    Supplying the input mends it.

@@ -564,6 +564,10 @@ data Closing = MkClosing
   , how      :: HowEnded
   , asked    :: Bool
     -- ^ what has no date has been told of the last day
+  , shownBy  :: Maybe Rational
+    -- ^ when the event in hand happened, which is after the last day that it shows is over
+  , others   :: [NormKey]
+    -- ^ the ending lines that did not end it, and can no longer be used
   , dayAhead :: Bool
     -- ^ a last day that something follows was still to come, so the part was not over
     -- even if all in it was done
@@ -1877,7 +1881,7 @@ armObligation time clock events = \ case
     -- what an earlier run that left this obligation waiting said about it
     -- ('leaveResidual') is this obligation's alone: its HENCE and LEST
     -- are evaluated in 'env', and must not take it for their own
-    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleActorUnique]
+    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleActorUnique, lifecycleKeptUnique]
         armed = Map.findWithDefault time lifecycleArmedUnique env0
     -- P2b: this is the ENTRY into the obligation's site — the activation
     -- the step log's key counts. Lazy when the log is off.
@@ -1887,7 +1891,7 @@ armObligation time clock events = \ case
     noteArming act
     -- NORM-LOG-SPEC N1/N13: the norm has met its stream and nothing has
     -- happened to it; the entry an "outstanding" read is made through
-    whenDeonticLog \ l -> when l.dlWriteFates do
+    whenDeonticLog \ l -> when (l.dlWriteFates && Map.notMember lifecycleKeptUnique env0) do
       handoff <- handoffFromEnv l env
       tellArmed l norm time (handoff >>= snd)
       -- the wrong writer of 'MutantForce': evaluate a party nothing
@@ -2156,10 +2160,15 @@ armNormKey isAside env party act = do
       -- A party that arrived as a value (an EVERY member) has no written
       -- form here, and its bearer is known anyway.
       source = either (Just . prettyLayout) (const Nothing) party
+  -- the entry an earlier run left waiting and this one goes on with
+  left <- maybe (pure Nothing) (\ l -> resumedFrom l env) mlog
+  -- what an ending in this run has kept is the norm it was
+  let kept = if Map.member lifecycleKeptUnique env then left else Nothing
+      resumes = if isJust kept then Nothing else left
   (activation, member, name, constant) <- case mlog of
     Nothing -> pure (0, Nothing, Nothing, Nothing)
     Just l  -> do
-      n <- liftIO (bumpCounter l.dlActivations site)
+      n <- maybe (liftIO (bumpCounter l.dlActivations site)) pure kept
       m <- case arrived of
         Nothing -> pure Nothing
         Just b  -> liftIO (Map.lookup (site, b) <$> readIORef l.dlMembers)
@@ -2182,11 +2191,9 @@ armNormKey isAside env party act = do
   origin <- case mlog of
     Just l | l.dlWriteFates -> originFromEnv l env
     _                       -> pure Nothing
-  -- the entry an earlier run left waiting and this one goes on with
-  resumes <- maybe (pure Nothing) (\ l -> resumedFrom l env) mlog
   -- a norm that goes on from one an earlier run left waiting means this run
   -- does not have the record of that run, whichever evaluation left it
-  for_ mlog \ l -> when (Map.member lifecycleResumedUnique env) $
+  for_ mlog \ l -> when (Map.member lifecycleResumedUnique env && Map.notMember lifecycleKeptUnique env) $
     liftIO (modifyIORef' l.dlResumedRun \ prior -> if isJust resumes then (if prior == ResumedElsewhere then prior else ResumedHere) else ResumedElsewhere)
   -- N13 (P2): the compounds whose operand this norm is armed inside, and for
   -- a member of an @EVERY ... ONCE@ barrier, the barrier itself: it is not an
@@ -2315,13 +2322,13 @@ joinSiteOf d = maybe (rangeOf d) rangeOf d.join
 -- | The join's own key, made when the quantified obligation is armed
 -- ('startRollCall'); it is what the barrier's 'JoinReleased' /
 -- 'JoinExpired' / 'JoinFailed' steps carry.
-armJoinKey :: Environment -> Deonton Resolved -> Eval NormKey
-armJoinKey env d = do
+armJoinKey :: Maybe Int -> Environment -> Deonton Resolved -> Eval NormKey
+armJoinKey kept env d = do
   mlog <- asks (.deonticLog)
   let site = joinSiteOf d
   activation <- case mlog of
     Nothing -> pure 0
-    Just l  -> liftIO (bumpCounter l.dlActivations site)
+    Just l  -> maybe (liftIO (bumpCounter l.dlActivations site)) pure kept
   origin <- case mlog of
     Just l | l.dlWriteFates -> originFromEnv l env
     _                       -> pure Nothing
@@ -4042,7 +4049,9 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
         Nothing ->
           let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
           in ((s, s), st)
-      env = Map.delete lifecycleScopeUnique env0
+      env = Map.delete lifecycleKeptUnique (Map.delete lifecycleScopeUnique env0)
+      -- one that an ending in this run has kept is the compound it was
+      sameOne = isJust known && Map.member lifecycleKeptUnique env0
       -- an UNTIL's part comes first, then each of its closing lines
       sides = case op of
         ValRUntil -> rexpr1 : closingLines rexpr2
@@ -4059,7 +4068,7 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
   -- this is, for the entry its join will write. The site is the one the
   -- machine already keeps for the compound ('rsite', 'operandsSite'): the
   -- place of its first operand that is still an expression
-  whenDeonticLog \ l -> when l.dlWriteFates do
+  whenDeonticLog \ l -> when (l.dlWriteFates && not sameOne) do
     n <- liftIO (bumpCounter l.dlActivations rsite)
     -- the compounds this one is an operand of: the path as it stood before
     -- this compound opened its own scope, innermost first
@@ -4682,6 +4691,10 @@ untilSettle ls = case slotsOf ls of
     | ValFulfilled <- shownValue part, or [ countsDown po.poFrames | SlotPaused po <- closings ] -> lockstepGoOn ls
     | ValFulfilled <- shownValue part, not (or [ hasCount v | SlotDone v <- closings ]) -> do
         noteOwnEnd ls closings
+        setDyn ls.lsBase
+        for_ (join ls.lsCell) \ event -> peekWHNF event >>= traverse_ \ case
+          ValEvent _ _ t -> peekClock t >>= \ now -> tellDropped t now (concat [ waitingNorms po.poFrames | SlotPaused po <- closings ])
+          _              -> pure ()
         for_ closings \ case
           SlotPaused po -> dropPaused po
           SlotDone v    -> noteDropped [v]
@@ -4787,8 +4800,9 @@ closePart closeEnv follows at after how = do
       for_ (zip [0 :: Int ..] (slotsOf ls)) \ case
         (j, SlotPaused po) | j > 0 -> dropPaused po
         _                          -> pure ()
+      shownBy <- maybe (pure Nothing) peekStamp (join ls.lsCell)
       let slots = Seq.mapWithIndex (\ j sl -> if j > 0 then SlotDone ValFulfilled else sl) ls.lsSlots
-      lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ]), dayAhead = or [ countsDown po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ]}}
+      lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, shownBy, others = concat [ waitingNorms po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ], asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ]), dayAhead = or [ countsDown po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ]}}
     _ -> internalException $ RuntimeTypeError "a closing line outside its UNTIL"
   where
     -- the second side of an ROR that runs one after the other, begun because the first
@@ -4822,7 +4836,7 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
       Lapse d | maybe False (d <) act -> ls {lsRound = [0], lsTurn = Just turn}
       _                               -> ls {lsRound = [0], lsTelling = Just PassOver}
   Just (SlotPaused po) -> do
-    whenDeonticLog \ l -> liftIO (writeIORef l.dlEnding (Just (endingOf ls)))
+    whenDeonticLog \ l -> liftIO (modifyIORef' l.dlEnding (Just . maybe (endingOf ls, []) (first (const (endingOf ls)))))
     -- a side that starts only now has been asked nothing yet
     frames <- lateSides po.poFrames
     lockstepNext ls {lsSlots = setSlot 0 (SlotPaused po {poFrames = frames}) ls.lsSlots, lsRound = [0], lsTelling = Nothing, lsCell = Just Nothing, lsClosing = Just closing {asked = False}}
@@ -4832,14 +4846,15 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
   -- the second side of an ROR that runs one after the other was done before the act,
   -- which is known only now
   Just (SlotDone part) | ByAct <- closing.how, ValFulfilled <- shownValue part, not closing.dayAhead -> do
-    whenDeonticLog \ l -> liftIO (writeIORef l.dlEnding Nothing)
+    setDyn ls.lsBase
+    tellDropped closing.at closing.shownBy closing.others
     linkGate closing.after ls.lsStream
     when (isJust (somethingOf =<< closing.follows)) (tellNote doneBefore)
     setDyn ls.lsBase
     continueBackward ValFulfilled
   Just (SlotDone part) -> do
     setDyn ls.lsBase
-    whenDeonticLog \ l -> liftIO (writeIORef l.dlEnding Nothing)
+    tellDropped closing.at closing.shownBy closing.others
     -- what is kept is armed again below, for the events after this one
     noteDropped [part]
     if isNothing (lastDayOf closing.how)
@@ -4894,6 +4909,50 @@ lateSides = traverse \ frame -> case frame of
         Nothing -> ownGate rest
       _ -> pure ()
 
+-- | Write in the step log what an ending dropped, at the instant of the ending and as
+-- shown by the event in hand (its time is the second argument). All of it comes after whatever the ending lines read, so
+-- it is written as the act of the whole @UNTIL@ and not of a side of it: a read in an
+-- ending line is no read beside a sibling's write (NORM-LOG-SPEC N19). The dynamic state
+-- is the compound's.
+tellDropped :: Reference -> Maybe Rational -> [NormKey] -> Machine ()
+tellDropped at' shownBy others = whenDeonticLog \ l -> do
+  inPart <- liftIO (readIORef l.dlEnding)
+  liftIO (writeIORef l.dlEnding Nothing)
+  let dropped = reverse (maybe [] snd inPart) <> others
+  unless (null dropped) do
+    noteClock at'
+    at <- peekClock at'
+    for_ dropped \ norm -> logStep l (plainStep at Nothing NoEvent norm DroppedByEnd) {dsEffective = at, dsObserved = shownBy <|> at}
+
+-- | A notice ends nothing if all in the part was done before it. The second side of an
+-- @ROR@ that runs one side after the other has not been looked at yet, so there the run
+-- cannot tell, and says so (UNTIL-SPEC §8, item 5).
+noteUnseenSide :: Reference -> Machine ()
+noteUnseenSide time = do
+  stack <- liftIO . readIORef =<< asks (.stack)
+  let part = listToMaybe [ po | Lockstep ls <- stack.frames, ls.lsOp == ValRUntil, maybe False (> 0) ls.lsRunning, SlotPaused po <- take 1 (slotsOf ls) ]
+  when (maybe False (any unseen . (.poFrames)) part) do
+    at <- peekClock time
+    inst <- instantRenderer
+    tellNote $ "The notice" <> foldMap (\ t -> " at " <> inst t) at <> " is taken to count, and that may be wrong: an ROR in the part it is to end runs one side after the other,"
+      <> " because a side could read an input that nobody supplied, and L4 has not looked at the second side yet."
+      <> " If all of that side was done before the notice, the part was over and the notice ends nothing. Supply the input to be sure."
+  where
+    unseen = \ case
+      ContractFrame (RBinOp1 MkRBinOp1 {op = ValROr}) -> True
+      Lockstep ls -> or [ any unseen po.poFrames | SlotPaused po <- slotsOf ls ]
+      _ -> False
+
+-- | The norms that wait in these frames, in the order of the frames.
+waitingNorms :: [Frame] -> [NormKey]
+waitingNorms frames = concat (take 1 [ [k | not k.nkAside] | ContractFrame f <- frames, Just k <- [ofFrame f] ]) <> concat [ waitingNorms po.poFrames | Lockstep ls <- frames, SlotPaused po <- slotsOf ls ]
+  where
+    ofFrame = \ case
+      Contract1 f  -> Just f.norm
+      Contract5b f -> Just f.norm
+      Contract5c f -> Just f.look.norm
+      _            -> Nothing
+
 -- | What is kept of a part that is ended, given what it still waits for: a breach,
 -- and what is owed for an earlier failure ('Standing').
 keptFrom :: Int -> Reference -> WHNF -> Maybe WHNF
@@ -4901,7 +4960,7 @@ keptFrom c at' = \ case
   v@(ValBreached _) -> Just v
   ValObligation env party act opens due followup lest | owed env -> Just (ValObligation (ended env) party act opens due followup lest)
   ValQuantified env d | owed env -> Just (ValQuantified (ended env) d)
-  ValGroup shown grp | owed grp.env -> Just (ValGroup shown (inGroupEnv ended grp))
+  ValGroup shown grp | owed grp.env -> Just (ValGroup shown (keptGroup at' grp))
   -- an ROR that is lost is a breach, whatever still waits in it
   ValHeld answer (ValROp _ ValROr _ _) | not (stillOpen answer) -> Just answer
   -- a breach by one of a group stands, whoever still waits in it
@@ -4917,7 +4976,7 @@ keptFrom c at' = \ case
   _ -> Nothing
   where
     owed = Map.member (endingUnique 'o' c)
-    ended = Map.insert lifecycleEndedUnique at'
+    ended = keptAt at'
     side = either (const Nothing) (keptFrom c at')
     -- a side that has not begun, or that has refused, goes with its compound
     side' env = either (\ e -> if owed env then Just (Left e) else Nothing) (fmap Right . keptFrom c at')
@@ -4931,18 +4990,25 @@ keptFrom c at' = \ case
       (Nothing, Just b)         -> Just (ValROp (ended env) ValRAnd (Right ValFulfilled) b)
       (Nothing, Nothing)        -> Nothing
 
-inGroupEnv :: (Environment -> Environment) -> Group -> Group
-inGroupEnv f MkGroup {env, ..} = MkGroup {env = f env, ..}
+keptAt :: Reference -> Environment -> Environment
+keptAt at' = Map.insert lifecycleKeptUnique at' . Map.insert lifecycleEndedUnique at'
+
+keptGroup :: Reference -> Group -> Group
+keptGroup at' MkGroup {env, left, ..} = MkGroup {env = keptAt at' env, left = member' <$> left, ..}
+  where
+    member' = \ case
+      ValObligation e party act opens due followup lest -> ValObligation (Map.insert lifecycleKeptUnique at' e) party act opens due followup lest
+      v -> v
 
 -- | The ending lines of a remedy that is kept go on after the end.
 afterTheEnd :: Reference -> WHNF -> WHNF
 afterTheEnd at' = go
   where
-    mark = Map.insert lifecycleEndedUnique at'
+    mark = keptAt at'
     go = \ case
       ValObligation env party act opens due followup lest -> ValObligation (mark env) party act opens due followup lest
       ValQuantified env d -> ValQuantified (mark env) d
-      ValGroup shown grp -> ValGroup (go shown) (inGroupEnv mark grp)
+      ValGroup shown grp -> ValGroup (go shown) (keptGroup at' grp)
       ValHeld answer whole -> ValHeld answer (go whole)
       ValROp env op l r -> ValROp (mark env) op (go <$> l) (go <$> r)
       v -> v
@@ -6751,7 +6817,7 @@ backwardContractFrame val = \ case
           case ending of
             Nothing -> logStep l (plainStep clock Nothing NoEvent norm Waiting)
             -- what is kept is armed again and goes on
-            Just c  -> unless (Map.member (endingUnique 'o' c) env) $ logStep l (plainStep clock Nothing NoEvent norm DroppedByEnd)
+            Just (c, before) -> unless (Map.member (endingUnique 'o' c) env) $ liftIO (writeIORef l.dlEnding (Just (c, norm : before)))
         -- NORM-LOG-SPEC N3: the residual may be armed again in another trace
         residualEnv <- withoutHandoffStamp env
         -- Time Units U4: on a dated trace the residual keeps its own clock,
@@ -8028,6 +8094,7 @@ backwardContractFrame val = \ case
               tellNote ("The withdrawal" <> foldMap (\ t -> " at " <> inst t) at <> " came after the time for it was over, so it does nothing.")
               continueBackward ValFulfilled
         _ -> do
+          when (isNotice followup) (noteUnseenSide time)
           pushFrame (App1 args Nothing)
           pushCFrame (Handoff NextStep (Just lifecycle))
           continueExpr next followup
@@ -8172,7 +8239,7 @@ startRollCall env deonton time events =
       "a PARTY obligation reached the quantifier's roll call"
     Every _ cast var roll mFilt -> do
       -- P2b: arming is the join's own entry into its site.
-      norm <- armJoinKey env deonton
+      norm <- armJoinKey Nothing env deonton
       -- WHO and WHOSE are one filter to the machine: the checker has already
       -- rewritten a WHOSE operand's first word into @v's field@ (§13.6), so
       -- what runs here is a Boolean expression either way.
@@ -8873,12 +8940,13 @@ leaveGroup :: LockstepFrame -> BarrierStepFrame -> [WHNF] -> Eval Group
 leaveGroup ls step left = do
   lastAct <- for step.tLast \ l -> (l.actAt, l.actRound,) <$>
     if l.actRound > step.before then after (l.actRound - step.before) ls.lsEvents else pure l.actRest
+  logged <- asks (.deonticLog) >>= traverse \ l -> instantCarrier (ValNumber (originKey l step.ctx.norm.nkActivation))
   pure MkGroup
     { rule = step.ctx.deonton, member = step.ctx.var, env = step.ctx.env, armed = step.ctx.time
     , checkpoint = step.checkpoint, failpoint = step.failpoint, roster = step.roster, left
     , doneBy = step.doneBy, lastAct, latestDue = step.dueLatest
     , failed = [ (i, failReason) | (i, BarrierBreached {failReason}) <- step.failures ]
-    , onceWithin = step.within, taken = ls.lsTaken, actor = ls.lsBase.dyParty, paused = Nothing, dated = False }
+    , onceWithin = step.within, taken = ls.lsTaken, actor = ls.lsBase.dyParty, logged, paused = Nothing, dated = False }
   where
     -- the call's own list of events, which has been read to its end
     after :: Int -> Reference -> Eval Reference
@@ -8903,10 +8971,13 @@ resumeGroup grp start from events = do
       case from of
         ValNumber begun -> pure (begun - ended)
         v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
-  norm <- armJoinKey grp.env grp.rule
+  kept <- asks (.deonticLog) >>= \ case
+    Just l | Map.member lifecycleKeptUnique grp.env, Just rf <- grp.logged -> resumedFrom l (Map.singleton lifecycleResumedUnique rf)
+    _ -> pure Nothing
+  norm <- armJoinKey kept grp.env grp.rule
   let moved = isJust grp.paused
       ctx = MkQuantCtx
-        { deonton = grp.rule, var = grp.member, cast = Nothing, roll = Nothing, filt = Nothing, env = grp.env
+        { deonton = grp.rule, var = grp.member, cast = Nothing, roll = Nothing, filt = Nothing, env = Map.delete lifecycleKeptUnique grp.env
         , time = if moved then start else grp.armed, events, norm }
       waiting = [ i | (i, v) <- zip [0 ..] grp.left, stillOpen v ]
   -- as the next step of another contract it is there because of whoever acted
@@ -9270,6 +9341,11 @@ ranContractUnique = MkUnique 'l' 18 lifecycleUri
 -- failed), 'i' for the number of the compound the environment is of.
 lifecycleEndedUnique :: Unique
 lifecycleEndedUnique   = MkUnique 'l' 21 lifecycleUri
+
+-- | On what is kept of a part that has ended, until it is armed again for the
+-- events after that: it is the same norm in the log, and is not armed anew there.
+lifecycleKeptUnique :: Unique
+lifecycleKeptUnique    = MkUnique 'l' 22 lifecycleUri
 
 endingUnique :: Char -> Int -> Unique
 endingUnique kind n = MkUnique kind n lifecycleUri

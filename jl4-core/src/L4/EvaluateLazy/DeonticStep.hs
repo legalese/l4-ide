@@ -621,9 +621,10 @@ data DeonticLog = MkDeonticLog
     -- too, since a barrier nested under another's @LEST@ is handed cells
     -- the outer members had looked at. Empty outside any such hand-off, so
     -- members' own parallel looks at one stream are never marked.
-  , dlEnding :: !(IORef (Maybe Int))
+  , dlEnding :: !(IORef (Maybe (Int, [NormKey])))
     -- ^ the @UNTIL@ or @EXPIRES@ whose part is told that no more events come, by its
-    -- number: what waits in it does not wait on ('DroppedByEnd')
+    -- number, and what waited in the part and does not wait on, latest first
+    -- ('DroppedByEnd')
   , dlHorizon     :: !(IORef (Maybe Rational))
     -- ^ the latest event stamp a guard has been matched at (N4b, review of
     -- P2b B1): with the entries' observed instants it is how far the run has

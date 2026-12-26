@@ -56,7 +56,7 @@ import L4.EvaluateLazy
 import L4.Parser (execProgramParser)
 import L4.Print (prettyLayout)
 import L4.Syntax (DeonticModal (..), RawName (..), ReadWord (..), moduleReadsNormLog, readWordFits, readWordText, readWordsFor)
-import L4.TypeCheck.Types (AnchorRefusal (..), CheckResult (..), CheckErrorWithContext (..), CheckError (..), CheckWarning (..), ReadRefusal (..))
+import L4.TypeCheck.Types (AnchorRefusal (..), CheckResult (..), CheckErrorWithContext (..), CheckError (..), CheckWarning (..), ReadRefusal (..), Severity (..), severity)
 import L4.TracePolicy (apiDefaultPolicy)
 
 import qualified Data.Text.IO as TextIO
@@ -1822,6 +1822,39 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
                     body = [ "c MEANS " <> l <> " RAND " <> r, "#TRACE c AT 0 WITH" ]
                            <> map ("  " <>) (prior <> ["PARTY Bob DOES ask AT 20"])
                 fmap null (errorsS body) `shouldBe` Just True
+                rs <- run False (srcS body)
+                map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+                let bobAsked = not (null [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "ask" ])
+                bobAsked `shouldBe` (w `elem` truths)
+
+        -- an ending (UNTIL, EXPIRES) drops what waits in its part, and no word asks about that; a
+        -- remedy that the ending keeps is the norm it was
+        let endings :: [(String, DeonticModal, [Text.Text], [Text.Text], [ReadWord])]
+            endings =
+              [ ("a MUST that an act ended", DMust, ["UNTIL PARTY Bob DOES repair", "  PARTY Alice MUST deliver WITHIN 50"], ["PARTY Bob DOES repair AT 5"], [])
+              , ("a MAY that an act ended", DMay, ["UNTIL PARTY Bob DOES repair", "  PARTY Alice MAY deliver WITHIN 50"], ["PARTY Bob DOES repair AT 5"], [])
+              , ("a SHANT that an act ended", DMustNot, ["UNTIL PARTY Bob DOES repair", "  PARTY Alice SHANT deliver WITHIN 50"], ["PARTY Bob DOES repair AT 5"], [])
+              , ("a MUST that a last day ended", DMust, ["EXPIRES ON 7", "  PARTY Alice MUST deliver WITHIN 50"], ["PARTY Alice DOES ask AT 10"], [])
+              , ("a MAY that a last day ended", DMay, ["EXPIRES ON 7", "  PARTY Alice MAY deliver WITHIN 50"], ["PARTY Alice DOES ask AT 10"], [])
+              , ("a MUST failed before the ending, its reparation kept", DMust
+                , ["UNTIL PARTY Bob DOES repair", "  PARTY Alice MUST deliver WITHIN 3 LEST (PARTY Alice MUST repair WITHIN 100)"]
+                , ["PARTY Bob DOES repair AT 5"], [ReadEverFailed, ReadUncured])
+              , ("a MUST failed before the ending, its reparation performed after it", DMust
+                , ["UNTIL PARTY Bob DOES repair", "  PARTY Alice MUST deliver WITHIN 3 LEST (PARTY Alice MUST repair WITHIN 100)"]
+                , ["PARTY Bob DOES repair AT 5", "PARTY Alice DOES repair AT 12"], [ReadEverFailed, ReadRepaired])
+              , ("a MUST failed, and the second step of its reparation dropped", DMust
+                , ["UNTIL PARTY Bob DOES repair", "  PARTY Alice MUST deliver WITHIN 3 LEST (PARTY Alice MUST repair WITHIN 100 HENCE PARTY Bob MUST deliver WITHIN 100)"]
+                , ["PARTY Alice DOES repair AT 4", "PARTY Bob DOES repair AT 5"], [ReadEverFailed, ReadUncured])
+              ]
+        for_ endings \ (name, m, ended, prior, truths) ->
+          for_ (readWordsFor m) \ w ->
+            for_ [False, True] \ swapped ->
+              it (name <> ", " <> Text.unpack (readWordText w) <> (if swapped then ", the sides written the other way round" else "")) do
+                let asks = "(" <> bobAsks w m <> ")"
+                    body = [ "c MEANS " <> (if swapped then asks <> " RAND ended" else "ended RAND " <> asks), "#TRACE c AT 0 WITH" ]
+                           <> map ("  " <>) (prior <> ["PARTY Bob DOES ask AT 20"])
+                           <> ["", "GIVETH DEONTIC Person Action", "ended MEANS"] <> map ("  " <>) ended
+                fmap (filter ((== SError) . severity)) (errorsS body) `shouldSatisfy` maybe False null
                 rs <- run False (srcS body)
                 map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
                 let bobAsked = not (null [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "ask" ])

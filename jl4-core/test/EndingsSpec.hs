@@ -385,6 +385,44 @@ spec = do
       waits `shouldSatisfy` ("I needed to know the value of len" `T.isInfixOf`)
       counts <- said ["  EXPIRES AFTER 30", "    PARTY P MUST go WITHIN 10", "#TRACE c AT begins WITH"]
       counts `shouldSatisfy` ("EXPIRES AFTER 30 PARTY P MUST go WITHIN 10" `T.isInfixOf`)
+    it "can be for cause: an ending line reads what became of a duty in the part" $ do
+      let byCause word part events = map fst <$> ran (T.unlines (
+            [ "DECLARE Party IS ONE OF Customer, Provider", "DECLARE Act IS ONE OF deliver, pay, terminate, inspect"
+            , "GIVETH A DEONTIC Party Act", "c MEANS"
+            , "  UNTIL PARTY Customer DOES terminate PROVIDED " <> word <> " (PARTY Provider MUST deliver)"
+            , "    " <> part, "  HENCE PARTY Provider MUST inspect WITHIN 100", "#TRACE c AT 0 WITH" ] <> map ("  " <>) events))
+          paid = "PARTY Provider MUST deliver WITHIN 10 LEST PARTY Provider MUST pay WITHIN 5 HENCE PARTY Customer MUST inspect WITHIN 100"
+          beside = "(PARTY Provider MUST deliver WITHIN 10 LEST PARTY Provider MUST pay WITHIN 5) RAND PARTY Customer MUST pay WITHIN 50"
+          terminates day = "PARTY Customer DOES terminate AT " <> day
+          ends = \ case { [t] -> not ("UNTIL" `T.isPrefixOf` t) && "PARTY Provider MUST inspect" `T.isInfixOf` t; _ -> False }
+          runsOn = \ case { [t] -> "UNTIL PARTY Customer DOES terminate" `T.isPrefixOf` t; _ -> False }
+      for_
+        [ ("EVER FAILED", paid, [terminates "12"], True)
+        , ("EVER FAILED", paid, ["(WAITUNTIL 11)", terminates "12"], True)
+          -- on the last day itself nothing has failed
+        , ("EVER FAILED", paid, [terminates "10"], False)
+        , ("EVER FAILED", paid, [terminates "4"], False)
+        , ("EVER FAILED", paid, ["PARTY Provider DOES pay AT 12", terminates "13"], True)
+          -- what a repair leads to is part of it
+        , ("UNCURED", paid, ["PARTY Provider DOES pay AT 12", terminates "13"], True)
+        , ("UNCURED", paid, [terminates "12"], True)
+        , ("EVER FAILED", beside, [terminates "12"], True)
+        , ("EVER FAILED", beside, ["PARTY Provider DOES deliver AT 3", terminates "12"], False)
+        , ("UNCURED", beside, ["PARTY Provider DOES pay AT 12", terminates "13"], False)
+        , ("OUTSTANDING", paid, [terminates "4"], True)
+        , ("OUTSTANDING", paid, [terminates "12"], False)
+        ] \ (word, part, events, wanted) -> do
+          text <- byCause word part events
+          (word, events, if wanted then ends text else runsOn text) `shouldBe` (word, events, True)
+    it "says that it could not tell, when a notice may have come after all was done" $ do
+      let contract x =
+            [ "DECLARE Party IS ONE OF P, Q, R", "DECLARE Act IS ONE OF go, pay, fix, stop", "ASSUME unsupplied IS A NUMBER"
+            , "GIVETH A DEONTIC Party Act", "c MEANS", "  EXPIRES ON (THE JOIN PLUS 4)", "    WHEN PARTY Q DOES stop"
+            , "    (PARTY P MUST go WITHIN 20 HENCE PARTY P MAY pay WITHIN " <> x <> ") ROR (PARTY R MAY pay WITHIN 2)"
+            , "  HENCE PARTY Q MUST fix WITHIN 5", "#TRACE c AT 0 WITH", "  PARTY Q DOES stop AT 3" ]
+      ran (T.unlines (contract "5")) >>= (`shouldBe` ["FULFILLED"]) . map fst
+      late <- ran (T.unlines (contract "unsupplied"))
+      map (filter ("The notice at 3 is taken to count, and that may be wrong" `T.isPrefixOf`) . snd) late `shouldSatisfy` all ((== 1) . length)
     it "does not take a number of seconds for a day, as the service's clock would give it" $ do
       let stops at' body wanted = do
             r <- checkedText (source (body <> ["", "#TRACE c AT " <> at' <> " WITH"]))

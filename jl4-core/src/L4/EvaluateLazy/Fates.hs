@@ -128,7 +128,8 @@ fatesOfStep s
     JoinStalled  -> [joinEntry k FateJoinStalled s.dsClock s.dsClock]
     -- looks, and the steps that are not a norm's fate
     Waiting -> []
-    DroppedByEnd -> [entryFor k FateDropped s.dsClock s.dsClock]
+    -- when the ending took effect, and the event that showed it
+    DroppedByEnd -> [entryFor k FateDropped (s.dsEffective `mplus` s.dsClock) (s.dsObserved `mplus` s.dsClock)]
     PartyMismatch -> []
     ActionMismatch -> []
     GuardFailed -> []
