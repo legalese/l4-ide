@@ -48,8 +48,11 @@ import L4.Print (prettyLayout)
 import L4.Syntax
 
 import qualified Data.Aeson as Aeson
+import qualified Data.Map.Lazy as Lazy
 import qualified Data.Map.Strict as Map
 import Data.Foldable (toList)
+import Data.Graph (flattenSCC, stronglyConnComp)
+import qualified Data.List as List
 import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Text (Text)
@@ -136,6 +139,14 @@ data Refusals = MkRefusals
 -- Pass the module and every module it imports, as for 'refusalReasons'. A
 -- definition set apart that is not reached adds nothing, and one that is
 -- reached adds its reason once.
+--
+-- Apply it to the set and the modules once, and ask the function it gives
+-- about each definition. Which definitions name which is read from every body
+-- the first time any is asked, and what a body writes is read the first time
+-- some definition that reaches it is asked, once, however many reach it; each
+-- cycle of definitions that call one another is answered once. A definition
+-- that is not one of the modules' own is read from its body, and what that
+-- body names from the same answers.
 refusalReasonsApart :: Set Unique -> [Module Resolved] -> Decide Resolved -> Refusals
 refusalReasonsApart setApart mods = reasonsOf
  where
@@ -151,23 +162,73 @@ refusalReasonsApart setApart mods = reasonsOf
     , MkDecide _ _ (MkAppForm _ h _ _) body <- foldTopLevelDecides (: []) m
     ]
 
-  reasonsOf :: Decide Resolved -> Refusals
-  reasonsOf (MkDecide _ _ (MkAppForm _ h _ _) body)
-    | getUnique h `Set.member` setApart = MkRefusals {reasons = Set.empty, apart = refusesIn body}
-    | otherwise = go (Set.singleton (getUnique h)) (MkRefusals Set.empty Set.empty) [body]
+  -- Which of these definitions each body names.
+  named :: Map.Map Unique (Set Unique)
+  named = Map.map (namedIn (`Map.member` bodies)) bodies
 
-  go :: Set Unique -> Refusals -> [Expr Resolved] -> Refusals
-  go _ acc [] = acc
-  go seen acc (e : es) =
-    let named = Set.fromList [u | Ref _ u _ <- toList e] `Set.difference` seen
-        namedApart = named `Set.intersection` setApart
-        followed = named `Set.difference` setApart
-        acc' =
-          MkRefusals
-            { reasons = acc.reasons <> refusesIn e
-            , apart = acc.apart <> foldMap (foldMap refusesIn . (`Map.lookup` bodies)) namedApart
+  -- Of those, the definitions a name is followed to, and those that are set apart.
+  followed, namedApart :: Unique -> Set Unique
+  followed u = Map.findWithDefault Set.empty u named `Set.difference` setApart
+  namedApart u = Map.findWithDefault Set.empty u named `Set.intersection` setApart
+
+  -- What each body writes, read when it is first needed and then kept.
+  own :: Map.Map Unique (Set Text)
+  own = Lazy.map refusesIn bodies
+
+  ownOf :: Unique -> Set Text
+  ownOf u = Map.findWithDefault Set.empty u own
+
+  -- What the definitions set apart that the given ones name write.
+  apartOf :: [Unique] -> Set Text
+  apartOf us = Set.unions [ownOf a | u <- us, a <- Set.toList (namedApart u)]
+
+  -- The answer for each definition: its own reasons, those of every definition
+  -- it follows names to, and so on, and what it reaches that is set apart. A
+  -- definition set apart is not followed, and has its own reason in 'apart' and
+  -- nothing in 'reasons'. A definition that follows no name is its own answer;
+  -- the others are grouped by 'stronglyConnComp', definitions that call one
+  -- another, directly or not, together, each group after the definitions it
+  -- follows names to, so each group reads the answers of those and adds its
+  -- own, and shares one answer among its members. The values are left unread
+  -- until asked for, so that a definition nothing asked about reaches is not
+  -- read at all.
+  table :: Map.Map Unique Refusals
+  table = List.foldl' answer start groups
+   where
+    (leaves, inner) = List.partition (Set.null . followed) [u | u <- Map.keys bodies, u `Set.notMember` setApart]
+    start =
+      Lazy.fromList
+        ( [(u, MkRefusals Set.empty (ownOf u)) | u <- Map.keys (Map.restrictKeys bodies setApart)]
+            <> [(u, MkRefusals (ownOf u) (apartOf [u])) | u <- leaves]
+        )
+    groups = stronglyConnComp [(u, u, Set.toList (followed u)) | u <- inner]
+    answer acc group =
+      let members = flattenSCC group
+          reached = [x | u <- members, w <- Set.toList (followed u), Just x <- [Map.lookup w acc]]
+          r = MkRefusals
+            { reasons = Set.unions (map ownOf members <> map (.reasons) reached)
+            , apart = Set.unions (apartOf members : map (.apart) reached)
             }
-    in go (seen <> named) acc' ([b | u <- Set.toList followed, Just b <- [Map.lookup u bodies]] <> es)
+       in List.foldl' (\m u -> Lazy.insert u r m) acc members
+
+  reasonsOf :: Decide Resolved -> Refusals
+  reasonsOf (MkDecide _ _ (MkAppForm _ h _ _) body) =
+    case Map.lookup (getUnique h) table of
+      Just r -> r
+      Nothing
+        | getUnique h `Set.member` setApart -> MkRefusals {reasons = Set.empty, apart = refusesIn body}
+        | otherwise ->
+            let names = namedIn (const True) body
+                reached = [x | w <- Set.toList (names `Set.difference` setApart), Just x <- [Map.lookup w table]]
+             in MkRefusals
+                  { reasons = Set.unions (refusesIn body : map (.reasons) reached)
+                  , apart = Set.unions ([ownOf a | a <- Set.toList (names `Set.intersection` setApart)] <> map (.apart) reached)
+                  }
+
+-- | The names, of any kind, that the expression names a definition by, of
+-- those the predicate holds for.
+namedIn :: (Unique -> Bool) -> Expr Resolved -> Set Unique
+namedIn keep e = Set.fromList [u | Ref _ u _ <- toList e, keep u]
 
 -- | The definitions that stand for a rule not yet written, to set apart for R7
 -- ('refusalReasonsApart'): the top-level definition named @TBD@ in a module
@@ -220,7 +281,8 @@ data PlanDecline = MkPlanDecline
 -- that apart ('refusalReasonsApart').
 --
 -- Pass the module and every module it imports, directly or not, as for
--- 'refusalReasons'.
+-- 'refusalReasons'. Apply it to them once and ask the function it gives about
+-- each definition: they share what 'refusalReasonsApart' keeps.
 planDecline :: [Module Resolved] -> Decide Resolved -> Maybe PlanDecline
 planDecline mods = decline
  where
