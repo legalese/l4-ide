@@ -1,0 +1,6 @@
+IMPORT prelude
+
+@export Scale an amount by the usual factor of 3.
+GIVEN base IS A NUMBER
+GIVETH A NUMBER
+scaled MEANS base TIMES 3
