@@ -9,7 +9,7 @@ GIVETH A DEONTIC Actor Act
 `the deal` MEANS `the duty` WITH `the payer` IS Bob
 
 § `Terms`
-    GIVEN `the payer` IS AN Actor TYPICALLY Alice
+    GIVEN `the payer` IS AN Actor
 
 GIVETH A DEONTIC Actor Act
 `the duty` MEANS PARTY `the payer` MUST pay WITHIN 5 HENCE FULFILLED LEST BREACH BY `the payer` BECAUSE "late"

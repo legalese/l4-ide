@@ -2,16 +2,22 @@
 -- rules twice, once with the type written behind its heading and once bare
 -- (the sections nest: `Settings` resolves to the `Pricing` one from `Use`).
 -- A decode names the record as it is DECLARED, behind its heading, whichever way
--- the decode site spelled the type, so the two decodes are one entry, and it
--- is the entry the WITH default of the same record carries (assumed, not ruled:
--- following card O6).
+-- the decode site spelled the type, so the two decodes are one entry (assumed,
+-- not ruled: following card O6).
 
 § `Pricing`
 
 DECLARE Settings HAS
-  limit IS A NUMBER TYPICALLY 10
+  note IS A MAYBE STRING
 
 § `Use`
+
+GIVEN m IS A MAYBE STRING
+GIVETH A NUMBER
+absent m MEANS
+  CONSIDER m
+    WHEN JUST n THEN 0
+    WHEN NOTHING THEN 1
 
 GIVEN s IS A STRING
 GIVETH AN EITHER STRING `Pricing`.Settings
@@ -23,15 +29,15 @@ parseB s MEANS JSONDECODE s
 
 GIVETH A NUMBER
 lq MEANS CONSIDER parseQ "{}"
-    WHEN RIGHT st THEN st's limit
+    WHEN RIGHT st THEN absent (st's note)
     WHEN LEFT e THEN 0
 
 GIVETH A NUMBER
 lb MEANS CONSIDER parseB "{}"
-    WHEN RIGHT st THEN st's limit
+    WHEN RIGHT st THEN absent (st's note)
     WHEN LEFT e THEN 0
 
 @export default go
 GIVEN amount IS A NUMBER
 GIVETH A NUMBER
-DECIDE go amount IS lq PLUS lb PLUS (Settings WITHAL)'s limit PLUS (`Pricing`.Settings WITHAL)'s limit
+DECIDE go amount IS lq PLUS lb

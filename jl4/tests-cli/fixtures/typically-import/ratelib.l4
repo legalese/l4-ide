@@ -7,17 +7,17 @@
 -- (A default read through an IMPORT used to be dropped by DMN, dmn-md and BPMN
 -- without a note.)
 DECLARE Config HAS
-    timeout IS A NUMBER TYPICALLY 30
+    timeout IS A NUMBER
     retries IS A NUMBER
-    grace   IS A NUMBER TYPICALLY 5
+    grace   IS A NUMBER
 
-ASSUME allowance IS A NUMBER TYPICALLY 100
+ASSUME allowance IS A NUMBER
 
-ASSUME `an unrelated fact` IS A NUMBER TYPICALLY 7
+ASSUME `an unrelated fact` IS A NUMBER
 
-ASSUME `is in good standing` IS A BOOLEAN TYPICALLY TRUE
+ASSUME `is in good standing` IS A BOOLEAN
 
-GIVEN k IS A NUMBER TYPICALLY 9
+GIVEN k IS A NUMBER
 GIVETH A NUMBER
 `library rule` k MEANS k
 

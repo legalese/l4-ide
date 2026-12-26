@@ -18,7 +18,7 @@
 
 § `Rates`
     GIVEN `applicable rate` IS A NUMBER @desc The rate that applies to this transaction
-          surcharge IS A NUMBER TYPICALLY 2
+          surcharge IS A NUMBER
 
 @export Tax on an amount
 GIVEN amount IS A NUMBER @desc The amount being taxed

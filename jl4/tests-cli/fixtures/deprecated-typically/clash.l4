@@ -7,10 +7,10 @@
 DECLARE InputArgs HAS x IS A NUMBER
 
 DECLARE Paint
-  HAS coats IS A NUMBER TYPICALLY 2
+  HAS coats IS A NUMBER
 
 @export
-GIVEN grace IS A NUMBER TYPICALLY 14
+GIVEN grace IS A NUMBER
       base  IS A NUMBER
 GIVETH A NUMBER
 `with grace` MEANS base PLUS grace

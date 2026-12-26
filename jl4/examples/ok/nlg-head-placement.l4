@@ -294,9 +294,9 @@ DECIDE `row seventeen` IF amount GREATER THAN 100
 
 -- Row 18: both inputs carry a TYPICALLY default. The gloss under each is that
 -- input's; the default does not stand between an input and the line below it.
-GIVEN floor  IS A NUMBER TYPICALLY 100
+GIVEN floor  IS A NUMBER
       @nlg the floor
-      amount IS A NUMBER TYPICALLY 0
+      amount IS A NUMBER
       @nlg the sum of money
 GIVETH A BOOLEAN
 DECIDE `row eighteen` IF amount GREATER THAN floor

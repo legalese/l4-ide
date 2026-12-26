@@ -5,7 +5,7 @@
 -- It must stay so, and not quietly become the first `scaled`, run on a presumed
 -- rate, when what the author meant was the second and forgot `factor`.
 
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base

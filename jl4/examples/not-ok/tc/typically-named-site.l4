@@ -2,13 +2,13 @@
 -- W4 and W5). Each error below is a use that the defaults of
 -- ok/typically-named-site.l4 and ok/typically-record-construction.l4 do not reach.
 
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base
 
 DECLARE Config
-  HAS timeout IS A NUMBER TYPICALLY 30
+  HAS timeout IS A NUMBER
       retries IS A NUMBER
 
 -- R8 rule 1: a POSITIONAL site supplies every input, defaulted or not.

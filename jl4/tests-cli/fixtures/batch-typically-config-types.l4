@@ -2,5 +2,5 @@
 -- lives in another module than the export that takes it.
 
 DECLARE Config HAS
-  timeout IS A NUMBER TYPICALLY 30
+  timeout IS A NUMBER
   retries IS A NUMBER

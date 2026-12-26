@@ -26,7 +26,7 @@
 
 § `Appeals`
     GIVEN `the notice was served` IS A BOOLEAN @desc the notice was served on the recipient
-          `days allowed` IS A NUMBER TYPICALLY 28
+          `days allowed` IS A NUMBER
 
 @export whether the recipient is in time to appeal
 GIVEN n IS A NUMBER

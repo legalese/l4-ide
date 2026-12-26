@@ -6,13 +6,13 @@
 DECLARE Colour IS ONE OF Red, Green
 
 DECLARE Config HAS
-  timeout IS A NUMBER TYPICALLY 30
+  timeout IS A NUMBER
   retries IS A NUMBER
-  colour  IS A Colour TYPICALLY Red
+  colour  IS A Colour
 
 @export Budget
 GIVEN cfg IS A Config
-      shade IS A Colour TYPICALLY Green
+      shade IS A Colour
 GIVETH A NUMBER
 budget MEANS
   IF cfg's colour EQUALS Red AND shade EQUALS Green

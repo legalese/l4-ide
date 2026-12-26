@@ -39,7 +39,7 @@ ASSUME w
 ASSUME rate AKA `interest rate` IS A NUMBER
 
 @desc the fee the court charges to file
-ASSUME `filing fee` IS A NUMBER TYPICALLY 100
+ASSUME `filing fee` IS A NUMBER
 
 GIVETH A NUMBER
 DECIDE sum IS 1 `plus` 2

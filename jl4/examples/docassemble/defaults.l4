@@ -11,7 +11,7 @@
 DECLARE Purchase
     HAS
       @desc Whether the contract was concluded without the simultaneous physical presence of trader and consumer
-      `was concluded at a distance` IS A BOOLEAN TYPICALLY TRUE
+      `was concluded at a distance` IS A BOOLEAN
       @desc Whether the consumer expressly waived the cooling-off period; unanswered if the trader never asked
       `consumer confirmed waiver`   IS A MAYBE BOOLEAN
       @desc % off is shown at checkout as ${ discount_percent }; enter the code itself, or leave blank if none was used

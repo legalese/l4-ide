@@ -35,7 +35,7 @@ GIVETH A NUMBER
 
 
 § `Thirteen`
-    GIVEN `Months in a year` IS A NUMBER TYPICALLY 13
+    GIVEN `Months in a year` IS A NUMBER
 
 GIVEN month IS A NUMBER
       year  IS A NUMBER

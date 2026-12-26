@@ -1,12 +1,13 @@
 § `Trace default fixture`
 
--- W8: `l4 trace` draws a default that took effect, and an IF still labels its
--- condition and its branch.
+-- W8: in `l4 trace` an IF still labels its condition and its branch: the edge into
+-- the condition is the one labelled IF. (A plain definition such as `the rate MEANS 3`
+-- would be read in one step and draw no IF, so the two inputs are written at the call.)
 
-    GIVEN `the rate`     IS A NUMBER  TYPICALLY 3
-          `has capacity` IS A BOOLEAN TYPICALLY TRUE
+    GIVEN `the rate`     IS A NUMBER
+          `has capacity` IS A BOOLEAN
 
 GIVETH A NUMBER
 `rate if able` MEANS IF `has capacity` THEN `the rate` ELSE 0
 
-#EVALTRACE `rate if able`
+#EVALTRACE `rate if able` WITH `the rate` IS 3, `has capacity` IS TRUE

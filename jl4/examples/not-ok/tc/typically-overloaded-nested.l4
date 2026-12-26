@@ -5,7 +5,7 @@
 -- (ok/typically-overload-nested.l4 has the ways to write the value so that it
 -- is checked.)
 
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base
@@ -31,7 +31,7 @@ DECLARE Order HAS total IS A NUMBER
 DECLARE Refund HAS total IS A NUMBER
 
 GIVEN order IS AN Order
-      markup IS A NUMBER TYPICALLY 2
+      markup IS A NUMBER
 GIVETH A NUMBER
 levy MEANS order's total TIMES markup
 

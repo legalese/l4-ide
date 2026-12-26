@@ -59,7 +59,7 @@ GIVETH A NUMBER
 
 § `Leap years`
     -- a section GIVEN with a default: an input that an evaluation takes as 1
-    GIVEN y IS A NUMBER TYPICALLY 1
+    GIVEN y IS A NUMBER
 
 GIVEN year  IS A NUMBER
 GIVETH A BOOLEAN

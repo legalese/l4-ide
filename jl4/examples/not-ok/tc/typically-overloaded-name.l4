@@ -10,7 +10,7 @@
 -- the misspelling would go unreported.
 GIVEN amount IS A NUMBER
       currency IS A STRING
-      rate IS A NUMBER TYPICALLY 0.02
+      rate IS A NUMBER
 GIVETH A NUMBER
 fee MEANS amount TIMES rate
 
@@ -23,7 +23,7 @@ fee MEANS 5
 
 -- 2. The other rule shares no name with the site at all. It is still a reading
 -- the author may have meant, and the site does not say which.
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base

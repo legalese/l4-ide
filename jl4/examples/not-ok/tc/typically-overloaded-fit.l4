@@ -6,12 +6,12 @@
 
 -- 1. Each rule completes the site by a default of its own, and both take a
 -- NUMBER for `base`.
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base
 
-GIVEN offset IS A NUMBER TYPICALLY 7
+GIVEN offset IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS offset PLUS base
@@ -22,7 +22,7 @@ scaled MEANS offset PLUS base
 -- other two still can, and neither is complete as written, so the third rule
 -- does not make the call any less ambiguous. The first rule's default for
 -- `rate` is not taken.
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled2 MEANS rate TIMES base
@@ -41,7 +41,7 @@ scaled2 MEANS other
 
 -- 3. A call that gives its inputs by position still gives all of them. Another
 -- rule of the same name does not change that.
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled3 MEANS rate TIMES base

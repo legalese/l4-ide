@@ -104,7 +104,7 @@ GIVETH A DEONTIC Person Action
 -- A count with a TYPICALLY default that only working out the residual's
 -- date reads: the run names the default it took to show that date.
 § `Grace`
-    GIVEN `grace` IS A NUMBER TYPICALLY 14
+    GIVEN `grace` IS A NUMBER
 
 GIVETH A DEONTIC Person Action
 `pay within the grace period` MEANS

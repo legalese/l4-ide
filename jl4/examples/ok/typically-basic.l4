@@ -9,41 +9,41 @@ IMPORT prelude
 -- TYPICALLY with BOOLEAN in DECLARE fields
 DECLARE Person HAS
   name IS A STRING
-  has_capacity IS A BOOLEAN TYPICALLY TRUE
-  is_under_duress IS A BOOLEAN TYPICALLY FALSE
+  has_capacity IS A BOOLEAN
+  is_under_duress IS A BOOLEAN
 
 -- TYPICALLY with NUMBER in DECLARE fields
 DECLARE Config HAS
-  timeout IS A NUMBER TYPICALLY 30
-  max_retries IS A NUMBER TYPICALLY 3
+  timeout IS A NUMBER
+  max_retries IS A NUMBER
 
 -- TYPICALLY with STRING in DECLARE fields
 DECLARE Contract HAS
-  governing_law IS A STRING TYPICALLY "Singapore"
+  governing_law IS A STRING
 
 -- A computed field (one with a MEANS clause) takes no TYPICALLY: its value
 -- always comes from the MEANS expression, and a default is an error here.
 DECLARE Widget HAS
-  price IS A NUMBER TYPICALLY 10
+  price IS A NUMBER
   taxed IS A NUMBER
     MEANS price * 1.09
 
 -- TYPICALLY on ASSUME declarations
-ASSUME jurisdiction IS A STRING TYPICALLY "SG"
-ASSUME `person has capacity` IS A BOOLEAN TYPICALLY TRUE
+ASSUME jurisdiction IS A STRING
+ASSUME `person has capacity` IS A BOOLEAN
 
 DECLARE Buyer
-  HAS `of age`         IS A BOOLEAN TYPICALLY TRUE
-      `is emancipated` IS A BOOLEAN TYPICALLY FALSE
+  HAS `of age`         IS A BOOLEAN
+      `is emancipated` IS A BOOLEAN
 
 -- TYPICALLY in GIVEN parameters on an exported decision
 -- (boolean parameter defaults plus nested Buyer field defaults)
 @export Decide whether a buyer may purchase alcohol
 GIVEN
   b                       IS A Buyer
-  `has spousal approval`  IS A BOOLEAN TYPICALLY FALSE
+  `has spousal approval`  IS A BOOLEAN
   `beer only`             IS A BOOLEAN
-  `has parental approval` IS A BOOLEAN TYPICALLY FALSE
+  `has parental approval` IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE `may purchase alcohol` IF
       `person has capacity`
@@ -56,9 +56,9 @@ DECIDE `may purchase alcohol` IF
 -- boolean and numeric TYPICALLY defaults (see `age` and `bonus`).
 @export default Decide whether a person can vote
 GIVEN
-  married IS A BOOLEAN TYPICALLY FALSE
-  age     IS A NUMBER TYPICALLY 18
-  bonus   IS A NUMBER TYPICALLY 5
+  married IS A BOOLEAN
+  age     IS A NUMBER
+  bonus   IS A NUMBER
 GIVETH A BOOLEAN
 DECIDE `can vote` IF age >= 18
 

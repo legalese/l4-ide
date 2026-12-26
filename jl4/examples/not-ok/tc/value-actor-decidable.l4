@@ -46,7 +46,7 @@ GIVETH A DEONTIC Actor Msg
 -- (4) a rule called by name, with an input left to its default: `sender` is
 -- Alice, and `recipient` is listed first
 GIVEN recipient IS AN Actor
-      sender    IS AN Actor TYPICALLY Alice
+      sender    IS AN Actor
 GIVETH A Msg
 `message to` recipient sender MEANS Msg sender recipient "hi"
 
@@ -68,7 +68,7 @@ GIVETH A DEONTIC Actor Msg
 -- inputs: the performer of `write crossed Bob Alice` is Alice, and of the call
 -- that leaves `sender` to its default, Alice
 GIVEN recipient IS AN Actor
-      sender    IS AN Actor TYPICALLY Alice
+      sender    IS AN Actor
 GIVETH A Msg
 `write crossed` MEANS Msg sender recipient "x"
 

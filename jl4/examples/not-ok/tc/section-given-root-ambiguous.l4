@@ -14,7 +14,7 @@
 -- root's read-set by the §2.2 subtraction and leaves one.
 
 § `1`
-    GIVEN foo IS A NUMBER TYPICALLY 4
+    GIVEN foo IS A NUMBER
 
 GIVETH A NUMBER
 `both` MEANS foo PLUS g
@@ -22,7 +22,7 @@ GIVETH A NUMBER
 #EVAL `both` WITH foo IS 1
 
 § `2`
-    GIVEN foo IS A NUMBER TYPICALLY 99
+    GIVEN foo IS A NUMBER
 
 GIVETH A NUMBER
 g MEANS foo TIMES 10

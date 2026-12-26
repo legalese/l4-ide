@@ -29,7 +29,7 @@ GIVETH A NUMBER
 
 @export Tariff payable on metered consumption, capped.
 GIVEN a   IS AN Account
-      cap IS A NUMBER TYPICALLY 500
+      cap IS A NUMBER
 GIVETH A NUMBER
 `tariff payable` a cap MEANS
     min cap (a's unitsUsed TIMES `unit rate` a)

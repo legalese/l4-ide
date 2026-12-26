@@ -8,7 +8,7 @@ GIVETH AN Actor
 other p MEANS IF p EQUALS Alice THEN Bob ELSE Alice
 
 § `Lib terms`
-    GIVEN `the lib payer` IS AN Actor TYPICALLY Alice
+    GIVEN `the lib payer` IS AN Actor
 
 GIVETH AN Actor
 `lib other payer` MEANS other `the lib payer`
