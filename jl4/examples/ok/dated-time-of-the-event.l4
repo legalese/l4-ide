@@ -8,7 +8,7 @@ IMPORT daydate
 DECLARE Party IS ONE OF Buyer
 DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
 
--- a trap: day 10 is no date, so the guard never holds on the dated trace
+-- a trap: day 10 is long before any real date, so the guard never holds here
 GIVETH A DEONTIC Party Action
 `discount in the first ten days` MEANS
   PARTY Buyer

@@ -76,7 +76,7 @@ spec = describe "a comparison of THE TIME OF THE EVENT with a small number, on a
     found (prologue <> rule "THE TIME OF THE EVENT AT MOST 10" <> datedTrace) `shouldReturn` [("<=", 10, False)]
     found (prologue <> rule "THE TIME OF THE EVENT LESS THAN 10" <> datedTrace) `shouldReturn` [("<", 10, False)]
 
-  it "reports every comparison of a guard, a number below 365 whether whole or not, and not 365" do
+  it "reports every comparison of a guard, and a number below 365 whether whole or not" do
     found (prologue <> rule "THE TIME OF THE EVENT >= 5 AND THE TIME OF THE EVENT <= 364" <> datedTrace)
       `shouldReturn` [(">=", 5, True), ("<=", 364, False)]
     found (prologue <> rule "THE TIME OF THE EVENT <= 10.5" <> datedTrace)
