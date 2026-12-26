@@ -1,0 +1,55 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+jsonencode-events.l4:31:1-60:
+  "{\"party\":{\"name\":\"Ann\"},\"action\":\"delivery\",\"at\":3}"
+jsonencode-events.l4:32:1-75:
+  "{\"party\":{\"name\":\"Ann\"},\"action\":{\"payment\":{\"amount\":12.5}},\"at\":4}"
+jsonencode-events.l4:33:1-41:
+  "{\"party\":null,\"action\":null,\"at\":10}"
+jsonencode-events.l4:34:1-92:
+  "{\"party\":null,\"action\":\"delivery\",\"at\":3}"
+jsonencode-events.l4:35:1-92:
+  "{\"party\":{\"name\":\"Ann\"},\"action\":null,\"at\":10}"
+jsonencode-events.l4:36:1-53:
+  "{\"party\":\"Ann\",\"action\":[1,2],\"at\":3}"
+jsonencode-events.l4:37:1-49:
+  "{\"party\":\"Ann\",\"action\":{\"LEFT\":5},\"at\":3}"
+jsonencode-events.l4:38:1-65:
+  "[{\"party\":\"Ann\",\"action\":\"delivery\",\"at\":3},{\"party\":null,\"action\":null,\"at\":10}]"
+jsonencode-events.l4:39:1-98:
+  "{\"note\":\"paid\",\"event\":{\"party\":{\"name\":\"Ann\"},\"action\":{\"payment\":{\"amount\":5}},\"at\":3}}"
+jsonencode-events.l4:59:1-111:
+  RIGHT OF (EVENT OF (Person OF "Ann"), (payment OF 5), 3)
+jsonencode-events.l4:60:1-55:
+  assertion satisfied
+jsonencode-events.l4:61:1-61:
+  assertion satisfied
+jsonencode-events.l4:62:1-36:
+  assertion satisfied
+jsonencode-events.l4:80:1-114:
+  FULFILLED
+jsonencode-events.l4:81:1-74:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      10
+    surpassed the deadline of party
+      Person OF "Ann"
+    who had to do obligatory action
+      MUST payment 5
+    before their deadline, which was at
+      7
+jsonencode-events.l4:88:1-21:
+  RIGHT OF (EVENT OF NOTHING, 1, 3)
+jsonencode-events.l4:92:1-78:
+  Expected a `Person` written as an object of its fields (name), but got: null
+jsonencode-events.l4:93:1-82:
+  Missing required field 'at' in JSON object
+jsonencode-events.l4:94:1-35:
+  Missing required field 'party' in JSON object
+jsonencode-events.l4:95:1-36:
+  Expected an EVENT written {"party": ..., "action": ..., "at": ...} but got: "delivery"

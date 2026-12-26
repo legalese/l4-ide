@@ -1,0 +1,31 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+jsonencode-constructors.l4:27:1-29:
+  "{\"payment\":{\"amount\":5}}"
+jsonencode-constructors.l4:28:1-38:
+  "{\"refund\":{\"amount\":5,\"reason\":\"damaged\"}}"
+jsonencode-constructors.l4:29:1-24:
+  "\"waiver\""
+jsonencode-constructors.l4:30:1-66:
+  "[{\"payment\":{\"amount\":5}},\"waiver\",{\"refund\":{\"amount\":5,\"reason\":\"damaged\"}}]"
+jsonencode-constructors.l4:31:1-80:
+  "{\"number\":7,\"settled with\":{\"payment\":{\"amount\":5}}}"
+jsonencode-constructors.l4:32:1-32:
+  "{\"flat fee\":{\"amount\":5}}"
+jsonencode-constructors.l4:33:1-36:
+  "{\"take\":{\"item\":{\"payment\":{\"amount\":5}}}}"
+jsonencode-constructors.l4:34:1-36:
+  "{\"LEFT\":{\"payment\":{\"amount\":5}}}"
+jsonencode-constructors.l4:35:1-42:
+  "{\"the \\\"nick\\\" name\":{\"the \\\"short\\\" form\":\"Al\"}}"
+jsonencode-constructors.l4:59:1-149:
+  assertion satisfied
+jsonencode-constructors.l4:60:1-109:
+  assertion satisfied
+jsonencode-constructors.l4:61:1-73:
+  assertion satisfied
+jsonencode-constructors.l4:62:1-82:
+  assertion satisfied
+jsonencode-constructors.l4:63:1-98:
+  assertion satisfied

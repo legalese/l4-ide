@@ -1,0 +1,63 @@
+-- JSONENCODE writes a constructor that has fields under its name, so payment 5
+-- and refund 5 stay apart. That is the form JSONDECODE reads. A record is
+-- written as its fields alone.
+
+DECLARE Settlement IS ONE OF
+  payment HAS amount IS A NUMBER
+  refund  HAS amount IS A NUMBER, reason IS A STRING
+  waiver
+
+DECLARE Invoice HAS
+  number         IS A NUMBER
+  `settled with` IS A MAYBE Settlement
+
+-- one constructor, not named like its type
+DECLARE Fee IS ONE OF
+  `flat fee` HAS amount IS A NUMBER
+
+DECLARE Pick a IS ONE OF
+  skip
+  take HAS item IS AN a
+
+-- a name with quotes in it
+DECLARE Nickname IS ONE OF
+  `the "nick" name` HAS `the "short" form` IS A STRING
+  none
+
+#EVAL JSONENCODE (payment 5)
+#EVAL JSONENCODE (refund 5 "damaged")
+#EVAL JSONENCODE waiver
+#EVAL JSONENCODE (LIST (payment 5), waiver, (refund 5 "damaged"))
+#EVAL JSONENCODE (Invoice WITH number IS 7, `settled with` IS JUST (payment 5))
+#EVAL JSONENCODE (`flat fee` 5)
+#EVAL JSONENCODE (take (payment 5))
+#EVAL JSONENCODE (LEFT (payment 5))
+#EVAL JSONENCODE (`the "nick" name` "Al")
+
+-- read back
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING (LIST OF Settlement)
+`settlements in` text MEANS JSONDECODE text
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING Invoice
+`invoice in` text MEANS JSONDECODE text
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING Fee
+`fee in` text MEANS JSONDECODE text
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING (Pick Settlement)
+`pick in` text MEANS JSONDECODE text
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING Nickname
+`nickname in` text MEANS JSONDECODE text
+
+#ASSERT `settlements in` (JSONENCODE (LIST (payment 5), waiver, (refund 5 "damaged"))) EQUALS RIGHT (LIST (payment 5), waiver, (refund 5 "damaged"))
+#ASSERT `invoice in` (JSONENCODE (Invoice 7 (JUST (payment 5)))) EQUALS RIGHT (Invoice 7 (JUST (payment 5)))
+#ASSERT `fee in` (JSONENCODE (`flat fee` 5)) EQUALS RIGHT (`flat fee` 5)
+#ASSERT `pick in` (JSONENCODE (take (payment 5))) EQUALS RIGHT (take (payment 5))
+#ASSERT `nickname in` (JSONENCODE (`the "nick" name` "Al")) EQUALS RIGHT (`the "nick" name` "Al")
