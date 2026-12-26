@@ -2147,7 +2147,8 @@ armNormKey env party act = do
   resumes <- maybe (pure Nothing) (\ l -> resumedFrom l env) mlog
   -- a norm that goes on from one an earlier run left waiting means this run
   -- does not have the record of that run, whichever evaluation left it
-  for_ mlog \ l -> when (Map.member lifecycleResumedUnique env) (liftIO (writeIORef l.dlResumedRun True))
+  for_ mlog \ l -> when (Map.member lifecycleResumedUnique env) $
+    liftIO (modifyIORef' l.dlResumedRun \ prior -> if isJust resumes then (if prior == ResumedElsewhere then prior else ResumedHere) else ResumedElsewhere)
   -- N13 (P2): the compounds whose operand this norm is armed inside, and for
   -- a member of an @EVERY ... ONCE@ barrier, the barrier itself: it is not an
   -- AND or an OR, so no scope names it, and when it fails it leaves its other
@@ -3485,7 +3486,7 @@ beginNormRun val rs = when (startsRun val) $ whenDeonticLog \ l -> when l.dlWrit
     liftIO (writeIORef l.dlRunDepth 1)
     store <- readEvalRef (.envLedger)
     liftIO (writeIORef l.dlRunStart (length (toList store.normLedger)))
-    liftIO (writeIORef l.dlResumedRun False)
+    liftIO (writeIORef l.dlResumedRun FreshRun)
     liftIO (writeIORef l.dlHorizon Nothing)
     accRef <- asks (.ctxReads)
     before <- liftIO ((.crNormRead) <$> readIORef accRef)
@@ -3576,7 +3577,12 @@ finishNormRead word d who modal con branch site = do
       -- it where the earlier record holds a norm the read matches by action and modal.
       resumed <- liftIO (readIORef l.dlResumedRun)
       let before = [ e | Fate e <- take start (toList store.normLedger), NormRead.shapeMatches pat e ]
-      when (resumed && not (null before)) $ userException $ UserError $
+      -- a residual another evaluation left has its record nowhere in this log: nothing can say
+      -- whether the answer turns on it, so every read is refused
+      when (resumed == ResumedElsewhere) $ userException $ UserError $
+        "a norm-log read (" <> readWordText word <> ") cannot be answered: this run goes on from a contract that another evaluation left, whose record this evaluation does not have, "
+        <> "so what the read says could turn on it. Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run."
+      when (resumed == ResumedHere && not (null before)) $ userException $ UserError $
         "a norm-log read (" <> readWordText word <> ") cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds "
         <> Text.pack (show (length before)) <> (if length before == 1 then " entry for `" else " entries for `") <> acts <> "` that the read matches, so what it says could turn on " <> (if length before == 1 then "it. " else "them. ")
         <> "Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter."

@@ -62,6 +62,7 @@ module L4.EvaluateLazy.DeonticStep
   ( -- * The step
     DeonticStep (..)
   , NormKey (..)
+  , ResumedRun (..)
   , MemberOf (..)
   , JoinKind (..)
   , isBarrier
@@ -627,13 +628,24 @@ data DeonticLog = MkDeonticLog
     -- ^ how many entries the norm ledger held when the current run began: a
     -- read sees the entries from there on, so a second run in one directive
     -- (@EVALTRACE@ twice) does not read the first's norms (review of P2b, B2)
-  , dlResumedRun  :: !(IORef Bool)
-    -- ^ the current run arms a norm that goes on from one an earlier run left
-    -- waiting (@EVALTRACE@ on what an earlier @EVALTRACE@ returned): the
+  , dlResumedRun  :: !(IORef ResumedRun)
+    -- ^ whether the current run arms a norm that goes on from one an earlier run
+    -- left waiting (@EVALTRACE@ on what an earlier @EVALTRACE@ returned): the
     -- record of that earlier run is not this run's, so a read whose answer
     -- could turn on it is refused ('finishNormRead'; the GM session's decision of 2026-12-26, pending Meng's review,
     -- on the treaty cut in two calls)
   }
+
+-- | Whether a run goes on from an earlier one ('dlResumedRun').
+data ResumedRun
+  = FreshRun
+    -- ^ it arms nothing that an earlier run left
+  | ResumedHere
+    -- ^ it goes on from a run of this evaluation, whose record is in the log before 'dlRunStart'
+  | ResumedElsewhere
+    -- ^ it goes on from a residual that another evaluation left (its mark carries
+    -- another epoch, or is not yet worked out): that record is not in this log at all
+  deriving stock (Eq, Show)
 
 -- | The step log: steps kept, no fates written.
 newDeonticLog :: IO DeonticLog
@@ -646,4 +658,4 @@ newDeonticLogWith keep write =
   MkDeonticLog <$> newIORef mempty <*> newIORef Map.empty <*> newIORef Map.empty <*> newIORef Map.empty
     <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
-    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef False
+    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef FreshRun
