@@ -1948,7 +1948,9 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- checked on its own (@l4 check@, the editor), so they are dropped
         -- here: otherwise they would reach a row's @diagnostics@ or a service
         -- error twice over, about text nobody wrote, and fail a request that
-        -- the author's file did not fail. A filter here,
+        -- the author's file did not fail. The author's own file is checked by
+        -- @l4 batch@ with no request set (Step 2 of its command), and by the
+        -- service when a file is deployed, so it reports them there. A filter here,
         -- where the diagnostics are made, and not one in each consumer, so that
         -- no consumer has to know of it. (Decided by Claude 2026-12-26, pending
         -- Meng's review.)

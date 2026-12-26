@@ -207,7 +207,8 @@ OpenFisca output as float32-approximate, not exact.
   Order your `DECLARE … IS ONE OF` so the first listed value is the safe/natural default.
 - **An input has no default of its own in L4** (checked).
   `TYPICALLY` has been removed, so no default is written out: OpenFisca's own default for the variable's type applies (`0.0`, `False`, `''`, the first member of an enum).
-  Write the usual value in the rule instead, or take the input as `MAYBE`; see [Writing defaults without TYPICALLY](../../../doc/reference/types/defaults-without-typically.md).
+  A usual value goes in the rule as a constant ([recipe 3 of Defaults without `TYPICALLY`](../../../doc/reference/types/defaults-without-typically.md#3-a-fixed-value-that-nobody-overrides)).
+  The export refuses a `MAYBE` input, so the page's first recipe is not for an exported rule.
   A `TYPICALLY` left in a file is an error (`check/typically-removed`), and a file that does not check is not exported.
 - **Some names are recognised** (checked).
   `members of` must return every `LIST OF` field of the group; `period reaches` and `scale tax` must match their canonical definitions; `sum`, `map`, `count`, `any`, `all`, `max` and `min` must be the prelude's.

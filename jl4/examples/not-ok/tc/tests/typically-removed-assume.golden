@@ -9,7 +9,7 @@ File: typically-removed-assume.l4
   Code: lint/deprecated-assume
   Message:
     ASSUME is an older way of introducing a name, and it is being retired.
-    Nothing is broken: the file still checks, runs and exports as before.
+    The TYPICALLY written on it is reported as an error of its own, and that stops the file.
     This one leaves
 
       `the rate`
@@ -35,5 +35,5 @@ File: typically-removed-assume.l4
   Message:
     TYPICALLY has been removed from L4. Write the usual value in the rule instead, or require the input.
     This one gave the assumed term `the rate` the standard value 3.
-    Delete the clause: a run never took an ASSUME's default as the fact's value, so no answer changes. To give a fact a usual value, make it an input of the rule that needs it and write the usual value in the rule, as above.
+    Delete the clause: a run never took an ASSUME's default as the fact's value, so no answer changes. To give a fact a usual value, make it an input of the rule that needs it and write the usual value in the rule, as the first line says.
     https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md

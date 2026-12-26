@@ -1694,7 +1694,7 @@ The warning is given once per `ASSUME`, on the declared name (for an infix patte
 ```text
 TYPICALLY has been removed from L4. Write the usual value in the rule instead, or require the input.
 This one gave the input `grace` of `with grace` the standard value 14.
-Take the input as MAYBE and write the usual value in the rule (after IMPORT prelude, `fromMaybe <value> x` is the usual value when x is NOTHING; every call then passes JUST <value> or NOTHING), or delete the clause and let every caller give a value.
+Take the input as MAYBE and write the usual value in the rule with a CONSIDER that has a WHEN NOTHING THEN <value> branch and a WHEN JUST v THEN v branch, each on its own line (the page has one); every call then passes JUST <value> or NOTHING. Or delete the clause and let every caller give a value.
 https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 ```
 

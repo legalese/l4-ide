@@ -1,0 +1,5 @@
+-- A library that writes TYPICALLY. removed-user.l4 imports it (CliTest.DeprecatedTypically).
+GIVEN r IS A NUMBER TYPICALLY 3
+      base IS A NUMBER
+GIVETH A NUMBER
+scaled MEANS r TIMES base

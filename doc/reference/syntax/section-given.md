@@ -160,7 +160,7 @@ needs more than one section input spelled
   `foo`
 
 and there is no way to say which of them a value is for -- whichever one you
-supplied, the other would fall back to its own default.
+supplied, the other would still have no value.
 
 The inputs are:
   `1`.foo (defined at fruit.l4:17:11-14)
@@ -262,7 +262,7 @@ takes the same form. This is the one thing an `ASSUME` never had; against an
 **The value you supply is checked against the kind of thing the `GIVEN` line
 says it is** — not against whatever that name happens to mean where you are
 writing. That matters because a name can mean something else there. A `WHERE`
-line, for instance, hides a section `GIVEN` completely (the name on its `GIVEN` line is the one the rule reads):
+line, for instance, hides a section `GIVEN` completely:
 
 ```l4
 § `Rates`

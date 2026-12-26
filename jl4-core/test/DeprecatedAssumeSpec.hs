@@ -155,6 +155,14 @@ spec = describe "ASSUME deprecation warning" $ do
       , "ASSUME rate IS A NUMBER TYPICALLY 0.2"
       , "ASSUME `is large` n IS A NUMBER TYPICALLY 5"
       ]
-    length msgs `shouldBe` 3
-    mapM_ (`shouldNotSatisfy` Text.isInfixOf "TYPICALLY") msgs
-    mapM_ (`shouldSatisfy` Text.isInfixOf "Nothing is broken") msgs
+    case msgs of
+      [plain, withDefault, headWithInputs] -> do
+        -- no default is named, and the suggested line never carries one
+        mapM_ (`shouldNotSatisfy` Text.isInfixOf "TYPICALLY 0.2") msgs
+        mapM_ (`shouldNotSatisfy` Text.isInfixOf "TYPICALLY 5") msgs
+        -- an ASSUME with no default keeps its reassurance; one that has a TYPICALLY
+        -- must not say that nothing is broken beside the error that stops the file
+        plain `shouldSatisfy` Text.isInfixOf "Nothing is broken"
+        mapM_ (`shouldNotSatisfy` Text.isInfixOf "Nothing is broken") [withDefault, headWithInputs]
+        mapM_ (`shouldSatisfy` Text.isInfixOf "reported as an error of its own") [withDefault, headWithInputs]
+      _ -> expectationFailure ("expected three warnings, got " <> show (length msgs))

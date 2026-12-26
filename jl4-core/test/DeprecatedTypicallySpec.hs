@@ -81,10 +81,10 @@ url = "https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defa
 
 -- | The advice each site gets, as the error words it.
 inputAdvice, sectionAdvice, fieldAdvice, assumeAdvice, withalAdvice :: Text
-inputAdvice = "Take the input as MAYBE and write the usual value in the rule (after IMPORT prelude, `fromMaybe <value> x` is the usual value when x is NOTHING; every call then passes JUST <value> or NOTHING), or delete the clause and let every caller give a value."
+inputAdvice = "Take the input as MAYBE and write the usual value in the rule with a CONSIDER that has a WHEN NOTHING THEN <value> branch and a WHEN JUST v THEN v branch, each on its own line (the page has one); every call then passes JUST <value> or NOTHING. Or delete the clause and let every caller give a value."
 sectionAdvice = "A heading can no longer give a value that a call may override. Write it as a plain definition (name MEANS <value>), which no call can override; or make it an input of each rule that needs it: declare it in that rule's GIVEN (a rule written with DECIDE also names it in its head), and pass it at each call."
 fieldAdvice = "Delete the clause and write the field wherever a value of this type is built, including where it was left to the default (Type WITH field IS value, other IS value); a record that leaves a field out is refused."
-assumeAdvice = "Delete the clause: a run never took an ASSUME's default as the fact's value, so no answer changes. To give a fact a usual value, make it an input of the rule that needs it and write the usual value in the rule, as above."
+assumeAdvice = "Delete the clause: a run never took an ASSUME's default as the fact's value, so no answer changes. To give a fact a usual value, make it an input of the rule that needs it and write the usual value in the rule, as the first line says."
 withalAdvice = "Write every field of the record out (Type WITH field IS value, other IS value) where WITHAL stood."
 
 -- | An error in its short form: four lines, no more. The first says that the
@@ -316,7 +316,7 @@ spec = describe "TYPICALLY and WITHAL removal errors" $ do
         [m] -> shortForm "TYPICALLY" "This one gave the assumed term `rate` the standard value 0.2." assumeAdvice m
         other -> expectationFailure ("expected one error, got " <> show (length other))
       case [ Text.unlines (TC.prettyCheckError err) | MkCheckErrorWithContext err@(CheckWarning (DeprecatedAssume _)) _ <- d.everything ] of
-        [m] -> m `shouldNotSatisfy` Text.isInfixOf "TYPICALLY"
+        [m] -> m `shouldNotSatisfy` Text.isInfixOf "TYPICALLY 0.2"
         other -> expectationFailure ("expected one ASSUME warning, got " <> show (length other))
 
     it "does not report twice when a section GIVEN shares the ASSUME's name" $ do
@@ -340,6 +340,9 @@ spec = describe "TYPICALLY and WITHAL removal errors" $ do
           ]
         vfs = vfsFromList [("defs", defs)]
 
+    -- The API reports the importer's own diagnostics; a command that refuses an
+    -- importer of a library that does not check (l4 run: import/module-has-errors)
+    -- does so where it reads the imports, which this call does not.
     it "is not told of the import's clauses (the importer has none of its own)" $ do
       d <- checkIn vfs $ Text.unlines
         [ "IMPORT defs"

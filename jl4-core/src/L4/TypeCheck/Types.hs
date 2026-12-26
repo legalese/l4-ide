@@ -965,6 +965,9 @@ data DeprecatedAssumeInfo = MkDeprecatedAssumeInfo
     -- @AKA@, so the advice names them.
   , annotated :: Bool
     -- ^ A @\@desc@ or @\@ref@ was written above the @ASSUME@; it moves with it.
+  , hasTypically :: Bool
+    -- ^ The @ASSUME@ carries a @TYPICALLY@, which has an error of its own
+    -- ('TypicallyRemoved'): the message must not say that nothing is broken.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData

@@ -30,15 +30,40 @@ clash, clashRows :: FilePath
 clash = dir </> "clash.l4"
 clashRows = dir </> "clash.json"
 
+removed, removedRows, removedUser, removedUserRows :: FilePath
+removed = dir </> "removed.l4"
+removedRows = dir </> "removed.json"
+removedUser = dir </> "removed-user.l4"
+removedUserRows = dir </> "removed-user.json"
+
 fixtures :: [FilePath]
-fixtures = [clash, clashRows]
+fixtures =
+  [ clash, clashRows, removed, removedRows, removedUser, removedUserRows
+  , dir </> "removed-lib.l4"
+  ]
 
 -- | The rows @l4 batch@ printed, one JSON object a line.
 rowsOf :: String -> [Value]
 rowsOf sout = [ v | l <- lines sout, Right v <- [Aeson.eitherDecode (BSL8.fromStrict (TE.encodeUtf8 (T.pack l)))] ]
 
 spec :: FilePath -> Spec
-spec bin = describe "the TYPICALLY deprecation warning, in l4 check and in l4 batch" $ do
+spec bin = describe "TYPICALLY and WITHAL removed, in l4 batch" $ do
+
+  -- The wrapper that l4 batch writes after the author's file declares each
+  -- input's default with a TYPICALLY of its own, and the type-check rule drops
+  -- the errors about it for a program that carries a request. The author's own
+  -- file is checked with no request set, so it must still be refused.
+  it "l4 batch refuses a file that writes TYPICALLY, and does not answer the row at the default" $ do
+    Output code sout serr <- runL4 bin ["batch", removed, "--inputs", removedRows, "-e", "the rent is late"]
+    code `shouldBe` ExitFailure 1
+    (sout <> serr) `shouldSatisfy` ("TYPICALLY has been removed from L4" `isInfixOf`)
+    sout `shouldNotSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+
+  it "l4 batch refuses a file that imports a library that writes TYPICALLY" $ do
+    Output code sout serr <- runL4 bin ["batch", removedUser, "--inputs", removedUserRows, "-e", "scale it"]
+    code `shouldBe` ExitFailure 1
+    sout `shouldNotSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+    (sout <> serr) `shouldSatisfy` (\ o -> "TYPICALLY has been removed from L4" `isInfixOf` o || "module-has-errors" `isInfixOf` o)
 
   it "l4 batch of a program that does not check gives its error and no deprecation warning" $ do
     Output code sout serr <- runL4 bin ["batch", clash, "--inputs", clashRows, "-e", "with grace"]

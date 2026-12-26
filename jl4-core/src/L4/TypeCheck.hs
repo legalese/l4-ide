@@ -1427,7 +1427,7 @@ inferAssume origin (MkAssume ann _tysig appForm (Just (Type _tann)) _mTypically)
     d <- lookupAssumeCheckedByAnno ann
     let MkAssume _ _ rappForm _ _ = d.payload
     warnDeprecatedAssume origin ann (getName appForm) AssumeTypeRole
-      (Just ("DECLARE " <> prettyLayout rappForm)) []
+      (Just ("DECLARE " <> prettyLayout rappForm)) [] False
     pure (d.payload, d.publicNames)
 inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
   -- declaration of a term
@@ -1455,14 +1455,14 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
           -- signature's result is still a fresh inference variable
           -- ('scanFunSigAssume' merges the @IS A@ type into the signature
           -- only when a GIVEN is present), and only the 'expect' above ties
-          -- the two together. The @TYPICALLY@ default, if any, travels onto
-          -- the suggested line: a section @GIVEN@ carries one the same way.
+          -- the two together.
           let declaredType = fromMaybe dHead.resultType rmt
               role = assumeRoleOf dHead declaredType
           let replacementLine = assumeReplacementLine dHead declaredType role
           warnDeprecatedAssume origin ann headName role
             replacementLine
             (assumeAliases dHead.rappForm)
+            (isJust mTypically)
           -- An author-written ASSUME's TYPICALLY. A section GIVEN's is reported
           -- from the section, where its keyword is.
           case origin of
@@ -1481,9 +1481,9 @@ inferAssume origin (MkAssume ann _tysig appForm mt mTypically) = do
 
 -- | The deprecation warning for an author-written @ASSUME@ ('DeprecatedAssume');
 -- nothing for the checker's own section-@GIVEN@ elaborations.
-warnDeprecatedAssume :: AssumeOrigin -> Anno -> Name -> AssumeRole -> Maybe Text -> [Name] -> Check ()
-warnDeprecatedAssume SectionGivenElaboration _ _ _ _ _ = pure ()
-warnDeprecatedAssume origin ann n role mReplacement aliases =
+warnDeprecatedAssume :: AssumeOrigin -> Anno -> Name -> AssumeRole -> Maybe Text -> [Name] -> Bool -> Check ()
+warnDeprecatedAssume SectionGivenElaboration _ _ _ _ _ _ = pure ()
+warnDeprecatedAssume origin ann n role mReplacement aliases hasTypically =
   addWarning $ DeprecatedAssume MkDeprecatedAssumeInfo
     { name = n
     , role
@@ -1493,6 +1493,7 @@ warnDeprecatedAssume origin ann n role mReplacement aliases =
     , replacement = mReplacement
     , aliases
     , annotated = isJust ann.extra.desc || isJust (view annRef ann)
+    , hasTypically
     }
 
 -- | The error for one @TYPICALLY \<default\>@ clause ('TypicallyRemoved'), drawn
@@ -1511,8 +1512,12 @@ reportTypicallyRemoved site owner0 ann n (Just d) = do
   -- An input of a rule is named after the rule: the nearest definition being
   -- checked, which is where the input is written.
   ctx <- asks (.errorContext)
-  let owner = case site of
-        TypicallyOnInput -> owner0 <|> enclosingDefinition ctx
+  -- The owner of a mixfix rule's input is read off its head as written, which
+  -- starts with the input itself; an owner that is the input's own name says
+  -- nothing, and is left out.
+  let notItself o = if rawNameToText (rawName o) == rawNameToText (rawName n) then Nothing else Just o
+      owner = case site of
+        TypicallyOnInput -> (owner0 <|> enclosingDefinition ctx) >>= notItself
         _                -> owner0
   addError $ TypicallyRemoved MkTypicallyRemovedInfo
     { range = typicallyClauseRange ann d
@@ -10548,7 +10553,7 @@ prettyCheckError (AmbiguousRootBinders root spelling binders) =
   , "  " <> quotedName spelling
   , ""
   , "and there is no way to say which of them a value is for -- whichever one you"
-  , "supplied, the other would fall back to its own default."
+  , "supplied, the other would still have no value."
   , ""
   , "The inputs are:"
   ] ++ map (\ b -> "  " <> prettyResolvedWithRange b) binders ++
@@ -11138,19 +11143,19 @@ prettyCheckError (SuppliedComputedField fieldName) =
 prettyCheckError (TypicallyValueNotALiteral n) =
   [ "The TYPICALLY value for " <> quotedName n <> " must be a literal:"
   , "a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING."
-  , "If the usual value needs an expression, write no TYPICALLY (it is deprecated):"
+  , "TYPICALLY has been removed from L4, so write none. If the usual value needs an expression:"
   , "for an input, declare it IS A MAYBE …, and read it with a CONSIDER whose"
   , "WHEN NOTHING branch is the expression; for a field, write the expression"
   , "where the record is built."
   ]
 prettyCheckError (TypicallyRequiresType n) =
   [ quotedName n <> " has a TYPICALLY default but no explicit type."
-  , "Add a type annotation (for example IS A NUMBER) so the default can be type-checked."
+  , "TYPICALLY has been removed from L4: delete the clause."
   ]
 prettyCheckError (TypicallyOnComputedField n) =
   [ quotedName n <> " is a computed field (it has a MEANS clause), so its value always comes"
-  , "from the MEANS expression and a TYPICALLY default would never be used."
-  , "Remove the TYPICALLY, or make the field a stored one by removing the MEANS."
+  , "from the MEANS expression, so a TYPICALLY default would never have been used."
+  , "TYPICALLY has been removed from L4: delete the clause."
   ]
 prettyCheckError (MeansOnAlternativeField con fld) =
   [ quotedName fld <> " is a field of the alternative " <> quotedName con <> " and has a MEANS clause,"
@@ -11188,9 +11193,9 @@ prettyCheckError (TypicallyRemoved info) =
       TypicallyOnRecordField  -> fieldAdvice
       TypicallyOnPayloadField -> fieldAdvice
       TypicallyOnAssume ->
-        "Delete the clause: a run never took an ASSUME's default as the fact's value, so no answer changes. To give a fact a usual value, make it an input of the rule that needs it and write the usual value in the rule, as above."
+        "Delete the clause: a run never took an ASSUME's default as the fact's value, so no answer changes. To give a fact a usual value, make it an input of the rule that needs it and write the usual value in the rule, as the first line says."
     inputAdvice =
-      "Take the input as MAYBE and write the usual value in the rule (after IMPORT prelude, `fromMaybe <value> x` is the usual value when x is NOTHING; every call then passes JUST <value> or NOTHING), or delete the clause and let every caller give a value."
+      "Take the input as MAYBE and write the usual value in the rule with a CONSIDER that has a WHEN NOTHING THEN <value> branch and a WHEN JUST v THEN v branch, each on its own line (the page has one); every call then passes JUST <value> or NOTHING. Or delete the clause and let every caller give a value."
     fieldAdvice =
       "Delete the clause and write the field wherever a value of this type is built, including where it was left to the default (Type WITH field IS value, other IS value); a record that leaves a field out is refused."
 prettyCheckError (WithalRemoved info) =
@@ -11200,8 +11205,8 @@ prettyCheckError (WithalRemoved info) =
   , defaultsWithoutTypicallyUrl
   ]
 prettyCheckError (TypicallyOnTypeVariable n) =
-  [ quotedName n <> " is a type, which cannot carry a TYPICALLY default value."
-  , "TYPICALLY can give a default to a DECLARE field, a GIVEN input, or an ASSUME."
+  [ quotedName n <> " is a type, which cannot carry a default value."
+  , "TYPICALLY has been removed from L4: delete the clause."
   ]
 prettyCheckError (ExportAssumeArityInput fnName paramName arity) =
   [ "The @export rule " <> quotedName (getActual fnName)
@@ -11631,9 +11636,6 @@ prettyCheckError (RegulativeActorMismatch party performer actionName) =
 defaultsWithoutTypicallyUrl :: Text
 defaultsWithoutTypicallyUrl = "https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md"
 
--- | The caution every deprecation warning of TYPICALLY and WITHAL gives: the
--- replacements, which the manual describes site by site, can change an answer.
-
 prettyCheckWarning :: CheckWarning -> [Text]
 prettyCheckWarning = \ case
   PatternMatchRedundant b ->
@@ -11990,7 +11992,8 @@ prettyCheckWarning = \ case
       reassurance = case (info.role, info.place) of
         (AssumeUntypedRole, AtTopLevel) ->
           "Retiring it breaks nothing, but an @export cannot read this one while it has no type."
-        _ -> "Nothing is broken: the file still checks, runs and exports as before."
+        _ | info.hasTypically -> "The TYPICALLY written on it is reported as an error of its own, and that stops the file."
+          | otherwise -> "Nothing is broken: the file still checks, runs and exports as before."
       n = info.name
       shown = "  " <> quotedName n
       line = fromMaybe ("GIVEN " <> prettyLayout n <> " IS A <type>") info.replacement

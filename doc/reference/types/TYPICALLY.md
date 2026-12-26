@@ -16,7 +16,7 @@ Its last line is the address of the page [Defaults without `TYPICALLY`](defaults
 `TYPICALLY` gave an input, a record field or a field of a choice a usual value that a case could leave out.
 Where that value is wanted now, write it in the rule:
 
-- **An input a caller may leave out:** make the input a `MAYBE`, and write the usual value in the rule (after `IMPORT prelude`, `fromMaybe <value> x`).
+- **An input a caller may leave out:** make the input a `MAYBE`, and write the usual value in the rule with a `CONSIDER` that has a `WHEN NOTHING THEN <value>` branch and a `WHEN JUST v THEN v` branch, each on its own line.
 - **A record built with its usual values:** write every field wherever the record is built.
 - **A value on a section `GIVEN`:** write a plain definition (`name MEANS <value>`), or make it an input of each rule that needs it.
 
