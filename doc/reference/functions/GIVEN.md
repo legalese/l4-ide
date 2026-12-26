@@ -69,8 +69,9 @@ GIVETH A NUMBER
 ```
 
 A type parameter is not passed when the function is called: `` `number of items in` (LIST 1, 2, 3) `` gives `3`.
-A function with a type parameter must write all its types: a `GIVETH`, and the type of each input.
+A function that has a type parameter in its own `GIVEN` must write all its types: a `GIVETH`, and the type of each input.
 L4 refuses one that leaves a type out, and names it.
+A rule under a [section `GIVEN`](../syntax/section-given.md) that declares a type parameter is not held to this.
 [FOR ALL](../types/for-all.md) writes the same kind of type for an `ASSUME`.
 
 ### Descriptions of inputs
@@ -123,7 +124,7 @@ GIVETH A MAYBE NUMBER
 
 `GIVETH` is optional for an ordinary rule: without it, L4 infers the result type.
 Writing it makes the rule easier to read and lets the type checker report a body that gives the wrong type.
-A rule with a type parameter (`GIVEN a IS A TYPE`) must write it, and the type of each input too; see [Type parameters](#type-parameters).
+A rule whose own `GIVEN` has a type parameter (`GIVEN a IS A TYPE`) must write it, and the type of each input too; see [Type parameters](#type-parameters).
 
 A rule that returns obligations has the result type `DEONTIC Party Action`; see [DEONTIC](../regulative/DEONTIC.md).
 

@@ -27,10 +27,10 @@ File: ordinary-rule-fixed-by-general-rule.l4
   Severity: DiagnosticSeverity_Error
   Code: check/untyped-rule-bound-to-type-variable
   Message:
-    A rule that leaves some of its types out was used inside a rule that works for any type.
-    That fixed its type to `a`, a type that exists only inside that rule (written at ordinary-rule-fixed-by-general-rule.l4:14:7-8):
+    A rule that leaves some of its types out was used, directly or through another rule,
+    inside a rule that works for any type. That fixed its type to `a`, a type that exists only inside that rule (written at ordinary-rule-fixed-by-general-rule.l4:14:7-8):
 
       helper (defined at ordinary-rule-fixed-by-general-rule.l4:12:1-7)
 
-    So it cannot be used anywhere else. Write its types:
-    a GIVEN with the type of each input, and a GIVETH with the type of the result.
+    So it cannot be used anywhere else.
+    Write the types of `helper`: a GIVEN with the type of each input, and a GIVETH with the type of the result.

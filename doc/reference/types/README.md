@@ -82,7 +82,7 @@ A rule that works for any type must write all its types: its `GIVETH`, and the t
 L4 refuses it when one is left out, and says which.
 An ordinary rule, one with no type parameter, may leave `GIVETH` or an input's type out, and L4 infers it from the rule.
 Example: [type-inference-example.l4](type-inference-example.l4).
-Do not leave the types out of an ordinary rule that a rule working for any type calls: the call fixes its types to that rule's type parameter, and L4 refuses every other use of it.
+Do not leave the types out of an ordinary rule that a rule working for any type calls with a value of its type parameter: that call fixes the ordinary rule's types to the type parameter, and L4 then refuses its use at any other type.
 Write its types.
 
 ## Comparison with other languages

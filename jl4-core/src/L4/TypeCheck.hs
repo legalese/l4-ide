@@ -655,10 +655,12 @@ isJsonDecode = \ case
 -- no signature can be given a type parameter of the definition that uses it,
 -- as @DECIDE d IS JSONDECODE …@ is by a CONSIDER on @d@ under
 -- @GIVETH AN EITHER STRING a@ in another definition (measured 2026-11-21).
--- That is still so for an ordinary rule used only there. Where it makes the
--- rule fail elsewhere, the check says so ('UntypedRuleBoundToTypeVariable'),
--- and a rule that says @IS A TYPE@ cannot leave a type out
--- ('RuleLeavesTypesOut'; decided by Claude 2026-12-26, pending Meng's review).
+-- That ruling stands: such a rule is an ordinary rule, and may leave its types
+-- out. What changed (decided by Claude 2026-12-26, pending Meng's review) is
+-- that a rule that says @IS A TYPE@ cannot leave a type out of its own
+-- ('RuleLeavesTypesOut'), and that a later use of an ordinary rule that was
+-- fixed to such a type variable is reported by name
+-- ('UntypedRuleBoundToTypeVariable') instead of as an internal fault.
 --
 -- Only those that the type of one of its JSONDECODEs mentions are collected,
 -- because they are all that the two passes ask about. Such a name is made in
@@ -10087,16 +10089,24 @@ scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
 -- section @GIVEN@, which does not write the section's type variable itself.
 -- A rule with several clauses is read by the @GIVEN@ it is written with.
 refuseTypesLeftOut :: Decide Name -> Check ()
-refuseTypesLeftOut (MkDecide _ (MkTypeSig _ (MkGivenSig _ otns) mgiveth) appForm _)
+refuseTypesLeftOut (MkDecide _ tysig@(MkTypeSig _ (MkGivenSig _ otns) mgiveth) appForm _)
   | any declaresType otns
   , let noGiveth = isNothing mgiveth
         untyped  = [ n | MkOptionallyTypedName _ n Nothing _ <- otns ]
   , noGiveth || not (null untyped)
-  = addError (RuleLeavesTypesOut (getName appForm) noGiveth untyped)
+  = addError (RuleLeavesTypesOut (ruleName tysig appForm) noGiveth untyped)
   | otherwise = pure ()
   where
     declaresType (MkOptionallyTypedName _ _ (Just (Type _)) _) = True
     declaresType _                                              = False
+    -- A mixfix rule is named at its first keyword, as 'scanFunSigDecide' names
+    -- it, and not by the input that stands first in the line: the line
+    -- @x `is same as` y MEANS …@ defines @is same as@.
+    ruleName sig af@(MkAppForm _ headName args _) =
+      case extractMixfixInfo sig af of
+        Just info
+          | k : _ <- [ n | (n, MixfixKeyword _) <- zip (headName : args) info.pattern ] -> k
+        _ -> headName
 
 -- | The name a mixfix rule's calls refer to, such as @_ plus _@. It carries
 -- the location of the rule's own name, read off a hole as a clause's
@@ -11021,21 +11031,27 @@ prettyCheckError (RuleLeavesTypesOut n noGiveth untyped) =
   ]
 prettyCheckError (UntypedRuleBoundToTypeVariable rules tv) =
   [ case rules of
-      [_] -> "A rule that leaves some of its types out was used inside a rule that works for any type."
-      _   -> "Rules that leave some of their types out were used inside a rule that works for any type."
-  , "That fixed " <> pronoun <> " type to " <> quotedName (getOriginal tv)
+      [_] -> "A rule that leaves some of its types out was used, directly or through another rule,"
+      _   -> "Rules that leave some of their types out were used, directly or through other rules,"
+  , "inside a rule that works for any type. That fixed " <> pronoun <> " type to " <> quotedName (getOriginal tv)
       <> ", a type that exists only inside that rule" <> writtenAt (rangeOf (getOriginal tv)) <> ":"
   , ""
   ]
-  <> [ "  " <> prettyResolvedWithRange r | r <- rules ] <>
+  <> [ "  " <> prettyResolvedWithRange r | (r, _) <- rules ] <>
   [ ""
   , case rules of
-      [_] -> "So it cannot be used anywhere else. Write its types:"
-      _   -> "So they cannot be used anywhere else. Write their types:"
-  , "a GIVEN with the type of each input, and a GIVETH with the type of the result."
+      [_] -> "So it cannot be used anywhere else."
+      _   -> "So they cannot be used anywhere else."
   ]
+  <> [ "Write the types of " <> oxford (named ordinary) <> ": a GIVEN with the type of each input, and a GIVETH with the type of the result."
+     | not (null ordinary) ]
+  <> [ "Give " <> oxford (named assumes) <> (case assumes of { [_] -> " (an ASSUME) its type."; _ -> " (ASSUMEs) their types." })
+     | not (null assumes) ]
   where
     pronoun = case rules of { [_] -> "its"; _ -> "their" }
+    ordinary = [ r | (r, False) <- rules ]
+    assumes  = [ r | (r, True) <- rules ]
+    named rs = [ quotedName (getOriginal r) | r <- rs ]
     writtenAt = \ case
       Nothing -> ""
       Just rng -> " (written at " <> prettySrcRange rng <> ")"

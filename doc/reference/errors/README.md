@@ -840,7 +840,7 @@ A rule with no type parameter may still leave its types out, and L4 infers them:
 
 ### A rule with no types written, used inside one that works for any type
 
-**Error:** ``A rule that leaves some of its types out was used inside a rule that works for any type. That fixed its type to `a`, a type that exists only inside that rule``, followed by the rule that left its types out and where it is defined
+**Error:** ``A rule that leaves some of its types out was used, directly or through another rule, inside a rule that works for any type. That fixed its type to `a`, a type that exists only inside that rule``, followed by the rule that left its types out and where it is defined
 
 ```l4
 helper x MEANS x
