@@ -3182,7 +3182,9 @@ candidateParty closed known scope raw = case raw.roParty of
               Nothing
                 | isLocal (getUnique r) ->
                     readIORef rf.pointer >>= \ case
-                      Unevaluated _ e' env' | depth > 0 -> do
+                      -- the placeholder a recorded part holds is no party that anyone wrote
+                      -- ('laterPlaceholder', legalese/l4-ide#1376)
+                      Unevaluated _ e' env' | depth > 0, not (isLaterPlaceholder e') -> do
                         n <- readIORef budget
                         if n <= 0
                           then writeIORef tooBig True *> pure (Var a r)

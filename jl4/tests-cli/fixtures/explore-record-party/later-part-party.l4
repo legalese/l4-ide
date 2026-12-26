@@ -1,0 +1,38 @@
+-- legalese/l4-ide#1376: the explorer's candidate party read the placeholder as the party
+-- "…" and tried the act of a party that does not exist. It refuses a party that is a
+-- recorded part worked out later, as it refuses any name the contract has not worked out.
+
+-- candidateParty (WhatIf.hs) at a recorded value's placeholder: the party of an
+-- obligation is a name bound by a pattern to a recorded field that is a placeholder.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF go, check
+
+DECLARE Who HAS
+  heavy IS A NUMBER
+  name IS A STRING
+
+bob MEANS Who (sum (range 1 3000)) "Bob"
+
+GIVEN w IS A Who
+GIVETH A DEONTIC STRING Act
+`checks` w MEANS
+  CONSIDER w
+  WHEN Who h n THEN
+    PARTY n MUST check WITHIN 5
+    HENCE COMMIT `closed` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC STRING Act
+c MEANS
+  PARTY "rex" MUST go PROVIDED (bob's name) EQUALS "Bob" WITHIN 5
+  HENCE (RECORD `rb` IS bob HENCE `checks` (fromMaybe bob (RECALL `rb`)))
+
+GIVEN closed IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never closed` MEANS null closed
+
+#TRACE c AT 0 WITH
+  PARTY "rex" DOES go AT 0
+  PARTY "Bob" DOES check AT 1
+  WAITUNTIL 2

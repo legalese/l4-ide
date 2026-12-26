@@ -8761,6 +8761,9 @@ knownClash rf pat = case pat of
   PatExpr _ e | not (isLiteral e) -> pure Undecided
   _ -> readThunk rf >>= \ case
     WHNF v                      -> verdictOn v
+    -- the placeholder a recorded part holds for a reader that evaluates nothing is no text
+    -- anyone wrote ('laterPlaceholder', legalese/l4-ide#1376)
+    Unevaluated _ e _ | isLaterPlaceholder e -> pure Undecided
     Unevaluated _ (Lit _ lit) _ -> verdictOn =<< runLit lit
     Unevaluated{}               -> pure Undecided
     WHNFWhen{}                  -> pure Undecided
@@ -10680,6 +10683,8 @@ readRefTerm budget r = do
   left <- liftIO (readIORef budget)
   if left <= 0 then pure Nothing else readThunk r >>= \ case
     WHNF v -> readValueTerm budget v
+    -- not the placeholder a recorded part holds ('laterPlaceholder', legalese/l4-ide#1376)
+    Unevaluated _ e _ | isLaterPlaceholder e -> pure Nothing
     Unevaluated _ (Lit _ lit) _ -> readValueTerm budget =<< runLit lit
     Unevaluated _ (App _ n []) env | Just r' <- Map.lookup (getUnique n) env -> hop r'
     Unevaluated _ (Var _ n) env    | Just r' <- Map.lookup (getUnique n) env -> hop r'
@@ -12701,6 +12706,8 @@ extractTimezoneString env (App _ nameRef []) = do
         -- peek only (no read recorded): matches baseline behaviour of
         -- accepting a previously-forced cached string (see T6)
         WHNFWhen _ (ValString s) _ _ -> (thunk, Just s)
+        -- not the placeholder a recorded part holds ('laterPlaceholder', legalese/l4-ide#1376)
+        Unevaluated _ e _ | isLaterPlaceholder e -> (thunk, Nothing)
         Unevaluated _ (Lit _ (StringLit _ s)) _ -> (thunk, Just s)
         _ -> (thunk, Nothing)
     Nothing -> pure Nothing
