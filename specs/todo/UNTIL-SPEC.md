@@ -518,6 +518,9 @@ Built: the language, with each ending line's own `HENCE` and `EXPIRES AFTER`; th
   Ending lines look at an act before the part does, and after the deadlines that the event shows have passed, so a read in one of them about the part has one answer, and is not refused as a read beside a sibling's entry would be.
   One entry can come late: an `RAND` says that it breached only when its other side is done.
   That is let through where the breach is the breach of the whole part, since the breach stands whatever the ending line answers, and is refused under an `ROR`.
+  Two rare cases are left.
+  After such a breach, `OUTSTANDING` in an ending line says yes of the other duty, which nobody needs to do any more: the breach stands, but a later failure of that duty is missing from the list of what was breached.
+  And an `EVERY … ONCE ALL HAVE` without a `LEST` is still refused by name, when one member's own deadline has passed and another's has not.
   It is refused where a side of the part has not been run (item 5 below).
 - **An `ROR` with a side that refuses** holds the refusal (card S1 in `NORM-LOG-SPEC.md`), so the order of §2 holds inside it.
   A refusal in a part, outside an `ROR`, is the answer of the whole.
