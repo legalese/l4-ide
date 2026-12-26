@@ -4,8 +4,11 @@
 -- on the file as the server has it (unsaved edits included), and answers with
 -- the command's JSON report and its text report, uncoloured.
 -- That is so on main. On unstable, since the sync of 2026-12-19 (D1 of
--- legalese/l4-ide#1121), the commands' reports are their own, and so are the
--- analyses of @l4 verify@ and @l4 coverage@; "the command" below means main's.
+-- legalese/l4-ide#1121), the reports of @l4 coverage@ and @l4 prove@ are their
+-- own, and so are their analyses; "the command" below means main's for those.
+-- @l4/verify@ is @l4 verify@ again (decided by Claude 2026-12-26, pending Meng's
+-- review): one analysis, "LSP.L4.Analysis.Verify", which the command prints and
+-- the request answers with, held to each other by l4-lsp-test.
 -- The verdicts of @l4/prove@ are the command's: both ask "L4.Prove.Engine".
 --
 -- The parameters are the command's options, named as JSON names them, and are

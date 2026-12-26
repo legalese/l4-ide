@@ -7,9 +7,13 @@
 -- an example needs; it is a program, not a shell script, so these examples run
 -- on Windows too.
 -- On main, l4-agreement-test holds the reports to the @l4@ commands'; this
--- tree has no such suite, and its commands are a separate implementation (D1
--- of the sync of 2026-12-19), so the last examples run the library's own
--- verdicts with a real z3 instead.
+-- tree has no such suite. For @l4/verify@ the command and the request are one
+-- analysis (@LSP.L4.Analysis.Verify@, decided by Claude 2026-12-26, pending
+-- Meng's review), and the last examples of the suite hold the request's report
+-- to the command's, on every fixture of the command's tests. @l4 coverage@
+-- and @l4 prove@ are still a separate implementation from their requests (D1
+-- of the sync of 2026-12-19), so those examples run the library's own verdicts
+-- with a real z3 instead.
 -- A hover on an @#ASSERT@ over an ASSUME is proved the same way, and stops the
 -- same way, and so is the Inspector's @l4/proveAssertion@, which gives a
 -- verdict again without a solver when an edit leaves the assertion as it was.
@@ -18,20 +22,26 @@ module AnalysisRequestsSpec (spec) where
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.Chan (readChan)
 import Control.Exception (IOException, evaluate, try)
-import Control.Monad (when)
+import Control.Monad (forM_, when)
 import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
 import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Aeson.Types (Parser, parseMaybe)
+import Data.List (isPrefixOf, isSuffixOf, sort)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import qualified Data.Text.Encoding as Text
+import qualified Data.Text.IO as Text
 import GHC.Clock (getMonotonicTime)
-import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
+import System.Directory (copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, exeExtension, findExecutable, listDirectory, makeAbsolute, removeFile)
 import System.Environment (lookupEnv)
-import System.FilePath ((<.>), (</>))
+import System.FilePath (takeFileName, (<.>), (</>))
 import System.IO (hClose)
 import qualified System.Info as Info
-import System.Process (callProcess, getPid, getProcessExitCode)
+import System.Process (callProcess, getPid, getProcessExitCode, readProcessWithExitCode)
 import System.Timeout (timeout)
+
+import Language.LSP.Protocol.Types (Uri, filePathToUri)
 
 import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing, withPageUsing)
 import HangupHeard (withHangupHeard)
@@ -311,6 +321,64 @@ reportText = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "
 
 requestCancelled :: Int
 requestCancelled = -32800
+
+-- | The files that @l4 verify@'s tests in l4-cli-test run, as paths from this
+-- package's directory: those in @fixtures/verify@, and the @verify-*.l4@ files
+-- beside it. A file that another imports is among them too, which is fine: the
+-- command and the request must agree on it as well.
+verifyFixtures :: IO [FilePath]
+verifyFixtures = do
+  let fixtures = "tests-cli" </> "fixtures"
+      folder = fixtures </> "verify"
+  inFolder <- do
+    there <- doesDirectoryExist folder
+    if there then map (folder </>) . filter (".l4" `isSuffixOf`) <$> listDirectory folder else pure []
+  beside <- map (fixtures </>) . filter (\f -> "verify-" `isPrefixOf` f && ".l4" `isSuffixOf` f) <$> listDirectory fixtures
+  pure (sort [f | f <- inFolder <> beside, takeFileName f `notElem` tooWide])
+ where
+  -- main's @wide-alternatives.l4@, an OR of 22 ANDs: main skips it before the
+  -- normal form is built, which is 2^22 clauses. This tree's analysis builds
+  -- that form first, so neither the command nor the request answers it in
+  -- reasonable time or memory (stopped after ten minutes, 2026-12-26).
+  tooWide = ["wide-alternatives.l4"]
+
+-- | Ask @l4/verify@ for a file that is open under its own path, so that what it
+-- imports is found where the command finds it.
+verifyAt :: Server -> Uri -> Int -> IO ()
+verifyAt server uri n = send server $ object
+  [ "jsonrpc" .= ("2.0" :: Text)
+  , "id" .= n
+  , "method" .= ("l4/verify" :: Text)
+  , "params" .= object ["textDocument" .= object ["uri" .= uri]]
+  ]
+
+openAt :: Server -> Uri -> Text -> IO ()
+openAt server uri text = notify server "textDocument/didOpen" $ object
+  [ "textDocument" .= object
+      [ "uri" .= uri
+      , "languageId" .= ("l4" :: Text)
+      , "version" .= (1 :: Int)
+      , "text" .= text
+      ]
+  ]
+
+-- | A report without what differs between the command and the request by
+-- design: the file is named by its path or by its URI, and an option by its
+-- flag (@--max-nodes@) or by its parameter (@maxNodes@).
+readPast :: Value -> Value
+readPast = \case
+  Object o -> Object (KeyMap.map optionNames (KeyMap.delete "file" o))
+  v -> v
+ where
+  optionNames = \case
+    String t -> String (Text.replace "maxNodes=" "--max-nodes=" t)
+    Object o -> Object (KeyMap.map optionNames o)
+    Array a -> Array (fmap optionNames a)
+    v -> v
+
+-- | The report of an analysis request's answer, if it gave one.
+reportOf :: Value -> Maybe Value
+reportOf = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "report"))
 
 spec :: Spec
 spec = describe "the analysis requests" do
@@ -629,3 +697,26 @@ spec = describe "the analysis requests" do
         proveAssertion server 4 3 1
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 4) `shouldReturn` Just ("proved", 3)
         wasAsked server `shouldReturn` True
+
+  -- The command and the request are one analysis, so neither can grow a check,
+  -- a default or a field that the other lacks. Where they differ by design the
+  -- difference is read past ('readPast'), and nothing else is.
+  describe "l4/verify reports what l4 verify reports with --format json" do
+    fixtures <- runIO verifyFixtures
+    it "has fixtures to compare" do
+      fixtures `shouldSatisfy` (not . null)
+    forM_ fixtures \fixture -> it fixture do
+      l4 <- findExecutable "l4" >>= maybe (fail "l4 is not on the PATH: run this with cabal test") pure
+      path <- makeAbsolute fixture
+      (_, out, _) <- readProcessWithExitCode l4 ["verify", "--format", "json", path] ""
+      source <- Text.readFile path
+      withClientUsing (\_ -> pure ([], [])) (object []) \server -> do
+        let uri = filePathToUri path
+        openAt server uri source
+        verifyAt server uri 2
+        answer <- maybe (fail "no answer to l4/verify within 120 s") (pure . snd) =<< nextAnswer server 120
+        case Aeson.decodeStrict (Text.encodeUtf8 (Text.pack out)) of
+          Just cli -> fmap readPast (reportOf answer) `shouldBe` Just (readPast cli)
+          -- the command printed no report: it will not analyse the file, and
+          -- the request refuses it as well
+          Nothing -> errorCode answer `shouldSatisfy` (/= Nothing)
