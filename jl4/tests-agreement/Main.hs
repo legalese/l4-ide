@@ -11,6 +11,13 @@
 -- rule that may refuse as core declines it, and otherwise by agreeing with
 -- core or by leaving the answer open, never by answering differently.
 --
+-- An "agreement: trace" line runs a contract on events, and names what core
+-- leaves of it. A surface that reads directives is given a #TRACE, and one
+-- that evaluates expressions is given the same run as a call of EVALTRACE.
+-- The service and @l4 batch@ run exported rules, and a contract cannot be
+-- exported, so they are compared on rules that run a contract and answer
+-- something else.
+--
 -- The surfaces are the constructors of "Agreement.Surface", each run by a
 -- function that matches on it with no wildcard, so a new constructor fails
 -- the build until it has a runner. "Agreement.Registry" lists every door
@@ -58,8 +65,10 @@ data Prep = MkPrep
   , origCore :: Either [T.Text] CoreRun
   -- ^ core on the subject as written
   , evalCore :: Either [T.Text] CoreRun
-  -- ^ core on the subject with an #EVAL of each call after it
+  -- ^ core on the subject with an #EVAL of each call and a #TRACE of each
+  -- trace after it
   , calls :: [Call]
+  , traceCalls :: [TraceCall]
   , rows :: [PlanRow]
   , evalDir :: FilePath
   , traceDir :: FilePath
@@ -104,9 +113,11 @@ prepare bins tmp subjects helpers s = do
   origCore <- runCore vfs s.moduleName s.source
   let givenOf = either (const Map.empty) (fmap (.givens) . (.rulesByName)) origCore
       calls = callsOf s givenOf
+      traceCalls = traceCallsOf s calls
+      questions = map callQuestion calls <> map traceQuestion traceCalls
       rows = planRows s (either (const Map.empty) (.rulesByName) origCore)
       evalText = evalSource s calls
-      traceText = traceSource s calls
+      traceText = traceSource s questions
   evalCore <- runCore vfs s.moduleName evalText
   forM_ [origDir, evalDir, traceDir, rowsDir] (createDirectoryIfMissing True)
   let corpusFiles = helpers <> [(x.file, x.source) | x <- subjects]
@@ -114,7 +125,7 @@ prepare bins tmp subjects helpers s = do
   BS.writeFile (evalDir </> s.file) (TE.encodeUtf8 evalText)
   BS.writeFile (traceDir </> s.file) (TE.encodeUtf8 traceText)
   let directives = case evalCore of
-        Right c -> [(d.line, d.column, if isAssert s d.line then "#ASSERT" else "#EVAL") | d <- c.directives]
+        Right c -> [(d.line, d.column, directiveKind s traceCalls d.line) | d <- c.directives]
         Left _ -> []
       needs what = maybe (pure (Left ("found no " <> what <> " binary")))
   -- jl4-repl checks each input as a file in its working directory that holds
@@ -122,11 +133,11 @@ prepare bins tmp subjects helpers s = do
   -- runs in the module's directory: run elsewhere, it answers every input of
   -- boolean-rules.l4 "Failed to type check expression", with a REFUSE in the
   -- module or without one. So it runs in the module's directory.
-  replRun <- once $ needs "jl4-repl" (\r -> Right <$> runRepl r origDir (origDir </> s.file) calls rows) bins.repl
+  replRun <- once $ needs "jl4-repl" (\r -> Right <$> runRepl r origDir (origDir </> s.file) questions rows) bins.repl
   lspRun <- once $ needs "l4" (\l -> Right <$> runLsp l (evalDir </> s.file) directives) bins.l4
   lspPlans <- once $ needs "l4" (\l -> Right <$> runLspPlans l (origDir </> s.file) (either (const Map.empty) (.rulesByName) origCore) rows) bins.l4
   serviceRun <- once $ runService tmp s helpers calls rows
-  pure MkPrep {subject = s, origCore, evalCore, calls, rows, evalDir, traceDir, origDir, rowsDir, replRun, lspRun, lspPlans, serviceRun}
+  pure MkPrep {subject = s, origCore, evalCore, calls, traceCalls, rows, evalDir, traceDir, origDir, rowsDir, replRun, lspRun, lspPlans, serviceRun}
 
 spec :: Bins -> FilePath -> [(FilePath, T.Text)] -> [HeaderError] -> [Prep] -> Spec
 spec bins root helpers headerErrors preps = do
@@ -140,16 +151,28 @@ spec bins root helpers headerErrors preps = do
 
     -- A rule that answers DEONTIC or PROVISION is a contract rule, and
     -- contract rules cannot be deployed (the export check refuses them), so
-    -- the service has no verdict to agree on. The corpus keeps clear of them.
-    it "has no rule that answers DEONTIC or PROVISION" do
-      let found =
+    -- the service has no verdict to agree on. A contract has traces, and a
+    -- rule with cases answers something else.
+    it "has cases for no rule that answers DEONTIC or PROVISION, and traces for no other" do
+      let answersContract c n = ((.returns) =<< Map.lookup n c.rulesByName) `elem` [Just "DEONTIC", Just "PROVISION"]
+          found =
             [ (p.subject.file, n)
             | p <- preps
             , Right c <- [p.origCore]
-            , (n, r) <- Map.toList c.rulesByName
-            , r.returns `elem` [Just "DEONTIC", Just "PROVISION"]
+            , n <- [r.name | r <- p.subject.rules, answersContract c r.name]
+                <> [t.contract | t <- p.subject.traces, not (answersContract c t.contract)]
             ]
       found `shouldBe` []
+
+    -- Without this the traces could leave the corpus unseen.
+    it "has a trace that leaves a duty open, one that fulfils it and one that breaches it, each with a WAITUNTIL" do
+      let left = [t.leaves | p <- preps, t <- p.subject.traces, "WAITUNTIL" `T.isInfixOf` t.header]
+          kinds = Set.fromList (map kindOf left)
+          kindOf t
+            | t == "FULFILLED" = "fulfilled" :: T.Text
+            | "DEONTIC BREACHED" `T.isPrefixOf` t = "breached"
+            | otherwise = "open"
+      kinds `shouldBe` Set.fromList ["breached", "fulfilled", "open"]
 
     forM_ preps \p -> describe p.subject.file do
       it "checks, as written and with a call of each case after it" do
@@ -164,6 +187,19 @@ spec bins root helpers headerErrors preps = do
               | c <- p.calls
               , let v = Map.lookup c.line verdicts
               , maybe True (not . expectAgrees c.theCase.expect) v
+              ]
+        bad `shouldBe` []
+
+      unless (null p.traceCalls) $ it "has core leave of each trace what its line names" do
+        core <- needCore p
+        let verdicts = Map.fromList [(d.line, d.verdict) | d <- core.directives]
+            bad =
+              [ T.unpack c.trace.header <> ": core gives " <> maybe "nothing" show v
+              | c <- p.traceCalls
+              , let v = Map.lookup c.line verdicts
+              , case v of
+                  Just (CoreAnswers t _ False) -> t /= c.trace.leaves
+                  _ -> True
               ]
         bad `shouldBe` []
 
@@ -207,9 +243,12 @@ spec bins root helpers headerErrors preps = do
         it p.subject.file do
           core <- needCore p
           let verdicts = Map.fromList [(d.line, d.verdict) | d <- core.directives]
-              expected
-                | readsDirectives surface = verdicts
-                | otherwise = Map.filterWithKey (\l _ -> not (isAssert p.subject l)) verdicts
+              callLines = Set.fromList (map (.line) p.calls)
+              traceLines = Set.fromList (map (.line) p.traceCalls)
+              expected = case readsOf surface of
+                Directives -> verdicts
+                Expressions -> Map.restrictKeys verdicts (callLines <> traceLines)
+                ExportedRules -> Map.restrictKeys verdicts callLines
           results <- run
           unless (not (null results)) (expectationFailure "the surface has no door")
           forM_ results \(door, res) -> case res of
@@ -356,28 +395,38 @@ disagreements expected seen =
        , Map.notMember l expected
        ]
 
--- | Whether a surface reads every directive of a file, the subject's own
--- #ASSERTs among them, or only the calls it is given.
-readsDirectives :: EvalSurface -> Bool
-readsDirectives = \case
-  RunText -> True
-  RunJson -> True
-  Batch -> False
-  Trace -> False
-  ReplEval -> False
-  ReplTraceAscii -> False
-  ReplTraceDot -> False
-  ServiceDirect -> False
-  ServiceWrapper -> False
-  ServiceBatchDirect -> False
-  ServiceBatchWrapper -> False
-  McpDirect -> False
-  McpWrapper -> False
-  LspDiagnostics -> True
-  LspDirectiveResult -> True
-  LspDirectiveResultsUpdated -> True
-  BrowserEval -> True
-  BrowserEvalDirective -> True
+-- | What a surface reads: every directive of a file, the subject's own
+-- #ASSERTs among them; the calls and the traces, each as an expression; or
+-- only the calls, of rules that are exported.
+data Reads = Directives | Expressions | ExportedRules
+
+readsOf :: EvalSurface -> Reads
+readsOf = \case
+  RunText -> Directives
+  RunJson -> Directives
+  Batch -> ExportedRules
+  Trace -> Expressions
+  ReplEval -> Expressions
+  ReplTraceAscii -> Expressions
+  ReplTraceDot -> Expressions
+  ServiceDirect -> ExportedRules
+  ServiceWrapper -> ExportedRules
+  ServiceBatchDirect -> ExportedRules
+  ServiceBatchWrapper -> ExportedRules
+  McpDirect -> ExportedRules
+  McpWrapper -> ExportedRules
+  LspDiagnostics -> Directives
+  LspDirectiveResult -> Directives
+  LspDirectiveResultsUpdated -> Directives
+  BrowserEval -> Directives
+  BrowserEvalDirective -> Directives
+
+-- | The directive on a line of the file 'evalSource' writes.
+directiveKind :: Subject -> [TraceCall] -> Int -> T.Text
+directiveKind s traceCalls l
+  | isAssert s l = "#ASSERT"
+  | l `elem` map (.line) traceCalls = "#TRACE"
+  | otherwise = "#EVAL"
 
 -- | Run a surface on a subject: what it gives at each door, by line; or
 -- Nothing where the surface does not run the subject. L4.API and the
@@ -388,7 +437,7 @@ evalRunner bins p = \case
   RunText -> Just (withL4 \l -> runText l p.evalDir s.file)
   RunJson -> Just (withL4 \l -> runJson l p.evalDir s.file)
   Batch -> Just (withL4 \l -> runBatchCalls l p.origDir p.rowsDir s p.calls)
-  Trace -> Just (withL4 \l -> runTrace l p.traceDir s.file p.calls)
+  Trace -> Just (withL4 \l -> runTrace l p.traceDir s.file (map callQuestion p.calls <> map traceQuestion p.traceCalls))
   ReplEval -> Just (fromRepl (.eval))
   ReplTraceAscii -> Just (fromRepl (.traceAscii))
   ReplTraceDot -> Just (fromRepl (.traceDot))
@@ -417,7 +466,7 @@ evalRunner bins p = \case
   importFree act = if importsNothing p then Just act else Nothing
   evalText = evalSource s p.calls
   directives = case p.evalCore of
-    Right c -> [(d.line, d.column, if isAssert s d.line then "#ASSERT" else "#EVAL") | d <- c.directives]
+    Right c -> [(d.line, d.column, directiveKind s p.traceCalls d.line) | d <- c.directives]
     Left _ -> []
 
 importsNothing :: Prep -> Bool
