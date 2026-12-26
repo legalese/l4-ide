@@ -18,6 +18,7 @@ module L4.EvaluateLazy.Machine
 , traceEval
 , traceDefaultForce
 , raiseException
+, raiseOrHold
 -- * The step counter and the unknowns a directive reached (UNKNOWN-EVALUATION-SPEC §4.5, build step 3)
 , tickUnknownSteps
 , resetUnknownSteps
@@ -2374,10 +2375,12 @@ raiseException e0 = loop e0
 
 -- | Refuse as 'refuseWith' does, unless an @ROR@ run in step is waiting for the
 -- alternative that is running (card S1): it holds the refusal for that
--- alternative, and the machine goes on with the others ('holdRefusal'). Every
--- place that can raise a refusal calls this and not 'raiseException': the
--- 'REFUSE' expression, an @ROR@ whose alternatives are all refused, and a
--- refusal kept from the working out of a time ('Fails').
+-- alternative, and the machine goes on with the others ('holdRefusal'). The
+-- driver calls it for a @REFUSE@ expression ('L4.EvaluateLazy.runConfigStep',
+-- and not 'forwardExpr', which keeps a call that cannot return; see there),
+-- and 'lockstepSettle' for an @ROR@ whose alternatives are all refused. A
+-- refusal kept from the working out of a time ('Fails') is not held: it is
+-- no alternative's.
 raiseOrHold :: EvalException -> Machine Config
 raiseOrHold e = case e of
   RefusalException r -> do
@@ -5320,7 +5323,7 @@ forwardExpr env = \ case
   -- makes @FALSE AND <refusing>@ answer FALSE while @<refusing> AND FALSE@
   -- refuses: 'And' desugars to an 'IfThenElse' whose scrutinee is forced first.
   Refuse _ann (Lit _ (StringLit _ txt)) ->
-    refuseWith (MkRefusal txt)
+    raiseException (RefusalException (MkRefusal txt))
   Refuse _ann _msg ->
     -- Unreachable: the parser accepts only a literal message and the type
     -- checker requires that literal to be a STRING.
@@ -11776,7 +11779,7 @@ evalRef rf = do
           back <- isJust <$> readEvalRef (.moment)
           busy <- if back then blackholedHere rf else pure False
           if busy then workedAfresh e env else forceIt
-        Just (Fails err)   -> raiseOrHold err
+        Just (Fails err)   -> raiseException err
         Just (AsOf part m) -> do
           saved <- swapCtxReads noReads
           pushFrame (UpdateThunk rf saved Nothing)
