@@ -33,17 +33,66 @@ export function usersServerPath(jl4Settings: {
 }
 
 /**
+ * The full path of `program`, the first in the folders that `searchPath` (a PATH)
+ * gives in full, or undefined if there is none. On Windows the `.exe` may be left
+ * out.
+ */
+export function programOnPath(
+  program: string,
+  searchPath: string,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  const names =
+    platform !== 'win32'
+      ? [program]
+      : path.extname(program) === ''
+        ? [`${program}.exe`]
+        : [program, `${program}.exe`]
+  return searchPath
+    .split(path.delimiter)
+    .map((folder) => folder.replace(/^"(.*)"$/, '$1'))
+    .filter((folder) => path.isAbsolute(folder))
+    .map((folder) => path.resolve(folder))
+    .flatMap((folder) => names.map((name) => path.join(folder, name)))
+    .find(isProgram)
+}
+
+function isProgram(file: string): boolean {
+  try {
+    fs.accessSync(file, fs.constants.X_OK)
+    return fs.statSync(file).isFile()
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The language server that the user's setting names, by its path or by the name
+ * of a program on `searchPath` (a PATH). Undefined if there is none of that name.
+ */
+export function serverNamed(
+  program: string,
+  searchPath: string,
+  platform: NodeJS.Platform = process.platform
+): ServerCommand | undefined {
+  const file = /[\\/]/.test(program)
+    ? program
+    : programOnPath(program, searchPath, platform)
+  return file === undefined ? undefined : serverCommand(file)
+}
+
+/**
  * The language server among the folders of `searchPath` (a PATH): `jl4-lsp`,
- * which every way of installing `l4` has put there, or else `l4`. An `l4` older
- * than `l4 lsp` came with a `jl4-lsp`, so `jl4-lsp` is looked for first.
+ * which every way of installing `l4` has put there, or else `l4`, by its full
+ * path. An `l4` older than `l4 lsp` came with a `jl4-lsp`, so `jl4-lsp` is looked
+ * for first. Undefined if there is neither.
  */
 export function serverOnPath(
   searchPath: string,
   platform: NodeJS.Platform = process.platform
-): ServerCommand {
-  const suffix = platform === 'win32' ? '.exe' : ''
-  const folders = searchPath.split(path.delimiter).filter((f) => f !== '')
-  const has = (name: string) =>
-    folders.some((folder) => fs.existsSync(path.join(folder, name + suffix)))
-  return serverCommand(has('jl4-lsp') ? 'jl4-lsp' : 'l4')
+): ServerCommand | undefined {
+  return (
+    serverNamed('jl4-lsp', searchPath, platform) ??
+    serverNamed('l4', searchPath, platform)
+  )
 }
