@@ -4299,7 +4299,7 @@ lifecycleWords =
     <|> (\ t -> (t, LifecycleInstant))  <$> tryParser timeOfTheEvent
         -- the spelling until 2026-12-26 (card STAMP): still read, to the same
         -- point, for one more prerelease; the checker warns of it and names
-        -- the new words ('L4.TypeCheck.warnRenamedLifecycleNoun')
+        -- the new words ('L4.TypeCheck.checkLifecycle')
     <|> (\ t -> (t, LifecycleInstant))  <$> annoLexeme (spelled "INSTANT")
     )
   where

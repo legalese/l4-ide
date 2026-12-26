@@ -4372,17 +4372,25 @@ checkAnchor edge pos a = case a of
 -- The checker refuses by where the noun is WRITTEN either way.
 checkLifecycle :: LifecyclePoint -> Expr Name -> Check ()
 checkLifecycle p e = do
+  guarded <- asks (.inGuard)
   -- THE INSTANT, the spelling until 2026-12-26: still read, and said so
-  -- where it is written ('RenamedLifecycleNoun').
-  when (p == LifecycleInstant && writtenAsTheInstant e) $
-    addWarning $ RenamedLifecycleNoun (rangeOf e) "THE INSTANT" (lifecyclePointWords p)
+  -- where it is written ('RenamedLifecycleNoun'). Not where it is refused
+  -- below: that error is the one to read, and a file with it does not check.
+  when (p == LifecycleInstant && guarded) $
+    for_ (writtenAsTheInstant e) \ r ->
+      addWarning $ RenamedLifecycleNoun (Just r) "THE INSTANT" (lifecyclePointWords p)
   -- A value of the program's own spelled like the noun is no longer what
   -- @THE <noun>@ reaches (LifecycleNounHidesName): say so where it is written.
   -- Which of those this module defines decides the remedy the warning
   -- offers: an imported one may live in a file the importer does not own.
   -- Only a value counts: a type of that spelling is not what a bare noun in
   -- an expression reaches, and the warning's remedy (drop THE) would fail.
-  spelled <- lookupRawNameInEnvironment (NormalName (lifecyclePointNoun p))
+  -- Not for THE TIME OF THE EVENT: five words are no article and a name, so
+  -- no value can hide them, and the remedy (write the name without THE) would
+  -- not parse as the value. The old spelling THE INSTANT does not warn either.
+  spelled <- if p == LifecycleInstant
+    then pure []
+    else lookupRawNameInEnvironment (NormalName (lifecyclePointNoun p))
   let hidden = [ c | c@(_, _, KnownTerm{}) <- spelled ]
   curUri <- asks (.moduleUri)
   unless (null hidden) $
@@ -4393,7 +4401,6 @@ checkLifecycle p e = do
   menc <- asks (.enclosingObligation)
   owned <- asks (.inOwnSlots)
   let refuse = addError . LifecycleUnavailable p e
-  guarded <- asks (.inGuard)
   case p of
     LifecycleArming
       | owned || isJust menc -> pure ()
@@ -4414,16 +4421,25 @@ checkLifecycle p e = do
         | enc.hasDeadline -> pure ()
         | otherwise -> refuse EnclosingHasNoDeadline
 
--- | Was this lifecycle value written @THE INSTANT@, the old spelling of
--- @THE TIME OF THE EVENT@? Read off the node's own concrete syntax, where the
--- parser put the noun's token: both spellings are the one 'LifecycleInstant'.
-writtenAsTheInstant :: Expr Name -> Bool
+-- | Where this lifecycle value was written @THE INSTANT@, the old spelling of
+-- @THE TIME OF THE EVENT@, from the @THE@ to the end of @INSTANT@; 'Nothing'
+-- when it was written any other way. Read off the node's own concrete syntax,
+-- where the parser put the noun's tokens: both spellings are the one
+-- 'LifecycleInstant'. (The node's own range runs on over the token after it,
+-- which a strike-through in the editor would cross out.)
+writtenAsTheInstant :: Expr Name -> Maybe SrcRange
 writtenAsTheInstant e =
-  or
-    [ t.payload == Lexer.TIdentifiers (Lexer.TIdentifier "INSTANT")
-    | AnnoCsn _ cluster <- (getAnno e).payload
-    , t <- allClusterTokens cluster
-    ]
+  case break isInstant toks of
+    (before, inst : _) ->
+      let from = case reverse (filter isThe before) of
+            the : _ -> the
+            [] -> inst
+      in Just (MkSrcRange from.range.start inst.range.end (inst.range.end.column - from.range.start.column + 1) from.range.moduleUri)
+    _ -> Nothing
+  where
+    toks = [ t | AnnoCsn _ cluster <- (getAnno e).payload, t <- allClusterTokens cluster ]
+    isInstant t = t.payload == Lexer.TIdentifiers (Lexer.TIdentifier "INSTANT")
+    isThe t = t.payload == Lexer.TKeywords Lexer.TKThe
 
 -- | The part of a deonton after its subject: the action (with its PROVIDED
 -- guard), the deadline, and the two continuations. Shared by both subjects.
@@ -11614,8 +11630,8 @@ prettyCheckWarning = \ case
     , "runs, not the time of the event the condition is checked against."
     , ""
     , "So the same trace can give different answers on different days. To test"
-    , "the time of the event, in the contract's own timeline, write THE TIME OF"
-    , "THE EVENT."
+    , "the time of the event, in the contract's own timeline, write"
+    , "THE TIME OF THE EVENT."
     , "If the wall clock is what you mean, this warning can be ignored."
     ]
   LifecycleNounHidesName p _ defined imported ->

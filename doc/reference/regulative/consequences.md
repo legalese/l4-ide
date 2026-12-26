@@ -602,7 +602,7 @@ The discounted 80 counts only if it arrives by day 10.
 At day 12 it does not, so the payment of 80 is skipped, and the payment of 100 at day 13 fulfils the rule.
 **Example file:** [the-time-of-the-event-example.l4](the-time-of-the-event-example.l4)
 
-Until 2026-12-26 the three words were written `THE INSTANT`.
+Until 2026-12-26 this was written `THE INSTANT`, in two words.
 The old words are still read, and mean the same, for one more prerelease: the checker warns, names the new words, and the file runs as before.
 Documentation elsewhere still says "an instant" for any point in time; `THE TIME OF THE EVENT` is the time of one event.
 

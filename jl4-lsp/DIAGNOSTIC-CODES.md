@@ -177,7 +177,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/deprecated-withal`               | `check`  | A WITHAL, which is deprecated and is to be removed.                                        |
 | `lint/fixity-ignored-non-binary`       | `check`  | A fixity annotation on a definition that is not a binary infix operator.                   |
 | `lint/fixity-not-attached`             | `parser` | A fixity annotation attached to nothing.                                                   |
-| `lint/lifecycle-noun-hides-name`       | `check`  | THE JOIN, THE DEADLINE, THE ARMING or THE TIME OF THE EVENT, if defined.                   |
+| `lint/lifecycle-noun-hides-name`       | `check`  | THE JOIN, THE DEADLINE or THE ARMING, if the program defines a value so spelled.           |
 | `lint/now-in-provided`                 | `check`  | NOW, TODAY or CURRENTTIME in a PROVIDED; THE TIME OF THE EVENT is the event's.             |
 | `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                      |
 | `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                   |

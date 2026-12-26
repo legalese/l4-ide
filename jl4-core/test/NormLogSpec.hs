@@ -36,6 +36,7 @@ module NormLogSpec (spec) where
 import qualified Data.Text as Text
 
 import L4.API.VirtualFS (VFS, vfsFromList, checkWithImports)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
 import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..), Provenance (..))
 import L4.Evaluate.NormLog
@@ -1380,8 +1381,19 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           renames src = case checkWithImports (vfsFromList []) src of
             Left errs -> error ("typecheck failed: " <> show errs)
             Right r   -> [ (old, new) | e <- r.tcdErrors, CheckWarning (RenamedLifecycleNoun _ old new) <- [e.kind] ]
+          -- the columns the warning covers: THE INSTANT and nothing after it
+          -- (the editor strikes that range through)
+          spans src = case checkWithImports (vfsFromList []) src of
+            Left errs -> error ("typecheck failed: " <> show errs)
+            Right r   -> [ (rg.start.line == rg.end.line, rg.end.column - rg.start.column + 1)
+                         | e <- r.tcdErrors, CheckWarning (RenamedLifecycleNoun (Just rg) _ _) <- [e.kind] ]
       renames (guarded "n = THE INSTANT") `shouldBe` [("THE INSTANT", "THE TIME OF THE EVENT")]
       renames (guarded "n = THE TIME OF THE EVENT") `shouldBe` []
+      spans (guarded "n = THE INSTANT AND n >= 1") `shouldBe` [(True, 11)]
+      -- not where THE INSTANT is refused: that error is the one to read
+      renames (Text.unlines (prologue4 <> ["t MEANS THE INSTANT"])) `shouldBe` []
+      -- and no value of the program's own can hide the five words
+      renames (Text.unlines (prologue4 <> ["`TIME OF THE EVENT` MEANS 5", ""] <> drop (length prologue4) (Text.lines (guarded "n = THE INSTANT")))) `shouldBe` [("THE INSTANT", "THE TIME OF THE EVENT")]
       -- the same event time, whichever way it is spelled
       for_ ["n = THE INSTANT", "n = THE TIME OF THE EVENT"] \ g -> do
         rs <- run True (guarded g)
