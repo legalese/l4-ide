@@ -128,10 +128,13 @@ data SharedModuleContext = SharedModuleContext
   , sharedUndeclared :: !UndeclaredNames
     -- ^ The entry file and the files it imports that read names they never
     --   declare ('undeclaredNamesOf').
-  , sharedDependencies :: ![Module Resolved]
-    -- ^ Every module the entry file imports, directly or not. Read only
-    --   while each function is compiled, for 'CompiledModule.compiledDecline';
-    --   the shared context is not kept after compilation.
+  , sharedDeclineOf :: !(Decide Resolved -> Maybe PlanDecline)
+    -- ^ 'planDecline' of the entry module and every module it imports, directly
+    --   or not, applied once for the file: the index of every top-level
+    --   definition that it builds is shared by every function compiled from
+    --   the file, and is not built again for each. Read only while each
+    --   function is compiled, for 'CompiledModule.compiledDecline'; the shared
+    --   context is not kept after compilation, and with it goes the index.
   }
 
 -- | Build shared context from an already-typechecked module.
@@ -163,7 +166,7 @@ buildSharedContext filepath source moduleContext resolvedModule dependencies env
     -- This path has not the check's errors either; the bundle-compile path
     -- in Compiler.hs gives them ('undeclaredNamesOf').
     , sharedUndeclared = Map.empty
-    , sharedDependencies = dependencies
+    , sharedDeclineOf = planDecline (resolvedModule : dependencies)
     }
 
 -- | Build a CompiledModule for a single function, reusing shared context.
@@ -171,7 +174,7 @@ buildSharedContext filepath source moduleContext resolvedModule dependencies env
 buildCompiledFromShared :: SharedModuleContext -> RawName -> IO (Either Text CompiledModule)
 buildCompiledFromShared shared funName = runExceptT $ do
   decide <- withExceptT evalErrorToText $ getFunctionDefinition funName shared.sharedModule
-  decline <- liftIO $ evaluate $ force $ planDecline (shared.sharedModule : shared.sharedDependencies) decide
+  decline <- liftIO $ evaluate $ force $ shared.sharedDeclineOf decide
   pure CompiledModule
     { compiledModule = shared.sharedModule
     , compiledEnvironment = shared.sharedEnvironment
