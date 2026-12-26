@@ -52,7 +52,7 @@ import L4.EvaluateLazy
   , prettyEvalDirectiveResult
   , resolveEvalConfig
   )
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Print (prettyLayout)
 import L4.Syntax (DeonticModal (..), RawName (..), moduleReadsNormLog)
 import L4.TypeCheck.Types (AnchorRefusal (..), CheckResult (..), CheckErrorWithContext (..), CheckError (..), CheckWarning (..), ReadRefusal (..))
@@ -1425,7 +1425,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           -- P2b, second review, finding 4)
           holds body = do
             rs <- run False (src body)
-            map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+            Text.pack (show (map (.result) rs)) `shouldSatisfy` Text.isInfixOf "inside an operand of RAND"
             pure (performed rs 0)
           lestPay g =
             [ "c MEANS"
@@ -1539,9 +1539,9 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
 
       it "R11: a phrase applied to a bracketed event is still an application; applied to a bracketed regulative it is a read" do
         -- Nothing: the text did not parse; Just b: it parsed, and b says whether it holds a read
-        let isRead body = case execProgramParserWithHintPass uri (Text.unlines body) of
+        let isRead body = case execProgramParser uri (Text.unlines body) of
               Left _ -> Nothing
-              Right (m, _, _) -> Just ("ReadNorm" `Text.isInfixOf` Text.pack (show m))
+              Right (m, _) -> Just ("ReadNorm" `Text.isInfixOf` Text.pack (show m))
             uri = toNormalizedUri (Uri "file:///norm-log-r11")
             -- an event has a party and an action, and no modal
             event w = [ "x MEANS " <> w <> " (PARTY Tenant DOES pay AT 30)" ]
@@ -1556,7 +1556,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           (w, isRead (regulative w)) `shouldBe` (w, Just True)
 
       it "R13: an argument other than _ in a read pattern is a parse error (loud, and it does not say why)" do
-        let parses body = case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///norm-log-r13")) (Text.unlines body) of
+        let parses body = case execProgramParser (toNormalizedUri (Uri "file:///norm-log-r13")) (Text.unlines body) of
               Left _ -> False
               Right _ -> True
         -- the control: the same read with _ for the argument parses
@@ -1564,7 +1564,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         parses [ "x MEANS OUTSTANDING (PARTY Tenant MUST pay 3)" ] `shouldBe` False
 
       it "R22: AS after a read, not followed by OF, is not a parse error at OF (review of P2b, N2)" do
-        let parses body = case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///norm-log-r22")) (Text.unlines body) of
+        let parses body = case execProgramParser (toNormalizedUri (Uri "file:///norm-log-r22")) (Text.unlines body) of
               Left _ -> False
               Right _ -> True
         -- the control: the read with its own AS OF parses
@@ -1574,15 +1574,15 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         parses [ "x MEANS OUTSTANDING (PARTY Tenant MUST pay _) AS STRING" ] `shouldBe` True
 
       it "R23: a bracketed bearer is printed in brackets, so the printed read parses again and prints the same (review of P2b, N1)" do
-        let parse text = execProgramParserWithHintPass (toNormalizedUri (Uri "file:///norm-log-r23")) text
+        let parse text = execProgramParser (toNormalizedUri (Uri "file:///norm-log-r23")) text
         case parse "x MEANS OUTSTANDING (PARTY (a PLUS b) MUST pay _)\n" of
           Left _ -> expectationFailure "the read with a bracketed bearer did not parse"
-          Right (m1, _, _) -> do
+          Right (m1, _) -> do
             let printed = prettyLayout m1
             printed `shouldSatisfy` Text.isInfixOf "PARTY ("
             case parse printed of
               Left _ -> expectationFailure ("the printed read did not parse again: " <> Text.unpack printed)
-              Right (m2, _, _) -> prettyLayout m2 `shouldBe` printed
+              Right (m2, _) -> prettyLayout m2 `shouldBe` printed
 
       it "R12: a read named once and used in two guards is read again at the second, not served from the first" do
         -- the shared-thunk probe (NORM-LOG-SPEC N4): `pending` is one rule
@@ -1669,8 +1669,11 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         -- seen as outstanding the delivery is at 2 and performed; not seen, it is at 70 and late
         length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "deliver" ] `shouldBe` 1
 
-      it "R15: the same read with the party named is refused at the first event, by name, and does not answer no" do
-        -- the norm has not met its party yet: the log knows the bearer only as written (N7 rule 4, rule 3 not built)
+      it "R15: the same read with the party named, a constructor written out, is answered: the machine knows it at arming" do
+        -- since the merge of unstable into this branch (2026-12-26) a party written as a
+        -- constructor that takes nothing is a value when the norm is armed ('armNormKey'),
+        -- so the log knows the bearer; a party only known as written still refuses a read
+        -- that filters by bearer (N7 rule 4: NormLogReadSpec)
         let own =
               [ "c MEANS"
               , "  PARTY Alice MUST deliver PROVIDED OUTSTANDING (PARTY Alice MUST deliver) WITHIN 10"
@@ -1679,7 +1682,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
               ]
         checked own `shouldBe` True
         rs <- run False (src own)
-        Text.pack (show (map (.result) rs)) `shouldSatisfy` Text.isInfixOf "only known as written"
+        length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "deliver" ] `shouldBe` 1
 
       it "R17: a MUST pattern reads a norm written with DO, as the checker already takes it to (review of P2b, B3)" do
         -- the checker maps DO to MUST when it looks for a site, so a read of
@@ -1901,7 +1904,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
               ]
         checked behind `shouldBe` True
         rs <- run False (src behind)
-        Text.pack (show (map (.result) rs)) `shouldSatisfy` Text.isInfixOf "inside an operand of RAND"
+        map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
 
       it "R8: a module's reads are found from its names, and the pass costs a fraction of one evaluation" do
         let readsLog body = case checkWithImports (vfsFromList []) (src body) of

@@ -3405,7 +3405,7 @@ readNormForcing word d who modal con branch site = do
     _ -> finishNormRead word d who modal con branch site
   where
     firstUnforced [] = pure Nothing
-    firstUnforced ((_, time, _) : rest) = peekWHNF time >>= \ case
+    firstUnforced ((_, time, _, _) : rest) = peekWHNF time >>= \ case
       Nothing -> pure (Just time)
       Just _  -> firstUnforced rest
 

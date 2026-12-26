@@ -495,7 +495,7 @@ data ReadWord
   | ReadFailedNotCured      -- ^ @FAILED AND NOT CURED@ (N8)
   | ReadCuredByReparation   -- ^ @CURED BY REPARATION@ (N8)
   deriving stock (GHC.Generic, Eq, Ord, Show, Enum, Bounded)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | Which branch a read pattern narrows to: a bare pattern matches every
 -- branch (card condition 3), @UNDER LEST@ and @UNDER HENCE@ narrow it.
@@ -504,7 +504,7 @@ data ReadBranch
   | ReadUnderLest
   | ReadUnderHence
   deriving stock (GHC.Generic, Eq, Ord, Show, Enum, Bounded)
-  deriving anyclass (SOP.Generic, ToExpr, NFData)
+  deriving anyclass (SOP.Generic, NFData)
 
 -- | The words of each phrase, in ONE place: the printer, the diagnostics and
 -- the highlighter's list read this.

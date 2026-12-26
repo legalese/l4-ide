@@ -324,6 +324,7 @@ coverExpr = \ case
   Implies {}     -> NotContract "a BOOLEAN"
   Equals {}      -> NotContract "a BOOLEAN"
   Not {}         -> NotContract "a BOOLEAN"
+  ReadNorm {}    -> NotContract "a BOOLEAN"
   Plus {}        -> NotContract "a NUMBER"
   Minus {}       -> NotContract "a NUMBER"
   Times {}       -> NotContract "a NUMBER"
@@ -524,6 +525,7 @@ exprWitnesses =
   , Regulative a deonton, Consider a e [], e, Percent a e, List a [], Where a e [], LetIn a [] e
   , Event a (MkEvent a e e e False), Fetch a e, Env a e, Post a e e e
   , Record a Nothing e e False Nothing, ReadCell a Nothing False RecallLast e
+  , ReadNorm a ReadOutstanding () Nothing DMust () 0 ReadAnyBranch Nothing
   , Concat a [], AsString a e, Breach a Nothing Nothing, Refuse a e
   , Inert a "" InertCtxNone, Lifecycle a LifecycleJoin
   ]

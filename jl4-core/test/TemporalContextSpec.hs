@@ -162,8 +162,8 @@ validForSpec = describe "validFor" $ do
 
   it "crNormRead vetoes: a force that read the norm log is never served again, on any axes" $ do
     let fp = noReads { crNormRead = True, crSystemTime = ReadEq t1 }
-    validFor (applyEvalClauses [AsOfSystemTime t1] ambient) fp `shouldBe` False
-    validFor ambient (noReads { crNormRead = True }) `shouldBe` False
+    validFor (applyEvalClauses [AsOfSystemTime t1] ambient) (MkLedgerNow 0 "") fp `shouldBe` False
+    validFor ambient (MkLedgerNow 0 "") (noReads { crNormRead = True }) `shouldBe` False
     -- and it merges as OR, so a thunk that consumed such a read inherits it
     (noReads { crSystemTime = ReadEq t1 } <> noReads { crNormRead = True }).crNormRead `shouldBe` True
     (noReads <> noReads).crNormRead `shouldBe` False

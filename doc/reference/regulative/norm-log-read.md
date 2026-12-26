@@ -65,7 +65,7 @@ The clock is kept for the whole run and after it, so a read made outside any run
 A read written with no `AS OF` in a guard asks at the event's own instant, which is never in the future.
 A rule that holds a read is asked again every time something uses it, so its answer in one guard is never kept for the next.
 To share a read between guards, give the rule the instant it asks at, and pass `THE INSTANT` from each guard, as `pending (THE INSTANT)` below does: a rule cannot reach `THE INSTANT` itself.
-A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding; with a named party the read stops, as described below, because the norm has not met its party yet.
+A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a constructor (`PARTY Alice`), which the machine knows when the norm is armed; with a party that is worked out (a rule input, a call) the read stops, as described below, because the norm has not met its party yet.
 
 ```l4
 GIVETH A DEONTIC Person Action

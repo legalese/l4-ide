@@ -2850,6 +2850,8 @@ phraseItem :: Bool -> Parser (Expr Name, Bool)
 phraseItem isFirst =
       withPercentPair ((, False) <$> (try projection <|> lit <|> lifecycleExpr) <|> parenItem isFirst)
   <|> (, False) <$> try bulletBlock
+  -- a norm-log read starts with an identifier, so it is tried before a call by that name (NORM-LOG-SPEC N4b)
+  <|> (, True) <$> readNormExpr
   <|> (if isFirst then (, True) <$> namedUpdate else empty)
   <|> (, True) <$> try (standingAside namedApp)
   <|> (\ e -> (e, appliedWithOf e)) <$> withPercent app
@@ -3336,7 +3338,7 @@ readNormExpr = do
   attachAnno do
     word <- readWordTokens
     _    <- annoHole (pure word)
-    phrase <- annoHole (pure (MkName emptyAnno (NormalName (readWordText word))))
+    phraseName <- annoHole (pure (MkName emptyAnno (NormalName (readWordText word))))
     _    <- annoLexeme (spacedSymbol_ TPOpen)
     _    <- annoLexeme (spacedKeyword_ TKParty)
     mParty <-
@@ -3352,7 +3354,7 @@ readNormExpr = do
     _    <- annoLexeme (spacedSymbol_ TPClose)
     asOf <- optionalWithHole
       (tryParser (annoLexeme (spacedKeyword_ TKAs) *> annoLexeme (spacedKeyword_ TKOf)) *> annoHole atomicExpr')
-    pure (ReadNorm emptyAnno word phrase mParty modal con (length ws) narrowed asOf)
+    pure (ReadNorm emptyAnno word phraseName mParty modal con (length ws) narrowed asOf)
 
 -- | A @_@ where an expression is expected. The lexer makes it a token only for
 -- the read pattern (NORM-LOG-SPEC N4b, condition 1; built by Claude 2026-11-24,
