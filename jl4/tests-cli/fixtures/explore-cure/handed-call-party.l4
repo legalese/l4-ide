@@ -1,0 +1,24 @@
+IMPORT prelude
+
+-- legalese/l4-ide#1193 and `--by`: Ann asks, and the duty to complain is handed to
+-- `other Ann`, a call, which is Bob. The party of that duty is the rule's input, so the
+-- explorer reads it back from the call before it can try Bob's act, and `--by Bob` takes
+-- the act as Bob's by that name.
+DECLARE Who IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF ask, complain
+
+GIVEN p IS A Who
+GIVETH A Who
+other p MEANS IF p EQUALS Ann THEN Bob ELSE Ann
+
+GIVEN who IS A Who
+GIVETH A DEONTIC Who Act
+`complain by` who MEANS
+    PARTY who MUST complain WITHIN 5
+    HENCE FULFILLED
+    LEST BREACH BY who
+
+`the deal` MEANS
+    PARTY Ann MUST ask WITHIN 5
+    HENCE `complain by` (other Ann)
+    LEST BREACH BY Ann

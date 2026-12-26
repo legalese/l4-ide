@@ -46,7 +46,7 @@ import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, execEvalModuleWithEnv, resolveEvalConfig)
 import L4.Import.Resolution (ResolvedImport (..), extractImportNames)
 import L4.Lts.List
-import L4.Lts.WhatIf (Rig (..), Trace, tracesOf)
+import L4.Lts.WhatIf (Rig (..), Trace, closedInWith, tracesOf)
 import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (CheckResult (..))
 
@@ -84,6 +84,59 @@ cases =
     -- bracketed spelling, so the arms in 'L4.Lts.WhatIf' that read it could
     -- be deleted with nothing failing.
   , MkCase "lifecycle-anchors" (\ d -> d </> "examples" </> "lts" </> "lifecycle-anchors.l4") []
+    -- Time Units U4: traces that start at a DATE list every instant as a
+    -- date in the text, and as a day number in the JSON
+  , MkCase "dated" (\ d -> d </> "examples" </> "lts" </> "dated.l4") []
+    -- a start, or the stamp of an event, that the file writes as a name: the
+    -- list asks the evaluator what it is, so that the clock stands where the
+    -- machine counts from, and a deadline is dated on it (legalese/l4-ide#1292).
+    -- The machine puts the events written with AT in time order, a name by what
+    -- it is (legalese/l4-ide#1325), and the list reads the clock as the time of
+    -- the last event in the order the machine takes them, a WAITUNTIL counting as
+    -- one (legalese/l4-ide#1348), so the two stand at the same time. A WAITUNTIL
+    -- stays where it is written, and so does a name that cannot be worked out
+    -- before the events run (it fails, goes over its own budget, or needs an
+    -- effect or a ledger): the list works it out as the machine does, so that the
+    -- machine reaches it in that order and the list reads its time as the last
+    -- event's, as the machine's clock does
+  , MkCase "named-clock" (\ d -> d </> "examples" </> "lts" </> "named-clock.l4") []
+    -- one rule used for two obligations, and for three: they are written at one
+    -- place, so where they are written does not say which is which, and two of
+    -- the parties print alike. An act the contract passes over is listed with
+    -- the reason of the obligation it was built for (legalese/l4-ide#1291). The
+    -- comments in the file say that the list cannot tell which obligation passed
+    -- some of the acts over, as main's list cannot; on this list those acts are
+    -- passed over for their conditions, which do not hold
+  , MkCase "shared-rule" (\ d -> d </> "examples" </> "lts" </> "shared-rule.l4") []
+    -- one rule with an EVERY, used twice for one party: an act is passed over for
+    -- its condition by one use and for its window by the other, and the steps
+    -- do not say which use is which. The list says so, and gives no reason
+    -- (legalese/l4-ide#1291)
+  , MkCase "every-same-party" (\ d -> d </> "examples" </> "lts" </> "every-same-party.l4") []
+    -- an event whose time is written as a name is put in time order as one
+    -- written as a number is: the list's clock and the run's agree for every
+    -- spelling of the same two times (legalese/l4-ide#1325); the file is the
+    -- run's own fixture, under ok/
+  , MkCase "named-stamp-order" (\ d -> d </> "examples" </> "ok" </> "named-stamp-order.l4") []
+    -- the events of a trace in the order the run takes them, for the clock: a
+    -- WAITUNTIL written after a later event, a start later than the event, a
+    -- contract that ended before its last event, a name the run cannot work out
+    -- before the events, and an event written EVENT p a t (legalese/l4-ide#1348);
+    -- the files are the run's own fixtures, under ok/
+  , MkCase "trace-order-history" (\ d -> d </> "examples" </> "ok" </> "trace-order-history.l4") []
+  , MkCase "trace-order-waituntil" (\ d -> d </> "examples" </> "ok" </> "trace-order-waituntil.l4") []
+  , MkCase "trace-order-unplaced" (\ d -> d </> "examples" </> "ok" </> "trace-order-unplaced.l4") []
+  , MkCase "trace-order-event-expr" (\ d -> d </> "examples" </> "ok" </> "trace-order-event-expr.l4") []
+  , MkCase "trace-order-ended" (\ d -> d </> "examples" </> "ok" </> "trace-order-ended.l4") []
+  , MkCase "trace-order-event-rule" (\ d -> d </> "examples" </> "ok" </> "trace-order-event-rule.l4") []
+  , MkCase "trace-order-recall" (\ d -> d </> "examples" </> "ok" </> "trace-order-recall.l4") []
+  , MkCase "trace-order-held-apart" (\ d -> d </> "examples" </> "ok" </> "trace-order-held-apart.l4") []
+  , MkCase "trace-order-late-signer" (\ d -> d </> "examples" </> "ok" </> "trace-order-late-signer.l4") []
+    -- an ROR that the machine runs apart from its other alternative (a LEST that
+    -- can REFUSE holds it apart): an act whose condition does not hold is passed
+    -- over for it, and its replay's repeats of the other alternative's earlier
+    -- looks at events are not read as the act being taken (legalese/l4-ide#1324)
+  , MkCase "guarded-ror" (\ d -> d </> "examples" </> "lts" </> "guarded-ror.l4") []
   ]
 
 -- | The repository root, from the @jl4@ data dir: one level up. `cabal
@@ -106,13 +159,16 @@ reportsOf c = do
   let rig0 = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = env, rigModule = r.tcdModule}
       pick :: Rig -> [Text] -> [Trace] -> IO (Rig, [Trace])
       pick rig [] acc = pure (rig, reverse acc)
-      pick rig (n : ns) acc = case freshTrace rig.rigModule n of
+      pick rig (n : ns) acc = case freshTrace rig.rigEntityInfo rig.rigModule n of
         Left why -> fail (c.csStem <> ": " <> Text.unpack why)
         Right (m', tr) -> pick rig {rigModule = m'} ns (tr : acc)
   (rig, traces) <- case c.csFresh of
     [] -> pure (rig0, tracesOf r.tcdModule)
     names -> pick rig0 names []
-  fmap catMaybes $ for traces \ tr -> reportOf rig tr
+  -- the imported modules too, as `l4 lts` reads a deadline that names an
+  -- imported rule ('closedInWith')
+  let closed = closedInWith [ ri.riTypeChecked.program | ri <- r.tcdResolvedImports ] rig
+  fmap catMaybes $ for traces \ tr -> reportOfWith closed rig tr
 
 -- | The imports' heaps, as `l4 lts` assembles them (jl4-lsp's
 -- @GetLazyEvaluationDependencies@ rule): every resolved import evaluated on
@@ -167,7 +223,7 @@ constructorNames =
   , "Created", "InEffect", "Violated", "Lapsed", "Awaiting"
   , "Discharging", "Breaching", "Advancing", "PassedOver", "Untried"
   , "GuardFalse", "TooEarly", "WrongAct", "WrongParty", "NoTaker", "EarlyAct"
-  , "ValObligation", "ValBreached", "ValFulfilled", "ValROp", "ValQuantified"
+  , "ValObligation", "ValBreached", "ValFulfilled", "ValROp", "ValQuantified", "ValHeld"
   , "DeadlineMissed", "ExplicitBreach", "MkBlame", "KnownParty", "UnforcedParty"
   , "NobodyNamed", "PartyNamed", "UnforcedDeadline", "UnforcedBefore", "NoDeadline", "Remaining"
   , "NoOpening", "UnforcedOpening", "OpensIn"
@@ -186,6 +242,15 @@ spec = do
       let cfg = AesonPretty.defConfig {AesonPretty.confIndent = AesonPretty.Spaces 2, AesonPretty.confCompare = compare}
           bytes = AesonPretty.encodePretty' cfg (map (reportJson True) reports)
       goldenOf c.csStem ".json" (Text.decodeUtf8 (BL.toStrict bytes) <> "\n")
+
+  -- Time Units U4: the text report dates a dated trace's instants; the JSON
+  -- keeps the day numbers it has always printed (decided by Claude
+  -- 2026-12-03, pending Meng's review)
+  describe "a dated trace's JSON" $
+    it "prints each instant as its day number, and no date" $ do
+      reports <- concat <$> traverse reportsOf [ c | c <- cases, c.csStem == "dated" ]
+      let json = Text.decodeUtf8 (BL.toStrict (AesonPretty.encodePretty (map (reportJson True) reports)))
+      (not (null reports), "740132" `Text.isInfixOf` json, "2026-" `Text.isInfixOf` json) `shouldBe` (True, True, False)
 
   describe "the text names no constructor" $ forM_ cases \ c ->
     it c.csStem $ do
@@ -233,6 +298,39 @@ spec = do
           arming `shouldSatisfy` Text.isInfixOf "Next deadline: 13"
           arithmetic `shouldSatisfy` Text.isInfixOf "not known here"
         other -> expectationFailure ("expected four reports, got " <> show (length other))
+
+  describe "named-stamp-order: a time written as a name" $ do
+    it "puts its event in time order, as the same number written in place does: the clock stands at 5 in all four spellings" $ do
+      reports <- concat <$> traverse reportsOf [ c | c <- cases, c.csStem == "named-stamp-order" ]
+      case map (renderReport False) reports of
+        spellings@[_, _, _, _, rentInPlace, rentNamed, inTurnInPlace, inTurnNamed] -> do
+          -- the same clock and the same deadline in each: "due by 10" is 5 from now
+          forM_ (take 4 spellings) \ r -> do
+            r `shouldSatisfy` Text.isInfixOf "after 2 events, the clock stands at 5"
+            r `shouldSatisfy` Text.isInfixOf "tenant MUST pay — due by 10 (5 from now)"
+          -- a payment at 3 is in time whichever way the later event's time is written
+          rentInPlace `shouldSatisfy` Text.isInfixOf "Standing: FULFILLED"
+          rentNamed `shouldSatisfy` Text.isInfixOf "Standing: FULFILLED"
+          -- events at one time keep the order they are written in
+          inTurnInPlace `shouldSatisfy` Text.isInfixOf "tenant MUST second"
+          inTurnNamed `shouldSatisfy` Text.isInfixOf "tenant MUST second"
+        other -> expectationFailure ("expected eight reports, got " <> show (length other))
+
+  describe "guarded-ror: an act whose condition fails, under an ROR held apart from its other alternative" $ do
+    it "is passed over for its condition, and not listed as moving things along" $ do
+      reports <- concat <$> traverse reportsOf [ c | c <- cases, c.csStem == "guarded-ror" ]
+      case map (renderReport False) reports of
+        [oneUse, bothSides, withValue] -> do
+          -- the first trace: alice's act, with bob's earlier sign in the other alternative
+          oneUse `shouldSatisfy` Text.isInfixOf "alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold"
+          oneUse `shouldNotSatisfy` Text.isInfixOf "alice does pay OF 7 now (at 1) → then:"
+          -- the second: carol's act, on the other side of the RAND
+          bothSides `shouldSatisfy` Text.isInfixOf "carol does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold"
+          bothSides `shouldNotSatisfy` Text.isInfixOf "carol does pay OF 7 now (at 1) → then:"
+          -- the third: the earlier event holds a value
+          withValue `shouldSatisfy` Text.isInfixOf "alice does pay OF 7 now (at 1) — its condition (PROVIDED) does not hold"
+          withValue `shouldNotSatisfy` Text.isInfixOf "alice does pay OF 7 now (at 1) → then:"
+        other -> expectationFailure ("expected three reports, got " <> show (length other))
 
   describe "contracts: a live position" $ do
     it "the first trace owes B a return, lists the tick as breaching and ANY act by B as discharging" $ do

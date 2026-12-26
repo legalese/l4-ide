@@ -1,0 +1,17 @@
+-- One input with nine values that go over the 3000 steps that the test allows: the library's Date costs about 2 steps for each month,
+-- and `m` is tried at 2999 to 3001, 5999 to 6001 and 8999 to 9001 (a number that the rule mentions and one either side of it). The
+-- probe that finds heavy values stops at its own cap, which is more than nine and is not the budget of the search that follows,
+-- so the values of `m` that are light are tried: the combinations where `m` is at most 3000 are witnessed, and the others, which
+-- only a month of more than 3000 realises, go to the solver, whose witness is not replayed within the bound (UNDECIDED, naming
+-- --max-steps), or are proved impossible by it.
+IMPORT daydate
+
+GIVEN x IS A NUMBER
+      m IS A NUMBER
+GIVETH A BOOLEAN
+`tiers` x m MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND x AT LEAST 1
+  AND m AT MOST 3000
+  AND m AT MOST 6000
+  AND m AT MOST 9000

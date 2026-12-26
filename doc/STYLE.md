@@ -4,7 +4,7 @@ This page is about **how to write** L4's documentation. It is not a list of bann
 exception, every technical term on this page may appear in the manual — the question this page
 answers is _which word comes first_, and _what has to happen before the technical one is allowed_.
 
-The one exception, the single word that is genuinely retired, lives in `CLAUDE.md` §7 with the
+The one exception, the single word that is genuinely retired, lives in `AGENTS.md` §7 with the
 ruling that retired it and the check that enforces it. **It is not repeated here**, because a
 vocabulary rule kept in two places drifts in one of them.
 
@@ -124,7 +124,7 @@ is retired outright, in every quadrant. Today that word is **`binder`** — Meng
 lawyers a binder is a ream of paper with ink and holes"_ — and the word to use instead is "section
 `GIVEN`" for the construct and "input" for what it supplies.
 
-**`CLAUDE.md` §7 is the list; this sentence is not.** Go there for the ruling that retired it, the
+**`AGENTS.md` §7 is the list; this sentence is not.** Go there for the ruling that retired it, the
 reason, the check that enforces it, and anything retired after this page was written. This page
 names the word so you know what is meant, and deliberately does not carry a second copy of the
 list — a vocabulary list kept in two places drifts in one of them, and §7 is the canonical one.
@@ -166,6 +166,6 @@ short?".
 
 ## See also
 
-- [`CLAUDE.md` §7](../CLAUDE.md) — the retired word, its ruling, and the CI check
+- [`AGENTS.md` §7](../AGENTS.md#7-retired-vocabulary) — the retired word, its ruling, and the CI check
 - [Errors and Troubleshooting](reference/errors/README.md) — where this vocabulary meets real output
 - [Reviewing encoded law](concepts/reviewing/reviewing-encoded-law.md) — written for the same reader

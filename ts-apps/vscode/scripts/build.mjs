@@ -16,11 +16,17 @@ this is meant to extend
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const extensionRoot = path.resolve(__dirname, '..')
 const repoRoot = path.resolve(extensionRoot, '..', '..')
-// The skill's real home is the plugin's Agent Plugins location, `skills/` at
-// the repo root. `.claude/skills/` is only a symlink to it (so the skill still
-// auto-loads for anyone working in this repo), and symlinks don't survive
-// every checkout — read through the real path, not the link.
-const skillSrc = path.join(repoRoot, 'skills', 'writing-l4-rules')
+// The skill's real home is the plugin's Agent Plugins location, `skills/` in
+// plugins/l4-computational-law/. `.claude/skills/` is only a symlink to it (so
+// the skill still auto-loads for anyone working in this repo), and symlinks
+// don't survive every checkout — read through the real path, not the link.
+const skillSrc = path.join(
+  repoRoot,
+  'plugins',
+  'l4-computational-law',
+  'skills',
+  'writing-l4-rules'
+)
 const skillDest = path.join(
   extensionRoot,
   'static',
@@ -72,13 +78,19 @@ fs.writeFileSync(
 )
 console.log(`Bundled PvRecorder from ${pvrecorderSrc}`)
 
+// Minified, but with the code's own names kept. vsce's secret scan takes any
+// `SG.<word>.<word>` for a SendGrid key, and a renamed variable can be called
+// `SG`: kept names make the scripts larger (extension.js by about 650 KiB) but
+// never look like a key, so packaging needs no --allow-package-secrets.
+const minify = { minifyWhitespace: true, minifySyntax: true }
+
 // The dictation capture loop runs in a worker thread, so it needs to be
 // a script of its own next to extension.js.
 esbuild
   .build({
     entryPoints: ['./src/ai/dictation-worker.ts'],
     bundle: true,
-    minify: true,
+    ...minify,
     sourcemap: true,
     platform: 'node',
     target: 'es2020',
@@ -87,11 +99,26 @@ esbuild
   })
   .catch(() => process.exit(1))
 
+// The Word tools run folio in a worker thread of their own, so folio
+// is in this script and not in extension.js.
+esbuild
+  .build({
+    entryPoints: ['./src/ai/docx-worker.ts'],
+    bundle: true,
+    ...minify,
+    sourcemap: true,
+    platform: 'node',
+    target: 'es2020',
+    format: 'cjs',
+    outfile: 'out/docx-worker.js',
+  })
+  .catch(() => process.exit(1))
+
 esbuild
   .build({
     entryPoints: ['./src/extension.mts'],
     bundle: true,
-    minify: true,
+    ...minify,
     sourcemap: true,
     platform: 'node',
     target: 'es2020', // to match the target in tsconfig.json

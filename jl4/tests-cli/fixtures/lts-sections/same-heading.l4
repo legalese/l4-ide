@@ -1,0 +1,19 @@
+-- Two sections with the same heading each define `the duty`. The language
+-- prints both as Terms.`the duty`, so the qualified name does not tell them apart and
+-- neither does --contract: the refusal lists both with their lines and says
+-- to rename one (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF pay, ship
+
+§ `Terms`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late pay"
+
+§ `Terms`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 20 LEST BREACH BY Alice BECAUSE "late ship"

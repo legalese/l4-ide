@@ -1,0 +1,14 @@
+-- A top-level contract and a number in a section with no heading, which adds nothing to a qualified name, so the two are as near as each other. A `#TRACE `the duty` AT 0 WITH` before the first section: the language takes the contract, the one with deadline 10 (measured 2026-11-30).
+-- `--contract "the duty"` refuses, listing both, where the language takes the contract (decided by Claude 2026-11-30, pending Meng's review).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"
+
+§
+
+GIVETH A NUMBER
+DECIDE `the duty` IS 7

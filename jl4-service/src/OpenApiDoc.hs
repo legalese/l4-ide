@@ -2,7 +2,7 @@ module OpenApiDoc (
   buildOpenApiDoc,
 ) where
 
-import Shared (sanitizePropertyName)
+import Shared (functionUrlNames, hasLetterOutsideAscii, sanitizeFunctionName)
 import Types (DeploymentMetadata (..), FunctionSummary (..), Visibility (..))
 
 import Data.Aeson ((.=))
@@ -84,8 +84,10 @@ buildDeploymentPaths vis deployId meta =
 
   -- Per-function paths
   functionPaths
-    | vis.showFunctions = concatMap (buildFunctionPaths vis prefix deployId) meta.metaFunctions
+    | vis.showFunctions = concatMap functionPath meta.metaFunctions
     | otherwise = []
+  functionPath fn = buildFunctionPaths vis prefix deployId (Map.findWithDefault fn.fsName fn.fsName urlNames) fn
+  urlNames = functionUrlNames (map (.fsName) meta.metaFunctions)
 
   -- File paths
   filePaths
@@ -136,14 +138,15 @@ buildDeploymentPaths vis deployId meta =
         ]
     | otherwise = []
 
--- | Build paths for a single function within a deployment.
-buildFunctionPaths :: Visibility -> Text -> Text -> FunctionSummary -> [(Aeson.Key, Aeson.Value)]
-buildFunctionPaths vis prefix deployId fn =
+-- | Build paths for a single function within a deployment, by its name in a URL.
+buildFunctionPaths :: Visibility -> Text -> Text -> Text -> FunctionSummary -> [(Aeson.Key, Aeson.Value)]
+buildFunctionPaths vis prefix deployId urlName fn =
   schemaPath ++ evaluatePaths
  where
-  sanitizedName = sanitizePropertyName fn.fsName
-  fnPath = prefix <> "/functions/" <> sanitizedName
-  opIdBase = sanitizeOperationId deployId <> "_" <> sanitizeOperationId fn.fsName
+  fnPath = prefix <> "/functions/" <> urlName
+  opIdBase = sanitizeOperationId deployId <> "_" <> sanitizeOperationId opName
+  -- an operation id is one function's alone, as the path is
+  opName = if urlName == sanitizeFunctionName fn.fsName then fn.fsName else urlName
 
   -- GET /deployments/{id}/functions/{fn} — function schema
   schemaPath =
@@ -309,19 +312,69 @@ standardResponses = Aeson.object
   ]
 
 -- | Shared component schemas.
+--
+-- An evaluation's 200 is an answer or a refusal, told apart by its @tag@, so
+-- that a client generated from the document knows a 200 may have no result.
+-- An evaluation that stops with an error is a 422, as before.
 buildComponents :: Aeson.Value
 buildComponents = Aeson.object
   [ "schemas" .= Aeson.object
       [ "EvaluationResponse" .= Aeson.object
-          [ "type" .= ("object" :: Text)
-          , "properties" .= Aeson.object
-              [ "tag" .= Aeson.object ["type" .= ("string" :: Text)]
-              , "contents" .= Aeson.object ["type" .= ("object" :: Text)]
-              , "report" .= Aeson.object
-                  [ "type" .= ("string" :: Text)
-                  , "enum" .= (["default"] :: [Text])
-                  , "description" .= ("How a result that is not yet known is shown. Always \"default\" for now: such a result is an error that names every input it needs." :: Text)
+          [ "description" .= ("An answer, tagged SimpleResponse, TraceResponse or GraphVizResponse, whose contents has the result; or a refusal, tagged Refused, whose contents is the reason the rule declines to answer and the defaults it rests on, with no result." :: Text)
+          , "oneOf" .= [schemaRef "EvaluationAnswer", schemaRef "EvaluationRefusal"]
+          , "discriminator" .= Aeson.object
+              [ "propertyName" .= ("tag" :: Text)
+              , "mapping" .= Aeson.object
+                  [ "SimpleResponse" .= componentPath "EvaluationAnswer"
+                  , "TraceResponse" .= componentPath "EvaluationAnswer"
+                  , "GraphVizResponse" .= componentPath "EvaluationAnswer"
+                  , "Refused" .= componentPath "EvaluationRefusal"
                   ]
+              ]
+          ]
+      , "EvaluationAnswer" .= Aeson.object
+          [ "type" .= ("object" :: Text)
+          , "required" .= (["tag", "contents"] :: [Text])
+          , "properties" .= Aeson.object
+              [ "tag" .= stringEnum ["SimpleResponse", "TraceResponse", "GraphVizResponse"]
+              , "contents" .= Aeson.object
+                  [ "type" .= ("object" :: Text)
+                  , "required" .= (["result"] :: [Text])
+                  , "properties" .= Aeson.object
+                      [ "result" .= Aeson.object
+                          [ "description" .= ("The answer, in the function's return type" :: Text) ]
+                      , "presumed" .= Aeson.object
+                          [ "type" .= ("array" :: Text)
+                          , "items" .= Aeson.object ["type" .= ("string" :: Text)]
+                          , "description" .= ("The defaults the answer rests on" :: Text)
+                          ]
+                      ]
+                  ]
+              , "report" .= reportSchema
+              ]
+          ]
+      , "EvaluationRefusal" .= Aeson.object
+          [ "type" .= ("object" :: Text)
+          , "required" .= (["tag", "contents"] :: [Text])
+          , "properties" .= Aeson.object
+              [ "tag" .= stringEnum ["Refused"]
+              , "contents" .= Aeson.object
+                  [ "type" .= ("object" :: Text)
+                  , "required" .= (["tag", "contents", "presumed"] :: [Text])
+                  , "properties" .= Aeson.object
+                      [ "tag" .= stringEnum ["EvaluatorRefused"]
+                      , "contents" .= Aeson.object
+                          [ "type" .= ("string" :: Text)
+                          , "description" .= ("Why the rule declines to answer, as its author wrote it" :: Text)
+                          ]
+                      , "presumed" .= Aeson.object
+                          [ "type" .= ("array" :: Text)
+                          , "items" .= Aeson.object ["type" .= ("string" :: Text)]
+                          , "description" .= ("The defaults the refusal rests on, as an answer lists them; empty when it rests on none" :: Text)
+                          ]
+                      ]
+                  ]
+              , "report" .= reportSchema
               ]
           ]
       , "BatchRequest" .= Aeson.object
@@ -335,6 +388,25 @@ buildComponents = Aeson.object
       ]
   ]
 
+-- | The report an evaluation response states it carries.
+reportSchema :: Aeson.Value
+reportSchema = Aeson.object
+  [ "type" .= ("string" :: Text)
+  , "enum" .= (["default"] :: [Text])
+  , "description" .= ("How a result that is not yet known is shown. Always \"default\" for now: such a result is an error that names every input it needs." :: Text)
+  ]
+
+-- | A reference to one of 'buildComponents'' schemas.
+schemaRef :: Text -> Aeson.Value
+schemaRef name = Aeson.object ["$ref" .= componentPath name]
+
+componentPath :: Text -> Text
+componentPath name = "#/components/schemas/" <> name
+
+-- | A string that is one of these.
+stringEnum :: [Text] -> Aeson.Value
+stringEnum values = Aeson.object ["type" .= ("string" :: Text), "enum" .= values]
+
 -- | The optional @presumption@ field of an evaluation request (T4 of
 -- specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md).
 presumptionSchema :: Aeson.Value
@@ -346,31 +418,13 @@ presumptionSchema = Aeson.object
 
 -- | Build the request body schema for evaluation endpoints.
 -- Always wraps function parameters in an "arguments" key.
--- Deontic functions additionally require "startTime" and "events".
 evalRequestSchema :: FunctionSummary -> Aeson.Value
 evalRequestSchema fn =
-  let baseProps = Aeson.KeyMap.fromList
+  let props = Aeson.KeyMap.fromList
         [ ("arguments", stripNonOpenApiFields $ Aeson.toJSON fn.fsParameters)
         , ("presumption", presumptionSchema)
         ]
-      baseRequired = ["arguments" :: Text]
-      (props, required)
-        | fn.fsIsDeontic =
-            ( baseProps
-              <> Aeson.KeyMap.fromList
-                [ ("startTime", Aeson.object
-                    [ "type" .= ("number" :: Text)
-                    , "description" .= ("Start time for contract simulation" :: Text)
-                    ])
-                , ("events", Aeson.object
-                    [ "type" .= ("array" :: Text)
-                    , "description" .= ("Events for contract simulation (each: {party, action, at})" :: Text)
-                    , "items" .= Aeson.object ["type" .= ("object" :: Text)]
-                    ])
-                ]
-            , baseRequired <> ["startTime", "events"]
-            )
-        | otherwise = (baseProps, baseRequired)
+      required = ["arguments" :: Text]
   in Aeson.object
     [ "type" .= ("object" :: Text)
     , "properties" .= Aeson.Object props
@@ -497,6 +551,7 @@ stripNonOpenApiFields v = v
 
 -- | Sanitize a text for use as an OpenAPI operationId.
 sanitizeOperationId :: Text -> Text
-sanitizeOperationId = Text.map (\c -> if isIdChar c then c else '_')
+sanitizeOperationId name = Text.map (\c -> if isIdChar c then c else '_')
+  (if hasLetterOutsideAscii name then sanitizeFunctionName name else name)
  where
   isIdChar c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'

@@ -45,6 +45,8 @@ module L4.Import.Resolution
     -- * Resolution
   , resolveImports
   , ResolvedImport(..)
+  , SharedImports
+  , noSharedImports
   , ImportResolutionError(..)
     -- * Type Checking with Dependencies
   , typecheckWithDependencies
@@ -61,14 +63,14 @@ import qualified Data.Set as Set
 import Control.Applicative ((<|>))
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint)
+import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Lexer (PError(..))
 import L4.Syntax
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.TypeCheck (doCheckProgramWithDependencies, initialCheckState, initialCheckEnv, applyFinalSubstitution)
-import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext, Substitution, Environment, EntityInfo, MixfixRegistry, InfoMap, ScopeMap, NlgMap, DescMap, SectionPaths)
+import L4.TypeCheck.Types (CheckResult(..), CheckErrorWithContext, Substitution, Environment, EntityInfo, MixfixRegistry, InfoMap, ScopeMap, NlgMap, DescMap, SectionPaths, UntypedAssumeReaders)
 import qualified L4.TypeCheck as TypeCheck
 import qualified Data.List as List
 import qualified L4.Utils.IntervalMap as IV
@@ -82,6 +84,19 @@ import qualified L4.Utils.IntervalMap as IV
 -- Returns 'Nothing' if the module cannot be found.
 -- The module name is without the .l4 extension (e.g., "prelude", "helper").
 type ModuleLookup m = Text -> m (Maybe Text)
+
+-- | A module that is resolved already, by name: its own record, then the
+-- records of all it imports, as 'resolveImports' gives them for an import of
+-- that module alone. 'resolveImports' takes these as they are, and looks up,
+-- parses and type-checks only the modules this has no answer for.
+--
+-- Only for a module whose own source and whose imports' sources never change
+-- ("L4.API.VirtualFS" has one for the embedded libraries).
+type SharedImports = Text -> Maybe (ResolvedImport, [ResolvedImport])
+
+-- | Nothing is resolved already.
+noSharedImports :: SharedImports
+noSharedImports = const Nothing
 
 -- ----------------------------------------------------------------------------
 -- URI Generation
@@ -154,6 +169,10 @@ data ResolvedImport = ResolvedImport
   , riSource :: Text
   , riParsed :: Module Name
   , riTypeChecked :: CheckResult
+  , riZonkedEntityInfo :: EntityInfo
+    -- ^ The entities of 'riTypeChecked' with its substitution applied, which
+    -- is what the modules that import this one see. A field, so that it is
+    -- worked out once however many modules do.
   }
   deriving stock (Generic)
 
@@ -190,19 +209,21 @@ data ImportResolutionError
 -- entities of the second sibling that A then consumed. See smucclaw/l4-ide#904.
 resolveImports
   :: forall m. Monad m
-  => ModuleLookup m                      -- ^ How to find module sources
+  => SharedImports                       -- ^ Modules resolved already, before this call
+  -> ModuleLookup m                      -- ^ How to find module sources
   -> Set.Set Text                        -- ^ Modules currently being resolved (for cycle detection)
   -> Map.Map Text ResolvedImport         -- ^ Modules already fully resolved, keyed to their records
   -> [Text]                              -- ^ Import names to resolve
   -> m (Either ImportResolutionError [ResolvedImport])
-resolveImports _lookup _inProgress _resolved [] = pure $ Right []
-resolveImports lookupModule inProgress resolved (modName : rest)
+resolveImports _shared _lookup _inProgress _resolved [] = pure $ Right []
+resolveImports shared lookupModule inProgress resolved (modName : rest)
   -- Already resolved - reuse its record so *siblings* inherit its environment
   | Just cached <- Map.lookup modName resolved =
-      (fmap . fmap) (cached :) $ resolveImports lookupModule inProgress resolved rest
+      (fmap . fmap) (cached :) $ resolveImports shared lookupModule inProgress resolved rest
   -- Currently being resolved - cycle detected!
   | modName `Set.member` inProgress = 
       pure $ Left $ CyclicImport $ toList inProgress <> [modName]
+  | Just (this, transitive) <- shared modName = andThen this transitive
   | otherwise = do
       -- Look up the module source
       mSource <- lookupModule modName
@@ -214,54 +235,51 @@ resolveImports lookupModule inProgress resolved (modName : rest)
           let uri = moduleNameToProjectUri modName
           
           -- Parse the module
-          case execProgramParserWithHintPass uri source of
+          case execProgramParser uri source of
             Left parseErrors ->
               pure $ Left $ ParseError modName $ map (.message) (toList parseErrors)
             
-            Right (parsed, _hints, _warnings) -> do
+            Right (parsed, _warnings) -> do
               -- Extract and resolve transitive imports first
               -- Add this module to inProgress while resolving its imports
               let transitiveImports = extractImportNames parsed
                   newInProgress = Set.insert modName inProgress
               
-              transitiveResult <- resolveImports lookupModule newInProgress resolved transitiveImports
+              transitiveResult <- resolveImports shared lookupModule newInProgress resolved transitiveImports
               
               case transitiveResult of
                 Left err -> pure $ Left err
                 Right transitiveResolved -> do
-                  -- Type-check this module with its dependencies
-                  let (depState, depEnv) = combineResolvedImports uri transitiveResolved
-                      updatedParsed = updateModuleImports transitiveResolved parsed
-                      tcResult = doCheckProgramWithDependencies depState depEnv updatedParsed
+                      -- Type-check this module with its dependencies
+                      let (depState, depEnv) = combineResolvedImports uri transitiveResolved
+                          updatedParsed = updateModuleImports transitiveResolved parsed
+                          tcResult = doCheckProgramWithDependencies depState depEnv updatedParsed
                   
-                  let thisResolved = ResolvedImport
-                        { riModuleName = modName
-                        , riUri = uri
-                        , riSource = source
-                        , riParsed = parsed
-                        , riTypeChecked = tcResult
-                        }
-                  
-                  -- This module is now fully resolved.
-                  -- Register this module and everything its subtree resolved,
-                  -- keyed to their records, so that later siblings inherit the
-                  -- records (not just the names) via the already-resolved branch.
-                  let transitiveCache = Map.fromList [ (ri.riModuleName, ri) | ri <- transitiveResolved ]
-                      newResolved = Map.insert modName thisResolved (Map.union resolved transitiveCache)
-                  
-                  -- Continue with remaining imports (back to original inProgress)
-                  restResult <- resolveImports lookupModule inProgress newResolved rest
-                  
-                  case restResult of
-                    Left err -> pure $ Left err
-                    Right restResolved ->
-                      -- Return this module + transitive + rest
-                      -- Deduplicate by module name (keep first occurrence)
-                      let allResolved = thisResolved : transitiveResolved <> restResolved
-                          seen = Set.empty :: Set.Set Text
-                          deduped = deduplicateResolved seen allResolved
-                      in pure $ Right deduped
+                      andThen
+                        ResolvedImport
+                          { riModuleName = modName
+                          , riUri = uri
+                          , riSource = source
+                          , riParsed = parsed
+                          , riTypeChecked = tcResult
+                          , riZonkedEntityInfo = applyFinalSubstitution tcResult.substitution uri tcResult.entityInfo
+                          }
+                        transitiveResolved
   where
+    -- This module is now fully resolved: resolve the rest, and return this
+    -- module + transitive + rest.
+    andThen :: ResolvedImport -> [ResolvedImport] -> m (Either ImportResolutionError [ResolvedImport])
+    andThen thisResolved transitiveResolved = do
+      -- Register this module and everything its subtree resolved,
+      -- keyed to their records, so that later siblings inherit the
+      -- records (not just the names) via the already-resolved branch.
+      let transitiveCache = Map.fromList [ (ri.riModuleName, ri) | ri <- transitiveResolved ]
+          newResolved = Map.insert modName thisResolved (Map.union resolved transitiveCache)
+      -- Continue with remaining imports (back to original inProgress)
+      restResult <- resolveImports shared lookupModule inProgress newResolved rest
+      -- Deduplicate by module name (keep first occurrence)
+      pure $ deduplicateResolved Set.empty . ((thisResolved : transitiveResolved) <>) <$> restResult
+
     deduplicateResolved :: Set.Set Text -> [ResolvedImport] -> [ResolvedImport]
     deduplicateResolved _ [] = []
     deduplicateResolved seen (ri : ris)
@@ -293,6 +311,9 @@ data TypeCheckWithDepsResult = TypeCheckWithDepsResult
   , tcdImplicitReaders :: Set Unique
     -- ^ Definitions with a non-empty read-set, this module's and its imports'.
     -- See 'L4.TypeCheck.Types.CheckResult.implicitReaders'.
+  , tcdUntypedAssumeReaders :: UntypedAssumeReaders
+    -- ^ The names that read an @ASSUME@ with no type, this module's and its
+    -- imports'. See 'L4.TypeCheck.Types.CheckResult.untypedAssumeReaders'.
   , tcdInputDefaults :: TypeCheck.InputDefaults
     -- ^ The @TYPICALLY@ defaults of this module's rules and records, and its
     -- imports'. See 'L4.TypeCheck.Types.CheckResult.inputDefaults'.
@@ -324,27 +345,28 @@ typecheckWithDependenciesLocated
   -> NormalizedUri      -- ^ URI of the main module
   -> Text               -- ^ Source code of the main module
   -> m (Either (Maybe SrcRange, [Text]) TypeCheckWithDepsResult)
-typecheckWithDependenciesLocated = typecheckWithDependenciesKnowingLocated [] Nothing
+typecheckWithDependenciesLocated = typecheckWithDependenciesKnowingLocated noSharedImports [] Nothing
 
--- | 'typecheckWithDependencies', told every module name the host can see.
--- When an import is not found and one of those names differs from it only in
--- capital letters, the error says so, on a line of its own after the usual
--- one (smucclaw/l4-ide#1080, ruling 2: every surface gives the hint, assumed
--- (GM, 2026-11-21), for Meng's review). The lookup itself is unchanged: a
--- name is found only under its exact spelling, as it always was here.
+-- | 'typecheckWithDependencies', told every module name the host can see. When
+-- an import is not found and one of those names differs from it only in capital
+-- letters, the error says so, on a line of its own after the usual one
+-- (smucclaw/l4-ide#1080). The command line, the editor, the REPL and the web
+-- playground show it in the error; jl4-service puts it in the @hint@ field of
+-- its operator's log line instead, which the deploying client does not see. The
+-- lookup itself is unchanged: a name is found only under its exact spelling, as
+-- it always was here.
 --
 -- A module whose resolution is in progress is never offered, because
 -- importing it would be a cycle; the module being checked is not among them,
 -- so a host leaves its name out of @knownNames@ itself (as
 -- 'L4.API.VirtualFS.checkWithImportsAndUri' and
--- 'L4.API.VirtualFS.checkWithImportsLocated' do). Assumed, not ruled: the
--- editor and the command line leave out only the importing file.
+-- 'L4.API.VirtualFS.checkWithImportsLocated' do). The editor and the command
+-- line leave out only the importing file.
 --
 -- When the module being checked writes its own name under other capitals
 -- (@Foo@ writing @IMPORT foo@) and no other name is near, the line is
 -- 'selfImportHint' instead, which says so and that a module cannot import
--- itself (review finding A, as revised by GM on 2026-11-21; assumed, not
--- ruled). Not for the same shape in a module further down: the error names
+-- itself. Not for the same shape in a module further down: the error names
 -- no file, so its "this file" would point at the module being checked.
 typecheckWithDependenciesKnowing
   :: forall m. Monad m
@@ -355,7 +377,7 @@ typecheckWithDependenciesKnowing
   -> Text               -- ^ Source code of the main module
   -> m (Either [Text] TypeCheckWithDepsResult)
 typecheckWithDependenciesKnowing knownNames ownName lookupModule uri source =
-  either (Left . snd) Right <$> typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri source
+  either (Left . snd) Right <$> typecheckWithDependenciesKnowingLocated noSharedImports knownNames ownName lookupModule uri source
 
 -- | The worker behind the three above: 'typecheckWithDependenciesKnowing'
 -- (the case hint, smucclaw/l4-ide#1080), where an import error also carries
@@ -365,19 +387,20 @@ typecheckWithDependenciesKnowing knownNames ownName lookupModule uri source =
 -- range by calling another.
 typecheckWithDependenciesKnowingLocated
   :: forall m. Monad m
-  => [Text]             -- ^ Every module name the host can see, for the hint
+  => SharedImports      -- ^ Modules resolved already
+  -> [Text]             -- ^ Every module name the host can see, for the hint
   -> Maybe Text         -- ^ The name of the module being checked, if it has one
   -> ModuleLookup m     -- ^ How to find module sources
   -> NormalizedUri      -- ^ URI of the main module
   -> Text               -- ^ Source code of the main module
   -> m (Either (Maybe SrcRange, [Text]) TypeCheckWithDepsResult)
-typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri source = do
+typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule uri source = do
   -- Parse the main module
-  case execProgramParserWithHintPass uri source of
+  case execProgramParser uri source of
     Left parseErrors ->
       pure $ Left (Nothing, map (.message) (toList parseErrors))
     
-    Right (parsed, _hints, annotationWarnings) -> do
+    Right (parsed, annotationWarnings) -> do
       -- Extract and resolve imports
       let importNames = extractImportNames parsed
           importRanges = foldTopDecls importRange parsed
@@ -388,16 +411,20 @@ typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri sour
             r : _ -> Just r
             [] -> Nothing
       
-      importResult <- resolveImports lookupModule Set.empty Map.empty importNames
+      importResult <- resolveImports shared lookupModule Set.empty Map.empty importNames
       
       case importResult of
         Left (ModuleNotFound modName searched importing) ->
-          pure $ Left
+          let reachable = filter (`notElem` importing) knownNames
+              -- The capitals line, or the line for the file whose name is the
+              -- module's own, then the line for a file that no IMPORT can reach.
+              hints = toList (caseVariantHint modName reachable
+                                <|> (if null importing then selfImportHint modName =<< ownName else Nothing))
+                        <> toList (wrongEndingHint modName reachable)
+          in pure $ Left
             ( rangeOfImportOf [modName]
             , [ "Module not found: " <> modName <> " (searched: " <> Text.intercalate ", " searched <> ")"
-                  <> maybe "" ("\n" <>)
-                       (caseVariantHint modName (filter (`notElem` importing) knownNames)
-                          <|> (if null importing then selfImportHint modName =<< ownName else Nothing))
+                  <> foldMap ("\n" <>) hints
               ]
             )
         Left (ParseError modName errs) ->
@@ -406,39 +433,40 @@ typecheckWithDependenciesKnowingLocated knownNames ownName lookupModule uri sour
           pure $ Left (rangeOfImportOf cycleModules, ["Cyclic import detected: " <> Text.intercalate " -> " cycleModules])
         
         Right resolvedImports -> do
-          -- Combine environments from imports
-          let (initState, initEnv) = combineResolvedImports uri resolvedImports
-              updatedParsed = updateModuleImports resolvedImports parsed
-              result = doCheckProgramWithDependencies initState initEnv updatedParsed
+              -- Combine environments from imports
+              let (initState, initEnv) = combineResolvedImports uri resolvedImports
+                  updatedParsed = updateModuleImports resolvedImports parsed
+                  result = doCheckProgramWithDependencies initState initEnv updatedParsed
           
-          pure $ Right TypeCheckWithDepsResult
-            { tcdModule = result.program
-            , tcdErrors = result.errors
-            , tcdSubstitution = result.substitution
-            , tcdEnvironment = result.environment
-            -- Zonk so callers see resolved types (e.g. a return type of DATE,
-            -- not the raw inference variable it was unified through). The Shake
-            -- typecheck rule and per-import resolution already do this; doing it
-            -- here keeps the public checkWithImports result consistent.
-            , tcdEntityInfo = applyFinalSubstitution result.substitution uri result.entityInfo
-            , tcdMixfixRegistry = result.mixfixRegistry
-            , tcdInfoMap = result.infoMap
-            , tcdScopeMap = result.scopeMap
-            , tcdNlgMap = result.nlgMap
-            , tcdDescMap = result.descMap
-            -- Success is decided by severity, as the Shake typecheck rule
-            -- decides it: only an SError blocks. Infos (#CHECK) and warnings
-            -- (exhaustiveness, the ASSUME deprecation) leave the module
-            -- successful. Keying this on "no diagnostics at all" made a
-            -- warning-bearing module unsuccessful through this API alone.
-            , tcdSuccess = not (any ((== TypeCheck.SError) . TypeCheck.severity) result.errors)
-            , tcdResolvedImports = resolvedImports
-            , tcdUri = uri
-            , tcdSectionPaths = result.sectionPaths
-            , tcdImplicitReaders = result.implicitReaders
-            , tcdInputDefaults = result.inputDefaults
-            , tcdAnnotationWarnings = annotationWarnings
-            }
+              pure $ Right TypeCheckWithDepsResult
+                { tcdModule = result.program
+                , tcdErrors = result.errors
+                , tcdSubstitution = result.substitution
+                , tcdEnvironment = result.environment
+                -- Zonk so callers see resolved types (e.g. a return type of DATE,
+                -- not the raw inference variable it was unified through). The Shake
+                -- typecheck rule and per-import resolution already do this; doing it
+                -- here keeps the public checkWithImports result consistent.
+                , tcdEntityInfo = applyFinalSubstitution result.substitution uri result.entityInfo
+                , tcdMixfixRegistry = result.mixfixRegistry
+                , tcdInfoMap = result.infoMap
+                , tcdScopeMap = result.scopeMap
+                , tcdNlgMap = result.nlgMap
+                , tcdDescMap = result.descMap
+                -- Success is decided by severity, as the Shake typecheck rule
+                -- decides it: only an SError blocks. Infos (#CHECK) and warnings
+                -- (exhaustiveness, the ASSUME deprecation) leave the module
+                -- successful. Keying this on "no diagnostics at all" made a
+                -- warning-bearing module unsuccessful through this API alone.
+                , tcdSuccess = not (any ((== TypeCheck.SError) . TypeCheck.severity) result.errors)
+                , tcdResolvedImports = resolvedImports
+                , tcdUri = uri
+                , tcdSectionPaths = result.sectionPaths
+                , tcdImplicitReaders = result.implicitReaders
+                , tcdUntypedAssumeReaders = result.untypedAssumeReaders
+                , tcdInputDefaults = result.inputDefaults
+                , tcdAnnotationWarnings = annotationWarnings
+                }
 
 -- ----------------------------------------------------------------------------
 -- Internal Helpers
@@ -468,6 +496,8 @@ combineResolvedImports uri imports =
         , TypeCheck.bindLog = []
         , TypeCheck.bindLogLen = 0
         , TypeCheck.overloadedCallees = Map.empty
+        , TypeCheck.openedPhraseReads = Set.empty
+        , TypeCheck.deferralMemo = Nothing
         }
     , finalEnv
     )
@@ -478,13 +508,13 @@ combineResolvedImports uri imports =
       -> (TypeCheck.CheckState, TypeCheck.CheckEnv)
     combineOne (accState, accEnv) ri =
       let r = ri.riTypeChecked
-          -- IMPORTANT: Apply the substitution to entityInfo to resolve type variables
-          -- BEFORE merging ('unionImportedCheckEnv' requires zonked input). Without
+          -- IMPORTANT: merge the entityInfo with the substitution applied, to resolve
+          -- type variables ('unionImportedCheckEnv' requires zonked input). Without
           -- this, types like 'r25' would leak instead of being resolved to their
           -- actual types (e.g., NUMBER). This matches what the native LSP does in
           -- LSP.L4.Rules when combining TypeCheckResult dependencies (there the
           -- entityInfo is already zonked when stored into the TypeCheckResult).
-          resolvedEntityInfo = applyFinalSubstitution r.substitution ri.riUri r.entityInfo
+          resolvedEntityInfo = ri.riZonkedEntityInfo
       in ( TypeCheck.MkCheckState
              { TypeCheck.substitution = r.substitution
              , TypeCheck.supply = accState.supply
@@ -506,8 +536,10 @@ combineResolvedImports uri imports =
              , TypeCheck.bindLog = []
              , TypeCheck.bindLogLen = 0
              , TypeCheck.overloadedCallees = Map.empty
+             , TypeCheck.openedPhraseReads = Set.empty
+             , TypeCheck.deferralMemo = Nothing
              }
-         , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry r.implicitReaders r.inputDefaults
+         , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry r.implicitReaders r.inputDefaults r.untypedAssumeReaders
          )
 
 -- | Update a module's import declarations with resolved URIs.

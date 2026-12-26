@@ -1,0 +1,7 @@
+-- A tab between two tokens on one line is refused, as one in indentation is.
+--
+-- See doc/reference/errors/README.md, "A tab character".
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+DECIDE double IS n	* 2

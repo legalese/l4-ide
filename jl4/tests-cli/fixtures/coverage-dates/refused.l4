@@ -1,0 +1,29 @@
+-- What `l4 coverage` does not read of dates, each in a decision of its own: the clock, text read as a date (refused
+-- as the STRING it reads), the sorts TIME and DATETIME, the date the rules take effect, and the library's YMD, which has
+-- a REFUSE. Each is refused; all but `ymd` by name. (A day number is read, and the day-number
+-- fixtures are in `../coverage-day-numbers/`.)
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`today` d MEANS d AT MOST TODAY
+
+GIVEN s IS A STRING
+GIVETH A BOOLEAN
+`text as a date` s MEANS DATEVALUE s EQUALS DATEVALUE s
+
+GIVEN t IS A TIME
+GIVETH A BOOLEAN
+`a time` t MEANS TRUE
+
+GIVEN t IS A DATETIME
+GIVETH A BOOLEAN
+`a datetime` t MEANS TRUE
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`rules effective` d MEANS d AT LEAST `RULES EFFECTIVE DATE`
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`ymd` d MEANS d AT LEAST YMD 2020 1 1

@@ -139,6 +139,15 @@
         target: path,
         click: 'open',
       }
+    if (name === 'l4__analyse') {
+      const analysis = typeof a.analysis === 'string' ? a.analysis : null
+      return {
+        running: 'Analysing…',
+        settled: 'Analysed',
+        target: path && analysis ? `${path} · ${analysis}` : path,
+        click: 'open',
+      }
+    }
     if (name === 'meta__ask_user')
       return {
         running: 'Asking…',
@@ -314,10 +323,8 @@
   const argsL4 = $derived.by(() => {
     if (!isRuleCall || !renderMeta) return null
     try {
-      // Rule calls wrap their args under `arguments`; deontic functions
-      // also carry top-level `startTime` / `events`. We render only the
-      // `arguments` payload here — the simulation envelope is rare and
-      // not user-edited L4 syntax anyway, so JSON is fine for it.
+      // Rule calls wrap their args under `arguments`; we render that
+      // payload here.
       const inner =
         typeof args.arguments === 'object' && args.arguments !== null
           ? (args.arguments as Record<string, unknown>)

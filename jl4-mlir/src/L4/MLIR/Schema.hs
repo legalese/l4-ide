@@ -18,11 +18,14 @@
 module L4.MLIR.Schema
   ( -- * Schema bundle
     WasmBundle (..)
+  , isDeonticType
   , FunctionExport (..)
   , StateGraphExport (..)
   , TraceMeta (..)
   , TraceNode (..)
   , bundleExports
+  , DeonticExpr (..)
+  , patternToDeonticExpr
   , applyDiagnostics
   , collectTraceNodes
   , lookupTypeAt
@@ -48,11 +51,12 @@ import Data.Char (isAlphaNum)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.List (sortOn)
-import Data.Maybe (fromMaybe, isNothing, maybeToList)
+import Data.Maybe (fromMaybe, isJust, isNothing, mapMaybe, maybeToList)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 
+import L4.Elaborate (elaborateUpdates)
 import L4.Syntax
   ( Module(..), Resolved, Type'(..), Declare(..)
   , Decide(..)
@@ -66,12 +70,14 @@ import L4.Syntax
   , Deonton(..), Deadline(..), Subject(..), RAction(..), DeonticModal(..)
   , Lit(..)
   , rawName, rawNameToText, getActual, getUnique
+  , singlePartyLest
   )
 import L4.Annotation (HasSrcRange, rangeOf)
 import L4.Parser.SrcSpan (SrcRange(..))
 import L4.TypeCheck.Types (InfoMap, EntityInfo)
+import L4.TypeCheck.Environment (eitherUnique)
 import qualified L4.Utils.IntervalMap as IV
-import L4.Export (ExportedFunction(..), ExportedParam(..), getExportedFunctions, enrichReturnTypes, enrichParamTypes)
+import L4.Export (ExportedFunction(..), ExportedParam(..), checkExports, getExportedFunctions, enrichReturnTypes, enrichParamTypes, isContractResult, withoutRefused)
 import L4.Refusal (refusalReasons)
 import qualified L4.Print as Print
 import L4.StateGraph
@@ -80,9 +86,10 @@ import L4.StateGraph
   )
 import L4.StateGraph.Dot (stateGraphToDot, defaultStateGraphOptions)
 import L4.FunctionSchema
-  ( Parameters(..), Parameter(..), declaresFromModule, typeToParameter
+  ( Parameters(..), Parameter(..), declaresFromModule, typeToParameter, uncheckedParameter
   )
-import L4.TypeCheck.Environment (andUnique, falseUnique, impliesUnique, isContractType, notUnique, orUnique, trueUnique)
+import L4.TypeCheck.Environment (andUnique, falseUnique, impliesUnique, notUnique, orUnique, trueUnique)
+import L4.Export.Shape (moduleDeclares, recordLikeConstructor, shapeEnvFromDeclares)
 
 -- ---------------------------------------------------------------------------
 -- Bundle types
@@ -403,11 +410,16 @@ bundleExports
   -> Module Resolved
   -> [Module Resolved]
   -> WasmBundle
-bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
+bundleExports wasmPath version infoMap entInfo resolvedModule0 depModules0 =
   -- Merge DECLAREs from imported modules so record/enum types defined in
   -- IMPORTed files are visible when expanding parameter schemas. The main
   -- module's declares take precedence on key collision.
-  let declares = Map.unions (declaresFromModule resolvedModule
+  --
+  -- A record update is elaborated first, as the lowering does
+  -- (RECORD-UPDATE-SPEC R3.1).
+  let resolvedModule = elaborateUpdates resolvedModule0
+      depModules = map elaborateUpdates depModules0
+      declares = Map.unions (declaresFromModule resolvedModule
                             : map declaresFromModule depModules)
       -- 'enrichParamTypes' fills bare-head params (@DECIDE factorial x IS@,
       -- no GIVEN) from the typechecker's inferred Fun type. Without it the
@@ -415,14 +427,20 @@ bundleExports wasmPath version infoMap entInfo resolvedModule depModules =
       -- JSON number into a struct pointer of 0.0, and 0.0 as a rational-pool
       -- handle aliases the interned literal 0 — so factorial returned 1 for
       -- EVERY input, silently.
-      exports  = enrichParamTypes entInfo
-                   (enrichReturnTypes entInfo (getExportedFunctions resolvedModule))
+      -- A rule the export check refuses is left out, as jl4-service leaves it
+      -- out of a deployment ('withoutRefused').
+      shapeEnv = shapeEnvFromDeclares (foldMap moduleDeclares (resolvedModule : depModules)) entInfo
+      exports  = withoutRefused (checkExports shapeEnv depModules resolvedModule)
+                   (enrichParamTypes entInfo
+                     (enrichReturnTypes entInfo (getExportedFunctions resolvedModule)))
       -- Whether evaluating a definition may reach a REFUSE, following the
       -- names it calls through this module and every module it imports.
       mayRefuse = not . Set.null . refusalReasons (resolvedModule : depModules)
       stateGraphs =
         [ StateGraphExport sg.sgName (stateGraphToDot defaultStateGraphOptions sg)
-        | sg <- extractStateGraphs resolvedModule
+        -- The diagrams are drawn from the module as written, as the decision
+        -- service draws them.
+        | sg <- extractStateGraphs resolvedModule0
         ]
       exportedSymbols = Set.fromList
         [ sanitizeWasmSymbol ef.exportName | ef <- exports ]
@@ -774,7 +792,7 @@ buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
       -- the @events@ stream. Non-deontic / non-Regulative bodies
       -- get 'Nothing' and the WASM path stays authoritative.
       deonticContract_ = if isDeonticFn
-        then extractDeonticContract ef.exportDecide
+        then extractDeonticContract (`Set.member` Set.fromList (map (.paramName) ef.exportParams)) ef.exportDecide
         else Nothing
       -- Structured return-type schema (records / enums / scalars / lists),
       -- used by the JS runtime to unmarshal record-typed returns. Falls back
@@ -861,11 +879,10 @@ buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
       -- The schema-build refusal guards: a REFUSE first; the other two
       -- compose disjointly: the deontic-extraction guard fires only when
       -- 'isDeonticFn', the unmarshallable-return guard only when not.
-      (supported_, unsupportedReason_)
-        | refuseInBody = (False, Just refuseUnsupportedReason)
+      ownReason
+        | refuseInBody = Just refuseUnsupportedReason
         | deonticExtractionFailed =
-            ( False
-            , Just "DEONTIC contract could not be extracted to a schema tree the \
+            Just "DEONTIC contract could not be extracted to a schema tree the \
                    \runtime interpreter can walk: the regulative body uses a \
                    \construct the extractor does not represent (e.g. an IF guard \
                    \that is a helper-call application, an action carrying a \
@@ -873,9 +890,34 @@ buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
                    \NaN in the runtime, or an unextractable HENCE/LEST branch). \
                    \Interpreting it would risk a wrong answer, so the WASM backend \
                    \refuses and routes to the jl4-service fallback."
-            )
-        | Just reason <- unmarshallableReturn = (False, Just reason)
-        | otherwise = (True, Nothing)
+        | Just reason <- unmarshallableReturn = Just reason
+        | otherwise = Nothing
+      -- The lowering has no image of an EITHER: it lowers neither LEFT nor
+      -- RIGHT, and a pattern on one matches every value, and the runtime
+      -- reads no {"LEFT": [v]} or {"RIGHT": [v]} input. So an export with an
+      -- EITHER in an input or its result, at any depth, is marked
+      -- unsupported, as a REFUSE is, and is evaluated by jl4-service, which
+      -- reads and writes that form.
+      eitherInSignature = signatureHasEither declares ef
+      -- Nor does its runtime read or write a constructor that carries data in
+      -- the tagged form, {"Card": {its fields}} (wire-form card J1, option A;
+      -- HATBOX), nor the oneOf of a type that has both kinds of constructor
+      -- (MULLET): such an export is marked unsupported too (assumed, not
+      -- ruled).
+      taggedInSignature = signatureHas (\n d -> isTaggedDecl d && not (isRecordLikeDecl n d)) declares ef
+      -- A type whose only constructor is named like it and carries fields is a
+      -- record on every other surface, its fields alone, and its own reason
+      -- says so. The lowering does not take it for one: measured on
+      -- 2026-11-20, with the mark removed, the runtime stopped on such an
+      -- input ("Cannot read properties of undefined") and answered 0 for such
+      -- a result, where a record declared HAS answers both. So it stays
+      -- unsupported (assumed, not ruled; review of #779, 2026-11-20).
+      recordLikeInSignature = signatureHas isRecordLikeDecl declares ef
+      unsupportedReasons =
+        maybeToList ownReason
+          <> [ eitherUnsupportedReason | eitherInSignature ]
+          <> [ taggedUnsupportedReason | taggedInSignature ]
+          <> [ recordLikeUnsupportedReason | recordLikeInSignature ]
   in FunctionExport
        { apiName     = sanitizeFunctionName name
        , wasmSymbol  = sanitizeWasmSymbol name
@@ -887,12 +929,13 @@ buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
        , paramOrder  = paramOrder_
        -- Assume compilable unless a schema-build guard above already
        -- refused (evaluation may reach a REFUSE, DEONTIC extraction failure,
-       -- or an unmarshallable ABI
-       -- return); 'applyDiagnostics' additionally downgrades functions
-       -- the lowering flagged as unsupported (that pass only ever
-       -- downgrades, never re-upgrades).
-       , supported   = supported_
-       , unsupportedReason = unsupportedReason_
+       -- an unmarshallable ABI return, or an EITHER or a constructor that
+       -- carries data in the signature); 'applyDiagnostics' additionally
+       -- downgrades functions the lowering flagged as unsupported (that pass
+       -- only ever downgrades, never re-upgrades).
+       , supported   = null unsupportedReasons
+       , unsupportedReason =
+           if null unsupportedReasons then Nothing else Just (Text.intercalate "; " unsupportedReasons)
        , traceMeta   = Just traceMeta_
        , deonticContract = deonticContract_
        }
@@ -901,18 +944,83 @@ buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
 refuseUnsupportedReason :: Text
 refuseUnsupportedReason = "REFUSE is not supported by the WASM backend"
 
+-- | Why an export with an EITHER in an input or its result is unsupported.
+eitherUnsupportedReason :: Text
+eitherUnsupportedReason = "EITHER in an input or the result is not supported by the WASM backend"
+
+-- | Why an export with a constructor that carries data in an input or the
+-- result is unsupported.
+taggedUnsupportedReason :: Text
+taggedUnsupportedReason = "a constructor that carries data, in an input or the result, is not supported by the WASM backend"
+
+-- | Why an export with a type whose only constructor is named like it and
+-- carries fields, in an input or the result, is unsupported.
+recordLikeUnsupportedReason :: Text
+recordLikeUnsupportedReason = "a type whose only constructor is named like it and carries fields, read as a record, in an input or the result, is not supported by the WASM backend"
+
+-- | A type whose only constructor is named like it and carries fields
+-- ('recordLikeConstructor'), given the type's name as the declarations are
+-- keyed by it.
+isRecordLikeDecl :: Text -> TypeDecl Resolved -> Bool
+isRecordLikeDecl typeName decl = isJust (recordLikeConstructor typeName decl)
+
+-- | A type declared with a constructor that carries fields.
+isTaggedDecl :: TypeDecl Resolved -> Bool
+isTaggedDecl = \case
+  EnumDecl _ cons -> any (\(MkConDecl _ _ fs) -> not (null fs)) cons
+  _ -> False
+
+-- | Does an input or the result of this export hold an EITHER, at any depth:
+-- in a LIST, a MAYBE, a type's argument, a record's field, a constructor's
+-- field, or behind a synonym? A declared type is looked at once, so a record
+-- that contains itself ends the walk.
+signatureHasEither :: Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHasEither = signatureHasType (\name -> getUnique name == eitherUnique) (\_ _ -> False)
+
+-- | Does an input or the result of this export reach a declared type of which
+-- this is true, at any depth, as 'signatureHasEither' walks?
+signatureHas :: (Text -> TypeDecl Resolved -> Bool) -> Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHas = signatureHasType (const False)
+
+-- | The walk of 'signatureHasEither' and 'signatureHas': a built-in type by
+-- its name, a declared type by its name and its declaration.
+signatureHasType :: (Resolved -> Bool) -> (Text -> TypeDecl Resolved -> Bool) -> Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHasType builtin declared declares ef =
+  any (go Set.empty) (mapMaybe (.paramType) ef.exportParams <> maybeToList ef.exportReturnType)
+  where
+    go :: Set.Set Text -> Type' Resolved -> Bool
+    go seen = \case
+      TyApp _ name args
+        | builtin name -> True
+        | any (go seen) args -> True
+        | otherwise ->
+            let nameText = rawNameToText (rawName (getActual name))
+            in not (Set.member nameText seen) && case Map.lookup nameText declares of
+                 Just (MkDeclare _ _ _ decl) -> declared nameText decl || inDecl (Set.insert nameText seen) decl
+                 Nothing -> False
+      Forall _ _ inner -> go seen inner
+      _ -> False
+    inDecl seen = \case
+      RecordDecl _ _ fields -> or [ go seen t | MkTypedName _ _ t _ _ <- fields ]
+      EnumDecl _ cons -> or [ go seen t | MkConDecl _ _ fs <- cons, MkTypedName _ _ t _ _ <- fs ]
+      SynonymDecl _ body -> go seen body
+      OpaqueDecl _ -> False
+
 -- | M6: walk a 'Decide' body to extract a 'DeonticContract' tree.
 -- The body is a 'Regulative' wrapping a 'Deonton' record; the
 -- 'hence' / 'lest' fields are nested expressions that themselves
 -- are either further 'Regulative's, a bare @FULFILLED@ (parses to
 -- @App _ "FULFILLED" []@), or a 'Breach'. Anything else returns
 -- 'Nothing' so the runtime falls back to a generic error.
-extractDeonticContract :: Decide Resolved -> Maybe DeonticContract
-extractDeonticContract (MkDecide _ _ _ body) = exprToContract body
+--
+-- The first argument says whether a name is one of the export's parameters,
+-- which tells an action that names an input from one that names something else.
+extractDeonticContract :: (Text -> Bool) -> Decide Resolved -> Maybe DeonticContract
+extractDeonticContract inputs (MkDecide _ _ _ body) = exprToContract inputs body
 
-exprToContract :: Expr Resolved -> Maybe DeonticContract
-exprToContract = \case
-  Regulative _ deonton -> deontonToContract deonton
+exprToContract :: (Text -> Bool) -> Expr Resolved -> Maybe DeonticContract
+exprToContract inputs = \case
+  Regulative _ deonton -> deontonToContract inputs deonton
   Breach _ mBy mBec ->
     Just (DCBreach (partyDeonticExpr <$> mBy) (Print.prettyLayout <$> mBec))
   App _ headRes []
@@ -922,8 +1030,8 @@ exprToContract = \case
   -- against the request's @arguments@ and walks the chosen branch.
   IfThenElse _ cond thenE elseE -> do
     cond' <- exprToGuard cond
-    then' <- exprToContract thenE
-    else' <- exprToContract elseE
+    then' <- exprToContract inputs thenE
+    else' <- exprToContract inputs elseE
     Just (DCIfThenElse cond' then' else')
   _ -> Nothing
 
@@ -949,8 +1057,8 @@ exprToContract = \case
 --     unextractable. Binding with '>>=' would silently drop such a
 --     branch; 'traverse' instead fails the whole obligation, so a
 --     continuation we cannot represent refuses rather than vanishes.
-deontonToContract :: Deonton Resolved -> Maybe DeonticContract
-deontonToContract deonton = do
+deontonToContract :: (Text -> Bool) -> Deonton Resolved -> Maybe DeonticContract
+deontonToContract inputs deonton = do
   -- Refuse actions carrying a PROVIDED guard (would be dropped).
   case deonton.action.provided of
     Just _  -> Nothing
@@ -970,8 +1078,13 @@ deontonToContract deonton = do
     Nothing -> Just ()
     Just _  -> Nothing
   -- Fail closed on a present-but-unextractable HENCE / LEST branch.
-  dcHence_ <- traverse exprToContract deonton.hence
-  dcLest_  <- traverse exprToContract deonton.lest
+  dcHence_ <- traverse (exprToContract inputs) deonton.hence
+  -- A plain @LEST BREACH@ on a MUST or DO is read as no LEST, as the evaluator
+  -- reads it ('singlePartyLest', smucclaw/l4-ide#1141), so the runtime's
+  -- deadline-missed breach would name the party as jl4-service's does. (A
+  -- DEONTIC result is left out of the schema today, so this tree reaches no
+  -- runtime yet; this keeps the two from parting if it is let in.)
+  dcLest_  <- traverse (exprToContract inputs) (singlePartyLest deonton.action.modal deonton.lest)
   -- Fail closed on a quantified subject (@EVERY …@): the WASM runtime binds
   -- one party per obligation and has no barrier (EVERY-EACH-QUANTIFIER-SPEC).
   partyE <- case deonton.subject of
@@ -979,7 +1092,7 @@ deontonToContract deonton = do
     Every{}   -> Nothing
   Just DCObligation
     { dcParty    = exprToDeonticParty partyE
-    , dcAction   = patternToDeonticExpr (deonton.action.action)
+    , dcAction   = patternToDeonticExpr inputs (deonton.action.action)
     , dcModal    = modalToText deonton.action.modal
     , dcDeadline = dcDeadline_
     , dcHence    = dcHence_
@@ -1027,15 +1140,29 @@ partyDeonticExpr e = case e of
 
 -- | Pattern variant: 'PatVar' is the param-ref shape; a bare action name is
 -- its PLAIN name, as @Backend.Jl4.actionText@ spells it; everything else (an
--- action that carries a value, @say "pay"@) collapses to its pretty-printed
--- rule source.
-patternToDeonticExpr :: Pattern Resolved -> DeonticExpr
-patternToDeonticExpr p = case p of
+-- action that carries a value, @say "pay"@) collapses to its rule source, as
+-- the command line prints an action ('Print.printActionPattern'), so that a
+-- pinned name or expression in an argument reads @pay price@ and
+-- @pay (price PLUS 50)@, as @Backend.Jl4.actionText@ spells them.
+--
+-- A pinned name, a 'PatExpr' whose expression is a bare name, is what the
+-- checker makes of an action head that names something in scope (a name in an
+-- action refers to what it names). When that is an input of the export, it is a
+-- parameter reference, which the runtime resolves against the request's
+-- @arguments@, as it does a 'PatVar'; an author-written @EXACTLY name@ is the
+-- same pinned name. When it is anything else, a value defined in the file, say,
+-- it is rule source: the runtime looks a parameter reference up in the arguments
+-- and would never find it there. The first argument is the names of the
+-- export's parameters, as a test of a name.
+patternToDeonticExpr :: (Text -> Bool) -> Pattern Resolved -> DeonticExpr
+patternToDeonticExpr inputs p = case p of
   PatVar _ n ->
     let nm = rawNameToText (rawName (getActual n))
     in if isLikelyParam nm then DEParam nm else DEName nm
   PatApp _ n [] -> DEName (rawNameToText (rawName (getActual n)))
-  _ -> DELiteral (Print.prettyLayout p)
+  PatExpr _ (App _ n []) | inputs (rawNameToText (rawName (getActual n))) ->
+    DEParam (rawNameToText (rawName (getActual n)))
+  _ -> DELiteral (Print.docText (Print.printActionPattern p))
 
 -- | Heuristic: a bare lowercase identifier without surrounding
 -- backticks is likely a GIVEN-param ref ("driver", "car"); anything
@@ -1570,6 +1697,13 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
                           -> k (isVariable x) n a r x
       App        _ _ xs   -> chainList k n a r xs
       AppNamed   _ _ ns _ -> chainList k n a r [e' | MkNamedExpr _ _ e' <- ns]
+      -- Not reached: 'L4.Elaborate.elaborateUpdates' turns every update into a
+      -- total 'AppNamed' before this backend is handed the module
+      -- (RECORD-UPDATE-SPEC R3.1). Folded like one anyway, base first, so that
+      -- if the module ever arrives unelaborated the trace is short, not wrong.
+      Update     _ b ns _ -> chainList k n a r (b : [e' | MkNamedExpr _ _ e' <- ns])
+      -- A checked tree has no phrase: the checker read each into its calls.
+      Phrase     _ xs     -> chainList k n a r xs
       -- M5 slice 4A: IF branches are *force*-traceable — jl4-core's
       -- `simplifyEvalTrace` doesn't drop the taken-branch leaf even
       -- when it's a Lit (e.g. the `ELSE 0` in calculate-bonus's body).
@@ -1940,7 +2074,10 @@ paramToParameter :: Map Text (Declare Resolved) -> ExportedParam -> Parameter
 paramToParameter declares p =
   let base = case p.paramType of
         Nothing -> emptyParam "object"
-        Just ty -> typeToParameter declares Set.empty (unfoldSynonymType declares ty)
+        -- 'bundleExports' leaves out a rule the export check refuses, so every
+        -- input here has a shape.
+        Just ty -> either (const uncheckedParameter) id
+          (typeToParameter (shapeEnvFromDeclares (Map.elems declares) Map.empty) (unfoldSynonymType declares ty))
   in base
        { parameterAlias       = Nothing
        , parameterDescription = maybe "" Text.strip p.paramDescription
@@ -1993,6 +2130,7 @@ emptyParam t = Parameter
   , parameterRequired      = Nothing
   , parameterL4Type        = Nothing
   , parameterDefault       = Nothing
+  , parameterOneOf         = Nothing
   }
 
 
@@ -2000,9 +2138,10 @@ emptyParam t = Parameter
 -- DEONTIC parameter injection — mirrors jl4-service/src/Compiler.hs
 -- ---------------------------------------------------------------------------
 
--- | Is this a DEONTIC (contract) return type?
+-- | Is this a DEONTIC (contract) return type ('isContractResult')? The export
+-- check refuses such a rule, so 'bundleExports' never sees one.
 isDeonticType :: Type' Resolved -> Bool
-isDeonticType = isContractType
+isDeonticType = isContractResult
 
 -- | For DEONTIC-returning functions, the HTTP API injects two extra
 -- parameters: @startTime@ (number) and @events@ (array of

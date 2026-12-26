@@ -1,0 +1,33 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+waituntil-consider-without-otherwise.l4:64:3-66:26:
+  I found a problem while checking the definition of `at a time`:
+    The following branches still need to be considered:
+    
+      WHEN EVENT `_` `_` `_` THEN
+    
+waituntil-consider-without-otherwise.l4:68:1-48:
+  TRUE
+waituntil-consider-without-otherwise.l4:69:1-47:
+  FALSE
+waituntil-consider-without-otherwise.l4:70:1-52:
+  FALSE
+waituntil-consider-without-otherwise.l4:71:1-41:
+  2
+waituntil-consider-without-otherwise.l4:73:1-36:
+  The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time.
+  Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch.
+waituntil-consider-without-otherwise.l4:74:1-33:
+  The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time.
+  Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch.
+waituntil-consider-without-otherwise.l4:75:1-50:
+  The party of a WAITUNTIL reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in, so it has no party: a branch that names a value of your own types does not match it.
+  Add a catch-all OTHERWISE branch.
+waituntil-consider-without-otherwise.l4:78:1-32:
+  The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time.
+  Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch.

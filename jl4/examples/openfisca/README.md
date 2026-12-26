@@ -20,6 +20,7 @@ The user-facing page is [`doc/exports/openfisca.md`](../../../doc/exports/openfi
 | `incometax.l4`        | a scalar legislation parameter whose value changes by year                              |
 | `scale.l4`            | a time-varying marginal-rate scale (`@desc scale`, `scale tax`)                         |
 | `basic-income.l4`     | the country-template `basic_income`: dated formulas plus scalar parameters              |
+| `defaults.l4`         | `TYPICALLY` on record fields and a rule's `GIVEN`, written as each input's `default_value` |
 | `not-ok/*.l4`         | one file per construct the export refuses; each says why in its header, and asserts what L4 computes |
 | `expected/*.py`       | the committed golden output of each example                                             |
 | `roundtrip_check.py`  | runs a generated module in real OpenFisca and checks it against numbers copied from the example's `#ASSERT`s |

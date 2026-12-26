@@ -1,0 +1,25 @@
+-- A name that an action binds is not in scope in a HENCE that runs without a
+-- value for it, and a name that is read there as a value is reported as what it
+-- is (legalese/l4-ide#1362, #1306). Before, `l4 check` passed these, and
+-- `l4 run` stopped with "Internal error: n is not in scope".
+--
+-- The HENCE of a SHANT runs when nobody did the act, and the HENCE of a group's
+-- ONCE ALL HAVE runs once for all of its members. A name that an action in that
+-- HENCE writes is a new one: `ok/hence-after-kept-prohibition.l4`.
+
+DECLARE Actor IS ONE OF P, Q, R
+
+DECLARE Act IS ONE OF
+  x
+  pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Actor Act
+kept MEANS PARTY P SHANT pay amt WITHIN 2 HENCE (PARTY R MUST pay (amt PLUS 1) WITHIN 5)
+
+GIVETH A DEONTIC Actor Act
+group MEANS
+  EVERY p IN (LIST P, Q)
+    MUST pay amt
+    WITHIN 2
+    ONCE ALL HAVE
+    HENCE (PARTY R MUST pay (amt PLUS 1) WITHIN 5)

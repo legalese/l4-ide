@@ -3,6 +3,18 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: withal-maybe-field.l4
   Hidden: no
+  Range: 8:25-8:37
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `limit` of `Settings` the standard value 10.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: withal-maybe-field.l4
+  Hidden: no
   Range: 11:7-11:22
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -16,8 +28,19 @@ File: withal-maybe-field.l4
 
       note of type MAYBE OF STRING
 
-    Give each of them a TYPICALLY default where the record is declared,
-    or build the record with WITH and name them.
+    Build the record with WITH and name them.
+
+File: withal-maybe-field.l4
+  Hidden: no
+  Range: 11:7-11:22
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Settings` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-maybe-field.l4
   Hidden: no

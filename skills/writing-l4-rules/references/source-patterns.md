@@ -12,6 +12,7 @@ Each entry has five parts:
   are here, not in the syntax: the same word (`means`, `refuses`, `prescribed`) does two different
   jobs in two different places.
 - **Write** — the L4 pattern. Every snippet on this page was run before it went in.
+  A probe that an entry cites as `entry-probes/…` is kept in [entry-probes/](entry-probes/), so its figures can be re-run.
 - **Not** — the shape a model reaches for first, and why it is wrong.
 - **See** — where the shape is treated at length.
 
@@ -19,9 +20,10 @@ Each entry has five parts:
 [source-patterns/](source-patterns/), one file per area, and this page is the index: each area
 below links to its file and lists **every** entry in it. Entries are numbered _area_._entry_, so 4.3
 is the third entry of area 4, and each one has a stable anchor of the form `#e4-3`. **Area 11, when
-the encoding cannot answer, is sequestered last on purpose** — `REFUSE` is obscure enough that you
-could encode a dozen laws or contracts and never use it, so it is kept out of the way of the ten
-areas you will use every day. An entry's title quotes the drafting phrase itself, so a contract's
+the encoding cannot answer, is sequestered last on purpose** — most
+rules never need `REFUSE`, so it is kept out of the way of the ten areas you will use every day.
+One place to look for it is the last branch over kinds of thing: see "Where the encoding stops" in
+[SKILL.md](../SKILL.md). An entry's title quotes the drafting phrase itself, so a contract's
 **"WHEREAS"** and a statute's "unless the context otherwise requires" appear below in the source's
 own words rather than under an L4 name.
 
@@ -50,10 +52,11 @@ most needed. If you add an entry to an area file, add its line here in the same 
   spelling to use instead. Write new inputs as a record parameter or a section `GIVEN`; see
   [entry 11.7](source-patterns/11-when-the-encoding-cannot-answer.md#e11-7) for migrating an old one.
 
-- **`TYPICALLY` is a default.** A section `GIVEN` that carries one needs no value from the caller. A
-  `WITH` call that names a rule's inputs may leave out an input that carries one, and a `WITH`
-  construction may leave out a record field that carries one; the call or the construction takes the
-  default. A record built from every one of its defaults is `T WITHAL`. A call or construction by **position** still gives every input and field.
+- **A usual value is written in the rule, and `TYPICALLY` is deprecated.**
+  `TYPICALLY` and `WITHAL` are deprecated, to be removed: do not write them in a new file.
+  To let a caller leave an input out, make it a `MAYBE` and say in the rule what to use when there is nothing.
+  To start a record from its usual values, write the usual record once under a name and change it with `BUT WITH`.
+  For a value nobody overrides, write a plain definition.
   [Entry 7.4](source-patterns/07-presumptions-and-defaults.md#e7-4) says what to write.
 
 **Proposed, not landed (2026-09-04). Do not write these.**
@@ -170,6 +173,11 @@ wanting a savings provision to reach past a `REFUSE`, the `REFUSE` was wrong.**
 - **5.9** ["shall …", with no time stated](source-patterns/05-duties-powers-consequences.md#e5-9)
 - **5.10** ["termination for breach" — the breach is a fact, the remedy is the duty](source-patterns/05-duties-powers-consequences.md#e5-10)
 - **5.11** [Reading a duty back: the `#TRACE` event block](source-patterns/05-duties-powers-consequences.md#e5-11)
+- **5.12** ["is due", "is payable", "shall be paid" — the "must be" that is somebody's "must do"](source-patterns/05-duties-powers-consequences.md#e5-12)
+- **5.13** ["pay each charge", "accepted only while the charges outstanding come to no more than …" — the running tally](source-patterns/05-duties-powers-consequences.md#e5-13)
+- **5.14** ["must receive", "is to be paid", "shall be given" — the beneficiary is the subject, the duty is the giver's](source-patterns/05-duties-powers-consequences.md#e5-14)
+- **5.15** ["must offer", "must provide", "must make available" — the standing offer is a check on the terms, and the act of offering is a duty](source-patterns/05-duties-powers-consequences.md#e5-15)
+- **5.16** ["must not be required to" — a route that avoids the act, not a prohibition](source-patterns/05-duties-powers-consequences.md#e5-16)
 
 ### 6. Parties and things
 
@@ -193,7 +201,7 @@ wanting a savings provision to reach past a `REFUSE`, the `REFUSE` was wrong.**
 - **7.1** ["shall be deemed to be", "shall be treated as"](source-patterns/07-presumptions-and-defaults.md#e7-1)
 - **7.2** ["unless the contrary is shown", "until the contrary is proved"](source-patterns/07-presumptions-and-defaults.md#e7-2)
 - **7.3** ["in the absence of agreement", "unless otherwise agreed" — a value the parties may displace](source-patterns/07-presumptions-and-defaults.md#e7-3)
-- **7.4** [`TYPICALLY` — a usual value, taken when a call or a construction leaves it out](source-patterns/07-presumptions-and-defaults.md#e7-4)
+- **7.4** [A usual value for an input or a field — a `MAYBE` and a fallback, or a named standard value (`TYPICALLY` is deprecated)](source-patterns/07-presumptions-and-defaults.md#e7-4)
 - **7.5** ["no presumption shall arise" — a definition carrier, not a boolean](source-patterns/07-presumptions-and-defaults.md#e7-5)
 - **7.6** ["no will shall be revoked by any presumption" — abolishing a doctrine](source-patterns/07-presumptions-and-defaults.md#e7-6)
 - **7.7** ["may be varied by the will", "subject to any contrary direction" — the default a whole rule sits under](source-patterns/07-presumptions-and-defaults.md#e7-7)
@@ -255,5 +263,5 @@ wanting a savings provision to reach past a `REFUSE`, the `REFUSE` was wrong.**
 **Numbering.** These entries were one flat run of 25 until 2026-09-04, when they became eleven
 areas. Every cross-reference inside the phrasebook, in `SKILL.md` and in `regulative.md` now names
 the new _area_._entry_ number; the old-to-new table that stood here has been removed because nothing
-uses it any more. If you meet an "entry 17" anywhere, it predates the split and the mapping is in
-`scratchpad/docs/cookbook-map.md`.
+uses it any more. If you meet an "entry 17" anywhere, it predates the split; the flat run of 25,
+with each entry's heading, is this file as legalese/l4-ide commit `88bdbf1dd` added it.

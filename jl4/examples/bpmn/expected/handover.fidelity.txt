@@ -9,25 +9,25 @@ fidelity report — BPMN 2.0
       A permission is drawn as a task, so the diagram reads as an instruction to perform it.
       lost: the difference between what a party may do and what it must do; BPMN cannot mark an activity optional
   [P-DEADLINE-UNIT] advisory — Boundary_2
-      Deadline ‘7’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P7D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘7’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P7D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [F1] blocking — Task_4
       A permission is drawn as a task, so the diagram reads as an instruction to perform it.
       lost: the difference between what a party may do and what it must do; BPMN cannot mark an activity optional
   [P-DEADLINE-UNIT] advisory — Boundary_4
-      Deadline ‘7’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P7D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘7’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P7D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [F1] blocking — Task_6
       A permission is drawn as a task, so the diagram reads as an instruction to perform it.
       lost: the difference between what a party may do and what it must do; BPMN cannot mark an activity optional
   [P-DEADLINE-UNIT] advisory — Boundary_6
-      Deadline ‘30’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P30D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘30’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P30D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [F1] blocking — Task_7
       A permission is drawn as a task, so the diagram reads as an instruction to perform it.
       lost: the difference between what a party may do and what it must do; BPMN cannot mark an activity optional
   [P-DEADLINE-UNIT] advisory — Boundary_7
-      Deadline ‘30’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P30D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘30’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P30D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [P-NOJOIN] lossy — Split_1
       No converging parallel gateway was drawn for this RAND because one of its branches reaches the join by 2 different routes — an interrupting boundary event or a ROR — of which at most one will fire, whereas a parallel join would wait for every one of them. A join that waits for a token nothing will send is a deadlock, which is worse than an undrawn conjunction.

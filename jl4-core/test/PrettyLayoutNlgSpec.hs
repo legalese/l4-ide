@@ -23,7 +23,7 @@ import qualified Data.Text as T
 
 import L4.Annotation (getAnno)
 import L4.Nlg (simpleLinearizer)
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Print (prettyLayout)
 import L4.Syntax (Module, Name, annNlg, nameToText)
 import qualified Optics
@@ -53,9 +53,9 @@ survivesPrinting :: String -> [Text] -> Text -> Spec
 survivesPrinting name mustContain src =
   it ("carries its @nlg annotations through prettyLayout: " <> name) $ do
     let uri = toNormalizedUri (Uri "file:///pretty-layout-nlg-spec")
-    case execProgramParserWithHintPass uri src of
+    case execProgramParser uri src of
       Left errs -> expectationFailure ("fixture source failed to parse: " <> show errs)
-      Right (modul, _hints, _warnings) -> do
+      Right (modul, _warnings) -> do
         let original = annotatedNames modul
             printed = prettyLayout modul
         -- Guard the fixture itself. A fixture whose annotations silently
@@ -67,14 +67,14 @@ survivesPrinting name mustContain src =
           unless (needle `T.isInfixOf` printed) $
             expectationFailure $
               "printed output is missing " <> show needle <> ":\n" <> T.unpack printed
-        case execProgramParserWithHintPass uri printed of
+        case execProgramParser uri printed of
           Left errs ->
             expectationFailure $
               "prettyLayout output did NOT re-parse:\n--- printed ---\n"
                 <> T.unpack printed
                 <> "\n--- errors ---\n"
                 <> show errs
-          Right (modul', _, _) ->
+          Right (modul', _) ->
             unless (annotatedNames modul' == original) $
               expectationFailure $
                 "annotations changed across the round trip\n  before: "

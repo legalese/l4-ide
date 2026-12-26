@@ -298,11 +298,18 @@ spec bin = describe "limits on one directive (smucclaw/l4-ide#1075)" $ do
       code `shouldBe` ExitFailure 1
       (sout <> serr) `shouldSatisfy` ("could not be run at its outset: I stopped evaluating: it took more than 1 steps" `isInfixOf`)
 
-    it "l4 coverage does not cover a decision whose inputs a count stopped, and says why, rather than read them as raising" $ do
+    -- Changed 2026-12-22 (legalese/l4-ide#1173, decided by Claude, pending Meng's review): a count that stops one input of the
+    -- candidates is that input's alone. The input is not tried and the report counts it, and a combination no tried input
+    -- realises goes to the solver, whose witness the count stops too: undecided, exit status 2, where it used to be
+    -- NOT COVERED, exit status 3. A stop with no input to leave out (the time and memory limits) still is NOT COVERED:
+    -- see CliTest.CoverageDayNumbers. Still never read as an input at which the condition raises.
+    it "l4 coverage does not try an input that a count stopped, says so and why, and leaves the combinations undecided, rather than read it as raising" $ do
       Output code sout _ <- within bin ["coverage", "--max-steps", "1", coverageSteps]
-      code `shouldBe` ExitFailure 3
-      sout `shouldSatisfy` ("NOT COVERED: the evaluator stopped at a limit at an input it tried: I stopped evaluating" `isInfixOf`)
-      sout `shouldNotSatisfy` ("raises" `isInfixOf`)
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("4 candidate inputs not tried, because evaluating them, or a value in them, took more than 1 steps (--max-steps)" `isInfixOf`)
+      sout `shouldSatisfy` ("UNDECIDED 2;" `isInfixOf`)
+      sout `shouldNotSatisfy` ("NOT COVERED" `isInfixOf`)
+      sout `shouldNotSatisfy` ("a condition inside a rung raises" `isInfixOf`)
 
     it "l4 prove calls both unknown when a count stopped the evaluator, neither proved nor refuted" $ withZ3 $ do
       Output code sout _ <- within bin ["prove", "--max-steps", "1", proveSteps]

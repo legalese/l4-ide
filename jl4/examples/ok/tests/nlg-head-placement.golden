@@ -71,6 +71,18 @@ nlg-head-placement.l4:292:1-26:
   TRUE
 nlg-head-placement.l4:293:1-41:
   TRUE
+nlg-head-placement.l4:297:26-39:
+  I found a problem while checking the definition of `row eighteen`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `floor` of `row eighteen` the standard value 100.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+nlg-head-placement.l4:299:26-37:
+  I found a problem while checking the definition of `row eighteen`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `amount` of `row eighteen` the standard value 0.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 nlg-head-placement.l4:304:1-29:
   TRUE
 nlg-head-placement.l4:305:1-54:

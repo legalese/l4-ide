@@ -7,7 +7,7 @@
 -- bundles — except the filesystem tiers of the CLI and the language server,
 -- which asked the operating system whether a file exists, and a
 -- case-insensitive disk (the macOS and Windows defaults) answers yes for any
--- capitalisation. See @specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md@ §11.
+-- capitalisation. See @specs/as-built/import-resolution.md@.
 --
 -- This module is the rule's single statement: which listed names count as the
 -- asked one, which only differ from it in capitals, and the sentence that says
@@ -15,7 +15,7 @@
 -- and the wording are the same everywhere, so the CLI, the editor, the web
 -- playground and jl4-service agree.
 --
--- __Unicode limit, accepted (assumed (GM, 2026-11-21), for Meng's review).__
+-- __Unicode limit, accepted.__
 -- Names are compared with 'Text.toCaseFold' and no Unicode normalisation.
 -- HFS+ stores a name decomposed (@café@ is listed as @cafe@ plus a combining
 -- accent) while the source spells it composed, so a correctly spelled
@@ -26,23 +26,28 @@
 -- on such a disk. Closing that would need a normalisation library, which no
 -- package here depends on.
 --
--- __Full case folding, and what the sentences claim (assumed, not ruled).__
+-- __Full case folding, and what the sentences claim.__
 -- Names are matched with full case folding ('Text.toCaseFold': @ß@ folds to
 -- @ss@, @ς@ to @σ@), because the default Mac disk ignores those differences
--- too. Measured 2026-11-21 on nye: on APFS (the internal disk), a folder
+-- too. Measured 2026-11-21 on a Mac: on an APFS volume, a folder
 -- holding @straße.l4@ answers yes for @strasse.l4@, @STRASSE.l4@ and
 -- @STRAẞE.l4@, and one holding @οδος.l4@ answers yes for @οδοσ.l4@ and
--- @ΟΔΟΣ.l4@; on HFS+ (an external volume) all five answer no. Matching by
+-- @ΟΔΟΣ.l4@; on an HFS+ volume (an external drive) all five answer no. Matching by
 -- capitals alone would let APFS load @straße.l4@ for @IMPORT strasse@. But
 -- @strasse@ and @straße@ do not differ "only in capital letters", so the
 -- sentences say that only when it is true ('differsOnlyInCapitals'), and
 -- otherwise say that module names must match letter for letter.
 module L4.Import.ModuleNameCase
   ( EntryMatch (..)
+  , Listing
+  , indexListing
+  , classifyIn
   , classifyEntry
   , caseVariants
   , differsOnlyInCapitals
   , caseVariantHint
+  , wrongEndingHint
+  , wrongEndingReason
   , selfImportHint
   , ownModuleDifference
   , selfImportAdvice
@@ -50,6 +55,8 @@ module L4.Import.ModuleNameCase
 
 import Data.Char (toLower, toUpper)
 import Data.List (nub, sort)
+import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 
@@ -66,18 +73,41 @@ data EntryMatch
     -- normal form, which is not a case variant: see the module header.
   deriving stock (Eq, Show)
 
+-- | A directory's entries, indexed once so that many names can be classified
+-- against them without folding every entry again. The index is made when the
+-- folder is read and kept with the listing for as long as the listing is kept
+-- ('LSP.L4.FolderListing'), so a folder of tens of thousands of files is
+-- folded once per read, however many modules are looked up in it.
+data Listing = Listing
+  { exact  :: !(Set.Set FilePath)
+    -- ^ the entries as the folder spells them
+  , folded :: !(Map.Map Text [FilePath])
+    -- ^ the entries by their full case folding (each name once, unsorted)
+  }
+
+-- | Index a directory's entries for 'classifyIn'.
+indexListing :: [FilePath] -> Listing
+indexListing listing = Listing
+  { exact  = Set.fromList listing
+  , folded = Map.fromListWith (<>) [ (fold e, [e]) | e <- listing ]
+  }
+  where
+    fold = Text.toCaseFold . Text.pack
+
 -- | Classify the file name @wanted@ against a directory's entries.
 --
 -- An exact entry wins even when variants sit beside it, as they can on a
 -- case-sensitive disk (@Helper.l4@ and @helper.l4@ in one folder).
-classifyEntry :: [FilePath] -> FilePath -> EntryMatch
-classifyEntry listing wanted
-  | wanted `elem` listing = ExactEntry
-  | otherwise = case sort (nub [ e | e <- listing, folded e == folded wanted ]) of
+classifyIn :: Listing -> FilePath -> EntryMatch
+classifyIn listing wanted
+  | wanted `Set.member` listing.exact = ExactEntry
+  | otherwise = case sort (nub (Map.findWithDefault [] (Text.toCaseFold (Text.pack wanted)) listing.folded)) of
       [] -> NoEntry
       vs -> CaseVariantEntries vs
-  where
-    folded = Text.toCaseFold . Text.pack
+
+-- | 'classifyIn' for a listing that is classified against once.
+classifyEntry :: [FilePath] -> FilePath -> EntryMatch
+classifyEntry = classifyIn . indexListing
 
 -- | The names among @known@ that equal @asked@ under full case folding (see the
 -- module header), sorted, each once. @asked@ itself is never among them.
@@ -105,8 +135,6 @@ differsOnlyInCapitals a b =
 -- The capitals wording is used only when every name offered differs from
 -- @asked@ only in capitals; otherwise the sentence says names must match letter
 -- for letter, which is true of both kinds.
---
--- Wording assumed, not ruled.
 caseVariantHint :: Text -> [Text] -> Maybe Text
 caseVariantHint asked known = case caseVariants asked known of
   [] -> Nothing
@@ -123,13 +151,57 @@ caseVariantHint asked known = case caseVariants asked known of
       | all (differsOnlyInCapitals asked) vs = "Capital letters count in a module name: "
       | otherwise = "Module names must match exactly, letter for letter: "
 
+-- | The line an unresolved @IMPORT@ gains when a file of the module's name
+-- exists but its name does not end in @.l4@ in small letters: @rates.L4@ for
+-- @IMPORT rates@. An @IMPORT@ names no ending, so no spelling of it reaches
+-- such a file, and 'caseVariantHint' cannot offer it; the only way to use it
+-- is to rename it. 'Nothing' when there is no such file.
+--
+-- @known@ is every name the host can see, as for 'caseVariantHint': the module
+-- names of its @.l4@ files, and the file names, ending included, of any other
+-- file, which is where a host that lists a folder or a bundle finds
+-- @rates.L4@. Only the entries that equal @asked@ plus @.l4@ under full case
+-- folding and do not end in @.l4@ are named, so the module names among them
+-- and the files whose ending is right, which are 'caseVariantHint''s, are not.
+-- The importing file is left out by the host, as for 'caseVariantHint':
+-- renaming it would make it import itself.
+wrongEndingHint :: Text -> [Text] -> Maybe Text
+wrongEndingHint asked known = case sort (nub (filter wrongEnding known)) of
+  [] -> Nothing
+  [f] -> Just $
+    "`IMPORT " <> asked <> "` cannot use " <> quoted f <> ", because "
+      <> wrongEndingReason asked f <> ". To use that file, rename it to " <> quoted wanted <> "."
+  fs -> Just $
+    "`IMPORT " <> asked <> "` cannot use these files, because a module's file must be named exactly "
+      <> quoted wanted <> ": " <> Text.intercalate ", " (map quoted fs)
+      <> ". To use one of them, rename it to " <> quoted wanted <> "."
+  where
+    wanted = asked <> ".l4"
+    quoted n = "`" <> n <> "`"
+    wrongEnding f = not (".l4" `Text.isSuffixOf` f) && Text.toCaseFold f == Text.toCaseFold wanted
+
+-- | Why the file named @file@ cannot be the module @asked@ when it is spelled
+-- as the module's file under full case folding and does not end in @.l4@ in
+-- small letters (@rates.L4@, @Rates.L4@, @strasse.L4@ for @straße@): the
+-- reason, without a full stop, in 'wrongEndingHint' and in the warning for a
+-- file passed over. Only the ending is wrong when the rest of the name is
+-- @asked@. When the rest differs from @asked@ only in capitals, the sentence
+-- says capitals count. When it differs in more (@strasse@ for @straße@), it
+-- does not say that: it says the file must be named letter for letter.
+wrongEndingReason :: Text -> Text -> Text
+wrongEndingReason asked file
+  | stem == asked = "a module's file name must end in `.l4`, in small letters"
+  | differsOnlyInCapitals asked stem = "a module's file must be named exactly `" <> asked <> ".l4`, and capitals count"
+  | otherwise = "a module's file must be named exactly `" <> asked <> ".l4`, letter for letter"
+  where
+    stem = Text.dropEnd 3 file
+
 -- | The line an unresolved @IMPORT@ gains instead of 'caseVariantHint' when
 -- the only near match is the importing file's own module: @Foo.l4@ that
 -- writes @IMPORT foo@. Offering @Foo@ would tell the file to import itself,
 -- and renaming the file to @foo.l4@ would make it do so, so the line says
 -- what is true instead: the name is this file's own, with other capitals,
--- and a module cannot import itself (review finding A, as revised by GM on
--- 2026-11-21; wording assumed, not ruled). 'Nothing' when @own@ is not a near
+-- and a module cannot import itself. 'Nothing' when @own@ is not a near
 -- match of @asked@.
 --
 -- The caller decides that @own@ is the file the IMPORT is written in, and

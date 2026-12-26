@@ -1,0 +1,27 @@
+-- legalese/l4-ide#1339: `WITHIN d` tries NUMBER and then PERIOD. The rule in
+-- Part 1 has its own `d`, 2 weeks; Part 2 binds `d` again as a NUMBER, and it is
+-- not inferred yet when Part 1 is checked. The NUMBER try used to succeed
+-- through Part 2's `d`, so the rule took 5 days from a `d` that is not its own
+-- and was BREACHED on the ninth day. A success that takes such a binding loses
+-- to one that does not (spec §12, FIX D), so the PERIOD try, with the rule's
+-- own `d`, is the one that holds, and the rule is FULFILLED.
+
+IMPORT prelude
+IMPORT daydate
+IMPORT periods
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver
+
+§ `Part 1`
+d MEANS 2 weeks
+
+GIVETH A DEONTIC Person Action
+`the duty` MEANS
+  PARTY Seller MUST deliver WITHIN d
+
+§ `Part 2`
+d MEANS 5
+
+#TRACE `the duty` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)

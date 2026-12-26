@@ -1,0 +1,25 @@
+-- legalese/l4-ide#1377: the contract of lost-alike-order.l4 written inline in the #TRACE, so its two alike sites are the contract's own and
+-- no rule holds them (6 of 120 histories differ from `l4 run`, exit 0). Named now (exit 2).
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF go, stop, halt
+
+#TRACE (    (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+       ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+       ROR  (PARTY carol MAY halt WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+       ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)) AT 0 WITH
+  PARTY carol DOES halt AT 0
+  PARTY carol DOES go AT 1
+  PARTY dave DOES stop AT 1
+  PARTY gus DOES go AT 1
+
+#TRACE (    (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+       ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+       ROR  (PARTY carol MAY halt WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+       ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)) AT 0 WITH
+  PARTY carol DOES go AT 0
+  PARTY carol DOES halt AT 1
+  PARTY dave DOES stop AT 1
+  PARTY gus DOES go AT 1

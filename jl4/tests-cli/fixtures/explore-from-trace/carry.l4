@@ -1,0 +1,18 @@
+IMPORT prelude
+
+-- l4 explore --from-trace: a history that ends behind a breach with a part
+-- still waiting. After `(WAITUNTIL 3)` the buyer is in breach and the seller
+-- still owes delivery by 5; `l4 run` on `(WAITUNTIL 3) (WAITUNTIL 6)` gives
+-- `BREACH BY Buyer BY Seller`. Explored from the end of the history, the
+-- seller's part must still be there to lapse.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH A DEONTIC Person Action
+sale MEANS
+        (PARTY Buyer MUST pay WITHIN 2 HENCE FULFILLED LEST BREACH BY Buyer)
+  RAND  (PARTY Seller MUST deliver WITHIN 5 HENCE FULFILLED LEST BREACH BY Seller)
+
+#TRACE sale AT 0 WITH
+  WAITUNTIL 3

@@ -3,7 +3,7 @@
   "displayName": "L4 Rules-as-code",
   "description": "Write, test, and deploy legal rules as executable code — with a built-in Legalese AI chat, MCP for AI agents, WebMCP for browser AI, syntax highlighting, IntelliSense, ladder diagrams, and cloud deployment",
   "license": "Apache-2.0",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "publisher": "legalese",
   "categories": [
     "Programming Languages",
@@ -44,20 +44,43 @@
   },
   "activationEvents": [],
   "contributes": {
+    "icons": {
+      "l4-logo": {
+        "description": "L4 logo",
+        "default": {
+          "fontPath": "static/l4-icons.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
+    },
     "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "l4-ai-sessions",
+          "title": "Legalese AI",
+          "icon": "static/l4-ai-sessions-icon.svg"
+        }
+      ],
       "secondarySidebar": [
         {
           "id": "l4-sidebar",
-          "title": "L4",
+          "title": "L4 Tools",
           "icon": "static/l4-sidebar-icon.svg"
         }
       ]
     },
     "views": {
+      "l4-ai-sessions": [
+        {
+          "id": "l4.aiSessions",
+          "name": "Sessions",
+          "type": "webview"
+        }
+      ],
       "l4-sidebar": [
         {
           "id": "l4.deployView",
-          "name": "L4",
+          "name": "L4 Tools",
           "type": "webview"
         }
       ]
@@ -70,7 +93,25 @@
             "scope": "machine",
             "type": "string",
             "default": "",
-            "markdownDescription": "Path to the `jl4-lsp` executable. Leave empty to use the bundled binary or find `jl4-lsp` on your PATH. Only user settings apply: a workspace can't choose which program runs."
+            "markdownDescription": "Path to the `l4` program to run as the language server (an older `jl4-lsp` works too). Leave empty to use the bundled `l4`, or the one on your PATH. Only user settings apply: a workspace can't choose which program runs."
+          },
+          "jl4.prove.solver": {
+            "scope": "machine",
+            "type": "string",
+            "enum": [
+              "default",
+              "axeyum"
+            ],
+            "enumItemLabels": [
+              "z3, then cvc5",
+              "Axeyum (experimental)"
+            ],
+            "markdownEnumDescriptions": [
+              "z3, which comes with this extension; cvc5 is asked where z3 gives no answer, if you have it.",
+              "An experiment: Axeyum alone, as `l4 prove --solver axeyum` asks it. You have to build its program, `l4-axeyum`, yourself. When we tried it, in December 2026, it left more assertions undecided than z3 did. [How to set it up](https://github.com/legalese/l4-ide/blob/unstable/doc/concepts/reviewing/proving-assertions.md#axeyum-in-vs-code)"
+            ],
+            "default": "default",
+            "markdownDescription": "The solver that proves an `#ASSERT` about every input, in a hover, in the Inspector and for Legalese AI. If Axeyum is chosen and can't be found, or gives no answer, the verdict says so, and no other solver is asked in its place. Only user settings apply: a workspace can't choose the solver."
           },
           "jl4.trace.server": {
             "scope": "resource",
@@ -160,16 +201,6 @@
             "default": "always",
             "description": "Legalese AI permission: read files and folders in the workspace."
           },
-          "legaleseAi.permissions.createFiles": {
-            "type": "string",
-            "enum": [
-              "never",
-              "ask",
-              "always"
-            ],
-            "default": "always",
-            "description": "Legalese AI permission: create new files in the workspace."
-          },
           "legaleseAi.permissions.editFiles": {
             "type": "string",
             "enum": [
@@ -178,7 +209,17 @@
               "always"
             ],
             "default": "always",
-            "description": "Legalese AI permission: edit files in the workspace."
+            "description": "Legalese AI permission: create and change files in the workspace."
+          },
+          "legaleseAi.permissions.moveFiles": {
+            "type": "string",
+            "enum": [
+              "never",
+              "ask",
+              "always"
+            ],
+            "default": "ask",
+            "description": "Legalese AI permission: move or rename files in the workspace. Moves don't run while deleting files is set to never."
           },
           "legaleseAi.permissions.deleteFiles": {
             "type": "string",
@@ -248,7 +289,7 @@
           "legaleseAi.cloudSessions.enabled": {
             "type": "boolean",
             "default": false,
-            "description": "Preview: run Legalese AI conversations as cloud sessions."
+            "description": "Preview: run Legalese AI sessions in the cloud."
           },
           "legaleseAi.permissions.askUser": {
             "type": "string",
@@ -288,7 +329,7 @@
     "commands": [
       {
         "command": "l4.visualize",
-        "title": "Show decision graph"
+        "title": "Decision graph"
       },
       {
         "command": "l4.stateGraph",
@@ -300,7 +341,7 @@
       },
       {
         "command": "l4.openSidebar",
-        "title": "Open L4 Sidebar",
+        "title": "Open L4 Tools",
         "icon": "static/l4-editor-icon.svg"
       },
       {
@@ -415,35 +456,23 @@
     "@repo/viz-expr": "*",
     "@repo/state-graph-render": "*",
     "@repo/webview": "*",
+    "effect": "^3.11.0",
     "jl4-client-rpc": "*",
-    "minimatch": "^10.0.1",
     "vscode-languageclient": "^9.0.1",
     "vscode-messenger": "^0.5.1",
     "vscode-messenger-common": "^0.5.1"
   },
   "devDependencies": {
-    "@babel/preset-env": "^7.26.0",
-    "@eslint/js": "^9.17.0",
     "@repo/eslint-config": "*",
     "@repo/prettier-config": "*",
-    "@types/fs-extra": "^11.0.4",
-    "@types/minimatch": "^5.1.2",
     "@types/node": "^24.0.0",
     "@types/vscode": "^1.106.0",
-    "@typescript-eslint/eslint-plugin": "^8.18.0",
-    "@typescript-eslint/parser": "^8.18.0",
-    "@vscode/test-cli": "^0.0.12",
-    "@vscode/test-electron": "^2.4.1",
     "@vscode/vsce": "^3.6.0",
-    "babel-loader": "^9.2.1",
     "esbuild": "^0.25.0",
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
-    "fs-extra": "^11.2.0",
-    "globals": "^15.13.0",
     "prettier": "^3.4.1",
-    "typescript": "^5.7.2",
-    "typescript-eslint": "^8.18.1"
+    "typescript": "^5.7.2"
   },
   "main": "./out/extension.js",
   "scripts": {

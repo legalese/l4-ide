@@ -80,7 +80,7 @@ import {
   zoomAt,
 } from "./viewport.js";
 import type { Box, Size, ZoomLimits } from "./viewport.js";
-import { flipIndex, flipKeyFor, flipMoves } from "./flip.js";
+import { flipGroups, flipIndex, flipMoves, invertFlip } from "./flip.js";
 import type { FlipKey, Pos } from "./flip.js";
 
 export interface LadderControllerOpts {
@@ -362,25 +362,14 @@ export class LadderController {
   /* ------------------------------------------------------------------------- FLIP */
 
   #playFlip(svg: SVGSVGElement, oldIdx: Map<FlipKey, Pos>, scene: Scene): void {
-    const byKey = new Map<FlipKey, SVGElement>();
-    svg.querySelectorAll<SVGElement>("[data-fnid]").forEach((el) => {
-      const fnid = el.getAttribute("data-fnid");
-      if (fnid !== null) byKey.set(flipKeyFor(el.tagName, fnid), el);
-    });
-
-    const play: SVGElement[] = [];
+    // a box and its half line (`data-for`) are one key, so they move and fade together
+    const groups = flipGroups(
+      svg.querySelectorAll<SVGElement>("[data-fnid],[data-for]"),
+    );
     // scale 1: a CSS transform on an element inside an <svg> resolves in the SVG's own user
     // coordinate system, so a CONTENT-space delta is already in the right units. See
     // `flipMoves`' doc — multiplying by the zoom here would over-shoot by the zoom factor.
-    for (const mv of flipMoves(oldIdx, flipIndex(scene), 1)) {
-      const el = byKey.get(mv.key);
-      if (!el) continue;
-      el.style.transition = "none";
-      if (mv.kind === "move")
-        el.style.transform = `translate(${mv.dx}px, ${mv.dy}px)`;
-      else el.style.opacity = "0";
-      play.push(el);
-    }
+    const play = invertFlip(flipMoves(oldIdx, flipIndex(scene), 1), groups);
     const wires = Array.from(svg.querySelectorAll<SVGElement>(".lad-wire"));
     wires.forEach((el) => {
       el.style.transition = "none";

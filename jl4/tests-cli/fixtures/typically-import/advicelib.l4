@@ -1,0 +1,9 @@
+-- A library of ASSUMEs that advice-main.l4 reads by an AKA, by a full name
+-- and from a computed field, so that the DMN refusal's advice can be checked
+-- for each.
+ASSUME rate AKA `interest rate` IS A NUMBER
+
+ASSUME scale IS A FUNCTION FROM NUMBER TO NUMBER
+
+§ `Facts`
+ASSUME level IS A NUMBER

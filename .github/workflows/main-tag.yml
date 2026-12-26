@@ -17,18 +17,61 @@ env:
 
 jobs:
   # ============================================
-  # Build LSP binaries for each platform
+  # Build l4 for each platform
   # ============================================
 
+  # A Mac runner can take hours to be assigned. etc/build-macos-release.sh
+  # builds the same binaries on a developer's Mac and uploads them to the draft
+  # release macos-prebuilt, named after the build number and the commit that
+  # are compiled into them. A run that finds its own there takes those.
+  find-macos-prebuilt:
+    name: Look for prebuilt macOS binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # a draft release is hidden from a read-only token
+    outputs:
+      found: ${{ steps.find.outputs.found }}
+    steps:
+      - name: Look for this build's binaries
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          archive="darwin-arm64-build-$GITHUB_RUN_NUMBER-$GITHUB_SHA.tar.gz"
+          mkdir -p bin/darwin-arm64
+          if gh release download macos-prebuilt --pattern "$archive" &&
+            tar -xzf "$archive" -C bin/darwin-arm64 &&
+            ls -lh bin/darwin-arm64/{l4,z3,z3-LICENSE.txt}; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "macOS binaries: prebuilt, \`$archive\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::No prebuilt macOS binaries ($archive), so a Mac runner builds them"
+          fi
+
+      - name: Upload binary artifact
+        if: steps.find.outputs.found == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: l4-darwin-arm64
+          path: bin/darwin-arm64/
+          retention-days: 90
+
   build-lsp-macos-arm64:
-    name: Build jl4-lsp + l4 - macOS ARM64
-    runs-on: macos-latest
+    name: Build l4 - macOS ARM64
+    # With prebuilt binaries there is nothing to do, and any runner will do. The
+    # steps are skipped and not the job, because a skipped job would also skip
+    # every job after it, up to the release.
+    needs: find-macos-prebuilt
+    runs-on: ${{ needs.find-macos-prebuilt.outputs.found == 'true' && 'ubuntu-latest' || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v5
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         with:
           submodules: true
 
       - name: Set up GHC
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         uses: haskell-actions/setup@v2
         id: setup
         with:
@@ -43,6 +86,7 @@ jobs:
       # the newer SDK's .tbd files ("unknown architecture arm64e.x1-macos").
       # Point the rts at the selected Xcode's own SDK, so ld and SDK match.
       - name: Point GHC at the selected Xcode's SDK
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           sdk=$(xcrun --sdk macosx --show-sdk-path)
           db=$(ghc --print-libdir)/package.conf.d
@@ -51,12 +95,14 @@ jobs:
           ghc-pkg field rts library-dirs,include-dirs --global
 
       - name: Configure and generate build plan
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
-          cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --dry-run
+          cabal build exe:l4 test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         uses: actions/cache/restore@v5
         id: cache
         env:
@@ -71,51 +117,60 @@ jobs:
       # too: one compiled without these variables says `dev`, and the build step
       # after it finds it up to date.
       - name: Name the build
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           bash etc/build-identity.sh >> "$GITHUB_ENV"
           tail -n 4 "$GITHUB_ENV"
 
       - name: Install dependencies
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --only-dependencies
+        if: needs.find-macos-prebuilt.outputs.found != 'true' && steps.cache.outputs.cache-hit != 'true'
+        run: cabal build exe:l4 test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: needs.find-macos-prebuilt.outputs.found != 'true' && steps.cache.outputs.cache-hit != 'true'
         with:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build jl4-lsp and l4
-        run: cabal build exe:jl4-lsp exe:l4
+      - name: Build l4
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
+        run: cabal build exe:l4
+
+      # The z3 the extension ships beside l4 (etc/z3.pin), which the tests below
+      # run against.
+      - name: Fetch the pinned z3
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
+        run: bash etc/fetch-z3.sh darwin-arm64 bin/darwin-arm64
 
       - name: Run l4 CLI test suite
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         timeout-minutes: 20
         run: |
-          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 says dev: the Name the build step did not run"; exit 1; }
+          export Z3_EXE="$PWD/bin/darwin-arm64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         run: |
           mkdir -p bin/darwin-arm64
-          cp $(cabal list-bin exe:jl4-lsp) bin/darwin-arm64/jl4-lsp
-          cp $(cabal list-bin exe:l4)      bin/darwin-arm64/l4
-          strip bin/darwin-arm64/jl4-lsp || true
-          strip bin/darwin-arm64/l4      || true
-          codesign -s - bin/darwin-arm64/jl4-lsp || true
-          codesign -s - bin/darwin-arm64/l4      || true
-          chmod +x bin/darwin-arm64/jl4-lsp bin/darwin-arm64/l4
+          cp $(cabal list-bin exe:l4) bin/darwin-arm64/l4
+          strip bin/darwin-arm64/l4 || true
+          codesign -s - bin/darwin-arm64/l4 || true
+          chmod +x bin/darwin-arm64/l4
           ls -lh bin/darwin-arm64/
 
       - name: Upload binary artifact
+        if: needs.find-macos-prebuilt.outputs.found != 'true'
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-darwin-arm64
+          name: l4-darwin-arm64
           path: bin/darwin-arm64/
           retention-days: 90
 
   build-lsp-windows:
-    name: Build jl4-lsp + l4 - Windows x64
+    name: Build l4 - Windows x64
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -135,7 +190,7 @@ jobs:
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
-          cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --dry-run
+          cabal build exe:l4 test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
         uses: actions/cache/restore@v5
@@ -160,7 +215,7 @@ jobs:
       - name: Install dependencies
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
-        run: cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --only-dependencies
+        run: cabal build exe:l4 test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
@@ -169,34 +224,40 @@ jobs:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build jl4-lsp and l4
+      - name: Build l4
         shell: bash
-        run: cabal build exe:jl4-lsp exe:l4
+        run: cabal build exe:l4
+
+      # The z3 the extension ships beside l4 (etc/z3.pin), which the tests below
+      # run against.
+      - name: Fetch the pinned z3
+        shell: bash
+        run: bash etc/fetch-z3.sh win32-x64 bin/win32-x64
 
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         shell: bash
         run: |
-          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 says dev: the Name the build step did not run"; exit 1; }
+          export Z3_EXE="$(cygpath -w "$PWD/bin/win32-x64/z3.exe")" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy binaries
         shell: bash
         run: |
           mkdir -p bin/win32-x64
-          cp $(cabal list-bin exe:jl4-lsp) bin/win32-x64/jl4-lsp.exe
-          cp $(cabal list-bin exe:l4)      bin/win32-x64/l4.exe
+          cp $(cabal list-bin exe:l4) bin/win32-x64/l4.exe
           ls -lh bin/win32-x64/
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-win32-x64
+          name: l4-win32-x64
           path: bin/win32-x64/
           retention-days: 90
 
   build-lsp-linux-x64:
-    name: Build jl4-lsp + l4 + jl4-service - Linux x64
+    name: Build l4 + jl4-service - Linux x64
     # Pinned, not ubuntu-latest: a binary needs at least the glibc it was linked
     # against (see etc/check-glibc.sh). When ubuntu-latest moved to ubuntu-26.04,
     # build 112 came out needing glibc 2.43, and production, on 2.34, could not
@@ -226,12 +287,12 @@ jobs:
           echo "JL4_SERVICE_VERSION=${MAJOR_MINOR}.${{ github.run_number }}" >> "$GITHUB_ENV"
           echo "jl4-service version: ${MAJOR_MINOR}.${{ github.run_number }}"
 
-      # What `l4 --version` and `jl4-lsp --version` report (LSP.L4.BuildInfo bakes it
-      # in at compile time). The same constraint as the version above: it must be
-      # set before any step compiles the local libraries, which "Install
-      # dependencies" does. A library compiled without these variables says `dev`,
-      # and the build step after it finds it up to date; the l4 CLI test suite
-      # checks the binaries against these variables.
+      # What `l4 --version` reports (LSP.L4.BuildInfo bakes it in at compile time).
+      # The same constraint as the version above: it must be set before any step
+      # compiles the local libraries, which "Install dependencies" does. A library
+      # compiled without these variables says `dev`, and the build step after it
+      # finds it up to date; the l4 CLI test suite checks l4 against these
+      # variables.
       - name: Name the build
         run: |
           bash etc/build-identity.sh >> "$GITHUB_ENV"
@@ -261,7 +322,7 @@ jobs:
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
-          cabal build exe:jl4-lsp exe:l4 exe:jl4-service test:l4-cli-test --dry-run
+          cabal build exe:l4 exe:jl4-service test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
         uses: actions/cache/restore@v5
@@ -275,7 +336,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.cache.outputs.cache-hit != 'true'
-        run: cabal build exe:jl4-lsp exe:l4 exe:jl4-service test:l4-cli-test --only-dependencies
+        run: cabal build exe:l4 exe:jl4-service test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
@@ -284,23 +345,27 @@ jobs:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build jl4-lsp, l4, and jl4-service
-        run: cabal build exe:jl4-lsp exe:l4 exe:jl4-service
+      - name: Build l4 and jl4-service
+        run: cabal build exe:l4 exe:jl4-service
+
+      # The z3 the extension ships beside l4 (etc/z3.pin), which the tests below
+      # run against.
+      - name: Fetch the pinned z3
+        run: bash etc/fetch-z3.sh linux-x64 bin/linux-x64
 
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         run: |
-          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 says dev: the Name the build step did not run"; exit 1; }
+          export Z3_EXE="$PWD/bin/linux-x64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
         run: |
           mkdir -p bin/linux-x64
-          cp $(cabal list-bin exe:jl4-lsp) bin/linux-x64/jl4-lsp
-          cp $(cabal list-bin exe:l4)      bin/linux-x64/l4
-          strip bin/linux-x64/jl4-lsp || true
-          strip bin/linux-x64/l4      || true
-          chmod +x bin/linux-x64/jl4-lsp bin/linux-x64/l4
+          cp $(cabal list-bin exe:l4) bin/linux-x64/l4
+          strip bin/linux-x64/l4 || true
+          chmod +x bin/linux-x64/l4
 
           cp $(cabal list-bin exe:jl4-service) bin/linux-x64/jl4-service
           strip bin/linux-x64/jl4-service || true
@@ -313,7 +378,7 @@ jobs:
           ls -lh bin/linux-x64/
 
       - name: Check the glibc the binaries need
-        run: bash etc/check-glibc.sh bin/linux-x64/jl4-lsp bin/linux-x64/l4 bin/linux-x64/jl4-service
+        run: bash etc/check-glibc.sh bin/linux-x64/l4 bin/linux-x64/jl4-service bin/linux-x64/z3 $(ls bin/linux-x64/libz3.so 2>/dev/null)
 
       # The binary that is released must say the version it is released as:
       # production reads it from /health, and new deployments take their major
@@ -343,13 +408,13 @@ jobs:
             exit 1
           fi
 
-      - name: Upload LSP + CLI binary artifact
+      - name: Upload l4 artifact
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-linux-x64
+          name: l4-linux-x64
           path: |
-            bin/linux-x64/jl4-lsp
             bin/linux-x64/l4
+            bin/linux-x64/*z3*
           retention-days: 90
 
       - name: Upload jl4-service artifact
@@ -362,7 +427,7 @@ jobs:
           retention-days: 90
 
   build-lsp-linux-arm64:
-    name: Build jl4-lsp + l4 - Linux ARM64
+    name: Build l4 - Linux ARM64
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
@@ -393,7 +458,7 @@ jobs:
         run: |
           cabal update
           cabal configure --enable-tests --disable-documentation
-          cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --dry-run
+          cabal build exe:l4 test:l4-cli-test --dry-run
 
       - name: Restore cached dependencies
         uses: actions/cache/restore@v5
@@ -416,7 +481,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.cache.outputs.cache-hit != 'true'
-        run: cabal build exe:jl4-lsp exe:l4 test:l4-cli-test --only-dependencies
+        run: cabal build exe:l4 test:l4-cli-test --only-dependencies
 
       - name: Save cached dependencies
         uses: actions/cache/save@v5
@@ -425,43 +490,53 @@ jobs:
           path: ${{ steps.setup.outputs.cabal-store }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-      - name: Build jl4-lsp and l4
-        run: cabal build exe:jl4-lsp exe:l4
+      - name: Build l4
+        run: cabal build exe:l4
+
+      # The z3 the extension ships beside l4 (etc/z3.pin), which the tests below
+      # run against. It is also published alone, as the release asset
+      # z3-linux-arm64, so it must need no libz3.so.
+      - name: Fetch the pinned z3
+        run: |
+          bash etc/fetch-z3.sh linux-arm64 bin/linux-arm64
+          if [ -e bin/linux-arm64/libz3.so ]; then
+            echo "::error::the pinned linux-arm64 z3 needs libz3.so to start, so the release asset z3-linux-arm64 alone would not run"
+            exit 1
+          fi
 
       - name: Run l4 CLI test suite
         timeout-minutes: 20
         run: |
-          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 and jl4-lsp say dev: the Name the build step did not run"; exit 1; }
+          test -n "$L4_BUILD_RELEASE" || { echo "::error::L4_BUILD_RELEASE is empty, so l4 says dev: the Name the build step did not run"; exit 1; }
+          export Z3_EXE="$PWD/bin/linux-arm64/z3" Z3_CHECK_REQUIRED=1
           cabal test l4-cli-test --test-show-details=streaming
 
       - name: Copy and process binaries
         run: |
           mkdir -p bin/linux-arm64
-          cp $(cabal list-bin exe:jl4-lsp) bin/linux-arm64/jl4-lsp
-          cp $(cabal list-bin exe:l4)      bin/linux-arm64/l4
-          strip bin/linux-arm64/jl4-lsp || true
-          strip bin/linux-arm64/l4      || true
-          chmod +x bin/linux-arm64/jl4-lsp bin/linux-arm64/l4
+          cp $(cabal list-bin exe:l4) bin/linux-arm64/l4
+          strip bin/linux-arm64/l4 || true
+          chmod +x bin/linux-arm64/l4
           ls -lh bin/linux-arm64/
 
       - name: Check the glibc the binaries need
-        run: bash etc/check-glibc.sh bin/linux-arm64/jl4-lsp bin/linux-arm64/l4
+        run: bash etc/check-glibc.sh bin/linux-arm64/l4 bin/linux-arm64/z3
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v6
         with:
-          name: jl4-lsp-linux-arm64
+          name: l4-linux-arm64
           path: bin/linux-arm64/
           retention-days: 90
 
   # ============================================
-  # Build the cloud agent bundle
+  # Pack the agent library
   # ============================================
 
-  # The headless Legalese AI harness for cloud sessions. This repository only
-  # publishes it (with jl4-lsp-linux-arm64) as release assets.
-  build-cloud-agent:
-    name: Build cloud agent bundle
+  # The Legalese AI agent library and the two workspace packages it needs, as
+  # npm tarballs a host outside this repository can install by URL.
+  pack-agent-library:
+    name: Pack the agent library
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -476,25 +551,29 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build and test the harness
+      - name: Build and test the library
         run: |
-          npx turbo build --filter=cloud-agent
-          npm test --workspace=cloud-agent
+          npx turbo build --filter=@repo/legalese-agent
+          npm test --workspace=@repo/legalese-agent
 
-      - name: Hash the bundle
-        working-directory: ts-apps/cloud-agent/dist
+      - name: Pack the agent library
         run: |
-          sha256sum cloud-agent.cjs | awk '{print $1}' > cloud-agent.cjs.sha256
-          echo "cloud-agent.cjs SHA256: $(cat cloud-agent.cjs.sha256)"
+          mkdir -p agent-library
+          npm pack --workspace=@repo/viz-expr --pack-destination=agent-library
+          npm pack --workspace=jl4-client-rpc --pack-destination=agent-library
+          npm pack --workspace=@repo/legalese-agent --pack-destination=agent-library
+          cd agent-library
+          mv repo-viz-expr-*.tgz viz-expr.tgz
+          mv jl4-client-rpc-*.tgz jl4-client-rpc.tgz
+          mv repo-legalese-agent-*.tgz legalese-agent.tgz
+          sha256sum *.tgz
           ls -lh
 
-      - name: Upload bundle artifact
+      - name: Upload agent library artifact
         uses: actions/upload-artifact@v6
         with:
-          name: cloud-agent
-          path: |
-            ts-apps/cloud-agent/dist/cloud-agent.cjs
-            ts-apps/cloud-agent/dist/cloud-agent.cjs.sha256
+          name: agent-library
+          path: agent-library/*.tgz
           retention-days: 90
 
   # ============================================
@@ -544,18 +623,31 @@ jobs:
       - name: Build WASM binary
         run: |
           source ~/.ghc-wasm/env
-          wasm32-wasi-cabal update
+          # cabal tries hackage.haskell.org first, then the mirrors Hackage lists, and
+          # reports only the last failure. On 2026-12-17 neither mirror was serving,
+          # so one failure at the first server failed this step. Retry with longer
+          # waits; -v2 logs which servers were tried.
+          for delay in 20 60 120 give-up; do
+            wasm32-wasi-cabal update -v2 && break
+            if [ "$delay" = give-up ]; then
+              echo "::error::wasm32-wasi-cabal update failed 4 times"
+              exit 1
+            fi
+            echo "wasm32-wasi-cabal update failed; retrying in ${delay}s"
+            sleep "$delay"
+          done
           wasm32-wasi-cabal build jl4-wasm --project-file=cabal-wasm.project
 
       - name: Generate JS FFI glue code
         run: |
           source ~/.ghc-wasm/env
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           $(wasm32-wasi-ghc --print-libdir)/post-link.mjs -i "$WASM_PATH" -o dist-newstyle/jl4-wasm.mjs
 
       - name: Optimize WASM binary
         run: |
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          source ~/.ghc-wasm/env
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           wasm-opt -Oz "$WASM_PATH" -o "$WASM_PATH.opt"
           mv "$WASM_PATH.opt" "$WASM_PATH"
 
@@ -563,7 +655,8 @@ jobs:
         id: prepare-artifacts
         run: |
           mkdir -p wasm-artifacts
-          WASM_PATH=$(find dist-newstyle -name 'jl4-wasm.wasm' -path '*/opt/build/*' | head -1)
+          source ~/.ghc-wasm/env
+          WASM_PATH=$(wasm32-wasi-cabal list-bin exe:jl4-wasm --project-file=cabal-wasm.project)
           cp "$WASM_PATH" wasm-artifacts/jl4-core.wasm
           cp dist-newstyle/jl4-wasm.mjs wasm-artifacts/jl4-core.mjs
 
@@ -598,13 +691,13 @@ jobs:
       matrix:
         include:
           - target: darwin-arm64
-            artifact: jl4-lsp-darwin-arm64
+            artifact: l4-darwin-arm64
           - target: win32-x64
-            artifact: jl4-lsp-win32-x64
+            artifact: l4-win32-x64
           - target: linux-x64
-            artifact: jl4-lsp-linux-x64
+            artifact: l4-linux-x64
           - target: linux-arm64
-            artifact: jl4-lsp-linux-arm64
+            artifact: l4-linux-arm64
 
     steps:
       - uses: actions/checkout@v5
@@ -632,7 +725,7 @@ jobs:
       - name: Build TypeScript monorepo
         run: npm run build
 
-      - name: Download LSP + l4 binaries
+      - name: Download l4
         uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.artifact }}
@@ -641,8 +734,8 @@ jobs:
       - name: Make binaries executable
         if: matrix.target != 'win32-x64'
         run: |
-          chmod +x ts-apps/vscode/bin/${{ matrix.target }}/jl4-lsp
           chmod +x ts-apps/vscode/bin/${{ matrix.target }}/l4
+          chmod +x ts-apps/vscode/bin/${{ matrix.target }}/z3
 
       - name: Copy L4 libraries
         run: |
@@ -696,18 +789,18 @@ jobs:
       - name: Build TypeScript monorepo
         run: npm run build
 
-      - name: Download macOS + Windows LSP binaries
+      - name: Download the macOS and Windows l4
         uses: actions/download-artifact@v8
         with:
-          pattern: jl4-lsp-{darwin-arm64,win32-x64}
+          pattern: l4-{darwin-arm64,win32-x64}
           path: ts-apps/vscode/bin
 
       - name: Organize binaries into correct structure
         run: |
           cd ts-apps/vscode/bin
-          mv jl4-lsp-darwin-arm64 darwin-arm64
-          mv jl4-lsp-win32-x64 win32-x64
-          chmod +x darwin-arm64/jl4-lsp darwin-arm64/l4
+          mv l4-darwin-arm64 darwin-arm64
+          mv l4-win32-x64 win32-x64
+          chmod +x darwin-arm64/l4 darwin-arm64/z3
 
       - name: Copy L4 libraries
         run: |
@@ -784,35 +877,29 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # The plugin keeps its own <major>.<minor> (from .claude-plugin/plugin.json)
+      # The plugin keeps its own <major>.<minor> (from its .claude-plugin/plugin.json)
       # and takes this build's run number as the patch, matching the
       # l4-ide-build-<run_number> tag it is released under.
       - name: Set the plugin version
         run: |
-          CURRENT=$(jq -r '.version' .claude-plugin/plugin.json)
+          PLUGIN_DIR=plugins/l4-computational-law
+          CURRENT=$(jq -r '.version' "$PLUGIN_DIR/.claude-plugin/plugin.json")
           VERSION="${CURRENT%.*}.${{ github.run_number }}"
           echo "Plugin version: $VERSION"
           # Both manifests: Claude Code's .claude-plugin/ and the portable
           # Agent Plugins 1.0 one at the plugin root.
-          for m in .claude-plugin/plugin.json plugin.json; do
+          for m in "$PLUGIN_DIR/.claude-plugin/plugin.json" "$PLUGIN_DIR/plugin.json"; do
             jq --arg ver "$VERSION" '.version = $ver' "$m" > "$m.tmp"
             mv "$m.tmp" "$m"
           done
-          # The marketplace catalog, published at .claude-plugin/ (Claude Code)
-          # and .github/plugin/ (Copilot CLI, VS Code); keep them byte-identical.
-          jq --arg ver "$VERSION" '.metadata.version = $ver | .plugins[0].version = $ver' \
-            .claude-plugin/marketplace.json > .claude-plugin/marketplace.json.tmp
-          mv .claude-plugin/marketplace.json.tmp .claude-plugin/marketplace.json
-          cp .claude-plugin/marketplace.json .github/plugin/marketplace.json
 
       - name: Create plugin packages
         run: |
-          # Skill only: SKILL.md and its references
+          # Skill only: SKILL.md, its example and its script
           (
-            cd skills/writing-l4-rules
+            cd plugins/l4-computational-law/skills/writing-l4-rules
             zip -r "$GITHUB_WORKSPACE/writing-l4-rules.skill" \
               assets/ \
-              references/ \
               scripts/ \
               SKILL.md \
               -x "*.DS_Store" \
@@ -828,15 +915,20 @@ jobs:
               SKILL.md \
               -x "*.DS_Store"
           )
-          # Full plugin: both manifests, every skill and PLUGIN.md
-          zip -r l4-plugin.zip \
-            .claude-plugin/ \
-            plugin.json \
-            skills/ \
-            PLUGIN.md \
-            -x "*.DS_Store" \
-            -x "*/__pycache__/*" \
-            -x "*/node_modules/.cache/*"
+          # Full plugin: the plugin folder (both manifests, the skills, the
+          # language-server configuration and README.md)
+          (
+            cd plugins/l4-computational-law
+            zip -r "$GITHUB_WORKSPACE/l4-plugin.zip" \
+              .claude-plugin/ \
+              plugin.json \
+              .lsp.json \
+              skills/ \
+              README.md \
+              -x "*.DS_Store" \
+              -x "*/__pycache__/*" \
+              -x "*/node_modules/.cache/*"
+          )
           ls -lh writing-l4-rules.skill encoding-a-subject.skill l4-plugin.zip
           unzip -l l4-plugin.zip | head -30
 
@@ -858,7 +950,7 @@ jobs:
       - package-vscode-universal
       - build-wasm
       - package-plugin
-      - build-cloud-agent
+      - pack-agent-library
     outputs:
       tag: ${{ steps.tag-name.outputs.tag }}
     steps:
@@ -898,14 +990,21 @@ jobs:
             echo "jl4-service SHA256: $(cat release-artifacts/jl4-service-linux-x64.sha256)"
           fi
 
-          # Collect the cloud agent bundle and its language server (linux-arm64),
-          # each with a SHA256.
-          cp artifacts/cloud-agent/cloud-agent.cjs release-artifacts/cloud-agent.cjs
-          cp artifacts/cloud-agent/cloud-agent.cjs.sha256 release-artifacts/cloud-agent.cjs.sha256
-          cp artifacts/jl4-lsp-linux-arm64/jl4-lsp release-artifacts/jl4-lsp-linux-arm64
+          # The agent library, as npm tarballs
+          cp artifacts/agent-library/*.tgz release-artifacts/
+
+          # The language server for linux-arm64, with a SHA256: l4, which is
+          # the server when it is started under a name like this one.
+          cp artifacts/l4-linux-arm64/l4 release-artifacts/jl4-lsp-linux-arm64
           sha256sum release-artifacts/jl4-lsp-linux-arm64 | awk '{print $1}' > release-artifacts/jl4-lsp-linux-arm64.sha256
-          echo "cloud-agent.cjs SHA256: $(cat release-artifacts/cloud-agent.cjs.sha256)"
           echo "jl4-lsp-linux-arm64 SHA256: $(cat release-artifacts/jl4-lsp-linux-arm64.sha256)"
+
+          # The pinned z3 (etc/z3.pin) for linux-arm64: the one this
+          # release's linux-arm64 tests ran against.
+          cp artifacts/l4-linux-arm64/z3 release-artifacts/z3-linux-arm64
+          sha256sum release-artifacts/z3-linux-arm64 | awk '{print $1}' > release-artifacts/z3-linux-arm64.sha256
+          cp artifacts/l4-linux-arm64/z3-LICENSE.txt release-artifacts/z3-LICENSE.txt
+          echo "z3-linux-arm64 SHA256: $(cat release-artifacts/z3-linux-arm64.sha256)"
 
           echo "Release artifacts:"
           ls -la release-artifacts/
@@ -942,7 +1041,8 @@ jobs:
           - WASM binaries (jl4-core.wasm, jl4-core.mjs)
           - jl4-service binary (linux-x64) with SHA256
           - Claude Code plugin (l4-plugin.zip) and skills (writing-l4-rules.skill, encoding-a-subject.skill)
-          - Cloud agent bundle and jl4-lsp (linux-arm64) with SHA256"
+          - Agent library (npm tarballs)
+          - jl4-lsp and z3 (linux-arm64) with SHA256"
           git push origin "${{ steps.tag-name.outputs.tag }}"
 
       - name: Upload artifacts to tag
@@ -965,7 +1065,9 @@ jobs:
             | `linux-x64` | Linux x64 |
             | `linux-arm64` | Linux ARM64 |
             | `cross-platform` | Single VSIX with macOS + Windows binaries |
-            | `universal` | No bundled binary (requires jl4-lsp on PATH) |
+            | `universal` | No bundled binary (requires l4 on PATH) |
+
+            Each VSIX with binaries ships `l4`, which is also the language server (`l4 lsp`), and z3 (the version in `etc/z3.pin`), for `l4 prove` and `l4 coverage`.
 
             ### jl4-service (Decision Service)
 
@@ -974,14 +1076,25 @@ jobs:
             | `jl4-service-linux-x64` | Decision service binary for Linux x86_64 |
             | `jl4-service-linux-x64.sha256` | SHA256 hash for binary verification |
 
-            ### Cloud agent (Legalese AI cloud sessions)
+            ### Linux ARM64
 
             | File | Description |
             |------|-------------|
-            | `cloud-agent.cjs` | Headless Legalese AI harness bundle (Node.js 24) |
-            | `cloud-agent.cjs.sha256` | SHA256 hash for bundle verification |
-            | `jl4-lsp-linux-arm64` | Language server for Linux ARM64, used by the harness image |
+            | `jl4-lsp-linux-arm64` | Language server for Linux ARM64: `l4`, under the name that starts it as the server |
             | `jl4-lsp-linux-arm64.sha256` | SHA256 hash for binary verification |
+            | `z3-linux-arm64` | The z3 the extension ships (`etc/z3.pin`), for Linux ARM64 |
+            | `z3-linux-arm64.sha256` | SHA256 hash for binary verification |
+            | `z3-LICENSE.txt` | z3's licence (MIT) |
+
+            ### Agent library (npm tarballs)
+
+            | File | Description |
+            |------|-------------|
+            | `legalese-agent.tgz` | The Legalese AI agent core and the cloud-session protocol (`@repo/legalese-agent`) |
+            | `jl4-client-rpc.tgz` | Its dependency `jl4-client-rpc` |
+            | `viz-expr.tgz` | Its dependency `@repo/viz-expr` |
+
+            Install by URL; npm records each tarball's integrity in the lockfile. Its other dependencies (`@stll/folio-core` and `@stll/folio-agents`, which read and write Word files) come from the npm registry as usual.
 
             ### WASM Binaries
 
@@ -994,11 +1107,11 @@ jobs:
 
             | File | Description |
             |------|-------------|
-            | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` and `encoding-a-subject` skills and the plugin manifests |
-            | `writing-l4-rules.skill` | The L4 authoring skill alone (SKILL.md and its references) |
-            | `encoding-a-subject.skill` | The whole-Act encoding workflow skill alone: brief, coverage table, source-derived tests, the legalese/canon layout |
+            | `l4-plugin.zip` | The L4 plugin: the `writing-l4-rules` and `reviewing-legal-formalizations` skills, the L4 language-server configuration and the plugin manifests |
+            | `writing-l4-rules.skill` | The skill alone (SKILL.md, its example and its script) |
+            | `encoding-a-subject.skill` | The whole-Act encoding workflow skill alone: brief, coverage table, source-derived tests, the legalese/commons layout |
 
-            Install from the marketplace with `/plugin marketplace add legalese/l4-ide`, then `/plugin install l4-computational-law@legalese`; or extract each `.skill` into `~/.claude/skills/<skill-name>/`.
+            Install from the marketplace with `claude plugin marketplace add legalese/l4-ide --sparse .claude-plugin`, then `claude plugin install l4-computational-law@legalese`; or extract each `.skill` into `~/.claude/skills/<skill-name>/`.
 
             ### Installation
 
@@ -1009,7 +1122,7 @@ jobs:
 
             **macOS Security Note:**
             ```bash
-            xattr -dr com.apple.quarantine ~/.vscode/extensions/legalese.l4-vscode-*/bin/darwin-*/jl4-lsp
+            xattr -dr com.apple.quarantine ~/.vscode/extensions/legalese.l4-vscode-*/bin/darwin-*
             ```
           files: |
             release-artifacts/*
@@ -1110,7 +1223,7 @@ jobs:
       - package-vscode-universal
       - build-wasm
       - package-plugin
-      - build-cloud-agent
+      - pack-agent-library
       - create-tag
       - deploy-web-editor
     if: always()
@@ -1131,6 +1244,6 @@ jobs:
           echo "| Universal | ${{ needs.package-vscode-universal.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| WASM Build | ${{ needs.build-wasm.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Claude Code Plugin | ${{ needs.package-plugin.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Cloud Agent Bundle | ${{ needs.build-cloud-agent.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Agent Library | ${{ needs.pack-agent-library.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Git Tag | ${{ needs.create-tag.result == 'success' && '✅' || '❌' }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Web Editor | ${{ needs.deploy-web-editor.result == 'success' && '✅' || needs.deploy-web-editor.result == 'skipped' && '⏭️' || '❌' }} |" >> $GITHUB_STEP_SUMMARY

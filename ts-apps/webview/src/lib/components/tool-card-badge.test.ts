@@ -25,7 +25,6 @@ const fn = (
   description: '',
   isDefault: false,
   returnType: 'NUMBER',
-  isDeontic: false,
   parameters: {
     type: 'object',
     properties: { a: { type: 'number' } },

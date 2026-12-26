@@ -1,0 +1,6 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/own-local-structure.l4
+
+Decision `a local not as structure`  (own-local-structure.l4:6:1-14:24)
+  NOT COVERED: out of fragment: the local definition `__NOT__` takes parameters.
+
+Coverage: NOTHING COVERED; NOT COVERED: `a local not as structure`.

@@ -2,6 +2,7 @@
   // import CopyButton from './copy-button.svelte'
   import type { UserTurnChip } from '$lib/stores/ai-chat.svelte'
   import type { CloudToolChip } from '$lib/stores/cloud-chat'
+  import { splitLeadingBlock } from './leading-block'
 
   let {
     content,
@@ -34,6 +35,11 @@
      *  prompt. A subtle icon in the bubble's top right corner. */
     rollback?: { title: string; onClick: () => void } | null
   } = $props()
+
+  // A block for the model only, at the start of the first prompt,
+  // shows as a pill.
+  const block = $derived(userIndex === 0 ? splitLeadingBlock(content) : null)
+  const text = $derived(block ? block.rest : content)
 </script>
 
 {#snippet toolIcon()}
@@ -82,11 +88,20 @@
         </svg>
       </button>
     {/if}
-    {#if (chips && chips.length > 0) || tools.length > 0}
+    {#if block || (chips && chips.length > 0) || tools.length > 0}
       <!-- Echo the staged-context chips captured at submit time. Same
            mild gray fill / layout as the input strip so the bubble
            reads as "this is what I sent you". -->
       <div class="user-chips" role="list" aria-label="Attached context">
+        {#if block}
+          <span
+            class="user-chip label"
+            role="listitem"
+            title="Instructions sent with this prompt"
+          >
+            <span class="chip-name">{block.label}</span>
+          </span>
+        {/if}
         {#each chips ?? [] as chip, i (i)}
           <span
             class="user-chip"
@@ -158,7 +173,9 @@
         {/each}
       </div>
     {/if}
-    <pre class="user-text">{content}</pre>
+    {#if text}
+      <pre class="user-text">{text}</pre>
+    {/if}
     <!-- <div class="user-copy">
       <CopyButton getText={() => content} />
     </div> -->
@@ -238,6 +255,11 @@
     color: var(--vscode-descriptionForeground);
     max-width: 220px;
   }
+  /* Instructions sent with the prompt: a pill with their label. */
+  .user-chip.label {
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
   /* MCP servers: like a file chip, without the fill. */
   .user-chip.tool {
     background: transparent;
@@ -302,12 +324,16 @@
     right: 2px;
   } */
   .user-bubble.has-action {
-    padding-right: 28px;
+    padding-right: 30px;
   }
+  /* Centred on a one-line bubble (8px padding, a 13px × 1.4 line, 8px
+     padding), and as far from the right edge: the icon is as far from
+     the top, right and bottom borders. Longer prompts keep it in the
+     top right corner. */
   .rollback-btn {
     position: absolute;
-    top: 5px;
-    right: 5px;
+    top: calc((16px + 13px * 1.4 - 20px) / 2);
+    right: calc((16px + 13px * 1.4 - 20px) / 2);
     display: inline-flex;
     align-items: center;
     justify-content: center;

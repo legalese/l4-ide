@@ -1,0 +1,10 @@
+-- An export whose result has no JSON form, which the export check refuses
+-- (and `l4 batch` refuses to run): it is listed, with the reason, and is not
+-- evaluated.
+
+@export A rule that gives back a rule
+GIVETH A FUNCTION FROM NUMBER TO NUMBER
+`adder` MEANS GIVEN x IS A NUMBER YIELD x PLUS 1
+
+@export A fact beside it
+`beside it` MEANS "listed as usual"

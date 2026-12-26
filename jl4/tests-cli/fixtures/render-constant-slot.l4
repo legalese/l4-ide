@@ -1,0 +1,109 @@
+IMPORT prelude
+
+-- A constant's @nlg wording is read wherever a %slot% names the constant,
+-- as it is where the constant is the party of a rule or follows WITHIN
+-- (smucclaw/l4-ide#1142). Every name and sentence here is invented.
+
+DECLARE Party IS ONE OF
+  Lender
+    @nlg the Bank
+  Borrower
+    @nlg the Customer
+
+DECLARE Act IS ONE OF repay, `send the notice`
+
+DECLARE Place IS ONE OF Singapore, Jersey
+
+-- A constructor of an enum.
+-- A number constant.
+@nlg one day
+`grace period` MEANS 1
+
+-- A value constant.
+@nlg the law of Singapore
+`governing law` MEANS Singapore
+
+-- A constant with no wording is read by its name, as before.
+`reminder period` MEANS 30
+
+-- A constant whose wording is a sentence.
+GIVETH A BOOLEAN
+@nlg the loan is in default
+`the default flag` MEANS TRUE
+
+-- Two constants whose wordings name each other, and one that names itself:
+-- a slot reads the wording and the constants that wording names, and a
+-- constant already being read is left as its name.
+@nlg red then %`second colour`%
+`first colour` MEANS 1
+
+@nlg blue then %`first colour`%
+`second colour` MEANS 2
+
+@nlg me, %`self reference`%
+`self reference` MEANS 3
+
+-- A constant whose wording names another constant, and a party.
+@nlg seven days
+`the return period` MEANS 7
+
+@nlg the period of %`the return period`% for %Borrower%
+`the nested period` MEANS 14
+
+GIVEN balance IS A NUMBER
+GIVETH A BOOLEAN
+@nlg %Borrower% has repaid the loan
+`the loan is repaid` MEANS balance EQUALS 0
+
+GIVETH A DEONTIC Party Act
+@nlg %Borrower% sends the notice within %`grace period`% after dispatch, under %`governing law`%
+`the notice duty` MEANS
+  PARTY Borrower MUST `send the notice` WITHIN `grace period`
+
+GIVETH A DEONTIC Party Act
+@nlg after %`grace period`% and %`reminder period`% days, while %`the default flag`%
+`the reminder duty` MEANS
+  PARTY Lender MUST `send the notice`
+
+GIVETH A DEONTIC Party Act
+@nlg %`first colour`% and %`second colour`% and %`self reference`%
+`the colour duty` MEANS
+  PARTY Lender MAY `send the notice`
+
+-- A constant reads the same words in a slot and after WITHIN.
+GIVETH A DEONTIC Party Act
+@nlg %Lender% answers within %`the nested period`%
+`the nested duty` MEANS
+  PARTY Lender MUST `send the notice` WITHIN `the nested period`
+
+GIVETH A DEONTIC Party Act
+`the colour deadline` MEANS
+  PARTY Borrower MUST repay WITHIN `first colour`
+
+GIVETH A DEONTIC Party Act
+`the self deadline` MEANS
+  PARTY Borrower MUST repay WITHIN `self reference`
+
+-- A sentence written after the head's input is moved onto the rule.
+GIVEN amount IS A NUMBER
+GIVETH A BOOLEAN
+`the amount is settled` amount @nlg %Borrower% has settled %amount%
+  MEANS amount EQUALS 0
+
+-- A call of a rule whose sentence names a constant, from another rule.
+GIVETH A DEONTIC Party Act
+`the follow-up duty` MEANS
+  IF `the loan is repaid` 0
+  THEN PARTY Lender MAY `send the notice`
+  ELSE PARTY Borrower MUST repay
+
+-- A call that names its argument: the heading reads the constant's wording too.
+GIVETH A BOOLEAN
+`the loan check` MEANS `the loan is repaid` WITH balance IS 0
+
+#EVAL `the loan is repaid` 0
+#EVAL `the amount is settled` 0
+#EVAL `the loan is repaid` WITH balance IS 0
+#EVAL `first colour`
+#EVAL `self reference`
+#EVAL `the nested period`

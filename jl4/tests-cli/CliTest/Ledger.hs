@@ -235,7 +235,7 @@ parseEvaluations file out = go (lines out)
           (_ : xs) -> breakOn pat xs
     evaluationOf body =
       let afterResult = drop 1 (dropWhile (/= "Result:") body)
-          resultLines = takeWhile (not . isHeader) afterResult
+          resultLines = withoutClockLines (takeWhile (not . isHeader) afterResult)
           afterOfficial = drop 1 (dropWhile (/= "Official record:") body)
           officialLines = takeWhile ("  " `isPrefixOf`) afterOfficial
       in MkEvaluation
@@ -250,7 +250,7 @@ parseEvaluations file out = go (lines out)
         let (entries, rest) = span ("  " `isPrefixOf`) more
         in T.pack h : map (stripStamp . T.strip . T.pack) entries <> ledgerBlocks rest
     isLedgerHeader l = "Ledger" `isPrefixOf` l || l == "Official record:"
-    isHeader l = any (`isPrefixOf` l) ["Ledger", "Official record:", "Trace:", "Evaluation["]
+    isHeader l = any (`isPrefixOf` l) ["Ledger", "Official record:", "Trace:", "Notes:", "Evaluation["]
     -- "COMMIT `x` IS v   [source=COMMIT, at=…]" -> "COMMIT `x` IS v"
     stripStamp t = T.strip (fst (T.breakOn "   [" t))
 

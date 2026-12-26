@@ -11,6 +11,8 @@ import qualified L4.Evaluate.ValueLazy as EvaluateLazy
 import qualified L4.EvaluateLazy as EvaluateLazy
 import qualified L4.Diagnostic as Diagnostic
 import qualified L4.ExactPrint as ExactPrint
+import qualified L4.Export as Export
+import qualified L4.Export.Shape as Shape
 import L4.FindReferences (ReferenceMapping(..), singletonReferenceMapping)
 import L4.Lexer (PError, PosToken)
 import L4.Nlg (promoteHeadInputNlg)
@@ -23,6 +25,7 @@ import L4.Parser.AnnotationWarning (annotationWarningCode, annotationWarningMess
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
 import L4.Syntax
+import L4.TracePolicy (cliDefaultPolicy)
 import L4.TypeCheck (CheckErrorWithContext (..), CheckResult (..), Substitution, applyFinalSubstitution, toResolved)
 import qualified L4.TypeCheck as TypeCheck
 import qualified L4.Lint.AndOrDepth as Lint
@@ -55,8 +58,11 @@ import UnliftIO
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TextEncoding
 import System.Directory
+import LSP.L4.FolderListing (cachedListingWith, newListingCache, readFolder)
+import Data.Time.Clock.POSIX (getPOSIXTime)
 import System.Environment (getExecutablePath, lookupEnv)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
+import qualified L4.Ontology as Ontology
 import qualified L4.Import.ModuleNameCase as ModuleNameCase
 import qualified L4.Utils.IntervalMap as IV
 
@@ -114,17 +120,11 @@ data GetImports = GetImports
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
--- | The modules a file imports, each with the range of its @IMPORT@, from a
--- first parse that needs no mixfix hints. Unlike 'GetImports', whose full parse
--- needs the hints of every imported module, this has an answer for a file in an
--- import cycle. An @IMPORT@ that resolves to no module is left out.
+-- | The modules a file imports, each with the range of its @IMPORT@. Unlike
+-- 'GetImports', this has an answer for a file in an import cycle. An @IMPORT@
+-- that resolves to no module is left out.
 type instance RuleResult GetImportEdges = [(Maybe SrcRange, NormalizedUri)]
 data GetImportEdges = GetImportEdges
-  deriving stock (Generic, Show, Eq)
-  deriving anyclass (NFData, Hashable)
-
-type instance RuleResult GetMixfixRegistry = Parser.MixfixHintRegistry
-data GetMixfixRegistry = GetMixfixRegistry
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
@@ -197,6 +197,17 @@ data SuccessfulTypeCheck = SuccessfulTypeCheck
   deriving stock (Generic, Show, Eq)
   deriving anyclass (NFData, Hashable)
 
+-- | The problems with the @\@export@s of a file ("L4.Export".'Export.checkExports'),
+-- published as diagnostics with the source @\"export\"@. This is not part of
+-- 'TypeCheck': an error of the type check stops the file from evaluating, and a
+-- refused @\@export@ is no reason to stop evaluating the contract rules next to
+-- it. The editor's Deploy button is blocked by these all the same
+-- ("LSP.L4.BlockingErrors"). A file that does not type-check has none.
+type instance RuleResult ExportCheck = [Export.ExportError]
+data ExportCheck = ExportCheck
+  deriving stock (Generic, Show, Eq)
+  deriving anyclass (NFData, Hashable)
+
 data TypeCheckResult = TypeCheckResult
   { module' :: Module  Resolved
   , substitution :: Substitution
@@ -218,8 +229,19 @@ data TypeCheckResult = TypeCheckResult
     -- no typecheck is not in it; 'importsOk' is what records one.
   , importsOk :: Bool
   -- ^ Every module this one imports, transitively, was found and typechecks.
-  -- 'success' doesn't depend on it: a module checks against what its imports
-  -- did provide.
+  -- An @IMPORT@ that finds no module counts against it, in this module or in
+  -- one it imports, so that the @IMPORT@ of a module with one says that it
+  -- imports a module with errors. 'success' doesn't depend on it: a module
+  -- checks against what its imports did provide.
+  , importsEvaluable :: Bool
+  -- ^ Whether the imports leave this module evaluable ('evaluable'): every
+  -- module it imports, transitively, was found, typechecks, and is not in a
+  -- ring of imports. An @IMPORT@ that finds no module does not count, in this
+  -- module or in one it imports: 'GetImports' leaves it out of its result, and
+  -- it has an error of its own (@import/module-not-found@). Computed as
+  -- 'importsOk' is, from the imports 'GetImports' returns, so a module that
+  -- imports itself counts in neither; the REPL and 'evaluable' ask it by this
+  -- name.
   , mixfixRegistry :: TypeCheck.MixfixRegistry
   , sectionPaths :: TypeCheck.SectionPaths
     -- ^ Where each binding this module can see was defined, section-wise,
@@ -231,6 +253,11 @@ data TypeCheckResult = TypeCheckResult
     -- dependencies'. Propagated to importers by 'unionCheckEnv' so that an
     -- @\@export@ reaching one can be refused. See
     -- 'L4.TypeCheck.Types.CheckResult.implicitReaders'.
+  , untypedAssumeReaders :: TypeCheck.UntypedAssumeReaders
+    -- ^ The names that read an @ASSUME@ with no type, this module's and its
+    -- dependencies'. Propagated to importers by 'unionCheckEnv', for the same
+    -- refusal of an @\@export@. See
+    -- 'L4.TypeCheck.Types.CheckResult.untypedAssumeReaders'.
   , inputDefaults :: TypeCheck.InputDefaults
     -- ^ The @TYPICALLY@ defaults of this module's rules and records, and its
     -- dependencies'. Propagated to importers by 'unionCheckEnv' so that a named
@@ -249,16 +276,21 @@ data TypeCheckResult = TypeCheckResult
 -- each entry carries its own closure, @rnf dependencies@ walked the import
 -- graph as a tree: about 2^k entries for the k-th module of a plain chain
 -- (smucclaw\/l4-ide#1008, where that walk was most of the CPU time).
+--
+-- __'nlgMap' is not forced at all.__ It is a strict fold over the checker's map
+-- ('outputNlgMap'), so forcing it even to its first constructor builds all of
+-- it, by walking the module three times. Only hover reads it, and a third of
+-- the time of @l4 check@ went on building it (measured 2026-12-11).
 instance NFData TypeCheckResult where
   rnf TypeCheckResult {..} =
     rnf module'
     `seq` rnf substitution
     `seq` infoMap
-    `seq` nlgMap
     `seq` scopeMap
     `seq` descMap
     `seq` rnf success
     `seq` rnf importsOk
+    `seq` rnf importsEvaluable
     `seq` rnf environment
     `seq` rnf entityInfo
     `seq` rnf infos
@@ -267,6 +299,7 @@ instance NFData TypeCheckResult where
     `seq` rnf mixfixRegistry
     `seq` rnf sectionPaths
     `seq` rnf implicitReaders
+    `seq` rnf untypedAssumeReaders
     `seq` rnf inputDefaults
 
 -- | The module a result belongs to.
@@ -309,6 +342,18 @@ transitiveDependencies root = snd (walk (Set.singleton (moduleUriOf root)) root.
         let (seen', fromD) = walk (Set.insert (moduleUriOf d) seen) d.dependencies
             (seen'', fromDs) = walk seen' ds
         in  (seen'', d : fromD <> fromDs)
+
+-- | The modules of the Ontology view: the file, then every module it reaches
+-- through IMPORT, once each, a library marked as one
+-- ('Ontology.isLibraryModule').
+ontologyModules :: TypeCheckResult -> [Ontology.OntologyModule]
+ontologyModules root =
+  Ontology.MkOntologyModule Ontology.RootModule root.module'
+    : [ Ontology.MkOntologyModule (roleOf d) d.module' | d <- transitiveDependencies root ]
+ where
+  roleOf d
+    | Ontology.isLibraryModule (moduleUriOf root) (moduleUriOf d) = Ontology.LibraryModule
+    | otherwise = Ontology.ImportModule
 
 type instance RuleResult EvaluateLazy = [EvaluateLazy.EvalDirectiveResult]
 data EvaluateLazy = EvaluateLazy
@@ -433,10 +478,10 @@ data LibraryCandidate
     -- ^ label (for logs) and filesystem path to probe
   | EmbeddedCandidate
     -- ^ the stdlib copy compiled into this binary ('L4.API.EmbeddedLibraries').
-    -- NOTE: the embed is read when GHC compiles "L4.API.EmbeddedLibraries".
-    -- Editing a checkout's @jl4-core/libraries/*.l4@ alone does NOT refresh it
-    -- on a plain @cabal build@, which prints @Up to date@ and never calls GHC
-    -- (a real change to any jl4-core source file does; measured 2026-10-13, see
+    -- NOTE: the embed is read when GHC compiles "L4.API.EmbeddedLibraries", so
+    -- a binary keeps the copy it was built with until it is rebuilt (an edit
+    -- to a library makes the next @cabal build@ re-embed it; a new library is
+    -- embedded once its name is listed there; measured 2026-12-04, see
     -- @L4.API.EmbeddedLibraries.TH@). When developing the stdlib itself, pin
     -- @JL4_LIBRARY_PATH@ at your worktree's @jl4-core/libraries@ (see
     -- @jl4-core/libraries/README.md@).
@@ -487,8 +532,7 @@ data LibraryResolution = LibraryResolution
     -- under other capitals (@IMPORT foo@). Kept out of 'caseVariantsFound',
     -- because offering a file its own name tells it to import itself, and kept
     -- here so the messages can say what is true instead: the name is the
-    -- file's own, and a module cannot import itself (review finding A, as
-    -- revised by GM on 2026-11-21; assumed, not ruled).
+    -- file's own, and a module cannot import itself.
   , embeddedCaseVariants :: ![Text]
     -- ^ Embedded stdlib modules whose names differ from the asked one only in
     -- capitals. Empty when the embedded tier was not probed (JL4_LIBRARY_PATH
@@ -511,16 +555,23 @@ data LibraryProbe = LibraryProbe
   { probeExists  :: FilePath -> IO Bool
     -- ^ does a file exist at this path (the operating system's answer, which
     -- ignores capitals on a case-insensitive disk)
-  , probeListing :: FilePath -> IO (Maybe [FilePath])
-    -- ^ the entries of a folder, 'Nothing' when it cannot be listed
+  , probeListing :: FilePath -> IO (Maybe ModuleNameCase.Listing)
+    -- ^ the entries of a folder, indexed for the case rule ('readListing'),
+    -- 'Nothing' when it cannot be listed. The session keeps the index with the
+    -- listing ('cachedListingWith'), so a folder is folded once per read.
   }
 
 -- | The real disk.
 realLibraryProbe :: LibraryProbe
 realLibraryProbe = LibraryProbe
   { probeExists  = doesFileExist
-  , probeListing = \ dir -> either (\ (_ :: SomeException) -> Nothing) Just <$> tryAny (listDirectory dir)
+  , probeListing = readListing
   }
+
+-- | 'readFolder', indexed for 'ModuleNameCase.classifyIn'. The index is built
+-- when first asked: once per kept listing, at every read of a folder not kept.
+readListing :: FilePath -> IO (Maybe ModuleNameCase.Listing)
+readListing dir = fmap ModuleNameCase.indexListing <$> readFolder dir
 
 -- | What the existence probe and the folder's listing said about one file tier.
 data FileTierAnswer
@@ -559,21 +610,19 @@ data FileTierAnswer
 -- Under 'EmbeddedStdlibOnly' the ladder is the embedded copy alone, whatever the
 -- environment and the working directory hold.
 --
--- __Capitals count__ (smucclaw/l4-ide#1080; rulings assumed (GM, 2026-11-21),
--- for Meng's review). A file tier holds the module only when its folder has an
--- entry spelled exactly @<modName>.l4@. The embedded tier and every in-memory
--- map already compared names exactly; the file tiers asked 'doesFileExist',
--- which a case-insensitive disk answers yes for any capitalisation, and the
--- hit was then loaded under the asked spelling. So on a Mac
--- @IMPORT dayDate@ found @daydate.l4@ through @JL4_LIBRARY_PATH@ or the XDG
+-- __Capitals count__ (smucclaw/l4-ide#1080). A file tier holds the module only
+-- when its folder has an entry spelled exactly @<modName>.l4@. The embedded
+-- tier and every in-memory map already compared names exactly; the file tiers
+-- asked 'doesFileExist', which a case-insensitive disk answers yes for any
+-- capitalisation, and the hit was then loaded under the asked spelling. So on a
+-- Mac @IMPORT dayDate@ found @daydate.l4@ through @JL4_LIBRARY_PATH@ or the XDG
 -- store (there with no shadow warning, because the embedded tier, compared
--- exactly, missed), loaded a second
--- copy beside an @IMPORT daydate@, and fooled the exporters' "is this the
--- stdlib" checks; on Linux, in the web playground and in jl4-service the same
--- line failed. The rule is stated once, in "L4.Import.ModuleNameCase": a file
--- the disk reports is refused only on a positive sighting of a case variant
--- ('ModuleNameCase.CaseVariantEntries'), never on a name the listing merely
--- spells in another Unicode normal form.
+-- exactly, missed), loaded a second copy beside an @IMPORT daydate@, and fooled
+-- the exporters' "is this the stdlib" checks; on Linux, in the web playground
+-- and in jl4-service the same line failed. The rule is stated once, in
+-- "L4.Import.ModuleNameCase": a file the disk reports is refused only on a
+-- positive sighting of a case variant ('ModuleNameCase.CaseVariantEntries'),
+-- never on a name the listing merely spells in another Unicode normal form.
 resolveLibrary :: LibraryScope -> FilePath -> Maybe NormalizedFilePath -> String -> IO LibraryResolution
 resolveLibrary = resolveLibraryWith realLibraryProbe
 
@@ -632,7 +681,7 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
 
   -- Each folder is listed at most once per resolution: from the CLI the
   -- project root and the importer-relative tier are the same folder.
-  listingCache <- UnliftIO.newIORef (Map.empty :: Map.Map FilePath (Maybe [FilePath]))
+  listingCache <- UnliftIO.newIORef (Map.empty :: Map.Map FilePath (Maybe ModuleNameCase.Listing))
   let listingOf dir = do
         cached <- Map.lookup dir <$> UnliftIO.readIORef listingCache
         case cached of
@@ -642,7 +691,7 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
             UnliftIO.modifyIORef' listingCache (Map.insert dir l)
             pure l
       matchOf p =
-        fmap (\ entries -> ModuleNameCase.classifyEntry entries (takeFileName p))
+        fmap (\ listing -> ModuleNameCase.classifyIn listing (takeFileName p))
           <$> listingOf (takeDirectory p)
 
       -- Pass 1, the copies: what the operating system reports, minus the
@@ -668,13 +717,13 @@ resolveLibraryFor probe AmbientLibraries rootDirectory mImportingFile mSelf modN
 
   -- The importing file is never a near miss of what it imports: @Foo.l4@
   -- that writes @IMPORT foo@ would otherwise be told to import @Foo@, which is
-  -- itself, or to rename itself to @foo.l4@, which makes it import itself
-  -- (CLAUDE.md §5). It is still refused above, as any variant is, and it is
+  -- itself, or to rename itself to @foo.l4@, which makes it import itself, and a
+  -- module cannot do that. It is still refused above, as any variant is, and it is
   -- set apart in 'importerCaseVariant' so that the messages can say so.
   -- Compared by canonical path, because the two spellings of one file
   -- differ: from @l4 check Zzself.l4@ the importer is the relative
   -- @Zzself.l4@ and the folder's entry is @./Zzself.l4@, two strings that are
-  -- not equal (measured 2026-11-21 on nye, HFS+ and APFS).
+  -- not equal (measured 2026-11-21 on a Mac, on HFS+ and APFS volumes).
   let canonical f = either (\ (_ :: SomeException) -> normalise f) id <$> tryAny (canonicalizePath f)
   importerSelf <- traverse (canonical . fromNormalizedFilePath) mSelf
   let nearMisses i c p vs = do
@@ -804,11 +853,15 @@ data ImportOutcome = ImportOutcome
     -- be empty was the one tier the error could not mention. See
     -- 'renderEmbedStatus'.
   , caseVariantNames :: ![Text]
-    -- ^ Module names that differ from the asked one only in capitals and that
-    -- an IMPORT could load: the base names of the @.l4@ entries in
-    -- 'caseVariantsFound', then 'embeddedCaseVariants'. What the not-found
-    -- diagnostic's hint names ('ModuleNameCase.caseVariantHint'); empty when
-    -- the import resolved, and when nothing is that close.
+    -- ^ The names, among those the import could have reached, that are close to
+    -- the asked one: the base names of the @.l4@ entries in
+    -- 'caseVariantsFound', which differ from it only in capitals and which an
+    -- IMPORT could load; the file names, ending included, of the other entries
+    -- there (@rates.L4@), which no IMPORT can load; then 'embeddedCaseVariants'.
+    -- What the not-found diagnostic's hints name
+    -- ('ModuleNameCase.caseVariantHint', 'ModuleNameCase.wrongEndingHint'), each
+    -- taking the names that concern it; empty when the import resolved, and
+    -- when nothing is that close.
   , ownModuleVariant :: !(Maybe Text)
     -- ^ The importing file's own module name (@Foo@) when its folder lists it
     -- as the asked module under other capitals ('importerCaseVariant'), and
@@ -822,7 +875,7 @@ data ImportOutcome = ImportOutcome
     -- resolution, where
     -- the log line is once per session: 'GetImports' publishes it as a
     -- Warning on the IMPORT, so an editor lists it with the problems
-    -- (smucclaw/l4-ide#1080; assumed (GM, 2026-11-21), for Meng's review).
+    -- (smucclaw/l4-ide#1080).
   }
 
 -- | The embedded-stdlib tier, as the not-found diagnostic needs to describe it.
@@ -968,6 +1021,36 @@ importClosure root = reverse . snd <$> go (Set.empty, []) root
           edges <- Maybe.fromMaybe [] <$> use GetImportEdges uri
           foldM go (Set.insert uri seen, uri : out) (map snd edges)
 
+-- | One step of the walk 'typeCheckWalk' makes.
+data TypeCheckStep
+  = EnterModule NormalizedUri
+    -- ^ the module is reached: it is parsed and its imports are resolved
+  | LeaveModule NormalizedUri
+    -- ^ the modules it imports are checked, and so now is it
+  deriving stock (Eq, Show)
+
+-- | The modules that type checking a file type-checks, depth first, in the order
+-- the imports are written: the file, and whatever each of them imports that a
+-- rule may follow ('importsThatDoNotLeadBack'). So a module reached only through
+-- a ring of imports, or only through a file that does not parse, is not among
+-- them, though 'importClosure' has it.
+typeCheckWalk :: NormalizedUri -> Action [TypeCheckStep]
+typeCheckWalk root = do
+  -- looked for once: with no ring anywhere below the file, there is none to
+  -- avoid at any module on the way
+  ring <- firstImportCycleFrom root
+  let follow uri imports
+        | Maybe.isNothing ring = pure imports
+        | otherwise = importsThatDoNotLeadBack uri imports
+      go acc@(seen, steps) uri
+        | uri `Set.member` seen = pure acc
+        | otherwise = do
+            imports <- maybe [] (map (.moduleUri)) <$> use GetImports uri
+            followed <- follow uri (filter (/= uri) imports)
+            (seen', steps') <- foldM go (Set.insert uri seen, EnterModule uri : steps) followed
+            pure (seen', LeaveModule uri : steps')
+  reverse . snd <$> go (Set.empty, []) root
+
 -- | Those of a file's imports that a rule may follow: the ones that do not lead
 -- back to the file.
 --
@@ -993,10 +1076,9 @@ onImportRing uri = do
   (/= imported) <$> importsThatDoNotLeadBack uri imported
 
 -- | Resolve one bare-module-name import. This is the /single/ resolution code
--- path shared by 'GetMixfixRegistry' (parser-hint resolution) and 'GetImports'
+-- path shared by 'GetImportEdges' (the import graph) and 'GetImports'
 -- (typecheck-dependency resolution), so the two rules can never load different
--- sources for the same import (LIBRARY-RESOLUTION-SHADOW-SPEC §3.3): a module
--- must not parse against source A while typechecking against source B.
+-- sources for the same import (specs/as-built/import-resolution.md §3.3).
 --
 -- VFS candidates (web/editor in-memory overlays) are checked first, then the
 -- filesystem + embedded tiers via 'resolveLibrary'. An embedded winner is
@@ -1009,7 +1091,8 @@ onImportRing uri = do
 -- both copies reached @--json@ diagnostics. The key is cleared when the import
 -- resolves, so breaking it again later warns again.
 resolveImportShared
-  :: Recorder (WithPriority Log)
+  :: LibraryProbe
+  -> Recorder (WithPriority Log)
   -> IORef (Set.Set (String, [Text]))
      -- ^ shadow configurations already warned about this session (warn-once)
   -> IORef (Set.Set (String, [Text]))
@@ -1021,8 +1104,8 @@ resolveImportShared
   -> NormalizedUri     -- ^ importing module
   -> String            -- ^ bare module name
   -> Action ImportOutcome
-resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory importerUri modName = do
-  outcome <- resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName
+resolveImportShared probe recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory importerUri modName = do
+  outcome <- resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName
   let key = ((fromNormalizedUri importerUri).getUri, modName)
   case outcome.importUri of
     Just _ ->
@@ -1040,14 +1123,15 @@ resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef
 -- by the stand-in. jl4-repl checks each expression in an in-memory file beside
 -- the loaded one, holding a copy of its text, and registers that file here, so
 -- an IMPORT of the loaded file's own name under other capitals is still told
--- that a module cannot import itself (smucclaw/l4-ide#1080; assumed, not
--- ruled). 'jl4RulesIn' registers it empty, and no other host writes to it.
+-- that a module cannot import itself (smucclaw/l4-ide#1080). 'jl4RulesIn'
+-- registers it empty, and no other host writes to it.
 newtype ImporterStandIns = ImporterStandIns (IORef (Map.Map NormalizedFilePath NormalizedFilePath))
 instance IsIdeGlobal ImporterStandIns
 
 -- | 'resolveImportShared' without the not-found announcement.
 resolveImportQuietly
-  :: Recorder (WithPriority Log)
+  :: LibraryProbe
+  -> Recorder (WithPriority Log)
   -> IORef (Set.Set (String, [Text]))
   -> IORef (Set.Set (String, [Text]))
   -> LibraryScope
@@ -1055,7 +1139,7 @@ resolveImportQuietly
   -> NormalizedUri
   -> String
   -> Action ImportOutcome
-resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName = do
+resolveImportQuietly probe recorder shadowWarnedRef caseSkipWarnedRef scope rootDirectory importerUri modName = do
   logWith recorder Info $ LogImportResolution $
     "Resolving import: " <> Text.pack modName <> " from " <> (fromNormalizedUri importerUri).getUri
 
@@ -1117,7 +1201,7 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
       ImporterStandIns standInsRef <- getIdeGlobalAction
       standIns <- UnliftIO.readIORef standInsRef
       let mSelf = (\ nfp -> Map.findWithDefault nfp nfp standIns) <$> mImportingNfp
-      res <- liftIO $ resolveLibraryFor realLibraryProbe scope rootDirectory mImportingNfp mSelf modName
+      res <- liftIO $ resolveLibraryFor probe scope rootDirectory mImportingNfp mSelf modName
 
       -- Only when a file was found and its folder could not be listed, which
       -- no ordinary run meets, so the logs the golden suite captures are
@@ -1160,8 +1244,8 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
             , embedTried = embedStatus
             , caseVariantNames =
                 if Maybe.isJust mUri then [] else
-                  [ Text.pack (dropExtension e)
-                  | (_, _, es) <- res.caseVariantsFound, e <- es, takeExtension e == ".l4" ]
+                  [ Text.pack (if takeExtension e == ".l4" then dropExtension e else e)
+                  | (_, _, es) <- res.caseVariantsFound, e <- es ]
                   <> res.embeddedCaseVariants
             , ownModuleVariant =
                 if Maybe.isJust mUri then Nothing else
@@ -1233,34 +1317,30 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
                    <> ".l4 in the project root or beside the importing file."
                  ]
 
-    -- The skipped-variant warning (smucclaw/l4-ide#1080, ruling 3, assumed
-    -- (GM, 2026-11-21), for Meng's review). The import resolved, but a file
-    -- ranked above the copy it used has the module's name in other capitals
-    -- (design probe P12: @Math.l4@ beside a file that writes @IMPORT math@).
-    -- Before the case rule a Mac used that file and the shadow warning said
-    -- so; under the rule the file is not a copy, and without this nothing
-    -- would say it was passed over. On Linux nothing ever did.
+    -- The skipped-variant warning (smucclaw/l4-ide#1080). The import resolved,
+    -- but a file ranked above the copy it used has the module's name in other
+    -- capitals (@Math.l4@ beside a file that writes @IMPORT math@). Before the
+    -- case rule a Mac used that file and the shadow warning said so; under the
+    -- rule the file is not a copy, and without this nothing would say it was
+    -- passed over. On Linux nothing ever did.
     --
     -- Unlike the shadow warning it is printed whether or not JL4_LIBRARY_PATH
     -- is set: the file passed over is the user's own, not ambient machine
     -- state, and the message names files by their name and the tier in words,
     -- never by path, so it is the same on every machine and cannot make a
-    -- golden machine-dependent (assumed, not ruled). Warned once per
-    -- configuration per session, as the shadow warning is, because two rules
-    -- resolve every import.
+    -- golden machine-dependent. Warned once per configuration per session, as
+    -- the shadow warning is, because two rules resolve every import.
     --
-    -- Not said about an IMPORT written inside the embedded library (review
-    -- finding B; assumed, not ruled): @currency@'s @IMPORT jurisdiction@
-    -- would otherwise tell a user with a @Jurisdiction.l4@ in the project
-    -- root to change an IMPORT they cannot see and did not write. The library
-    -- is still kept from loading that file; it is only not reported. A
-    -- library loaded from a folder tier (the XDG store, the editor bundle)
-    -- has a @file:@ URI and is not recognised as one.
+    -- Not said about an IMPORT written inside the embedded library:
+    -- @currency@'s @IMPORT jurisdiction@ would otherwise tell a user with a
+    -- @Jurisdiction.l4@ in the project root to change an IMPORT they cannot see
+    -- and did not write. The library is still kept from loading that file; it
+    -- is only not reported. A library loaded from a folder tier (the XDG store,
+    -- the editor bundle) has a @file:@ URI and is not recognised as one.
     --
     -- When the only file passed over is the importing file itself (@Math.l4@
     -- that writes @IMPORT math@), the warning says that, and that a module
-    -- cannot import itself, rather than offer the file its own name (review
-    -- finding A, as revised by GM on 2026-11-21; assumed, not ruled). A file
+    -- cannot import itself, rather than offer the file its own name. A file
     -- whose name differs from the IMPORT only in its extension's capitals
     -- (@math.L4@) is not a near match of its own module name, so for it
     -- nothing is said, as for any file passed over that the IMPORT could
@@ -1302,10 +1382,10 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
 
 -- | The text of the skipped-variant warning ('resolveImportQuietly'): the
 -- module asked for, the copy that was used, and each file passed over, with
--- the labels of the tiers that name it. Wording assumed, not ruled.
+-- the labels of the tiers that name it.
 --
 -- The reason and the fix depend on how the file's name differs, so that each
--- sentence is true (review findings C and D; wordings assumed, not ruled):
+-- sentence is true:
 --
 --   * only in capitals, and it ends in @.l4@ (@Math.l4@ for @math@): "capital
 --     letters count", and either fix works;
@@ -1316,16 +1396,9 @@ resolveImportQuietly recorder shadowWarnedRef caseSkipWarnedRef scope rootDirect
 skippedCaseVariantMessage :: Text -> LibraryCandidate -> [([Text], FilePath)] -> Text
 skippedCaseVariantMessage modName chosen files = Text.unlines $ case files of
   [(lbls, f)]
-    | not (endsInL4 f) && stem f == modName ->
-        [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
-            <> ", because a module's file name must end in `.l4`, in small letters."
-        , "It used " <> used <> " instead."
-        , "To use that file, rename it to `" <> modName <> ".l4`."
-        ]
     | not (endsInL4 f) ->
         [ "`IMPORT " <> modName <> "` did not use " <> mention lbls f
-            <> ", because a module's file must be named exactly `" <> modName
-            <> ".l4`, and capitals count."
+            <> ", because " <> ModuleNameCase.wrongEndingReason modName (Text.pack (takeFileName f)) <> "."
         , "It used " <> used <> " instead."
         , "To use that file, rename it to `" <> modName <> ".l4`."
         ]
@@ -1367,8 +1440,7 @@ skippedCaseVariantMessage modName chosen files = Text.unlines $ case files of
 
 -- | The skipped-variant warning when the file passed over is the importing
 -- file itself (@Math.l4@ that writes @IMPORT math@): what is true, instead of
--- advice that would make the file import itself (review finding A, as revised
--- by GM on 2026-11-21; wording assumed, not ruled).
+-- advice that would make the file import itself.
 selfCaseVariantMessage :: Text -> LibraryCandidate -> FilePath -> Text
 selfCaseVariantMessage modName chosen own = Text.unlines
   [ "`IMPORT " <> modName <> "` did not use `" <> Text.pack (takeFileName own)
@@ -1414,15 +1486,14 @@ copyInWords modName = \ case
 -- (smucclaw/l4-ide#1025). So such a module is not evaluated, as a module with
 -- errors of its own is not: 'EvaluateLazy' has no result for it, and the
 -- commands that evaluate on top of its imports' heaps refuse it
--- ('useEvaluableTypeCheck') as they refuse a module that does not typecheck
--- (decided by Claude 2026-11-25, pending Meng's review).
+-- ('useEvaluableTypeCheck') as they refuse a module that does not typecheck.
 --
 -- 'GetLazyEvaluationDependenciesFile' is left as it was, and still builds such
 -- a module's heap without the import: jl4-service builds a deployed file's
 -- environment from it ("Backend.Jl4".typecheckAndEvalBundle), and reads the
 -- results of the call it wraps from it ("Backend.Jl4".evaluateModule).
 evaluable :: TypeCheckResult -> Bool
-evaluable tc = tc.success && tc.importsOk
+evaluable tc = tc.success && tc.importsEvaluable
 
 -- | The 'SuccessfulTypeCheck' of a module that is 'evaluable', and 'Nothing'
 -- for any other.
@@ -1509,7 +1580,13 @@ jl4Rules :: EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -
 jl4Rules = jl4RulesIn AmbientLibraries
 
 jl4RulesIn :: LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
-jl4RulesIn scope evalConfig rootDirectory recorder = do
+jl4RulesIn = jl4RulesWith realLibraryProbe
+
+-- | 'jl4RulesIn' resolving imports through the given probe, whose listings the
+-- session keeps ('cachedListingWith'): a test that counts the folders the rules
+-- read gives it a probe that counts.
+jl4RulesWith :: LibraryProbe -> LibraryScope -> EvaluateLazy.EvalConfig -> FilePath -> Recorder (WithPriority Log) -> Rules ()
+jl4RulesWith probe scope evalConfig rootDirectory recorder = do
   -- The files a host has made stand in for another importer (jl4-repl's).
   addIdeGlobal . ImporterStandIns =<< UnliftIO.newIORef Map.empty
   -- Session-scoped memory for 'resolveImportShared''s shadow warning, so a
@@ -1519,8 +1596,13 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
   caseSkipWarnedRef <- UnliftIO.newIORef Set.empty
   -- ...and for its not-found warning, which two rules would otherwise each print.
   notFoundWarnedRef <- UnliftIO.newIORef Set.empty
+  -- Folder listings, shared by every import the session resolves and kept
+  -- while their folder is unchanged ('cachedListingWith').
+  listings <- newListingCache
   let resolveImport :: NormalizedUri -> String -> Action ImportOutcome
-      resolveImport = resolveImportShared recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
+      resolveImport = resolveImportShared
+        probe { probeListing = cachedListingWith getPOSIXTime probe.probeListing listings }
+        recorder shadowWarnedRef caseSkipWarnedRef notFoundWarnedRef scope rootDirectory
 
   define shakeRecorder $ \GetLexTokens uri -> do
     mRope <- runMaybeT $
@@ -1574,49 +1656,10 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
                 langHints = map (mkSimpleFileDiagnostic uri . mkRedundantLangEnHint) (Parser.redundantLangEnRanges ts)
             pure (map mk nbspRanges <> map ignoredAnnotation (IA.ignoredAnnotations ts) <> langHints, Just (ts, contents))
 
-  -- | GetMixfixRegistry collects mixfix hints from the current module AND all imports.
-  -- This enables cross-module mixfix resolution.
-  define shakeRecorder $ \GetMixfixRegistry uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
-      Left _errs ->
-        -- If we can't parse at all, return empty registry
-        pure ([], Just Parser.emptyMixfixHintRegistry)
-      Right (firstProg, _) -> do
-        -- Get local mixfix hints from this module
-        let localHints = Parser.buildMixfixHintRegistry firstProg
-
-        -- Extract imports from first-pass parse (import syntax doesn't need mixfix)
-        let extractImport :: TopDecl Name -> [Name]
-            extractImport = \case
-              Import _ (MkImport _ n _) -> [n]
-              _ -> []
-            importNames = foldTopDecls extractImport firstProg
-
-        -- Resolve import URIs via the exact code path GetImports uses
-        -- ('resolveImportShared'), so parser-hint resolution can never pick a
-        -- different source than typecheck resolution (specs/as-built/import-resolution.md §3.3).
-        let resolveImportUri :: Name -> Action (Maybe NormalizedUri)
-            resolveImportUri n = do
-              let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
-              outcome <- resolveImport uri modName
-              pure outcome.importUri
-
-        -- Resolve all import URIs
-        resolvedUris <- catMaybes <$> traverse resolveImportUri importNames
-
-        -- Recursively get mixfix hints from imported modules
-        importedHints <- mconcat . catMaybes <$> (uses GetMixfixRegistry =<< importsThatDoNotLeadBack uri resolvedUris)
-
-        -- Combine local + imported hints
-        let combinedHints = localHints <> importedHints
-        pure ([], Just combinedHints)
-
   define shakeRecorder $ \GetImportEdges uri -> do
-    (tokens, contents) <- use_ GetLexTokens uri
-    case Parser.execProgramParserForTokens uri contents tokens of
-      Left _errs -> pure ([], Just [])
-      Right (firstProg, _) -> do
+    use GetParsedAst uri >>= \ case
+      Nothing -> pure ([], Just [])
+      Just prog -> do
         let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
             extractImport = \case
               Import _ (MkImport a n _) -> [(rangeOf a, n)]
@@ -1625,7 +1668,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
               let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
               outcome <- resolveImport uri modName
               pure (fmap (\u -> (range, u)) outcome.importUri)
-        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport firstProg)
+        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport prog)
         let selfImportDiags =
               [ mkSimpleFileDiagnostic uri
                   (mkSimpleDiagnostic "import/self-import" "import" "This IMPORT names the file it is in. A file cannot import itself." (fromSrcRange <$> range))
@@ -1636,10 +1679,10 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
 
   define shakeRecorder $ \GetParsedAst uri -> do
     (tokens, contents) <- use_ GetLexTokens uri
-    -- Get combined mixfix hints (local + all imports)
-    combinedHints <- use_ GetMixfixRegistry uri
-    -- Parse with full mixfix knowledge
-    case Parser.execProgramParserForTokensWithHints combinedHints uri contents tokens of
+    -- The parse needs nothing but the module's own tokens: which names in a
+    -- phrase are words of mixfix rules, its own or its imports', the type
+    -- checker decides ('L4.TypeCheck.Phrase').
+    case Parser.execProgramParserForTokens uri contents tokens of
       Left errs -> do
         let diags = toList $ fmap mkParseErrorDiagnostic errs
         pure (fmap (mkSimpleFileDiagnostic uri) diags , Nothing)
@@ -1669,8 +1712,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
           Just u ->
             -- The skipped-variant warning (#1080), on the IMPORT that passed
             -- the file over, so that an editor lists it with the problems;
-            -- the log line reaches only its output channel. Assumed (GM,
-            -- 2026-11-21), for Meng's review.
+            -- the log line reaches only its output channel.
             pure (Maybe.maybeToList (skippedVariantDiagnostic range <$> outcome.skippedCaseVariantWarning), Just u)
           Nothing -> do
             -- One line per location, in probe order, deduped by the FILE rather
@@ -1685,11 +1727,15 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
             -- exists, so every other not-found message is byte-for-byte as
             -- before.
             -- When the only near match is the importing file itself, the line
-            -- says that instead of offering it (review finding A, as revised by
-            -- GM on 2026-11-21; assumed, not ruled).
-            let caseHint = Maybe.maybeToList $
-                  ModuleNameCase.caseVariantHint (Text.pack modName) outcome.caseVariantNames
-                    <|> (ModuleNameCase.selfImportHint (Text.pack modName) =<< outcome.ownModuleVariant)
+            -- says that instead of offering it.
+            let caseHint =
+                  Maybe.maybeToList
+                    (ModuleNameCase.caseVariantHint (Text.pack modName) outcome.caseVariantNames
+                      <|> (ModuleNameCase.selfImportHint (Text.pack modName) =<< outcome.ownModuleVariant))
+                  -- A file such as @rates.L4@ that no IMPORT can reach: the
+                  -- line after, which says to rename it.
+                  <> Maybe.maybeToList
+                    (ModuleNameCase.wrongEndingHint (Text.pack modName) outcome.caseVariantNames)
                 diag = mkSimpleFileDiagnostic uri
                   $ mkSimpleDiagnostic
                     "import/module-not-found"
@@ -1705,8 +1751,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
             pure ([diag], Nothing)
 
         -- The same text as the log line, at Warning, over the IMPORT. One code
-        -- for every wording, the importing file's own included (code decided
-        -- by Claude 2026-11-22, pending Meng's review).
+        -- for every wording, the importing file's own included.
         skippedVariantDiagnostic range msg = mkSimpleFileDiagnostic uri Diagnostic
           { _range = srcSpanToLspRange (fromSrcRange <$> range)
           , _severity = Just LSP.DiagnosticSeverity_Warning
@@ -1724,8 +1769,50 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
           Import _a i@(MkImport _ n _) -> Ap do
             (r, modName, outcome) <- mkImportPath i
             (diag, mu) <- mkImportUri (r, modName, outcome)
-            pure [(diag, MkImportResult n r <$> mu)]
+            pure [(folderIgnoredDiagnostic r n modName <> diag, MkImportResult n r <$> mu)]
           _ -> pure []
+
+        -- A folder in front of the module name, as in IMPORT `rules/helpers`,
+        -- is dropped by 'mkImportPath' ('takeBaseName'), so the IMPORT gets
+        -- whichever module of that name the search finds first, which may be
+        -- another file, and until 2026-12-04 nothing said so. Importing by
+        -- path is not built (smucclaw/l4-ide#1036; the parked draft
+        -- legalese/l4-ide#748 builds it, and would replace this warning). A
+        -- Warning, not an Error, so a flat upload that relies on the cut
+        -- still checks and deploys. It is raised here only:
+        -- 'GetImportEdges' and 'unresolvedImports' read the same IMPORT and
+        -- would repeat it. It is raised whether or not the
+        -- shortened name resolves, and the not-found error beside it is
+        -- unchanged. The message does not say the folder is skipped: for
+        -- `./helpers` the folder is the importer's own, which the search
+        -- covers anyway. Only a folder is reported; an extension or a dot
+        -- that 'takeBaseName' also drops is not, and neither is a name that
+        -- ends in a folder separator, which shortens to nothing and gets only
+        -- the not-found error. Decided by Claude 2026-12-04, pending Meng's
+        -- review, as are the code and the wording.
+        folderIgnoredDiagnostic :: Maybe SrcRange -> Name -> String -> [FileDiagnostic]
+        folderIgnoredDiagnostic range n modName =
+          [ mkSimpleFileDiagnostic uri Diagnostic
+              { _range = srcSpanToLspRange (fromSrcRange <$> range)
+              , _severity = Just LSP.DiagnosticSeverity_Warning
+              , _code = diagnosticCode "import/folder-ignored"
+              , _codeDescription = diagnosticCodeDescription "import/folder-ignored"
+              , _source = Just "import"
+              , _message = Text.unlines
+                  [ "This IMPORT is read as `" <> m <> "`: L4 ignores the folder `" <> Text.pack (takeDirectory written) <> "` in front of the module name, and looks for `" <> m <> "` where it looks for any module."
+                  , "Importing from a folder is not built yet."
+                  , "Write the IMPORT with the module name alone, `" <> m <> "`, and keep `" <> m <> ".l4` in the project's root folder or beside the importing file."
+                  ]
+              , _tags = Nothing
+              , _relatedInformation = Nothing
+              , _data_ = Nothing
+              }
+          | takeFileName written /= written
+          , not (null modName)
+          ]
+          where
+            written = Text.unpack (rawNameToText (rawName n))
+            m = Text.pack modName
 
 
     prog <- use_ GetParsedAst uri
@@ -1759,6 +1846,9 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
     _            <- use GetImportEdges uri
     parsed       <- use_ GetParsedAst uri
     importResults <- use_ GetTypeCheckDependencies uri
+    -- An IMPORT that finds no module is left out of 'importResults'
+    -- ('GetImports'), and is no module this one imports that was found.
+    unfound      <- unresolvedImports uri
     onRing       <- onImportRing uri
     -- An import with no typecheck is usually in a ring of imports. Find it, so
     -- the message can name the files instead of the engine's rule names.
@@ -1837,23 +1927,48 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
           , bindLog = []
           , bindLogLen = 0
           , overloadedCallees = Map.empty
+          , openedPhraseReads = Set.empty
+          , deferralMemo = Nothing
           }
         -- NOTE: tcRes.entityInfo is already zonked (the final substitution is
         -- applied when the TypeCheckResult is built below), as
         -- 'unionImportedCheckEnv' requires.
         unionCheckEnv cEnv tcRes =
-          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.implicitReaders tcRes.inputDefaults
+          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.implicitReaders tcRes.inputDefaults tcRes.untypedAssumeReaders
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
         initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) dependencies
-        result = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
+        checked = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
+        -- A program that carries a request (@l4 batch@, the service's wrapper
+        -- path: 'EvaluateLazy.requestRecord') is the author's own source,
+        -- printed again, with a wrapper written by a tool after it, and the
+        -- wrapper declares its inputs' @TYPICALLY@ defaults in text the author
+        -- never wrote. The deprecation warnings about @TYPICALLY@ and @WITHAL@
+        -- belong to the author's file, which reports them when it is checked on
+        -- its own (@l4 check@, the editor), so they are dropped here: otherwise
+        -- they would reach a row's @diagnostics@ or a service error twice
+        -- over, about text nobody wrote. The author's file is checked with the
+        -- request set too in @l4 batch@, so it reports none there; a file that
+        -- fails to check says its errors, and not the warnings. A filter here,
+        -- where the diagnostics are made, and not one in each consumer, so that
+        -- no consumer has to know of it. (Decided by Claude 2026-12-26, pending
+        -- Meng's review.)
+        result
+          | Maybe.isJust evalConfig.requestRecord =
+              checked { TypeCheck.errors = filter (not . TypeCheck.isTypicallyDeprecation . (.kind)) checked.errors }
+          | otherwise = checked
         -- NOTE: only 'SError' diagnostics count against 'success'; 'SInfo' and
         -- 'SWarn' (e.g. exhaustiveness/redundancy warnings) are non-fatal.
         -- All diagnostics are still published to the editor below regardless
         -- of this partition — it decides which go to 'infos' and which to 'errors'.
         (infos, errors) = partition ((/= TypeCheck.SError) . TypeCheck.severity) result.errors
     pure $ if onRing then (importDiags, Nothing) else
-      ( importDiags <> fmap (checkErrorToDiagnostic >>= mkFileDiagnosticWithSource uri) result.errors
+      -- 'nlgMap' stays unbuilt until hover asks (see the NFData instance). The
+      -- two things it is built from are taken out of 'result' now, so that the
+      -- rest of 'result' is not kept alive until then.
+      let !checkedProgram = result.program
+          !checkerNlgMap = result.nlgMap
+      in ( importDiags <> fmap (checkErrorToDiagnostic >>= mkFileDiagnosticWithSource uri) result.errors
       , Just TypeCheckResult
         { module' = result.program
         , substitution = result.substitution
@@ -1863,14 +1978,16 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         , infos
         , errors  -- Include actual errors (OutOfScopeError etc.) for implicit ASSUME extraction
         , infoMap = result.infoMap
-        , nlgMap = outputNlgMap result.program result.nlgMap
+        , nlgMap = outputNlgMap checkedProgram checkerNlgMap
         , scopeMap = result.scopeMap
         , descMap = result.descMap
         , dependencies = closeDependencies dependencies
-        , importsOk = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsOk) mTc) importResults
+        , importsOk = null unfound && all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsOk) mTc) importResults
+        , importsEvaluable = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsEvaluable) mTc) importResults
         , mixfixRegistry = result.mixfixRegistry
         , sectionPaths = result.sectionPaths
         , implicitReaders = result.implicitReaders
+        , untypedAssumeReaders = result.untypedAssumeReaders
         , inputDefaults = result.inputDefaults
         }
       )
@@ -1906,6 +2023,15 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
       then pure ([], Just typeCheckResult)
       else pure ([], Nothing)
 
+  define shakeRecorder $ \ExportCheck f -> do
+    mTc <- use SuccessfulTypeCheck f
+    case mTc of
+      Nothing -> pure ([], Just [])
+      Just tcRes -> do
+        let declares = foldMap (Shape.moduleDeclares . (.module')) (tcRes : transitiveDependencies tcRes)
+            errs = Export.checkExports (Shape.shapeEnvFromDeclares declares tcRes.entityInfo) (map (.module') (transitiveDependencies tcRes)) tcRes.module'
+        pure (map (mkSimpleFileDiagnostic f . exportErrorToDiagnostic) errs, Just errs)
+
   -- Callers build this key with a call stack ('EvaluateLazy' below, @l4 lts@,
   -- the service, the LSP's visualiser); it is ignored, and the work is done
   -- once per file by 'GetLazyEvaluationDependenciesFile'.
@@ -1929,7 +2055,14 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
   define shakeRecorder $ \GetLazyEvaluationDependenciesFile f -> do
     imports <- dependencyImports f
     tcRes   <- use_  SuccessfulTypeCheck f
-    ([],) . Just <$> evaluateOn evalConfig imports tcRes
+    -- A caller that shows the directives of one module only has the others
+    -- evaluated with no trace ('EvaluateLazy.traceOnlyIn'): collecting a trace
+    -- nobody reads costs time and memory in proportion to the work the
+    -- directive does.
+    let moduleConfig = case evalConfig.traceOnlyIn of
+          Just entry | entry /= f -> evalConfig { EvaluateLazy.tracePolicy = cliDefaultPolicy }
+          _                       -> evalConfig
+    ([],) . Just <$> evaluateOn moduleConfig imports tcRes
 
   -- A module whose imports did not all typecheck is not evaluated, as a module
   -- with errors of its own is not ('evaluable').
@@ -1940,7 +2073,12 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
       else do
         res  <- use_ (AttachCallStack [uri] GetLazyEvaluationDependencies) uri
         let results = snd res
-        pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic <$> results, Just results)
+            -- A caller that prints each trace itself asks for diagnostics without
+            -- them ('EvaluateLazy.traceInDiagnostic'); the results keep theirs.
+            forDiagnostic r
+              | evalConfig.traceInDiagnostic = r
+              | otherwise                    = r { EvaluateLazy.trace = Nothing }
+        pure (mkSimpleFileDiagnostic uri . evalLazyResultToDiagnostic . forDiagnostic <$> results, Just results)
 
   define shakeRecorder $ \LexerSemanticTokens f -> do
     (tokens, _) <- use_ GetLexTokens f
@@ -2144,7 +2282,7 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
         }
 
     evalLazyResultToDiagnostic :: EvaluateLazy.EvalDirectiveResult -> Diagnostic
-    evalLazyResultToDiagnostic r@(EvaluateLazy.MkEvalDirectiveResult range res _mtrace _ledger _notes _) = do
+    evalLazyResultToDiagnostic r@(EvaluateLazy.MkEvalDirectiveResult range res _mtrace _ledger _notes _ _ _) = do
       Diagnostic
         { _range = srcRangeToLspRange range
         , _severity =
@@ -2177,6 +2315,22 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
       where
         code = EvaluateLazy.evalDirectiveCode res
 
+    exportErrorToDiagnostic :: Export.ExportError -> Diagnostic
+    exportErrorToDiagnostic err =
+      Diagnostic
+        { _range = srcRangeToLspRange (Export.exportErrorRange err)
+        , _severity = Just (translateSeverity (Export.exportErrorSeverity err))
+        , _code = diagnosticCode code
+        , _codeDescription = diagnosticCodeDescription code
+        , _source = Just "export"
+        , _message = Text.unlines (Export.prettyExportError err)
+        , _tags = Nothing
+        , _relatedInformation = Nothing
+        , _data_ = Nothing
+        }
+      where
+        code = Export.exportErrorCode err
+
     checkErrorToDiagnostic :: CheckErrorWithContext -> Diagnostic
     checkErrorToDiagnostic checkError =
       Diagnostic
@@ -2189,13 +2343,15 @@ jl4RulesIn scope evalConfig rootDirectory recorder = do
           -- A deprecation warning is tagged so that editors render the retired
           -- spelling the way they render any other deprecated one (typically
           -- struck through), on top of the warning squiggle. The spellings being
-          -- retired: ASSUME, EXACTLY in a regulative action (R3 of
+          -- retired: ASSUME, TYPICALLY and WITHAL, EXACTLY in a regulative action (R3 of
           -- specs/todo/PATTERN-REFERENCE-RULE-SPEC.md), and the old names of
           -- two built-ins, `IS INTEGER` and `WAIT UNTIL` (Note [Renamed
           -- built-ins] in L4.TypeCheck.Environment).
         , _tags = case checkError.kind of
             TypeCheck.CheckWarning (TypeCheck.DeprecatedAssume {}) -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.DeprecatedExactly {}) -> Just [LSP.DiagnosticTag_Deprecated]
+            TypeCheck.CheckWarning (TypeCheck.DeprecatedTypically {}) -> Just [LSP.DiagnosticTag_Deprecated]
+            TypeCheck.CheckWarning (TypeCheck.DeprecatedWithal {})  -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.RenamedBuiltin {})    -> Just [LSP.DiagnosticTag_Deprecated]
             _                                                      -> Nothing
         , _relatedInformation = Nothing

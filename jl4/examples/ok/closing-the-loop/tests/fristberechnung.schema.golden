@@ -17,6 +17,24 @@
             ],
             "type": "string"
         },
+        "Die maßgebenden Orte": {
+            "properties": {
+                "die Länder": {
+                    "items": {
+                        "$ref": "#/$defs/Land"
+                    },
+                    "type": "array"
+                },
+                "ein maßgebender Ort liegt außerhalb Deutschlands": {
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "die Länder",
+                "ein maßgebender Ort liegt außerhalb Deutschlands"
+            ],
+            "type": "object"
+        },
         "Fristdauer": {
             "properties": {
                 "die Einheit": {
@@ -80,6 +98,27 @@
                 "die maßgebenden Orte"
             ],
             "type": "object"
+        },
+        "Land": {
+            "enum": [
+                "Baden-Württemberg",
+                "Bayern",
+                "Berlin",
+                "Brandenburg",
+                "Bremen",
+                "Hamburg",
+                "Hessen",
+                "Mecklenburg-Vorpommern",
+                "Niedersachsen",
+                "Nordrhein-Westfalen",
+                "Rheinland-Pfalz",
+                "Saarland",
+                "Sachsen",
+                "Sachsen-Anhalt",
+                "Schleswig-Holstein",
+                "Thüringen"
+            ],
+            "type": "string"
         }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

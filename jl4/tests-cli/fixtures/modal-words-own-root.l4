@@ -1,0 +1,16 @@
+-- Chooses its own words, and imports a library that chooses others. Its words
+-- are the document's, the imported rule's included.
+@modals must=shall may=can
+IMPORT prelude
+IMPORT `modal-words-lib`
+
+GIVETH A DEONTIC Party Act
+`the root duty` MEANS
+  PARTY Landlord MAY `enter the flat` WITHIN 3
+  HENCE `the library duty`
+  LEST FULFILLED
+
+#EVAL PARTY Tenant MUST `pay the rent`
+#EVAL PARTY Landlord MAY `enter the flat`
+#EVAL PARTY Tenant SHANT `enter the flat`
+#EVAL PARTY Landlord DO `enter the flat`

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "l4-computational-law",
+  "version": "0.4.2",
+  "description": "L4 is a programming language and neuro-symbolic tool set for law. Write contracts, legislation and regulations as rules that a computer can check, run, solve and explain.",
+  "author": {
+    "name": "Legalese",
+    "email": "hello@legalese.com",
+    "url": "https://github.com/legalese"
+  },
+  "homepage": "https://github.com/legalese/l4-ide",
+  "repository": "https://github.com/legalese/l4-ide",
+  "license": "Apache-2.0",
+  "keywords": [
+    "legal",
+    "law",
+    "computational-law",
+    "contracts",
+    "regulations",
+    "formal-methods",
+    "verification",
+    "functional-programming"
+  ]
+}

@@ -2,10 +2,13 @@
 
 `ASSUME` declared a name and the kind of thing it stands for, without giving it
 a value: something the rules could talk about before anyone had said what it
-was. **It is deprecated.** L4 still accepts it, and every file written with it
-still reads, checks, runs and publishes exactly as before; this page is kept so
-that a reader of older code knows what the keyword did and what to write
-instead.
+was. **It is deprecated.** L4 still accepts it, and deprecating it changes
+nothing about how a file written with it reads, checks, runs or publishes; this
+page is kept so that a reader of older code knows what the keyword did and what
+to write instead.
+Publishing does ask two things of an `ASSUME` that it reads:
+[a type written](#an-export-needs-the-type-written), and
+[no inputs of its own](#function-typed-inputs-are-not-supported-yet-for-export).
 
 - **Ruled 2026-09-04** (`specs/todo/IMPLICIT-PROPS-DESIGN.md` §11.1): one
   keyword was carrying three unrelated jobs, and each job now has a construct of
@@ -102,6 +105,7 @@ that did it: `node etc/migrate-assume.mjs --write <files>` rewrites every term
 none, `--hoist-root` places declarations that sat above the first heading, and
 `--types` handles the next job too). It reports, by name and line, every
 `ASSUME` it will not touch and why.
+The script carries a `TYPICALLY` across to the `GIVEN` it writes, which changes what a run answers, because a run never took a `TYPICALLY` on an `ASSUME`: delete the clause from its output (see [Defaults without `TYPICALLY`](defaults-without-typically.md#5-an-assume-with-a-typically)).
 
 ### 2. A kind of thing: `DECLARE T`
 
@@ -166,6 +170,34 @@ becomes a section `GIVEN`. If nobody could, it was a refusal. See
 [When a Rule Cannot Answer](../../tutorials/refuse/when-a-rule-cannot-answer.md)
 and [`REFUSE`](../control-flow/REFUSE.md).
 
+## An `@export` needs the type written
+
+An `ASSUME` may leave the type out:
+
+```
+ASSUME rate
+```
+
+L4 still accepts that, and works out what `rate` must be from how the rules use it.
+A published rule may not read it, though.
+When an `@export`ed rule reads an assumed name, the name becomes one of the rule's inputs, and a caller has to be told what kind of value to send.
+`l4 check` reports an error until you write the type, and the form to write it in is the one that replaces the `ASSUME`, a section `GIVEN`:
+
+```
+§ `Rates`
+    GIVEN rate IS A NUMBER
+```
+
+Until you move it, the type can go on the `ASSUME` itself:
+
+```
+ASSUME rate IS A NUMBER
+```
+
+This holds when the published rule reads the name itself, through another rule, or through a rule in an imported file.
+An `ASSUME` with no type that no published rule reads is left alone.
+See [An @export that reads an ASSUME with no type](../errors/README.md#an-export-that-reads-an-assume-with-no-type) for the message, and for the case where the `ASSUME` sits in an imported file, which a request cannot supply even with a type.
+
 ## Function-typed inputs
 
 `ASSUME f IS A FUNCTION FROM NUMBER TO BOOLEAN` declared a rule defined
@@ -191,18 +223,77 @@ form, a `GIVEN a IS A TYPE` and a `GIVETH` heading an `ASSUME f` with no type
 of its own; `jl4/examples/ok/tbd.l4` keeps it for that reason. Write the rule
 out instead of assuming it wherever you can.
 
-### Function-typed inputs are not supported for `@export`
+### When an ASSUME keeps a rule from deploying
+
+An `ASSUME` of the same file becomes an input of the exported function whether the function reads it itself or through another function of that file, and one with no type written is an error, as [above](#an-export-needs-the-type-written).
+An `ASSUME` that an imported file declares is different: a request cannot supply it.
+Then `l4 check` warns at the `@export`, and the deploy leaves the rule out and deploys the file's other rules:
+
+| The exported function...                         | Fix                             |
+| ------------------------------------------------ | ------------------------------- |
+| reads an `ASSUME` that an imported file declares | Pass the value in as a `GIVEN`. |
+
+For an example, see [An @export that reaches an ASSUME it cannot be given](../errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given).
+
+Some `ASSUME`s cannot be inputs at all, whether the exported function reads them itself or through another function:
+
+| The `ASSUME`...                                                        | Fix                                 |
+| ---------------------------------------------------------------------- | ----------------------------------- |
+| is a function, or takes inputs of its own                              | Define it with `DECIDE` or `MEANS`. |
+| is an `EVENT`, a `DEONTIC`, or a record with a function in a field     | Define it with `DECIDE` or `MEANS`. |
+| stands for a value of any type, as a placeholder for an unwritten rule | Define it with `REFUSE`, as below.  |
+
+An `ASSUME` of a type that is itself assumed is not refused:
+
+```l4
+ASSUME Colour IS A TYPE
+ASSUME `the colour of the car` IS A Colour
+```
+
+`` `the colour of the car` `` is an input of the rules that read it, as any `ASSUME` of the file is, but nothing says what a value of `Colour` looks like.
+Declare the type with its values, and a request can send one:
+
+```l4
+DECLARE Colour IS ONE OF red, green, blue
+ASSUME `the colour of the car` IS A Colour
+```
+
+An `ASSUME` that stands for a value of any type is a placeholder, as the prelude's `TBD` once was:
+
+```l4
+GIVEN a IS A TYPE
+GIVETH AN a
+ASSUME `the rule still to be written`
+```
+
+Define it with `REFUSE` instead.
+The rule then deploys, and answers wherever it does not reach the placeholder:
+
+```l4
+GIVEN a IS A TYPE
+GIVETH AN a
+`the rule still to be written` MEANS REFUSE "this rule has not been written yet"
+```
+
+### Function-typed inputs are not supported yet for `@export`
 
 A published rule cannot accept an
 input that is itself a rule, because a rule cannot be sent as JavaScript Object
 Notation (JSON), which is what a request carries. A request carries **values** —
 a number, a date, a yes or no, a record of those — and a rule is not a value.
 
+An `ASSUME` that takes inputs of its own is a function too, as `` `the discount on` `` is here:
+
+```l4
+GIVEN `the price` IS A NUMBER
+ASSUME `the discount on` `the price` IS A NUMBER
+```
+
 That limit does not care how you spelled the rule. An assumed name that takes no
 inputs of its own is a value, and a request can supply it. An assumed name that
 takes one or more inputs is a rule, and a request cannot. Both of these declare
-the same one-input rule, and since 2026-09-08 L4 refuses an `@export`ed rule that
-reads either of them:
+the same one-input rule, and since 2026-09-08 L4 does not publish an `@export`ed
+rule that reads either of them:
 
 ```
 GIVEN p IS A Person
@@ -211,8 +302,18 @@ ASSUME `is eligible` p IS A BOOLEAN
 ASSUME `is eligible` IS A FUNCTION FROM Person TO BOOLEAN
 ```
 
-The message names the rule, the published rule that reads it, how many inputs it
-takes, and what you can do about it:
+The two spellings are caught at different points, and a deployment treats them
+differently (decided by Claude 2026-12-04, pending Meng's review):
+
+- Written as a function type, `IS A FUNCTION FROM Person TO BOOLEAN`, it is
+  caught by the export check. `l4 check` warns that the rule cannot be
+  deployed, because its input is a function; the service deploys the file
+  without that rule, and says that it left it out. See
+  [An @export with an input or result that cannot be sent yet](../errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
+- Written with its input in the head, ``ASSUME `is eligible` p IS A BOOLEAN``,
+  it is a type error, and the service refuses the whole file. The message names
+  the rule, the published rule that reads it, how many inputs it takes, and what
+  you can do about it:
 
 ```
 The @export rule `may apply` reads `is eligible`, which is assumed and takes 1
@@ -224,11 +325,12 @@ Give `is eligible` a definition (DECIDE or MEANS), or take what it is asked
 about as an ordinary input of `may apply`, or remove the @export.
 ```
 
-**Which means moving between the two spellings is safe.** It used to matter a
-great deal — until 2026-09-08 the head-form spelling slipped past the check and
-then failed on every request, so a file could look publishable and not be. Both
-are refused now, at check time, so migrating one to the other cannot change
-whether a rule exports.
+**Which means moving between the two spellings cannot publish a rule.** It used
+to matter a great deal — until 2026-09-08 the head-form spelling slipped past the
+check and then failed on every request, so a file could look publishable and not
+be. Both are caught now, at check time, so migrating one to the other cannot
+change whether that rule exports; it changes only whether the rest of the file
+still deploys.
 
 **Two exporters still read the older shape, and still work.** The Blawx bridge
 and the relational middle end turn a predicate written as
@@ -265,11 +367,14 @@ been migrated.
   boundary: `l4 batch rules.l4 --inputs cases.json`, a request to `jl4-service`,
   or the generated web form. When a module-level `ASSUME` is read by an
   `@export`ed rule it becomes an input of the published rule and must be
-  supplied with the request; `ASSUME`s that no published rule reads stay
-  module-level assumptions.
-- `TYPICALLY` on an `ASSUME` records a default and applies it nowhere; on a
-  section `GIVEN` a default is what a rule given no value works out. See
-  [`TYPICALLY`](TYPICALLY.md).
+  supplied with the request, so its
+  [type has to be written](#an-export-needs-the-type-written); `ASSUME`s that
+  no published rule reads stay module-level assumptions.
+- `TYPICALLY` on an `ASSUME` is checked and recorded, and no run of the rules
+  uses it; on a section `GIVEN` a default is what a rule given no value works
+  out, so moving an `ASSUME` that carries one changes the answer. See
+  [`TYPICALLY`](TYPICALLY.md#on-an-assume-checked-and-recorded-not-used).
+  `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](defaults-without-typically.md#5-an-assume-with-a-typically).
 
 **Example file:** [assume-example.l4](assume-example.l4) — the deprecated forms
 above, kept runnable, with the migrated section `GIVEN` at the end of the file

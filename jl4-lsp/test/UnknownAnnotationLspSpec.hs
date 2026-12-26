@@ -109,11 +109,10 @@ spec = do
   -- the editor keeps its highlighting.
   describe "a malformed @lang" $
     -- The last column is where the range ends, in the editor's 0-based
-    -- characters. A tab counts to the next tab stop, as it does for every token
-    -- in the checker's ranges (megaparsec's tab width of 8), so "@lang\ten" ends
-    -- at 10 and not at 8.
+    -- characters. A tab counts as one column, as every character does in the
+    -- checker's ranges, so "@lang\ten" ends at 8.
     forM_ [ ("a bare @lang", "@lang", 5)
-          , ("@lang then a tab", "@lang\ten", 10)
+          , ("@lang then a tab", "@lang\ten", 8)
           , ("@lang then a non-ASCII code", "@lang \233", 7)
           ] $ \(what, line, endChar) ->
       describe what $ do

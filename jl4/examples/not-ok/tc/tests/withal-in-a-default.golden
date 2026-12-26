@@ -3,6 +3,18 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: withal-in-a-default.l4
   Hidden: no
+  Range: 12:17-12:28
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `a` of `Inner` the standard value 1.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: withal-in-a-default.l4
+  Hidden: no
   Range: 15:9-15:14
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -10,10 +22,82 @@ File: withal-in-a-default.l4
   Message:
     The TYPICALLY value for `inner` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    for an input, declare it IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression; for a field, write the expression
+    where the record is built.
+
+File: withal-in-a-default.l4
+  Hidden: no
+  Range: 16:21-16:45
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `inner` of `Outer` the standard value Inner WITHAL.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: withal-in-a-default.l4
+  Hidden: no
+  Range: 16:31-16:45
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Inner` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: withal-in-a-default.l4
+  Hidden: no
+  Range: 17:21-17:32
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `n` of `Outer` the standard value 2.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: withal-in-a-default.l4
+  Hidden: no
+  Range: 19:7-19:19
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Outer` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: withal-in-a-default.l4
+  Hidden: no
+  Range: 22:21-22:45
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `p` of `f` the standard value Inner WITHAL.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: withal-in-a-default.l4
+  Hidden: no
+  Range: 22:31-22:45
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-withal
+  Message:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Inner` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: withal-in-a-default.l4
   Hidden: no
@@ -24,7 +108,7 @@ File: withal-in-a-default.l4
   Message:
     The TYPICALLY value for `p` must be a literal:
     a number, a string, or a nullary constructor such as TRUE, FALSE or NOTHING.
-    If the usual value needs an expression, consider locating this sort of logic
-    inside a decision function's OTHERWISE branch:
-    declare the input IS A MAYBE … TYPICALLY NOTHING, and read it with
-    CONSIDER … WHEN JUST v THEN v OTHERWISE <the expression>.
+    If the usual value needs an expression, write no TYPICALLY (it is deprecated):
+    for an input, declare it IS A MAYBE …, and read it with a CONSIDER whose
+    WHEN NOTHING branch is the expression; for a field, write the expression
+    where the record is built.

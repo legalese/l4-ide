@@ -1,0 +1,402 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+two-calls.l4:20:1-22:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      1
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          1
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:24:1-25:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      1
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          1
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:29:1-50:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      1
+two-calls.l4:33:1-70:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      1
+two-calls.l4:40:1-42:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:44:1-44:
+  DEONTIC BREACHED, PROVISIONALLY:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+two-calls.l4:46:1-47:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:55:1-57:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:59:1-46:
+  PARTY Q MUST y WITHIN 0 HENCE FULFILLED
+  NOTE: the clock stands at 5
+two-calls.l4:61:1-62:16:
+  DEONTIC BREACHED:
+    party
+      P
+    who did action
+      x
+    at
+      5
+    violated the prohibition binding party
+      P
+    who must not do the action
+      x
+    the violation was at
+      5
+    and at the same instant
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      P
+        who must not do the action
+          x
+        the violation was at
+          5
+      Q
+        who had to do obligatory action
+          MUST y
+        before their deadline, which was at
+          5
+two-calls.l4:65:1-66:24:
+  FULFILLED
+two-calls.l4:74:1-76:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      5
+two-calls.l4:78:1-79:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      6
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      5
+two-calls.l4:87:1-89:24:
+  Division by zero in the operation:
+  DIVIDED BY
+two-calls.l4:91:1-92:24:
+  Division by zero in the operation:
+  DIVIDED BY
+two-calls.l4:108:1-111:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      4
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      3
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          3
+      Q
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          9
+two-calls.l4:113:1-114:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      4
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST x
+    before their deadline, which was at
+      3
+    and the breach names, in order
+      P
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          3
+      Q
+        who had to do obligatory action
+          MUST x
+        before their deadline, which was at
+          9
+two-calls.l4:126:1-130:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      8
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      7
+two-calls.l4:132:1-134:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      8
+    surpassed the deadline of party
+      P
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      7
+two-calls.l4:142:1-145:25:
+  DEONTIC BREACHED:
+    party
+      Q
+    who did action
+      y
+    at
+      14
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      12
+two-calls.l4:147:1-149:25:
+  DEONTIC BREACHED:
+    party
+      Q
+    who did action
+      y
+    at
+      14
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      12
+two-calls.l4:160:1-162:24:
+  FULFILLED
+  Ledger (P):
+    RECORD `mine` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]
+two-calls.l4:164:1-165:24:
+  FULFILLED
+  Ledger (P):
+    RECORD `mine` IS TRUE   [party=P, source=RECORD, at=2025-01-31T15:45:30Z]
+two-calls.l4:179:1-182:24:
+  FULFILLED RAND PARTY R MUST z PROVIDED ((RECALL OFFICIAL's "flag") EQUALS (JUST OF TRUE)) WITHIN 27 HENCE FULFILLED
+  NOTE: the clock stands at 3
+  Official record:
+    COMMIT `flag` IS TRUE   [party=P, source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+two-calls.l4:184:1-186:24:
+  FULFILLED RAND PARTY R MUST z PROVIDED ((RECALL OFFICIAL's "flag") EQUALS (JUST OF TRUE)) WITHIN 27 HENCE FULFILLED
+  NOTE: the clock stands at 3
+  Official record:
+    COMMIT `flag` IS TRUE   [party=P, source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+two-calls.l4:195:1-199:24:
+  FULFILLED RAND PARTY R MUST z PROVIDED ((RECALL OFFICIAL's "flag") EQUALS (JUST OF TRUE)) WITHIN 24 HENCE FULFILLED
+  NOTE: the clock stands at 6
+  Official record:
+    COMMIT `flag` IS TRUE   [party=P, source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+two-calls.l4:201:1-203:24:
+  FULFILLED RAND PARTY R MUST z PROVIDED ((RECALL OFFICIAL's "flag") EQUALS (JUST OF TRUE)) WITHIN 24 HENCE FULFILLED
+  NOTE: the clock stands at 6
+  Official record:
+    COMMIT `flag` IS TRUE   [party=P, source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+two-calls.l4:215:1-217:24:
+  The two sides of an ROR read each other's records, so what the read saw may depend on which side L4 runs first, and evaluation stops here. the right side (line 213) read OFFICIAL's `b` at 2 (RECALL, line 213), and the left side (line 211), on the other side of the ROR, settles an ROR at 2, which can stop a RECALL seeing a record of that cell that a dropped side made. L4 cannot tell which of the two came first. Read the cell at an earlier or a later time, or record it outside the ROR. (smucclaw/l4-ide#1069.)
+  
+  Official record:
+    COMMIT `b` IS 1   [source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
+two-calls.l4:219:1-220:24:
+  The two sides of an ROR read each other's records, so what the read saw may depend on which side L4 runs first, and evaluation stops here. the right side (line 213) read OFFICIAL's `b` at 2 (RECALL, line 213), and the left side (line 211), on the other side of the ROR, settles an ROR at 2, which can stop a RECALL seeing a record of that cell that a dropped side made. L4 cannot tell which of the two came first. Read the cell at an earlier or a later time, or record it outside the ROR. (smucclaw/l4-ide#1069.)
+  
+  Official record:
+    COMMIT `b` IS 1   [source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)

@@ -1,0 +1,45 @@
+-- Allocation budget: resolving, parsing and checking many small files.
+-- See budget.tsv.
+IMPORT module01
+IMPORT module02
+IMPORT module03
+IMPORT module04
+IMPORT module05
+IMPORT module06
+IMPORT module07
+IMPORT module08
+IMPORT module09
+IMPORT module10
+IMPORT module11
+IMPORT module12
+IMPORT module13
+IMPORT module14
+IMPORT module15
+IMPORT module16
+IMPORT module17
+IMPORT module18
+IMPORT module19
+IMPORT module20
+
+`total` MEANS
+    0
+    PLUS `double 01` 1
+    PLUS `double 02` 2
+    PLUS `double 03` 3
+    PLUS `double 04` 4
+    PLUS `double 05` 5
+    PLUS `double 06` 6
+    PLUS `double 07` 7
+    PLUS `double 08` 8
+    PLUS `double 09` 9
+    PLUS `double 10` 10
+    PLUS `double 11` 11
+    PLUS `double 12` 12
+    PLUS `double 13` 13
+    PLUS `double 14` 14
+    PLUS `double 15` 15
+    PLUS `double 16` 16
+    PLUS `double 17` 17
+    PLUS `double 18` 18
+    PLUS `double 19` 19
+    PLUS `double 20` 20

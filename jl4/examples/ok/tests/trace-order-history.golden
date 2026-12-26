@@ -1,0 +1,9 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+trace-order-history.l4:16:1-18:30:
+  FULFILLED
+trace-order-history.l4:21:1-23:29:
+  FULFILLED
+trace-order-history.l4:26:1-28:30:
+  FULFILLED

@@ -9,7 +9,8 @@
 -- solution, and reports one of three verdicts (R-V8):
 --
 -- [@proved@] the negation is unsatisfiable: the assertion holds for every
---   value of what it reads, within the fragment.
+--   value of what it reads, within the fragment. A proof of an implication
+--   whose premises no input satisfies is marked vacuous ('premisesOf').
 -- [@refuted@] the solver found values at which it does not hold, and the
 --   evaluator, run at those values, agrees (R-V5).
 -- [@unknown@] with its reason: out of fragment, a timeout, or the solver's own
@@ -22,7 +23,8 @@
 -- it does not.
 --
 -- The solver is a subprocess reading SMT-LIB2 text, never a library (R-V6):
--- @Z3_EXE@ if set, else @z3@ on @PATH@. A missing solver is a named failure,
+-- @Z3_EXE@ if set, else the @z3@ in the folder that holds this program, else
+-- @z3@ on @PATH@ ("LSP.L4.Analysis.Solver"). A missing solver is a named failure,
 -- because the verdicts were the thing asked for.
 --
 -- Where z3 gives no answer (a timeout, a failure to start, or its own
@@ -38,48 +40,37 @@ module L4.Cli.Prove
   , proveCmd
   , proveBound
   , Solver (..)
-  , findZ3
+  , z3IfAny
   , samplePointsUpTo
+  , readTimeoutSeconds
+  , inSafeMode
   ) where
 
 import Base
 import qualified Base.Text as Text
 import Control.Exception (IOException, try)
+import Crypto.Hash (Digest, SHA256, hash)
+import qualified Data.Aeson as Aeson
+import qualified Data.ByteString.Lazy.Char8 as BL
 import qualified Data.Map.Strict as Map
-import qualified Data.Set as Set
+import qualified Data.Text.Encoding as TextEnc
 import Options.Applicative
-import System.Directory (createDirectoryIfMissing, doesFileExist, findExecutable)
-import System.Environment (lookupEnv)
+import System.Directory (createDirectoryIfMissing)
 import System.Exit (ExitCode (..), exitWith)
 import System.FilePath (takeBaseName, (</>))
-import System.Process (readProcessWithExitCode)
-import System.Timeout (timeout)
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
+import LSP.L4.Analysis.Prove (proveInput)
+import LSP.L4.Analysis.Report (cliSurface)
+import LSP.L4.Analysis.Solver (SolverKind (..), kindName, readSolverKind, resolveChain, twiceNamed)
+import qualified LSP.L4.Analysis.Solver as Solver
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
-import L4.Annotation (emptyAnno, rangeOf)
-import L4.Evaluate.ValueLazy (Environment, NF (..))
-import L4.EvaluateLazy.Machine (pattern ValBool)
-import L4.EvaluateLazy
-  ( AssertionOutcome (..)
-  , EvalConfig
-  , EvalDirectiveResult (..)
-  , EvalDirectiveValue (..)
-  , ReductionOutcome (..)
-  , execEvalExprInContextOfModule
-  , prettyAssertionOutcome
-  )
-import L4.EvaluateLazy.Exceptions (isLimitStop, prettyEvalException, prettyRefusal)
-import L4.Export (AssumeRewrite (..), rewriteModuleAssumes)
-import qualified L4.Dmn.Analysis as Safety
-import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
-import L4.Print (prettyLayout)
-import L4.Prove.Lower
-import L4.Prove.Smt
-import L4.Syntax
-import qualified L4.TypeCheck as TC
+import L4.EvaluateLazy (EvalConfig (..))
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
+import L4.Prove.Engine
+import L4.Prove.Restate (restatements)
 
 import L4.Cli.Common
 
@@ -99,27 +90,192 @@ proveBound =
     , "  is listed with the evaluator's answer and is not proved again."
     , ""
     , "  `proved' is relative to the fragment: BOOLEAN, NUMBER (exact"
-    , "  rationals), records and enumerations, IF / BRANCH / CONSIDER, the"
+    , "  rationals), DATE (below), records and enumerations, MAYBE and types"
+    , "  of your own that take parameters (below), IF / BRANCH / CONSIDER, the"
     , "  arithmetic and comparison operators, ROUND / FLOOR / CEILING (exact),"
     , "  and calls to other DECIDEs, which are unfolded. A point at which the"
     , "  assertion would RAISE (a division by zero, say) counts against it."
-    , "  STRING, DATE, LIST, MAYBE, recursion, lambdas, transcendental"
-    , "  functions and regulative rules are refused by name, as unknown."
+    , "  STRING, LIST, recursion, lambdas, transcendental functions and"
+    , "  regulative rules are refused by name, as unknown."
+    , ""
+    , "  A DATE is a day, a month and a year of the Gregorian calendar, in ANY"
+    , "  year (L4's dates have no first or last one, so none is assumed): every"
+    , "  date the solver chooses is a real one, and DATE_FROM_DMY raises, which"
+    , "  counts against the assertion, unless its three arguments are whole"
+    , "  numbers that make a date. DATE_DAY, DATE_MONTH, DATE_YEAR, EQUALS and"
+    , "  the comparisons of daydate.l4 (read by year, month and day) are"
+    , "  lowered, and so are rules built from them, `add months` among them."
+    , "  A day number is lowered too: DATE_SERIAL and DATE_FROM_SERIAL (which"
+    , "  floors its number, as the evaluator's does), and so a difference of"
+    , "  two dates, a date some days after another, `Day`, and `Date` and `YMD`"
+    , "  of a day, a month and a year. `Date` is read in closed form, for every"
+    , "  month, where it and every definition it reaches are five definitions"
+    , "  of daydate.l4: each prints as they do (with a plain natural-language"
+    , "  annotation in square brackets, one with no [, backtick, double quote"
+    , "  or backslash in it, and the white space between words left out; a"
+    , "  name or a string is compared exactly), and each name in it is one the"
+    , "  definition defines itself, one of the five, or one of a short fixed"
+    , "  list of built-in names, written as declared (a name that stands for a"
+    , "  section GIVEN, an ASSUME or a field is not accepted, whatever the text"
+    , "  reads). Any other `Date` is read as it is written, as a rule is:"
+    , "  refused as recursion if it still reaches"
+    , "  `Months since year start to days`, which calls itself once for each"
+    , "  month, and read as written if it does not. l4 run"
+    , "  stops at a recursion depth that a month of about 500,000 reaches in"
+    , "  `Date`; that stop is not a counterexample here, and a claim false only"
+    , "  at such a month is unknown. The clock (TODAY), text read as a date,"
+    , "  the ledger's questions and the sorts TIME and DATETIME are refused by"
+    , "  name, as unknown."
+    , ""
+    , "  A REFUSE the assertion reaches, of a sort the proof reads, in a rule of"
+    , "  this file or of an imported one (the library's `YMD` has one, for a day,"
+    , "  month and year that make no date), is a point at which the assertion is"
+    , "  not decided: a point at which the evaluator refuses is not reported as a"
+    , "  counterexample. A claim that holds only where no REFUSE is reached has"
+    , "  to say so in its premises, or the answer is unknown, naming the point"
+    , "  and the rule's own sentence (it can be refuted instead, where the"
+    , "  solver's one counterexample is a point that refuses nothing). A REFUSE"
+    , "  in a branch not taken, in a second operand of AND, OR or IMPLIES that is"
+    , "  not evaluated, or in a local nothing uses, does not count; one in a"
+    , "  field of a record that a rule returns or is given is the limit below. A"
+    , "  REFUSE has no type of its own: it takes one from where it is used (the"
+    , "  other arm of an IF, an operand, a parameter, a field and a declared type"
+    , "  are examples), and where nothing there says it (an occurrence of a local"
+    , "  that is a REFUSE and is compared there only with itself, or with"
+    , "  NOTHING, whatever other occurrences say) it is refused by name; so is a"
+    , "  CONSIDER with a NOTHING or JUST pattern whose subject has no type yet,"
+    , "  the reason naming the pattern."
+    , ""
+    , "  A record, or a JUST, whose field or payload can raise or refuse (a"
+    , "  division, a REFUSE) and that is returned from a rule, passed to one or"
+    , "  held in a field of another record, is counted by the solver as undefined"
+    , "  as a whole, where `l4 run' reads only what the claim reads. Where the"
+    , "  claim reads another field of it, or only the head, and does not keep"
+    , "  away from the point at which that part raises or refuses, the line is an"
+    , "  ENCODING DEFECT (a known limit) where the evaluator says the claim holds"
+    , "  there, refuted with a note where it finds the claim false there, and"
+    , "  unknown where it refuses there; where the premises keep away from it,"
+    , "  proved. It counts more points as undefined than L4 does, so it can cost"
+    , "  a verdict, and does not by itself make a claim proved. Where an IF,"
+    , "  BRANCH or CONSIDER has a REFUSE anywhere in one of its arms (the whole"
+    , "  arm, or a field of the record it builds) or in a local an arm names, and"
+    , "  its arms are otherwise built in place by one constructor, the record is"
+    , "  read field by field."
+    , ""
+    , "  A MAYBE of a number, a BOOLEAN, a DATE, a choice, a record or another"
+    , "  MAYBE can be an input, a field, a rule's answer or an argument: NOTHING"
+    , "  and JUST x are read as the evaluator builds them, CONSIDER matches"
+    , "  them, and EQUALS compares two as `l4 run' does. A MAYBE DATE the"
+    , "  solver chooses holds a real date. A counterexample prints as L4,"
+    , "  `m = JUST OF 2' or `m = NOTHING'. A JUST whose contents do not show"
+    , "  their own type (JUST NOTHING, a JUST of a REFUSE) is refused by name"
+    , "  wherever it stands, even beside a value that tells it, and so is a"
+    , "  NOTHING whose type this command cannot tell from where it is used."
+    , ""
+    , "  A type of your own with parameters (DECLARE Pair a b HAS ...) is read at"
+    , "  each instance the file uses, each instance a datatype of its own: a Pair"
+    , "  of NUMBER, BOOLEAN and a Pair of BOOLEAN, NUMBER are two. A constructor"
+    , "  is read at the instance its arguments give; one with no fields takes the"
+    , "  instance its position says, or is refused by name where nothing does."
+    , "  A rule defined for any type (GIVEN a IS A TYPE), the prelude's isJust"
+    , "  and fromMaybe among them, is read at each type a call gives it, and"
+    , "  refused by name where the arguments do not say. More than 128"
+    , "  instances of types with parameters are refused by name."
     , ""
     , "  Every counterexample has been replayed through the evaluator, which"
     , "  agreed. Every proof has been spot-checked by the evaluator at up to"
-    , "  64 sample points, fractions among them. A disagreement in either"
-    , "  direction is printed as an ENCODING DEFECT: a bug in this command,"
-    , "  not a fact about the rules."
+    , "  64 sample points, which are not every value there is. Each input, and"
+    , "  each field of a record, has a list of values: for a number, zero and a"
+    , "  half, the smallest and the largest number the rule writes, the rest of"
+    , "  them spread across their range, then other fractions and the whole"
+    , "  numbers beside them; for a choice, its options in turn. One rule"
+    , "  combines the lists. It takes every combination when there are at most"
+    , "  64, and otherwise 64 points that give each input its first values (58"
+    , "  with two or three inputs, 44 with four or five, 22 with six or seven)."
+    , "  For up to seven inputs they also give two inputs with one list the"
+    , "  same value and different values, and give every two inputs each pair"
+    , "  of their first 3, 5 or 7 values; with eight or more inputs every input"
+    , "  may take the same value at every point. A number or an option of a"
+    , "  choice past an input's first values is not tried; the documentation"
+    , "  says what is and is not promised. Where the values given to the"
+    , "  evaluator come to a million parts it stops adding points, and the row"
+    , "  says so and names any constructor that no point used."
+    , "  Where no solver settles it, the same points are tried without one: if"
+    , "  the assertion fails at one of them it is refuted, and the row says that"
+    , "  the counterexample was found by trying values, not by a solver. The trial"
+    , "  ends at the first point where the evaluator stops at a limit, and after"
+    , "  about --timeout seconds in all."
+    , "  If it fails at none of them, the question is asked once more in parts:"
+    , "  the claim, as if every value it reads existed; whether each rule it"
+    , "  reads gives a value for every input of its types; and whether anything"
+    , "  else in it can fail. Only where all are proved is it proved, and the"
+    , "  row says so; where only the claim is, it is unknown, and the row names"
+    , "  the rules that are open. --emit-smt writes the parts to DIR/parts."
+    , "  Where the evaluator says something else (a counterexample that holds,"
+    , "  a proof that fails at a point), the line is an ENCODING DEFECT: a bug"
+    , "  in this command, or one of the limits in the documentation, and never"
+    , "  a fact about the rules."
     , ""
-    , "  Not attempted: the well-definedness obligations R-V2 generates with no"
-    , "  #ASSERT (every division, every CONSIDER), the #ASSERTs of imported"
+    , "  An #ASSERT that is an implication at its outermost form, p IMPLIES q"
+    , "  or IF p THEN q ELSE TRUE, holds at every point where p does not, so a"
+    , "  sample point there checks nothing. Its proved line says at how many"
+    , "  points p held. Where it held at none, the solvers are asked one more"
+    , "  question, whether p can hold at all: if not, the line is marked"
+    , "  `vacuous: no input satisfies the premises'; if so, or if no solver can"
+    , "  say, it says `the spot check reached no point where the premises"
+    , "  hold'. A solver's input at which they hold is replayed: the evaluator"
+    , "  must agree that they hold there, and is then asked about the whole"
+    , "  assertion there; a disagreement is an ENCODING DEFECT. Otherwise the"
+    , "  verdict is proved, and the exit status is as for any proof. An"
+    , "  #ASSERT the evaluator finds TRUE whose premises it finds FALSE is"
+    , "  decided, and marked vacuous too. --emit-smt writes the question"
+    , "  about the premises to a file of its own, ending -premises.smt2."
+    , "  Only those two forms are read: not IF p THEN TRUE ELSE q, not"
+    , "  NOT p OR q, and not an implication deeper inside the assertion or"
+    , "  inside a rule it calls."
+    , ""
+    , "  --json prints one JSON object a line, one for each #ASSERT, in place"
+    , "  of the report: the position, the verdict (proved, vacuous, refuted,"
+    , "  unknown, encoding defect, decided), the solver that answered, the"
+    , "  counterexample as a list of inputs with each number an exact"
+    , "  fraction, the reason, the spot check's counts and the SHA-256 of the"
+    , "  script sent. The exit status is the same. An #ASSERT REFUSED has no"
+    , "  record. The documentation gives the schema."
+    , ""
+    , "  Not attempted: the well-definedness obligations that no #ASSERT"
+    , "  asks for (every division, every CONSIDER), the #ASSERTs of imported"
     , "  files, and #ASSERT REFUSED. Decisions in other modules are unfolded"
-    , "  but were not certified by the safety analysis, which sees only this"
-    , "  module; the coverage line names them."
+    , "  but were not covered by the safety check, which reads only this file;"
+    , "  the `not attempted:' line names them."
     , ""
-    , "  Two solvers. z3 (Z3_EXE, else z3 on PATH) is asked first. Where it"
-    , "  gives no answer (a timeout, or its own unknown), cvc5 (CVC5_EXE, else"
+    , "  A backstop stops an assertion whose question, written out in full, would"
+    , "  be enormous: it is unknown, \"too large to send to a solver\". What"
+    , "  reaches it is a CONSIDER whose subject is itself a CONSIDER, eight deep"
+    , "  (six do not): each arm reads its subject again, and a subject written"
+    , "  inline is written out each time. A chain of WHERE or LET names, nested"
+    , "  ROUNDs, nested calls and the comparison of two deeply nested records are"
+    , "  written down once or in one step, and did not reach it in the cases"
+    , "  measured (a chain of 30 names, each the one before used twice, among"
+    , "  them). A record nested so deep that its smallest value has more than"
+    , "  half a million parts leaves the evaluator nothing it can check a proof"
+    , "  against: that is unknown too."
+    , ""
+    , "  z3 is given 2048 MB of memory, or as many megabytes as Z3_MEMORY_MB"
+    , "  says. A z3 that crashes, is killed, stops with"
+    , "  a status other than 0 and 1, prints nothing or runs out of memory has"
+    , "  given no answer, whatever it printed first: the assertion is unknown,"
+    , "  with the reason in the row, unless the second solver (below) answers"
+    , "  or a trial of values refutes it."
+    , "  cvc5's exit statuses have not been measured, so its output is read"
+    , "  whatever its status, and it has given no answer when it prints"
+    , "  nothing, prints what cannot be read, says unknown, or runs out of"
+    , "  memory. The question that used up z3's memory is the one given to"
+    , "  cvc5, whose memory is not limited."
+    , ""
+    , "  Two solvers. z3 (Z3_EXE, else the z3 in the folder that holds l4,"
+    , "  links followed, else z3 on PATH) is asked first. Where it"
+    , "  gives no answer (a timeout, a crash, running out of memory, or its own"
+    , "  unknown), cvc5 (CVC5_EXE, else"
     , "  cvc5 on PATH) is given the same script and the same --timeout, if it"
     , "  is installed, and the row says which solver answered. Its answers are"
     , "  checked by the evaluator as z3's are, and output from it that cannot"
@@ -128,13 +284,38 @@ proveBound =
     , "  set to a file that does not exist stops the run, as a Z3_EXE does,"
     , "  even if z3 would have answered everything. --solver chooses the"
     , "  solvers and their order; a solver it names must be found. An"
-    , "  obligation no solver answers takes up to --timeout per solver asked."
+    , "  obligation no solver answers takes up to --timeout per solver asked,"
+    , "  as long again for the trial of values, as long again where it is asked"
+    , "  in parts, and as long as a solver takes to stop when it is told to."
     , ""
-    , "  Exit status: 0 every obligation proved; 1 the file, an option, z3 or a"
-    , "  solver --solver names could not be used, or Z3_EXE or CVC5_EXE names"
-    , "  a file that does not exist; 2 an obligation refuted, or an #ASSERT"
-    , "  the evaluator itself found FALSE or that raised; 3 an obligation"
-    , "  unknown and none of those; 4 an encoding defect."
+    , "  A third solver, axeyum, is experimental and is asked only where"
+    , "  --solver names it (AXEYUM_EXE, else l4-axeyum and then axeyum on PATH)."
+    , "  It is sent each question in an equivalent form, after a narrower one"
+    , "  about everyday values, of which only a counterexample counts, and a"
+    , "  wider one in which a whole number may be a fraction, of which only a"
+    , "  proof does; --timeout is for all three. Through l4-axeyum it is given"
+    , "  2048 MB of memory, as z3 is. A question that cannot be put in"
+    , "  that form is sent as it is, and only a counterexample to it counts."
+    , "  Lines under a verdict give what axeyum says its answer rests on, and"
+    , "  --json has them as solver_notes. --emit-smt also writes the questions"
+    , "  axeyum is sent, ending -axeyum-whole, -everyday and -wider.smt2;"
+    , "  the SHA-256 in --json is that of the question before it was restated."
+    , ""
+    , "  Exit status: 0 nothing refuted, unknown or in defect (every obligation"
+    , "  proved, and every #ASSERT the evaluator decided came out TRUE or was a"
+    , "  REFUSE, the rule's own answer, on which `l4 run' also exits 0); 1 the"
+    , "  file, an option, z3 or a solver --solver names could not be used, or"
+    , "  Z3_EXE or CVC5_EXE names a file that does not exist (or AXEYUM_EXE,"
+    , "  where --solver names axeyum), or Z3_MEMORY_MB is not a number of"
+    , "  megabytes, or an evaluation other than a trial's"
+    , "  went past --eval-timeout or --max-eval-memory-mb (the run stops there,"
+    , "  after the report, in which every obligation the solver answered is"
+    , "  unknown, those before the stop included, because the evaluator's check"
+    , "  of a solver's answer runs after every evaluation; one whose question"
+    , "  the solver rejected is still an encoding defect, and the status is 1"
+    , "  even then); 2 an obligation refuted, or an #ASSERT the evaluator"
+    , "  itself found FALSE or that raised; 3 an obligation unknown and none of"
+    , "  those; 4 an encoding defect, when no evaluation went past a limit."
     ]
 
 ----------------------------------------------------------------------------
@@ -147,19 +328,23 @@ data ProveOptions = ProveOptions
   , proveEmitSmt  :: Maybe FilePath
   , proveSolvers  :: [SolverKind]
     -- ^ as given to @--solver@, in order; empty for the default
+  , proveJson     :: Bool
+    -- ^ one JSON record per @#ASSERT@ instead of the report
   , proveFixedNow :: FixedNowOpt
   , proveLimits   :: EvalLimits
+  , proveMemory   :: Maybe Int
+    -- ^ the most memory one evaluation may use, in megabytes; 'Nothing' for no limit
   }
 
 proveOptionsParser :: Parser ProveOptions
 proveOptionsParser = ProveOptions
   <$> strArgument (metavar "FILE" <> help "Path to the .l4 file")
-  <*> option auto
+  <*> option (eitherReader readTimeoutSeconds)
         ( long "timeout"
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver this long per obligation; past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one"
+       <> help "Give each solver this long per obligation (1 to 86400); past it that solver has no answer, and the verdict is unknown (timeout) if no solver had one and a trial of values does not refute it"
         )
   <*> optional
         ( strOption
@@ -169,186 +354,65 @@ proveOptionsParser = ProveOptions
             )
         )
   <*> many
-        ( option (eitherReader readSolverKind)
+        ( option (eitherReader (readSolverKind [Z3, Cvc5, Axeyum]))
             ( long "solver"
            <> metavar "NAME"
-           <> help "Ask this solver, z3 or cvc5; give two to ask both in that order, the second only where the first gave no answer (default: z3, then cvc5 if it is installed)"
+           <> help "Ask this solver: z3, cvc5 or axeyum. Give two to ask both in that order, the second only where the first gave no answer (default: z3, then cvc5 if it is installed; axeyum, which is experimental, only when named)"
             )
+        )
+  <*> switch
+        ( long "json"
+       <> help "Print one JSON object a line, one for each #ASSERT, instead of the report; the exit status is the same (the schema is in the documentation)"
         )
   <*> fixedNowParser
   <*> evalLimitsParser
+  <*> option (eitherReader readMemoryMB)
+        ( long "max-memory-mb"
+       <> metavar "MB|none"
+       <> value (Just evaluatorMemoryMB)
+       <> showDefaultWith (maybe "none" show)
+       <> help "Stop any one evaluation that uses more than MB megabytes of memory: an #ASSERT stopped so is unknown, and the others are answered; none removes the limit"
+        )
+
+-- | The memory one evaluation may use before @l4 prove@ stops it, in megabytes,
+-- unless @--max-memory-mb@ says otherwise (legalese/l4-ide#1322): a rule that
+-- calls itself for ever took 5 GB in 11 seconds, well before the limit on steps
+-- stopped it. As much as a solver gets. The number is assumed, not ruled.
+evaluatorMemoryMB :: Int
+evaluatorMemoryMB = 2048
+
+readMemoryMB :: String -> Either String (Maybe Int)
+readMemoryMB s = case reads s of
+  _ | s == "none" -> Right Nothing
+  [(n, "")] | n > 0 -> Right (Just n)
+  _ -> Left ("expected a whole number above 0, or none, got " <> show s)
 
 ----------------------------------------------------------------------------
--- The solver (R-V6): text in, text out, behind one record
+-- What the commands that ask a solver share
 ----------------------------------------------------------------------------
 
-data Solver = Solver
-  { solverName    :: Text
-    -- ^ @z3@ or @cvc5@, as the report names it
-  , solverVersion :: Text
-  , solverRun     :: Int -> Text -> IO (Either Text Text)
-    -- ^ seconds, script; 'Left' names a timeout or a crash
-  }
+-- | z3 for a command that goes on without it, by name: 'Nothing' where there is
+-- none that can be used, which the command then says. A @Z3_MEMORY_MB@ that is
+-- no number of megabytes is not that: the command would say that no solver was
+-- found where one is, so it stops here, with status 1.
+z3IfAny :: Text -> IO (Maybe Solver)
+z3IfAny name = Solver.badMemoryLimit >>= \case
+  Just why -> Text.hPutStrLn stderr (name <> ": " <> why) *> exitWith (ExitFailure 1)
+  Nothing -> either (const Nothing) Just <$> Solver.findZ3 cliSurface
 
--- | The solvers @l4 prove@ can ask (smucclaw/l4-ide#1098).
-data SolverKind = Z3 | Cvc5
-  deriving stock (Eq, Show)
+-- | @--timeout@: a whole number of seconds from 1 to 86400. 0 timed every
+-- obligation out at once, and a negative number meant no limit (from main's
+-- #938, for @l4 prove@ and @l4 coverage@).
+readTimeoutSeconds :: String -> Either String Int
+readTimeoutSeconds s = case reads s of
+  [(n, "")] | n >= 1 && n <= 86400 -> Right n
+  _ -> Left ("timeout must be a whole number of seconds between 1 and 86400, not " <> s)
 
-kindName :: SolverKind -> Text
-kindName = \case
-  Z3 -> "z3"
-  Cvc5 -> "cvc5"
-
--- | The variable that names a solver's executable.
-kindEnv :: SolverKind -> Text
-kindEnv = \case
-  Z3 -> "Z3_EXE"
-  Cvc5 -> "CVC5_EXE"
-
--- | How each solver is told to read SMT-LIB2 on standard input. cvc5 1.4.2
--- reads it so, and answers as it does given the script as a file (measured
--- 2026-11-25 on every script of the l4 prove fixtures). @--dag-thresh=0@
--- makes cvc5 print each model value in full: by default it abbreviates a
--- part that occurs twice with @let@, which 'liftModelValue' does not read,
--- so a counterexample whose two fields hold equal records was unknown. On
--- the 26 scripts of the l4 prove fixtures, the flag changes that one model
--- and no other byte of output (measured 2026-11-25).
-kindArgs :: SolverKind -> [String]
-kindArgs = \case
-  Z3 -> ["-smt2", "-in"]
-  Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
-
-readSolverKind :: String -> Either String SolverKind
-readSolverKind = \case
-  "z3" -> Right Z3
-  "cvc5" -> Right Cvc5
-  other -> Left ("unknown solver " <> other <> ": the solvers are z3 and cvc5")
-
--- | Where a solver is: its variable first (a path that does not exist is a
--- hard failure, 'Left'), then its name on @PATH@ ('Right' 'Nothing' when it
--- is not there).
-locateSolver :: SolverKind -> IO (Either Text (Maybe FilePath))
-locateSolver k = do
-  configured <- lookupEnv (Text.unpack (kindEnv k))
-  case configured of
-    Just p | not (null p) -> do
-      ok <- doesFileExist p
-      pure (if ok then Right (Just p) else Left (kindEnv k <> " is set to " <> Text.pack p <> ", which does not exist"))
-    _ -> Right <$> findExecutable (Text.unpack (kindName k))
-
--- | Ask the solver at this path for its version, and wrap it.
-openSolver :: SolverKind -> FilePath -> IO (Either Text Solver)
-openSolver k exe = do
-  r <- try (readProcessWithExitCode exe ["--version"] "")
-  case r of
-    Left (e :: IOException) -> pure (Left ("could not run " <> Text.pack exe <> ": " <> Text.pack (show e)))
-    Right (_, out, _) -> pure $ Right Solver
-      { solverName = kindName k
-      , solverVersion = Text.strip (Text.pack (takeWhile (/= '\n') out))
-      , solverRun = \secs script -> do
-          -- the time limit is the driver's, not a solver option: the script
-          -- stays portable (R-V6), and killing the process is solver-agnostic
-          res <- timeout (secs * 1000000) (try (readProcessWithExitCode exe (kindArgs k) (Text.unpack script)))
-          pure case res of
-            Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
-            Just (Left (e :: IOException)) -> Left ("the solver failed: " <> Text.pack (show e))
-            Just (Right (_, out', _)) -> Right (Text.pack out')
-      }
-
--- | @Z3_EXE@ first (a path that does not exist is a hard failure), then @z3@
--- on @PATH@.
-findZ3 :: IO (Either Text Solver)
-findZ3 = locateSolver Z3 >>= \case
-  Left why -> pure (Left why)
-  Right Nothing -> pure (Left "no SMT solver found: set Z3_EXE or put z3 on PATH")
-  Right (Just exe) -> openSolver Z3 exe
-
--- | The solvers a run asks, in order: the first about every obligation, the
--- second only about those the first gave no answer to.
-data Chain = Chain
-  { chFirst  :: Solver
-  , chSecond :: Maybe Second
-  }
-
-data Second = Second
-  { scGet  :: IO (Either Text Solver)
-    -- ^ the solver, found the first time it is needed; 'Left' says why it
-    -- cannot be asked, in the words of the report's last line
-  , scPeek :: IO (Maybe (Either Text Solver))
-    -- ^ what 'scGet' found, without looking
-  }
-
--- | The solvers for @--solver@'s list. Each named solver must be found. With
--- no @--solver@, z3 must be found and cvc5 is optional: it is looked for only
--- once an obligation needs it, so a run z3 answers starts no cvc5, but a
--- @CVC5_EXE@ that names nothing is a hard failure at once, as @Z3_EXE@'s is
--- (decided by Claude 2026-11-25, pending Meng's review).
-resolveChain :: [SolverKind] -> IO (Either Text Chain)
-resolveChain = \case
-  [] -> do
-    mz3 <- findZ3
-    mcvc5 <- locateSolver Cvc5
-    case (mz3, mcvc5) of
-      (Left why, _) -> pure (Left why)
-      (_, Left why) -> pure (Left why)
-      (Right z3, Right mexe) -> do
-        ref <- newIORef Nothing
-        let find' = case mexe of
-              Nothing -> pure (Left ("none found (set " <> kindEnv Cvc5 <> " or put cvc5 on PATH)"))
-              Just exe -> first (\why -> "none (" <> why <> ")") <$> openSolver Cvc5 exe
-            get' = readIORef ref >>= \case
-              Just found -> pure found
-              Nothing -> do
-                found <- find'
-                writeIORef ref (Just found)
-                pure found
-        pure (Right (Chain z3 (Just (Second get' (readIORef ref)))))
-  kinds -> do
-    found <- traverse named kinds
-    pure case sequence found of
-      Left why -> Left why
-      Right (s : more) -> Right (Chain s (case more of
-        (s2 : _) -> Just (Second (pure (Right s2)) (pure (Just (Right s2))))
-        [] -> Nothing))
-      Right [] -> Left "no solver was named"
- where
-  named k = locateSolver k >>= \case
-    Left why -> pure (Left why)
-    Right Nothing -> pure (Left ("--solver " <> kindName k <> " was asked for, but no " <> kindName k
-                                 <> " was found: set " <> kindEnv k <> " or put " <> kindName k <> " on PATH"))
-    Right (Just exe) -> openSolver k exe
-
--- | A solver named twice in @--solver@'s list.
-twiceNamed :: [SolverKind] -> Maybe SolverKind
-twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k <- nub ks ], n > 1 ]
-
-----------------------------------------------------------------------------
--- Results
-----------------------------------------------------------------------------
-
-data Verdict
-  = Proved Int                 -- ^ sample points the evaluator agreed at
-  | Refuted [(Text, Text)] Text -- ^ the counterexample, and what the evaluator said there
-  | Unknown Text
-  | Defect Text
-  | Decided Bool Text          -- ^ not an obligation: the evaluator's own answer,
-                               -- and whether that answer fails the file (FALSE, or a raise)
-
-data Row = Row
-  { rowRange  :: Maybe SrcRange
-  , rowText   :: Text
-  , rowResult :: Verdict
-  , rowAsked  :: Maybe Asked
-    -- ^ 'Nothing' for an #ASSERT no solver was asked about
-  }
-
--- | The solvers an obligation reached, in the order asked: those that gave no
--- answer, with why, and then the one that answered, if one did, with what it
--- said (@sat@ or @unsat@).
-data Asked = Asked
-  { askedNoAnswer :: [(Text, Text)]
-  , askedBy       :: Maybe (Text, Text)
-  }
+-- | The evaluator of @l4 prove@, @l4 verify@ and @l4 coverage@ makes no
+-- @FETCH@ or @POST@ request: a replayed counterexample or a sample point is
+-- not a run of the rule (from main's #938).
+inSafeMode :: EvalConfig -> EvalConfig
+inSafeMode cfg = cfg { safeMode = True }
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -356,7 +420,8 @@ data Asked = Asked
 
 proveCmd :: ProveOptions -> IO ()
 proveCmd opts = do
-  evalConfig <- withEvalLimits opts.proveLimits =<< makeEvalConfig opts.proveFixedNow
+  limited <- withEvalLimits opts.proveLimits . inSafeMode =<< makeEvalConfig opts.proveFixedNow
+  let evalConfig = limited {directiveMegabytesInUse = opts.proveMemory}
   guardRunStop "l4 prove" evalConfig (proveWith opts evalConfig)
 
 -- | 'proveCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
@@ -365,7 +430,7 @@ proveWith opts evalConfig = do
   for_ (twiceNamed opts.proveSolvers) \k -> do
     Text.hPutStrLn stderr ("l4 prove: --solver " <> kindName k <> " is given twice")
     exitWith (ExitFailure 1)
-  (errs, res) <- runOneshot evalConfig opts.proveFile \nfp -> do
+  (errs, diags, res) <- runOneshotWithDiagnostics evalConfig opts.proveFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mtc <- Rules.useEvaluableTypeCheck uri
@@ -381,19 +446,8 @@ proveWith opts evalConfig = do
     _ -> pure ()
   case res of
     (Just tc, Just evals, importEnv) -> do
-      let mods = tc.module' : map (.module') (Rules.transitiveDependencies tc)
-          env = mkProveEnv mods (tc.entityInfo <> foldMap (.entityInfo) (Rules.transitiveDependencies tc))
-          directives = _foldNodeType (: []) tc.module' :: [Directive Resolved]
-          asserts = [ (rangeOf ann, e) | Assert ann e <- directives ]
-          refusedCount = length [ () | AssertRefused {} <- directives ]
-          decideNames = Map.fromList
-            [ (getUnique r, nameToText (getOriginal r))
-            | m <- mods, MkDecide _ _ (MkAppForm _ r _ _) _ <- foldTopLevelDecides (: []) m ]
-          outcomes = Map.fromList [ (r, d.result) | d <- evals, Just r <- [d.range] ]
-          safety = safetyIssues tc
-          ownDecides = Set.fromList [ getUnique r | MkDecide _ _ (MkAppForm _ r _ _) _ <- foldTopLevelDecides (: []) tc.module' ]
-          MkModule _ entryUri _ = tc.module'
-          lowered = [ (r, e, classify entryUri env outcomes safety r e) | (r, e) <- asserts ]
+      refuseUnlessClosureChecks "l4 prove" diags
+      let prepared = prepare (proveInput tc evals importEnv)
       case opts.proveEmitSmt of
         Just dir -> do
           let cannotWrite (e :: IOException) = do
@@ -404,402 +458,65 @@ proveWith opts evalConfig = do
           -- Named by line AND column, since `;` puts two #ASSERTs on one line.
           -- A name this run has already written is a hard failure: a script
           -- silently overwritten is a question a second solver never sees.
-          let targets = [ (dir </> (takeBaseName opts.proveFile <> "-" <> posOf r <> ".smt2"), r, ob)
-                        | (r, _, Right ob) <- lowered ]
-              clashes = [ f | (f, n) <- Map.toList (Map.fromListWith (+) [ (f, 1 :: Int) | (f, _, _) <- targets ]), n > 1 ]
+          -- An obligation whose assertion has premises ('premisesOf') also
+          -- gets the question whether they can hold, which a run asks only
+          -- when no sample point meets them, under a name of its own.
+          -- Beside each goes what Axeyum is sent in its place, if Axeyum is named.
+          let named r suffix = dir </> (takeBaseName opts.proveFile <> "-" <> posOf r <> suffix <> ".smt2")
+              obligationTargets = [ (named r "", script) | (r, script) <- obligationScripts prepared ]
+              premisesTargets = [ (named r "-premises", script) | (r, script) <- premisesScripts prepared ]
+              restatedTargets =
+                [ (named r (suffix <> "-axeyum-" <> Text.unpack form), restated)
+                | Axeyum `elem` opts.proveSolvers
+                , (suffix, scripts) <- [("", obligationScripts prepared), ("-premises", premisesScripts prepared)]
+                , (r, script) <- scripts, (form, restated) <- restatements script ]
+              -- the questions it is asked in where it is not settled whole, in a
+              -- folder of their own, since there may be many
+              partTargets =
+                [ (dir </> "parts" </> (takeBaseName opts.proveFile <> "-" <> posOf r <> "-" <> twoDigits n <> suffix <> ".smt2"), text)
+                | (r, scripts) <- partScripts prepared, (n, script) <- zip [1 :: Int ..] scripts
+                , (suffix, text) <- ("", script) : [ ("-axeyum-" <> Text.unpack form, restated) | Axeyum `elem` opts.proveSolvers, (form, restated) <- restatements script ] ]
+              twoDigits n = if n < 10 then "0" <> show n else show n
+              targets = obligationTargets <> premisesTargets <> restatedTargets <> partTargets
+              clashes = [ f | (f, n) <- Map.toList (Map.fromListWith (+) [ (f, 1 :: Int) | (f, _) <- targets ]), n > 1 ]
           unless (null clashes) $ do
             Text.hPutStrLn stderr ("l4 prove: two obligations would be written to the same file, so neither was written: "
                                    <> Text.intercalate ", " (map Text.pack clashes))
             exitWith (ExitFailure 1)
-          written <- for targets \(f, r, ob) -> do
-            either cannotWrite pure =<< try (Text.writeFile f (scriptText r ob))
+          unless (null partTargets) $ either cannotWrite pure =<< try (createDirectoryIfMissing True (dir </> "parts"))
+          written <- for targets \(f, script) -> do
+            either cannotWrite pure =<< try (Text.writeFile f script)
             pure f
           for_ written \f -> Text.putStrLn ("wrote " <> Text.pack f)
-          Text.putStrLn (Text.pack (show (length written)) <> " obligation script(s) written; no solver was run")
+          unless (null partTargets) $ Text.putStrLn $
+            tshow (length partTargets) <> " script(s) written under parts/, for what is asked in parts where it is not settled whole"
+          Text.putStrLn $
+            tshow (length obligationTargets) <> " obligation script(s)"
+              <> (if null premisesTargets then "" else " and " <> tshow (length premisesTargets) <> " premises script(s)")
+              <> " written"
+              <> (if null restatedTargets then "" else ", and " <> tshow (length restatedTargets) <> " restated for axeyum")
+              <> "; no solver was run"
         Nothing -> do
-          needSolver <- pure (any (\(_, _, c) -> isRight' c) lowered)
-          mchain <- if needSolver then resolveChain opts.proveSolvers else pure (Left "")
-          case mchain of
-            Left why | needSolver -> do
+          mchain <- if needsSolver prepared then Just <$> resolveChain cliSurface opts.proveSolvers else pure Nothing
+          chain <- for mchain \case
+            Left why -> do
               Text.hPutStrLn stderr ("l4 prove: " <> why)
               exitWith (ExitFailure 1)
-            _ -> pure ()
-          rows <- for lowered \(r, e, c) -> do
-            (v, asked) <- case c of
-              Left v -> pure (v, Nothing)
-              Right ob -> case mchain of
-                Right chain -> fmap Just <$> solve opts evalConfig tc importEnv chain r e ob
-                Left _ -> pure (Unknown "no solver", Nothing)
-            pure (Row r (oneLine (prettyLayout e)) v asked)
-          let crossModule =
-                nubOrd [ u | (_, _, Right ob) <- lowered, u <- Set.toList ob.obReached, not (Set.member u ownDecides) ]
-              crossNames = [ Map.findWithDefault "?" u decideNames | u <- crossModule ]
-          solverLines <- either (const (pure [])) (solverFooter rows) mchain
-          Text.putStr (render opts rows refusedCount crossNames solverLines)
+            Right chain -> pure chain
+          rows <- proveRows (ProveConfig opts.proveTimeout Nothing evalConfig sha256) chain prepared
+          if opts.proveJson
+            then for_ (rowsJson sha256 opts.proveFile prepared rows) \v -> BL.putStrLn (Aeson.encode v)
+            else do
+              solverLines <- maybe (pure []) (solverFooter rows) chain
+              Text.putStr (render opts.proveFile rows prepared.prRefusedCount (crossModuleNames prepared) solverLines)
           exitWith (exitFor rows)
     _ -> exitWith (ExitFailure 1)
  where
-  isRight' = \case Right _ -> True; Left _ -> False
   posOf = maybe "0-0" (\rg -> show rg.start.line <> "-" <> show rg.start.column)
 
--- | Is this @#ASSERT@ an obligation, and if so, its lowering.
-classify
-  :: NormalizedUri -> ProveEnv -> Map SrcRange EvalDirectiveValue -> Map Unique [Safety.SafetyIssue]
-  -> Maybe SrcRange -> Expr Resolved -> Either Verdict Obligation
-classify entryUri env outcomes safety mr e = case outcome of
-  Just (Assertion Holds) -> Left (Decided False "by evaluation: assertion satisfied")
-  Just (Assertion Fails) -> Left (Decided True "by evaluation: assertion failed")
-  Just (Assertion a@(FailsBecause _)) -> Left (Decided True ("by evaluation: " <> oneLine (prettyAssertionOutcome a)))
-  -- a refusal is a designed outcome, exit 0, as under `l4 run`
-  Just (Assertion (Refused r)) -> Left (Decided False ("by evaluation: refused: " <> oneLine (Text.unlines (prettyRefusal r))))
-  -- An error that is not "waiting for an input" is the evaluator's answer
-  -- whatever the assertion reads (R-V3: every other way of being stuck stays
-  -- Errored), so it is not re-proved.
-  -- A limit is not the evaluator's answer: it stopped before it had one
-  -- (decided by Claude 2026-11-21, pending Meng's review: L2 extension, choice 2).
-  Just (Assertion (Errored exc))
-    | isLimitStop exc ->
-        Left (Unknown ("the evaluator stopped at a limit before it could decide it: "
-                       <> oneLine (Text.unlines (prettyEvalException exc))))
-  Just (Assertion (Errored exc)) ->
-    Left (Decided True ("not an obligation: the evaluator reports an error: "
-                   <> oneLine (Text.unlines (prettyEvalException exc))))
-  Just (Assertion _)
-    | null reads' -> Left (Unknown "the evaluator could not decide it, and it reads no section GIVEN")
-    | otherwise -> lowerChecked
-  Just (Reduction _) -> Left (Unknown "the evaluator reported this #ASSERT as an #EVAL")
-  Nothing -> Left (Unknown "the evaluator reported no result for this #ASSERT")
- where
-  outcome = mr >>= \r -> Map.lookup r outcomes
-  reads' = assumesReadBy env e
-  lowerChecked = case lowerObligation env e of
-    Left why -> Left (Unknown why)
-    Right ob -> case (duplicateDeclarations ob.obCommands, refusalsIn ob <> importedBinders ob) of
-      -- a duplicate binder is shadowed silently by the solver, so it is a
-      -- defect in this command whatever the solver would answer
-      (ds@(_ : _), _) -> Left (Defect ("the emitted script declares " <> Text.intercalate ", " ds <> " twice"))
-      (_, why : _) -> Left (Unknown why)
-      ([], []) -> Right ob
-  -- The replay rebinds the entry module's ASSUMEs only, so a binder another
-  -- module declares could not be given its model value: refuse it here
-  -- rather than report the replay's failure as an encoding defect.
-  importedBinders ob =
-    [ "out of fragment: `" <> fv.fvName <> "` is a section GIVEN of an imported module"
-    | fv <- ob.obFree, fv.fvUnique.moduleUri /= entryUri ]
-  -- R-V4: analyzeSafety's clauses are side conditions where the lowering
-  -- already encodes them as definedness (division, MODULO, a CONSIDER with no
-  -- matching branch, and the TOTAL a caller inherits from one), and named
-  -- refusals otherwise.
-  refusalsIn ob =
-    [ "out of fragment (" <> i.safClause <> "): " <> i.safDetail
-    | u <- Set.toList ob.obReached
-    , i <- Map.findWithDefault [] u safety
-    , i.safClause `notElem` ["L1", "L3", "L4", "TOTAL"]
-    ]
-
--- | 'Safety.analyzeSafety' over this module, with the checker's own
--- exhaustiveness warnings, extracted as @l4 export dmn@ extracts them.
-safetyIssues :: Rules.TypeCheckResult -> Map Unique [Safety.SafetyIssue]
-safetyIssues tc =
-  Safety.analyzeSafety
-    Safety.MkSafetyInput
-      { Safety.siMissingRanges =
-          [ r | e@(TC.MkCheckErrorWithContext (TC.CheckWarning (TC.PatternMatchesMissing _ _)) _) <- tc.infos
-              , Just r <- [rangeOf e] ]
-      , Safety.siClauseMatrixRanges =
-          [ r | e@(TC.MkCheckErrorWithContext (TC.CheckWarning (TC.PatternClausesMissing {})) _) <- tc.infos
-              , Just r <- [rangeOf e] ]
-      , Safety.siNonexhaustive = Safety.nonexhaustiveDecides decides
-      , Safety.siEnumFields = Map.empty
-      , Safety.siComponentTypes = Map.empty
-      , Safety.siSubst = tc.substitution
-      , Safety.siUri = uri
-      }
-    (Safety.buildCallGraph decides (_foldNodeType (: []) tc.module') [])
-    decides
- where
-  decides = foldTopLevelDecides (: []) tc.module'
-  MkModule _ uri _ = tc.module'
-
-----------------------------------------------------------------------------
--- Solving, and the two-oracle check (R-V5)
-----------------------------------------------------------------------------
-
-scriptText :: Maybe SrcRange -> Obligation -> Text
-scriptText mr ob =
-  "; l4 prove: the negation of the #ASSERT at " <> maybe "?" prettySrcRange mr <> "\n"
-    <> renderScript ob.obCommands
-
--- | What a solver's output says about an obligation.
-data Reply
-  = NoAnswer Text      -- ^ a timeout, a failure to start, @unknown@, and so on
-  | Unreadable Text    -- ^ output that cannot be read: an encoding defect
-  | GotUnsat
-  | GotSat [SExpr]     -- ^ the @get-value@ pairs
-
--- | Read a solver's output. Strictness goes by the order asked, not by the
--- solver. The first solver asked, z3 unless @--solver@ says otherwise, is
--- read as strictly as z3 was before there was a second (smucclaw/l4-ide#1098):
--- output it cannot read is an encoding defect. A solver asked second is
--- asked only because the first gave no answer, so output from it that cannot
--- be read is no answer either, and never turns an unknown into a defect; only
--- its first expressions need parse, since what follows an @unsat@ is the
--- error a solver prints for the script's @get-value@. An answer from it that
--- the evaluator disagrees with is still a defect (decided by Claude
--- 2026-11-25, pending Meng's review).
-readReply :: Bool -> Obligation -> Either Text Text -> Reply
-readReply strict ob = \case
-  Left why -> NoAnswer why
-  Right txt ->
-    let (exprs, stopped) = parseSExprsPrefix txt
-        unreadable why later
-          | strict = Unreadable why
-          | otherwise = NoAnswer ("could not read its output: " <> later)
-        shown = clip (oneLine txt)
-    in case (stopped, exprs) of
-      (Just perr, _) | strict -> Unreadable ("could not read the solver's output (" <> perr <> "): " <> oneLine txt)
-      (_, answer : rest) -> case readCheckSat answer of
-        Just CsUnsat -> GotUnsat
-        Just CsUnknown -> NoAnswer (maybe "the solver said unknown" ("the solver said unknown; likely cause: " <>) ob.obNonLinear)
-        Just CsSat -> case rest of
-          (SList pairs : _) -> GotSat pairs
-          _ -> unreadable ("the solver said sat but gave no values: " <> oneLine txt) ("it said sat but gave no values: " <> shown)
-        Nothing -> unreadable ("unexpected solver output: " <> oneLine txt) shown
-      (Nothing, []) -> unreadable "the solver printed nothing" "it printed nothing"
-      (Just perr, []) -> unreadable perr ("(" <> perr <> ") " <> shown)
- where
-  clip t = if Text.length t > 300 then Text.take 300 t <> " ..." else t
-
-solve
-  :: ProveOptions -> EvalConfig -> Rules.TypeCheckResult -> Environment -> Chain
-  -> Maybe SrcRange -> Expr Resolved -> Obligation -> IO (Verdict, Asked)
-solve opts evalConfig tc importEnv chain mr e ob = askSolver True chain.chFirst []
- where
-  -- Ask one solver; on no answer, the next, with the same script and the
-  -- whole --timeout. An obligation no solver answers is unknown for the
-  -- first solver's reason, and the report adds the others'.
-  askSolver isFirst solver gaveUp = do
-    out <- solver.solverRun opts.proveTimeout (scriptText mr ob)
-    let answered said v = (v, Asked gaveUp (Just (solver.solverName, said)))
-    case readReply isFirst ob out of
-      NoAnswer why -> next isFirst (gaveUp <> [(solver.solverName, why)])
-      Unreadable why -> pure (answered "output that could not be read" (Defect why))
-      GotUnsat -> answered "unsat" <$> sampleCheck
-      GotSat pairs -> answered "sat" <$> replay pairs
-
-  next wasFirst gaveUp = case chain.chSecond of
-    Just sc | wasFirst -> sc.scGet >>= \case
-      Right solver -> askSolver False solver gaveUp
-      Left _ -> pure (noVerdict gaveUp)
-    _ -> pure (noVerdict gaveUp)
-
-  noVerdict gaveUp = (Unknown (maybe "no solver gave an answer" snd (listToMaybe gaveUp)), Asked gaveUp Nothing)
-
-  replay pairs = do
-    let values = Map.fromList [ (unbar s, v) | SList [Atom s, v] <- pairs ]
-        unbar = Text.dropAround (== '|')
-        lifted = for ob.obFree \fv -> case Map.lookup (unbar fv.fvSymbol) values of
-          Nothing -> Left ("the solver gave no value for " <> fv.fvName)
-          Just v -> (fv,) <$> liftModelValue ob fv.fvSort v
-    case lifted of
-      Left why -> pure (Unknown why)
-      Right binding -> do
-        r <- evalAt binding
-        let shown = [ (fv.fvName, oneLine (prettyLayout (exactValue x))) | (fv, x) <- binding ]
-        pure case r of
-          EvFalse -> Refuted shown "the evaluator agrees: the assertion is FALSE there"
-          EvRaised msg -> Refuted shown ("the evaluator agrees: the assertion raises there: " <> msg)
-          EvTrue -> Defect ("the solver says the assertion fails at " <> showBinding shown
-                            <> ", but the evaluator says it holds there")
-          EvOther what -> Defect ("the solver says the assertion fails at " <> showBinding shown
-                                  <> ", but the evaluator " <> what)
-          EvStopped msg -> Unknown ("the solver says the assertion fails at " <> showBinding shown
-                                    <> ", but the evaluator stopped at a limit there before it could say: " <> msg)
-
-  -- unsat: the encoding says the assertion holds everywhere, so the evaluator
-  -- must say TRUE at every point it is asked about. A point where it does not
-  -- is an over-constrained encoding, which would otherwise prove everything.
-  sampleCheck = do
-    let points = samplePoints [ (fv, proofSampleValues ob fv.fvSort) | fv <- ob.obFree ]
-    bad <- firstBad Nothing points
-    pure case bad of
-      Nothing -> Proved (length points)
-      Just (shown, Right what) -> Defect ("the solver proved it, but at " <> showBinding shown <> " the evaluator " <> what)
-      Just (shown, Left msg) -> Unknown ("the solver proved it, but at " <> showBinding shown
-                                         <> " the evaluator stopped at a limit before it could check it: " <> msg)
-
-  -- The first point the evaluator disagrees at. A point it stopped at is
-  -- not a disagreement, so the check goes on past it, and reports the first
-  -- such point only when no later one disagrees.
-  firstBad stop [] = pure (fmap (fmap Left) stop)
-  firstBad stop (p : ps) = do
-    r <- evalAt p
-    let shown = [ (fv.fvName, oneLine (prettyLayout (exactValue x))) | (fv, x) <- p ]
-    case r of
-      EvTrue -> firstBad stop ps
-      EvStopped msg -> firstBad (maybe (Just (shown, msg)) Just stop) ps
-      EvFalse -> pure (Just (shown, Right "says it is FALSE"))
-      EvRaised msg -> pure (Just (shown, Right ("says it raises: " <> msg)))
-      EvOther what -> pure (Just (shown, Right what))
-
-  -- Bind each ASSUME to its value by replacing it with a definition at its
-  -- own address (as @l4 batch@ and the service do), then evaluate the
-  -- assertion's expression once against that module.
-  evalAt binding = do
-    let byUnique = Map.fromList [ (fv.fvUnique, x) | (fv, x) <- binding ]
-        bind (MkAssume _ tySig appForm@(MkAppForm _ r _ _) _ _) =
-          case Map.lookup (getUnique r) byUnique of
-            Nothing -> KeepAssume
-            Just x -> ReplaceAssume (Decide emptyAnno (MkDecide emptyAnno tySig appForm x))
-        bound = rewriteModuleAssumes bind tc.module'
-    res <- execEvalExprInContextOfModule evalConfig tc.entityInfo e (importEnv, bound)
-    pure case res of
-      Nothing -> EvOther "returned no result"
-      Just d -> case d.result of
-        Reduction (Reduced (MkNF (ValBool True))) -> EvTrue
-        Reduction (Reduced (MkNF (ValBool False))) -> EvFalse
-        Reduction (Reduced _) -> EvOther "returned a value that is not BOOLEAN"
-        Reduction (ReducedErrored exc)
-          | isLimitStop exc -> EvStopped (oneLine (Text.unlines (prettyEvalException exc)))
-          | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
-        Reduction (ReducedRefused r) -> EvOther ("refuses there: " <> oneLine (Text.unlines (prettyRefusal r)))
-        Reduction (ReducedUndetermined _) -> EvOther "still cannot decide it there, so the lowering missed an input"
-        Assertion _ -> EvOther "returned an assertion outcome for an expression"
-
--- | What the evaluator said at one point. 'EvStopped' is a limit (a count,
--- time or memory), which is not an answer about the assertion.
-data EvalAt = EvTrue | EvFalse | EvRaised Text | EvOther Text | EvStopped Text
-
--- | At most 64 points of the product of the sample sets: all of it when it is
--- that small, otherwise a deterministic spread across it.
--- | The proof check's points: all of the product when it is at most 64;
--- otherwise first one point per position of the longest sample list, each
--- variable taking its own k-th value (so every sample value of every variable
--- appears at least once, the fractions that 'proofSampleValues' puts first
--- among them), then the deterministic spread, up to 64 in all.
-samplePoints :: [(FreeVar, [Expr Resolved])] -> [[(FreeVar, Expr Resolved)]]
-samplePoints vars
-  | any (null . snd) vars = []
-  | product [ toInteger (length xs) | (_, xs) <- vars ] <= 64 = samplePointsUpTo 64 vars
-  | otherwise = take 64 (nubOrdOn key (diagonal <> samplePointsUpTo 64 vars))
- where
-  diagonal =
-    [ [ (fv, xs !! (k `mod` length xs)) | (fv, xs) <- vars ]
-    | k <- [0 .. maximum [ length xs | (_, xs) <- vars ] - 1] ]
-  key = map (prettyLayout . snd)
-
-samplePointsUpTo :: Integer -> [(FreeVar, [Expr Resolved])] -> [[(FreeVar, Expr Resolved)]]
-samplePointsUpTo limit vars
-  | any (null . snd) vars = []
-  | total <= limit = [ pick (mixedRadix k) | k <- [0 .. total - 1] ]
-  | otherwise = nubOrdOn (map (prettyLayout . snd)) [ pick (spread k) | k <- [0 .. limit - 1] ]
- where
-  sizes = [ toInteger (length xs) | (_, xs) <- vars ]
-  total = product sizes
-  pick ixs = [ (fv, xs !! fromInteger i) | ((fv, xs), i) <- zip vars ixs ]
-  mixedRadix k = snd (mapAccumL (\q n -> (q `div` n, q `mod` n)) k sizes)
-  spread k = [ (k * 7919 + toInteger j * 104729 + (k * k * 31)) `mod` n | (j, n) <- zip [0 :: Int ..] sizes ]
-
-showBinding :: [(Text, Text)] -> Text
-showBinding xs = Text.intercalate ", " [ n <> " = " <> v | (n, v) <- xs ]
-
-oneLine :: Text -> Text
-oneLine = Text.unwords . Text.words
-
-----------------------------------------------------------------------------
--- The report
-----------------------------------------------------------------------------
-
--- | The report's last lines about the solvers: the first one's version, as
--- before there was a second, and a line about the second only when an
--- obligation reached it, so that a run the first solver answers throughout
--- reads exactly as it did (decided by Claude 2026-11-25, pending Meng's
--- review).
-solverFooter :: [Row] -> Chain -> IO [Text]
-solverFooter rows chain = do
-  let reached = length [ () | r <- rows, Just a <- [r.rowAsked], not (null a.askedNoAnswer) ]
-      firstName = chain.chFirst.solverName
-      obligations n = tshow n <> " obligation" <> (if n == 1 then "" else "s")
-  secondLines <- case chain.chSecond of
-    Just sc | reached > 0 -> flip fmap sc.scPeek \case
-      Just (Right s) ->
-        [ "second solver: " <> s.solverVersion <> ", asked where " <> firstName <> " gave no answer: " <> obligations reached ]
-      Just (Left why) ->
-        [ "second solver: " <> why <> ", so " <> obligations reached <> " " <> firstName <> " gave no answer to "
-            <> (if reached == 1 then "was" else "were") <> " not retried" ]
-      Nothing -> []
-    _ -> pure []
-  pure (("solver: " <> chain.chFirst.solverVersion) : secondLines)
-
-render :: ProveOptions -> [Row] -> Int -> [Text] -> [Text] -> Text
-render opts rows refusedCount crossNames solverLines =
-  Text.unlines $
-    [ "l4 prove: " <> Text.pack opts.proveFile ]
-    <> concatMap renderRow rows
-    <> [ coverage
-       , "not attempted: well-definedness obligations generated without an #ASSERT (R-V2)"
-           <> "; #ASSERTs in imported files"
-           <> (if refusedCount > 0 then "; " <> tshow refusedCount <> " #ASSERT REFUSED" else "")
-           <> (if null crossNames then ""
-               else "; safety analysis of the imported decisions unfolded (" <> Text.intercalate ", " (map quote crossNames) <> ")")
-       ]
-    <> solverLines
- where
-  renderRow r = verdictLines r <> map ("      " <>) (maybe [] (attribution r.rowResult) r.rowAsked)
-  verdictLines r = case r.rowResult of
-    Proved n -> [ line "proved " <> "  (the evaluator agreed at " <> tshow n <> " sample point" <> plural n <> ")" ]
-    Refuted cex said ->
-      [ line "refuted"
-      , "      counterexample: " <> showBinding cex
-      , "      " <> said ]
-    Unknown why -> [ line "unknown", "      " <> why ]
-    Defect why -> [ line "ENCODING DEFECT", "      " <> why ]
-    Decided _ what -> [ line "decided", "      " <> what ]
-   where
-    line verdict = "  " <> verdict <> "  " <> maybe "?" prettySrcRange r.rowRange <> "  #ASSERT " <> r.rowText
-  -- Which solver answered, when it was not the first asked; or, when none
-  -- did, the reasons of all but the first, whose reason is the verdict's.
-  attribution v a = case (a.askedNoAnswer, a.askedBy) of
-    ([], _) -> []
-    (gaveUp, Just (by, said)) ->
-      [ lead v by said <> " after "
-          <> Text.intercalate "; " [ n <> " gave no answer: " <> why | (n, why) <- gaveUp ] ]
-    (_ : later, Nothing) -> [ n <> ", asked next, gave no answer either: " <> why | (n, why) <- later ]
-  -- An answer that leaves the verdict unknown (a model the evaluator cannot
-  -- be given, or a limit it stopped at) settled nothing, so the row says
-  -- what the solver said, and the line above it why that is no verdict.
-  lead v by said = case v of
-    Proved _ -> "proved by " <> by
-    Refuted _ _ -> "refuted by " <> by
-    Unknown _ -> by <> " said " <> said
-    _ -> "answered by " <> by
-  coverage =
-    "coverage: " <> tshow (length rows) <> " #ASSERT: "
-      <> tshow decided <> " decided by evaluation, not re-proved; "
-      <> tshow sent <> " obligation" <> plural sent <> ": "
-      <> tshow proved <> " proved, " <> tshow refuted <> " refuted, " <> tshow unknown <> " unknown"
-      <> (if defects > 0 then ", " <> tshow defects <> " ENCODING DEFECT" else "")
-  decided = count \case Decided _ _ -> True; _ -> False
-  proved  = count \case Proved _ -> True; _ -> False
-  refuted = count \case Refuted _ _ -> True; _ -> False
-  unknown = count \case Unknown _ -> True; _ -> False
-  defects = count \case Defect _ -> True; _ -> False
-  sent = proved + refuted + unknown + defects
-  count p = length (filter (p . (.rowResult)) rows)
-  plural n = if n == 1 then "" else "s"
-  quote t = "`" <> t <> "`"
-
-exitFor :: [Row] -> ExitCode
-exitFor rows
-  | has \case Defect _ -> True; _ -> False = ExitFailure 4
-  | has \case Refuted _ _ -> True; _ -> False = ExitFailure 2
-  -- an #ASSERT the evaluator itself found FALSE, or that raised, fails the
-  -- file as a refutation does, so `l4 prove f && deploy` cannot pass it
-  | has \case Decided True _ -> True; _ -> False = ExitFailure 2
-  | has \case Unknown _ -> True; _ -> False = ExitFailure 3
-  | otherwise = ExitSuccess
- where
-  has p = any (p . (.rowResult)) rows
+-- | The SHA-256 of a script's UTF-8 text, in lower-case hexadecimal.
+sha256 :: Text -> Text
+sha256 t = Text.pack (show (hash (TextEnc.encodeUtf8 t) :: Digest SHA256))
 
 tshow :: Show a => a -> Text
 tshow = Text.pack . show

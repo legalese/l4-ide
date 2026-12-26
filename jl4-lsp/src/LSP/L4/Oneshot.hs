@@ -91,10 +91,21 @@ oneshotL4ActionAndDiagnosticsIn
   -> FilePath
   -> (NormalizedFilePath -> Action b)
   -> IO ([Text], [FileDiagnostic], b)
-oneshotL4ActionAndDiagnosticsIn scope evalConfig fp act = do
+oneshotL4ActionAndDiagnosticsIn = oneshotL4ActionAndDiagnosticsOn Rules.realLibraryProbe
+
+-- | 'oneshotL4ActionAndDiagnosticsIn' resolving imports against the given
+-- 'Rules.LibraryProbe', for a test that counts what the rules ask the disk.
+oneshotL4ActionAndDiagnosticsOn
+  :: Rules.LibraryProbe
+  -> Rules.LibraryScope
+  -> EvalConfig
+  -> FilePath
+  -> (NormalizedFilePath -> Action b)
+  -> IO ([Text], [FileDiagnostic], b)
+oneshotL4ActionAndDiagnosticsOn probe scope evalConfig fp act = do
   -- as in 'oneshotL4ActionAndErrorsIn'
   (getLog, recorder) <- makeKeyedRefRecorder diagnosticsOf pretty
-  (diags, res) <- oneshotL4ActionWithDiagsIn scope recorder evalConfig fp act
+  (diags, res) <- oneshotL4ActionWithDiagsOn probe scope recorder evalConfig fp act
   errs <- latestDiagnostics <$> getLog
   pure (errs, diags, res)
 
@@ -122,14 +133,35 @@ oneshotL4ActionWithDiagsIn
   -> FilePath
   -> (NormalizedFilePath -> Action b)
   -> IO ([FileDiagnostic], b)
-oneshotL4ActionWithDiagsIn scope recorder evalConfig fp act = do
-  let curDir = takeDirectory fp
-  state <- Shake.oneshotIdeState (cmapWithPrio ShakeLog recorder) curDir do
-    Store.fileStoreRules (cmapWithPrio StoreLog recorder) (const $ pure False)
-    Rules.jl4RulesIn scope evalConfig curDir (cmapWithPrio RulesLog recorder)
+oneshotL4ActionWithDiagsIn = oneshotL4ActionWithDiagsOn Rules.realLibraryProbe
+
+-- | 'oneshotL4ActionWithDiagsIn' resolving imports against the given
+-- 'Rules.LibraryProbe', for a test that counts what the rules ask the disk.
+oneshotL4ActionWithDiagsOn
+  :: Rules.LibraryProbe
+  -> Rules.LibraryScope
+  -> Recorder (WithPriority Log)
+  -> EvalConfig
+  -> FilePath
+  -> (NormalizedFilePath -> Action b)
+  -> IO ([FileDiagnostic], b)
+oneshotL4ActionWithDiagsOn probe scope recorder evalConfig fp act = do
+  state <- newOneshotStateOn probe scope recorder evalConfig (takeDirectory fp)
 
   let nfp = normalizeFilePath fp
 
   [res] <- shakeRunDatabase state.shakeDb [act nfp]
   diags <- atomically (Shake.getDiagnostics state)
   pure (diags, res)
+
+-- | A new engine with no editor behind it, whose @IMPORT@s are looked up from
+-- the given root directory.
+newOneshotState :: Rules.LibraryScope -> Recorder (WithPriority Log) -> EvalConfig -> FilePath -> IO Shake.IdeState
+newOneshotState = newOneshotStateOn Rules.realLibraryProbe
+
+-- | 'newOneshotState' resolving imports against the given 'Rules.LibraryProbe'.
+newOneshotStateOn :: Rules.LibraryProbe -> Rules.LibraryScope -> Recorder (WithPriority Log) -> EvalConfig -> FilePath -> IO Shake.IdeState
+newOneshotStateOn probe scope recorder evalConfig rootDirectory =
+  Shake.oneshotIdeState (cmapWithPrio ShakeLog recorder) rootDirectory do
+    Store.fileStoreRules (cmapWithPrio StoreLog recorder) (const $ pure False)
+    Rules.jl4RulesWith probe scope evalConfig rootDirectory (cmapWithPrio RulesLog recorder)

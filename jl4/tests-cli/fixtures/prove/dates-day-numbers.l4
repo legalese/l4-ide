@@ -1,0 +1,210 @@
+-- `l4 prove` reads day numbers: DATE_SERIAL and DATE_FROM_SERIAL, and so the
+-- library's `Date`, `YMD`, `Day`, a date plus a number of days, and the days
+-- between two dates. Each case below is checked against the evaluator: the
+-- inputs are pinned to one point, the claim that the expression has the value
+-- `l4 run` gives it there is PROVED, and the claim that it has that value plus
+-- one is REFUTED (and the evaluator, run at the counterexample, agrees). A case
+-- where the evaluator raises is REFUTED with the evaluator agreeing that it
+-- raises; one where it refuses (YMD of a day that month does not have) is
+-- unknown, saying where, since a refusal is the rule's own answer and not a
+-- counterexample. The same cases on literal inputs, which the evaluator decides
+-- by itself, are in dates-day-numbers-evaluated.l4.
+-- Generated from one table, except for the last five cases (see the end); the values are those of `l4 run` (2026-12-18).
+IMPORT daydate
+
+§ `Day numbers`
+    GIVEN d IS A NUMBER
+          m IS A NUMBER
+          y IS A NUMBER
+          s IS A NUMBER
+          n IS A NUMBER
+          a IS A DATE
+          b IS A DATE
+
+
+-- serial of 1 January 1970
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS 1970) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 719527
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS 1970) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 719528
+
+-- serial of 1 January of the year 0
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS 0) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS -1
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS 0) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 0
+
+-- serial of 31 December of the year -1
+#ASSERT (d EQUALS 31 AND m EQUALS 12 AND y EQUALS -1) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS -2
+#ASSERT (d EQUALS 31 AND m EQUALS 12 AND y EQUALS -1) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS -1
+
+-- serial of 29 February 2024
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2024) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 739309
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2024) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 739310
+
+-- serial of 29 February of the year 0
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 0) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 58
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 0) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 59
+
+-- serial of 29 February of the year -4
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS -4) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS -1403
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS -4) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS -1402
+
+-- serial of 1 March 2100 (not leap)
+#ASSERT (d EQUALS 1 AND m EQUALS 3 AND y EQUALS 2100) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 767068
+#ASSERT (d EQUALS 1 AND m EQUALS 3 AND y EQUALS 2100) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 767069
+
+-- serial of 29 February 2000 (leap)
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2000) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 730543
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2000) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 730544
+
+-- a fractional serial is floored: day
+#ASSERT (s EQUALS 719527.5) IMPLIES DATE_DAY (DATE_FROM_SERIAL s) EQUALS 1
+#ASSERT (s EQUALS 719527.5) IMPLIES DATE_DAY (DATE_FROM_SERIAL s) EQUALS 2
+
+-- a fractional serial is floored: year
+#ASSERT (s EQUALS -0.5) IMPLIES DATE_YEAR (DATE_FROM_SERIAL s) EQUALS 0
+#ASSERT (s EQUALS -0.5) IMPLIES DATE_YEAR (DATE_FROM_SERIAL s) EQUALS 1
+
+-- serial -2 is in the year -1
+#ASSERT (s EQUALS -2) IMPLIES DATE_YEAR (DATE_FROM_SERIAL s) EQUALS -1
+#ASSERT (s EQUALS -2) IMPLIES DATE_YEAR (DATE_FROM_SERIAL s) EQUALS 0
+
+-- serial -2 is in December
+#ASSERT (s EQUALS -2) IMPLIES DATE_MONTH (DATE_FROM_SERIAL s) EQUALS 12
+#ASSERT (s EQUALS -2) IMPLIES DATE_MONTH (DATE_FROM_SERIAL s) EQUALS 13
+
+-- serial 59 is 1 March of the year 0
+#ASSERT (s EQUALS 59) IMPLIES DATE_MONTH (DATE_FROM_SERIAL s) EQUALS 3
+#ASSERT (s EQUALS 59) IMPLIES DATE_MONTH (DATE_FROM_SERIAL s) EQUALS 4
+
+-- Date rolls 31 April into May: month
+#ASSERT (d EQUALS 31 AND m EQUALS 4 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 5
+#ASSERT (d EQUALS 31 AND m EQUALS 4 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 6
+
+-- Date rolls 31 April into May: day
+#ASSERT (d EQUALS 31 AND m EQUALS 4 AND y EQUALS 2023) IMPLIES DATE_DAY (Date d m y) EQUALS 1
+#ASSERT (d EQUALS 31 AND m EQUALS 4 AND y EQUALS 2023) IMPLIES DATE_DAY (Date d m y) EQUALS 2
+
+-- Date keeps 29 February 2024
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2024) IMPLIES DATE_DAY (Date d m y) EQUALS 29
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2024) IMPLIES DATE_DAY (Date d m y) EQUALS 30
+
+-- Date counts month 13 into the next year
+#ASSERT (d EQUALS 1 AND m EQUALS 13 AND y EQUALS 2023) IMPLIES DATE_YEAR (Date d m y) EQUALS 2024
+#ASSERT (d EQUALS 1 AND m EQUALS 13 AND y EQUALS 2023) IMPLIES DATE_YEAR (Date d m y) EQUALS 2025
+
+-- Date counts month 25 two years on
+#ASSERT (d EQUALS 1 AND m EQUALS 25 AND y EQUALS 2000) IMPLIES DATE_YEAR (Date d m y) EQUALS 2002
+#ASSERT (d EQUALS 1 AND m EQUALS 25 AND y EQUALS 2000) IMPLIES DATE_YEAR (Date d m y) EQUALS 2003
+
+-- Date counts month 26 as February
+#ASSERT (d EQUALS 1 AND m EQUALS 26 AND y EQUALS 2000) IMPLIES DATE_MONTH (Date d m y) EQUALS 2
+#ASSERT (d EQUALS 1 AND m EQUALS 26 AND y EQUALS 2000) IMPLIES DATE_MONTH (Date d m y) EQUALS 3
+
+-- Date reads month 0 as January
+#ASSERT (d EQUALS 1 AND m EQUALS 0 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 1
+#ASSERT (d EQUALS 1 AND m EQUALS 0 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 2
+
+-- Date reads month -5 as January
+#ASSERT (d EQUALS 1 AND m EQUALS -5 AND y EQUALS 2023) IMPLIES DATE_YEAR (Date d m y) EQUALS 2023
+#ASSERT (d EQUALS 1 AND m EQUALS -5 AND y EQUALS 2023) IMPLIES DATE_YEAR (Date d m y) EQUALS 2024
+
+-- Date reads day 0 as the day before
+#ASSERT (d EQUALS 0 AND m EQUALS 3 AND y EQUALS 2024) IMPLIES DATE_DAY (Date d m y) EQUALS 29
+#ASSERT (d EQUALS 0 AND m EQUALS 3 AND y EQUALS 2024) IMPLIES DATE_DAY (Date d m y) EQUALS 30
+
+-- Date floors a fractional day
+#ASSERT (d EQUALS 1.5 AND m EQUALS 1 AND y EQUALS 2000) IMPLIES DATE_DAY (Date d m y) EQUALS 1
+#ASSERT (d EQUALS 1.5 AND m EQUALS 1 AND y EQUALS 2000) IMPLIES DATE_DAY (Date d m y) EQUALS 2
+
+-- Date floors a fractional month
+#ASSERT (d EQUALS 1 AND m EQUALS 2.5 AND y EQUALS 2000) IMPLIES DATE_MONTH (Date d m y) EQUALS 2
+#ASSERT (d EQUALS 1 AND m EQUALS 2.5 AND y EQUALS 2000) IMPLIES DATE_MONTH (Date d m y) EQUALS 3
+
+-- Date in the year -1
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS -1) IMPLIES DATE_YEAR (Date d m y) EQUALS -1
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS -1) IMPLIES DATE_YEAR (Date d m y) EQUALS 0
+
+-- Date of the year 0
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 0) IMPLIES DATE_DAY (Date d m y) EQUALS 29
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 0) IMPLIES DATE_DAY (Date d m y) EQUALS 30
+
+-- Date past the end of a month, by 60
+#ASSERT (d EQUALS 60 AND m EQUALS 1 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 3
+#ASSERT (d EQUALS 60 AND m EQUALS 1 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 4
+
+-- YMD of 29 February 2024
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2024) IMPLIES DATE_DAY (YMD y m d) EQUALS 29
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2024) IMPLIES DATE_DAY (YMD y m d) EQUALS 30
+
+-- Day of a day, month and year
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS 1970) IMPLIES Day d m y EQUALS 719527
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS 1970) IMPLIES Day d m y EQUALS 719528
+
+-- a date plus 2 days: day
+#ASSERT (n EQUALS 2 AND a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (a PLUS n) EQUALS 1
+#ASSERT (n EQUALS 2 AND a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (a PLUS n) EQUALS 2
+
+-- a date plus 2 days: month
+#ASSERT (n EQUALS 2 AND a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_MONTH (a PLUS n) EQUALS 3
+#ASSERT (n EQUALS 2 AND a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_MONTH (a PLUS n) EQUALS 4
+
+-- a date minus 366 days
+#ASSERT (n EQUALS 366 AND a EQUALS DATE_FROM_DMY 1 3 2024) IMPLIES DATE_YEAR (a MINUS n) EQUALS 2023
+#ASSERT (n EQUALS 366 AND a EQUALS DATE_FROM_DMY 1 3 2024) IMPLIES DATE_YEAR (a MINUS n) EQUALS 2024
+
+-- the days between two dates
+#ASSERT (a EQUALS DATE_FROM_DMY 1 3 2023 AND b EQUALS DATE_FROM_DMY 1 3 2024) IMPLIES b MINUS a EQUALS 366
+#ASSERT (a EQUALS DATE_FROM_DMY 1 3 2023 AND b EQUALS DATE_FROM_DMY 1 3 2024) IMPLIES b MINUS a EQUALS 367
+
+-- the days between, a leap year
+#ASSERT (a EQUALS DATE_FROM_DMY 1 3 2024 AND b EQUALS DATE_FROM_DMY 1 3 2025) IMPLIES b MINUS a EQUALS 365
+#ASSERT (a EQUALS DATE_FROM_DMY 1 3 2024 AND b EQUALS DATE_FROM_DMY 1 3 2025) IMPLIES b MINUS a EQUALS 366
+
+-- a date plus a fraction of a day
+#ASSERT (n EQUALS 1.5 AND a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (a PLUS n) EQUALS 29
+#ASSERT (n EQUALS 1.5 AND a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (a PLUS n) EQUALS 30
+
+-- DATE_FROM_DMY of 30 February raises
+#ASSERT (d EQUALS 30 AND m EQUALS 2 AND y EQUALS 2024) IMPLIES DATE_SERIAL (DATE_FROM_DMY d m y) EQUALS 0
+
+-- Date of a year that is a fraction raises
+#ASSERT (d EQUALS 1 AND m EQUALS 1 AND y EQUALS 2.5) IMPLIES DATE_YEAR (Date d m y) EQUALS 0
+
+-- DATE_FROM_SERIAL of a division by zero raises
+#ASSERT (s EQUALS 5 AND n EQUALS 0) IMPLIES DATE_YEAR (DATE_FROM_SERIAL (s DIVIDED BY n)) EQUALS 0
+
+-- a date plus a division by zero raises
+#ASSERT (n EQUALS 0 AND a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (a PLUS (1 DIVIDED BY n)) EQUALS 0
+
+-- YMD refuses 29 February 2023
+#ASSERT (d EQUALS 29 AND m EQUALS 2 AND y EQUALS 2023) IMPLIES DATE_DAY (YMD y m d) EQUALS 0
+
+-- YMD refuses month 13
+#ASSERT (d EQUALS 1 AND m EQUALS 13 AND y EQUALS 2023) IMPLIES DATE_DAY (YMD y m d) EQUALS 0
+
+-- The cases above are generated from one table. The last five were added by hand, for `the day
+-- after` and for a rule of one's own around DATE_FROM_SERIAL, each with the value `l4 run` gives it
+-- (read 2026-12-18): the claim with that value is proved and the claim with that value plus one is
+-- refuted, as above.
+GIVEN k IS A NUMBER
+GIVETH A DATE
+`the date numbered` k MEANS DATE_FROM_SERIAL k
+
+
+-- `the day after` a: 28 February 2024 is followed by the 29th
+#ASSERT (a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (`the day after` a) EQUALS 29
+#ASSERT (a EQUALS DATE_FROM_DMY 28 2 2024) IMPLIES DATE_DAY (`the day after` a) EQUALS 30
+
+-- `the day after` a: 31 December 2023 is followed by a day of 2024
+#ASSERT (a EQUALS DATE_FROM_DMY 31 12 2023) IMPLIES DATE_YEAR (`the day after` a) EQUALS 2024
+#ASSERT (a EQUALS DATE_FROM_DMY 31 12 2023) IMPLIES DATE_YEAR (`the day after` a) EQUALS 2025
+
+-- a rule of one's own around DATE_FROM_SERIAL: year
+#ASSERT (s EQUALS 719527) IMPLIES DATE_YEAR (`the date numbered` s) EQUALS 1970
+#ASSERT (s EQUALS 719527) IMPLIES DATE_YEAR (`the date numbered` s) EQUALS 1971
+
+-- the same rule called at two day numbers in one claim
+#ASSERT (s EQUALS 719527) IMPLIES DATE_SERIAL (`the date numbered` (s PLUS 1)) MINUS DATE_SERIAL (`the date numbered` s) EQUALS 1
+#ASSERT (s EQUALS 719527) IMPLIES DATE_SERIAL (`the date numbered` (s PLUS 1)) MINUS DATE_SERIAL (`the date numbered` s) EQUALS 2
+
+-- the same rule floors a fractional day number
+#ASSERT (s EQUALS 719527.5) IMPLIES DATE_DAY (`the date numbered` s) EQUALS 1
+#ASSERT (s EQUALS 719527.5) IMPLIES DATE_DAY (`the date numbered` s) EQUALS 2

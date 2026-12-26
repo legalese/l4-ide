@@ -2034,6 +2034,8 @@ lowerExprCases expr expectedTy = case expr of
             ("DATETIME_TZ",      [dt_])        -> runtimeCall "__l4_datetime_tz"      [dt_]
             ("DATETIME_SERIAL",  [dt_])        -> runtimeCall "__l4_datetime_serial"  [dt_]
             ("TODATETIME",       [s_])         -> runtimeCall "__l4_to_datetime"      [s_]
+            ("DATETIME_IN_TZ",   [dt_, z_])    -> runtimeCall "__l4_datetime_in_tz"   [dt_, z_]
+            ("DATETIME_FROM_TEXT", [s_])       -> runtimeCall "__l4_datetime_from_text" [s_]
             -- Numeric intrinsics (uppercase prelude aliases that L4 users
             -- can call directly; the lowercase 'min'/'max'/'abs' entries
             -- above handle the prelude's lowercased wrappers).
@@ -2228,12 +2230,21 @@ lowerExprCases expr expectedTy = case expr of
   -- number to emit
   Lifecycle _ p -> markUnsupported (lifecyclePointWords p <> " (a lifecycle value) is not supported by the WASM backend")
   Event{}      -> markUnsupported "EVENT construct not supported by the WASM backend"
+  -- A checked tree has no phrase: the checker read each into its calls.
+  Phrase{}     -> markUnsupported "a phrase the type checker did not read"
   Fetch{}      -> markUnsupported "FETCH (IO) not supported by the WASM backend"
   Post{}       -> markUnsupported "POST (IO) not supported by the WASM backend"
   Env{}        -> markUnsupported "ENV not supported by the WASM backend"
   Record{}     -> markUnsupported "RECORD/COMMIT (ledger write) not supported by the WASM backend"
   ReadCell{}   -> markUnsupported "RECALL (ledger read) not supported by the WASM backend"
   ReadNorm{}   -> markUnsupported "a norm-log read is not supported by the WASM backend"
+  -- Not reached: 'L4.Elaborate.elaborateUpdates' turns a @BUT WITH@ into the
+  -- total 'AppNamed' this backend already lowers, before the module gets here
+  -- (RECORD-UPDATE-SPEC R3.1). Fail CLOSED rather than lower half a record:
+  -- this backend's slot layout is positional over the full field set, so an
+  -- unelaborated update would write a short row, and the export routes to the
+  -- fallback evaluator instead.
+  Update{}     -> markUnsupported "record update reached the WASM backend unelaborated"
 
   -- RAnd/ROr (regulative and/or — same as boolean for compiled code)
   RAnd _ lhs rhs -> lowerBoolop arithAndi lhs rhs
@@ -3324,6 +3335,9 @@ freeVarsOfExpr expr0 bound0 = go bound0 expr0
         in Set.unions (self : map (go bound) args)
       AppNamed _ _ named _ ->
         Set.unions [go bound e | MkNamedExpr _ _ e <- named]
+      -- The base is an ordinary expression and mentions whatever it mentions.
+      Update _ base named _ ->
+        Set.unions (go bound base : [go bound e | MkNamedExpr _ _ e <- named])
       -- The REFUSE message is a literal; it binds and mentions nothing.
       Refuse{} -> Set.empty
       And _ a b        -> Set.union (go bound a) (go bound b)
@@ -3358,6 +3372,7 @@ freeVarsOfExpr expr0 bound0 = go bound0 expr0
         in Set.union (go newBound b) localFrees
       Percent _ a   -> go bound a
       List _ xs     -> Set.unions (map (go bound) xs)
+      Phrase _ xs   -> Set.unions (map (go bound) xs)
       Concat _ xs   -> Set.unions (map (go bound) xs)
       AsString _ a  -> go bound a
       Lam _ (MkGivenSig _ lamParams) b ->

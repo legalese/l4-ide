@@ -45,7 +45,7 @@ import Base
 import Control.Exception (evaluate)
 import qualified Data.Text as T
 import L4.ExactPrint (exactprint)
-import L4.Parser (PError (..), execProgramParserWithHintPass, execProgramParserWithHintPassUnmemoised)
+import L4.Parser (PError (..), execProgramParser, execProgramParserUnmemoised)
 import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
 import System.Timeout (timeout)
 import Test.Hspec
@@ -63,6 +63,7 @@ spec = do
   depthSpec
   errorSpec
   memoSpec
+  exactlySpec
 
 depthSpec :: Spec
 depthSpec =
@@ -179,8 +180,19 @@ depthSpec =
 -- indentation diagnostic. In the third it reported the same token, but left
 -- @EXACTLY@ out of what it expected.
 --
--- Each expected position and message is copied from what the parser reported
--- before MATRYOSHKA was fixed: @l4 ast@ at 21467cd84 on @unstable@.
+-- Each expected position, and the token the parser stops at, is what the
+-- parser reported before MATRYOSHKA was fixed: @l4 ast@ at 21467cd84 on
+-- @unstable@. What it lists as expected there has changed since, and the
+-- strings below are what it lists now:
+--
+--   * An item of a phrase is not named in it: the parser tries the next item
+--     of a phrase 'hidden' ('L4.Parser.phrase'), so after a name, a bracket or
+--     a literal it no longer lists @(@, a literal, @THE@, an identifier or
+--     a bullet. In a pattern, the pattern reading still lists what a pattern
+--     starts with, so those cases keep @(@, the literals and @identifier@.
+--   * @AS@ is listed: a phrase can be followed by @AS@ and a type.
+--   * @infix identifier@ and @mixfix keyword@ are gone: the parser does not
+--     know the words of rules ('L4.TypeCheck.Phrase').
 errorSpec :: Spec
 errorSpec =
   describe "a nest of brackets in pattern position that fail both readings reports the error the parser always reported" $
@@ -209,14 +221,14 @@ brokenNests =
         ]
     , (9, 44)
     , "unexpected 's\n"
-        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AT, BELOW, DIVIDED, EQUALS, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, THE, TIMES, UNLESS, WHERE, identifier, infix identifier, mixfix keyword, space token, ||, or \8226\n"
+        <> "expecting %, &&, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AS, AT, BELOW, DIVIDED, EQUALS, FOLLOWED, GREATER, IMPLIES, LESS, MINUS, MODULO, OF, OR, PLUS, RAND, ROR, TIMES, UNLESS, WHERE, space token, or ||\n"
     )
   , ("WHEN (((EXACTLY 1 PLUS) z PLUS) w PLUS)", inWhen "(((EXACTLY 1 PLUS) z PLUS) w PLUS)", (3, 32), closeBracketExpected)
   , ( "WHEN (((x ,) z PLUS) w PLUS)"
     , inWhen "(((x ,) z PLUS) w PLUS)"
     , (3, 24)
     , "unexpected ,\n"
-        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AT, BELOW, DIVIDED, EQUALS, EXACTLY, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, THE, TIMES, UNLESS, WHERE, identifier, infix identifier, mixfix keyword, space token, ||, or \8226\n"
+        <> "expecting %, &&, (, ), *, +, -, .., ..., /, <, <=, =, =>, >, >=, ABOVE, AND, AS, AT, BELOW, DIVIDED, EQUALS, EXACTLY, FOLLOWED, Float Literal, GREATER, IMPLIES, LESS, MINUS, MODULO, Numeric Literal, OF, OR, PLUS, RAND, ROR, String Literal, TIMES, UNLESS, WHERE, identifier, space token, or ||\n"
     )
   , ("WHEN (f ((g (1 PLUS) y PLUS)) x PLUS)", inWhen "(f ((g (1 PLUS) y PLUS)) x PLUS)", (3, 29), closeBracketExpected)
   , ("WHEN (f (g (h (1 PLUS) a PLUS) b PLUS) c PLUS)", inWhen "(f (g (h (1 PLUS) a PLUS) b PLUS) c PLUS)", (3, 31), closeBracketExpected)
@@ -235,7 +247,7 @@ brokenNests =
   where
     closeBracketExpected =
       "unexpected PLUS\n"
-        <> "expecting %, ), FOLLOWED, WHERE, infix identifier, mixfix keyword, or space token\n"
+        <> "expecting %, ), AS, FOLLOWED, WHERE, or space token\n"
 
 -- | The parser's memo ('L4.Parser.memoGroup') replays a bracketed group's
 -- first parse wherever the group is reached again. That is exact only while
@@ -317,12 +329,60 @@ memoSpec =
             ]
         )
 
+-- | The nests of 'depthSpec' and 'memoSpec' that hold an expression in pattern
+-- position, spelled with @EXACTLY@, as @main@ spells them: @WHEN EXACTLY ((1 PLUS
+-- 1) PLUS 1) THEN@. Here a bracket in pattern position is read as a pattern and
+-- then as an expression, so those cases are written without @EXACTLY@ above; the
+-- spelling is still read, and each nest must still parse within the budget, and
+-- give the same answer with the memo on and off.
+exactlySpec :: Spec
+exactlySpec = do
+  describe ("parsing an expression in pattern position, spelled with EXACTLY, nested " <> show depth <> " levels deep finishes within " <> show budgetSeconds <> " s") $ do
+    it "an expression in pattern position: WHEN EXACTLY ((1 PLUS 1) PLUS 1) THEN" $
+      parsesWithin
+        ( T.unlines
+            [ "GIVETH A BOOLEAN"
+            , "probe MEANS"
+            , "  CONSIDER 3"
+            , "  WHEN EXACTLY " <> leftNested "PLUS" <> " THEN TRUE"
+            , "  OTHERWISE FALSE"
+            ]
+        )
+
+    it "an expression as a deontic action's argument: MUST pay (EXACTLY ((1 PLUS 1) PLUS 1))" $
+      parsesWithin (inMust ("(EXACTLY " <> leftNested "PLUS" <> ")"))
+
+    it "an expression in pattern position holding a CONSIDER whose WHEN holds the next one" $
+      parsesWithin (inWhen (nestedIn exactlyConsiderOpen exactlyConsiderClose "1"))
+
+    it "the same nest as a deontic action's argument: MUST pay (EXACTLY ((CONSIDER 1 WHEN … ) PLUS 1))" $
+      parsesWithin (inMust ("(" <> nestedIn exactlyConsiderOpen exactlyConsiderClose "1" <> ")"))
+
+    it "a name head, then the bracket, then an operator: EXACTLY (f (CONSIDER … ) PLUS 1)" $
+      parsesWithin (inWhen (nestedIn "EXACTLY (f (CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2) PLUS 1)" "1"))
+
+    it "a pattern operator before the expression: (x FOLLOWED BY EXACTLY ((CONSIDER … ) PLUS 1))" $
+      parsesWithin (inWhen (nestedIn "(x FOLLOWED BY EXACTLY ((CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2) PLUS 1))" "x"))
+
+    it "brackets that ARE patterns, each holding a CONSIDER: ((EXACTLY (CONSIDER … )) FOLLOWED BY x)" $
+      parsesWithin (inWhen (nestedIn "((EXACTLY (CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2)) FOLLOWED BY x)" "x"))
+
+  describe "the parser's memo changes nothing on those nests: memo on and off agree" $ do
+    it "a CONSIDER in pattern position whose WHEN holds the next one, four deep" $
+      memoChangesNothing (inWhen (nestedTo 4 exactlyConsiderOpen exactlyConsiderClose "1"))
+    it "a broken chain, four deep: EXACTLY (f (CONSIDER 1 WHEN … THEN 1, OTHERWISE 2) x PLUS) around (1 PLUS)" $
+      memoChangesNothing (inWhen (nestedTo 4 "EXACTLY (f (CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2) x PLUS)" "EXACTLY (1 PLUS)"))
+    it "a broken, alternating nest, three deep: EXACTLY (f (g (CONSIDER … ) b PLUS) a PLUS)" $
+      memoChangesNothing (inWhen (nestedTo 3 "EXACTLY (f (g (CONSIDER 1 WHEN " " THEN 1, OTHERWISE 2) b PLUS) a PLUS)" "EXACTLY (1 PLUS)"))
+    it "an unclosed nest, four deep: EXACTLY ((CONSIDER 1 WHEN EXACTLY ((CONSIDER 1 WHEN …" $
+      memoChangesNothing (inWhen (nestedTo 4 "EXACTLY ((CONSIDER 1 WHEN " "" "1"))
+
 -- | Parse the module (both passes, as the tools do) and expect exactly one
 -- error, starting at @(line, column)@ (both from 1), whose message ends with
 -- @expected@. (The message starts with the offending source line.)
 failsWith :: Text -> (Int, Int) -> Text -> Expectation
 failsWith src at expected =
-  case execProgramParserWithHintPass uri src of
+  case execProgramParser uri src of
     Right _ -> expectationFailure "parsed, but should have failed"
     Left errs -> do
       [(e.range.start.line, e.range.start.column) | e <- toList errs] `shouldBe` [at]
@@ -348,8 +408,8 @@ memoChangesNothing src =
               <> "\nmemo off: " <> excerpt shownOff
   where
     uri = toNormalizedUri (Uri "file:///nested-paren-parser-spec")
-    memoOn = execProgramParserWithHintPass uri src
-    memoOff = execProgramParserWithHintPassUnmemoised uri src
+    memoOn = execProgramParser uri src
+    memoOff = execProgramParserUnmemoised uri src
     errors errs = unlines [show e.range <> "\n" <> T.unpack e.message | e <- toList errs]
 
 -- | Parse the module (both passes, as the tools do), force the whole syntax
@@ -357,9 +417,9 @@ memoChangesNothing src =
 parsesWithin :: Text -> Expectation
 parsesWithin src = do
   outcome <- timeout (budgetSeconds * 1000000) $ evaluate $ force $
-    case execProgramParserWithHintPass uri src of
+    case execProgramParser uri src of
       Left errs -> Left ("parse failed: " <> show errs)
-      Right (moduleAst, _hints, _warnings) ->
+      Right (moduleAst, _warnings) ->
         case exactprint moduleAst of
           Left err -> Left ("exactprint failed: " <> show err)
           Right printed
@@ -387,6 +447,28 @@ nestedIn = nestedTo depth
 -- | Wrap @core@ in @n@ copies of @open@ … @close@.
 nestedTo :: Int -> Text -> Text -> Text -> Text
 nestedTo n open close core = iterate (\ e -> open <> e <> close) core !! n
+
+-- | One level of the nest of @CONSIDER@s in pattern position, spelled with
+-- @EXACTLY@ as @main@ spells it: @EXACTLY ((CONSIDER 1 WHEN g THEN 1, OTHERWISE 2)
+-- PLUS 1)@, with the next level as @g@.
+exactlyConsiderOpen, exactlyConsiderClose :: Text
+exactlyConsiderOpen = "EXACTLY ((CONSIDER 1 WHEN "
+exactlyConsiderClose = " THEN 1, OTHERWISE 2) PLUS 1)"
+
+-- | @inMust a@ is a rule whose obligation is @MUST pay a@.
+inMust :: Text -> Text
+inMust a =
+  T.unlines
+    [ "DECLARE Person IS ONE OF alice, bob"
+    , "DECLARE Act IS ONE OF"
+    , "  pay HAS amount IS A NUMBER"
+    , ""
+    , "GIVETH A DEONTIC Person Act"
+    , "probe MEANS"
+    , "  PARTY alice"
+    , "  MUST pay " <> a
+    , "  WITHIN 3"
+    ]
 
 -- | @inWhen g@ is a rule that puts @g@ in the pattern slot of a @WHEN@.
 inWhen :: Text -> Text

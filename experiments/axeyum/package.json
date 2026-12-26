@@ -1,0 +1,6 @@
+{
+  "name": "l4-axeyum-prototype",
+  "private": true,
+  "type": "module",
+  "description": "Prototype: l4 prove with Axeyum, in the browser and at the command line"
+}

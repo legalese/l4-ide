@@ -1,3 +1,4 @@
+-- Kept on ASSUME deliberately (IMPLICIT-PROPS-DESIGN.md §11.1, R0: ASSUME is deprecated): a second P4b probe (the ASSUME widening, p4-design/corpus-plan.md §2) beside arity2cat.l4: the signature-style spelling is the shape probed, here with an input of total arity three and no category anywhere (`scaled by`), which `l4 export blawx` accepts (exit 0, with a note that the module cannot be published as a web API). A function-typed section GIVEN exports byte-identical Blawx output, but `l4 check` then reports check/export-function-input in place of check/export-assume-arity-input (measured 2026-12-04).
 § `Arity three with no category anywhere`
 
 ASSUME Person IS A TYPE

@@ -87,7 +87,7 @@ Treat a pull request on a rules repo as an amendment bill:
 
 ## Check every change in CI
 
-This GitHub Actions workflow type-checks every rule file and fails when an assertion fails. It takes the `l4` binary from the Linux build of the VS Code extension, which is attached to each `l4-ide-build-…` release of [legalese/l4-ide](https://github.com/legalese/l4-ide/releases):
+This GitHub Actions workflow type-checks every rule file and fails when an assertion fails. It takes `l4`, and the z3 solver that `l4 prove` uses, from the Linux build of the VS Code extension, which is attached to each `l4-ide-build-…` release of [legalese/l4-ide](https://github.com/legalese/l4-ide/releases):
 
 ```yaml
 name: check-rules
@@ -108,8 +108,8 @@ jobs:
           gh release download "$tag" --repo legalese/l4-ide \
             --pattern 'l4-vscode-linux-x64-*.vsix' --output l4.vsix
           mkdir -p "$HOME/.local/bin"
-          unzip -j l4.vsix 'extension/bin/linux-x64/l4' -d "$HOME/.local/bin"
-          chmod +x "$HOME/.local/bin/l4"
+          unzip -j l4.vsix 'extension/bin/linux-x64/l4' 'extension/bin/linux-x64/z3' -d "$HOME/.local/bin"
+          chmod +x "$HOME/.local/bin/l4" "$HOME/.local/bin/z3"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Typecheck all rule files
@@ -121,7 +121,7 @@ jobs:
       - name: Run tests (fail on failed, refused and unevaluable assertions)
         run: |
           status=0
-          for f in $(git ls-files '*.l4'); do
+          for f in $(git grep -L -E '^[[:space:]]*ASSUME' -- '*.l4'); do
             if ! out=$(l4 run "$f" 2>&1); then
               echo "::error file=$f::l4 run failed for $f (a type error, a failed assertion, or a directive that could not be evaluated)"
               echo "$out"
@@ -133,14 +133,23 @@ jobs:
             fi
           done
           exit $status
+
+      - name: Prove the assertions in files with an ASSUME
+        run: |
+          status=0
+          for f in $(git grep -l -E '^[[:space:]]*ASSUME' -- '*.l4'); do
+            l4 prove "$f" || status=1
+          done
+          exit $status
 ```
 
-To pin a version, replace the `tag=$(...)` line with a fixed tag, such as `tag=l4-ide-build-95`. To build `l4` from source instead, see [Using the l4 CLI](l4-cli.md).
+To pin a version, replace the `tag=$(...)` line with `tag=` and a tag from the [releases page](https://github.com/legalese/l4-ide/releases). To build `l4` from source instead, see [Using the l4 CLI](l4-cli.md).
 
-Two details worth knowing:
+Three details worth knowing:
 
 - `l4 check` exits non-zero on any parse or type error, so the typecheck step needs no extra logic.
 - `l4 run` exits non-zero on type errors, on directives that crash during evaluation (an `#ASSERT` whose expression raises is one), and on a failed `#ASSERT`, which prints `assertion failed` and exits 1 while the file still typechecks. It does **not** exit non-zero on a refused assertion: one the rules decline to answer prints `assertion refused` and exits 0. That is why the test step checks two things: the exit code, which catches the type errors, the failed assertions and the ones that could not be evaluated, and a grep for `assertion refused`, which catches the refusals (alternatively, use `l4 run --json` and check that each result of `"kind": "assertion"` has `"value": true`, which a failed assertion, with `false`, and a refused one, with `null`, both break).
+- A file with an `ASSUME` line is checked with `l4 prove` instead, because `l4 run` cannot evaluate what reads an input nobody supplied. `l4 prove` decides every `#ASSERT` in the file: one that reads such an input for every value, the others by evaluating them. It exits non-zero when an assertion is refuted or fails, or is still undecided when the solver's time runs out: see [Exit status](../../concepts/reviewing/proving-assertions.md#exit-status). `l4 prove` also proves an `#ASSERT` that reads a section `GIVEN`; the grep above routes only files with an `ASSUME` to it, so extend the pattern if your rules take their inputs in a section `GIVEN`.
 
 If rules use `NOW` or `TODAY`, add `--fixed-now <ISO8601>` to the `l4 run` calls so CI results do not depend on the day the job runs.
 
@@ -165,6 +174,7 @@ When you redeploy to an existing deployment name, the interface of the new bundl
 - changing a rule's return type, removing a result field, or widening an output enum with values consumers may not handle
 
 **Reported, not blocked:** changing the _default_ of an input, which is the value a rule uses when a caller leaves that input out (see [TYPICALLY](../../reference/types/TYPICALLY.md)). The update goes through, and the deploy result lists each changed default: the rule, the input, its old value and its new value. An input inside a record is named by its path, such as `cfg.retries`, and one inside a list of records is written with `[]` for the list's elements, such as `jobs[].retries`. Nothing about the shape of the interface changed, but a caller who leaves the input out now gets an answer computed from the new value, so it is worth telling the people who depend on the rule: the report is part of the deploy result, which reaches whoever sent the update, and an answer to a caller carries no notice of it. A changed default does not count as a breaking change, so the breaking component of the version does not move (a deployment version reads `major.breaking.running`, as in `1.0.1`: the last number goes up with every applied deploy, and the middle one only with a deploy that breaks an integration). Adding a default stays compatible and is not reported, and removing one makes the input required, which is breaking. A default is reported only when the old and the new version both publish one.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md).
 
 What the report cannot see:
 
@@ -174,7 +184,7 @@ What the report cannot see:
 - Two numbers that differ only beyond about 16 digits compare as equal.
 - A rate or threshold written inside the body of a rule is not a default, so changing it is not reported. The check compares what a rule asks for, and does not compare what it answers.
 
-Both surfaces enforce this. The VS Code Deploy tab runs the check client-side and warns you before you confirm ([Update a deployment](../deploying-rules/exporting-rules-for-deployment.md#update-a-deployment)); the service runs the same diff server-side on a guarded update and rejects it outright with a message listing every incompatibility:
+Both surfaces enforce this. The VS Code Exports tab runs the check client-side and warns you before you confirm ([Update a deployment](../deploying-rules/exporting-rules-for-deployment.md#update-a-deployment)); the service runs the same diff server-side on a guarded update and rejects it outright with a message listing every incompatibility:
 
 ```
 Update rejected — it would break existing integrations:

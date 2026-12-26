@@ -1,5 +1,6 @@
 IMPORT prelude
 IMPORT daydate
+IMPORT `ymd-shim`
 IMPORT `family-domain`
 IMPORT `wills-act`
 IMPORT `intestate-succession-act`
@@ -811,7 +812,7 @@ GIVETH A `Whether section 21(2) and the Guardianship of Infants Act agree about 
         -- Vacuously true over no such grantee would report an agreement about
         -- nobody, so the non-emptiness is a conjunct and not an afterthought.
         `the Guardianship Act counts every grantee taking as guardian` MEANS
-                NOT (null (`the grantees taking as the guardian of the person and property of the infant` `the grant`))
+                (NOT (null (`the grantees taking as the guardian of the person and property of the infant` `the grant`)))
             AND all (GIVEN `the grantee` YIELD
                          `the Guardianship of Infants Act counts this grantee as a guardian of the infant for whose use the grant is made`
                              `the deceased person` `the grantee`)
@@ -927,7 +928,7 @@ GIVETH A BOOLEAN
 -- its s 3 and therefore distributes nothing. Both are answering their own
 -- question correctly and the file is telling the family the wrong thing.
 `the Wills Act has left no operative will and the Intestate Succession Act still reads one` MEANS
-        NOT (`the Wills Act leaves this will operative` `the will, put to the Wills Act`)
+        (NOT (`the Wills Act leaves this will operative` `the will, put to the Wills Act`))
     AND NOT (`section 3 — an “intestate” within the meaning of this Act` `the case file`)
 
 @ref Wills Act 1838 s 15; Probate and Administration Act 1934 s 18(1)
@@ -940,7 +941,7 @@ GIVETH A BOOLEAN
 -- the Probate Act to decide whether the grant is probate or letters of
 -- administration.
 `the Wills Act has left no operative will and the Probate Act still routes to probate` MEANS
-        NOT (`the Wills Act leaves this will operative` `the will, put to the Wills Act`)
+        (NOT (`the Wills Act leaves this will operative` `the will, put to the Wills Act`))
     AND NOT (`s 18(1) — the person has died intestate` `the case file`)
 
 @ref Probate and Administration Act 1934 s 29(5); Intestate Succession Act 1967 s 5, s 7
@@ -1052,23 +1053,23 @@ GIVETH A BOOLEAN
 
 §§ `Scenario 1 — the people, the estate and the grant`
 
-`the day letters of administration are applied for` MEANS YMD 2026 1 15
+`the day letters of administration are applied for` MEANS YearMonthDay 2026 1 15
 
 `Meera Sivakumar` MEANS
-    `a person in the case file` "Meera Sivakumar" "meera" (JUST (YMD 1968 7 22))
-        (`twenty-one years after` (YMD 1968 7 22)) `living` EMPTY
+    `a person in the case file` "Meera Sivakumar" "meera" (JUST (YearMonthDay 1968 7 22))
+        (`twenty-one years after` (YearMonthDay 1968 7 22)) `living` EMPTY
 
 `Arjun Sivakumar` MEANS
-    `a person in the case file` "Arjun Sivakumar" "arjun" (JUST (YMD 2000 4 10))
-        (`twenty-one years after` (YMD 2000 4 10)) `living` EMPTY
+    `a person in the case file` "Arjun Sivakumar" "arjun" (JUST (YearMonthDay 2000 4 10))
+        (`twenty-one years after` (YearMonthDay 2000 4 10)) `living` EMPTY
 
 `Divya Sivakumar` MEANS
-    `a person in the case file` "Divya Sivakumar" "divya" (JUST (YMD 2012 11 2))
-        (`twenty-one years after` (YMD 2012 11 2)) `living` EMPTY
+    `a person in the case file` "Divya Sivakumar" "divya" (JUST (YearMonthDay 2012 11 2))
+        (`twenty-one years after` (YearMonthDay 2012 11 2)) `living` EMPTY
 
 `Sivakumar Ramanathan` MEANS
-    `a person in the case file` "Sivakumar Ramanathan" "sivakumar" (JUST (YMD 1965 2 10))
-        (`twenty-one years after` (YMD 1965 2 10)) (`died on` (YMD 2025 3 15))
+    `a person in the case file` "Sivakumar Ramanathan" "sivakumar" (JUST (YearMonthDay 1965 2 10))
+        (`twenty-one years after` (YearMonthDay 1965 2 10)) (`died on` (YearMonthDay 2025 3 15))
         (LIST `a legitimate child in the case file` `Arjun Sivakumar`
             , `a legitimate child in the case file` `Divya Sivakumar`)
 
@@ -1110,7 +1111,7 @@ GIVETH AN Infant
 
 `the family of Sivakumar Ramanathan` MEANS
     `a family in the case file`
-        (LIST `a marriage in the case file` `Meera Sivakumar` (JUST (YMD 1994 6 4)) TRUE)
+        (LIST `a marriage in the case file` `Meera Sivakumar` (JUST (YearMonthDay 1994 6 4)) TRUE)
         NOTHING NOTHING
 
 -- THE GRANT. Letters of administration to the widow and the adult son: the
@@ -1123,7 +1124,7 @@ GIVETH AN Infant
         (LIST `a grantee in the case file` (`an individual` `Meera Sivakumar`)
                   `as the guardian of the person and property of the infant` (JUST "divya")
             , `a grantee in the case file` (`an individual` `Arjun Sivakumar`) `as administrator` NOTHING)
-        (JUST (YMD 2026 1 15))
+        (JUST (YearMonthDay 2026 1 15))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
 
 -- THE SAME GRANT TO THE WIDOW ALONE, which is the counterfactual s 6(2) is
@@ -1132,7 +1133,7 @@ GIVETH AN Infant
     `a grant in the case file` `letters of administration`
         (LIST `a grantee in the case file` (`an individual` `Meera Sivakumar`)
                   `as the guardian of the person and property of the infant` (JUST "divya"))
-        (JUST (YMD 2026 1 15))
+        (JUST (YearMonthDay 2026 1 15))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
 
 -- A GRANT TO THE SON ALONE, IN NO SPECIAL CAPACITY. Neither s 21(2) nor
@@ -1141,7 +1142,7 @@ GIVETH AN Infant
 `the grant to the son alone` MEANS
     `a grant in the case file` `letters of administration`
         (LIST `a grantee in the case file` (`an individual` `Arjun Sivakumar`) `as administrator` NOTHING)
-        (JUST (YMD 2026 1 15)) `not limited`
+        (JUST (YearMonthDay 2026 1 15)) `not limited`
 
 GIVEN `the mother’s guardianship` IS A Guardian
       `the grants`                IS A LIST OF Grant
@@ -1353,9 +1354,9 @@ GIVETH A `Deceased person`
 -- AND THE SAME QUESTION AFTER SHE COMES OF AGE. Divya attains majority on
 -- 2 November 2033; on that day this Act has no infant to govern, and the
 -- answer is not "no guardians" but "no infant".
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Divya as an infant concerned in the estate` (YMD 2033 11 2) EQUALS
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Divya as an infant concerned in the estate` (YearMonthDay 2033 11 2) EQUALS
             `the person has attained the age of majority on that date, so this Act has no infant to govern`
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Divya as an infant concerned in the estate` (YMD 2033 11 1) EQUALS
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Divya as an infant concerned in the estate` (YearMonthDay 2033 11 1) EQUALS
             `the person is an infant on that date, and the guardians of the infant are` (LIST "meera")
 
 -- THE INTEGRITY CHECK ON THE FILE, which `guardianship-of-infants-act.l4`
@@ -1443,8 +1444,8 @@ GIVETH A `Deceased person`
 -- three facts off his `Guardian` record — the kind, the removal, the identity
 -- — and the objection is not one of them, so s 21(2) opens the grant to him.
 `Rajan Ramanathan` MEANS
-    `a person in the case file` "Rajan Ramanathan" "rajan" (JUST (YMD 1970 5 5))
-        (`twenty-one years after` (YMD 1970 5 5)) `living` EMPTY
+    `a person in the case file` "Rajan Ramanathan" "rajan" (JUST (YearMonthDay 1970 5 5))
+        (`twenty-one years after` (YearMonthDay 1970 5 5)) `living` EMPTY
 `Rajan, appointed guardian of Divya by her father’s will, the widow objecting` MEANS
     `a guardian in the case file whom the surviving parent objects to` `Rajan Ramanathan` "divya"
         `appointed by the father by will` `guardian of the person and property of the infant`
@@ -1456,7 +1457,7 @@ GIVETH A `Deceased person`
     `a grant in the case file` `letters of administration`
         (LIST `a grantee in the case file` (`an individual` `Rajan Ramanathan`)
                   `as the guardian of the person and property of the infant` (JUST "divya"))
-        (JUST (YMD 2026 1 15))
+        (JUST (YearMonthDay 2026 1 15))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
 `the Sivakumar intestacy, the uncle appointed and the widow objecting` MEANS
     `a deceased person in the case file` `Sivakumar Ramanathan` `the family of Sivakumar Ramanathan`
@@ -1614,20 +1615,20 @@ GIVETH A `Deceased person`
 §§ `Scenario 2A — a will bad for want of execution (Wills Act 1838 s 6)`
 
 `Anthony Alphonso` MEANS
-    `a person in the case file` "Anthony Alphonso" "anthony" (JUST (YMD 1955 3 12))
-        (`twenty-one years after` (YMD 1955 3 12)) `living` EMPTY
+    `a person in the case file` "Anthony Alphonso" "anthony" (JUST (YearMonthDay 1955 3 12))
+        (`twenty-one years after` (YearMonthDay 1955 3 12)) `living` EMPTY
 
 `Marianne Alphonso` MEANS
-    `a person in the case file` "Marianne Alphonso" "marianne" (JUST (YMD 1985 8 1))
-        (`twenty-one years after` (YMD 1985 8 1)) `living` EMPTY
+    `a person in the case file` "Marianne Alphonso" "marianne" (JUST (YearMonthDay 1985 8 1))
+        (`twenty-one years after` (YearMonthDay 1985 8 1)) `living` EMPTY
 
 `Josephine Alphonso` MEANS
-    `a person in the case file` "Josephine Alphonso" "josephine" (JUST (YMD 1988 2 14))
-        (`twenty-one years after` (YMD 1988 2 14)) `living` EMPTY
+    `a person in the case file` "Josephine Alphonso" "josephine" (JUST (YearMonthDay 1988 2 14))
+        (`twenty-one years after` (YearMonthDay 1988 2 14)) `living` EMPTY
 
 `Chiam Lai Fong` MEANS
-    `a person in the case file` "Chiam Lai Fong" "laifong" (JUST (YMD 1958 1 30))
-        (`twenty-one years after` (YMD 1958 1 30)) (`died on` (YMD 2024 9 4))
+    `a person in the case file` "Chiam Lai Fong" "laifong" (JUST (YearMonthDay 1958 1 30))
+        (`twenty-one years after` (YearMonthDay 1958 1 30)) (`died on` (YearMonthDay 2024 9 4))
         (LIST `a legitimate child in the case file` `Marianne Alphonso`
             , `a legitimate child in the case file` `Josephine Alphonso`)
 
@@ -1638,7 +1639,7 @@ GIVETH A `Deceased person`
 -- in the presence of 2 or more witnesses present at the same time". She signed
 -- at home and took the paper to the witnesses one at a time.
 `the will of Chiam Lai Fong, the signature never acknowledged before the witnesses` MEANS
-    `a will, in full` `Chiam Lai Fong` (JUST (YMD 2015 5 20)) TRUE TRUE FALSE FALSE
+    `a will, in full` `Chiam Lai Fong` (JUST (YearMonthDay 2015 5 20)) TRUE TRUE FALSE FALSE
         (LIST `an attesting witness` `Marianne Alphonso` TRUE FALSE FALSE FALSE FALSE
             , `an attesting witness` `Josephine Alphonso` TRUE FALSE FALSE FALSE FALSE)
         (LIST `a gift` `Marianne Alphonso` `a residuary gift` 800_000 TRUE TRUE)
@@ -1647,7 +1648,7 @@ GIVETH A `Deceased person`
 
 `the family of Chiam Lai Fong` MEANS
     `a family in the case file`
-        (LIST `a marriage in the case file` `Anthony Alphonso` (JUST (YMD 1983 12 3)) TRUE)
+        (LIST `a marriage in the case file` `Anthony Alphonso` (JUST (YearMonthDay 1983 12 3)) TRUE)
         NOTHING NOTHING
 
 `the estate of Chiam Lai Fong, the will counted` MEANS `an estate in the case file` 800_000 0 0 0 800_000
@@ -1758,20 +1759,20 @@ GIVETH A `Deceased person`
 -- another. The will is impeccably executed and it is gone.
 
 `Carmen Pereira` MEANS
-    `a person in the case file` "Carmen Pereira" "carmen" (JUST (YMD 1975 9 9))
-        (`twenty-one years after` (YMD 1975 9 9)) `living` EMPTY
+    `a person in the case file` "Carmen Pereira" "carmen" (JUST (YearMonthDay 1975 9 9))
+        (`twenty-one years after` (YearMonthDay 1975 9 9)) `living` EMPTY
 
 `Vanessa Pereira` MEANS
-    `a person in the case file` "Vanessa Pereira" "vanessa" (JUST (YMD 1998 4 17))
-        (`twenty-one years after` (YMD 1998 4 17)) `living` EMPTY
+    `a person in the case file` "Vanessa Pereira" "vanessa" (JUST (YearMonthDay 1998 4 17))
+        (`twenty-one years after` (YearMonthDay 1998 4 17)) `living` EMPTY
 
 `Lucas Pereira` MEANS
-    `a person in the case file` "Lucas Pereira" "lucas" (JUST (YMD 1970 6 15))
-        (`twenty-one years after` (YMD 1970 6 15)) (`died on` (YMD 2025 2 20))
+    `a person in the case file` "Lucas Pereira" "lucas" (JUST (YearMonthDay 1970 6 15))
+        (`twenty-one years after` (YearMonthDay 1970 6 15)) (`died on` (YearMonthDay 2025 2 20))
         (LIST `a legitimate child in the case file` `Vanessa Pereira`)
 
 `the will of Lucas Pereira, made in 2012` MEANS
-    `a will, in full` `Lucas Pereira` (JUST (YMD 2012 3 8)) TRUE TRUE FALSE TRUE
+    `a will, in full` `Lucas Pereira` (JUST (YearMonthDay 2012 3 8)) TRUE TRUE FALSE TRUE
         (LIST `an attesting witness` `Marianne Alphonso` TRUE FALSE FALSE FALSE FALSE
             , `an attesting witness` `Josephine Alphonso` TRUE FALSE FALSE FALSE FALSE)
         (LIST `a gift` `Vanessa Pereira` `a residuary gift` 600_000 TRUE TRUE)
@@ -1779,12 +1780,12 @@ GIVETH A `Deceased person`
 
 `the family of Lucas Pereira, having married Carmen in 2018` MEANS
     `a family in the case file`
-        (LIST `a marriage in the case file` `Carmen Pereira` (JUST (YMD 2018 11 11)) TRUE)
+        (LIST `a marriage in the case file` `Carmen Pereira` (JUST (YearMonthDay 2018 11 11)) TRUE)
         NOTHING NOTHING
 
 `the family of Lucas Pereira, having married Carmen in 2009` MEANS
     `a family in the case file`
-        (LIST `a marriage in the case file` `Carmen Pereira` (JUST (YMD 2009 1 5)) TRUE)
+        (LIST `a marriage in the case file` `Carmen Pereira` (JUST (YearMonthDay 2009 1 5)) TRUE)
         NOTHING NOTHING
 
 `the estate of Lucas Pereira, the will counted` MEANS `an estate in the case file` 600_000 0 0 0 600_000
@@ -1919,32 +1920,32 @@ GIVETH A `Deceased person`
 §§ `Scenario 3 — the soldier, his son, and the two appointments`
 
 `Adam Iskandar` MEANS
-    `a person in the case file` "Adam Iskandar" "adam" (JUST (YMD 2024 2 20))
-        (`twenty-one years after` (YMD 2024 2 20)) `living` EMPTY
+    `a person in the case file` "Adam Iskandar" "adam" (JUST (YearMonthDay 2024 2 20))
+        (`twenty-one years after` (YearMonthDay 2024 2 20)) `living` EMPTY
 
 `Zarina Iskandar` MEANS
-    `a person in the case file` "Zarina Iskandar" "zarina" (JUST (YMD 1996 5 5))
-        (`twenty-one years after` (YMD 1996 5 5)) `living` EMPTY
+    `a person in the case file` "Zarina Iskandar" "zarina" (JUST (YearMonthDay 1996 5 5))
+        (`twenty-one years after` (YearMonthDay 1996 5 5)) `living` EMPTY
 
 `Nadhirah Kamarudin` MEANS
-    `a person in the case file` "Nadhirah Kamarudin" "nadhirah" (JUST (YMD 1990 10 10))
-        (`twenty-one years after` (YMD 1990 10 10)) `living` EMPTY
+    `a person in the case file` "Nadhirah Kamarudin" "nadhirah" (JUST (YearMonthDay 1990 10 10))
+        (`twenty-one years after` (YearMonthDay 1990 10 10)) `living` EMPTY
 
 `Aisyah Kamarudin` MEANS
-    `a person in the case file` "Aisyah Kamarudin" "aisyah" (JUST (YMD 2004 7 1))
-        (`twenty-one years after` (YMD 2004 7 1)) `living`
+    `a person in the case file` "Aisyah Kamarudin" "aisyah" (JUST (YearMonthDay 2004 7 1))
+        (`twenty-one years after` (YearMonthDay 2004 7 1)) `living`
         (LIST `a legitimate child in the case file` `Adam Iskandar`)
 
 `Aisyah Kamarudin, having died after the father` MEANS
-    `a person in the case file` "Aisyah Kamarudin" "aisyah" (JUST (YMD 2004 7 1))
-        (`twenty-one years after` (YMD 2004 7 1)) (`died on` (YMD 2025 12 1))
+    `a person in the case file` "Aisyah Kamarudin" "aisyah" (JUST (YearMonthDay 2004 7 1))
+        (`twenty-one years after` (YearMonthDay 2004 7 1)) (`died on` (YearMonthDay 2025 12 1))
         (LIST `a legitimate child in the case file` `Adam Iskandar`)
 
 -- THE TESTATOR IS NINETEEN, and that is the point of s 27: born 3 October
 -- 2005, dead on 10 June 2025 having made the will on 15 January that year.
 `Danial Iskandar` MEANS
-    `a person in the case file, in full` "Danial Iskandar" "danial" (JUST (YMD 2005 10 3))
-        (`twenty-one years after` (YMD 2005 10 3)) (`died on` (YMD 2025 6 10))
+    `a person in the case file, in full` "Danial Iskandar" "danial" (JUST (YearMonthDay 2005 10 3))
+        (`twenty-one years after` (YearMonthDay 2005 10 3)) (`died on` (YearMonthDay 2025 6 10))
         (LIST `a legitimate child in the case file` `Adam Iskandar`)
         TRUE FALSE FALSE FALSE FALSE TRUE FALSE
 
@@ -1959,7 +1960,7 @@ GIVETH A `Deceased person`
 -- THE WILL. Unwitnessed and unacknowledged, so s 6(2) is not satisfied in any
 -- particular; the only thing that carries it is s 27.
 `the will of Danial Iskandar, written on operations` MEANS
-    `a will, in full` `Danial Iskandar` (JUST (YMD 2025 1 15)) TRUE TRUE FALSE FALSE
+    `a will, in full` `Danial Iskandar` (JUST (YearMonthDay 2025 1 15)) TRUE TRUE FALSE FALSE
         EMPTY (LIST `a gift` `Adam Iskandar` `a residuary gift` 40_000 TRUE TRUE)
         (LIST `Zarina, appointed guardian of Adam by his father’s will`)
         FALSE NOTHING FALSE FALSE TRUE EMPTY
@@ -2060,7 +2061,7 @@ GIVETH AN Infant
 -- Zarina by the appointment the Wills Act made good.
 #ASSERT `the mother is guardian of the infant under section 6(1)` `Adam, his mother surviving`
 #ASSERT `the persons who are guardians of the infant` `Adam, his mother surviving` EQUALS LIST "aisyah", "zarina"
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Adam, his mother surviving` (YMD 2026 1 15) EQUALS
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Adam, his mother surviving` (YearMonthDay 2026 1 15) EQUALS
             `the person is an infant on that date, and the guardians of the infant are` (LIST "aisyah", "zarina")
 
 -- s 7(5) — "Where guardians are appointed by both parents, the guardians so
@@ -2125,12 +2126,12 @@ GIVETH AN Infant
 -- What is new is that breaking the discipline is now visible.
 
 `Danial Iskandar, had he not been a soldier` MEANS
-    `a person in the case file` "Danial Iskandar" "danial" (JUST (YMD 2005 10 3))
-        (`twenty-one years after` (YMD 2005 10 3)) (`died on` (YMD 2025 6 10))
+    `a person in the case file` "Danial Iskandar" "danial" (JUST (YearMonthDay 2005 10 3))
+        (`twenty-one years after` (YearMonthDay 2005 10 3)) (`died on` (YearMonthDay 2025 6 10))
         (LIST `a legitimate child in the case file` `Adam Iskandar`)
 
 `the will of Danial Iskandar, had he not been a soldier` MEANS
-    `a will, in full` `Danial Iskandar, had he not been a soldier` (JUST (YMD 2025 1 15)) TRUE TRUE FALSE FALSE
+    `a will, in full` `Danial Iskandar, had he not been a soldier` (JUST (YearMonthDay 2025 1 15)) TRUE TRUE FALSE FALSE
         EMPTY (LIST `a gift` `Adam Iskandar` `a residuary gift` 40_000 TRUE TRUE)
         (LIST `Zarina, appointed guardian of Adam by his father’s will`)
         FALSE NOTHING FALSE FALSE TRUE EMPTY
@@ -2260,8 +2261,8 @@ GIVETH AN Infant
 -- draft ran `any` over the recorded list, found her order, and answered that
 -- somebody could hand the money over.
 `Danial Iskandar, in the counterfactual in which he lived` MEANS
-    `a person in the case file` "Danial Iskandar" "danial" (JUST (YMD 2005 10 3))
-        (`twenty-one years after` (YMD 2005 10 3)) `living`
+    `a person in the case file` "Danial Iskandar" "danial" (JUST (YearMonthDay 2005 10 3))
+        (`twenty-one years after` (YearMonthDay 2005 10 3)) `living`
         (LIST `a legitimate child in the case file` `Adam Iskandar`)
 
 `Zarina, appointed by a living father, the court having authorised a discharge` MEANS
@@ -2326,20 +2327,20 @@ GIVETH AN Infant
 §§ `Scenario 4 — the family, and the four answers`
 
 `Rohani Sulaiman` MEANS
-    `a person in the case file` "Rohani Sulaiman" "rohani" (JUST (YMD 1980 4 4))
-        (`twenty-one years after` (YMD 1980 4 4)) `living` EMPTY
+    `a person in the case file` "Rohani Sulaiman" "rohani" (JUST (YearMonthDay 1980 4 4))
+        (`twenty-one years after` (YearMonthDay 1980 4 4)) `living` EMPTY
 
 `Hafiz Faizal` MEANS
-    `a person in the case file` "Hafiz Faizal" "hafiz" (JUST (YMD 2001 3 3))
-        (`twenty-one years after` (YMD 2001 3 3)) `living` EMPTY
+    `a person in the case file` "Hafiz Faizal" "hafiz" (JUST (YearMonthDay 2001 3 3))
+        (`twenty-one years after` (YearMonthDay 2001 3 3)) `living` EMPTY
 
 `Sofea Faizal` MEANS
-    `a person in the case file` "Sofea Faizal" "sofea" (JUST (YMD 2010 12 12))
-        (`twenty-one years after` (YMD 2010 12 12)) `living` EMPTY
+    `a person in the case file` "Sofea Faizal" "sofea" (JUST (YearMonthDay 2010 12 12))
+        (`twenty-one years after` (YearMonthDay 2010 12 12)) `living` EMPTY
 
 `Muhammad Faizal` MEANS
-    `a person in the case file` "Muhammad Faizal" "faizal" (JUST (YMD 1978 1 1))
-        (`twenty-one years after` (YMD 1978 1 1)) (`died on` (YMD 2025 8 2))
+    `a person in the case file` "Muhammad Faizal" "faizal" (JUST (YearMonthDay 1978 1 1))
+        (`twenty-one years after` (YearMonthDay 1978 1 1)) (`died on` (YearMonthDay 2025 8 2))
         (LIST `a legitimate child in the case file` `Hafiz Faizal`
             , `a legitimate child in the case file` `Sofea Faizal`)
 
@@ -2354,7 +2355,7 @@ GIVETH AN Infant
 
 `the family of Muhammad Faizal` MEANS
     `a family in the case file`
-        (LIST `a marriage in the case file` `Rohani Sulaiman` (JUST (YMD 1999 8 8)) TRUE)
+        (LIST `a marriage in the case file` `Rohani Sulaiman` (JUST (YearMonthDay 1999 8 8)) TRUE)
         NOTHING NOTHING
 
 `the estate of Muhammad Faizal` MEANS `an estate in the case file` 900_000 0 0 0 0
@@ -2438,8 +2439,8 @@ GIVETH AN Infant
 #ASSERT `s 18(1) — the person has died intestate` `the Faizal estate`
 #ASSERT `the persons entitled under section 18(4)(a)` `the Faizal estate` EQUALS
             LIST `Rohani Sulaiman`, `Hafiz Faizal`, `Sofea Faizal`
-#ASSERT `s 6(2) — there is a minority` `the Faizal estate` (YMD 2026 1 15)
-#ASSERT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Sofea Faizal` (YMD 2026 1 15)
+#ASSERT `s 6(2) — there is a minority` `the Faizal estate` (YearMonthDay 2026 1 15)
+#ASSERT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Sofea Faizal` (YearMonthDay 2026 1 15)
 
 -- AND THE GUARDIANSHIP ACT IS INDIFFERENT TO THE WHOLE QUESTION: it contains
 -- no analogue of s 2, and the daughter's guardian is her mother either way.
@@ -2480,7 +2481,7 @@ GIVETH AN Infant
 -- Intestate Succession Act is switched off by its s 2 and nothing else
 -- distributes — so it does not answer the question it cannot answer.
 `the will of Muhammad Faizal` MEANS
-    `a will, in full` `Muhammad Faizal` (JUST (YMD 2020 5 5)) TRUE TRUE FALSE TRUE
+    `a will, in full` `Muhammad Faizal` (JUST (YearMonthDay 2020 5 5)) TRUE TRUE FALSE TRUE
         (LIST `an attesting witness` `Marianne Alphonso` TRUE FALSE FALSE FALSE FALSE
             , `an attesting witness` `Josephine Alphonso` TRUE FALSE FALSE FALSE FALSE)
         (LIST `a gift` `Hafiz Faizal` `a residuary gift` 900_000 TRUE TRUE)
@@ -2527,8 +2528,8 @@ GIVETH AN Infant
 -- which is not one of these four.
 
 `Chandran Nair` MEANS
-    `a person in the case file` "Chandran Nair" "chandran" (JUST (YMD 1955 6 6))
-        (`twenty-one years after` (YMD 1955 6 6)) (`died on` (YMD 2025 7 7))
+    `a person in the case file` "Chandran Nair" "chandran" (JUST (YearMonthDay 1955 6 6))
+        (`twenty-one years after` (YearMonthDay 1955 6 6)) (`died on` (YearMonthDay 2025 7 7))
         (LIST `a legitimate child in the case file` `Kiran Devan`)
 
 `the Nair estate, domiciled in Malaysia with only movables here` MEANS
@@ -2596,8 +2597,8 @@ GIVETH AN Infant
 -- estate either.
 
 `Tan Boon Hock` MEANS
-    `a person in the case file` "Tan Boon Hock" "boonhock" (JUST (YMD 1900 1 1))
-        (`twenty-one years after` (YMD 1900 1 1)) (`died on` (YMD 1960 3 15))
+    `a person in the case file` "Tan Boon Hock" "boonhock" (JUST (YearMonthDay 1900 1 1))
+        (`twenty-one years after` (YearMonthDay 1900 1 1)) (`died on` (YearMonthDay 1960 3 15))
         (LIST `a legitimate child in the case file` `Kiran Devan`)
 
 `the Tan Boon Hock estate, the death predating the Act` MEANS
@@ -2710,13 +2711,13 @@ GIVETH AN Infant
 
 -- THE PROBATE ACT: FALSE, so the s 21(1) bar does not bite and nothing is
 -- said about the doubt.
-#ASSERT NOT (`Gerald Menon, whose age is nowhere in evidence` `is an infant on` (YMD 2026 1 15))
-#ASSERT NOT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Gerald Menon, whose age is nowhere in evidence` (YMD 2026 1 15)
-#ASSERT NOT `s 6(2) — there is a minority` `the Menon estate` (YMD 2026 1 15)
+#ASSERT NOT (`Gerald Menon, whose age is nowhere in evidence` `is an infant on` (YearMonthDay 2026 1 15))
+#ASSERT NOT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Gerald Menon, whose age is nowhere in evidence` (YearMonthDay 2026 1 15)
+#ASSERT NOT `s 6(2) — there is a minority` `the Menon estate` (YearMonthDay 2026 1 15)
 
 -- THE GUARDIANSHIP ACT: NOTHING, and a named outcome for it downstream.
-#ASSERT `the person is an infant on the date in question` `Gerald Menon, whose age is nowhere in evidence` (YMD 2026 1 15) EQUALS NOTHING
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Gerald Menon, put forward as an infant` (YMD 2026 1 15) EQUALS
+#ASSERT `the person is an infant on the date in question` `Gerald Menon, whose age is nowhere in evidence` (YearMonthDay 2026 1 15) EQUALS NOTHING
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Gerald Menon, put forward as an infant` (YearMonthDay 2026 1 15) EQUALS
             `whether the person is an infant on that date cannot be determined, the date on which he attains the age of majority not being in evidence`
 
 -- AND WHERE THE DATE IS IN EVIDENCE THE TWO THAT SHARE THE FIELD AGREE
@@ -2726,10 +2727,10 @@ GIVETH AN Infant
 -- it strictly; the Probate Act writes the comparison `is before` and the
 -- Guardianship Act writes it `LESS THAN`. Each of the four assertions below
 -- pins one module's half on one date.
-#ASSERT     `Divya Sivakumar` `is an infant on` (YMD 2033 11 1)
-#ASSERT NOT (`Divya Sivakumar` `is an infant on` (YMD 2033 11 2))
-#ASSERT `the person is an infant on the date in question` `Divya Sivakumar` (YMD 2033 11 1) EQUALS JUST TRUE
-#ASSERT `the person is an infant on the date in question` `Divya Sivakumar` (YMD 2033 11 2) EQUALS JUST FALSE
+#ASSERT     `Divya Sivakumar` `is an infant on` (YearMonthDay 2033 11 1)
+#ASSERT NOT (`Divya Sivakumar` `is an infant on` (YearMonthDay 2033 11 2))
+#ASSERT `the person is an infant on the date in question` `Divya Sivakumar` (YearMonthDay 2033 11 1) EQUALS JUST TRUE
+#ASSERT `the person is an infant on the date in question` `Divya Sivakumar` (YearMonthDay 2033 11 2) EQUALS JUST FALSE
 
 -- AND HERE IS THE SAME AGREEMENT AS AN INVARIANT, WHICH IS NOT THE SAME THING.
 -- Four assertions on two dates pin the two modules POINTWISE: each says what
@@ -2744,13 +2745,13 @@ GIVETH AN Infant
 -- question, neither of which is an input to the other. Calling it a hand-off,
 -- as an earlier draft did, made it sound as though the Probate Act got its
 -- answer from the Guardianship Act. It does not; it computes its own.
-#ASSERT `the two Acts agree whether this person is an infant on this date` `Divya Sivakumar` (YMD 2033 11 1)
-#ASSERT `the two Acts agree whether this person is an infant on this date` `Divya Sivakumar` (YMD 2033 11 2)
-#ASSERT `the two Acts agree whether this person is an infant on this date` `Divya Sivakumar` (YMD 2026 1 15)
-#ASSERT `the two Acts agree whether this person is an infant on this date` `Divya Sivakumar` (YMD 2099 12 31)
-#ASSERT `the two Acts agree whether this person is an infant on this date` `Meera Sivakumar` (YMD 2026 1 15)
-#ASSERT `the two Acts agree whether this person is an infant on this date` `Ethan Sim` (YMD 2029 9 8)
-#ASSERT `the two Acts agree whether this person is an infant on this date` `Ethan Sim` (YMD 2029 9 9)
+#ASSERT `the two Acts agree whether this person is an infant on this date` `Divya Sivakumar` (YearMonthDay 2033 11 1)
+#ASSERT `the two Acts agree whether this person is an infant on this date` `Divya Sivakumar` (YearMonthDay 2033 11 2)
+#ASSERT `the two Acts agree whether this person is an infant on this date` `Divya Sivakumar` (YearMonthDay 2026 1 15)
+#ASSERT `the two Acts agree whether this person is an infant on this date` `Divya Sivakumar` (YearMonthDay 2099 12 31)
+#ASSERT `the two Acts agree whether this person is an infant on this date` `Meera Sivakumar` (YearMonthDay 2026 1 15)
+#ASSERT `the two Acts agree whether this person is an infant on this date` `Ethan Sim` (YearMonthDay 2029 9 8)
+#ASSERT `the two Acts agree whether this person is an infant on this date` `Ethan Sim` (YearMonthDay 2029 9 9)
 
 -- AND WHERE THEY PART COMPANY THE INVARIANT SAYS SO, WHICH IS WHAT MAKES IT A
 -- TEST. Gerald Menon's majority date is nowhere in evidence: the Probate Act
@@ -2758,8 +2759,8 @@ GIVETH AN Infant
 -- equality is false for every date. Both are right at their own sites and this
 -- file repairs neither — G6 — but the divergence is now asserted rather than
 -- described.
-#ASSERT NOT `the two Acts agree whether this person is an infant on this date` `Gerald Menon, whose age is nowhere in evidence` (YMD 2026 1 15)
-#ASSERT NOT `the two Acts agree whether this person is an infant on this date` `Gerald Menon, whose age is nowhere in evidence` (YMD 1900 1 1)
+#ASSERT NOT `the two Acts agree whether this person is an infant on this date` `Gerald Menon, whose age is nowhere in evidence` (YearMonthDay 2026 1 15)
+#ASSERT NOT `the two Acts agree whether this person is an infant on this date` `Gerald Menon, whose age is nowhere in evidence` (YearMonthDay 1900 1 1)
 
 §§ `Scenario 5B — the Probate Act's flat class against the Intestate Succession Act's ladder`
 
@@ -2778,16 +2779,16 @@ GIVETH AN Infant
 -- reads the Probate Act's class as a list of beneficiaries.
 
 `Ramanathan Pillai` MEANS
-    `a person in the case file` "Ramanathan Pillai" "ramanathan" (JUST (YMD 1940 1 1))
-        (`twenty-one years after` (YMD 1940 1 1)) `living` EMPTY
+    `a person in the case file` "Ramanathan Pillai" "ramanathan" (JUST (YearMonthDay 1940 1 1))
+        (`twenty-one years after` (YearMonthDay 1940 1 1)) `living` EMPTY
 
 `Kamatchi Pillai` MEANS
-    `a person in the case file` "Kamatchi Pillai" "kamatchi" (JUST (YMD 1943 6 6))
-        (`twenty-one years after` (YMD 1943 6 6)) `living` EMPTY
+    `a person in the case file` "Kamatchi Pillai" "kamatchi" (JUST (YearMonthDay 1943 6 6))
+        (`twenty-one years after` (YearMonthDay 1943 6 6)) `living` EMPTY
 
 `the family of Sivakumar Ramanathan, his parents surviving` MEANS
     `a family in the case file`
-        (LIST `a marriage in the case file` `Meera Sivakumar` (JUST (YMD 1994 6 4)) TRUE)
+        (LIST `a marriage in the case file` `Meera Sivakumar` (JUST (YearMonthDay 1994 6 4)) TRUE)
         (JUST `Ramanathan Pillai`) (JUST `Kamatchi Pillai`)
 
 `the Sivakumar intestacy, his parents surviving` MEANS
@@ -2868,8 +2869,8 @@ GIVETH AN Infant
 -- exactly where it was — the corpus's two money answers moving independently
 -- because ss 57-58 are out of scope.
 `Lim Wei Sheng, the mortgagee` MEANS
-    `a person in the case file` "Lim Wei Sheng" "weisheng" (JUST (YMD 1960 3 3))
-        (`twenty-one years after` (YMD 1960 3 3)) `living` EMPTY
+    `a person in the case file` "Lim Wei Sheng" "weisheng" (JUST (YearMonthDay 1960 3 3))
+        (`twenty-one years after` (YearMonthDay 1960 3 3)) `living` EMPTY
 
 `the estate of Sivakumar Ramanathan, $300,000 of it secured by mortgage` MEANS
     `an estate in the case file, with creditors` 700_000 500_000 200_000 300_000 0
@@ -2982,20 +2983,20 @@ GIVETH AN Infant
 
 `the grant of letters of administration to Kiran` MEANS
     `a grant in the case file` `letters of administration`
-        (LIST `Kiran as grantee`) (JUST (YMD 2026 3 1)) `not limited`
+        (LIST `Kiran as grantee`) (JUST (YearMonthDay 2026 3 1)) `not limited`
 
 #ASSERT NOT `one person takes the whole of the property distributable under this Act` `the Sivakumar intestacy`
 #ASSERT `s 29 — the security ordinarily required of this grantee` `the Sivakumar intestacy` `the grant to the widow and the son` `the widow as grantee` (`the further facts, the section 29(5) antecedent taken from the Intestate Succession Act` `the Sivakumar intestacy`) `the day letters of administration are applied for` EQUALS
             `security by bond in the prescribed form by the grantee and 2 sureties` 1_200_000
 #ASSERT `one person takes the whole of the property distributable under this Act` `the Devan intestacy`
-#ASSERT `s 29 — the security ordinarily required of this grantee` `the Devan intestacy` `the grant of letters of administration to Kiran` `Kiran as grantee` (`the further facts, the section 29(5) antecedent taken from the Intestate Succession Act` `the Devan intestacy`) (YMD 2026 3 1) EQUALS
+#ASSERT `s 29 — the security ordinarily required of this grantee` `the Devan intestacy` `the grant of letters of administration to Kiran` `Kiran as grantee` (`the further facts, the section 29(5) antecedent taken from the Intestate Succession Act` `the Devan intestacy`) (YearMonthDay 2026 3 1) EQUALS
             `security by bond in the prescribed form by the grantee, sureties being dispensed with` 400_000
 
 -- AND THE SAME GRANT WITH THE OATH LEFT UNSWORN, so that the difference the
 -- computed antecedent makes is visible as a difference and not just as a
 -- value: on the Devan intestacy the two sureties are the price of not asking
 -- the Intestate Succession Act.
-#ASSERT `s 29 — the security ordinarily required of this grantee` `the Devan intestacy` `the grant of letters of administration to Kiran` `Kiran as grantee` `the further facts, nothing being made out` (YMD 2026 3 1) EQUALS
+#ASSERT `s 29 — the security ordinarily required of this grantee` `the Devan intestacy` `the grant of letters of administration to Kiran` `Kiran as grantee` `the further facts, nothing being made out` (YearMonthDay 2026 3 1) EQUALS
             `security by bond in the prescribed form by the grantee and 2 sureties` 400_000
 
 -- WHAT THE JOIN STILL DOES NOT SUPPLY, and it is one conjunct rather than the
@@ -3044,16 +3045,16 @@ GIVETH AN Infant
 -- and BOTH modules now say so.
 
 `Kiran Devan` MEANS
-    `a person in the case file` "Kiran Devan" "kiran" (JUST (YMD 1995 2 2))
-        (`twenty-one years after` (YMD 1995 2 2)) `living` EMPTY
+    `a person in the case file` "Kiran Devan" "kiran" (JUST (YearMonthDay 1995 2 2))
+        (`twenty-one years after` (YearMonthDay 1995 2 2)) `living` EMPTY
 
 `Nithya Devan` MEANS
-    `a person in the case file` "Nithya Devan" "nithya" (JUST (YMD 1997 3 3))
-        (`twenty-one years after` (YMD 1997 3 3)) `living` EMPTY
+    `a person in the case file` "Nithya Devan" "nithya" (JUST (YearMonthDay 1997 3 3))
+        (`twenty-one years after` (YearMonthDay 1997 3 3)) `living` EMPTY
 
 `Priyanka Devan` MEANS
-    `a person in the case file` "Priyanka Devan" "priyanka" (JUST (YMD 1970 7 7))
-        (`twenty-one years after` (YMD 1970 7 7)) (`died on` (YMD 2025 4 1))
+    `a person in the case file` "Priyanka Devan" "priyanka" (JUST (YearMonthDay 1970 7 7))
+        (`twenty-one years after` (YearMonthDay 1970 7 7)) (`died on` (YearMonthDay 2025 4 1))
         (LIST `a legitimate child in the case file` `Kiran Devan`
             , `a child in the case file neither legitimate nor adopted` `Nithya Devan`)
 
@@ -3193,16 +3194,16 @@ GIVETH AN Infant
 -- residue, $600,000. Ethan's mother Grace survives.
 
 `Grace Sim` MEANS
-    `a person in the case file` "Grace Sim" "grace" (JUST (YMD 1974 2 2))
-        (`twenty-one years after` (YMD 1974 2 2)) `living` EMPTY
+    `a person in the case file` "Grace Sim" "grace" (JUST (YearMonthDay 1974 2 2))
+        (`twenty-one years after` (YearMonthDay 1974 2 2)) `living` EMPTY
 
 `Ethan Sim` MEANS
-    `a person in the case file` "Ethan Sim" "ethan" (JUST (YMD 2008 9 9))
-        (`twenty-one years after` (YMD 2008 9 9)) `living` EMPTY
+    `a person in the case file` "Ethan Sim" "ethan" (JUST (YearMonthDay 2008 9 9))
+        (`twenty-one years after` (YearMonthDay 2008 9 9)) `living` EMPTY
 
 `Bernard Sim` MEANS
-    `a person in the case file` "Bernard Sim" "bernard" (JUST (YMD 1970 11 11))
-        (`twenty-one years after` (YMD 1970 11 11)) (`died on` (YMD 2025 5 5))
+    `a person in the case file` "Bernard Sim" "bernard" (JUST (YearMonthDay 1970 11 11))
+        (`twenty-one years after` (YearMonthDay 1970 11 11)) (`died on` (YearMonthDay 2025 5 5))
         (LIST `a legitimate child in the case file` `Ethan Sim`)
 
 `Grace, guardian of Ethan by virtue of surviving the father` MEANS
@@ -3231,7 +3232,7 @@ GIVETH AN Infant
 `Ethan Sim, appointed sole executor` MEANS `a PAA executor` `Ethan Sim` FALSE FALSE FALSE FALSE
 
 `the will of Bernard Sim` MEANS
-    `a will, in full` `Bernard Sim` (JUST (YMD 2021 6 1)) TRUE TRUE FALSE TRUE
+    `a will, in full` `Bernard Sim` (JUST (YearMonthDay 2021 6 1)) TRUE TRUE FALSE TRUE
         (LIST `an attesting witness` `Marianne Alphonso` TRUE FALSE FALSE FALSE FALSE
             , `an attesting witness` `Josephine Alphonso` TRUE FALSE FALSE FALSE FALSE)
         (LIST `a gift` `Ethan Sim` `a residuary gift` 600_000 TRUE TRUE)
@@ -3243,12 +3244,12 @@ GIVETH AN Infant
         (LIST `a grantee in the case file` (`an individual` `Grace Sim`)
                   `as the guardian of the person and property of the infant` (JUST "ethan")
             , `a grantee in the case file` `Acme Trust Company` `as administrator` NOTHING)
-        (JUST (YMD 2026 2 2))
+        (JUST (YearMonthDay 2026 2 2))
         (`limited in some other way` "limited until the infant obtains a grant to himself")
 
 `the Sim testacy` MEANS
     `a deceased person in the case file` `Bernard Sim`
-        (`a family in the case file` (LIST `a marriage in the case file` `Grace Sim` (JUST (YMD 1999 4 4)) TRUE)
+        (`a family in the case file` (LIST `a marriage in the case file` `Grace Sim` (JUST (YearMonthDay 1999 4 4)) TRUE)
              NOTHING NOTHING)
         (`an estate in the case file` 600_000 0 0 0 600_000) (JUST `the will of Bernard Sim`)
         FALSE (LIST `the grant with the will annexed to Grace and a trust company`)
@@ -3257,7 +3258,7 @@ GIVETH AN Infant
 `the Sim will, put to the Wills Act` MEANS
     `the Wills Act case of` `the Sim testacy` (`the plain facts about` `the will of Bernard Sim`)
 
-`the day the Sim grant is applied for` MEANS YMD 2026 2 2
+`the day the Sim grant is applied for` MEANS YearMonthDay 2026 2 2
 
 -- STEP 1, THE WILLS ACT: the will is good.
 #ASSERT `the will is properly executed` `the Sim will, put to the Wills Act`
@@ -3362,7 +3363,7 @@ GIVETH AN Infant
     `an infant in the case file` `Ethan Sim` (JUST `Bernard Sim`) (JUST `Grace Sim`) EMPTY 600_000
 `the Sim testacy, no record having been made for the mother` MEANS
     `a deceased person in the case file` `Bernard Sim`
-        (`a family in the case file` (LIST `a marriage in the case file` `Grace Sim` (JUST (YMD 1999 4 4)) TRUE)
+        (`a family in the case file` (LIST `a marriage in the case file` `Grace Sim` (JUST (YearMonthDay 1999 4 4)) TRUE)
              NOTHING NOTHING)
         (`an estate in the case file` 600_000 0 0 0 600_000) (JUST `the will of Bernard Sim`)
         FALSE (LIST `the grant with the will annexed to Grace and a trust company`)
@@ -3402,11 +3403,11 @@ GIVETH AN Infant
 -- until 9 September 2029, his mother may take letters of administration with
 -- the will annexed limited until he obtains a grant to himself — and she
 -- cannot give a good discharge for his legacy in the meantime.
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Ethan as an infant concerned in the estate` (YMD 2029 9 8) EQUALS
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Ethan as an infant concerned in the estate` (YearMonthDay 2029 9 8) EQUALS
             `the person is an infant on that date, and the guardians of the infant are` (LIST "grace")
-#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Ethan as an infant concerned in the estate` (YMD 2029 9 9) EQUALS
+#ASSERT `who are the guardians of the infant, if this Act has an infant to govern` `Ethan as an infant concerned in the estate` (YearMonthDay 2029 9 9) EQUALS
             `the person has attained the age of majority on that date, so this Act has no infant to govern`
-#ASSERT NOT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Ethan Sim` (YMD 2029 9 9)
+#ASSERT NOT `s 21(1) — no probate or letters of administration shall be granted to a person while he is an infant` `Ethan Sim` (YearMonthDay 2029 9 9)
 
 
 § `The joins, audited — what each one turned out to be`

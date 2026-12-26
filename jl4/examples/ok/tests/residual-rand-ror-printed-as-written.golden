@@ -1,0 +1,18 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+residual-rand-ror-printed-as-written.l4:17:1-18:24:
+  FULFILLED RAND PARTY Q MUST y WITHIN 9 HENCE FULFILLED
+  NOTE: the clock stands at 1
+residual-rand-ror-printed-as-written.l4:21:1-22:24:
+  (PARTY Q MUST y WITHIN 9 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 1
+residual-rand-ror-printed-as-written.l4:25:1-26:16:
+  (PARTY P MUST x WITHIN 4 HENCE FULFILLED) RAND PARTY Q MUST y WITHIN 9 HENCE FULFILLED
+  NOTE: the clock stands at 1
+residual-rand-ror-printed-as-written.l4:29:1-30:16:
+  (PARTY P MUST x WITHIN 4 HENCE FULFILLED) ROR PARTY Q MUST y WITHIN 9 HENCE FULFILLED
+  NOTE: the clock stands at 1
+residual-rand-ror-printed-as-written.l4:33:1-34:16:
+  (PARTY Q MUST y WITHIN 9 HENCE FULFILLED) ROR PARTY P MUST x WITHIN 4 HENCE FULFILLED
+  NOTE: the clock stands at 1

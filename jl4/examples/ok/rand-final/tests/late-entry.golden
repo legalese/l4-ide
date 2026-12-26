@@ -1,0 +1,79 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+late-entry.l4:13:1-15:33:
+  FULFILLED
+  NOTE: An obligation, MUST pay, was entered at 10, after its own deadline of 0, so it could never be met in time: it fails at 10, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+late-entry.l4:17:1-18:33:
+  FULFILLED
+  NOTE: An obligation, MUST pay, was entered at 10, after its own deadline of 0, so it could never be met in time: it fails at 10, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+late-entry.l4:21:1-23:33:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      deliver
+    at
+      14
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      13
+  NOTE: An obligation, MUST pay, was entered at 10, after its own deadline of 0, so it could never be met in time: it fails at 10, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+late-entry.l4:25:1-26:33:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      deliver
+    at
+      14
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      13
+  NOTE: An obligation, MUST pay, was entered at 10, after its own deadline of 0, so it could never be met in time: it fails at 10, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+late-entry.l4:36:1-38:33:
+  FULFILLED
+  NOTE: An obligation, MUST pay, was entered at 10, after its own deadline of 5, so it could never be met in time: it fails at 10, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+late-entry.l4:40:1-41:33:
+  FULFILLED
+  NOTE: An obligation, MUST pay, was entered at 10, after its own deadline of 5, so it could never be met in time: it fails at 10, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+late-entry.l4:47:1-49:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      5
+    but was only entered at, and so failed at
+      10
+  NOTE: An obligation, MUST pay, was entered at 10, after its own deadline of 5, so it could never be met in time: it fails at 10, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+late-entry.l4:51:1-52:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      5
+    but was only entered at, and so failed at
+      10
+  NOTE: An obligation, MUST pay, was entered at 10, after its own deadline of 5, so it could never be met in time: it fails at 10, when it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)

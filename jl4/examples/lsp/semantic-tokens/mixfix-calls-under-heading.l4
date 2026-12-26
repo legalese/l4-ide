@@ -1,0 +1,30 @@
+-- Semantic tokens over mixfix calls when the rules are defined under a
+-- section heading: each keyword is a function, each input a variable, and an
+-- operator or bracket next to a call keeps its token (AND after a postfix
+-- call, the brackets around one, OR after them).
+§ `Mixfix calls under a heading`
+
+GIVEN x IS A NUMBER, y IS A NUMBER
+GIVETH A BOOLEAN
+x `is at least` y MEANS x >= y
+
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+x `is positive` MEANS x > 0
+
+GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER
+GIVETH A BOOLEAN
+x `lies within` low high MEANS x >= low AND x <= high
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `infix and postfix` IF
+        n `is at least` 1
+    AND n `is positive`
+    AND n `is at least` 2
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `postfix in brackets` IF
+        (n `is positive`)
+    OR  n `lies within` 1 3

@@ -1,0 +1,41 @@
+IMPORT prelude
+
+-- The lessee must repair within 30; the repair needs access, which only the
+-- lessor can grant, and the lessor may grant it for the first 5 days only.
+DECLARE Party IS ONE OF Lessee, Lessor
+DECLARE Act IS ONE OF repair, `grant access`
+DECLARE Access IS ONE OF granted
+DECLARE Repair IS ONE OF repaired
+
+GIVEN `access record` IS A LIST OF Access
+GIVETH A BOOLEAN
+`access was granted` MEANS elem granted `access record`
+
+GIVEN `repair record` IS A LIST OF Repair
+GIVETH A BOOLEAN
+`the repair was made` MEANS elem repaired `repair record`
+
+GIVETH A DEONTIC Party Act
+lease MEANS `the repair` RAND `the access`
+
+GIVETH A DEONTIC Party Act
+`the repair` MEANS
+    PARTY Lessee
+    MUST  repair PROVIDED `access was granted` (RECALL ALL OFFICIAL's `access record`)
+    WITHIN 30
+    HENCE COMMIT `repair record` IS repaired
+          HENCE FULFILLED
+    LEST  BREACH BY Lessee
+
+GIVETH A DEONTIC Party Act
+`the access` MEANS
+    PARTY Lessor
+    MAY   `grant access`
+    WITHIN 5
+    HENCE COMMIT `access record` IS granted
+          HENCE FULFILLED
+    LEST  FULFILLED
+
+#TRACE lease AT 0 WITH
+  PARTY Lessor DOES `grant access` AT 2
+  PARTY Lessee DOES repair AT 10

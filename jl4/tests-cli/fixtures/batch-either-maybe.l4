@@ -1,0 +1,17 @@
+-- A {} for an EITHER input, and for a MAYBE of one. A {} is a value that is
+-- not known: an EITHER refuses it, naming the field, and a MAYBE reads it as
+-- NOTHING.
+
+@export default Which side of an EITHER, if any
+GIVEN e IS AN EITHER STRING NUMBER
+      m IS A MAYBE (EITHER STRING NUMBER)
+GIVETH A STRING
+DECIDE side IS
+  CONSIDER m
+    WHEN NOTHING THEN "nothing"
+    WHEN JUST x THEN
+      CONSIDER x
+        WHEN LEFT message THEN message
+        WHEN RIGHT amount THEN amount AS STRING
+
+#EVAL side (RIGHT 5) NOTHING

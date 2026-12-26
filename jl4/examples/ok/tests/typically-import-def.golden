@@ -1,2 +1,26 @@
 Parsing successful
 Typechecking successful
+typically-import-def.l4:8:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `colour` of `Paint` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-import-def.l4:10:32-49:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `note` of `Paint` the standard value NOTHING.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-import-def.l4:12:24-35:
+  I found a problem while checking the definition of `imported scaled`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `imported scaled` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-import-def.l4:14:26-41:
+  I found a problem while checking the definition of `imported scaled`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `colour` of `imported scaled` the standard value Green.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md

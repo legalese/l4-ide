@@ -1,0 +1,1538 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+regcf-2021-tests.l4:86:1-112:
+  assertion satisfied
+regcf-2021-tests.l4:87:1-112:
+  assertion satisfied
+regcf-2021-tests.l4:88:1-112:
+  assertion satisfied
+regcf-2021-tests.l4:89:1-112:
+  assertion satisfied
+regcf-2021-tests.l4:90:1-112:
+  assertion satisfied
+regcf-2021-tests.l4:91:1-112:
+  assertion satisfied
+regcf-2021-tests.l4:95:1-138:
+  assertion satisfied
+regcf-2021-tests.l4:96:1-138:
+  assertion satisfied
+regcf-2021-tests.l4:102:1-132:
+  assertion satisfied
+regcf-2021-tests.l4:103:1-132:
+  assertion satisfied
+regcf-2021-tests.l4:104:1-133:
+  assertion satisfied
+regcf-2021-tests.l4:105:1-133:
+  assertion satisfied
+regcf-2021-tests.l4:110:1-134:
+  assertion satisfied
+regcf-2021-tests.l4:111:1-134:
+  assertion satisfied
+regcf-2021-tests.l4:112:1-134:
+  assertion satisfied
+regcf-2021-tests.l4:113:1-134:
+  assertion satisfied
+regcf-2021-tests.l4:115:1-137:
+  assertion satisfied
+regcf-2021-tests.l4:116:1-137:
+  assertion satisfied
+regcf-2021-tests.l4:121:1-156:
+  assertion satisfied
+regcf-2021-tests.l4:122:1-156:
+  assertion satisfied
+regcf-2021-tests.l4:123:1-156:
+  assertion satisfied
+regcf-2021-tests.l4:124:1-156:
+  assertion satisfied
+regcf-2021-tests.l4:128:1-102:
+  assertion satisfied
+regcf-2021-tests.l4:129:1-102:
+  assertion satisfied
+regcf-2021-tests.l4:130:1-99:
+  assertion satisfied
+regcf-2021-tests.l4:131:1-99:
+  assertion satisfied
+regcf-2021-tests.l4:132:1-87:
+  assertion satisfied
+regcf-2021-tests.l4:133:1-87:
+  assertion satisfied
+regcf-2021-tests.l4:134:1-87:
+  assertion satisfied
+regcf-2021-tests.l4:135:1-87:
+  assertion satisfied
+regcf-2021-tests.l4:136:1-106:
+  assertion satisfied
+regcf-2021-tests.l4:137:1-106:
+  assertion satisfied
+regcf-2021-tests.l4:152:1-102:
+  assertion satisfied
+regcf-2021-tests.l4:153:1-102:
+  assertion satisfied
+regcf-2021-tests.l4:154:1-102:
+  assertion satisfied
+regcf-2021-tests.l4:155:1-102:
+  assertion satisfied
+regcf-2021-tests.l4:157:1-105:
+  assertion satisfied
+regcf-2021-tests.l4:158:1-105:
+  assertion satisfied
+regcf-2021-tests.l4:159:1-105:
+  assertion satisfied
+regcf-2021-tests.l4:160:1-105:
+  assertion satisfied
+regcf-2021-tests.l4:162:1-90:
+  assertion satisfied
+regcf-2021-tests.l4:163:1-90:
+  assertion satisfied
+regcf-2021-tests.l4:164:1-90:
+  assertion satisfied
+regcf-2021-tests.l4:165:1-90:
+  assertion satisfied
+regcf-2021-tests.l4:169:1-140:
+  assertion satisfied
+regcf-2021-tests.l4:170:1-157:
+  assertion satisfied
+regcf-2021-tests.l4:171:1-157:
+  assertion satisfied
+regcf-2021-tests.l4:172:1-157:
+  assertion satisfied
+regcf-2021-tests.l4:173:1-157:
+  assertion satisfied
+regcf-2021-tests.l4:179:1-121:
+  assertion satisfied
+regcf-2021-tests.l4:180:1-121:
+  assertion satisfied
+regcf-2021-tests.l4:183:1-122:
+  assertion satisfied
+regcf-2021-tests.l4:185:1-121:
+  assertion satisfied
+regcf-2021-tests.l4:190:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:191:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:192:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:195:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:196:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:200:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:201:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:202:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:203:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:207:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:208:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:211:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:212:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:215:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:216:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:217:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:220:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:221:1-112:
+  assertion satisfied
+regcf-2021-tests.l4:223:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:226:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:227:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:230:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:231:1-113:
+  assertion satisfied
+regcf-2021-tests.l4:233:1-122:
+  assertion satisfied
+regcf-2021-tests.l4:243:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:244:1-142:
+  assertion satisfied
+regcf-2021-tests.l4:245:1-121:
+  assertion satisfied
+regcf-2021-tests.l4:246:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:249:1-140:
+  assertion satisfied
+regcf-2021-tests.l4:250:1-140:
+  assertion satisfied
+regcf-2021-tests.l4:251:1-140:
+  assertion satisfied
+regcf-2021-tests.l4:252:1-140:
+  assertion satisfied
+regcf-2021-tests.l4:253:1-139:
+  assertion satisfied
+regcf-2021-tests.l4:254:1-139:
+  assertion satisfied
+regcf-2021-tests.l4:258:1-167:
+  assertion satisfied
+regcf-2021-tests.l4:259:1-140:
+  assertion satisfied
+regcf-2021-tests.l4:260:1-168:
+  assertion satisfied
+regcf-2021-tests.l4:261:1-141:
+  assertion satisfied
+regcf-2021-tests.l4:262:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:263:1-143:
+  assertion satisfied
+regcf-2021-tests.l4:267:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:268:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:269:1-283:
+  assertion satisfied
+regcf-2021-tests.l4:273:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:281:1-162:
+  assertion satisfied
+regcf-2021-tests.l4:282:1-162:
+  assertion satisfied
+regcf-2021-tests.l4:283:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:284:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:292:1-229:
+  FULFILLED
+regcf-2021-tests.l4:293:1-229:
+  FULFILLED
+regcf-2021-tests.l4:294:1-229:
+  FULFILLED
+regcf-2021-tests.l4:310:1-185:
+  assertion satisfied
+regcf-2021-tests.l4:311:1-185:
+  assertion satisfied
+regcf-2021-tests.l4:314:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:315:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:316:1-100:
+  assertion satisfied
+regcf-2021-tests.l4:319:1-176:
+  assertion satisfied
+regcf-2021-tests.l4:320:1-176:
+  assertion satisfied
+regcf-2021-tests.l4:321:1-176:
+  assertion satisfied
+regcf-2021-tests.l4:325:1-187:
+  assertion satisfied
+regcf-2021-tests.l4:326:1-187:
+  assertion satisfied
+regcf-2021-tests.l4:329:1-229:
+  assertion satisfied
+regcf-2021-tests.l4:333:1-231:
+  assertion satisfied
+regcf-2021-tests.l4:334:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:337:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:342:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:343:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:344:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:345:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:348:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:353:1-175:
+  assertion satisfied
+regcf-2021-tests.l4:361:1-189:
+  assertion satisfied
+regcf-2021-tests.l4:362:1-189:
+  assertion satisfied
+regcf-2021-tests.l4:363:1-190:
+  assertion satisfied
+regcf-2021-tests.l4:364:1-190:
+  assertion satisfied
+regcf-2021-tests.l4:366:1-191:
+  assertion satisfied
+regcf-2021-tests.l4:372:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:373:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:374:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:377:1-187:
+  assertion satisfied
+regcf-2021-tests.l4:378:1-187:
+  assertion satisfied
+regcf-2021-tests.l4:379:1-189:
+  assertion satisfied
+regcf-2021-tests.l4:380:1-188:
+  assertion satisfied
+regcf-2021-tests.l4:390:1-251:
+  assertion satisfied
+regcf-2021-tests.l4:391:1-252:
+  assertion satisfied
+regcf-2021-tests.l4:392:1-252:
+  assertion satisfied
+regcf-2021-tests.l4:393:1-252:
+  assertion satisfied
+regcf-2021-tests.l4:413:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:414:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:415:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:416:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:418:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:419:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:422:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:423:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:424:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:425:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:426:1-158:
+  assertion satisfied
+regcf-2021-tests.l4:429:1-136:
+  assertion satisfied
+regcf-2021-tests.l4:430:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:435:1-230:
+  DEONTIC BREACHED:
+    party
+      Issuer
+    who did action
+      `solicit or accept money or other consideration, or any commitment`
+    at
+      3
+    violated the prohibition binding party
+      Issuer
+    who must not do the action
+      `solicit or accept money or other consideration, or any commitment`
+    the violation was at
+      3
+regcf-2021-tests.l4:436:1-246:
+  PARTY Issuer MUST NOT `solicit or accept money or other consideration, or any commitment` WITHIN 7 HENCE FULFILLED
+  NOTE: the clock stands at 3
+regcf-2021-tests.l4:451:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:452:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:453:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:454:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:455:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:456:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:457:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:460:1-144:
+  assertion satisfied
+regcf-2021-tests.l4:461:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:462:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:463:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:464:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:497:1-183:
+  assertion satisfied
+regcf-2021-tests.l4:498:1-183:
+  assertion satisfied
+regcf-2021-tests.l4:499:1-183:
+  assertion satisfied
+regcf-2021-tests.l4:500:1-183:
+  assertion satisfied
+regcf-2021-tests.l4:503:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:504:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:505:1-182:
+  assertion satisfied
+regcf-2021-tests.l4:506:1-182:
+  assertion satisfied
+regcf-2021-tests.l4:508:1-180:
+  assertion satisfied
+regcf-2021-tests.l4:509:1-180:
+  assertion satisfied
+regcf-2021-tests.l4:515:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:516:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:517:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:520:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:521:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:522:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:524:1-208:
+  assertion satisfied
+regcf-2021-tests.l4:525:1-209:
+  assertion satisfied
+regcf-2021-tests.l4:527:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:528:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:531:1-157:
+  assertion satisfied
+regcf-2021-tests.l4:532:1-157:
+  assertion satisfied
+regcf-2021-tests.l4:533:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:534:1-152:
+  assertion satisfied
+regcf-2021-tests.l4:535:1-152:
+  assertion satisfied
+regcf-2021-tests.l4:536:1-152:
+  assertion satisfied
+regcf-2021-tests.l4:537:1-180:
+  assertion satisfied
+regcf-2021-tests.l4:538:1-180:
+  assertion satisfied
+regcf-2021-tests.l4:539:1-180:
+  assertion satisfied
+regcf-2021-tests.l4:545:1-275:
+  FULFILLED
+regcf-2021-tests.l4:546:1-275:
+  DEONTIC BREACHED:
+    party
+      Issuer
+    who did action
+      `advertise the terms of the offering`
+    at
+      3
+    violated the prohibition binding party
+      Issuer
+    who must not do the action
+      `advertise the terms of the offering`
+    the violation was at
+      3
+regcf-2021-tests.l4:557:1-163:
+  assertion satisfied
+regcf-2021-tests.l4:558:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:559:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:560:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:561:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:562:1-163:
+  assertion satisfied
+regcf-2021-tests.l4:563:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:564:1-165:
+  assertion satisfied
+regcf-2021-tests.l4:565:1-165:
+  assertion satisfied
+regcf-2021-tests.l4:566:1-165:
+  assertion satisfied
+regcf-2021-tests.l4:567:1-165:
+  assertion satisfied
+regcf-2021-tests.l4:568:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:579:1-106:
+  assertion satisfied
+regcf-2021-tests.l4:580:1-107:
+  assertion satisfied
+regcf-2021-tests.l4:581:1-107:
+  assertion satisfied
+regcf-2021-tests.l4:582:1-107:
+  assertion satisfied
+regcf-2021-tests.l4:583:1-107:
+  assertion satisfied
+regcf-2021-tests.l4:584:1-106:
+  assertion satisfied
+regcf-2021-tests.l4:599:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:600:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:601:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:602:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:603:1-167:
+  assertion satisfied
+regcf-2021-tests.l4:604:1-166:
+  assertion satisfied
+regcf-2021-tests.l4:606:1-168:
+  assertion satisfied
+regcf-2021-tests.l4:607:1-167:
+  assertion satisfied
+regcf-2021-tests.l4:609:1-166:
+  assertion satisfied
+regcf-2021-tests.l4:610:1-165:
+  assertion satisfied
+regcf-2021-tests.l4:611:1-165:
+  assertion satisfied
+regcf-2021-tests.l4:612:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:614:1-168:
+  assertion satisfied
+regcf-2021-tests.l4:615:1-169:
+  assertion satisfied
+regcf-2021-tests.l4:616:1-169:
+  assertion satisfied
+regcf-2021-tests.l4:617:1-169:
+  assertion satisfied
+regcf-2021-tests.l4:618:1-169:
+  assertion satisfied
+regcf-2021-tests.l4:619:1-168:
+  assertion satisfied
+regcf-2021-tests.l4:651:1-169:
+  assertion satisfied
+regcf-2021-tests.l4:652:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:653:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:654:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:655:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:656:1-169:
+  assertion satisfied
+regcf-2021-tests.l4:658:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:659:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:660:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:661:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:662:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:663:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:664:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:665:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:666:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:667:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:671:1-180:
+  assertion satisfied
+regcf-2021-tests.l4:672:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:673:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:674:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:675:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:676:1-180:
+  assertion satisfied
+regcf-2021-tests.l4:677:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:678:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:679:1-182:
+  assertion satisfied
+regcf-2021-tests.l4:680:1-182:
+  assertion satisfied
+regcf-2021-tests.l4:681:1-182:
+  assertion satisfied
+regcf-2021-tests.l4:682:1-182:
+  assertion satisfied
+regcf-2021-tests.l4:683:1-181:
+  assertion satisfied
+regcf-2021-tests.l4:775:1-236:
+  assertion satisfied
+regcf-2021-tests.l4:776:1-237:
+  assertion satisfied
+regcf-2021-tests.l4:777:1-237:
+  assertion satisfied
+regcf-2021-tests.l4:778:1-237:
+  assertion satisfied
+regcf-2021-tests.l4:779:1-237:
+  assertion satisfied
+regcf-2021-tests.l4:780:1-236:
+  assertion satisfied
+regcf-2021-tests.l4:783:1-245:
+  assertion satisfied
+regcf-2021-tests.l4:784:1-246:
+  assertion satisfied
+regcf-2021-tests.l4:785:1-246:
+  assertion satisfied
+regcf-2021-tests.l4:786:1-246:
+  assertion satisfied
+regcf-2021-tests.l4:787:1-246:
+  assertion satisfied
+regcf-2021-tests.l4:788:1-245:
+  assertion satisfied
+regcf-2021-tests.l4:790:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:791:1-244:
+  assertion satisfied
+regcf-2021-tests.l4:792:1-244:
+  assertion satisfied
+regcf-2021-tests.l4:793:1-244:
+  assertion satisfied
+regcf-2021-tests.l4:794:1-244:
+  assertion satisfied
+regcf-2021-tests.l4:795:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:799:1-224:
+  assertion satisfied
+regcf-2021-tests.l4:800:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:801:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:802:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:803:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:804:1-224:
+  assertion satisfied
+regcf-2021-tests.l4:806:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:807:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:808:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:809:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:810:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:811:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:813:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:814:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:815:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:816:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:817:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:818:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:823:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:824:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:825:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:826:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:827:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:828:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:829:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:830:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:831:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:832:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:833:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:834:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:835:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:836:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:837:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:838:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:839:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:840:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:841:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:842:1-283:
+  assertion satisfied
+regcf-2021-tests.l4:843:1-283:
+  assertion satisfied
+regcf-2021-tests.l4:844:1-283:
+  assertion satisfied
+regcf-2021-tests.l4:845:1-283:
+  assertion satisfied
+regcf-2021-tests.l4:846:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:857:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:858:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:859:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:860:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:862:1-229:
+  assertion satisfied
+regcf-2021-tests.l4:863:1-229:
+  assertion satisfied
+regcf-2021-tests.l4:864:1-227:
+  assertion satisfied
+regcf-2021-tests.l4:865:1-227:
+  assertion satisfied
+regcf-2021-tests.l4:867:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:868:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:869:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:870:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:874:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:875:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:876:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:877:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:881:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:882:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:883:1-234:
+  assertion satisfied
+regcf-2021-tests.l4:884:1-234:
+  assertion satisfied
+regcf-2021-tests.l4:888:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:889:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:896:1-227:
+  assertion satisfied
+regcf-2021-tests.l4:897:1-227:
+  assertion satisfied
+regcf-2021-tests.l4:899:1-227:
+  assertion satisfied
+regcf-2021-tests.l4:900:1-227:
+  assertion satisfied
+regcf-2021-tests.l4:902:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:903:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:905:1-234:
+  assertion satisfied
+regcf-2021-tests.l4:906:1-234:
+  assertion satisfied
+regcf-2021-tests.l4:907:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:908:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:912:1-228:
+  assertion satisfied
+regcf-2021-tests.l4:913:1-229:
+  assertion satisfied
+regcf-2021-tests.l4:914:1-229:
+  assertion satisfied
+regcf-2021-tests.l4:915:1-228:
+  assertion satisfied
+regcf-2021-tests.l4:920:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:921:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:922:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:923:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:925:1-280:
+  assertion satisfied
+regcf-2021-tests.l4:926:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:927:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:928:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:929:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:930:1-280:
+  assertion satisfied
+regcf-2021-tests.l4:931:1-280:
+  assertion satisfied
+regcf-2021-tests.l4:932:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:933:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:934:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:935:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:936:1-280:
+  assertion satisfied
+regcf-2021-tests.l4:941:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:942:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:943:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:944:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:945:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:946:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:947:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:948:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:949:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:950:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:951:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:952:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:953:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:954:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:955:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:956:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:957:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:958:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:961:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:962:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:963:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:964:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:965:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:966:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:969:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:970:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:979:1-187:
+  assertion satisfied
+regcf-2021-tests.l4:980:1-188:
+  assertion satisfied
+regcf-2021-tests.l4:981:1-188:
+  assertion satisfied
+regcf-2021-tests.l4:982:1-188:
+  assertion satisfied
+regcf-2021-tests.l4:983:1-184:
+  assertion satisfied
+regcf-2021-tests.l4:984:1-183:
+  assertion satisfied
+regcf-2021-tests.l4:985:1-185:
+  assertion satisfied
+regcf-2021-tests.l4:986:1-184:
+  assertion satisfied
+regcf-2021-tests.l4:1019:1-173:
+  assertion satisfied
+regcf-2021-tests.l4:1020:1-173:
+  assertion satisfied
+regcf-2021-tests.l4:1021:1-173:
+  assertion satisfied
+regcf-2021-tests.l4:1023:1-174:
+  assertion satisfied
+regcf-2021-tests.l4:1024:1-174:
+  assertion satisfied
+regcf-2021-tests.l4:1025:1-174:
+  assertion satisfied
+regcf-2021-tests.l4:1027:1-185:
+  assertion satisfied
+regcf-2021-tests.l4:1028:1-185:
+  assertion satisfied
+regcf-2021-tests.l4:1029:1-185:
+  assertion satisfied
+regcf-2021-tests.l4:1031:1-184:
+  assertion satisfied
+regcf-2021-tests.l4:1032:1-184:
+  assertion satisfied
+regcf-2021-tests.l4:1034:1-186:
+  assertion satisfied
+regcf-2021-tests.l4:1035:1-186:
+  assertion satisfied
+regcf-2021-tests.l4:1047:1-172:
+  assertion satisfied
+regcf-2021-tests.l4:1049:1-176:
+  assertion satisfied
+regcf-2021-tests.l4:1050:1-176:
+  assertion satisfied
+regcf-2021-tests.l4:1051:1-176:
+  assertion satisfied
+regcf-2021-tests.l4:1052:1-183:
+  assertion satisfied
+regcf-2021-tests.l4:1054:1-172:
+  assertion satisfied
+regcf-2021-tests.l4:1056:1-234:
+  assertion satisfied
+regcf-2021-tests.l4:1058:1-231:
+  assertion satisfied
+regcf-2021-tests.l4:1060:1-234:
+  assertion satisfied
+regcf-2021-tests.l4:1062:1-234:
+  assertion satisfied
+regcf-2021-tests.l4:1064:1-231:
+  assertion satisfied
+regcf-2021-tests.l4:1066:1-174:
+  assertion satisfied
+regcf-2021-tests.l4:1068:1-176:
+  assertion satisfied
+regcf-2021-tests.l4:1069:1-176:
+  assertion satisfied
+regcf-2021-tests.l4:1087:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1088:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1089:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1090:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1091:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1092:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1093:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1094:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1095:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1096:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1097:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1098:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1100:1-192:
+  assertion satisfied
+regcf-2021-tests.l4:1101:1-193:
+  assertion satisfied
+regcf-2021-tests.l4:1102:1-193:
+  assertion satisfied
+regcf-2021-tests.l4:1103:1-193:
+  assertion satisfied
+regcf-2021-tests.l4:1104:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1105:1-193:
+  assertion satisfied
+regcf-2021-tests.l4:1106:1-193:
+  assertion satisfied
+regcf-2021-tests.l4:1107:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1108:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1109:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1110:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1111:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1113:1-193:
+  assertion satisfied
+regcf-2021-tests.l4:1114:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1115:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1116:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1117:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1118:1-194:
+  assertion satisfied
+regcf-2021-tests.l4:1122:1-168:
+  assertion satisfied
+regcf-2021-tests.l4:1123:1-169:
+  assertion satisfied
+regcf-2021-tests.l4:1124:1-197:
+  assertion satisfied
+regcf-2021-tests.l4:1125:1-198:
+  assertion satisfied
+regcf-2021-tests.l4:1126:1-148:
+  assertion satisfied
+regcf-2021-tests.l4:1127:1-149:
+  assertion satisfied
+regcf-2021-tests.l4:1128:1-148:
+  assertion satisfied
+regcf-2021-tests.l4:1129:1-149:
+  assertion satisfied
+regcf-2021-tests.l4:1130:1-192:
+  assertion satisfied
+regcf-2021-tests.l4:1131:1-193:
+  assertion satisfied
+regcf-2021-tests.l4:1132:1-184:
+  assertion satisfied
+regcf-2021-tests.l4:1133:1-185:
+  assertion satisfied
+regcf-2021-tests.l4:1134:1-168:
+  assertion satisfied
+regcf-2021-tests.l4:1135:1-169:
+  assertion satisfied
+regcf-2021-tests.l4:1136:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:1137:1-161:
+  assertion satisfied
+regcf-2021-tests.l4:1138:1-209:
+  assertion satisfied
+regcf-2021-tests.l4:1139:1-210:
+  assertion satisfied
+regcf-2021-tests.l4:1140:1-163:
+  assertion satisfied
+regcf-2021-tests.l4:1141:1-164:
+  assertion satisfied
+regcf-2021-tests.l4:1142:1-135:
+  assertion satisfied
+regcf-2021-tests.l4:1143:1-136:
+  assertion satisfied
+regcf-2021-tests.l4:1144:1-144:
+  assertion satisfied
+regcf-2021-tests.l4:1145:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1146:1-172:
+  assertion satisfied
+regcf-2021-tests.l4:1147:1-173:
+  assertion satisfied
+regcf-2021-tests.l4:1148:1-173:
+  assertion satisfied
+regcf-2021-tests.l4:1149:1-174:
+  assertion satisfied
+regcf-2021-tests.l4:1150:1-184:
+  assertion satisfied
+regcf-2021-tests.l4:1151:1-185:
+  assertion satisfied
+regcf-2021-tests.l4:1152:1-240:
+  assertion satisfied
+regcf-2021-tests.l4:1153:1-241:
+  assertion satisfied
+regcf-2021-tests.l4:1154:1-187:
+  assertion satisfied
+regcf-2021-tests.l4:1155:1-188:
+  assertion satisfied
+regcf-2021-tests.l4:1156:1-106:
+  assertion satisfied
+regcf-2021-tests.l4:1157:1-107:
+  assertion satisfied
+regcf-2021-tests.l4:1158:1-205:
+  assertion satisfied
+regcf-2021-tests.l4:1159:1-206:
+  assertion satisfied
+regcf-2021-tests.l4:1160:1-212:
+  assertion satisfied
+regcf-2021-tests.l4:1161:1-213:
+  assertion satisfied
+regcf-2021-tests.l4:1162:1-95:
+  assertion satisfied
+regcf-2021-tests.l4:1163:1-96:
+  assertion satisfied
+regcf-2021-tests.l4:1164:1-107:
+  assertion satisfied
+regcf-2021-tests.l4:1165:1-108:
+  assertion satisfied
+regcf-2021-tests.l4:1166:1-110:
+  assertion satisfied
+regcf-2021-tests.l4:1167:1-111:
+  assertion satisfied
+regcf-2021-tests.l4:1168:1-234:
+  assertion satisfied
+regcf-2021-tests.l4:1169:1-235:
+  assertion satisfied
+regcf-2021-tests.l4:1170:1-231:
+  assertion satisfied
+regcf-2021-tests.l4:1171:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:1172:1-240:
+  assertion satisfied
+regcf-2021-tests.l4:1173:1-241:
+  assertion satisfied
+regcf-2021-tests.l4:1174:1-252:
+  assertion satisfied
+regcf-2021-tests.l4:1175:1-253:
+  assertion satisfied
+regcf-2021-tests.l4:1176:1-159:
+  assertion satisfied
+regcf-2021-tests.l4:1177:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:1178:1-231:
+  assertion satisfied
+regcf-2021-tests.l4:1179:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:1180:1-254:
+  assertion satisfied
+regcf-2021-tests.l4:1181:1-255:
+  assertion satisfied
+regcf-2021-tests.l4:1182:1-191:
+  assertion satisfied
+regcf-2021-tests.l4:1183:1-192:
+  assertion satisfied
+regcf-2021-tests.l4:1184:1-192:
+  assertion satisfied
+regcf-2021-tests.l4:1185:1-193:
+  assertion satisfied
+regcf-2021-tests.l4:1186:1-214:
+  assertion satisfied
+regcf-2021-tests.l4:1187:1-215:
+  assertion satisfied
+regcf-2021-tests.l4:1188:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:1189:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:1190:1-160:
+  assertion satisfied
+regcf-2021-tests.l4:1191:1-161:
+  assertion satisfied
+regcf-2021-tests.l4:1192:1-142:
+  assertion satisfied
+regcf-2021-tests.l4:1193:1-143:
+  assertion satisfied
+regcf-2021-tests.l4:1196:1-166:
+  assertion satisfied
+regcf-2021-tests.l4:1197:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1198:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1199:1-182:
+  assertion satisfied
+regcf-2021-tests.l4:1200:1-152:
+  assertion satisfied
+regcf-2021-tests.l4:1201:1-170:
+  assertion satisfied
+regcf-2021-tests.l4:1202:1-182:
+  assertion satisfied
+regcf-2021-tests.l4:1203:1-203:
+  assertion satisfied
+regcf-2021-tests.l4:1223:1-167:
+  assertion satisfied
+regcf-2021-tests.l4:1224:1-167:
+  assertion satisfied
+regcf-2021-tests.l4:1225:1-277:
+  assertion satisfied
+regcf-2021-tests.l4:1226:1-276:
+  assertion satisfied
+regcf-2021-tests.l4:1250:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1251:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1253:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1254:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1256:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1257:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1258:1-197:
+  assertion satisfied
+regcf-2021-tests.l4:1259:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1260:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1261:1-197:
+  assertion satisfied
+regcf-2021-tests.l4:1262:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1264:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1265:1-198:
+  assertion satisfied
+regcf-2021-tests.l4:1267:1-197:
+  assertion satisfied
+regcf-2021-tests.l4:1268:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1269:1-198:
+  assertion satisfied
+regcf-2021-tests.l4:1270:1-200:
+  assertion satisfied
+regcf-2021-tests.l4:1271:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1272:1-197:
+  assertion satisfied
+regcf-2021-tests.l4:1273:1-200:
+  assertion satisfied
+regcf-2021-tests.l4:1275:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1276:1-199:
+  assertion satisfied
+regcf-2021-tests.l4:1277:1-200:
+  assertion satisfied
+regcf-2021-tests.l4:1280:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:1281:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:1283:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:1284:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:1285:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:1286:1-227:
+  assertion satisfied
+regcf-2021-tests.l4:1287:1-227:
+  assertion satisfied
+regcf-2021-tests.l4:1288:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:1289:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:1290:1-225:
+  assertion satisfied
+regcf-2021-tests.l4:1291:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:1292:1-231:
+  assertion satisfied
+regcf-2021-tests.l4:1294:1-138:
+  assertion satisfied
+regcf-2021-tests.l4:1295:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:1298:1-208:
+  assertion satisfied
+regcf-2021-tests.l4:1299:1-208:
+  assertion satisfied
+regcf-2021-tests.l4:1300:1-208:
+  assertion satisfied
+regcf-2021-tests.l4:1301:1-209:
+  assertion satisfied
+regcf-2021-tests.l4:1302:1-213:
+  assertion satisfied
+regcf-2021-tests.l4:1306:1-363:
+  assertion satisfied
+regcf-2021-tests.l4:1307:1-271:
+  assertion satisfied
+regcf-2021-tests.l4:1308:1-364:
+  assertion satisfied
+regcf-2021-tests.l4:1309:1-364:
+  assertion satisfied
+regcf-2021-tests.l4:1310:1-365:
+  assertion satisfied
+regcf-2021-tests.l4:1311:1-363:
+  assertion satisfied
+regcf-2021-tests.l4:1312:1-363:
+  assertion satisfied
+regcf-2021-tests.l4:1313:1-369:
+  assertion satisfied
+regcf-2021-tests.l4:1314:1-368:
+  assertion satisfied
+regcf-2021-tests.l4:1334:1-121:
+  assertion satisfied
+regcf-2021-tests.l4:1335:1-122:
+  assertion satisfied
+regcf-2021-tests.l4:1336:1-119:
+  assertion satisfied
+regcf-2021-tests.l4:1338:1-101:
+  assertion satisfied
+regcf-2021-tests.l4:1339:1-102:
+  assertion satisfied
+regcf-2021-tests.l4:1340:1-98:
+  assertion satisfied
+regcf-2021-tests.l4:1342:1-198:
+  assertion satisfied
+regcf-2021-tests.l4:1343:1-199:
+  assertion satisfied
+regcf-2021-tests.l4:1344:1-195:
+  assertion satisfied
+regcf-2021-tests.l4:1346:1-201:
+  assertion satisfied
+regcf-2021-tests.l4:1347:1-202:
+  assertion satisfied
+regcf-2021-tests.l4:1348:1-198:
+  assertion satisfied
+regcf-2021-tests.l4:1350:1-141:
+  assertion satisfied
+regcf-2021-tests.l4:1351:1-142:
+  assertion satisfied
+regcf-2021-tests.l4:1352:1-139:
+  assertion satisfied
+regcf-2021-tests.l4:1354:1-248:
+  assertion satisfied
+regcf-2021-tests.l4:1355:1-249:
+  assertion satisfied
+regcf-2021-tests.l4:1356:1-245:
+  assertion satisfied
+regcf-2021-tests.l4:1358:1-300:
+  assertion satisfied
+regcf-2021-tests.l4:1359:1-301:
+  assertion satisfied
+regcf-2021-tests.l4:1360:1-298:
+  assertion satisfied
+regcf-2021-tests.l4:1362:1-247:
+  assertion satisfied
+regcf-2021-tests.l4:1363:1-248:
+  assertion satisfied
+regcf-2021-tests.l4:1364:1-245:
+  assertion satisfied
+regcf-2021-tests.l4:1366:1-250:
+  assertion satisfied
+regcf-2021-tests.l4:1367:1-251:
+  assertion satisfied
+regcf-2021-tests.l4:1368:1-247:
+  assertion satisfied
+regcf-2021-tests.l4:1370:1-247:
+  assertion satisfied
+regcf-2021-tests.l4:1371:1-248:
+  assertion satisfied
+regcf-2021-tests.l4:1372:1-244:
+  assertion satisfied
+regcf-2021-tests.l4:1374:1-235:
+  assertion satisfied
+regcf-2021-tests.l4:1375:1-236:
+  assertion satisfied
+regcf-2021-tests.l4:1376:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:1378:1-284:
+  assertion satisfied
+regcf-2021-tests.l4:1379:1-285:
+  assertion satisfied
+regcf-2021-tests.l4:1380:1-281:
+  assertion satisfied
+regcf-2021-tests.l4:1382:1-199:
+  assertion satisfied
+regcf-2021-tests.l4:1383:1-200:
+  assertion satisfied
+regcf-2021-tests.l4:1384:1-196:
+  assertion satisfied
+regcf-2021-tests.l4:1386:1-229:
+  assertion satisfied
+regcf-2021-tests.l4:1387:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:1388:1-226:
+  assertion satisfied
+regcf-2021-tests.l4:1390:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:1391:1-231:
+  assertion satisfied
+regcf-2021-tests.l4:1392:1-228:
+  assertion satisfied
+regcf-2021-tests.l4:1394:1-213:
+  assertion satisfied
+regcf-2021-tests.l4:1395:1-214:
+  assertion satisfied
+regcf-2021-tests.l4:1396:1-211:
+  assertion satisfied
+regcf-2021-tests.l4:1398:1-213:
+  assertion satisfied
+regcf-2021-tests.l4:1399:1-214:
+  assertion satisfied
+regcf-2021-tests.l4:1400:1-210:
+  assertion satisfied
+regcf-2021-tests.l4:1402:1-368:
+  assertion satisfied
+regcf-2021-tests.l4:1403:1-369:
+  assertion satisfied
+regcf-2021-tests.l4:1404:1-366:
+  assertion satisfied
+regcf-2021-tests.l4:1406:1-255:
+  assertion satisfied
+regcf-2021-tests.l4:1407:1-256:
+  assertion satisfied
+regcf-2021-tests.l4:1408:1-253:
+  assertion satisfied
+regcf-2021-tests.l4:1410:1-232:
+  assertion satisfied
+regcf-2021-tests.l4:1411:1-233:
+  assertion satisfied
+regcf-2021-tests.l4:1412:1-230:
+  assertion satisfied
+regcf-2021-tests.l4:1414:1-239:
+  assertion satisfied
+regcf-2021-tests.l4:1415:1-240:
+  assertion satisfied
+regcf-2021-tests.l4:1416:1-236:
+  assertion satisfied
+regcf-2021-tests.l4:1418:1-245:
+  assertion satisfied
+regcf-2021-tests.l4:1419:1-246:
+  assertion satisfied
+regcf-2021-tests.l4:1420:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:1422:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:1423:1-244:
+  assertion satisfied
+regcf-2021-tests.l4:1424:1-240:
+  assertion satisfied
+regcf-2021-tests.l4:1426:1-218:
+  assertion satisfied
+regcf-2021-tests.l4:1427:1-219:
+  assertion satisfied
+regcf-2021-tests.l4:1428:1-215:
+  assertion satisfied
+regcf-2021-tests.l4:1430:1-275:
+  assertion satisfied
+regcf-2021-tests.l4:1431:1-276:
+  assertion satisfied
+regcf-2021-tests.l4:1432:1-273:
+  assertion satisfied
+regcf-2021-tests.l4:1434:1-242:
+  assertion satisfied
+regcf-2021-tests.l4:1435:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:1436:1-240:
+  assertion satisfied
+regcf-2021-tests.l4:1438:1-242:
+  assertion satisfied
+regcf-2021-tests.l4:1439:1-243:
+  assertion satisfied
+regcf-2021-tests.l4:1440:1-239:
+  assertion satisfied
+regcf-2021-tests.l4:1442:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:1443:1-172:
+  assertion satisfied
+regcf-2021-tests.l4:1444:1-171:
+  assertion satisfied
+regcf-2021-tests.l4:1452:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:1453:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:1454:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:1455:1-109:
+  assertion satisfied
+regcf-2021-tests.l4:1456:1-112:
+  assertion satisfied
+regcf-2021-tests.l4:1457:1-138:
+  assertion satisfied
+regcf-2021-tests.l4:1458:1-143:
+  assertion satisfied
+regcf-2021-tests.l4:1459:1-106:
+  assertion satisfied
+regcf-2021-tests.l4:1460:1-108:
+  assertion satisfied
+regcf-2021-tests.l4:1461:1-101:
+  assertion satisfied
+regcf-2021-tests.l4:1462:1-115:
+  assertion satisfied
+regcf-2021-tests.l4:1463:1-149:
+  assertion satisfied
+regcf-2021-tests.l4:1464:1-141:
+  assertion satisfied
+regcf-2021-tests.l4:1465:1-139:
+  assertion satisfied
+regcf-2021-tests.l4:1466:1-219:
+  assertion satisfied
+regcf-2021-tests.l4:1467:1-116:
+  assertion satisfied
+regcf-2021-tests.l4:1468:1-111:
+  assertion satisfied
+regcf-2021-tests.l4:1512:1-144:
+  assertion satisfied
+regcf-2021-tests.l4:1514:1-143:
+  assertion satisfied
+regcf-2021-tests.l4:1516:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1518:1-144:
+  assertion satisfied
+regcf-2021-tests.l4:1522:1-144:
+  assertion satisfied
+regcf-2021-tests.l4:1524:1-143:
+  assertion satisfied
+regcf-2021-tests.l4:1526:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1528:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1532:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1534:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1536:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1538:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1540:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1544:1-144:
+  assertion satisfied
+regcf-2021-tests.l4:1546:1-144:
+  assertion satisfied
+regcf-2021-tests.l4:1548:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1550:1-149:
+  assertion satisfied
+regcf-2021-tests.l4:1552:1-147:
+  assertion satisfied
+regcf-2021-tests.l4:1556:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1558:1-144:
+  assertion satisfied
+regcf-2021-tests.l4:1560:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1562:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1566:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1568:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1570:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1572:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1574:1-147:
+  assertion satisfied
+regcf-2021-tests.l4:1576:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1599:1-282:
+  assertion satisfied
+regcf-2021-tests.l4:1601:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:1602:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:1605:1-122:
+  assertion satisfied
+regcf-2021-tests.l4:1606:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:1607:1-122:
+  assertion satisfied
+regcf-2021-tests.l4:1608:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:1609:1-122:
+  assertion satisfied
+regcf-2021-tests.l4:1610:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:1611:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:1613:1-128:
+  assertion satisfied
+regcf-2021-tests.l4:1614:1-127:
+  assertion satisfied
+regcf-2021-tests.l4:1617:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:1618:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:1619:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:1620:1-126:
+  assertion satisfied
+regcf-2021-tests.l4:1621:1-125:
+  assertion satisfied
+regcf-2021-tests.l4:1623:1-129:
+  assertion satisfied
+regcf-2021-tests.l4:1624:1-128:
+  assertion satisfied
+regcf-2021-tests.l4:1626:1-123:
+  assertion satisfied
+regcf-2021-tests.l4:1627:1-124:
+  assertion satisfied
+regcf-2021-tests.l4:1634:1-146:
+  assertion satisfied
+regcf-2021-tests.l4:1636:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1638:1-145:
+  assertion satisfied
+regcf-2021-tests.l4:1640:1-145:
+  assertion satisfied

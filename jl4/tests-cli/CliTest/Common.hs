@@ -199,9 +199,14 @@ runL4In mCwd mEnv bin args = do
 -- regresses, never answers at all; an in-process test of that would hang the
 -- suite instead of failing it.
 runL4Within :: Int -> FilePath -> [String] -> IO (Maybe Output)
-runL4Within seconds bin args = do
+runL4Within seconds = runL4WithinEnv seconds Nothing
+
+-- | 'runL4Within' with the environment of the child chosen by the test, as
+-- 'runL4WithEnv' does.
+runL4WithinEnv :: Int -> Maybe [(String, String)] -> FilePath -> [String] -> IO (Maybe Output)
+runL4WithinEnv seconds mEnv bin args = do
   let cp = (proc bin args)
-        { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe }
+        { std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe, env = mEnv }
   (Just hin, Just hout, Just herr, ph) <- createProcess cp
   hClose hin
   hSetBinaryMode hout True
@@ -345,6 +350,40 @@ jsonEnvelope bin args = do
       expectationFailure ("JSON parse failed: " ++ err ++ "\nstdout:\n" ++ sout)
       error "unreachable"
 
+-- | Lines of @l4 run@'s text without those that say where a number trace's
+-- clock stands (@NOTE: the clock stands at 5@, legalese/l4-ide#1135). The tests
+-- that read a result's residual out of the text and compare it with another
+-- reading of the same residual (the states of @l4 explore@, the verdicts of the
+-- ledger) compare the residual, which that line is no part of.
+withoutClockLines :: [String] -> [String]
+withoutClockLines = filter (not . ("NOTE: the clock stands at" `isPrefixOf`) . dropWhile (== ' '))
+
+-- | A command's diagnostics without the deprecation warnings about @TYPICALLY@
+-- and @WITHAL@ ('lint/deprecated-typically', 'lint/deprecated-withal'). Each
+-- clause of a fixture that uses them draws one, naming the field or input and
+-- its default, so a test that says something is NOT in the diagnostics of such
+-- a fixture, a field or the word @TYPICALLY@, means the rest of them.
+--
+-- A diagnostic is its @File:@ line and the lines under it that are indented or
+-- blank, and no more: the first line after it that is neither is not part of
+-- it. The fidelity report of @l4 export --fidelity-report@ follows the
+-- diagnostics on the same stream, and is what such a test is about.
+withoutDeprecationWarnings :: String -> String
+withoutDeprecationWarnings = unlines . concat . filter (not . deprecation) . diagnostics . lines
+  where
+    deprecation d = any isDeprecationCode d
+    isDeprecationCode l =
+      let l' = dropWhile (== ' ') l
+      in "Code:" `isPrefixOf` l'
+           && any (`isInfixOf` l') ["lint/deprecated-typically", "lint/deprecated-withal"]
+    diagnostics [] = []
+    diagnostics (l : ls)
+      | "File:" `isPrefixOf` l =
+          let (body, rest) = span indentedOrBlank ls
+          in (l : body) : diagnostics rest
+      | otherwise = [l] : diagnostics ls
+    indentedOrBlank x = null (dropWhile (== ' ') x) || " " `isPrefixOf` x
+
 objField :: Value -> String -> Maybe Value
 objField (Object km) k = KeyMap.lookup (Key.fromString k) km
 objField _ _ = Nothing
@@ -393,20 +432,40 @@ shouldNotContain' what haystack needle =
 -- An SMT solver (l4 prove, and the Catala witness gate)
 ----------------------------------------------------------------------------
 
+-- | Whether a solver can be found, as @l4 prove@ itself finds one
+-- (@Z3_EXE@, then @z3@ on @PATH@).
+z3Found :: IO Bool
+z3Found = do
+  configured <- lookupEnv "Z3_EXE"
+  case configured of
+    Just p | not (null p) -> pure True
+    _ -> maybe False (const True) <$> findExecutable "z3"
+
 -- | Run the body only when a solver can be found, as @l4 prove@ itself finds
 -- one (@Z3_EXE@, then @z3@ on @PATH@).
 withZ3 :: IO () -> IO ()
 withZ3 act = do
-  configured <- lookupEnv "Z3_EXE"
-  found <- case configured of
-    Just p | not (null p) -> pure True
-    _ -> maybe False (const True) <$> findExecutable "z3"
+  found <- z3Found
   required <- lookupEnv "Z3_CHECK_REQUIRED"
   if found
     then act
     else if required == Just "1"
       then expectationFailure "Z3_CHECK_REQUIRED=1, but no z3 was found (set Z3_EXE or put z3 on PATH)"
       else pendingWith "skipped: z3 not found (set Z3_EXE or put z3 on PATH); no verdict was measured"
+
+-- | Run the body where a solver can be found, and leave it out where none
+-- can, for the part of an example that needs a solver when the rest of the
+-- example does not: the text the run prints is checked on every host, and
+-- this part only where there is a solver. Like 'withZ3' it fails, and does not
+-- skip, where @Z3_CHECK_REQUIRED=1@ and no solver is found.
+whereZ3 :: IO () -> IO ()
+whereZ3 act = do
+  found <- z3Found
+  required <- lookupEnv "Z3_CHECK_REQUIRED"
+  if found
+    then act
+    else when (required == Just "1") $
+      expectationFailure "Z3_CHECK_REQUIRED=1, but no z3 was found (set Z3_EXE or put z3 on PATH)"
 
 -- | Run l4 with these variables set over the inherited environment.
 runL4WithEnvExtra :: [(String, String)] -> FilePath -> [String] -> IO Output

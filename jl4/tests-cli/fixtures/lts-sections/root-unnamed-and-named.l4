@@ -1,0 +1,23 @@
+-- A top-level rule, a rule in a section with no heading, and a rule in a named section. A `#TRACE `the duty` AT 0 WITH` before the first section: the language calls the name ambiguous (check/ambiguous-identifier), since the top-level rule and the unheaded one are as near as each other.
+-- `--contract "the duty"` refuses, listing the three (ruled by Meng 2026-11-29, card S2: root and section resolve as the language does). The example #TRACE names the named rule, and a line says the other two have no qualified name (the wording of the hint is decided by Claude 2026-11-30, pending Meng's review).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+
+#TRACE Named.`the duty` AT 0 WITH
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 10 LEST BREACH BY Alice BECAUSE "late"
+
+§
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 20 LEST BREACH BY Alice BECAUSE "late"
+
+§ `Named`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 30 LEST BREACH BY Alice BECAUSE "late"

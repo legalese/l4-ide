@@ -70,8 +70,9 @@ async function ensureLsp() {
     [
       "run",
       "-v0",
-      "exe:jl4-lsp",
+      "exe:l4",
       "--",
+      "lsp",
       "ws",
       "--host",
       "127.0.0.1",
@@ -248,7 +249,7 @@ async function measure(file: string) {
     notify("textDocument/didClose", { textDocument: { uri } });
     return;
   }
-  const viz = lenses.filter((l) => l.command?.title === "Show decision graph");
+  const viz = lenses.filter((l) => l.command?.title === "Decision graph");
   for (const l of viz) {
     try {
       const info = await rpc("workspace/executeCommand", {

@@ -10,11 +10,13 @@
  * ordinary `AiChat*` path (see `createCloudSessions`).
  */
 import * as vscode from 'vscode'
+import { cloneIntoPickedFolder } from '../clone-into-picked-folder.js'
 import type { Messenger } from 'vscode-messenger'
 import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import {
   AiCloudCommand,
   AiCloudConfig,
+  AiCloudArchive,
   AiCloudDelete,
   AiCloudEvent,
   AiCloudGitAction,
@@ -33,17 +35,20 @@ import {
   AiCloudViewing,
   WebviewFrontendIsReadyNotification,
   cloudConversationId,
+  isLiveCloudState,
   type AiCloudEventPayload,
   type AiCloudGitStatus,
   type AiCloudResult,
   type AiCloudSessionSummary,
 } from 'jl4-client-rpc'
 import type { Logger } from '@repo/legalese-agent'
+import { ULID_RE } from '@repo/legalese-agent/protocol'
 import { NotSignedInError, CloudApiError } from './cloud-api.js'
 import { GitSyncError } from './git-sync.js'
 import { SeedLimitError } from './seed.js'
 import { SessionsApiError } from './sessions-api.js'
 import { mergeConflictMessage } from './notification-text.js'
+import type { SessionHistoryHooks } from '../ai/session-history.js'
 import {
   CLOUD_SESSIONS_ENABLED_SETTING,
   type CloudSessions,
@@ -68,6 +73,15 @@ export function cloudErrorMessage(err: unknown): string {
   return `Cloud session request failed: ${err instanceof Error ? err.message : String(err)}`
 }
 
+/** What `registerCloudHandlers` gives back: disposal, and the handler for
+ *  `vscode://legalese.l4-vscode/cloud-session` links. */
+export interface CloudHandlers extends vscode.Disposable {
+  /** `?sid=<session>&action=clone`: clone the session into a folder the
+   *  user picks, after they confirm. A web page can open such a link, so
+   *  nothing happens without the user's go. */
+  openLink(uri: vscode.Uri): Promise<void>
+}
+
 export function registerCloudHandlers(deps: {
   messenger: Messenger
   frontend: WebviewTypeMessageParticipant
@@ -83,7 +97,9 @@ export function registerCloudHandlers(deps: {
   }
   /** Bring the sidebar's AI tab to the front. */
   reveal(): Promise<void>
-}): vscode.Disposable {
+  /** The session history view. */
+  history: SessionHistoryHooks
+}): CloudHandlers {
   const { messenger, frontend, cloud, logger, storage, visibility } = deps
   const { manager } = cloud
   /** The session the webview shows, for notifications. */
@@ -98,9 +114,24 @@ export function registerCloudHandlers(deps: {
     const key = cacheKey()
     return key ? (storage.get<AiCloudSessionSummary[]>(key) ?? []) : []
   }
+  /** Store the list; the history hears of it when it differs. */
   const cacheList = async (items: AiCloudSessionSummary[]): Promise<void> => {
     const key = cacheKey()
-    if (key) await storage.update(key, items)
+    if (!key) return
+    const same = JSON.stringify(cachedList()) === JSON.stringify(items)
+    await storage.update(key, items)
+    if (!same) deps.history.changed({ cloud: true })
+  }
+  /** A session that runs (or comes up) can't be archived or deleted
+   *  from the history. */
+  const isRunning = (sessionId: string): boolean => {
+    const state =
+      manager.stateOf(sessionId) ??
+      cachedList().find((s) => s.sessionId === sessionId)?.state
+    return (
+      (state !== undefined && isLiveCloudState(state)) ||
+      deps.history.isRunning(cloudConversationId(sessionId))
+    )
   }
 
   // Cloud-only notifications are queued while the view is hidden, like
@@ -173,6 +204,13 @@ export function registerCloudHandlers(deps: {
     post(() =>
       messenger.sendNotification(AiCloudState, frontend, { sessionId, state })
     )
+    // The history shows the state from the cache.
+    const cached = cachedList()
+    if (cached.some((s) => s.sessionId === sessionId && s.state !== state)) {
+      void cacheList(
+        cached.map((s) => (s.sessionId === sessionId ? { ...s, state } : s))
+      )
+    }
   }
   cloud.listener.gone = (sessionId) => {
     post(() =>
@@ -347,6 +385,12 @@ export function registerCloudHandlers(deps: {
 
   messenger.onRequest(AiCloudDelete, ({ sessionId }) =>
     guard('delete', async () => {
+      if (isRunning(sessionId)) {
+        return {
+          ok: false,
+          error: 'The cloud session is running. Stop it before deleting it.',
+        }
+      }
       // The only copy of the session's files, unless it was cloned: the
       // trash is emptied within minutes.
       const del = 'Delete'
@@ -355,15 +399,54 @@ export function registerCloudHandlers(deps: {
         {
           modal: true,
           detail:
-            'Its conversation and files are deleted for good. A clone you made keeps its copy.',
+            'Its messages and files are deleted for good. A clone you made keeps its copy.',
         },
         del
       )
       if (choice !== del) return { ok: false, cancelled: true }
-      // 204 at once, also while the task still runs (cleaned up later).
+      const forget = async (): Promise<void> => {
+        await cacheList(cachedList().filter((s) => s.sessionId !== sessionId))
+        if (viewedSession === sessionId) viewedSession = undefined
+        deps.history.removed(cloudConversationId(sessionId))
+      }
+      // The server deletes a running session too (204 at once, cleaned
+      // up later), and the state above can be old: ask it right before.
+      const state = await manager.currentState(sessionId)
+      if (state === undefined) {
+        await forget()
+        return { ok: true }
+      }
+      if (isLiveCloudState(state)) {
+        await cacheList(
+          cachedList().map((s) =>
+            s.sessionId === sessionId ? { ...s, state } : s
+          )
+        )
+        return {
+          ok: false,
+          error: 'The cloud session is running. Stop it before deleting it.',
+        }
+      }
       await manager.delete(sessionId)
-      await cacheList(cachedList().filter((s) => s.sessionId !== sessionId))
-      if (viewedSession === sessionId) viewedSession = undefined
+      await forget()
+      return { ok: true }
+    })
+  )
+
+  messenger.onRequest(AiCloudArchive, ({ sessionId, archived }) =>
+    guard('archive', async () => {
+      if (archived && isRunning(sessionId)) {
+        return {
+          ok: false,
+          error: 'The cloud session is running. Stop it before archiving it.',
+        }
+      }
+      await cloud.api.archiveSession(sessionId, archived)
+      await cacheList(
+        cachedList().map((s) =>
+          s.sessionId === sessionId ? { ...s, archived } : s
+        )
+      )
       return { ok: true }
     })
   )
@@ -412,42 +495,78 @@ export function registerCloudHandlers(deps: {
       if (action === 'sync') {
         return { status: await cloud.git.sync(sessionId) }
       }
-      const picked = await vscode.window.showOpenDialog({
-        canSelectFolders: true,
-        canSelectFiles: false,
-        canSelectMany: false,
-        openLabel: 'Clone here',
-        title: 'Choose where to put the cloud session’s files',
-      })
-      if (!picked?.[0]) return { status: await status(), cancelled: true }
-      const folder = await cloud.git.clone(sessionId, picked[0])
-      void (async () => {
-        const open = 'Open Folder'
-        const add = 'Add to Workspace'
-        const choice = await vscode.window.showInformationMessage(
-          `Cloned the cloud session to ${folder.fsPath}.`,
-          open,
-          add
-        )
-        if (choice === open) {
-          await vscode.commands.executeCommand('vscode.openFolder', folder, {
-            forceNewWindow: true,
-          })
-        } else if (choice === add) {
-          vscode.workspace.updateWorkspaceFolders(
-            vscode.workspace.workspaceFolders?.length ?? 0,
-            0,
-            { uri: folder }
-          )
-        }
-      })()
+      if (!(await cloneToPickedFolder(sessionId))) {
+        return { status: await status(), cancelled: true }
+      }
       return { status: await status() }
     } catch (err) {
       return { status: await status(), error: cloudErrorMessage(err) }
     }
   })
 
+  /** Ask for a folder and clone into it; false if the user cancelled. */
+  function cloneToPickedFolder(sessionId: string): Promise<boolean> {
+    return cloneIntoPickedFolder(
+      'Choose where to put the cloud session’s files',
+      (parent) => cloud.git.clone(sessionId, parent),
+      (folder) => `Cloned the cloud session to ${folder.fsPath}.`
+    )
+  }
+
+  async function openLink(uri: vscode.Uri): Promise<void> {
+    const params = new URLSearchParams(uri.query)
+    const sessionId = params.get('sid') ?? ''
+    if (!ULID_RE.test(sessionId) || params.get('action') !== 'clone') {
+      void vscode.window.showWarningMessage(
+        'This Legalese AI link is not one this version of the extension can open.'
+      )
+      return
+    }
+    try {
+      if (!cloud.isEnabled()) {
+        const turnOn = 'Turn On Cloud Sessions'
+        const choice = await vscode.window.showInformationMessage(
+          'Cloning a Legalese AI session needs cloud sessions, which are off in this VS Code.',
+          { modal: true },
+          turnOn
+        )
+        if (choice !== turnOn) return
+        await vscode.workspace
+          .getConfiguration()
+          .update(
+            CLOUD_SESSIONS_ENABLED_SETTING,
+            true,
+            vscode.ConfigurationTarget.Global
+          )
+      }
+      const { sessions } = await manager.list()
+      const session = sessions.find((s) => s.sessionId === sessionId)
+      if (!session) {
+        void vscode.window.showWarningMessage(
+          'This session isn’t in the Legalese Cloud account and organisation you’re signed in to here.'
+        )
+        return
+      }
+      const choose = 'Choose Folder…'
+      const choice = await vscode.window.showInformationMessage(
+        `Clone “${session.title}”?`,
+        {
+          modal: true,
+          detail:
+            'A link asked to clone this Legalese AI session: its files, with the rules it encoded in L4, are copied into a folder you choose.',
+        },
+        choose
+      )
+      if (choice !== choose) return
+      await cloneToPickedFolder(sessionId)
+    } catch (err) {
+      logger.warn(`cloud-sessions: link ${uri.path} failed: ${String(err)}`)
+      void vscode.window.showErrorMessage(cloudErrorMessage(err))
+    }
+  }
+
   return {
+    openLink,
     dispose(): void {
       visibilitySub.dispose()
       configSub.dispose()

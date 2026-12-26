@@ -3,6 +3,7 @@ import type { Messenger } from 'vscode-messenger'
 import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import {
   cloudSessionIdOf,
+  fileNameOf,
   AiActiveFile,
   AiAuthStatus,
   AiChatAbort,
@@ -23,6 +24,7 @@ import {
   AiChatToolActivity,
   AiChatToolCall,
   AiChatTurnSpawn,
+  AiConversationArchive,
   AiConversationDelete,
   AiConversationList,
   AiConversationLoad,
@@ -65,10 +67,12 @@ import * as os from 'os'
 import { promises as fsPromises } from 'fs'
 import {
   AiError,
+  DOCX_MEDIA_TYPE,
   MCP_L4_RULES_PREFIX,
+  archiveChange,
   categoriesForCall,
   proposedChange,
-  categoryForTool,
+  savedToolCalls,
   type AiClient,
   type AppliedEditSnapshot,
   type ChatService,
@@ -90,7 +94,9 @@ import {
   DictationRecorder,
 } from './dictation.js'
 import type { VsCodeMcpTools } from './vscode-mcp.js'
+import type { SessionHistoryHooks } from './session-history.js'
 import type { WebviewUserInteraction } from './vscode-user-interaction.js'
+import { checkWordAttachment, previewFileName } from './attachment-files.js'
 
 /**
  * Wire every AI-chat RPC into the sidebar messenger. Called after
@@ -146,6 +152,9 @@ export function registerAiChatHandlers(deps: {
   /** `ExtensionContext.extensionPath` — locates the bundled dictation
    *  recorder (worker script + native audio module). */
   extensionPath: string
+  /** The session history view: whether a conversation runs, and that
+   *  one was deleted. */
+  history: SessionHistoryHooks
 }): vscode.Disposable {
   const {
     messenger,
@@ -163,6 +172,7 @@ export function registerAiChatHandlers(deps: {
     mcp,
     vsMcp,
     serviceClient,
+    history,
   } = deps
   logger.info(
     'registerAiChatHandlers: installing handlers on sidebar messenger'
@@ -176,11 +186,16 @@ export function registerAiChatHandlers(deps: {
    *  conversationId here, follow-up status pushes ship with an empty
    *  id and the webview would otherwise fall back to the user's
    *  currently-focused conversation (which breaks when several chats
-   *  stream concurrently). */
-  const callArgs = new Map<
-    string,
-    { name: string; argsJson: string; conversationId: string }
-  >()
+   *  stream concurrently). Loading a conversation adds its `saved`
+   *  calls, so their files still open after a reload. */
+  type CallMeta = {
+    name: string
+    argsJson: string
+    conversationId: string
+    result?: string
+    saved?: boolean
+  }
+  const callArgs = new Map<string, CallMeta>()
 
   /** Per-conversation set of "tool activity has fired this turn".
    *  Used to suppress `thinking-delta` events that arrive AFTER tool
@@ -194,6 +209,17 @@ export function registerAiChatHandlers(deps: {
    *  dedupe in the webview store remains intact because suppressed
    *  thinking blocks never reach it. */
   const seenToolActivity = new Set<string>()
+
+  /** The categories a call asks for: what "Always accept" turns on.
+   *  Empty when it asks for another reason (a path the workspace wants
+   *  confirmed), in which case the button would save nothing. */
+  const askingCategories = (
+    name: string,
+    argsJson: string
+  ): PermissionCategory[] =>
+    categoriesForCall(name, argsOf(argsJson)).filter(
+      (c) => permissions.getPermission(c) === 'ask'
+    )
 
   // ── Forward chat service events to the webview as typed notifications.
   //
@@ -294,6 +320,12 @@ export function registerAiChatHandlers(deps: {
           errorMessage: event.error,
           ruleFnName: event.ruleFnName,
           deploymentId: event.deploymentId,
+          ...(event.status === 'pending-approval'
+            ? {
+                alwaysAllow:
+                  askingCategories(event.name, event.argsJson).length > 0,
+              }
+            : {}),
         })
         break
       case 'turn-spawn':
@@ -477,18 +509,9 @@ export function registerAiChatHandlers(deps: {
     if (decision === 'alwaysAllow') {
       const meta = callArgs.get(callId)
       if (meta) {
-        // The categories that asked. A move's delete isn't among them:
-        // deletes stay guarded unless allowed for fs__delete_file itself
-        // or in settings.
-        const asked = categoriesForCall(
-          meta.name,
-          argsOf(meta.argsJson)
-        ).filter(
-          (c) =>
-            permissions.getPermission(c) === 'ask' &&
-            (c !== 'fs.delete' || categoryForTool(meta.name) === 'fs.delete')
-        )
-        for (const category of asked) {
+        // The categories that asked. A move asks for moves, not
+        // deletes, so allowing it leaves deletes guarded.
+        for (const category of askingCategories(meta.name, meta.argsJson)) {
           void (
             permissions.setPermission?.(category, 'always') ?? Promise.resolve()
           ).catch((err) =>
@@ -518,9 +541,39 @@ export function registerAiChatHandlers(deps: {
     }
   })
 
-  // Plain open — for fs__read_file and fs__create_file. Shows the
-  // current on-disk file in the editor, or for a write that hasn't run
-  // yet, what it would write.
+  /** Open the file a call names, or say that it can't be found: a saved
+   *  conversation can outlive its files, or belong to another folder. */
+  const openTarget = async (callId: string, meta: CallMeta): Promise<void> => {
+    const uri = dispatcher.resolveFile({ callId, ...meta })
+    const target = uri ? vscode.Uri.parse(uri) : null
+    const stat = target
+      ? await vscode.workspace.fs.stat(target).then(
+          (s) => s,
+          () => null
+        )
+      : null
+    if (!target || !stat) {
+      const a = argsOf(meta.argsJson) as { path?: string; to?: string } | null
+      const name = fileNameOf(target?.path ?? a?.to ?? a?.path ?? 'The file')
+      void vscode.window.showWarningMessage(
+        `${name} can't be found. It may have been moved or deleted, or it isn't in the folder you have open.`
+      )
+      return
+    }
+    // A Word file opens in Word (or whatever opens it here).
+    if (/\.docx$/i.test(target.fsPath)) {
+      await vscode.env.openExternal(target)
+      return
+    }
+    // A folder read or search has no editor to open.
+    const opens =
+      stat.type & vscode.FileType.Directory ? 'revealInExplorer' : 'vscode.open'
+    await vscode.commands.executeCommand(opens, target)
+  }
+
+  // Plain open — for fs__read_file, fs__create_file and the docx tools.
+  // Shows the current on-disk file in the editor, or for a write that
+  // hasn't run yet, what it would write.
   messenger.onNotification(AiFileOpen, async ({ callId }) => {
     const meta = callArgs.get(callId)
     // A cloud session's paths name files in the cloud, not here (the
@@ -529,9 +582,10 @@ export function registerAiChatHandlers(deps: {
     try {
       // Still waiting for approval: show what would be written, which
       // may be a file that doesn't exist yet.
-      const proposed = dispatcher.snapshotFor(callId)
-        ? null
-        : proposedChange(meta.name, argsOf(meta.argsJson))
+      const proposed =
+        meta.saved || dispatcher.snapshotFor(callId)
+          ? null
+          : proposedChange(meta.name, argsOf(meta.argsJson))
       if (proposed) {
         const doc = await vscode.workspace.openTextDocument({
           content: proposed.text,
@@ -540,20 +594,7 @@ export function registerAiChatHandlers(deps: {
         await vscode.window.showTextDocument(doc, { preview: true })
         return
       }
-      const uri = dispatcher.resolveFile({
-        callId,
-        name: meta.name,
-        argsJson: meta.argsJson,
-      })
-      if (!uri) return
-      const target = vscode.Uri.parse(uri)
-      // A folder read or search has no editor to open.
-      const stat = await vscode.workspace.fs.stat(target)
-      const opens =
-        stat.type & vscode.FileType.Directory
-          ? 'revealInExplorer'
-          : 'vscode.open'
-      await vscode.commands.executeCommand(opens, target)
+      await openTarget(callId, meta)
     } catch (err) {
       logger.warn(
         `file/open failed: ${err instanceof Error ? err.message : String(err)}`
@@ -568,26 +609,12 @@ export function registerAiChatHandlers(deps: {
   messenger.onNotification(AiFileOpenDiff, async ({ callId }) => {
     if (cloudSessionIdOf(callArgs.get(callId)?.conversationId)) return
     const snapshot = dispatcher.snapshotFor(callId)
-    if (!snapshot) {
-      // Fallback: no snapshot means the tool didn't run (yet). Just
-      // open the target file if we can resolve it.
-      const meta = callArgs.get(callId)
-      if (!meta) return
-      const uri = dispatcher.resolveFile({
-        callId,
-        name: meta.name,
-        argsJson: meta.argsJson,
-      })
-      if (uri) {
-        await vscode.commands.executeCommand(
-          'vscode.open',
-          vscode.Uri.parse(uri)
-        )
-      }
-      return
-    }
+    const meta = callArgs.get(callId)
     try {
-      await openAppliedDiff(snapshot)
+      // Without a snapshot (the tool didn't run yet, or ran before a
+      // reload) there's no diff to show: open the file.
+      if (snapshot) await openAppliedDiff(snapshot)
+      else if (meta) await openTarget(callId, meta)
     } catch (err) {
       logger.warn(
         `file/openDiff failed: ${err instanceof Error ? err.message : String(err)}`
@@ -602,7 +629,23 @@ export function registerAiChatHandlers(deps: {
 
   messenger.onRequest(AiConversationLoad, async ({ id }) => {
     const conversation = await store.load(id)
-    return { conversation }
+    const calls = conversation ? savedToolCalls(conversation) : []
+    for (const { callId, name, argsJson, result } of calls) {
+      if (callArgs.has(callId)) continue
+      callArgs.set(callId, {
+        name,
+        argsJson,
+        conversationId: id,
+        result,
+        saved: true,
+      })
+    }
+    return {
+      conversation,
+      diffs: calls
+        .map((c) => c.callId)
+        .filter((callId) => dispatcher.snapshotFor(callId)),
+    }
   })
 
   messenger.onRequest(AiConversationRename, async ({ id, title }) => {
@@ -619,9 +662,15 @@ export function registerAiChatHandlers(deps: {
     }
   })
   messenger.onRequest(AiConversationDelete, async ({ id }) => {
+    if (history.isRunning(id)) {
+      void vscode.window.showWarningMessage(
+        'A turn is still running in this session. Stop it before deleting it.'
+      )
+      return { ok: false, cancelled: true }
+    }
     const del = 'Delete'
     const choice = await vscode.window.showWarningMessage(
-      'Delete this conversation?',
+      'Delete this session?',
       { modal: true, detail: "It can't be restored." },
       del
     )
@@ -629,7 +678,27 @@ export function registerAiChatHandlers(deps: {
     const localOk = await store.delete(id)
     // Server-side delete is best-effort; the UI doesn't block on it.
     void deleteServerConversation(aiClient, id, logger)
+    if (localOk) history.removed(id)
     return { ok: localOk }
+  })
+
+  messenger.onRequest(AiConversationArchive, async ({ id, archived }) => {
+    if (archived && history.isRunning(id)) {
+      return {
+        ok: false,
+        error:
+          'A turn is still running in this session. Stop it before archiving it.',
+      }
+    }
+    try {
+      await store.update(id, archiveChange(archived))
+      return { ok: true }
+    } catch (err) {
+      logger.warn(
+        `conversations/archive failed: ${err instanceof Error ? err.message : String(err)}`
+      )
+      return { ok: false, error: 'The session could not be archived.' }
+    }
   })
 
   // Draft the deployment "Intended use" text from the exported function
@@ -668,8 +737,8 @@ export function registerAiChatHandlers(deps: {
 
   const ALL_PERMISSION_CATEGORIES: PermissionCategory[] = [
     'fs.read',
-    'fs.create',
     'fs.edit',
+    'fs.move',
     'fs.delete',
     'l4.evaluate',
     'l4.refactor',
@@ -681,8 +750,8 @@ export function registerAiChatHandlers(deps: {
   messenger.onRequest(AiPermissionsGet, async () => {
     const values: Record<AiPermissionCategory, AiPermissionValue> = {
       'fs.read': 'always',
-      'fs.create': 'always',
       'fs.edit': 'always',
+      'fs.move': 'ask',
       'fs.delete': 'always',
       'l4.evaluate': 'always',
       'l4.refactor': 'always',
@@ -1309,19 +1378,22 @@ export class ChatEventBuffer {
  *   - PDFs: hard cap 10 MB (providers accept up to 32 MB / 100 pages,
  *     but at ~1500–3000 tokens per page a 100-page PDF fills or blows through a 200k context).
  *     A soft warning fires past 2 MB to nudge the user toward
- *     splitting. */
+ *     splitting.
+ *   - Word files: the model reads their text, so they're sized by it
+ *     (about 4 characters a token): a soft warning past ~50k tokens,
+ *     refused past ~250k. */
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_PDF_BYTES = 10 * 1024 * 1024
 const SOFT_PDF_WARN_BYTES = 2 * 1024 * 1024
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'gif']
 
-// Office formats the providers can't read directly. We still let the
-// user *pick* one (so they don't get stuck wondering why their file is
-// greyed out in the dialog) but we reject it after-the-fact with a note
-// nudging them to export to PDF first. The seed picker passes through
-// here when the user clicks the spreadsheet seed.
-const OFFICE_EXTENSIONS = ['xlsx', 'xls', 'docx', 'doc', 'pptx', 'ppt']
+// Office formats Legalese AI can't read (Word .docx it can). We still
+// let the user *pick* one (so they don't get stuck wondering why their
+// file is greyed out in the dialog) but we reject it after-the-fact
+// with a note nudging them to export to PDF first. The seed picker
+// passes through here when the user clicks the spreadsheet seed.
+const OFFICE_EXTENSIONS = ['xlsx', 'xls', 'doc', 'pptx', 'ppt']
 
 function mediaTypeForExtension(ext: string): string | null {
   switch (ext.toLowerCase()) {
@@ -1336,6 +1408,10 @@ function mediaTypeForExtension(ext: string): string | null {
       return 'image/gif'
     case 'pdf':
       return 'application/pdf'
+    // Word: sent to the model as its text, paragraph numbers included
+    // (chat-service converts it).
+    case 'docx':
+      return DOCX_MEDIA_TYPE
     // Text-inlineable formats. The `text-or-pdf` picker advertises
     // these as valid choices for the Get Started seed flows (policy
     // doc, BRS, contract, …). chat-service.assembleMessages inlines
@@ -1417,11 +1493,12 @@ async function handlePickAttachment(
   ]
   const filters: Record<string, string[]> =
     accept === 'text-or-pdf'
-      ? { 'Text or PDF': ['pdf', ...TEXT_LIKE_EXTENSIONS] }
+      ? { 'Text, PDF or Word': ['pdf', 'docx', ...TEXT_LIKE_EXTENSIONS] }
       : accept === 'spreadsheet'
         ? {
             'Document or PDF': [
               'pdf',
+              'docx',
               ...TEXT_LIKE_EXTENSIONS,
               ...OFFICE_EXTENSIONS,
             ],
@@ -1434,7 +1511,12 @@ async function handlePickAttachment(
             // couldn't attach their .l4 / .txt files through the
             // paperclip even though chat-service's inline-text path
             // already knew how to ship them.
-            Attachable: [...IMAGE_EXTENSIONS, 'pdf', ...TEXT_LIKE_EXTENSIONS],
+            Attachable: [
+              ...IMAGE_EXTENSIONS,
+              'pdf',
+              'docx',
+              ...TEXT_LIKE_EXTENSIONS,
+            ],
           }
 
   const uris = await vscode.window.showOpenDialog({
@@ -1451,7 +1533,7 @@ async function handlePickAttachment(
   if (OFFICE_EXTENSIONS.includes(ext)) {
     return {
       attachment: null,
-      note: 'Neither Legalese AI nor its providers can read Excel, Word or PowerPoint files directly. Export to PDF first, then attach the PDF.',
+      note: 'Legalese AI can’t read Excel, PowerPoint or old .doc Word files. Export to PDF (or save Word files as .docx) first, then attach that.',
     }
   }
   const mediaType = mediaTypeForExtension(ext)
@@ -1478,23 +1560,30 @@ async function handlePickAttachment(
   // misnomer; intent is "file document".
   const isImage = IMAGE_EXTENSIONS.includes(ext)
   const kind: AiChatAttachment['kind'] = isImage ? 'image' : 'pdf'
-  const cap = kind === 'pdf' ? MAX_PDF_BYTES : MAX_IMAGE_BYTES
-  const sizeMb = (buf.byteLength / 1024 / 1024).toFixed(1)
-  if (buf.byteLength > cap) {
-    const capMb = cap / 1024 / 1024
-    return {
-      attachment: null,
-      note:
-        kind === 'pdf'
-          ? `${name} is ${sizeMb} MB — PDFs are capped at ${capMb} MB here so they don't blow through the model's context window. Split or compress first.`
-          : `${name} is ${sizeMb} MB — images are capped at ${capMb} MB. Resize or recompress first.`,
-    }
-  }
-  // Soft warning: big PDF still fits the hard cap but will chew up a
-  // meaningful slice of the context budget. Warn once; user can ignore.
   let softNote: string | undefined
-  if (kind === 'pdf' && buf.byteLength > SOFT_PDF_WARN_BYTES) {
-    softNote = `${name} is ${sizeMb} MB — at ~1.5–3k tokens per PDF page this can eat a large slice of the model's context window. Consider splitting the document if the assistant starts missing detail.`
+  if (mediaType === DOCX_MEDIA_TYPE) {
+    // The model gets the text, so a Word file is checked and sized by it.
+    const checked = checkWordAttachment(name, buf)
+    if (!checked.ok) return { attachment: null, note: checked.note }
+    softNote = checked.note
+  } else {
+    const cap = kind === 'pdf' ? MAX_PDF_BYTES : MAX_IMAGE_BYTES
+    const sizeMb = (buf.byteLength / 1024 / 1024).toFixed(1)
+    if (buf.byteLength > cap) {
+      const capMb = cap / 1024 / 1024
+      return {
+        attachment: null,
+        note:
+          kind === 'pdf'
+            ? `${name} is ${sizeMb} MB — PDFs are capped at ${capMb} MB here so they don't blow through the model's context window. Split or compress first.`
+            : `${name} is ${sizeMb} MB — images are capped at ${capMb} MB. Resize or recompress first.`,
+      }
+    }
+    // Soft warning: big PDF still fits the hard cap but will chew up a
+    // meaningful slice of the context budget. Warn once; user can ignore.
+    if (kind === 'pdf' && buf.byteLength > SOFT_PDF_WARN_BYTES) {
+      softNote = `${name} is ${sizeMb} MB — at ~1.5–3k tokens per PDF page this can eat a large slice of the model's context window. Consider splitting the document if the assistant starts missing detail.`
+    }
   }
   return {
     attachment: {
@@ -1512,7 +1601,7 @@ async function handlePickAttachment(
  *  native image viewer). PDFs try `vscode.open` too — it succeeds when
  *  a PDF custom editor like `tomoki1207.pdf` is installed — and fall
  *  back to `env.openExternal` so the user at least gets Preview /
- *  Acrobat when it isn't. */
+ *  Acrobat when it isn't. Word files go to the OS default app. */
 async function previewAttachment(
   att: { name: string; mediaType: string; dataBase64: string },
   logger: AiLogger
@@ -1522,11 +1611,20 @@ async function previewAttachment(
   // Prefix with the epoch millis so repeated previews don't fight over
   // the same filename (and the OS viewer doesn't silently reuse a
   // cached open).
-  const target = nodePath.join(dir, `${Date.now()}-${att.name}`)
+  const target = nodePath.join(
+    dir,
+    `${Date.now()}-${previewFileName(att.name, att.mediaType)}`
+  )
   await fsPromises.writeFile(target, Buffer.from(att.dataBase64, 'base64'))
   const uri = vscode.Uri.file(target)
   const isPdf = att.mediaType === 'application/pdf'
   const hasPdfEditor = !!vscode.extensions.getExtension('tomoki1207.pdf')
+  if (att.mediaType === DOCX_MEDIA_TYPE) {
+    // VS Code has no Word viewer; open it in the OS default app.
+    await vscode.env.openExternal(uri)
+    logger.info(`attachment/preview: opened ${att.name} externally`)
+    return
+  }
   if (isPdf && !hasPdfEditor) {
     // No inline PDF editor — open externally. vscode.open on a raw PDF
     // URI without a registered custom editor shows the "binary file"

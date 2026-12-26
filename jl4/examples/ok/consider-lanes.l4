@@ -1,0 +1,91 @@
+-- Boolean CONSIDER, IF … ELSE and BRANCH, as the decision graph draws them:
+-- one lane per WHEN, IF or OTHERWISE.
+
+DECLARE `Employment type` IS ONE OF
+  `full-time employee`
+  `part-time employee`
+  contractor
+  intern
+
+DECLARE `Medical certificate` HAS
+  `is signed by a registered doctor` IS A BOOLEAN
+  `covers every day of the absence` IS A BOOLEAN
+
+DECLARE Worker HAS
+  `employment type` IS AN `Employment type`
+  `has served at least 3 months` IS A BOOLEAN
+  `works at least 20 hours a week` IS A BOOLEAN
+  `is paid` IS A BOOLEAN
+  certificate IS A MAYBE `Medical certificate`
+  `was seen by the company doctor` IS A BOOLEAN
+  `had the certificate waived by the employer` IS A BOOLEAN
+  `has used up this year's sick leave` IS A BOOLEAN
+
+@export Check whether a worker can take paid sick leave
+GIVEN worker IS A Worker @desc The worker who is off sick
+GIVETH A BOOLEAN
+DECIDE `is entitled to paid sick leave` IF
+      worker's `has served at least 3 months`
+  AND (CONSIDER worker's `employment type`
+         WHEN `full-time employee` THEN TRUE
+         WHEN `part-time employee` THEN worker's `works at least 20 hours a week`
+         WHEN contractor THEN FALSE
+         OTHERWISE worker's `is paid`)
+  AND (CONSIDER worker's certificate
+         WHEN NOTHING THEN
+                worker's `was seen by the company doctor`
+             OR worker's `had the certificate waived by the employer`
+         WHEN JUST c THEN
+                c's `is signed by a registered doctor`
+            AND c's `covers every day of the absence`)
+  AND NOT worker's `has used up this year's sick leave`
+
+-- IF … ELSE with a boolean result: a lane for the condition, one for ELSE.
+GIVEN `the worker is a minor` IS A BOOLEAN
+      `a guardian has consented` IS A BOOLEAN
+      `the work is light` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `the worker may be employed` IF
+  IF `the worker is a minor`
+    THEN `a guardian has consented` AND `the work is light`
+    ELSE TRUE
+
+-- BRANCH with a boolean result: a lane per IF, one for OTHERWISE.
+GIVEN `the claim is late` IS A BOOLEAN
+      `the delay is excused` IS A BOOLEAN
+      `the claim is complete` IS A BOOLEAN
+      `the claim was already paid` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `the claim is accepted` IF
+  BRANCH
+    IF `the claim was already paid` THEN FALSE
+    IF `the claim is late` THEN `the delay is excused` AND `the claim is complete`
+    OTHERWISE `the claim is complete`
+
+-- A CONSIDER that leaves out a case: the case it misses answers FALSE.
+GIVEN `employment type` IS AN `Employment type`
+      `is on the payroll` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is an employee` IF
+  CONSIDER `employment type`
+    WHEN `full-time employee` THEN TRUE
+    WHEN `part-time employee` THEN `is on the payroll`
+    WHEN contractor THEN FALSE
+
+-- A CONSIDER whose result is not a BOOLEAN stays one box.
+GIVEN `employment type` IS AN `Employment type`
+GIVETH A NUMBER
+DECIDE `weekly hours` IS
+  CONSIDER `employment type`
+    WHEN `full-time employee` THEN 40
+    WHEN `part-time employee` THEN 20
+    OTHERWISE 0
+
+GIVEN `employment type` IS AN `Employment type`
+      `has a contract` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is covered by the scheme` IF
+      `weekly hours` `employment type` > 10
+  AND `has a contract`
+
+#EVAL `the claim is accepted` TRUE TRUE TRUE FALSE

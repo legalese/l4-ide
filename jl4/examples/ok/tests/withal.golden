@@ -1,42 +1,160 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+withal.l4:13:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `colour` of `Paint` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:14:32-49:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `note` of `Paint` the standard value NOTHING.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:15:26-43:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `label` of `Paint` the standard value "plain".
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:16:27-42:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `rush` of `Paint` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:17:26-37:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `coats` of `Paint` the standard value 2.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:20:21-33:
+  I found a problem while checking the definition of `stock paint`:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Paint` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:24:1-20:
   Paint OF Red, NOTHING, "plain", FALSE, 2
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
 withal.l4:25:1-29:
   Red
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
 withal.l4:26:1-27:
   NOTHING
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
 withal.l4:27:1-28:
   "plain"
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
 withal.l4:28:1-27:
   FALSE
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
 withal.l4:29:1-28:
   2
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
 withal.l4:33:1-118:
   assertion satisfied
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
 withal.l4:34:1-53:
   assertion satisfied
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
 withal.l4:35:1-72:
   assertion satisfied
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
 withal.l4:38:1-59:
   assertion satisfied
 withal.l4:39:1-54:
   assertion satisfied
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
 withal.l4:47:1-43:
   assertion satisfied
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:47:20-34:
+  WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one builds `Paint` from the standard value of every field.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:50:25-38:
+  I found a problem while checking the definition of `two paints`:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Paint` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:52:1-86:
   assertion satisfied
+  NOTE: colour took its default Red (declared at withal.l4:13:36-39)
+  NOTE: note took its default NOTHING (declared at withal.l4:14:42-49)
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
+  NOTE: coats took its default 2 (declared at withal.l4:17:36-37)
+withal.l4:57:45-57:
+  I found a problem while checking the definition of `order paint`:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Paint` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:59:1-50:
   assertion satisfied
+  NOTE: rush took its default FALSE (declared at withal.l4:16:37-42)
 withal.l4:60:1-48:
   assertion satisfied
 withal.l4:61:1-46:
   assertion satisfied
+  NOTE: label took its default "plain" (declared at withal.l4:15:36-43)
+withal.l4:61:9-23:
+  WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one builds `Paint` from the standard value of every field.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:66:17-29:
+  I found a problem while checking the definition of `a brick`:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Brick` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:69:26-37:
+  I found a problem while checking the type declaration of `Brick`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `weight` of `Brick` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+withal.l4:70:27-41:
+  I found a problem while checking the type declaration of `Brick`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `baked` of `Brick` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:72:1-38:
   assertion satisfied
+  NOTE: weight took its default 3 (declared at withal.l4:69:36-37)
 withal.l4:73:1-40:
   assertion satisfied
+  NOTE: baked took its default TRUE (declared at withal.l4:70:37-41)
+withal.l4:80:20-33:
+  I found a problem while checking the definition of `the marker`:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Marker` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 withal.l4:82:1-35:
   assertion satisfied
 withal.l4:88:1-24:

@@ -1,0 +1,10 @@
+5 lies within 1 10
+70 lies within `the youngest age` `the oldest age`
+`alice` 's `age` lies within 18 `alice` 's `age`
+20 lies within (the sum of `the youngest age` and 5) 40
+5 lies within 1 10 and not (7 lies within 1 3)
+70 kept within 18 65 or else 0
+40 kept within 18 65 or else 0
+20 together with 30 lie within 18 65
+`of working age` with 30
+`of working age` with 70

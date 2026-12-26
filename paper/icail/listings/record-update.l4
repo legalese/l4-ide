@@ -1,0 +1,25 @@
+IMPORT risk
+
+`the usual driver` MEANS Driver WITH
+    name           IS "A. N. Other"
+    age            IS 40
+    accidentCount  IS 0
+    hasTickets     IS FALSE
+
+`the ticketed driver` MEANS
+    `the usual driver` BUT WITH hasTickets IS TRUE
+
+#EVAL `assess risk` `the usual driver`     -- LowRisk
+#EVAL `assess risk` `the ticketed driver`  -- MediumRisk
+
+-- SCAFFOLD (not printed in the paper)
+#ASSERT (`assess risk` `the usual driver`) EQUALS LowRisk
+#ASSERT (`assess risk` `the ticketed driver`) EQUALS MediumRisk
+-- the field written in the copy changes
+#ASSERT `the ticketed driver`'s hasTickets
+-- the fields not written are the original's
+#ASSERT `the ticketed driver`'s name EQUALS "A. N. Other"
+#ASSERT `the ticketed driver`'s age EQUALS 40
+#ASSERT `the ticketed driver`'s accidentCount EQUALS 0
+-- the original is unchanged
+#ASSERT NOT `the usual driver`'s hasTickets

@@ -1,0 +1,14 @@
+-- A contract and a number at the top level (number first). A `#TRACE `the duty` AT 0 WITH` before the first section: the language takes the contract, the one with deadline 10.
+-- `--contract "the duty"` refuses, listing both rules, since it will not guess between rules of different kinds (decided by Claude 2026-11-30, pending Meng's review).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+DECLARE Actor2 IS ONE OF Carol
+DECLARE Act2 IS ONE OF deliver
+
+GIVETH A NUMBER
+DECIDE `the duty` IS 7
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"

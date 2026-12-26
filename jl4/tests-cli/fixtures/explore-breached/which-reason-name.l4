@@ -1,0 +1,27 @@
+-- legalese/l4-ide#1225, case 3, found by its review: a BECAUSE that is a name which holds
+-- a text is read by the log (the name's own cell is handed over), so the two orders of
+-- carol's acts are two states. Sites that write names for their reasons are taken for alike
+-- (a name can hold the same text as another), so the graph says so (exit 2).
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, gus
+DECLARE Step IS ONE OF go, stop
+
+`went reason` MEANS "went"
+`stopped reason` MEANS "stopped"
+
+GIVETH A DEONTIC Person Step
+`by name` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE `went reason`)
+  ROR  (PARTY carol MAY stop WITHIN 10 HENCE BREACH BY carol BECAUSE `stopped reason`)
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus BECAUSE "late")
+
+#TRACE `by name` AT 0 WITH
+  PARTY carol DOES stop AT 0
+  PARTY carol DOES go AT 1
+
+#TRACE `by name` AT 0 WITH
+  PARTY carol DOES stop AT 0
+  PARTY carol DOES go AT 1
+  PARTY gus DOES go AT 1

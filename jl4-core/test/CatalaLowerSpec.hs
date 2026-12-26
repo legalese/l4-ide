@@ -423,6 +423,43 @@ spec = do
         [ConsEquals (EImpossible (Just msg))] -> msg `shouldSatisfy` Text.isInfixOf "2023-2-29"
         other -> expectationFailure ("expected an `impossible` refusal, got " <> show other)
 
+    -- 'LDate' holds Ints, and 'fromInteger' to an Int wraps modulo 2^64: the month
+    -- 2^64 + 3 is 3, and -2^64 + 3 is 3 too. A month or a day outside 1 to 12 and 1
+    -- to 31 is no month and no day, whatever Int it would wrap to.
+    it "refuses a literal month or day that only wraps to a real one, and still reads a real date" $ do
+      m <- lowerOk $ Text.unlines
+        [ "IMPORT daydate"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`wide month` MEANS YMD 2020 18446744073709551619 1"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`wide day` MEANS YMD 2020 3 18446744073709551619"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`negative wide month` MEANS YMD 2020 -18446744073709551613 1"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`negative wide day` MEANS YMD 2020 3 -18446744073709551613"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`real date` MEANS YMD 2020 3 1"
+        ]
+      let conseqs rule scope = map (.clConseq) (ruleOf rule (scopeBody scope m)).rdModeA
+          refusal rule scope expected = case conseqs rule scope of
+            [ConsEquals (EImpossible (Just msg))] -> msg `shouldSatisfy` Text.isInfixOf expected
+            other -> expectationFailure ("expected an `impossible` refusal, got " <> show other)
+      refusal "wide_month" "WideMonth" "2020-18446744073709551619-1"
+      refusal "wide_day" "WideDay" "2020-3-18446744073709551619"
+      refusal "negative_wide_month" "NegativeWideMonth" "2020--18446744073709551613-1"
+      refusal "negative_wide_day" "NegativeWideDay" "2020-3--18446744073709551613"
+      conseqs "real_date" "RealDate" `shouldBe` [ConsEquals (ELit (LDate 2020 3 1))]
+
   describe "R11: uninspected strings are elided, inspected ones are errors" $ do
     it "drops a STRING field from the structure and says so" $ do
       m <- lowerOk $ Text.unlines

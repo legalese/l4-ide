@@ -142,6 +142,17 @@ mkBuiltins
   -- Rule-version axis (nullary → DATE); NOTE: keep at END so existing
   -- builtin uniques stay stable
   , "rulesEffectiveDate" `rename` "RULES EFFECTIVE DATE"
+  -- Time Units U1: a calendar period, which WITHIN and AFTER take beside a
+  -- NUMBER, and its one constructor (a function from the day a period is
+  -- counted from to its last day). At the END, for the reason above.
+  , "period" `rename` "PERIOD"
+  , "periodCountedBy" `rename` "PERIOD_COUNTED_BY"
+  -- DATETIME_IN_TZ: the same instant on another zone's clock. At the END, for
+  -- the reason above.
+  , "datetimeInTz" `rename` "DATETIME_IN_TZ"
+  -- DATETIME_FROM_TEXT: TODATETIME's reading, stopping with the reason. At the
+  -- END, for the reason above.
+  , "datetimeFromText" `rename` "DATETIME_FROM_TEXT"
   ]
 
 boolean :: Type' Resolved
@@ -166,6 +177,11 @@ time = app timeRef []
 
 datetime :: Type' Resolved
 datetime = app datetimeRef []
+
+-- PERIOD (Time Units U1)
+
+period :: Type' Resolved
+period = app periodRef []
 
 -- STRING
 
@@ -515,6 +531,12 @@ datetimeTzNameBuiltin = fun_ [datetime] string
 datetimeFromDtzBuiltin :: Type' Resolved
 datetimeFromDtzBuiltin = fun_ [date, time, string] datetime
 
+datetimeInTzBuiltin :: Type' Resolved
+datetimeInTzBuiltin = fun_ [datetime, string] datetime
+
+datetimeFromTextBuiltin :: Type' Resolved
+datetimeFromTextBuiltin = fun_ [string] datetime
+
 toDatetimeBuiltin :: Type' Resolved
 toDatetimeBuiltin = fun_ [string] (maybeType datetime)
 
@@ -556,6 +578,16 @@ timeInfo =
 datetimeInfo :: CheckEntity
 datetimeInfo =
   KnownType 0 [] Nothing
+
+-- | Time Units U1: @PERIOD@ is opaque to L4 code, which builds one with
+-- @PERIOD_COUNTED_BY@ and uses it after @WITHIN@ or @AFTER@. The function is
+-- the whole of the period's counting (B6's rule lives in the library that
+-- defines each period word, not here): given the day the period is counted
+-- from, it gives the period's last day.
+periodInfo, periodCountedByInfo :: CheckEntity
+periodInfo = KnownType 0 [] Nothing
+periodCountedByInfo =
+  KnownTerm (Forall emptyAnno [] (fun_ [fun_ [date] date] period)) Constructor
 
 stringInfo :: CheckEntity
 stringInfo =
@@ -859,6 +891,12 @@ datetimeTzNameInfo = KnownTerm datetimeTzNameBuiltin Computable
 datetimeFromDtzInfo :: CheckEntity
 datetimeFromDtzInfo = KnownTerm datetimeFromDtzBuiltin Computable
 
+datetimeInTzInfo :: CheckEntity
+datetimeInTzInfo = KnownTerm datetimeInTzBuiltin Computable
+
+datetimeFromTextInfo :: CheckEntity
+datetimeFromTextInfo = KnownTerm datetimeFromTextBuiltin Computable
+
 toDatetimeInfo :: CheckEntity
 toDatetimeInfo = KnownTerm toDatetimeBuiltin Computable
 
@@ -1092,6 +1130,13 @@ initialEnvironment =
     , (rawName toDatetimeName,   [toDatetimeUnique  ])
     -- TIMEZONE
     , (rawName timezoneName,     [timezoneUnique    ])
+    -- PERIOD (Time Units U1)
+    , (rawName periodName,       [periodUnique      ])
+    , (rawName periodCountedByName, [periodCountedByUnique])
+    -- DATETIME_IN_TZ
+    , (rawName datetimeInTzName, [datetimeInTzUnique])
+    -- DATETIME_FROM_TEXT
+    , (rawName datetimeFromTextName, [datetimeFromTextUnique])
     ]
       -- NOTE: we currently do not include the Cons constructor because it has special syntax
 
@@ -1205,6 +1250,13 @@ initialEntityInfo =
     , (toDatetimeUnique,   (toDatetimeName,   toDatetimeInfo  ))
     -- TIMEZONE
     , (timezoneUnique,     (timezoneName,     timezoneInfo    ))
+    -- PERIOD (Time Units U1)
+    , (periodUnique,       (periodName,       periodInfo      ))
+    , (periodCountedByUnique, (periodCountedByName, periodCountedByInfo))
+    -- DATETIME_IN_TZ
+    , (datetimeInTzUnique, (datetimeInTzName, datetimeInTzInfo))
+    -- DATETIME_FROM_TEXT
+    , (datetimeFromTextUnique, (datetimeFromTextName, datetimeFromTextInfo))
     ]
     <>
       [ (uniq, (name, info))

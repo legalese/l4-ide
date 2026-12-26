@@ -1,0 +1,10 @@
+-- `Date` from a copy whose local in `is leap year` is written `y _`, and one of whose readings is the
+-- section GIVEN y (owncapture.l4): not read as the library's, so refused as recursion, by name, and
+-- never proved. Its text is not the library's, since `y _` is a name of its own and not y. Under
+-- `l4 run`, `Date 1 3 100` is 2 March 100, so the claim is false at year 100.
+IMPORT owncapture
+
+§ `Claim`
+    GIVEN yr IS A NUMBER
+
+#ASSERT ISINTEGER yr IMPLIES DATE_DAY (Date 1 3 yr) EQUALS 1

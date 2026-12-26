@@ -1,0 +1,16 @@
+@lang he
+
+-- A sentence that leaves an input out on purpose, in each language
+-- (smucclaw/l4-ide#1149).
+
+GIVEN k IS A BOOLEAN,
+      r IS A BOOLEAN
+GIVETH A BOOLEAN
+@nlg:en the tenancy has ended cleanly %_k% %_r%
+@nlg:he החוזה הסתיים כהלכה %_k% %_r%
+`ended cleanly` k r MEANS k AND r
+
+GIVEN k IS A BOOLEAN,
+      r IS A BOOLEAN
+GIVETH A BOOLEAN
+`the deposit is due` k r MEANS `ended cleanly` k r

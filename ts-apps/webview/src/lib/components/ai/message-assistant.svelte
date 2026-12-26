@@ -10,7 +10,7 @@
     RenderedToolCall,
   } from '$lib/stores/ai-chat.svelte'
   import { aiPrefs } from '$lib/stores/ai-prefs.svelte'
-  import { activityRow, omittedBlocks } from 'jl4-client-rpc'
+  import { activityRow, fileNameOf, omittedBlocks } from 'jl4-client-rpc'
 
   import type { Messenger } from 'vscode-messenger-webview'
 
@@ -133,10 +133,7 @@
           inp.arguments && typeof inp.arguments === 'object'
             ? (inp.arguments as Record<string, unknown>)
             : {}
-        argsObj =
-          inp.startTime !== undefined || inp.events !== undefined
-            ? { arguments: inner, startTime: inp.startTime, events: inp.events }
-            : inner
+        argsObj = inner
       }
     }
     return {
@@ -171,8 +168,11 @@
      *  post-creation; opening it shows the new content as a plain
      *  editor tab — no diff). For `edited` it points at the FIRST
      *  edit call in the turn, so the applied-diff view shows the
-     *  full turn-wide delta rather than just the last edit. */
+     *  full turn-wide delta rather than just the last edit. A move's
+     *  two rows share one. */
     callId: string
+    /** An edit whose diff can be shown; everything else opens the file. */
+    diff: boolean
   }
   const fileChanges = $derived.by<FileChange[]>(() => {
     if (!blocks) return []
@@ -196,12 +196,18 @@
     }
     type Touch = { path: string; kind: 'created' | 'edited' | 'deleted' }
     /** The files a finished call changed: one `path` for create / edit
-     *  / delete; a copy's `to`, and for a move also its `from`. */
-    function touches(name: string, argsJson: string): Touch[] {
+     *  / delete; a copy's `to`, and for a move also its `from`; the copy
+     *  a Word review wrote. */
+    function touches(
+      name: string,
+      argsJson: string,
+      result: string | undefined
+    ): Touch[] {
       let a: {
         path?: string
         from?: string
         to?: string
+        output?: string
         overwrite?: boolean
         deleteSource?: boolean
       }
@@ -215,6 +221,21 @@
       if (name === 'fs__edit_file') return one('edited')
       if (name === 'fs__create_file') return one('created')
       if (name === 'fs__delete_file') return one('deleted')
+      if (name === 'docx__review' || name === 'docx__create') {
+        // The file its result says it wrote: a taken name gets a `-N`.
+        // Without a result, the name it asked for.
+        const wrote = /^Wrote (.+?\.docx): /im.exec(result ?? '')?.[1]
+        const out =
+          name === 'docx__create'
+            ? (wrote ?? a.path)
+            : (wrote ??
+              a.output ??
+              a.path?.replace(
+                /(\.docx)?$/i,
+                (ext) => `-reviewed${ext || '.docx'}`
+              ))
+        return out ? [{ path: out, kind: 'created' }] : []
+      }
       if (name !== 'fs__copy_file' || !a.to) return []
       const out: Touch[] = [
         { path: a.to, kind: a.overwrite ? 'edited' : 'created' },
@@ -223,11 +244,17 @@
       return out
     }
     const byPath = new Map<string, PathState>()
+    const withoutDiff = new Set<string>()
     let nextOrder = 0
     for (const b of blocks) {
       if (b.kind !== 'tool-call' || b.call.status !== 'done') continue
       const call = b.call
-      for (const { path, kind } of touches(call.name, call.argsJson)) {
+      if (call.hasDiff === false) withoutDiff.add(call.callId)
+      for (const { path, kind } of touches(
+        call.name,
+        call.argsJson,
+        call.result
+      )) {
         let state = byPath.get(path)
         if (!state) {
           state = {
@@ -253,7 +280,7 @@
         }
       }
     }
-    const rows: Array<FileChange & { order: number }> = []
+    const rows: Array<Omit<FileChange, 'diff'> & { order: number }> = []
     for (const [path, s] of byPath) {
       // Created then deleted in the same turn cancels out — nothing
       // for the user to look at afterwards, so drop the row entirely.
@@ -282,7 +309,12 @@
       }
     }
     rows.sort((a, b) => a.order - b.order)
-    return rows.map(({ path, action, callId }) => ({ path, action, callId }))
+    return rows.map(({ path, action, callId }) => ({
+      path,
+      action,
+      callId,
+      diff: action === 'edited' && !withoutDiff.has(callId),
+    }))
   })
 
   // Turn-end review card: web-search citations the model provider
@@ -440,7 +472,9 @@
             {@render filesAction?.()}
           </div>
           <ul class="review-list">
-            {#each fileChanges as change (change.callId)}
+            <!-- Keyed by path: one row per path, while a move's two rows
+                 (its source and its target) share a call id. -->
+            {#each fileChanges as change (change.path)}
               <li class="review-row">
                 <span class="review-action review-action-{change.action}"
                   >{change.action}</span
@@ -450,15 +484,17 @@
                     type="button"
                     class="review-path"
                     onclick={() =>
-                      change.action === 'edited'
+                      change.diff
                         ? onOpenFileDiff(change.callId)
                         : onOpenFile(change.callId)}
-                    title={change.action === 'edited'
-                      ? 'Open applied diff'
-                      : 'Open file'}>{change.path}</button
+                    title={`${change.path}\n${
+                      change.diff ? 'Open applied diff' : 'Open file'
+                    }`}>{fileNameOf(change.path)}</button
                   >
                 {:else}
-                  <span class="review-path plain">{change.path}</span>
+                  <span class="review-path plain" title={change.path}
+                    >{fileNameOf(change.path)}</span
+                  >
                 {/if}
               </li>
             {/each}

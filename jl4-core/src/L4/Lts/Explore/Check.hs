@@ -119,7 +119,7 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Optics
 
 import L4.Annotation (emptyAnno)
-import L4.Evaluate.Ledger (LedgerEvent (..), LedgerStore (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), plainViewStore)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy
   ( EntityInfo
@@ -131,11 +131,13 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.Machine (pattern ValBool)
 import L4.Lts.Explore
-import L4.Lts.WhatIf (Position (..), Rig (..), reifyRef, reifyValue)
+import L4.Lts.WhatIf (Position (..), Rig (..), namesIn, reifyRef, reifyValue)
 import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.Utils.Ratio (prettyRatio)
+import L4.Instant (isDatedStart, serialToUTCTime)
+import qualified Data.Time as Time
 
 ----------------------------------------------------------------------------
 -- What is asked
@@ -316,20 +318,21 @@ decisionOf info modules u n = do
     writes = [ cell | Record _ _ cell _ _ _ <- everyExpr ]
     written = Set.fromList [ s | Lit _ (StringLit _ s) <- writes ]
     writesKnown = all (\ case Lit _ (StringLit _ _) -> True; _ -> False) writes
-    -- the rules of every module that read a ledger, directly or by naming
-    -- one that does (as 'readSitesOf' finds them for one module)
+    -- the rules of every module, the file's and those it imports, that read
+    -- a ledger, directly or by naming one that does, however it is spelt
+    -- ('namesIn', every name at every node, as 'readSitesOf' follows them).
+    -- On unstable only variables and positional calls were followed, so a
+    -- property that called its reader with WITH or as a genitive was not
+    -- refused, and was evaluated outside a run, where the RECALL reads
+    -- nothing: `--always` said it held in every state (measured 2026-11-25,
+    -- explore-property-readers/).
     topDecides =
-      [ (getUnique name, body)
+      [ (getUnique name, body, Set.fromList (map getUnique (namesIn body)))
       | MkModule _ _ section <- modules
       , MkDecide _ _ (MkAppForm _ name _ _) body <- decidesOf section ]
-    readers = fixpoint (Set.fromList [ u' | (u', body) <- topDecides, not (null [ () | ReadCell {} <- subExprsIn body ]) ])
-    refsOf body = Set.fromList (concat [ heads e | e <- subExprsIn body ])
-    heads = \ case
-      Var _ r   -> [getUnique r]
-      App _ r _ -> [getUnique r]
-      _         -> []
+    readers = fixpoint (Set.fromList [ u' | (u', body, _) <- topDecides, not (null [ () | ReadCell {} <- subExprsIn body ]) ])
     fixpoint s =
-      let s' = s <> Set.fromList [ u' | (u', body) <- topDecides, not (Set.disjoint (refsOf body) s) ]
+      let s' = s <> Set.fromList [ u' | (u', _, refs) <- topDecides, not (Set.disjoint refs s) ]
       in if s' == s then s else fixpoint s'
 
 exprsIn :: Module Resolved -> [Expr Resolved]
@@ -354,10 +357,12 @@ type Labels = Map Text (Map Int (Either Text Bool))
 -- @NOTHING@). 'Left' when a cell is in more than one ledger, or holds a
 -- value with no literal form.
 decisionArgs :: Decision -> LedgerStore -> IO (Either Text [Expr Resolved])
-decisionArgs d store = fmap sequence $ for d.dcInputs \ i -> case cellIn store i.inCell of
+decisionArgs d store = fmap sequence $ for d.dcInputs \ i ->
+  let seen = seenBy i store
+  in case cellIn seen i.inCell of
   _ : _ : _ ->
     pure (Left ("the cell `" <> i.inCell <> "` is in more than one ledger here ("
-      <> Text.intercalate ", " [ l <> "'s" | (l, _) <- cellIn store i.inCell ]
+      <> Text.intercalate ", " [ l <> "'s" | (l, _) <- cellIn seen i.inCell ]
       <> "), and an input names a cell, not a ledger"))
   found -> do
     let entries = concatMap snd found
@@ -374,6 +379,12 @@ decisionArgs d store = fmap sequence $ for d.dcInputs \ i -> case cellIn store i
     lastOf xs = case reverse xs of
       (x : _) -> [x]
       []      -> []
+
+-- | The ledgers as an input reads them (NORM-LOG-SPEC N18): its latest entry
+-- is what a plain @RECALL@ answers, so a dropped one is left out; the whole
+-- list is what @RECALL ALL@ answers.
+seenBy :: Input -> LedgerStore -> LedgerStore
+seenBy i store = if i.inWhole then store else plainViewStore store
 
 -- | The ledgers that hold a cell, with its entries in recorded order: the
 -- official record first, then each party's own, as 'projectLedger' reads
@@ -420,7 +431,17 @@ labelGraph rig props g = do
   pure $ Map.fromList
     [ (d.dcName, Map.fromList [ (i, label d a) | (i, a) <- args ]) | (d, args) <- perState ]
   where
-    callKey d as = d.dcName <> " " <> Text.unwords (map prettyLayout as)
+    -- the answers are kept by the arguments as they print, and a number with no
+    -- finite decimal prints through a Double: two ledger values that differ by
+    -- less than a Double can tell apart shared one answer (legalese/l4-ide#1169).
+    -- A name prints by its spelling, and two constructors of two types can be
+    -- spelled alike, so each argument is kept by the names in it as well
+    -- (legalese/l4-ide#1188)
+    callKey d as = d.dcName <> " " <> Text.unwords (map argKey as)
+    argKey a = prettyLayout (exactNumbers a) <> "@" <> Text.unwords [ textShow (getUnique r) | r <- namesIn a ]
+    exactNumbers = Optics.transformOf (Optics.gplate @(Expr Resolved)) \ case
+      Lit a (NumericLit b r) -> Lit a (StringLit b ("#" <> textShow r))
+      other -> other
     -- a label is read off the position that first reached the state, so it
     -- is the state's only when every cell it reads is in the state's key,
     -- kept as the input reads it; a cell left out may differ between the
@@ -442,7 +463,7 @@ labelGraph rig props g = do
       [ "the cell `" <> i.inCell <> "` is in more than one ledger across the states explored ("
           <> Text.intercalate ", " [ l <> "'s" | l <- ls ] <> "), and an input names a cell, not a ledger"
       | i <- d.dcInputs
-      , let ls = nubOrd [ l | s <- g.gStates, (l, _) <- cellIn s.snStore i.inCell ]
+      , let ls = nubOrd [ l | s <- g.gStates, (l, _) <- cellIn (seenBy i s.snStore) i.inCell ]
       , length ls > 1 ]
 
 ----------------------------------------------------------------------------
@@ -505,7 +526,7 @@ checkGraph opts rig msource g props = do
       { crProperty = p
       , crVerdict = v
       , crReads =
-          [ (i, nubOrd [ l | s <- g.gStates, (l, _) <- cellIn s.snStore i.inCell ])
+          [ (i, nubOrd [ l | s <- g.gStates, (l, _) <- cellIn (seenBy i s.snStore) i.inCell ])
           | d <- decisionsOf p, i <- d.dcInputs ]
       }
   pure (results, labels)
@@ -515,7 +536,7 @@ verdictOf opts rig msource g labels p = case p.prKind of
   Eventually -> pure (Unknown livenessUnknown Nothing)
   Always -> case [ s | s <- g.gStates, lab s.snId == Right False ] of
     s : _ -> confirm (pathTo s) False [] \ path ->
-      Violated ("after " <> count (length s.snPath) "event") (Just path)
+      Violated ("after " <> eventsAfter g.gStart (length s.snPath)) (Just path)
     [] -> pure (unlessIncomplete ("in every one of the " <> count (length g.gStates) "state" <> " explored"))
   Reachable -> case [ s | s <- g.gStates, lab s.snId == Right True ] of
     s : _ -> confirm (pathTo s) True [] Reached
@@ -530,9 +551,10 @@ verdictOf opts rig msource g labels p = case p.prKind of
       (src, ev) : _ ->
         let path = (pathTo src) {ptEvents = src.snPath <> [ev], ptStep = True}
         in confirm path False [(src.snPath, True)] \ path' ->
-             Violated ("after " <> count (length path.ptEvents) "event" <> ": "
+             Violated ("after " <> eventsAfter g.gStart (length path.ptEvents) <> ": "
                        <> (case length src.snPath of
-                             0 -> "it holds at the outset, and the first event takes it away"
+                             0 | null g.gStart.stHistory -> "it holds at the outset, and the first event takes it away"
+                               | otherwise -> "it holds after the history, and the first event after it takes it away"
                              n -> "it holds after the first " <> textShow n <> ", and the last takes it away")) (Just path')
       [] | not (null unlabelledStep) -> pure (Unknown unlabelledWhy Nothing)
          | otherwise -> pure case incomplete of
@@ -599,6 +621,13 @@ verdictOf opts rig msource g labels p = case p.prKind of
             | otherwise -> pure (Just ("the printed #TRACE, run as source, gives the property "
                 <> Text.unwords (map prettyLayout args') <> " where the replay gives it " <> Text.unwords (map prettyLayout args)))
 
+-- | A path's events, counted for a verdict: a path is the explorer's own
+-- moves, so after a history ('stHistory') the history comes first.
+eventsAfter :: Start -> Int -> Text
+eventsAfter start n
+  | null start.stHistory = count n "event"
+  | otherwise = "the history and " <> count n "event"
+
 boolText :: Bool -> Text
 boolText b = if b then "TRUE" else "FALSE"
 
@@ -623,12 +652,46 @@ incompleteText cv = Text.intercalate "; " $ filter (not . Text.null)
 -- | The path as runnable source: a @#TRACE@ of the start with the path's
 -- events, preceded by a comment saying what it shows. Pasted into the file
 -- explored, @l4 run@ replays it (§5.4).
+--
+-- A dated trace (Time Units U4) is explored on day serials, so its path's
+-- stamps are serials, which its own start refuses. Pasted back, each stamp
+-- is written as the DATE it stands for, @DATE_FROM_DMY d m y@, a builtin, so
+-- the trace needs no import and checks as a dated trace (decided by Claude
+-- 2026-12-03, pending Meng's review). A stamp with a time of day cannot be a
+-- DATE; a path with one is written on the number scale instead, from the
+-- start's serial, which replays the same run.
 traceText :: Start -> Text -> [Expr Resolved] -> Text
-traceText start comment events = Text.unlines $
+traceText start comment path = Text.unlines $
   [ "-- " <> comment
-  , "#TRACE " <> operand start.stContract <> " AT " <> operand start.stAt <> " WITH" ]
-  <> [ "    " <> eventText e | e <- events ]
+  , "#TRACE " <> operand start.stContract <> " AT " <> operand at <> " WITH" ]
+  <> [ "    " <> eventText e | e <- before ]
+  <> [ "    -- l4 explore's own moves from here" | not (null start.stHistory) ]
+  <> [ "    " <> eventText e | e <- after ]
   where
+    -- the history first ('stHistory', its instants already numbers), so the
+    -- whole trace is what replays; then the path the graph gives
+    events = start.stHistory <> path
+    (before, after) = splitAt (length start.stHistory) events'
+    (at, events') = case start.stClock of
+      Just clock | isDatedStart start.stAt ->
+        if all wholeDay (mapMaybe stampOf events)
+          then (start.stAt, map (onStamp asDate) events)
+          else (Lit emptyAnno (NumericLit emptyAnno clock), events)
+      _ -> (start.stAt, events)
+    wholeDay r = r == fromInteger (floor r)
+    stampOf = \ case
+      Event _ (MkEvent _ _ _ (Lit _ (NumericLit _ r)) _) -> Just r
+      App _ f [Lit _ (NumericLit _ r)] | getUnique f == TypeCheck.waitUntilUnique -> Just r
+      _ -> Nothing
+    onStamp g = \ case
+      Event a (MkEvent b p act (Lit _ (NumericLit _ r)) atFirst) -> Event a (MkEvent b p act (g r) atFirst)
+      App a f [Lit _ (NumericLit _ r)] | getUnique f == TypeCheck.waitUntilUnique -> App a f [g r]
+      e -> e
+    asDate r =
+      let (y, m, d) = Time.toGregorian (Time.utctDay (serialToUTCTime r))
+          num :: Integer -> Expr Resolved
+          num = Lit emptyAnno . NumericLit emptyAnno . fromInteger
+      in App emptyAnno TypeCheck.dateFromDMYRef [num (toInteger d), num (toInteger m), num y]
     -- an event of a party is written as it prints; any other event (the
     -- tick, a WAITUNTIL) in brackets, as an authored trace writes it
     eventText e = case e of
@@ -675,7 +738,7 @@ renderChecks g rs = checksSummary rs : concatMap one rs
            _ -> []
     verdictLine = \ case
       Holds what -> "holds " <> what
-      Reached path -> "holds: reached after " <> count (length path.ptEvents) "event" <> " (state s" <> textShow path.ptState <> ")"
+      Reached path -> "holds: reached after " <> eventsAfter g.gStart (length path.ptEvents) <> " (state s" <> textShow path.ptState <> ")"
       Violated what (Just path) -> "violated " <> what <> " (" <> stateText path <> ")"
       Violated what Nothing -> "violated: " <> what
       Unknown why _ -> "unknown (" <> why <> ")"
@@ -683,7 +746,9 @@ renderChecks g rs = checksSummary rs : concatMap one rs
       | path.ptStep = "the step from state s" <> textShow path.ptState
       | otherwise = "state s" <> textShow path.ptState
     comment r path word =
-      "`" <> r.crProperty.prDecision.dcName <> "` is " <> word <> " after the " <> count (length path.ptEvents) "event" <> " below"
+      "`" <> r.crProperty.prDecision.dcName <> "` is " <> word <> " after "
+        <> (if null g.gStart.stHistory then "the " <> count (length path.ptEvents) "event" <> " below"
+              else "the history and the " <> count (length path.ptEvents) "event" <> " after it, below")
         <> (if path.ptStep then ", and TRUE before the last" else "")
         <> " (l4 explore; replayed on the evaluator)"
     traceLines path c = Text.lines (traceText g.gStart c path.ptEvents)

@@ -32,7 +32,7 @@ GIVETH A DEONTIC Actor Action              -- ← "Show state graph" appears abo
 
 Click it and a pane opens beside the editor with the map for that one rule.
 
-You may already know the editor's other small grey offer, **Show decision graph**, which draws a
+You may already know the editor's other small grey offer, **Decision graph**, which draws a
 yes-or-no rule as a ladder. The two never appear on the same rule: a rule is either a yes-or-no
 question or a set of obligations, and each offer knows which it is for. If you see neither above a
 rule, the rule is one the tools cannot yet draw — see the limits below.
@@ -55,7 +55,7 @@ usually does not parse — a `LEST` with no arm yet, a half-typed `WITHIN` — a
 pane keeps the last picture up with a note that it is waiting for the file to parse; it redraws
 as soon as the file does. In the web editor the picture and the decision graph share one pane,
 but an edit no longer hands the pane back to the decision graph while the map is showing; click
-**Show decision graph** to switch. The pane keeps hold of the rule in one of two ways: in Visual
+**Decision graph** to switch. The pane keeps hold of the rule in one of two ways: in Visual
 Studio Code by _where it is_ in the file, and in the web editor usually by its _name_ (the web
 editor normally runs L4 inside your browser; when it is instead connected to a language server
 over the network it follows the rule by place, as Visual Studio Code does). So an edit that
@@ -109,7 +109,7 @@ So the conventions are:
 | a red dashed arrow                            | the `LEST` path, captioned by what reaches it: `timeout` for a `MUST` whose deadline passed, `violation` for a `SHANT` whose forbidden thing was done, `lapses` for a `MAY` nobody exercised. `timeout` and `lapses` name the deadline that ran out — `timeout [14]` — unless two clocks could both take the arm, and then the caption is the bare word rather than a guess at which fired. `violation` never carries one: what reaches it is an act, not a clock                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `[14]` on an arrow                            | the `WITHIN` deadline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `ONCE ALL HAVE` / `UPON EACH`                 | for an `EVERY` rule, whether the next step waits for the whole group or fires for each member                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| a diamond                                     | a fork, captioned with the keyword that wrote it and what that keyword does: `RAND: ALL OF` (every branch runs), `ROR: ONE OF` (exactly one does, and the obliged party picks), `IF: ONE OF` (exactly one does, and the facts pick). The two `ONE OF`s are drawn alike because they fan out alike; the keyword in front of the colon is what tells them apart                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| a diamond                                     | a fork, captioned with the keyword that wrote it and what that keyword does: `RAND: ALL OF` (every branch runs), `ROR: ONE OF` (exactly one does, and the obliged party picks), `IF: ONE OF` (exactly one does, and the facts pick), `CONSIDER: ONE OF` (exactly one does, and which one is the input's value). The three `ONE OF`s are drawn alike because they fan out alike; the keyword in front of the colon is what tells them apart                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | a circle named after an obligation            | the place where that obligation is owed, spelled as the rule wrote it and carrying its `WITHIN` — **theLandlord must Deliver theLandlord WITHIN 5**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | an arrow carrying only a guard or a join line | the place it leaves already names the obligation, so the arrow does not say it a second time. Where the arrow would then be blank it restates the obligation after all: an unlabelled arrow is worse than a repeated one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | a clause on its own line naming what is open  | what the act leaves open, said **beside** the act and never inside it, so it cannot be read as part of the act. `` the rule binds `price` `` — the act is known and one **argument** is open, so any value in that place discharges the obligation. `any act by this party would match this obligation` — the **act itself** is open, a bare name the rule never declared, so anything that party does discharges it. The two are different scopes, not two phrasings of one: read the second as the first and you will think far too little is open. `MUST payment price` (open) and `MUST payment n` (`n MEANS 2`, so only a payment of 2 will do) print exactly alike, and this clause is the only thing on the page that separates them. `l4 lts` draws the same distinction at length — ``this obligation's pattern matches any act by B: the rule binds `return` rather than naming an act`` — which is too long for an arrow, so the picture says the short form and the list says the long one |
@@ -166,10 +166,12 @@ Under `RAND` both acts are required to fulfil, so both are listed; and either de
 breaches the whole, so nothing dominates breach. Under `ROR` it is the other way round: either act
 suffices to fulfil, so neither is listed; but the contract is breached only when **both**
 alternatives have been lost, so both deadlines are on every path to breach. (A single missed
-deadline under `ROR` leaves the other alternative open. `l4 run` on a `#TRACE` at that moment prints
-the lost alternative's breach `OR` the remaining obligation — the contract as a whole is not
-breached; `l4 lts` says so directly, `Standing: in progress`, and marks the lost alternative as no
-longer available.)
+deadline under `ROR` leaves the other alternative open, and the contract as a whole is not
+breached. `l4 run` on a `#TRACE` at that moment prints the remaining obligation alone, because the
+lost alternative is dropped; `l4 lts` says `Standing: in progress`. An `ROR` with an alternative
+that can make a record, refuse, read an unknown input or hold an `EVERY … ONCE ALL HAVE` still
+prints the lost alternative's breach `OR` the remaining obligation, and `l4 lts` marks the lost
+alternative as no longer available; see [RAND and ROR](consequences.md#rand-and-ror).)
 
 ### Every state, not only the ends
 
@@ -232,6 +234,7 @@ only, because a mark for every intermediate place would put several captions on 
   for `MUST` and `DO`, `the prohibited act being done: …` for `SHANT`, `the permission lapsing: …`
   for `MAY`.
 - An `IF` between regulative arms names the arm taken: `the arm IF price EQUALS 20`.
+- A `CONSIDER` between regulative arms names the arm the same way, by the input and the value that selects it: ``the arm IF the order IS `remit to` ``.
 
 ## What the answer does not know
 
@@ -302,10 +305,23 @@ tenants.
 
 **Conditions are labels, not logic.** A `PROVIDED` guard, or the `IF` that chooses between two
 rules, appears as text on an arrow. The map does not work out when the condition holds.
+A `CONSIDER` between regulative arms is drawn the same way, with one arrow per `WHEN` arm.
+An arm is captioned ``IF o IS `withdraw` `` for the input `o` and the value it matches, and the `OTHERWISE` arm is captioned `NOT (…)` for each arm above it.
+An arm that names a list or a nested pattern is captioned by its shape, with `_` for each name the arm introduces: `IF owed IS _ FOLLOWED BY _`.
+The input is named as the rule that holds the `CONSIDER` names it, which is that rule's own `GIVEN`, and not the argument the step before it passed.
+So two rules in one map can both say `d` and mean different inputs, because each name is read in its own rule.
 
 **Some rules have no map yet.** A rule whose body is not a `PARTY … MUST/MAY/SHANT …`,
-`EVERY … MUST …`, `RAND`, `ROR`, or an `IF` choosing between those — for instance one that only
-refers to another rule by name — is not drawn, and the editor offers nothing above it.
+`EVERY … MUST …`, `RAND`, `ROR`, an `IF` choosing between those, or a `CONSIDER` all of whose arms
+the map can follow — for instance one that only refers to another rule by name — is not drawn, and
+the editor offers nothing above it.
+An arm the map can follow is an obligation, `FULFILLED`, `BREACH`, a call of another regulative rule of the file, a `RAND` or `ROR` of those, or a `CONSIDER` all of whose arms the map can follow.
+So is an `IF` all of whose branches the map can follow and at least one of which is written out as an obligation, a `RAND`, a `ROR`, a `CONSIDER` or such an `IF`.
+An `IF` whose branches are only `FULFILLED`, `BREACH` and the names of rules is not followable, and a `CONSIDER` with such an arm is not drawn.
+A `CONSIDER` with even one arm the map cannot follow — a rule from an `IMPORT`ed file, an input, a `RECORD` step — is not drawn at all, rather than drawn with a dead end in it.
+An arm that can never run is not drawn: one after an `OTHERWISE` or after an arm that is only a name, and one of a constructor that an earlier arm already matches whatever it holds (`remit to who` before `remit to Alice`, or `h FOLLOWED BY t` before `h FOLLOWED BY EMPTY`).
+An `IF` whose later `ELSE IF` can never be reached is still drawn with that arm, because the map does not work out when a condition holds.
+The **Show state graph** lens in the editor, the decision service's list of state graphs and the bundle compiled by the MLIR backend all list the rules that have a map, so a rule whose body is a `CONSIDER` appears in each.
 
 **A rule that renews itself is a loop.** `HENCE` back into the rule's own name draws an arrow back
 to the start, so a renewing duty is drawn as a cycle rather than a dead end; so is a rule that

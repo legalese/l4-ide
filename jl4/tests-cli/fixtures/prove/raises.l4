@@ -1,0 +1,9 @@
+-- For the stub-solver tests of what the solver's own model says about the
+-- assertion: the evaluator raises at every x (the solver, were it asked, would
+-- say the assertion is not defined there). The first part of the assertion is
+-- always true, and is there so that the evaluator cannot decide the assertion
+-- by itself, as it can on unstable; it is then an obligation.
+§ `raises`
+    GIVEN x IS A NUMBER
+
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND x DIVIDED BY 0 EQUALS x

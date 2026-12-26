@@ -1,0 +1,17 @@
+-- `bpmn-root-initial.l4` without the unrelated rule: `initial` is the one root
+-- and `step` is drawn inside its process, so `l4 export bpmn` with no --rule
+-- exports `initial`. It used to refuse, because it took `initial` to be handed
+-- over to on the strength of its name alone.
+
+DECLARE Step IS ONE OF
+    `pay`
+    `deliver`
+
+GIVETH A DEONTIC NUMBER Step
+`initial` MEANS
+    PARTY 1 MUST `pay` WITHIN 3
+    HENCE `step`
+
+GIVETH A DEONTIC NUMBER Step
+`step` MEANS
+    PARTY 2 MUST `deliver` WITHIN 3

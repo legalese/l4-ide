@@ -17,11 +17,13 @@
 --   * a RECALL's result depends on the ambient temporal axes (#914 §2B), so
 --     READS are 'WHNFWhen'-cached on the axes 'finishRead' observes
 --     ('crLedgerRead'): SNAPSHOT PER TEMPORAL SCOPE. Under an unchanged
---     context the first-force value is re-served (the fingerprint does not
---     track the ledger, so later writes stay invisible to the shared thunk
---     — the pre-bitemporal snapshot semantics, per scope); under a DIFFERENT
---     context the thunk re-forces against the current ledger, so each scope
---     gets its own scope-correct answer.
+--     context and an unchanged ledger the first-force value is re-served;
+--     under a DIFFERENT context, or once the ledger has been written
+--     ('crLedgerVersion', NORM-LOG-SPEC N12 option D, legalese/l4-ide#1237),
+--     the thunk re-forces against the current ledger, so each scope gets its
+--     own scope-correct answer and a named read answers as the same read
+--     written in place does. (Until then a write between two uses of the
+--     shared binding stayed invisible to it.)
 --
 -- These tests are deliberately INTRA-directive: the cross-directive
 -- @temporal-thunk-leak-*@ goldens are masked by the fresh-heap-per-directive
@@ -35,8 +37,8 @@ import L4.API.VirtualFS (vfsFromList, checkWithImports)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Evaluate.Ledger
   ( Ledger
-  , LedgerEvent (..)
-  , LedgerStore (..)
+  , LedgerEvent' (..)
+  , LedgerStore' (..)
   , anonymousParty
   )
 import L4.EvaluateLazy
@@ -108,13 +110,11 @@ recallCoherenceSrc = Text.unlines
   , "#EVAL LIST (`EVAL AS OF SYSTEM TIME` (DATE_FROM_DMY 1 1 2020) `recall or today`), (RECORD `x` IS 7), `recall or today`"
   ]
 
--- | CONTROL (contract #914 §4): the same shape but with NO clause anywhere —
--- both uses of the shared binding run under the one ambient scope, so the
--- fingerprint matches and the first-force snapshot is re-served: clause-free
--- programs keep the exact pre-bitemporal sharing semantics (the meanwhile-
--- written 7 stays invisible to the shared thunk). This guards against
--- "fixing" scope-sensitivity by never caching ledger reads at all (which
--- would re-run the RECALL here and yield 7).
+-- | CONTROL: the same shape but with NO clause anywhere — both uses of the
+-- shared binding run under the one ambient scope, but the RECORD between them
+-- has changed the ledger, so the second use reads the 7 (NORM-LOG-SPEC N12,
+-- option D, legalese/l4-ide#1237). Until then the first-force snapshot was
+-- re-served, and the 7 stayed invisible to the shared thunk (contract #914 §4).
 recallControlSrc :: Text.Text
 recallControlSrc = Text.unlines
   [ "`recall or zero` MEANS"
@@ -157,8 +157,8 @@ spec = describe "STATE-AS-LEDGER x T6: ledger ops poison the WHNFWhen cache (int
       cellsOf (Map.findWithDefault mempty anonymousParty res.ledger.ownLedgers)
         `shouldBe` [["x"]]
 
-    it "CONTROL (clause-free, contract §4): same scope -> the first-force snapshot is re-served" $ do
+    it "CONTROL (clause-free): same scope, but the ledger was written between the uses -> the second use reads it (N12, option D)" $ do
       [res] <- runDirectives recallControlSrc
-      renderedResult res `shouldBe` "LIST 0, 7, 0"
+      renderedResult res `shouldBe` "LIST 0, 7, 7"
       cellsOf (Map.findWithDefault mempty anonymousParty res.ledger.ownLedgers)
         `shouldBe` [["x"]]

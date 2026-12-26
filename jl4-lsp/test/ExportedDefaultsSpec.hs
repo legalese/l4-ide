@@ -19,6 +19,7 @@ import qualified Data.Text as T
 
 import CheckSource (checkSource)
 import qualified L4.Export as Export
+import qualified L4.Export.Shape as Shape
 import qualified L4.FunctionSchema as FSchema
 import qualified LSP.L4.Inspector as Inspector
 import LSP.L4.Rules (TypeCheckResult (..))
@@ -28,7 +29,7 @@ import Test.Hspec
 -- | The summaries the language server sends the sidebar, as it sends them.
 summaries :: TypeCheckResult -> [Inspector.ExportedFunctionSummary]
 summaries tc =
-  map (Inspector.exportedFunctionToSummary (FSchema.declaresFromModule tc.module'))
+  map (Inspector.exportedFunctionToSummary (Shape.shapeEnvFromDeclares (Shape.moduleDeclares tc.module') tc.entityInfo))
     (Export.enrichReturnTypes tc.entityInfo (Export.getExportedFunctions tc.module'))
 
 summaryNamed :: T.Text -> TypeCheckResult -> Inspector.ExportedFunctionSummary
@@ -82,6 +83,7 @@ spec = describe "the defaults the sidebar is told about" do
     jsonKeys (summaryNamed "eligible" tcA) `shouldContain` ["unpublishedDefaults"]
     jsonKeys (summaryNamed "the smaller of" tcB) `shouldNotContain` ["unpublishedDefaults"]
  where
+  lookupParam :: T.Text -> Inspector.ExportedFunctionSummary -> Maybe FSchema.Parameter
   lookupParam n s = Map.lookup n s.parameters.parameterMap
   jsonKeys s = case Aeson.toJSON s of
     Aeson.Object o -> map Key.toText (KeyMap.keys o)

@@ -22,8 +22,16 @@ import {
 import { BUILTIN_TOOLS } from './tool-registry.js'
 import { metaAskUser } from './tools/ask-user.js'
 import type { BuiltinTools, ToolSessionContext } from './tools/builtin-tools.js'
+import {
+  reviewOutputPath,
+  type DocxCreateArgs,
+  type DocxReadArgs,
+  type DocxReviewArgs,
+} from './tools/docx.js'
+import { isAddress } from './tools/download.js'
 import type { FsCopyArgs, FsCreateArgs, FsEditArgs } from './tools/fs.js'
 import { l4FileState } from './tools/lsp.js'
+import type { L4AnalyseArgs } from './tools/l4-analyse.js'
 import type { L4RefactorArgs } from './tools/refactor.js'
 
 /** Result returned to the AI service as the content of a `role:"tool"` message. */
@@ -81,6 +89,9 @@ export class ToolDispatcher {
    *  values, turnover is low. Used by the register layer to resolve
    *  cmd+click on a tool row into a "before/after" diff. */
   private readonly edits = new Map<string, AppliedEditSnapshot>()
+  /** The Word file each `docx__review` or `docx__create` call wrote,
+   *  by callId. */
+  private readonly wordFiles = new Map<string, string>()
   private readonly providers: ToolProvider[]
 
   constructor(private readonly opts: ToolDispatcherOptions) {
@@ -88,17 +99,30 @@ export class ToolDispatcher {
   }
 
   /** Resolve a tool-call's target file to its current URI. Read /
-   *  create / edit / delete take `{ path }`; copy targets `to`. */
-  resolveFile(call: ToolCall): string | null {
+   *  create / edit / delete take `{ path }`; copy targets `to`. A call
+   *  from a saved conversation passes its `result`, which names the file
+   *  it wrote. */
+  resolveFile(call: ToolCall & { result?: string }): string | null {
+    const { tools } = this.opts
+    const wrote = writtenFile(call.name, call.result)
     // A create can land on another name than the one it asked for.
     if (call.name === 'fs__create_file') {
       const uri = this.edits.get(call.callId)?.uri
       if (uri) return uri
     }
+    // A review's file is the copy it wrote, once it has; a created
+    // one may have landed on a numbered name.
+    if (call.name === 'docx__review' || call.name === 'docx__create') {
+      return (
+        this.wordFiles.get(call.callId) ??
+        (wrote ? tools.resolveFileUri(wrote) : null)
+      )
+    }
     try {
-      const p = targetPath(call.name, JSON.parse(call.argsJson || '{}'))
+      const p =
+        wrote ?? targetPath(call.name, JSON.parse(call.argsJson || '{}'))
       if (!p) return null
-      return this.opts.tools.resolveFileUri(p)
+      return tools.resolveFileUri(p)
     } catch {
       return null
     }
@@ -414,6 +438,18 @@ export class ToolDispatcher {
         return tools.deleteFile(args as { path: string })
       case 'fs__copy_file':
         return this.copyFile(args as FsCopyArgs, ctx)
+      case 'docx__read':
+        return tools.readDocx(args as DocxReadArgs)
+      case 'docx__review': {
+        const result = await tools.reviewDocx(args as DocxReviewArgs)
+        this.wordFiles.set(callId, result.uri)
+        return result.output
+      }
+      case 'docx__create': {
+        const result = await tools.createDocx(args as DocxCreateArgs)
+        this.wordFiles.set(callId, result.uri)
+        return result.output
+      }
       case 'l4__evaluate':
         return tools.evaluate(
           args as {
@@ -425,6 +461,8 @@ export class ToolDispatcher {
         )
       case 'l4__refactor':
         return tools.refactor(args as L4RefactorArgs)
+      case 'l4__analyse':
+        return tools.analyse(args as L4AnalyseArgs, ctx.signal)
       case 'meta__ask_user':
         return metaAskUser(
           callId,
@@ -548,12 +586,18 @@ function writtenPaths(name: string, args: unknown): string[] {
   if (
     name === 'fs__create_file' ||
     name === 'fs__edit_file' ||
-    name === 'fs__delete_file'
+    name === 'fs__delete_file' ||
+    name === 'docx__create'
   ) {
     paths.push(a.path)
   } else if (name === 'fs__copy_file') {
     paths.push(a.to)
-    if (a.deleteSource) paths.push(a.from)
+    // An address isn't a workspace file; the copy refuses to remove one.
+    if (a.deleteSource && !(typeof a.from === 'string' && isAddress(a.from))) {
+      paths.push(a.from)
+    }
+  } else if (name === 'docx__review') {
+    paths.push(reviewOutputPath(args))
   }
   return paths.filter((p): p is string => typeof p === 'string' && p !== '')
 }
@@ -563,6 +607,20 @@ function targetPath(name: string, args: unknown): string | undefined {
   const a = (args ?? {}) as { path?: unknown; to?: unknown }
   const p = name === 'fs__copy_file' ? a.to : a.path
   return typeof p === 'string' && p ? p : undefined
+}
+
+/** The file a finished call's result says it wrote. A create or a Word
+ *  tool lands on another name when the one it asked for is taken. */
+function writtenFile(name: string, result = ''): string | undefined {
+  if (name === 'fs__create_file') {
+    return /^(?:Created|No change:) (.+?)(?: \(\d+ lines\)| already has this exact content)/.exec(
+      result
+    )?.[1]
+  }
+  if (name === 'docx__review' || name === 'docx__create') {
+    return /^Wrote (.+?\.docx): /im.exec(result)?.[1]
+  }
+  return undefined
 }
 
 /** The call's arguments, or null when they don't parse (the call then

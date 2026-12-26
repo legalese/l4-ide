@@ -1,0 +1,60 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/prelude-ladder.l4
+
+Decision `allowance on`  (prelude-ladder.l4:11:1-17:16)
+  Inputs: d
+  Cover points (2):
+    c0  d AT LEAST (DATE_FROM_DMY OF 1, 1, 2013)  prelude-ladder.l4:15:8-41
+    c1  d AT LEAST (DATE_FROM_DMY OF 1, 1, 2012)  prelude-ladder.l4:16:8-41
+
+  Buckets (4 combinations: 3 witnessed, 1 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers 1
+          d = DATE_FROM_DMY OF 29, 2, 2000 gives 1
+          d = DATE_FROM_DMY OF 1, 1, 0 gives 1
+          d = DATE_FROM_DMY OF 31, 12, 2011 gives 1
+          d = DATE_FROM_DMY OF 28, 2, 1900 gives 1
+          d = DATE_FROM_DMY OF 1, 3, 1900 gives 1
+          d = DATE_FROM_DMY OF 28, 2, 2000 gives 1
+          d = DATE_FROM_DMY OF 1, 3, 2000 gives 1
+          d = DATE_FROM_DMY OF 31, 12, -1 gives 1
+    F  T    witnessed by 3 inputs; L4 answers 4
+          d = DATE_FROM_DMY OF 1, 1, 2012 gives 4
+          d = DATE_FROM_DMY OF 2, 1, 2012 gives 4
+          d = DATE_FROM_DMY OF 31, 12, 2012 gives 4
+    T  F    proved impossible: no input makes these conditions hold together
+    T  T    witnessed by 8 inputs; L4 answers 6.25
+          d = DATE_FROM_DMY OF 1, 1, 2013 gives 6.25
+          d = DATE_FROM_DMY OF 2, 1, 2013 gives 6.25
+          d = DATE_FROM_DMY OF 28, 2, 2024 gives 6.25
+          d = DATE_FROM_DMY OF 29, 2, 2024 gives 6.25
+          d = DATE_FROM_DMY OF 1, 3, 2024 gives 6.25
+          d = DATE_FROM_DMY OF 28, 2, 2023 gives 6.25
+          d = DATE_FROM_DMY OF 1, 3, 2023 gives 6.25
+          d = DATE_FROM_DMY OF 31, 12, 2023 gives 6.25
+
+Decision `on the day`  (prelude-ladder.l4:19:1-23:28)
+  Inputs: d
+  Cover points (2):
+    c0  d EQUALS (DATE_FROM_DMY OF 1, 1, 2013)  prelude-ladder.l4:22:3-23:6
+    c1  (DATE_MONTH OF d) EQUALS 1              prelude-ladder.l4:23:7-28
+
+  Buckets (4 combinations: 3 witnessed, 1 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2012 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024 gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023 gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023 gives FALSE
+    F  T    witnessed by 3 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
+          d = DATE_FROM_DMY OF 2, 1, 2013 gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024 gives FALSE
+    T  F    proved impossible: no input makes these conditions hold together
+    T  T    witnessed by 1 input; L4 answers TRUE
+          d = DATE_FROM_DMY OF 1, 1, 2013 gives TRUE
+
+Coverage: 2 decisions covered (4 cover points, 8 buckets); 6 witnessed by 31 inputs, at most 8 per bucket; 2 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; every decision at leaf level; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

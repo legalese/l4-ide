@@ -108,7 +108,7 @@ bump n MEANS n TIMES `the rate`
 #EVAL bump WITH n IS 3, `the rate` IS 5        -- 15
 ```
 
-The exception is an input that has a [`TYPICALLY`](../types/TYPICALLY.md) default.
+The exception is an input that has a [`TYPICALLY`](../types/TYPICALLY.md) default (`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md)).
 The call may leave it out, and it then takes its default:
 
 ```l4
@@ -145,9 +145,10 @@ lift n MEANS n TIMES `the rate`
   [`TYPICALLY`](../types/TYPICALLY.md) default, and a construction may leave out
   a field that does; the default is taken. A call that gives its inputs by
   position still gives them all. An input with no default is still asked for.
-- **A construction that writes no field is `WITHAL`.** There is no `Paint WITH`
-  followed by nothing; a record built from every field's default is written
-  `Paint WITHAL`. See [`WITHAL`](../types/WITHAL.md).
+- **A construction that writes no field is `WITHAL`** (deprecated, to be
+  removed). There is no `Paint WITH` followed by nothing; a record built from
+  every field's default is written `Paint WITHAL`. See
+  [`WITHAL`](../types/WITHAL.md).
 
 ## Example
 
@@ -164,3 +165,4 @@ Every call on this page, in one file you can run:
   reach into the rules a definition calls
 - [`TYPICALLY`](../types/TYPICALLY.md) — a default for an input nobody supplies
 - [`WITHAL`](../types/WITHAL.md) — a record built from every field's default
+- [`BUT WITH`](../types/record-update.md) — a copy of a record with some fields changed

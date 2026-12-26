@@ -22,7 +22,8 @@ export interface Pos {
 }
 
 /** `box:<id>` for a rect, `label:<id>` for a text. Both come off `data-fnid`, which
- *  `svg.ts` emits on boxes (`:56`) and on identified texts (`:151`). */
+ *  `svg.ts` emits on boxes and on identified texts. A box's half line (`lad-box-edge`)
+ *  carries `data-for="<id>"` instead, and belongs to the key of the box it names. */
 export type FlipKey = string;
 
 /** Where every keyed prim sits in this Scene. Text prims without an `id` are skipped —
@@ -43,6 +44,37 @@ export function flipIndex(scene: Scene): Map<FlipKey, Pos> {
  *  tested without a DOM. */
 export const flipKeyFor = (tagName: string, fnid: string): FlipKey =>
   `${tagName.toLowerCase() === "rect" ? "box" : "label"}:${fnid}`;
+
+/** What `flipGroups` needs of an element; an `SVGElement` has it. */
+export interface FlipEl {
+  tagName: string;
+  getAttribute(name: string): string | null;
+}
+
+/**
+ * The elements each FLIP key moves, in the NEW drawing. An element with a `data-fnid` is
+ * keyed by `flipKeyFor`; an element with a `data-for` (the half line a conducting leaf draws
+ * beside its box, `svg.ts`) is keyed by the box it names, so it travels and fades with that
+ * box. Without the second rule the box's wash slides in from where it was while its thick
+ * line stays at the place it is going to.
+ */
+export function flipGroups<T extends FlipEl>(
+  els: Iterable<T>,
+): Map<FlipKey, T[]> {
+  const m = new Map<FlipKey, T[]>();
+  const add = (key: FlipKey, el: T) => {
+    const g = m.get(key);
+    if (g) g.push(el);
+    else m.set(key, [el]);
+  };
+  for (const el of els) {
+    const fnid = el.getAttribute("data-fnid");
+    if (fnid !== null) add(flipKeyFor(el.tagName, fnid), el);
+    const owner = el.getAttribute("data-for");
+    if (owner !== null) add(`box:${owner}`, el);
+  }
+  return m;
+}
 
 export type FlipMove =
   | { key: FlipKey; kind: "move"; dx: number; dy: number }
@@ -86,4 +118,32 @@ export function flipMoves(
       });
   }
   return out;
+}
+
+/** The inline style the invert step writes; an `SVGElement`'s `style` has these. */
+export interface FlipStyled {
+  style: { transition: string; transform: string; opacity: string };
+}
+
+/**
+ * The invert step: put every element a move names back where it was (a `move`) or hide it
+ * (an `appear`), with its transition off, and return the elements to play. Every element of
+ * a key is treated alike, so a box and its half line start from the same place and the same
+ * opacity. A key with no element in the new drawing (a box that is gone) does nothing: there
+ * is no exit animation, as before.
+ */
+export function invertFlip<T extends FlipStyled>(
+  moves: readonly FlipMove[],
+  groups: ReadonlyMap<FlipKey, readonly T[]>,
+): T[] {
+  const play: T[] = [];
+  for (const mv of moves)
+    for (const el of groups.get(mv.key) ?? []) {
+      el.style.transition = "none";
+      if (mv.kind === "move")
+        el.style.transform = `translate(${mv.dx}px, ${mv.dy}px)`;
+      else el.style.opacity = "0";
+      play.push(el);
+    }
+  return play;
 }

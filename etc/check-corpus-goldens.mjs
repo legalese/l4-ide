@@ -14,7 +14,8 @@
 //
 // The rule mirrors jl4/tests/Main.hs: every file handed to its `tests` helper is
 // run through four goldens, each written to `<dir>/tests/<stem>.<suffix>`. That
-// is the "ok files", "tc fails", "nlg fails" and "export placement" describes —
+// is the "ok files", "tc fails", "import refusal", "unresolvable IMPORT" and
+// "nlg fails" describes —
 // the lsp/ globs use a different mechanism and are deliberately out of scope.
 
 import { readdirSync, existsSync, statSync } from "node:fs";
@@ -47,12 +48,6 @@ const ROOTS = [
   },
   { label: "tc-fails", dir: join(examples, "not-ok", "tc"), recursive: true },
   { label: "nlg-fails", dir: join(examples, "not-ok", "nlg"), recursive: true },
-  {
-    label: "export-placement",
-    dir: join(examples, "not-ok"),
-    recursive: false,
-    only: (n) => n.startsWith("export-"),
-  },
   {
     // Only the importer is globbed; the library it imports has to sit beside it
     // (imports resolve importer-relative) and is deliberately in no glob, so it

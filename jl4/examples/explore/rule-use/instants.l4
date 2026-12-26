@@ -1,0 +1,46 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar (jl4-core/test/RuleUseSpec.hs).
+
+DECLARE Actor IS ONE OF alice, bob, carol
+DECLARE Act IS ONE OF deliver, pay
+
+-- One rule used for two parties whose deadlines differ: the IF forces `d`,
+-- so the explorer can read the anchor of the WITHIN, and the two uses still
+-- print alike (`PARTY who MUST deliver WITHIN 3 OF d … HENCE k`).
+-- What follows a delivery is handed in, so the two continuations are written
+-- at two places in the file.
+GIVEN who IS AN Actor
+      d IS A NUMBER
+      k IS A DEONTIC Actor Act
+GIVETH A DEONTIC Actor Act
+`delivery from` who d k MEANS
+  IF d GREATER THAN 0
+  THEN PARTY who MUST deliver WITHIN 3 OF d
+       HENCE k
+       LEST FULFILLED
+  ELSE FULFILLED
+
+-- bob's use first (due at 8), alice's second (due at 5); alice's delivery
+-- starts carol's payment, due 5 later, so alice delivering at 3 puts carol's
+-- deadline on bob's (8)
+GIVETH A DEONTIC Actor Act
+`tie used` MEANS
+       `delivery from` bob 5 FULFILLED
+  RAND `delivery from` alice 2 (PARTY carol MUST pay WITHIN 5)
+
+GIVETH A DEONTIC Actor Act
+`tie written` MEANS
+       (PARTY bob MUST deliver WITHIN 3 OF 5 HENCE FULFILLED LEST FULFILLED)
+  RAND (PARTY alice MUST deliver WITHIN 3 OF 2 HENCE (PARTY carol MUST pay WITHIN 5) LEST FULFILLED)
+
+-- the same two uses, alice's written first
+GIVETH A DEONTIC Actor Act
+`tie swapped used` MEANS
+       `delivery from` alice 2 (PARTY carol MUST pay WITHIN 5)
+  RAND `delivery from` bob 5 FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`tie swapped written` MEANS
+       (PARTY alice MUST deliver WITHIN 3 OF 2 HENCE (PARTY carol MUST pay WITHIN 5) LEST FULFILLED)
+  RAND (PARTY bob MUST deliver WITHIN 3 OF 5 HENCE FULFILLED LEST FULFILLED)

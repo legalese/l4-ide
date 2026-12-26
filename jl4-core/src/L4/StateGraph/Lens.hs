@@ -1,7 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 -- | The CodeLens entry point to the state graph, shared by both producers.
 --
--- The ladder's "Show decision graph" lens is produced twice — once by the
+-- The ladder's "Decision graph" lens is produced twice — once by the
 -- language server (addressed by source position) and once by the wasm shim
 -- (addressed by name), see @specs/todo/lexipedia-superset/LTS-VISUALISER.md@
 -- §4.8 — and the two producers share nothing but the visualiser they call.
@@ -11,7 +11,8 @@
 --
 -- The gate is the same speculative-success gate the ladder uses: a @DECIDE@
 -- earns a lens exactly when 'extractStateGraphs' produced a graph for it. That
--- is decided by 'L4.StateGraph.findRegulativeExpr' on the body, so a boolean
+-- is decided by 'L4.StateGraph.regulativeRulesInOrder' on the body, which
+-- reads it with 'L4.StateGraph.findRegulativeExpr', so a boolean
 -- rule never earns one — and, measured (R13, §8 of the spec), a regulative
 -- rule never earns the ladder's, because 'L4.Viz.Ladder.translateDecide'
 -- refuses any body that is not @BOOLEAN@. The two lenses never stack.

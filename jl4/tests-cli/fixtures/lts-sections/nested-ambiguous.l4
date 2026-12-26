@@ -1,0 +1,19 @@
+-- A rule of the same name in a section and in a section inside it. From the
+-- top level neither is nearer, and the language calls a mention of `the duty`
+-- there ambiguous, so --contract refuses the bare name and lists both by
+-- their qualified names (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
+
+DECLARE Actor IS ONE OF Alice
+DECLARE Act IS ONE OF pay, ship
+
+§ `First`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late pay"
+
+§§ `Inner`
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 20 LEST BREACH BY Alice BECAUSE "late ship"

@@ -2,12 +2,21 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 module ImportResolutionSpec (spec) where
 
+import Control.Monad (forM_)
+import Data.Functor.Identity (Identity (..))
 import Test.Hspec
 import Data.Text (Text)
 import qualified Data.Text as Text
+import L4.API.CheckedSource (CheckedSource(check), checkedOnce, newLastChecked)
 import L4.API.VirtualFS
-import L4.TypeCheck.Types (CheckResult(errors))
+import L4.Import.Resolution (typecheckWithDependencies)
+import L4.TypeCheck (prettyCheckErrorWithContext)
+import L4.TypeCheck.Types (CheckResult(errors, environment, program))
 import qualified Data.Map.Strict as Map
+import qualified Data.ByteString as BS
+import Data.Text.Encoding (decodeUtf8)
+import System.Directory (doesFileExist, listDirectory)
+import System.FilePath (takeBaseName, takeExtension, (</>))
 
 spec :: Spec
 spec = describe "Import Resolution" $ do
@@ -24,6 +33,37 @@ spec = describe "Import Resolution" $ do
       lookupEmbeddedLibrary "math" `shouldSatisfy` \case
         Just _ -> True
         Nothing -> False
+
+    -- L4.API.EmbeddedLibraries embeds the libraries it names, not whatever
+    -- the folder holds, because a build that reuses an earlier dist-newstyle
+    -- (CI restores one from a cache, judging by its cache keys) does not
+    -- notice a new file in the folder (its header says why). So a library
+    -- file added without its name would be
+    -- missing from the binary, and every suite that pins JL4_LIBRARY_PATH
+    -- would still pass; this is the test that fails. A name with no file
+    -- fails the build instead.
+    it "embeds exactly the library files in jl4-core/libraries (add a new file's name in L4.API.EmbeddedLibraries)" $ do
+      (_, files) <- libraryFiles
+      files `shouldSatisfy` elem "prelude.l4"
+      let onDisk = map (Text.pack . takeBaseName) files
+      [n | n <- onDisk, Map.notMember n embeddedLibraries] `shouldBe` []
+      [n | n <- Map.keys embeddedLibraries, n `notElem` onDisk] `shouldBe` []
+
+    -- An edited library is embedded again by the next cabal build only because
+    -- jl4-core.cabal lists the files under extra-source-files (without it,
+    -- cabal says "Up to date" after an edit; measured 2026-12-04, Cabal 3.16).
+    -- Every other suite pins JL4_LIBRARY_PATH and would pass on a stale
+    -- embed, so this one compares the text, line endings aside.
+    it "embeds each library's current text (jl4-core.cabal lists them under extra-source-files)" $ do
+      (dir, files) <- libraryFiles
+      let norm = Text.replace "\r\n" "\n"
+      stale <- concat <$> traverse
+        (\f -> do
+          onDisk <- decodeUtf8 <$> BS.readFile (dir </> f)
+          let n = Text.pack (takeBaseName f)
+          pure [n | Just embedded <- [Map.lookup n embeddedLibraries], norm embedded /= norm onDisk])
+        files
+      stale `shouldBe` []
 
   describe "Type checking without imports" $ do
     it "type-checks a simple declaration" $ do
@@ -117,6 +157,44 @@ spec = describe "Import Resolution" $ do
           -- bottom is shared, so it appears exactly once: left, right, bottom.
           length r.tcdResolvedImports `shouldBe` 3
 
+  -- "L4.API.VirtualFS" checks each embedded library once and shares it, and
+  -- "L4.API.CheckedSource" can keep the last check. Neither may show in an
+  -- answer.
+  describe "Shared checks" $ do
+    let lookupLibrary = Identity . lookupEmbeddedLibrary
+        afresh source = runIdentity (typecheckWithDependencies lookupLibrary (moduleNameToProjectUri "main") source)
+        importing = Text.unlines . map (\n -> "IMPORT `" <> n <> "`")
+        -- what a file sees of its imports, and what the editor shows of them
+        seen = fmap \r ->
+          ( r.tcdEnvironment
+          , r.tcdEntityInfo
+          , map prettyCheckErrorWithContext r.tcdErrors
+          , [ (ri.riModuleName, ri.riTypeChecked.environment, ri.riZonkedEntityInfo, ri.riTypeChecked.program)
+            | ri <- r.tcdResolvedImports ]
+          )
+        sameAsAfresh source = (seen (checkWithImports emptyVFS source) == seen (afresh source)) `shouldBe` True
+
+    forM_ embeddedLibraryNames \name ->
+      it ("a file importing " <> Text.unpack name <> " sees what it would see were the library checked for it alone") $
+        sameAsAfresh (importing [name])
+
+    it "the libraries a file imports before one do not change it" $ do
+      sameAsAfresh (importing ["daydate", "datetime", "prelude"])
+      sameAsAfresh (importing ["legal-persons", "currency", "jurisdiction", "holdings"])
+      sameAsAfresh (importing ["actus-schedule", "actus-core", "actus"])
+
+    it "a project file that has a library's name does not replace the library" $ do
+      let vfs = vfsFromList [("math", "DECIDE `not a library` IS 1")]
+          source = importing ["math"] <> "DECIDE x IS exp 1\n"
+      fmap (.tcdSuccess) (checkWithImports vfs source) `shouldBe` Right True
+
+    it "the last check kept gives each text its own answer, whatever was asked before" $ do
+      memo <- newLastChecked
+      let good = "DECIDE x IS 42\n"
+          bad = "DECIDE x IS `no such thing`\n"
+          succeeds source = either (const False) (.tcdSuccess) . (.check) <$> checkedOnce memo source
+      traverse succeeds [good, bad, good, good, bad] `shouldReturn` [True, False, True, True, False]
+
   describe "VFS lookup" $ do
     it "finds files in VFS" $ do
       let vfs = vfsFromList [("helper", "DECLARE y IS A NUMBER")]
@@ -133,6 +211,34 @@ spec = describe "Import Resolution" $ do
         Right r -> do
           r.tcdSuccess `shouldBe` True
           length r.tcdResolvedImports `shouldBe` 1
+
+  -- A parser that knows some mixfix rules' forms takes only their words as
+  -- keywords. So a module is parsed with the forms of its imports' rules as
+  -- well as its own, as the language server parses it, or a call to an
+  -- imported rule would not parse once the module has a rule of its own.
+  describe "Mixfix calls to imported rules" $ do
+    let claims = Text.unlines
+          [ "IMPORT daydate"
+          , ""
+          , "§ `Claims`"
+          , ""
+          , "DECLARE Claim HAS filed IS A DATE"
+          , ""
+          , "GIVEN claim IS A Claim, deadline IS A DATE"
+          , "GIVETH A BOOLEAN"
+          , "claim `was filed by` deadline MEANS claim's filed `is before` (Date 31 12 2024) AND claim's filed `is before` deadline"
+          ]
+    it "parse in a module with rules of its own" $ do
+      case checkWithImports emptyVFS claims of
+        Left errs -> fail $ "Type check failed: " ++ show errs
+        Right r -> r.tcdSuccess `shouldBe` True
+
+    it "parse in an imported module with rules of its own" $ do
+      let vfs = vfsFromList [("claims", claims)]
+          source = "IMPORT claims\nIMPORT daydate\n\n#EVAL (Claim WITH filed IS Date 1 6 2024) `was filed by` (Date 1 1 2025)\n"
+      case checkWithImports vfs source of
+        Left errs -> fail $ "Type check failed: " ++ show errs
+        Right r -> r.tcdSuccess `shouldBe` True
 
   describe "Error handling" $ do
     it "reports missing module errors" $ do
@@ -156,13 +262,29 @@ spec = describe "Import Resolution" $ do
       let vfs = vfsFromList [("helper.l4", "DECLARE y IS A NUMBER")]
       importErrors vfs "IMPORT HELPER\nDECLARE x IS A NUMBER" `shouldSatisfy` any ("Did you mean `helper`?" `Text.isInfixOf`)
 
+    -- A file `rates.L4` that no IMPORT reaches: named, with what to do.
+    it "names a file whose ending is capitalised and says to rename it" $ do
+      let vfs = vfsFromList [("rates.L4", "DECLARE y IS A NUMBER")]
+      importErrors vfs "IMPORT rates\nDECLARE x IS A NUMBER" `shouldBe`
+        [ "Module not found: rates (searched: embedded libraries, project VFS)\n\
+          \`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`." ]
+
+    -- Two files, each with its own fault, give two lines: the capitals line
+    -- first, then the line for the ending, whatever order the files are in.
+    it "gives the line for wrong capitals and then the line for a wrong ending" $
+      forM_ [[("RATES", "DECLARE y IS A NUMBER"), ("rates.L4", "DECLARE z IS A NUMBER")]
+            , [("rates.L4", "DECLARE z IS A NUMBER"), ("RATES", "DECLARE y IS A NUMBER")]] $ \ files ->
+        importErrors (vfsFromList files) "IMPORT rates\nDECLARE x IS A NUMBER" `shouldBe`
+          [ "Module not found: rates (searched: embedded libraries, project VFS)\n\
+            \Capital letters count in a module name: `rates` and `RATES` are different names. Did you mean `RATES`?\n\
+            \`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`." ]
+
     it "adds nothing when no module is that close" $
       importErrors emptyVFS "IMPORT nonexistent\nDECLARE x IS A NUMBER" `shouldBe`
         ["Module not found: nonexistent (searched: embedded libraries, project VFS)"]
 
-    -- Review finding A, as revised by GM (2026-11-21): a module is never
-    -- offered as a spelling of its own IMPORT, which would make it import
-    -- itself; it is told what is true instead.
+    -- A module is never offered as a spelling of its own IMPORT, which would
+    -- make it import itself; it is told what is true instead.
     it "tells the module being checked that it cannot import itself" $ do
       let vfs = vfsFromList [("Foo", "DECLARE y IS A NUMBER")]
       either id (const ["(no import error)"]) (checkWithImportsAndUri vfs "Foo" "IMPORT foo\nDECLARE x IS A NUMBER")
@@ -178,3 +300,12 @@ spec = describe "Import Resolution" $ do
   where
     -- The resolver's errors, or one marker line when it checked the file.
     importErrors vfs src = either id (const ["(no import error)"]) (checkWithImports vfs src)
+
+-- | The library folder, from the package directory (cabal test) or the
+-- repository root, and the .l4 files in it.
+libraryFiles :: IO (FilePath, [FilePath])
+libraryFiles = do
+  inPackage <- doesFileExist ("libraries" </> "prelude.l4")
+  let dir = if inPackage then "libraries" else "jl4-core" </> "libraries"
+  files <- filter ((== ".l4") . takeExtension) <$> listDirectory dir
+  pure (dir, files)

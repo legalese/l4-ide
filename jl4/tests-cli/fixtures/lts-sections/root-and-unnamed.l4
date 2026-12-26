@@ -1,0 +1,18 @@
+-- A top-level rule and one in a section with no heading. A `#TRACE `the duty` AT 0 WITH` before the first section: the language calls the name ambiguous (check/ambiguous-identifier).
+-- `--contract "the duty"` refuses, listing the candidates (ruled by Meng 2026-11-29, card S2: root and section resolve as the language does).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+DECLARE Actor2 IS ONE OF Carol
+DECLARE Act2 IS ONE OF deliver
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"
+
+§
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST ship WITHIN 20 LEST BREACH BY Alice BECAUSE "late"
+

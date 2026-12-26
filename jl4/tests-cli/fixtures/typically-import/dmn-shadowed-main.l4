@@ -1,0 +1,19 @@
+IMPORT ratelib
+
+-- `the first` reads the library's `allowance` only in a WHERE binding nothing
+-- uses, so its model says nothing of it. `the second` has a GIVEN of its own
+-- with the same name, and is written as L4 text that names that GIVEN. Neither
+-- puts the imported ASSUME in the model, so DMN is written.
+@export The first
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`the first` x MEANS x PLUS 1
+    WHERE
+        `unused` MEANS allowance
+
+@export The second
+GIVEN p IS A BOOLEAN
+      q IS A BOOLEAN
+      allowance IS A NUMBER
+GIVETH A NUMBER
+`the second` p q allowance MEANS (IF p AT LEAST q THEN 1 ELSE 0) PLUS allowance

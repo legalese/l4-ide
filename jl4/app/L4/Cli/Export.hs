@@ -81,11 +81,14 @@ import Language.LSP.Protocol.Types (normalizedFilePathToUri, uriToFilePath)
 
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import L4.Bpmn.Emit (renderBpmn)
-import L4.Bpmn.IR (BpmnExport (..), BpmnOptions (..), DeadlineUnitPolicy (..))
-import L4.Bpmn.Lower (stateGraphToBpmn)
+import L4.Bpmn.IR (BpmnExport (..), BpmnOptions (..), DeadlineUnitPolicy (..), LibraryModules (..))
+import L4.Bpmn.Lower (bpmnDefaultNotes, stateGraphToBpmn)
 import L4.Bpmn.Wiring (wiringFromDrg)
 import L4.Dmn.Emit (emitDrg)
-import L4.Dmn.IR (Drg (..), DmnFlavor (..), DropReason (..), defaultDmnFlavor, dmnReport, drgDecisions)
+import L4.Dmn.IR
+  ( Drg (..), DmnFlavor (..), DropReason (..), UndeclaredImport (..), UndeclaredReader (..)
+  , defaultDmnFlavor, dmnReport
+  , drgDecisions )
 import L4.Dmn.Lower
   ( DmnLowerOptions (..), ImportedModule (..), checkerClauseMatrixRanges
   , checkerMissingMatchRanges, embeddedLibraryModule, loweredLibraryFiles, lowerModule, moduleTitle
@@ -291,7 +294,9 @@ deadlineUnitOption = optional
      <> showDefaultWith (const "days")
      <> help
           "How to read a unitless WITHIN. days (the default) = P<n>D plus a \
-          \P-DEADLINE-UNIT note; refuse = no timer and a P-DEADLINE note."
+          \P-DEADLINE-UNIT note; refuse = no timer and a P-DEADLINE note. A \
+          \calendar period (WITHIN 2 days, IMPORT periods) carries its own unit, \
+          \and this option does not apply to it."
       )
   )
 
@@ -332,6 +337,7 @@ includeTestsSwitch = switch
 exportCmd :: ExportOptions -> IO ()
 exportCmd opts = do
   evalConfig <- makeEvalConfig (FixedNowOpt Nothing)
+  -- the same loading as 'loadChecked' in "L4.Cli.Common", which an extension's export format calls
   (errs, mTc) <- runOneshot evalConfig opts.exportFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
@@ -602,9 +608,9 @@ dmnDrgFor opts tcRes = do
 -- Blocking note on each refused call that says its body "could not be
 -- rendered as FEEL", which sends the reader to the call, not to the file; and
 -- the likeliest cause is easy to miss, an @l4@ built from other libraries than
--- the @$JL4_LIBRARY_PATH@ folder holds, which includes one built after an edit
--- to @jl4-core/libraries@ alone, since a plain @cabal build@ does not re-embed
--- them (see "L4.API.EmbeddedLibraries.TH" and @jl4-core/libraries/README.md@).
+-- the @$JL4_LIBRARY_PATH@ folder holds, which includes one built before the
+-- last edit to @jl4-core/libraries@, an installed @l4@ among them (see
+-- "L4.API.EmbeddedLibraries.TH" and @jl4-core/libraries/README.md@).
 -- A library file means a module this run took from the compiled-in copies or
 -- from that folder under the name of a compiled-in file; an author's own
 -- @prelude.l4@ elsewhere is the author's module and gets none: its calls are
@@ -677,8 +683,9 @@ dmnLibraryModule deps = do
     \with a Blocking note"
   staleEmbed =
     "This happens when the `l4` was built from other libraries than this folder holds, \
-    \which includes one built after an edit to `jl4-core/libraries` alone: a plain \
-    \`cabal build` does not embed the edited text (see `jl4-core/libraries/README.md`)"
+    \such as an installed `l4`, or one built before the last edit to `jl4-core/libraries`: \
+    \export with an `l4` built from this folder's checkout since that edit, or leave \
+    \JL4_LIBRARY_PATH unset (see `jl4-core/libraries/README.md`)"
   textDiffers f =
     tick f <> " in the JL4_LIBRARY_PATH folder is not the copy compiled into this `l4`: its text \
               \differs (line endings aside), " <> refused f <> ". " <> staleEmbed
@@ -728,6 +735,11 @@ exportDmn opts tcRes = do
   when (null (drgDecisions drg)) do
     hPutStr stderr (Text.unpack (noDecisionsMessage drg))
     exitFailure
+  -- Bench card N550 (accept, option A, 2026-12-04): both DMN targets refuse an
+  -- imported ASSUME the model cannot declare, and write nothing.
+  unless (null drg.drgUndeclaredImports) do
+    hPutStr stderr (Text.unpack (undeclaredImportsMessage opts.exportFile drg.drgUndeclaredImports))
+    exitFailure
   case opts.exportTarget of
     TargetDmnMarkdown -> do
       emitArtifact opts (emitMarkdown drg)
@@ -735,6 +747,55 @@ exportDmn opts tcRes = do
     _ -> do
       emitArtifact opts (emitDrg drg)
       pure (withNotesFirst libraryNotes (dmnReport drg))
+
+-- | Why a model that would name an imported @ASSUME@ is not written: the
+-- @ASSUME@, the file it comes from, who reads it and under what name, and what
+-- the author can do. The wording is decided by Claude 2026-12-04 and
+-- 2026-12-05, pending Meng's review.
+--
+-- Every remedy is worded to work for whatever reads the @ASSUME@: a rule or a
+-- computed field, by the declared name, an @AKA@ or a full name. So the
+-- advice always reads a new name: a @GIVEN@ of the old name beside the import
+-- captures neither a full name nor, under the @ASSUME@'s own name, an @AKA@,
+-- and a computed field takes no @GIVEN@ of its own. A @MEANS@ in the imported
+-- file is offered only for a fixed number, text or truth value, which is what
+-- the export copies into the model.
+undeclaredImportsMessage :: FilePath -> [UndeclaredImport] -> Text
+undeclaredImportsMessage file imports =
+  Text.unlines $
+    "l4 export: DMN cannot declare an ASSUME from an imported file, so nothing was written. \
+    \A model declares inputs only for names declared in the file being exported, and would \
+    \name each of these without declaring it:"
+      : map line imports
+ where
+  exported = Text.pack (takeFileName file)
+  line u =
+    "  - `" <> u.uiName <> "`, an ASSUME in the imported module `" <> u.uiModule <> "`, read by "
+      <> Text.intercalate ", " (map readerPhrase u.uiReaders) <> ". " <> remedy u
+  readerPhrase r =
+    (if r.urComputedField then "the computed field `" else "`") <> r.urName <> "`"
+      <> case r.urSpellings of
+           [] -> ""
+           ss -> " (written " <> Text.intercalate ", " ["`" <> n <> "`" | n <- ss] <> ")"
+  remedy u
+    | u.uiFunction =
+        "A DMN input cannot take arguments. Make the result of the call an input of "
+          <> exported <> " instead: declare a section GIVEN there under a new name, or give the "
+          <> "rule a GIVEN, and read that in place of the call." <> fieldAdvice u
+          <> " Or write the calculation in place of the call. Defining the function with DECIDE "
+          <> "or MEANS in " <> exported <> " under a new name also exports, but where the fidelity "
+          <> "report then shows D-PARAM-AS-INPUT for it, the model ignores the arguments you pass "
+          <> "and reads the function's GIVENs as inputs."
+    | otherwise =
+        "Make it an input of " <> exported <> " under a new name, and read that name in its place: "
+          <> "declare a section GIVEN there, or give each rule that reads it a GIVEN." <> fieldAdvice u
+          <> " If it is a fixed number, text or truth value, you can instead define it with MEANS "
+          <> "in `" <> u.uiModule <> "` in place of the ASSUME, and the export copies it into the model."
+  fieldAdvice u
+    | any (.urComputedField) u.uiReaders =
+        " A computed field takes no GIVEN of its own: use the section GIVEN, or a new stored field \
+        \of its record."
+    | otherwise = ""
 
 -- | Why the model has no decisions, in the reader's words.
 --
@@ -810,25 +871,58 @@ exportBpmn opts tcRes = do
   -- carries no decision logic (decided by Claude 2026-11-26, pending Meng's
   -- review; see 'dmnDrgFor').
   (drg, _) <- dmnDrgFor opts tcRes
+  -- Which loaded modules are the library, judged as `l4 export dmn` judges
+  -- them ('dmnLibraryModule'), so that a calendar period is drawn as a timer
+  -- only when its word is the library's own (Time Units U1): the compiled-in
+  -- copy, or a JL4_LIBRARY_PATH file with that copy's text. Its notes are the
+  -- DMN report's, as above.
+  let deps = Rules.transitiveDependencies tcRes
+  (library, _) <- dmnLibraryModule deps
   let policy = fromMaybe AssumeDays opts.exportDeadlineUnit
+      libraryModules =
+        Map.fromList
+          [ (u, f) | dep <- deps, let u = Rules.moduleUriOf dep, Just f <- [library u] ]
       bx =
         stateGraphToBpmn
-          (BpmnOptions {optDeadlineUnit = policy, optWiring = Just (wiringFromDrg drg)})
+          (BpmnOptions
+             { optDeadlineUnit = policy
+             , optWiring = Just (wiringFromDrg drg)
+             , optLibraryModules = LibraryModulesAt libraryModules
+             })
           sg
   emitArtifact opts (renderBpmn bx)
-  pure bx.bxFidelity
+  -- The graph has forgotten the module, so the notes that need its binders
+  -- (a TYPICALLY the process cannot carry) are added here, where both exist.
+  pure (foldl' (flip addNote) bx.bxFidelity
+    (bpmnDefaultNotes [ dep.module' | dep <- Rules.transitiveDependencies tcRes ] tcRes.module' sg))
 
 -- | Pick the one regulative rule to draw.
 --
 -- A BPMN file is one @\<definitions\>@ holding one process, and 'renderBpmn'
 -- writes its own XML prolog, so \"export them all to stdout\" — which is what
 -- @l4 state-graph@ does with DOT — would produce a document no tool can read.
--- Refusing and naming the alternatives is the honest answer.
+-- Refusing and naming the alternatives is the honest answer, with one
+-- exception: when exactly one rule is a __root__ (no other rule of the file
+-- hands over to it) AND every other regulative rule of the file is drawn
+-- inside that root's graph, the process is the root's and the others are its
+-- steps. Without the exception a file whose only rule gained a second, because
+-- a @CONSIDER@ it hands over to became a rule of its own, would stop exporting
+-- without @--rule@ (review of the CONSIDER change, N3).
+--
+-- The second condition is not decoration. A loop of rules has no root, so a
+-- file with one unrelated rule beside a loop has exactly one, and exporting it
+-- would write a process that silently leaves the loop out (R2 of the second
+-- review). Several unrelated rules have several roots. Both refuse.
+--
+-- Which rule is handed over to is decided by the rule's identity
+-- ('sgReaches', against 'sgDecide'), never by a state's name: every graph
+-- starts in a state called @initial@, and a rule can be called that.
 selectGraph :: Maybe Text -> [StateGraph] -> IO StateGraph
 selectGraph mWanted graphs = case (mWanted, graphs) of
   (_, []) -> die
     "No regulative rules found in module — nothing to export as BPMN"
   (Nothing, [g]) -> pure g
+  (Nothing, _) | [g] <- roots, all (drawnIn g) graphs -> pure g
   (Nothing, _) -> die $
     "This module has "
       <> Text.pack (show (length graphs))
@@ -841,6 +935,15 @@ selectGraph mWanted graphs = case (mWanted, graphs) of
       "No regulative rule named `" <> wanted <> "` in this module. Available: " <> names
  where
   names = Text.intercalate ", " ["`" <> g.sgName <> "`" | g <- graphs]
+  -- A graph's own rule, or one the graph reaches: drawn inside it.
+  drawnIn g h = h.sgDecide == g.sgDecide || any (\u -> Just u == h.sgDecide) g.sgReaches
+  -- A rule is handed over to when some OTHER graph reaches it.
+  roots =
+    [ g
+    | g <- graphs
+    , Just u <- [g.sgDecide]
+    , not (any (\h -> h.sgDecide /= Just u && u `elem` h.sgReaches) graphs)
+    ]
   die msg = do
     hPutStrLn stderr (Text.unpack msg)
     exitFailure

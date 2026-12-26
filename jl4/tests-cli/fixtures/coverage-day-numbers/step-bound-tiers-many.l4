@@ -1,0 +1,13 @@
+-- More values of one input that go over the 3000 steps that the test allows than the probe will look for: `m` is tried at the numbers
+-- that the rule mentions, ten of them, and one either side of each (30 values from 3999 to 13001, each far over the bound at about 2 steps
+-- for each month of the library's Date). The probe stops at its own cap, and the values of `m` that it had not looked at are not
+-- tried, are counted with the rest, and are said to be left out for that reason; the values that it had found light are tried, so that
+-- the combinations that a light month realises are witnessed. Nothing that was not tried is proved impossible.
+IMPORT daydate
+
+GIVEN x IS A NUMBER
+      m IS A NUMBER
+GIVETH A BOOLEAN
+`many tiers` x m MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND x AT MOST 4000 PLUS 5000 PLUS 6000 PLUS 7000 PLUS 8000 PLUS 9000 PLUS 10000 PLUS 11000 PLUS 12000 PLUS 13000

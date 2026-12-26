@@ -2,12 +2,13 @@
 
 The reference describes exactly what each part of L4 is and does. To learn the language step by step, take a [course](../courses/README.md); to get a particular job done, see the [tutorials](../tutorials/README.md).
 
-| Go to                              | If you want to…                                                   |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| [Glossary](GLOSSARY.md)            | Look up a single keyword or symbol                                |
-| [Cheat sheet](cheat-sheet.md)      | Find the L4 version of code you know                              |
-| [Error messages](errors/README.md) | Understand an error or warning                                    |
-| [Library](#library)                | Find a function for dates, money or lists (further down the page) |
+| Go to                                 | If you want to…                                                        |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| [Glossary](GLOSSARY.md)               | Look up a single keyword or symbol                                     |
+| [Cheat sheet](cheat-sheet.md)         | Find the L4 version of code you know                                   |
+| [Error messages](errors/README.md)    | Understand an error or warning                                         |
+| [Override phrases](lint/overrides.md) | Check that "subject to" and "notwithstanding" are kept by the encoding |
+| [Library](#library)                   | Find a function for dates, money or lists (further down the page)      |
 
 ## Language
 
@@ -15,13 +16,14 @@ The reference describes exactly what each part of L4 is and does. To learn the l
 
 Describe the things your rules talk about: people, contracts, amounts, dates. The overview lists the built-in types (BOOLEAN, NUMBER, STRING, DATE) and the ready-made ones (LIST, MAYBE, EITHER).
 
-| Page                                   | What it covers                                                                                                          |
-| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [DECLARE](types/DECLARE.md)            | Records with HAS, enumerations with ONE OF, computed fields, type synonyms, opaque types, parameterised types, A and AN |
-| [ASSUME (deprecated)](types/ASSUME.md) | The older spelling of an input, an opaque type or a refusal, and what to write instead                                  |
-| [TYPICALLY](types/TYPICALLY.md)        | A default value that stands until a fact is supplied: a rebuttable presumption                                          |
-| [FOR ALL](types/for-all.md)            | Functions that work for values of any type                                                                              |
-| [Coercions](types/coercions.md)        | Converting between NUMBER, STRING, DATE and other types                                                                 |
+| Page                                                                | What it covers                                                                                                          |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [DECLARE](types/DECLARE.md)                                         | Records with HAS, enumerations with ONE OF, computed fields, type synonyms, opaque types, parameterised types, A and AN |
+| [ASSUME (deprecated)](types/ASSUME.md)                              | The older spelling of an input, an opaque type or a refusal, and what to write instead                                  |
+| [TYPICALLY](types/TYPICALLY.md)                                     | A default value that stands until a fact is supplied: a rebuttable presumption (deprecated, to be removed)              |
+| [Defaults without `TYPICALLY`](types/defaults-without-typically.md) | What to write instead of `TYPICALLY` and `WITHAL`, and what has no replacement yet                                      |
+| [FOR ALL](types/for-all.md)                                         | Functions that work for values of any type                                                                              |
+| [Coercions](types/coercions.md)                                     | Converting between NUMBER, STRING, DATE and other types                                                                 |
 
 ### [Functions](functions/README.md)
 
@@ -82,7 +84,7 @@ How an L4 file is written, on one page:
 
 - **Text and layout:** [layout](syntax/README.md#layout), [comments](syntax/README.md#comments), [identifiers](syntax/README.md#identifiers), [literals](syntax/README.md#literals)
 - **Files:** [IMPORT](syntax/README.md#import), [§ sections](syntax/README.md#sections), [sections in full](syntax/sections.md), [the section `GIVEN`](syntax/section-given.md), [field opening](syntax/field-opening.md)
-- **Annotations:** [`@desc`, `@ref`, `@export`](syntax/README.md#annotations), [`@nlg`](syntax/nlg.md)
+- **Annotations:** [`@desc`, `@ref`, `@export`](syntax/README.md#annotations), [`@nlg`](syntax/nlg.md), [`@modals`](syntax/modals.md), [Reading a contract's named facts: `l4 list-exports`](syntax/list-exports.md)
 - **Directives:** [`#EVAL`, `#CHECK`, `#ASSERT`, `#TRACE`](syntax/README.md#directives)
 - **Legal phrasing:** [genitive 's](syntax/README.md#genitive), [OF](syntax/README.md#of), [ditto ^](syntax/README.md#ditto), [AND and OR over several lines](syntax/README.md#asyndetic-and-and-or)
 

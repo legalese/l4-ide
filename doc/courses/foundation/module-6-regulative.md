@@ -415,6 +415,24 @@ leaves out, is on the [state graph reference page](../../reference/regulative/ST
 
 ---
 
+## What Is Owed Now
+
+Once you have a `#TRACE`, `l4 lts` answers the question a party asks at that point: given what has happened, what is owed now?
+
+```bash
+l4 lts mycontract.l4
+```
+
+For each `#TRACE` in the file it lists:
+
+- **Where the contract stands**: in progress, fulfilled, or breached
+- **What is owed now**: by whom, to do what, and by when
+- **What would discharge it**, and what would put someone in breach
+
+See [What is owed now: `l4 lts`](../../reference/regulative/lts-list.md) for a worked example.
+
+---
+
 ## Best Practices
 
 ### 1. Define Clear Actors and Actions

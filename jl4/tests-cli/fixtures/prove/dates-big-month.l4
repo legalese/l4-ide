@@ -1,0 +1,14 @@
+-- `Date` is read for every month, but `l4 run` evaluates the library's `Date` by a rule that calls
+-- itself once for each month, and stops at a recursion depth of about a million ("Stack overflow:
+-- Recursion depth of 1000000 exceeded", at `Date 1 1000000 2020`; `Date 1 100000 2020` evaluates).
+-- That stop is the evaluator's limit and not an answer about a claim, so `l4 prove` does not count it
+-- as a counterexample: the first claim holds at every month and is proved, and the second, which is
+-- false only at a month of a million or more, is unknown, saying the evaluator stopped there.
+IMPORT daydate
+
+§ `Big month`
+    GIVEN m IS A NUMBER
+
+#ASSERT (ISINTEGER m AND m AT LEAST 1) IMPLIES DATE_DAY (Date 1 m 2020) EQUALS 1
+
+#ASSERT (ISINTEGER m AND m AT LEAST 1) IMPLIES (m AT MOST 999999 OR DATE_DAY (Date 1 m 2020) EQUALS 2)

@@ -29,7 +29,7 @@ In VS Code, the **Integrate** dialog of a deployment (Deployments tab) shows eve
 | REST: run a rule     | `https://api.legalese.cloud/{orgSlug}/{deploymentId}/functions/{name}/evaluation` | `{serviceUrl}/{deploymentId}/{name}/evaluation` |
 | WebMCP embed script  | `https://api.legalese.cloud/.webmcp/embed.js`                                     | `{serviceUrl}/.webmcp/embed.js`                 |
 
-`{name}` is the rule's name with spaces turned into hyphens: `` `calculate premium` `` becomes `calculate-premium`.
+`{name}` is the rule's name with spaces turned into hyphens: `` `calculate premium` `` becomes `calculate-premium`. The [OpenAPI document](openapi-spec.md) lists the exact address of every rule.
 
 ---
 

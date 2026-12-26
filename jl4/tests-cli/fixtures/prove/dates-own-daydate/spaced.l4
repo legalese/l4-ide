@@ -1,0 +1,7 @@
+-- `Date` from a copy in which a name differs from the library's by a space is refused as recursion.
+IMPORT ownspaced
+
+§ `Own copy, a name with two spaces`
+    GIVEN y IS A NUMBER
+
+#ASSERT ISINTEGER y IMPLIES DATE_YEAR (Date 1 1 y) EQUALS y

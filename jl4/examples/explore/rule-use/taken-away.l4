@@ -1,0 +1,44 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar, and agree on what they leave undrawn
+-- (jl4-core/test/RuleUseSpec.hs).
+--
+-- Two uses of one rule armed together, and one of them taken away by something other than the act that is
+-- tried (legalese/l4-ide#1205): a sibling of an `ROR` is fulfilled and takes the use away. The numbers the
+-- uses had before the act are then not the numbers they have after it, and a deadline found again by its
+-- number was taken for a new one (found by the blind review of the first fix of #1205, which numbered the
+-- uses by place, modal and action).
+
+DECLARE Actor IS ONE OF alice, bob, carol, dave, erin
+DECLARE Act IS ONE OF deliver, pay, sign
+
+GIVEN who IS AN Actor
+      n IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`leg` who n MEANS
+  IF n GREATER THAN 0
+  THEN PARTY who MUST deliver WITHIN n HENCE FULFILLED LEST FULFILLED
+  ELSE FULFILLED
+
+
+-- an ROR sibling of the use of alice, fulfilled by erin, takes it away after dave has worked the parties out
+GIVETH A DEONTIC Actor Act
+`gate used` MEANS
+       (PARTY carol MUST pay WITHIN 10 HENCE ((`leg` alice 4 ROR (PARTY dave MUST deliver WITHIN 6 HENCE (PARTY erin MUST pay WITHIN 3 LEST FULFILLED) LEST FULFILLED)) RAND `leg` bob 8))
+  RAND (PARTY erin MUST sign WITHIN 12 LEST FULFILLED)
+
+GIVETH A DEONTIC Actor Act
+`gate written` MEANS
+       (PARTY carol MUST pay WITHIN 10 HENCE (((PARTY alice MUST deliver WITHIN 4 HENCE FULFILLED LEST FULFILLED) ROR (PARTY dave MUST deliver WITHIN 6 HENCE (PARTY erin MUST pay WITHIN 3 LEST FULFILLED) LEST FULFILLED)) RAND (PARTY bob MUST deliver WITHIN 8 HENCE FULFILLED LEST FULFILLED)))
+  RAND (PARTY erin MUST sign WITHIN 12 LEST FULFILLED)
+
+-- the same with a plain obligation as the ROR sibling
+GIVETH A DEONTIC Actor Act
+`ror used` MEANS
+       (PARTY carol MUST pay WITHIN 10 HENCE ((`leg` alice 3 ROR (PARTY dave MUST pay WITHIN 5 LEST FULFILLED)) RAND `leg` bob 7))
+  RAND (PARTY erin MUST sign WITHIN 9 LEST FULFILLED)
+
+GIVETH A DEONTIC Actor Act
+`ror written` MEANS
+       (PARTY carol MUST pay WITHIN 10 HENCE (((PARTY alice MUST deliver WITHIN 3 HENCE FULFILLED LEST FULFILLED) ROR (PARTY dave MUST pay WITHIN 5 LEST FULFILLED)) RAND (PARTY bob MUST deliver WITHIN 7 HENCE FULFILLED LEST FULFILLED)))
+  RAND (PARTY erin MUST sign WITHIN 9 LEST FULFILLED)

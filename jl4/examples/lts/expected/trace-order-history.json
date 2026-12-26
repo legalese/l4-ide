@@ -1,0 +1,182 @@
+[
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 5,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY tenant DOES pay AT 5",
+      "PARTY tenant DOES ping AT 3"
+    ],
+    "format": 1,
+    "line": 16,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 3,
+        "event": {
+          "action": "ping",
+          "at": 3,
+          "kind": "act",
+          "party": "tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "tenant"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 5,
+        "event": {
+          "action": "pay",
+          "at": 5,
+          "kind": "act",
+          "party": "tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 5,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY tenant DOES ping AT 3",
+      "PARTY tenant DOES pay AT 5"
+    ],
+    "format": 1,
+    "line": 21,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 3,
+        "event": {
+          "action": "ping",
+          "at": 3,
+          "kind": "act",
+          "party": "tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "tenant"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 5,
+        "event": {
+          "action": "pay",
+          "at": 5,
+          "kind": "act",
+          "party": "tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 5,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY tenant DOES pay AT five",
+      "PARTY tenant DOES ping AT 3"
+    ],
+    "format": 1,
+    "line": 26,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 3,
+        "event": {
+          "action": "ping",
+          "at": 3,
+          "kind": "act",
+          "party": "tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "tenant"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 5,
+        "event": {
+          "action": "pay",
+          "at": 5,
+          "kind": "act",
+          "party": "tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  }
+]

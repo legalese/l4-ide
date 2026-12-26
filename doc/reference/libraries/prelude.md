@@ -2,7 +2,7 @@
 
 General-purpose functions for lists, MAYBE and EITHER values, pairs and dictionaries. Import it with `IMPORT prelude`; it is not loaded automatically.
 
-In the tables, `a`, `b`, `c`, `k`, `v` and `r` stand for any type, as in `GIVEN a IS A TYPE`. The inputs are listed in the order the function takes them.
+In the tables, `a`, `b`, `c`, `k`, `v` and `r` stand for any type, as in `GIVEN a IS A TYPE`. The inputs are listed in the order the function takes them. `MAYBE a`, `EITHER a b` and `Dictionary k v` are short for `MAYBE OF a`, `EITHER OF a, b` and `Dictionary OF k, v`, which is how the editor shows them.
 
 **Example:** [prelude-example.l4](prelude-example.l4)
 
@@ -10,29 +10,29 @@ In the tables, `a`, `b`, `c`, `k`, `v` and `r` stand for any type, as in `GIVEN 
 
 ### Building and reshaping
 
-| Function    | Inputs                                                                   | Gives                        | What it does                                             |
-| ----------- | ------------------------------------------------------------------------ | ---------------------------- | -------------------------------------------------------- |
-| `append`    | `list1`, `list2`: LIST OF a                                              | LIST OF a                    | `list1` followed by `list2`                              |
-| `concat`    | `lists`: LIST OF LIST OF a                                               | LIST OF a                    | All the lists joined into one                            |
-| `reverse`   | `list`: LIST OF a                                                        | LIST OF a                    | The list in reverse order                                |
-| `replicate` | `n`: NUMBER, `x`: a                                                      | LIST OF a                    | `n` copies of `x`                                        |
-| `range`     | `low`, `high`: NUMBER                                                    | LIST OF NUMBER               | The whole numbers from `low` to `high`, both included    |
-| `map`       | `f`: FUNCTION FROM a TO b, `list`: LIST OF a                             | LIST OF b                    | `f` applied to each item                                 |
-| `filter`    | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a                       | LIST OF a                    | The items for which `f` holds                            |
-| `take`      | `n`: NUMBER, `list`: LIST OF a                                           | LIST OF a                    | The first `n` items                                      |
-| `drop`      | `n`: NUMBER, `list`: LIST OF a                                           | LIST OF a                    | The list without its first `n` items                     |
-| `takeWhile` | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a                       | LIST OF a                    | The leading items for which `f` holds                    |
-| `dropWhile` | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a                       | LIST OF a                    | The list from the first item for which `f` does not hold |
-| `zip`       | `list1`: LIST OF a, `list2`: LIST OF b                                   | LIST OF PAIR OF a, b         | The two lists paired item by item                        |
-| `zipWith`   | `op`: FUNCTION FROM a AND b TO c, `list1`: LIST OF a, `list2`: LIST OF b | LIST OF c                    | The two lists combined item by item with `op`            |
-| `partition` | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a                       | PAIR OF LIST OF a, LIST OF a | The items for which `f` holds, and the rest              |
-| `sort`      | `list`: LIST OF NUMBER                                                   | LIST OF NUMBER               | Sorted, smallest first                                   |
-| `sortBy`    | `cmp`: FUNCTION FROM a AND a TO BOOLEAN, `list`: LIST OF a               | LIST OF a                    | Sorted so that `cmp x y` holds when `x` comes before `y` |
-| `insertBy`  | `cmp`: FUNCTION FROM a AND a TO BOOLEAN, `x`: a, `list`: LIST OF a       | LIST OF a                    | `x` inserted into a list already sorted by `cmp`         |
-| `nub`       | `list`: LIST OF a                                                        | LIST OF a                    | The list with duplicates removed                         |
-| `nubBy`     | `op`: FUNCTION FROM a AND a TO BOOLEAN, `list`: LIST OF a                | LIST OF a                    | Duplicates, as judged by `op`, removed                   |
-| `delete`    | `x`: a, `list`: LIST OF a                                                | LIST OF a                    | The list without the first item equal to `x`             |
-| `deleteBy`  | `op`: FUNCTION FROM a AND a TO BOOLEAN, `x`: a, `list`: LIST OF a        | LIST OF a                    | The list without the first item that matches `x` by `op` |
+| Function    | Inputs                                                                   | Gives                            | What it does                                             |
+| ----------- | ------------------------------------------------------------------------ | -------------------------------- | -------------------------------------------------------- |
+| `append`    | `list1`, `list2`: LIST OF a                                              | LIST OF a                        | `list1` followed by `list2`                              |
+| `concat`    | `lists`: LIST OF (LIST OF a)                                             | LIST OF a                        | All the lists joined into one                            |
+| `reverse`   | `list`: LIST OF a                                                        | LIST OF a                        | The list in reverse order                                |
+| `replicate` | `n`: NUMBER, `x`: a                                                      | LIST OF a                        | `n` copies of `x`                                        |
+| `range`     | `low`, `high`: NUMBER                                                    | LIST OF NUMBER                   | The whole numbers from `low` to `high`, both included    |
+| `map`       | `f`: FUNCTION FROM a TO b, `list`: LIST OF a                             | LIST OF b                        | `f` applied to each item                                 |
+| `filter`    | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a                       | LIST OF a                        | The items for which `f` holds                            |
+| `take`      | `n`: NUMBER, `list`: LIST OF a                                           | LIST OF a                        | The first `n` items                                      |
+| `drop`      | `n`: NUMBER, `list`: LIST OF a                                           | LIST OF a                        | The list without its first `n` items                     |
+| `takeWhile` | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a                       | LIST OF a                        | The leading items for which `f` holds                    |
+| `dropWhile` | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a                       | LIST OF a                        | The list from the first item for which `f` does not hold |
+| `zip`       | `list1`: LIST OF a, `list2`: LIST OF b                                   | LIST OF (PAIR OF a, b)           | The two lists paired item by item                        |
+| `zipWith`   | `op`: FUNCTION FROM a AND b TO c, `list1`: LIST OF a, `list2`: LIST OF b | LIST OF c                        | The two lists combined item by item with `op`            |
+| `partition` | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a                       | PAIR OF (LIST OF a), (LIST OF a) | The items for which `f` holds, and the rest              |
+| `sort`      | `list`: LIST OF NUMBER                                                   | LIST OF NUMBER                   | Sorted, smallest first                                   |
+| `sortBy`    | `cmp`: FUNCTION FROM a AND a TO BOOLEAN, `list`: LIST OF a               | LIST OF a                        | Sorted so that `cmp x y` holds when `x` comes before `y` |
+| `insertBy`  | `cmp`: FUNCTION FROM a AND a TO BOOLEAN, `x`: a, `list`: LIST OF a       | LIST OF a                        | `x` inserted into a list already sorted by `cmp`         |
+| `nub`       | `list`: LIST OF a                                                        | LIST OF a                        | The list with duplicates removed                         |
+| `nubBy`     | `op`: FUNCTION FROM a AND a TO BOOLEAN, `list`: LIST OF a                | LIST OF a                        | Duplicates, as judged by `op`, removed                   |
+| `delete`    | `x`: a, `list`: LIST OF a                                                | LIST OF a                        | The list without the first item equal to `x`             |
+| `deleteBy`  | `op`: FUNCTION FROM a AND a TO BOOLEAN, `x`: a, `list`: LIST OF a        | LIST OF a                        | The list without the first item that matches `x` by `op` |
 
 ### Questions about a list
 
@@ -46,7 +46,7 @@ In the tables, `a`, `b`, `c`, `k`, `v` and `r` stand for any type, as in `GIVEN 
 | `any`    | `f`: FUNCTION FROM a TO BOOLEAN, `list`: LIST OF a | BOOLEAN | TRUE if `f` holds for at least one item                    |
 | `and`    | `list`: LIST OF BOOLEAN                            | BOOLEAN | TRUE if every item is TRUE                                 |
 | `or`     | `list`: LIST OF BOOLEAN                            | BOOLEAN | TRUE if at least one item is TRUE                          |
-| `lookup` | `key`: a, `list`: LIST OF PAIR OF a, b             | MAYBE b | The value paired with the first matching key, or `NOTHING` |
+| `lookup` | `key`: a, `list`: LIST OF (PAIR OF a, b)           | MAYBE b | The value paired with the first matching key, or `NOTHING` |
 
 `at` stops with an error past the end of the list.
 
@@ -85,8 +85,8 @@ With the prelude imported, `<`, `<=`, `>` and `>=` (and `LESS THAN`, `AT MOST`, 
 | `orElse`      | `x`, `y`: MAYBE a                                        | MAYBE a   | `x` if it holds a value, otherwise `y`                          |
 | `isJust`      | `x`: MAYBE a                                             | BOOLEAN   | TRUE if `x` holds a value                                       |
 | `isNothing`   | `x`: MAYBE a                                             | BOOLEAN   | TRUE if `x` is `NOTHING`                                        |
-| `asum`        | `list`: LIST OF MAYBE a                                  | MAYBE a   | The first item that holds a value; `firstJust` is the same      |
-| `catMaybes`   | `list`: LIST OF MAYBE a                                  | LIST OF a | The values of the items that hold one                           |
+| `asum`        | `list`: LIST OF (MAYBE a)                                | MAYBE a   | The first item that holds a value; `firstJust` is the same      |
+| `catMaybes`   | `list`: LIST OF (MAYBE a)                                | LIST OF a | The values of the items that hold one                           |
 | `mapMaybe`    | `f`: FUNCTION FROM a TO MAYBE b, `list`: LIST OF a       | LIST OF b | `f` applied to each item, keeping the results that hold a value |
 | `maybeToList` | `x`: MAYBE a                                             | LIST OF a | An empty list or a list of one                                  |
 | `listToMaybe` | `list`: LIST OF a                                        | MAYBE a   | The first item, or `NOTHING` for an empty list                  |
@@ -103,10 +103,10 @@ For negation as failure over `MAYBE BOOLEAN` (`holds` / `naf` / `presumed`), see
 
 The prelude declares `PAIR OF a, b` with the fields `fst` and `snd`. Build one with `PAIR OF x, y` and read it with `p's fst` and `p's snd`.
 
-| Function | Inputs                                                  | Gives                | What it does                                                         |
-| -------- | ------------------------------------------------------- | -------------------- | -------------------------------------------------------------------- |
-| `pmap`   | `f`: FUNCTION FROM b TO c, `p`: PAIR OF a, b            | PAIR OF a, c         | `f` applied to the second value; `mapSnd` is the same                |
-| `fmap`   | `f`: FUNCTION FROM b TO c, `list`: LIST OF PAIR OF a, b | LIST OF PAIR OF a, c | `f` applied to the second value of each pair; `mapPairs` is the same |
+| Function | Inputs                                                    | Gives                  | What it does                                                         |
+| -------- | --------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------- |
+| `pmap`   | `f`: FUNCTION FROM b TO c, `p`: PAIR OF a, b              | PAIR OF a, c           | `f` applied to the second value; `mapSnd` is the same                |
+| `fmap`   | `f`: FUNCTION FROM b TO c, `list`: LIST OF (PAIR OF a, b) | LIST OF (PAIR OF a, c) | `f` applied to the second value of each pair; `mapPairs` is the same |
 
 ## Dictionaries
 
@@ -114,27 +114,27 @@ The prelude declares `PAIR OF a, b` with the fields `fst` and `snd`. Build one w
 
 ### Building a dictionary
 
-| Function          | Inputs                        | Gives                    | What it does                                         |
-| ----------------- | ----------------------------- | ------------------------ | ---------------------------------------------------- |
-| `emptyDict`       | none                          | Dictionary k v           | A dictionary with no entries                         |
-| `singleToDict`    | `k`: a, `v`: b                | Dictionary a b           | One entry; `singleton` is the same                   |
-| `pairToDict`      | `pair`: PAIR OF k, v          | Dictionary k v           | One entry from a pair                                |
-| `listToDict`      | `pairs`: LIST OF PAIR OF k, v | Dictionary k v           | One entry per pair, as given; `fromList` is the same |
-| `fromListGrouped` | `pairs`: LIST OF PAIR OF k, v | Dictionary k (LIST OF v) | The values of each key collected into a list         |
+| Function          | Inputs                          | Gives                    | What it does                                         |
+| ----------------- | ------------------------------- | ------------------------ | ---------------------------------------------------- |
+| `emptyDict`       | none                            | Dictionary k v           | A dictionary with no entries                         |
+| `singleToDict`    | `k`: a, `v`: b                  | Dictionary a b           | One entry; `singleton` is the same                   |
+| `pairToDict`      | `pair`: PAIR OF k, v            | Dictionary k v           | One entry from a pair                                |
+| `listToDict`      | `pairs`: LIST OF (PAIR OF k, v) | Dictionary k v           | One entry per pair, as given; `fromList` is the same |
+| `fromListGrouped` | `pairs`: LIST OF (PAIR OF k, v) | Dictionary k (LIST OF v) | The values of each key collected into a list         |
 
 ### Reading a dictionary
 
-| Function              | Inputs                                         | Gives                | What it does                      |
-| --------------------- | ---------------------------------------------- | -------------------- | --------------------------------- |
-| `dictLookup`          | `key`: k, `dict`: Dictionary k v               | MAYBE v              | The value for `key`, or `NOTHING` |
-| `dictFindWithDefault` | `default`: v, `key`: k, `dict`: Dictionary k v | v                    | The value for `key`, or `default` |
-| `dictMember`          | `key`: k, `dict`: Dictionary k v               | BOOLEAN              | TRUE if `key` has an entry        |
-| `dictNotMember`       | `key`: k, `dict`: Dictionary k v               | BOOLEAN              | TRUE if `key` has no entry        |
-| `dictKeys`            | `dict`: Dictionary k v                         | LIST OF k            | All keys                          |
-| `dictElems`           | `dict`: Dictionary k v                         | LIST OF v            | All values                        |
-| `dictToList`          | `dict`: Dictionary k v                         | LIST OF PAIR OF k, v | All entries as pairs              |
-| `dictSize`            | `dict`: Dictionary k v                         | NUMBER               | The number of entries             |
-| `dictIsEmpty`         | `dict`: Dictionary k v                         | BOOLEAN              | TRUE if there are no entries      |
+| Function              | Inputs                                         | Gives                  | What it does                      |
+| --------------------- | ---------------------------------------------- | ---------------------- | --------------------------------- |
+| `dictLookup`          | `key`: k, `dict`: Dictionary k v               | MAYBE v                | The value for `key`, or `NOTHING` |
+| `dictFindWithDefault` | `default`: v, `key`: k, `dict`: Dictionary k v | v                      | The value for `key`, or `default` |
+| `dictMember`          | `key`: k, `dict`: Dictionary k v               | BOOLEAN                | TRUE if `key` has an entry        |
+| `dictNotMember`       | `key`: k, `dict`: Dictionary k v               | BOOLEAN                | TRUE if `key` has no entry        |
+| `dictKeys`            | `dict`: Dictionary k v                         | LIST OF k              | All keys                          |
+| `dictElems`           | `dict`: Dictionary k v                         | LIST OF v              | All values                        |
+| `dictToList`          | `dict`: Dictionary k v                         | LIST OF (PAIR OF k, v) | All entries as pairs              |
+| `dictSize`            | `dict`: Dictionary k v                         | NUMBER                 | The number of entries             |
+| `dictIsEmpty`         | `dict`: Dictionary k v                         | BOOLEAN                | TRUE if there are no entries      |
 
 ### Changing a dictionary
 
@@ -167,10 +167,10 @@ All of these give a `Dictionary k v`.
 
 ### Grouped pairs
 
-| Function      | Inputs                                                          | Gives                        | What it does                                              |
-| ------------- | --------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------- |
-| `groupPairs`  | `pairs`: LIST OF PAIR OF k, v                                   | LIST OF PAIR OF k, LIST OF v | Collects the values of each key into a list               |
-| `insertValue` | `key`: k, `value`: v, `dictPairs`: LIST OF PAIR OF k, LIST OF v | LIST OF PAIR OF k, LIST OF v | Adds `value` to the list for `key`, creating it if needed |
+| Function      | Inputs                                                              | Gives                            | What it does                                              |
+| ------------- | ------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------------- |
+| `groupPairs`  | `pairs`: LIST OF (PAIR OF k, v)                                     | LIST OF (PAIR OF k, (LIST OF v)) | Collects the values of each key into a list               |
+| `insertValue` | `key`: k, `value`: v, `dictPairs`: LIST OF (PAIR OF k, (LIST OF v)) | LIST OF (PAIR OF k, (LIST OF v)) | Adds `value` to the list for `key`, creating it if needed |
 
 ## Other functions
 
@@ -179,4 +179,4 @@ All of these give a `Dictionary k v`.
 | `id`     | `x`: a           | a      | `x` itself                                                                           |
 | `const`  | `x`: a, `y`: b   | a      | `x`, ignoring `y`                                                                    |
 | `APPEND` | `x`, `y`: STRING | STRING | Written between its inputs, `x APPEND y`: the two strings joined, like `CONCAT x, y` |
-| `TBD`    | none             | a      | A placeholder of any type for a value not yet decided; evaluating it is an error     |
+| `TBD`    | none             | a      | A placeholder of any type for a rule not yet written; evaluating it refuses          |

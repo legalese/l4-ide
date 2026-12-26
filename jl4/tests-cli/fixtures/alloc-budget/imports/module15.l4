@@ -1,0 +1,23 @@
+-- Part of the `imports` allocation budget. See ../budget.tsv.
+IMPORT module14
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`double 15` n MEANS n TIMES 2
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is small 15` n MEANS
+        n AT LEAST 0
+    AND n AT MOST 150
+
+DECLARE `Item 15`
+    HAS `label 15` IS A STRING
+        `weight 15` IS A NUMBER
+
+GIVEN x IS A `Item 15`
+GIVETH A NUMBER
+`cost 15` x MEANS
+    IF `is small 15` (x's `weight 15`)
+    THEN `double 15` (x's `weight 15`)
+    ELSE x's `weight 15`

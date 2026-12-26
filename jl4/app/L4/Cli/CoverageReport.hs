@@ -19,12 +19,13 @@
 -- Catala). Each bucket is one of three things, and the report says which:
 --
 -- [witnessed] some input realises it, found among a fixed set of candidates
---   and confirmed by the evaluator, which also gives the decision's answer
---   there;
--- [proved impossible] no input realises it, which the solver (z3, @Z3_EXE@
---   else @PATH@) proved;
+--   (or, where none realises it, given by the solver) and confirmed by the
+--   evaluator, which also gives the decision's answer there;
+-- [proved impossible] no input realises it, which the solver (z3, @Z3_EXE@,
+--   else beside this program, else @PATH@) proved;
 -- [undecided] neither, with the reason: no solver, a timeout, a solver
---   answer of @unknown@, an input the evaluator could not run.
+--   answer of @unknown@, an input at which L4 raises an error that a rule can
+--   cause (quoted, with the input).
 --
 -- A decision whose leaves cannot all be taken separately is covered at rung
 -- level, the conditions as written, and the report says so and says why. A
@@ -32,9 +33,10 @@
 --
 -- Exit status, so that a script cannot read an incomplete run as complete: 0
 -- when every decision is covered at leaf level and every bucket is witnessed
--- or proved impossible; 1 when the file does not type-check or an option
--- names no decision; 2 when some bucket is undecided; 3 when none is, but
--- some decision is covered only at rung level or not at all.
+-- or proved impossible; 1 when the file does not type-check, an option names
+-- no decision, Z3_MEMORY_MB is not a number of megabytes, or --eval-timeout or
+-- --max-eval-memory-mb stopped the run, whatever else it found; 2 when some bucket is undecided; 3 when none is,
+-- but some decision is covered only at rung level or not at all.
 module L4.Cli.CoverageReport
   ( CoverageOptions (..)
   , coverageOptionsParser
@@ -59,16 +61,16 @@ import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
 import L4.Annotation (rangeOf)
-import L4.Coverage.Rungs (rungsOf)
+import L4.Coverage.Rungs (considerRungs, rungsOf)
 import L4.Parser.SrcSpan (SrcRange, prettySrcRange)
-import L4.Print (extractConstructorFieldNames, prettyLayoutNF)
+import L4.Print (extractConstructorFieldNames, prettyLayout, prettyLayoutNF)
 import L4.Syntax
 import qualified L4.TypeCheck as TC
 
 import L4.Cli.Common
 import L4.EvaluateLazy (EvalConfig)
 import L4.Cli.Coverage
-import L4.Cli.Prove (Solver (..), findZ3)
+import L4.Cli.Prove (Solver (..), inSafeMode, readTimeoutSeconds, z3IfAny)
 
 ----------------------------------------------------------------------------
 -- The honest bound
@@ -80,40 +82,139 @@ coverageBound =
   unlines
     [ "WHAT THIS COVERS, AND WHAT IT DOES NOT"
     , ""
+    -- The WHENs of a CONSIDER, and the sentences about the CONSIDERs that are
+    -- not covered, at the end of the paragraph that begins "A call to another
+    -- rule", came after the ruled run (smucclaw/l4-ide#1094): decided by
+    -- Claude 2026-11-25, pending Meng's review.
     , "  The cover points of a decision are the separate yes-or-no conditions in"
-    , "  the conditions it branches on (an UNLESS chain, a BRANCH or IF, or the"
-    , "  body of a BOOLEAN decision): `a OR b' is two, a condition used twice is"
-    , "  one. A bucket is one combination of their truth values; with n cover"
-    , "  points there are 2^n buckets, and past 12 the decision is covered by"
-    , "  its conditions as written instead."
+    , "  the conditions it branches on (an UNLESS chain, a BRANCH or IF, the"
+    , "  WHENs of a CONSIDER, or the body of a BOOLEAN decision): `a OR b' is"
+    , "  two, a condition used twice is one. A bucket is one combination of"
+    , "  their truth values; with n cover points there are 2^n buckets, and"
+    , "  past 12 the decision is covered by its conditions as written instead."
     , ""
-    , "  WITNESSED means an input realises the bucket and the evaluator agrees;"
-    , "  the inputs come from a fixed set of candidates (each number the rule"
-    , "  mentions, one either side of it, zero, both truth values, every"
-    , "  constructor), at most 8 per bucket, so the witnesses do not depend on"
-    , "  the solver. PROVED IMPOSSIBLE is the solver's claim alone: nothing"
-    , "  else checks it. UNDECIDED is neither, with its reason, and is never"
-    , "  counted as covered."
+    -- The candidates and the solver's witnesses in the next paragraph, and the
+    -- first sentence of the one after it, were corrected on 2026-11-25 to say
+    -- what the search does, not what was ruled (CATALA-EXPORT-SPEC, "A
+    -- standalone report"): decided by Claude 2026-11-25, pending Meng's review.
+    , "  WITNESSED means an input realises the bucket and the evaluator agrees."
+    , "  Each input is tried at a fixed set of candidates, the same for every"
+    , "  input of its type: for a number, zero and each number in the"
+    , "  conditions or in the rules they call, with one either side of it (so"
+    , "  zero alone where there is none); both truth values; every constructor,"
+    , "  over its fields' candidates, two levels deep. If some input's type has"
+    , "  no value within two levels (a record nested three deep, say), there"
+    , "  are no candidates at all, not even for a BOOLEAN. A bucket keeps the"
+    , "  first 8 inputs that realise it, and only a bucket that no candidate"
+    , "  realises takes its witness from the solver, whose row says so. PROVED"
+    , "  IMPOSSIBLE is the solver's claim alone: nothing else checks it."
+    , "  UNDECIDED is neither, with its reason, and is never counted as"
+    , "  covered. The claims of PROVED IMPOSSIBLE, and the witnesses that the"
+    , "  solver finds for a combination no candidate realises, do depend on"
+    , "  which solver is installed."
+    , ""
+    , "  A DATE is a day, a month and a year, and the solver chooses only dates"
+    , "  of the Gregorian calendar, in any year, as the evaluator reads one. A"
+    , "  date input is tried at 29 February 2000 and 1 January of year 0, the"
+    , "  dates the rule writes as DATE_FROM_DMY and the day either side of each,"
+    , "  and a fixed list of dates about leap days, the ends of months and"
+    , "  years, 1900 and 2000, and year 0 and the years before it (19 dates in"
+    , "  all where the rule writes none). Read: the DATE sort, DATE_FROM_DMY,"
+    , "  DATE_DAY, DATE_MONTH, DATE_YEAR, the order and equality of two dates,"
+    , "  and day numbers: DATE_SERIAL, DATE_FROM_SERIAL, the library's Date, a"
+    , "  date plus days and the days between two dates. A call of an operator"
+    , "  is read back as the operator only where the call is of the built-in"
+    , "  that the checker chose (the comparisons __GEQ__, __LEQ__,"
+    , "  __LT__, __GT__ and __EQUALS__, the arithmetic __PLUS__,"
+    , "  __MINUS__, __TIMES__, __DIVIDE__ and __MODULO__, the connectives"
+    , "  __AND__, __OR__, __IMPLIES__ and __NOT__, and __CONS__),"
+    , "  and not from its name alone: a definition of the same name, whether a"
+    , "  rule of the file, a local one, a function value or a library's"
+    , "  overload, is a different function, and a call of it stays a call. A"
+    , "  call of a rule of the file or of a library is lowered by the rule's"
+    , "  body (a file's own order of dates is read as that order, and not as"
+    , "  the calendar's; one at TIME is refused by its type); the call is"
+    , "  still one cover point, and the body gives it none of its own. A call"
+    , "  of a local definition that takes parameters, or of a function value,"
+    , "  is refused by name, whether or not the decision reads a date, unless"
+    , "  the same condition is written out earlier in the decision, which"
+    , "  makes the two one cover point; the decision is covered by its"
+    , "  conditions as written, or not covered where those are refused too. A"
+    , "  decision that reaches the clock, text read as a date, TIME or DATETIME"
+    , "  is not covered, and the reason names it."
     , ""
     -- The next paragraph came after the example run that was ruled on, and
     -- was ruled separately (CROSSWORD).
-    , "  An input that no condition reads is tried at one value only (zero, for"
-    , "  a number), so a bucket whose answer varies with such an input shows"
-    , "  one answer; the report names those inputs. When the inputs that"
+    , "  An input that no condition reads is tried at the same values as the"
+    , "  other inputs, so a bucket whose answer varies with such an input may"
+    , "  show one answer; the report names those inputs. When the inputs that"
     , "  realise one bucket give different answers, the row says so and shows"
     , "  an input for each answer."
     , ""
-    , "  A call to another rule is one cover point and its body is not read."
+    , "  A call to another rule is one cover point: its conditions are not"
+    , "  cover points, though its numbers are among the candidates."
     , "  A condition inside the result of an arm, or a condition that raises at"
     , "  an input where an earlier condition of its rung already decides it,"
     , "  is not a cover point; the second keeps the decision at rung level."
-    , "  A decision that reads an ASSUME is not covered, since a witness"
-    , "  cannot supply one."
+    , "  The check is made only at the candidate inputs at which every rung"
+    , "  has a value, so it misses an input that is not a candidate, and a"
+    , "  guard in one rung at an input where another rung raises."
+    -- The next sentences, on a condition that raises behind an earlier
+    -- arm, came after the ruled run as well (CATALA-EXPORT-SPEC, "Refined for
+    -- a raise behind an earlier arm"): decided by Claude 2026-11-25, pending
+    -- Meng's review.
+    , "  Where a condition raises at an input that an earlier arm decides, the"
+    , "  report looks for another candidate that takes the same arm; if there"
+    , "  is none, the decision is covered at rung level or not at all, and the"
+    , "  reason names the input. It checks only the candidates it tried, and,"
+    , "  unless --max-steps is none, a check that goes over it (even for a"
+    , "  condition that L4 skips there), or that needs too many slow"
+    , "  evaluations, leaves the decision at rung level or not covered; an"
+    , "  input it did not try can still leave a bucket wrongly proved"
+    , "  impossible."
+    , "  A decision that is not BOOLEAN and whose body is a CONSIDER is covered"
+    , "  only when each WHEN names a number, an option without fields, or"
+    , "  EXACTLY a value, and any OTHERWISE comes last; any other is named as"
+    , "  not covered. The solver cannot read text, lists, a MAYBE or any other"
+    , "  type that takes a parameter, so a decision with an input of one of"
+    , "  those, read or not, or a condition that works on one, such as a"
+    , "  CONSIDER over text or with a WHEN NOTHING, is not covered. A decision"
+    , "  that reads an ASSUME is not covered, since a witness cannot supply one."
     , ""
-    , "  Exit status: 0 every decision covered at leaf level and every bucket"
-    , "  witnessed or proved impossible; 1 the file does not type-check or an"
-    , "  option names no decision; 2 some bucket undecided; 3 none undecided,"
-    , "  but some decision covered only at rung level or not at all."
+    , "  A candidate input is not tried where, evaluated on its own, it takes"
+    , "  more than --max-steps steps (default 100000; none removes the limit),"
+    , "  or holds a value that does so with the other inputs at their first"
+    , "  values. Candidates are evaluated at most 16 at a time with that many"
+    , "  steps for all of them together, and one by one, each with that many,"
+    , "  where that is not enough. Three counts of evaluations that went over"
+    , "  the bound each stop what they count, in one search of a decision (the"
+    , "  leaf level and, where it is read, the rung level each have one): the"
+    , "  look for values that go over it stops after 16, and the values it had"
+    , "  not looked at are not tried; the trying of candidates and the replay"
+    , "  of the solver's witnesses stop after 8 (the look for values and the"
+    , "  answers are not counted in these); and the answers at witnesses stop"
+    , "  being worked out after 40. What is left is not tried, or undecided,"
+    , "  never proved impossible. A witness whose answer takes more than the"
+    , "  bound, or is not worked out for that reason, is left out of its"
+    , "  bucket, and a witnessed bucket's row says how many were. At leaf"
+    , "  level, a decision in which a candidate is not tried and a condition"
+    , "  after the first of a rung may raise (it is more than literals,"
+    , "  inputs, AND, OR, NOT, comparisons, PLUS, MINUS, TIMES, and DIVIDED BY"
+    , "  a numeric literal other than 0, so a call, a date comparison"
+    , "  included, and MODULO may) is read at rung level. A combination that"
+    , "  no tried candidate realises goes to the solver, and a solver's"
+    , "  witness that takes more than the bound to evaluate leaves the"
+    , "  combination undecided. The bound and the counts limit what goes over"
+    , "  the bound, and not a run's total: --eval-timeout and"
+    , "  --max-eval-memory-mb limit one evaluation."
+    , ""
+    , "  Exit status: 0 every decision covered at leaf level and every"
+    , "  bucket witnessed or proved impossible; 1 the file does not"
+    , "  type-check, an option names no decision, Z3_MEMORY_MB is not a"
+    , "  number of megabytes, or --eval-timeout or --max-eval-memory-mb"
+    , "  stopped the run, whatever else it found; 2 some bucket undecided;"
+    , "  3 none undecided, but some decision"
+    , "  covered only at rung level or not at all."
     ]
 
 ----------------------------------------------------------------------------
@@ -143,15 +244,73 @@ coverageOptionsParser = CoverageOptions
        <> help "List every witness of every bucket, and every bucket proved impossible, not the first witness and the first few"
         )
   <*> switch (long "json" <> help "Write the report as JSON to standard output; the coverage line goes to standard error")
-  <*> option auto
+  <*> option (eitherReader readTimeoutSeconds)
         ( long "timeout"
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give the solver this long per bucket; past it the bucket is undecided"
+       <> help "Give the solver this long per bucket (1 to 86400); past it the bucket is undecided"
         )
   <*> fixedNowParser
-  <*> evalLimitsParser
+  <*> evalLimitsParserStepsDefault coverageStepBound
+        (". Here a candidate input that goes over on its own is not tried, and the report counts it (candidates are tried at most 16 at a time with N"
+         <> " for all of them, and a search of a decision stops after 8 evaluations that went over); a solver's witness that goes over leaves its"
+         <> " combination undecided, and a witness whose answer goes over is left out of its bucket, which a witnessed bucket's row says")
+
+-- | The most steps one candidate input may take to evaluate in @l4 coverage@, when @--max-steps@ does not say
+-- (decided by Claude 2026-12-22, pending Meng's review: about 3 times the most that a decision of the corpus that is not a
+-- runaway needed for one input, item 10 of the amendment "@l4 coverage@ reads day numbers" in VERIFICATION-BACKEND-LOWERING-SPEC).
+-- A step count, and not a time or an amount of memory, so that a report does not depend on the load of the machine.
+coverageStepBound :: Int
+coverageStepBound = stepBoundDefault
+
+-- | The step bound a run has: its @--max-steps@, or the default; 'Nothing' for @--max-steps none@.
+stepBoundOf :: CoverageOptions -> Maybe Int
+stepBoundOf opts = case opts.covLimits.limitSteps of
+  Nothing -> Just coverageStepBound
+  Just n -> n
+
+-- | The limits a run evaluates under: the flags, and the step bound.
+limitsOf :: CoverageOptions -> EvalLimits
+limitsOf opts = lims { limitSteps = Just (stepBoundOf opts) }
+ where
+  lims = opts.covLimits
+
+-- | What the report says of the candidate inputs that it did not try, where it says it: in the decision, in the
+-- coverage line, and in the JSON, in these words (decided by Claude 2026-12-22, pending Meng's review). It gives each reason
+-- that some candidate was left out for, and no other: that the candidate, or a value in it, took more than the bound; that
+-- the search had already had 'stopBudget' evaluations that did, so it tried no more; that the look for values that did
+-- had already found 'probeBudget', so it did not look at a value in the candidate. The counts are of the candidates left out
+-- for the one and the other, and the rest are the first.
+notTried :: Int -> Int -> Int -> Int -> Text
+notTried bound n byBudget byProbe =
+  count n "candidate input" <> " not tried, because " <> Text.intercalate ", or because " reasons
+ where
+  pron = if n == 1 then "it" else "them"
+  reasons =
+    [ "evaluating " <> pron <> ", or a value in " <> pron <> ", took more than " <> tshow bound <> " steps (--max-steps)"
+    | n - byBudget - byProbe > 0 ]
+    <> [ tshow stopBudget <> " evaluations of its search already had" | byBudget > 0 ]
+    <> [ "the search for the values that go over the bound had already found " <> tshow probeBudget
+         <> ", and did not look at a value in " <> pron | byProbe > 0 ]
+
+-- | What the report says of the witnesses whose answer was not worked out: they went over the bound, or the answers that did had
+-- spent their count. In the decision; the coverage line and the row say it shorter. It is of the witnesses of witnessed buckets
+-- ('leftOutIn'); those of a combination that is undecided because none of its witnesses has an answer are said in its row.
+leftOutNote :: Int -> Int -> Text
+leftOutNote n bound =
+  "Inputs left out of witnessed buckets: L4's answer at them was not worked out (it took more than " <> tshow bound
+    <> " steps, or " <> tshow answerBudget <> " answers had already gone over that bound; --max-steps): " <> tshow n
+
+-- | The witnesses of a witnessed bucket whose answer was not worked out; none for any other bucket.
+leftOutIn :: BucketStatus ans -> Int
+leftOutIn = \case
+  Witnessed _ n -> n
+  _ -> 0
+
+-- | The witnesses that a decision left out of its witnessed buckets.
+leftOutOf :: Cover Text -> Int
+leftOutOf c = sum [ leftOutIn b.bkStatus | b <- c.cvBuckets ]
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -167,20 +326,21 @@ data Entry = Entry
   , enRange  :: Maybe SrcRange
   , enParams :: [Text]
   , enUnread :: [Text]
-    -- ^ the inputs no cover point mentions: they are tried at one value, so
-    -- the answer can vary with them where the report shows one
+    -- ^ the inputs no cover point mentions: no bucket depends on them, and a
+    -- bucket keeps only its first inputs, so the answer can vary with them
+    -- where the report shows one
   , enResult :: Outcome
   }
 
 coverageCmd :: CoverageOptions -> IO ()
 coverageCmd opts = do
-  evalConfig <- withEvalLimits opts.covLimits =<< makeEvalConfig opts.covFixedNow
+  evalConfig <- withEvalLimits (limitsOf opts) . inSafeMode =<< makeEvalConfig opts.covFixedNow
   guardRunStop "l4 coverage" evalConfig (coverageWith opts evalConfig)
 
 -- | 'coverageCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
 coverageWith :: CoverageOptions -> EvalConfig -> IO ()
 coverageWith opts evalConfig = do
-  (errs, res) <- runOneshot evalConfig opts.covFile \nfp -> do
+  (errs, diags, res) <- runOneshotWithDiagnostics evalConfig opts.covFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     mtc <- Rules.useEvaluableTypeCheck uri
@@ -192,6 +352,7 @@ coverageWith opts evalConfig = do
       putDiagnostics errs
       exitWith (ExitFailure 1)
     (Just tc, importEnv) -> do
+      refuseUnlessClosureChecks "l4 coverage" diags
       let all' = decideTargets tc
           wanted = opts.covDecisions
           unknown = [ n | n <- wanted, n `notElem` map fst all' ]
@@ -200,21 +361,24 @@ coverageWith opts evalConfig = do
                           <> " in " <> opts.covFile)
         exitWith (ExitFailure 1)
       let chosen = [ t | t@(n, _) <- all', null wanted || n `elem` wanted ]
-      msolver <- either (const Nothing) Just <$> findZ3
+      msolver <- z3IfAny "l4 coverage"
       let fields = extractConstructorFieldNames tc.entityInfo
           ce = CoverEnv
             { ceEval = evalConfig, ceTc = tc, ceImportEnv = importEnv
             , ceSolver = msolver, ceSolverSecs = opts.covTimeout
             , ceAnswer = \nf -> Just (Text.strip (prettyLayoutNF fields nf))
-            , ceFallbackOnUndecided = False }
+            , ceFallbackOnUndecided = False
+            , ceReadDates = True
+            , ceStepBound = stepBoundOf opts
+            , ceLostBound = stepBoundOf opts }
       entries <- for chosen \(name, mt) -> case mt of
         Left why -> pure (Entry name Nothing [] [] (NotCovered why))
         Right (rng, params, target) -> do
           r <- coverTarget ce target
-          pure (Entry name rng params (either (const []) (unreadBy target) r) (either NotCovered Covered r))
+          pure (Entry name rng params (either (const []) (unreadBy target) r) (either (NotCovered . (.ucWhy)) Covered r))
       let (silent, shown) = partitionEntries (null wanted) entries
           solverNote = fmap (.solverVersion) msolver
-          line = coverageLine solverNote (length silent) shown
+          line = coverageLine (stepBoundOf opts) solverNote (length silent) shown
           status = statusOf shown
       if opts.covJson
         then do
@@ -249,6 +413,19 @@ partitionEntries unfiltered es
 noConditionReason :: Text
 noConditionReason = "it branches on no condition"
 
+-- | Why a non-BOOLEAN decision whose body is a @CONSIDER@ is not covered,
+-- given the first arm 'considerRungs' could not read as one condition. It
+-- names the CONSIDER, so that it is never mistaken for a rule that branches
+-- on nothing (smucclaw/l4-ide#1094). Its wording was decided by Claude on
+-- 2026-11-25, pending Meng's review.
+considerRefusal :: BranchLhs Resolved -> Text
+considerRefusal lhs = case lhs of
+  Otherwise _ -> "its body is a CONSIDER whose OTHERWISE is not its last arm, so the arms after it are never reached; " <> covered
+  When _ pat -> "its body is a CONSIDER whose `WHEN " <> oneLine (prettyLayout pat) <> "` is not one yes-or-no condition; " <> covered
+ where
+  covered = "this report covers a CONSIDER only when each WHEN names a number, an option without fields, or EXACTLY a value, and any OTHERWISE comes last"
+  oneLine = Text.unwords . Text.words
+
 -- | Every top-level DECIDE of the module, by name, with what covering it needs
 -- or why it cannot be covered.
 decideTargets
@@ -273,7 +450,8 @@ decideTargets tc =
 
   build d@(MkDecide _ (MkTypeSig _ (MkGivenSig _ givens) mGiveth) (MkAppForm _ fnRes appArgs _) body) =
     case rungsOf (isBoolean mGiveth) body of
-      Nothing | wrapped body -> Left "its body is wrapped in WHERE or LET, which this report does not look inside unless the decision is BOOLEAN"
+      Nothing | not (isBoolean mGiveth), Just (Left lhs) <- considerRungs body -> Left (considerRefusal lhs)
+              | wrapped body -> Left "its body is wrapped in WHERE or LET, which this report does not look inside unless the decision is BOOLEAN"
               | otherwise -> Left noConditionReason
       Just [] -> Left noConditionReason
       Just rungs
@@ -314,8 +492,8 @@ statusOf es
 
 -- | The coverage line, in the house style of @l4 explore@: what was covered,
 -- and in capitals what was not.
-coverageLine :: Maybe Text -> Int -> [Entry] -> Text
-coverageLine solver silent es = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null) (
+coverageLine :: Maybe Int -> Maybe Text -> Int -> [Entry] -> Text
+coverageLine bound solver silent es = "Coverage: " <> Text.intercalate "; " (filter (not . Text.null) (
   if null covers
     then [ "NOTHING COVERED" ] <> skipped <> unlisted
     else
@@ -323,6 +501,8 @@ coverageLine solver silent es = "Coverage: " <> Text.intercalate "; " (filter (n
       , tshow witnessed <> " witnessed by " <> count witnesses "input" <> ", at most " <> tshow perCombination <> " per bucket"
       , tshow impossible <> " proved impossible" <> (if impossible > 0 then maybe " (no solver)" (\ v -> " by " <> solverName v <> ", whose claim it is alone") solver else "")
       , if undecided == 0 then "nothing undecided" else "UNDECIDED " <> tshow undecided
+      , if notTriedTotal == 0 then "" else notTried (fromMaybe 0 bound) notTriedTotal byBudgetTotal byProbeTotal
+      , if leftOutTotal == 0 then "" else count leftOutTotal "input" <> (if leftOutTotal == 1 then " left out of a witnessed bucket, its answer not worked out" else " left out of witnessed buckets, answers not worked out") <> " (--max-steps)"
       , case [ e | e@Entry { enResult = Covered c } <- es, c.cvLevel /= LeafLevel ] of
           [] -> "every decision at leaf level"
           rs -> "AT RUNG LEVEL: " <> Text.intercalate ", " [ "`" <> e.enName <> "`" | e <- rs ]
@@ -337,8 +517,12 @@ coverageLine solver silent es = "Coverage: " <> Text.intercalate "; " (filter (n
   points = sum [ length c.cvPoints | c <- covers ]
   buckets = sum [ length c.cvBuckets | c <- covers ]
   statuses = [ b.bkStatus | c <- covers, b <- c.cvBuckets ]
-  witnessed = length [ () | Witnessed _ <- statuses ]
-  witnesses = sum [ length rs | Witnessed rs <- statuses ]
+  witnessed = length [ () | Witnessed _ _ <- statuses ]
+  witnesses = sum [ length rs | Witnessed rs _ <- statuses ]
+  notTriedTotal = sum [ c.cvDropped | c <- covers ]
+  byBudgetTotal = sum [ c.cvByBudget | c <- covers ]
+  byProbeTotal = sum [ c.cvByProbe | c <- covers ]
+  leftOutTotal = sum (map leftOutIn statuses)
   impossible = length [ () | Impossible <- statuses ]
   undecided = length [ () | Undecided _ <- statuses ]
   -- "Z3 version 4.16.0 - 64 bit" is more than a reader needs
@@ -365,10 +549,16 @@ renderEntry opts e = case e.enResult of
   Covered c ->
     [ "Decision `" <> e.enName <> "`" <> at e.enRange ]
     <> [ "  Inputs: " <> Text.intercalate ", " (map name' e.enParams) | not (null e.enParams) ]
-    <> [ "  Inputs no condition reads (tried at one value only, so the answers below may vary with them): "
+    -- The words in brackets were corrected on 2026-11-25 from "tried at one
+    -- value only", which holds only for a number where no condition mentions
+    -- one, and reworded on 2026-12-23 as Meng ruled (card R1 of the Coverage Fix
+    -- Rulings bench: take the recommendation).
+    <> [ "  Inputs no condition reads (tried at the same values as the other inputs, so the answers below may vary with them): "
            <> Text.intercalate ", " e.enUnread
        | not (null e.enUnread) ]
     <> levelLine c
+    <> [ "  " <> notTried (fromMaybe 0 (stepBoundOf opts)) c.cvDropped c.cvByBudget c.cvByProbe <> "." | c.cvDropped > 0 ]
+    <> [ "  " <> leftOutNote (leftOutOf c) (fromMaybe 0 (stepBoundOf opts)) <> "." | leftOutOf c > 0 ]
     <> [ "  Cover points (" <> tshow (length c.cvPoints) <> "):" ]
     <> [ "    " <> pointId i <> "  " <> padTo textWidth p.cpText <> maybe "" (("  " <>) . prettySrcRange) p.cpRange
        | (i, p) <- zip [0 :: Int ..] c.cvPoints ]
@@ -399,7 +589,7 @@ bucketSummary c =
     <> (if u == 0 then "none undecided" else tshow u <> " UNDECIDED")
  where
   ss = [ b.bkStatus | b <- c.cvBuckets ]
-  w = length [ () | Witnessed _ <- ss ]
+  w = length [ () | Witnessed _ _ <- ss ]
   i = length [ () | Impossible <- ss ]
   u = length [ () | Undecided _ <- ss ]
 
@@ -432,9 +622,9 @@ bucketLines opts params b = case b.bkStatus of
     [ row <> "   proved impossible: no input makes these conditions hold together" ]
   Undecided why ->
     [ row <> "   UNDECIDED: " <> why ]
-  Witnessed rows -> case distinct [ r.rowAnswer | r <- rows ] of
+  Witnessed rows left -> case distinct [ r.rowAnswer | r <- rows ] of
     [one] ->
-      (row <> "   witnessed by " <> count (length rows) "input" <> "; L4 answers " <> one)
+      (row <> "   witnessed by " <> count (length rows) "input" <> "; L4 answers " <> one <> leftClause left)
         : [ "          " <> witnessText params r | r <- (if opts.covAll then rows else take 1 rows) ]
     answers ->
       -- the answer varies inside the bucket (it depends on more than the
@@ -442,11 +632,15 @@ bucketLines opts params b = case b.bkStatus of
       -- for each value (all of them with --all).
       (row <> "   witnessed by " <> count (length rows) "input" <> "; L4's answer DIFFERS across them: "
          <> count (length answers) "different value" <> " (" <> Text.intercalate ", " (take 3 answers)
-         <> (if length answers > 3 then ", ..." else "") <> ")")
+         <> (if length answers > 3 then ", ..." else "") <> ")" <> leftClause left)
         : [ "          " <> witnessText params r
           | r <- if opts.covAll then rows else firstOfEach rows ]
  where
   row = "    " <> Text.unwords (map (padTo 2 . (\ x -> if x then "T" else "F")) b.bkAssignment)
+  -- the witnesses of the bucket that the row does not show, because their answer was not worked out
+  leftClause n
+    | n == 0 = ""
+    | otherwise = ", and " <> count n "more input" <> " whose answer was not worked out (--max-steps)"
   distinct = foldr (\ x acc -> x : filter (/= x) acc) []
   -- the first witness for each distinct answer, in order, at most three
   firstOfEach rs = take 3 [ r | (k, r) <- zip [0 :: Int ..] rs, r.rowAnswer `notElem` map (.rowAnswer) (take k rs) ]
@@ -466,19 +660,26 @@ jsonConfig = AesonPretty.defConfig { AesonPretty.confIndent = AesonPretty.Spaces
 
 reportJson :: CoverageOptions -> Maybe Text -> Int -> [Entry] -> Text -> Aeson.Value
 reportJson opts solver silent es line = Aeson.object
-  [ "file" .= opts.covFile
-  , "solver" .= solver
-  , "decisions" .= map entryJson es
-  , "withoutCondition" .= silent
-  , "coverage" .= line
-  ]
+  ( [ "file" .= opts.covFile
+    , "solver" .= solver
+    , "decisions" .= map entryJson es
+    , "withoutCondition" .= silent
+    , "coverage" .= line
+    ]
+    -- only where there are some: a report of a run that dropped none is as it was
+    <> [ "candidatesNotTried" .= total | total > 0 ]
+    <> [ "stepLimit" .= stepBoundOf opts | total > 0 || leftOutAll > 0 ]
+    <> [ "witnessesLeftOut" .= leftOutAll | leftOutAll > 0 ] )
+ where
+  total = sum [ c.cvDropped | Entry { enResult = Covered c } <- es ]
+  leftOutAll = sum [ leftOutOf c | Entry { enResult = Covered c } <- es ]
 
 entryJson :: Entry -> Aeson.Value
 entryJson e = case e.enResult of
   NotCovered why -> Aeson.object
     [ "name" .= e.enName, "range" .= fmap prettySrcRange e.enRange, "covered" .= False, "why" .= why ]
   Covered c -> Aeson.object
-    [ "name" .= e.enName
+    ( [ "name" .= e.enName
     , "range" .= fmap prettySrcRange e.enRange
     , "covered" .= True
     , "level" .= (case c.cvLevel of LeafLevel -> "leaf" :: Text; RungLevel _ -> "rung")
@@ -490,12 +691,17 @@ entryJson e = case e.enResult of
         | (i, p) <- zip [0 :: Int ..] c.cvPoints ]
     , "buckets" .= [ bucketJson e.enParams b | b <- sortOn (.bkAssignment) c.cvBuckets ]
     ]
+    <> [ "candidatesNotTried" .= c.cvDropped | c.cvDropped > 0 ]
+    <> [ "stopBudgetSpent" .= True | c.cvBudgetSpent ]
+    <> [ "probeBudgetSpent" .= True | c.cvProbeSpent ]
+    <> [ "witnessesLeftOut" .= leftOutOf c | leftOutOf c > 0 ]
+    )
 
 bucketJson :: [Text] -> Bucket Text -> Aeson.Value
 bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bkStatus of
   Impossible -> [ "status" .= ("proved impossible" :: Text) ]
   Undecided why -> [ "status" .= ("undecided" :: Text), "why" .= why ]
-  Witnessed rows ->
+  Witnessed rows left ->
     [ "status" .= ("witnessed" :: Text)
     , "witnesses" .=
         [ Aeson.object
@@ -503,4 +709,4 @@ bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bk
             , "answer" .= r.rowAnswer
             , "foundBySolver" .= r.rowFromSolver ]
         | r <- rows ]
-    ])
+    ] <> [ "witnessesLeftOut" .= left | left > 0 ])

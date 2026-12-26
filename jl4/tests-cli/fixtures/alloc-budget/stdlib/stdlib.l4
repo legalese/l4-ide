@@ -1,0 +1,6 @@
+-- Allocation budget: what it costs to load the two libraries most files
+-- import. See budget.tsv.
+IMPORT prelude
+IMPORT daydate
+
+`the answer` MEANS 42

@@ -282,7 +282,7 @@ birdTest =
     { btName = "pingu_cant_fly"
     , btStacks =
         [ [BFact True (bn "penguin") [BTAtom (bn "pingu")]]
-        , [BAbducible (bn "cartoon_jetpack") [BTVar (MkBVar "X")]]
+        , [BAbducible True (bn "cartoon_jetpack") [BTVar (MkBVar "X")]]
         , [BConstraint [BGNaf (bn "flies") [BTAtom (bn "pingu")]]]
         , [BQuery [mkBGNegated BNegDefault (BGCall True (bn "flies") [BTAtom (bn "pingu")])]]
         ]

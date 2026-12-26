@@ -1097,7 +1097,7 @@ Note: Both variables have equal priority since neither alone determines the resu
 
 #### 3f: Implies
 
-**L4:** `DECIDE implication IF a IMPLIES b` (equivalent to `NOT a OR b`)
+**L4:** `DECIDE implication IF a IMPLIES b` (equivalent to `(NOT a) OR b`)
 
 **With a=False:**
 

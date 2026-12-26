@@ -26,6 +26,7 @@ module L4.Cycles.Warning
   , Stall (..)
     -- * What multiplies
   , Multiplication (..)
+  , Piling (..)
   , Continuation (..)
     -- * The text
   , cycleWarningText
@@ -69,6 +70,9 @@ data CycleTrouble
     -- time: each one's distance after the arming, never above 0
   | StartsCopies Multiplication
     -- ^ a continuation that starts two or more copies of the cycle at once
+  | StartsBesideOpen Piling
+    -- ^ a continuation that starts the rule again while the other sides of
+    -- a @RAND@ or @ROR@ it sits in stay open, and one of them makes a record
   | NothingToExplain
     -- ^ an @\@ends-because@ above a definition that is on no cycle (decided by Claude
     -- 2026-11-22, pending Meng's review)
@@ -106,7 +110,7 @@ data MarkOutcome
     -- mark silences the warning, so that it is not shown
   | CannotSilence [Text]
     -- ^ it is on a cycle whose only warnings, shown on those definitions, are
-    -- ones a mark does not silence ("no time", "multiplies")
+    -- ones a mark does not silence ("no time", "multiplies", "piles up")
   | NotChecked
     -- ^ it is on a cycle with no HENCE or LEST on it, which draws no warning
     -- (the scope ruling (ii))
@@ -207,6 +211,31 @@ data Multiplication = MkMultiplication
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
+-- | A @HENCE@, @LEST@ or @RECORD … HENCE@ that is the rule itself, with the
+-- inputs it was given, in an operand of a @RAND@ or @ROR@ with another side
+-- that makes a record. Each lap leaves the old copy's other sides open and
+-- starts a whole new copy beside them, so both copies offer the same acts,
+-- and the events they offer are taken by every copy that offers them
+-- (smucclaw/l4-ide#1304; decided by Claude 2026-12-24, pending Meng's review:
+-- a warning of its own and not a kind of "multiplies", which counts copies
+-- started at once).
+data Piling = MkPiling
+  { rule     :: Text
+    -- ^ the member whose body holds the continuation
+  , at       :: Maybe SrcRange
+    -- ^ the call that starts the rule again
+  , via      :: Continuation
+  , operator :: Text
+    -- ^ @RAND@ or @ROR@: the nearest one with a side that records
+  , open     :: Int
+    -- ^ how many sides beside the call, in the @RAND@s and @ROR@s round it,
+    -- hold an obligation
+  , record   :: Int
+    -- ^ the line of the first record one of those sides makes
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
 -- | Which continuation, with the modal of the obligation it belongs to.
 data Continuation = HenceOf DeonticModal | LestOf DeonticModal | AfterRecord
   deriving stock (Eq, Generic, Show)
@@ -261,6 +290,18 @@ cycleWarningText w = case w.trouble of
        , "If one copy is what you meant, start it once."
        ]
     <> cannotSilence "the copies multiply"
+  StartsBesideOpen p ->
+    [ quoted p.rule <> " starts itself again from inside " <> article p.operator <> ", and the other " <> sides p.open <> " of the " <> p.operator
+        <> " may still be open: " <> continuation p.via <> " calls it again with the inputs it was given."
+    , "Every copy offers the same acts, so each event they offer is taken by every copy that offers it, and a side beside the call makes a record (line "
+        <> Text.textShow p.record <> "), so each copy open may make its own."
+    ]
+    <> [ "An ROR does not drop its other sides until one of them is fulfilled, and a side that starts the rule again is not." | p.operator == "ROR" ]
+    <> [ "A RECALL ALL lists every one and a sum or count over it counts each, where the run lets it be read; a plain RECALL gives the last, one value."
+       , ""
+       , "If that is what you meant, nothing is wrong. To count each event once, write each copy as a rule of its own with a number in its act (a charge number), joined by RAND, so that each takes only its own, or start the rule again only when the other sides are done."
+       ]
+    <> cannotSilence "the copies pile up"
   NothingToExplain ->
     [ "@ends-because is above " <> quoted w.rule <> ", but I find no way for " <> quoted w.rule
         <> " to lead back to itself, so I see nothing for the mark to explain."
@@ -269,6 +310,8 @@ cycleWarningText w = case w.trouble of
         <> quoted w.rule <> " leads back to itself that way, the mark is where it belongs, and if not, move it to the rule it explains."
     ]
  where
+  sides n = if n == 1 then "side" else Text.textShow n <> " sides"
+  article o = if o == "ROR" then "an ROR" else "a RAND"
   copiesOf
     | null w.through = "of itself"
     | otherwise = "of rules that lead back to it"

@@ -5,9 +5,25 @@ import Control.Concurrent (ThreadId)
 import qualified Data.IntSet as IntSet
 import Data.Time (Day, UTCTime)
 import Data.Time.LocalTime (TimeOfDay)
+import L4.Annotation (emptyAnno, isEmptyAnno)
 import L4.Syntax
 import L4.Evaluate.Operators (BinOp)
 import L4.TemporalContext (CtxReads)
+
+-- | What a part of a recorded value reads as to a reader that evaluates nothing, where
+-- the real value is reached only by the part's address ('L4.EvaluateLazy.Machine.laterPart'):
+-- a text written as an ellipsis, with no place in any source. It is not a literal that
+-- anyone wrote, and a reader that takes a thunk's literal for its value must not take it
+-- for one (legalese/l4-ide#1358).
+laterPlaceholder :: Expr Resolved
+laterPlaceholder = Lit emptyAnno (StringLit emptyAnno "…")
+
+-- | Is this the placeholder? One written in a source has a place in it, and so has no
+-- annotation that is empty; a @TYPICALLY@ default has an annotation that says what it is.
+isLaterPlaceholder :: Expr Resolved -> Bool
+isLaterPlaceholder = \ case
+  Lit a (StringLit b "…") -> isEmptyAnno a && isEmptyAnno b
+  _                       -> False
 
 -- | Public addresses. These must be globally unique, therefore
 -- we for now include the URI.
@@ -113,7 +129,84 @@ data Value a =
     -- A bare unknown input stays a 'ValAssumed'; a 'ValTerm' is never one.
   | ValEnvironment Environment
   | ValBreached (ReasonForBreach a)
+  | ValHeld (Value a) (Value a)
+    -- ^ A compound contract at the end of its events that answers with less
+    -- than it holds (card S2 of the Semantics Rulings bench, option A;
+    -- legalese/l4-ide#1260): first the answer, then the compound as its
+    -- events left it, which is what runs on when the value is applied to
+    -- more events. The answer of a @RAND@ (or a barrier) with a side lost is
+    -- the breach, and its other side may still be waiting; that of an @ROR@
+    -- with a side lost and another waiting is the waiting side, and the lost
+    -- one can still share the blame while no later event has come.
+    --
+    -- Built only where a compound combines its operands
+    -- ('L4.EvaluateLazy.Machine.heldBeside' and @rorSurvivor@), and only when
+    -- something in the compound still waits. 'shownValue' reads the answer.
+    -- The normal form keeps the answer alone ('L4.EvaluateLazy.nf'), so
+    -- nothing that prints, serialises or explores a result meets this
+    -- constructor; an error message that prints a value it was given does,
+    -- and prints the answer.
+  | ValGroup (Value a) Group
+    -- ^ An @EVERY … ONCE ALL HAVE@ that was still waiting for a member when
+    -- its events ended (legalese/l4-ide#1266): first what it is shown as, the
+    -- members that wait as a @RAND@, and then the group itself, which goes on
+    -- when the value is applied to more events. What it is shown as cannot go
+    -- on: it does not hold the join line, or who has acted. As for a
+    -- 'ValHeld', the normal form keeps the first alone.
   deriving stock (Show, Functor, Foldable, Traversable)
+
+-- | An @EVERY … ONCE ALL HAVE@ between two calls: everything the machine knew
+-- of it when the events of the earlier one ended.
+data Group = MkGroup
+  { rule       :: Deonton Resolved
+  , member     :: Resolved            -- ^ the variable the @EVERY@ binds
+  , env        :: Environment         -- ^ where it was armed
+  , armed      :: Reference           -- ^ when: @THE ARMING@
+  , checkpoint :: Resolved            -- ^ the marker of a member that is done
+  , failpoint  :: Maybe Resolved      -- ^ the marker of one that failed, if there is a @LEST@
+  , roster     :: [WHNF]              -- ^ the members' obligations as they were armed, in roll order
+  , left       :: [WHNF]              -- ^ what each was left as: what it waits on, a breach, or @FULFILLED@
+  , doneBy     :: [(Int, Rational)]   -- ^ who has done it, and when
+  , lastAct    :: Maybe (Rational, Int, Reference)
+    -- ^ the latest completion: when, after how many events, and the events of
+    -- the earlier calls that followed it
+  , latestDue  :: Maybe Rational      -- ^ the latest deadline of those that are done
+  , failed     :: [(Int, ReasonForBreach Reference)]
+    -- ^ who has failed, in a group with no @LEST@
+  , onceWithin :: GroupDeadline
+  , taken      :: Int                 -- ^ how many events it has taken
+  , actor      :: Maybe WHNF          -- ^ the party who was acting when it was armed
+  , paused     :: Maybe Reference
+    -- ^ in a group that has since been written as the next step of another
+    -- contract, the clock it was left at: the time it has left runs again from
+    -- where that step is reached (legalese/l4-ide#1273)
+  , dated      :: Bool                -- ^ then: are its members' deadlines dates, which stay?
+  }
+  deriving stock Show
+
+-- | The deadline a barrier's @ONCE@ line sets for the whole.
+data GroupDeadline
+  = NoGroupDeadline
+    -- ^ none is written, or it decides nothing any more: the barrier is lost
+  | GroupDeadlineUnread
+    -- ^ one is written, and no event has come yet
+  | GroupDeadline Rational
+  deriving stock Show
+
+-- | The answer a value stands for: itself, unless it is a 'ValHeld' or a
+-- 'ValGroup'.
+shownValue :: Value a -> Value a
+shownValue = \ case
+  ValHeld shown _  -> shownValue shown
+  ValGroup shown _ -> shownValue shown
+  v                -> v
+
+-- | A residual without what its compounds hold beside their answers, however
+-- deep: the form it is printed, serialised and explored in.
+answerOnly :: Value a -> Value a
+answerOnly v = case shownValue v of
+  ValROp env op l r -> ValROp env op (answerOnly <$> l) (answerOnly <$> r)
+  answer            -> answer
 
 -- | Which built-in connective a 'ValConnective' is.
 data Connective = ConnAnd | ConnOr | ConnImplies | ConnNot
@@ -266,12 +359,20 @@ data Timing a = Timing
 -- the one observed first, then the first in order. The scalars a breach
 -- prints and serialises describe it; 'alsoDecisive' holds the positions (in
 -- 'blameList') of the others. 'blameList' is @before ++ [anchor] ++ after@.
--- A single obligation's breach is @Blame [] f [] []@.
+-- A single obligation's breach is @Blame [] f [] [] False@ ('singleBlame').
 data Blame a = Blame
   { before       :: [Failure a]
   , anchor       :: Failure a
   , after        :: [Failure a]
   , alsoDecisive :: [Int]
+  , provisional  :: Bool
+    -- ^ card S2 of the Semantics Rulings bench (2026-12-15, condition 1):
+    -- the breach was reported by a compound with an operand still open, and
+    -- no event of its stream is later than its effective instant, so its
+    -- decisive entries may still grow at that instant, as CSL's potential
+    -- verdict may. Set where a compound combines its operands
+    -- ('L4.EvaluateLazy.Machine', the 'RBinOp2' arms); a blame built
+    -- anywhere else is final.
   }
   deriving stock (Generic, Show, Functor, Foldable, Traversable)
   deriving anyclass NFData
@@ -296,6 +397,12 @@ data ReasonForBreach a
   deriving stock (Generic, Show, Functor, Foldable, Traversable)
   deriving anyclass NFData
 
+-- | The breach with its blame's provisional mark set to the given value.
+withProvisional :: Bool -> ReasonForBreach a -> ReasonForBreach a
+withProvisional p = \ case
+  DeadlineMissed party act stamp b -> DeadlineMissed party act stamp b {provisional = p}
+  ExplicitBreach b                 -> ExplicitBreach b {provisional = p}
+
 -- | The blame of a breach, whichever kind it is anchored at.
 breachBlame :: ReasonForBreach a -> Blame a
 breachBlame = \ case
@@ -312,7 +419,7 @@ breachOf b = case b.anchor of
 
 -- | A single failure, its own anchor.
 singleBlame :: Failure a -> Blame a
-singleBlame f = Blame [] f [] []
+singleBlame f = Blame [] f [] [] False
 
 -- | Every failure, in order: @before ++ [anchor] ++ after@.
 blameList :: Blame a -> NonEmpty (Failure a)
@@ -384,17 +491,24 @@ blameParties = mapMaybe failureParty . toList . blameList
 data Decider = LeftDecides | RightDecides | BothDecide
   deriving stock (Eq, Show)
 
--- | Two breached operands' blames, concatenated left first (the drafter's
--- order), with the decisive entries the operator picks along the operand
--- tree (SEESAW, spec §6.1.2): a @RAND@ (and a barrier) is lost at the
--- EARLIER of its operands' effective instants, an @ROR@ at the LATER, and
--- the entries that fix that instant are the deciding operand's own decisive
--- entries — both operands' when the instants are equal. An operand with no
--- instant (a declared breach evaluated outside any run) neither wins nor
--- loses: both decide.
+-- | Two breached operands' blames, with the decisive entries the operator
+-- picks along the operand tree (SEESAW, spec §6.1.2): a @RAND@ (and a
+-- barrier) is lost at the EARLIER of its operands' effective instants, an
+-- @ROR@ at the LATER, and the entries that fix that instant are the deciding
+-- operand's own decisive entries — both operands' when the instants are
+-- equal. An operand with no instant (a declared breach evaluated outside any
+-- run) neither wins nor loses: both decide.
+--
+-- Which failures the result names depends on the operator. A @RAND@ names
+-- both operands' failures, left first (the drafter's order; R-T3, spec
+-- §6.1.1). An @ROR@ names only the operands that decide it, each with its
+-- whole list: an alternative whose failure took effect earlier is not named,
+-- whatever event revealed it, and on a tie both are named, left first (card
+-- S4 of the Semantics Rulings bench, option C, CSL's answer, amending R-T3
+-- for @ROR@; NORM-LOG-SPEC §6.1).
 --
 -- Commutative and associative in everything but the order of the list:
--- swapping the operands decides the same entries.
+-- swapping the operands decides, and for an @ROR@ names, the same entries.
 combineBlame :: RBinOp -> Blame a -> Blame a -> (Decider, Blame a)
 combineBlame op l r = (decider, rebuild)
   where
@@ -406,12 +520,13 @@ combineBlame op l r = (decider, rebuild)
       _                            -> BothDecide
     ls = toList (blameList l)
     rs = toList (blameList r)
-    entries = ls ++ rs
     shift = length ls
-    decisive = case decider of
-      LeftDecides  -> decisiveIndices l
-      RightDecides -> map (+ shift) (decisiveIndices r)
-      BothDecide   -> decisiveIndices l ++ map (+ shift) (decisiveIndices r)
+    (entries, decisive) = case (op, decider) of
+      (ValROr, LeftDecides)  -> (ls, decisiveIndices l)
+      (ValROr, RightDecides) -> (rs, decisiveIndices r)
+      (_, LeftDecides)       -> (ls ++ rs, decisiveIndices l)
+      (_, RightDecides)      -> (ls ++ rs, map (+ shift) (decisiveIndices r))
+      (_, BothDecide)        -> (ls ++ rs, decisiveIndices l ++ map (+ shift) (decisiveIndices r))
     rebuild = reanchor (representative entries decisive) decisive entries
 
 -- | Several breaches' blames, concatenated in order, combined as a @RAND@: the
@@ -447,9 +562,9 @@ representative entries decisive = case sortOn key [ (i, f) | (i, f) <- zip [0 ..
 -- @i@ be out of range), with the other decisive positions recorded beside it.
 reanchor :: Int -> [Int] -> [Failure a] -> Blame a
 reanchor i decisive entries = case splitAt i entries of
-  (pre, f : post) -> Blame pre f post others
+  (pre, f : post) -> Blame pre f post others False
   _ -> case entries of
-    f : post -> Blame [] f post (filter (/= 0) (nubOrd (sort decisive)))
+    f : post -> Blame [] f post (filter (/= 0) (nubOrd (sort decisive))) False
     []       -> error "reanchor: a blame names at least one failure"
   where
     others = filter (/= i) (nubOrd (sort decisive))
@@ -515,7 +630,8 @@ data UnaryBuiltinFun
   | UnaryDatetimeTime     -- DATETIME → TIME (local time via stored tz)
   | UnaryDatetimeSerial   -- DATETIME → NUMBER (UTC-based serial)
   | UnaryDatetimeTzName   -- DATETIME → STRING (IANA timezone name)
-  | UnaryToDatetime       -- STRING → DATETIME (parse ISO-8601)
+  | UnaryToDatetime       -- STRING → MAYBE DATETIME (parse ISO-8601)
+  | UnaryDatetimeFromText -- STRING → DATETIME (TODATETIME's reading; stops with the reason where TODATETIME gives NOTHING)
   deriving stock (Show)
 
 data TernaryBuiltinFun
@@ -556,6 +672,8 @@ instance NFData a => NFData (Value a) where
   rnf (ValTerm t)                 = rnf t
   rnf (ValEnvironment env)        = env `seq` ()
   rnf (ValBreached ev)            = rnf ev `seq` ()
+  rnf (ValHeld answer whole)      = rnf answer `seq` rnf whole
+  rnf (ValGroup shown grp)        = rnf shown `seq` grp `seq` ()
   rnf (ValObligation env p a o t f l) = env `seq` p `deepseq` a `deepseq` o `deepseq` t `deepseq` f `deepseq` l `deepseq` ()
   rnf (ValQuantified env d)       = env `seq` d `deepseq` ()
 
@@ -619,6 +737,7 @@ instance NFData UnaryBuiltinFun where
   rnf UnaryDatetimeSerial = ()
   rnf UnaryDatetimeTzName = ()
   rnf UnaryToDatetime = ()
+  rnf UnaryDatetimeFromText = ()
 
 instance NFData TernaryBuiltinFun where
   rnf :: TernaryBuiltinFun -> ()
@@ -631,6 +750,13 @@ instance NFData TernaryBuiltinFun where
   rnf TernaryAlwaysBetween = ()
   rnf TernaryTimeFromHMS = ()
   rnf TernaryDatetimeFromDTZ = ()
+
+-- | Get the constructor name as Text from a Resolved name.
+--
+-- It stays here, beside the values it names, and not with the JSON instances
+-- that also use it: code outside this package imports it from this module.
+resolvedNameText :: Resolved -> Text
+resolvedNameText = rawNameToText . rawName . getOriginal
 
 -- NOTE: the ToJSON instances for 'NF', 'Value' and 'ReasonForBreach' (used by
 -- @l4 batch --json@) live in "L4.Evaluate.ValueLazyJSON". They render the

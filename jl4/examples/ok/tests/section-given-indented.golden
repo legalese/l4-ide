@@ -1,4 +1,9 @@
 Parsing successful
 Typechecking successful
+section-given-indented.l4:21:33-44:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `surcharge` the standard value 2.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 section-given-indented.l4:29:1-16:
   FUNCTION FROM NUMBER TO NUMBER

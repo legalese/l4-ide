@@ -1,0 +1,10 @@
+-- Imported by local-imported.l4: a contract called `the duty`, and the types.
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+DECLARE Actor2 IS ONE OF Carol
+DECLARE Act2 IS ONE OF deliver
+
+GIVETH A DEONTIC Actor Act
+DECIDE `the duty` IS
+    PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE "late"

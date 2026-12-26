@@ -1,0 +1,21 @@
+-- A CONSIDER evaluates its subject only as far as a pattern looks at it: a
+-- plain variable, or OTHERWISE, binds it unevaluated, and a body that never
+-- reads the variable never evaluates it. A part of the subject that no pattern
+-- and no body reads can raise without the assertion raising.
+DECLARE P HAS
+    a IS A NUMBER
+    b IS A NUMBER
+
+§ `lazy subject`
+    GIVEN x IS A NUMBER
+
+-- proved: the subject is never evaluated
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND CONSIDER x DIVIDED BY 0 WHEN y THEN TRUE
+-- proved: the same, with OTHERWISE
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND CONSIDER x DIVIDED BY 0 OTHERWISE TRUE
+-- proved: the second field is bound to v and never read
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND CONSIDER P x (1 DIVIDED BY 0) WHEN P u v THEN u EQUALS x
+-- refuted: the body reads v, which raises
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND CONSIDER P x (1 DIVIDED BY 0) WHEN P u v THEN v EQUALS v
+-- refuted: the body reads y, which is the subject, which raises
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND CONSIDER x DIVIDED BY 0 WHEN y THEN y EQUALS y

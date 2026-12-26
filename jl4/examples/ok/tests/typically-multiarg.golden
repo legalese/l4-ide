@@ -1,0 +1,16 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+typically-multiarg.l4:20:24-35:
+  I found a problem while checking the definition of `scaled`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-multiarg.l4:30:1-54:
+  assertion satisfied
+typically-multiarg.l4:31:1-43:
+  assertion satisfied
+  NOTE: rate took its default 3 (declared at typically-multiarg.l4:20:34-35)
+typically-multiarg.l4:32:1-28:
+  assertion satisfied

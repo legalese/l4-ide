@@ -1,0 +1,24 @@
+IMPORT daydate
+
+-- A module that defines a calendar period of its own (Time Units U1). It
+-- counts months the way some interpretation Acts do: straight to the
+-- corresponding day of the month that many months on, the period ending on
+-- the day before it, or on the last day of that month if it has no such day.
+-- ok/period-deadline.l4 imports it and puts it after WITHIN.
+
+GIVEN n IS A NUMBER
+      s IS A DATE
+GIVETH A DATE
+`the day before the corresponding day` n s MEANS
+    IF   DATE_DAY s AT MOST `Days in month` targetMonth targetYear
+    THEN Date (DATE_DAY s) targetMonth targetYear MINUS 1
+    ELSE Date (`Days in month` targetMonth targetYear) targetMonth targetYear
+    WHERE
+        monthCount MEANS ((DATE_YEAR s) TIMES 12) PLUS ((DATE_MONTH s) MINUS 1) PLUS n
+        targetYear MEANS FLOOR (monthCount DIVIDED BY 12)
+        targetMonth MEANS (monthCount MODULO 12) PLUS 1
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+n `months counted straight` MEANS
+    PERIOD_COUNTED_BY (GIVEN d YIELD `the day before the corresponding day` n d)

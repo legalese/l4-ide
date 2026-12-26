@@ -136,6 +136,51 @@
                 "by remote communication"
             ],
             "type": "object"
+        },
+        "Particulars": {
+            "properties": {
+                "accused": {
+                    "description": "The accused person's full name, as it is to appear in the charge",
+                    "type": "string"
+                },
+                "co-accused": {
+                    "description": "Anyone charged jointly with the accused, as they are to be named in the charge; leave blank if none",
+                    "type": "string"
+                },
+                "common intention": {
+                    "description": "Was the act done in furtherance of a common intention shared with the co-accused, so that section 34 is read with the charge?",
+                    "type": "boolean"
+                },
+                "date": {
+                    "description": "The date of the offence, as it is to read after \"on or about\" — for example \"the 24th day of April 2000\"",
+                    "type": "string"
+                },
+                "place": {
+                    "description": "Where the offence was committed, as it is to read after \"at\" — \"Singapore\" is added for you",
+                    "type": "string"
+                },
+                "time": {
+                    "description": "The time of day, as it is to read after \"at about\" — for example \"8.10 pm\"; leave blank if not known",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "accused",
+                "date",
+                "time",
+                "place",
+                "co-accused",
+                "common intention"
+            ],
+            "type": "object"
+        },
+        "Pronoun": {
+            "enum": [
+                "he",
+                "she",
+                "they"
+            ],
+            "type": "string"
         }
     },
     "$schema": "https://json-schema.org/draft/2020-12/schema",

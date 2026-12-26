@@ -786,6 +786,7 @@ against an `ASSUME` is a check error).
 **`legalese/canon` is untouched** and holds exactly one `ASSUME`,
 `subjects/sg/child-support/encodings/legalese/sg-csp.l4:79`, refusal-role ("no Baby Bonus Cash
 Gift rate is encoded for a birth before 2015-01-01"); it is the GM's to queue.
+_Note 2026-12-02: `sg-csp.l4` left l4-ide's mirror that day and is at `legalese/commons@ba32c99b8`, same path (`CANON-REGRESSION-CORPUS-SPEC.md` §4.3); and "exactly one" is not true of the mirror, which holds two other live `ASSUME`s, `us/regcf/regcf.l4:143` and `:494` (`grep -rn ASSUME jl4/examples/canon --include=*.l4`, checked 2026-12-02)._
 
 **What this does not decide.** Whether `daydate.l4`'s out-of-range `YMD` should answer `EITHER`
 (the taxonomy row §2.8 puts it in) rather than refuse: that is a change to the library's
@@ -816,11 +817,11 @@ draws it too.
 is being retired."_ — and the rest is phrased by the job the declaration's shape says it was doing,
 read off the checked signature alone (`assumeRoleOf`):
 
-| shape                                                                                      | role     | the line it offers, pasteable                                                                                                           |
-| ------------------------------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `… IS A TYPE`, or `GIVETH A TYPE` above a bare `ASSUME T`                                  | type     | `DECLARE T` (with the head's parameters, `DECLARE T x`), citing §11.1.1                                                                 |
-| result type is one of the declaration's own type variables, or no type written             | any-type | none: nothing can ever supply it, so `REFUSE "<the reason>"` alone                                                                      |
-| everything else — a value, or a function (`… IS A FUNCTION FROM …`, or a head with inputs) | term     | `GIVEN name IS A type`, function type spelled out from the head's inputs, `TYPICALLY` carried across; `REFUSE` named as the alternative |
+| shape                                                                                      | role     | the line it offers, pasteable                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `… IS A TYPE`, or `GIVETH A TYPE` above a bare `ASSUME T`                                  | type     | `DECLARE T` (with the head's parameters, `DECLARE T x`), citing §11.1.1                                                                                                                                                                                                                    |
+| result type is one of the declaration's own type variables, or no type written             | any-type | none: nothing can ever supply it, so `REFUSE "<the reason>"` alone                                                                                                                                                                                                                         |
+| everything else — a value, or a function (`… IS A FUNCTION FROM …`, or a head with inputs) | term     | `GIVEN name IS A type`, function type spelled out from the head's inputs, `TYPICALLY` left off, since 2026-12-26 (a paragraph names the default the `ASSUME` carries, says it is deprecated and names the manual: `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` S2); `REFUSE` named as the alternative |
 
 The term role names `REFUSE` as well because a term-shaped refusal (`regcf.l4:143`,
 `daydate.l4:104`) is indistinguishable from a suppliable fact by shape; the rewrite half is what
@@ -951,12 +952,15 @@ checker, 333 warnings; the six files with a parse error never reach it.
   rule's `GIVEN` changes its arity at every call. Both edits parse and declare the name the ruled
   way; neither is a wrong edit, but the fix could prefer the rule `GIVEN` when a sibling rule
   declares the name. Not done.
-- **The layout printer prints a keyword-usable name bare in every position.** `quoteIfNeeded`
-  (`jl4-core/src/L4/Print.hs`) exempts `LIST` because a type head may spell it bare, but a
-  `GIVEN` parameter or an `ASSUME`/`DECLARE` head may not, so a module declaring `` `LIST` `` does not
-  survive `prettyLayout` ("unexpected LIST, expecting identifier"). The warning quotes it on its
-  own line (pinned in `DeprecatedAssumeSpec`); the printer is not repaired here, which is why
-  `ok/assume-heads-and-roles.l4` carries no such name — the `ok/**` round-trip would reject it.
+- **The layout printer printed a keyword-usable name bare in every position. Fixed 2026-12-19.**
+  `quoteIfNeeded` (`jl4-core/src/L4/Print.hs`) exempted `LIST` because a type head may spell it
+  bare, but a `GIVEN` parameter or an `ASSUME`/`DECLARE` head may not, so a module declaring
+  `` `LIST` `` did not survive `prettyLayout` ("unexpected LIST, expecting identifier"). The
+  exemption is gone: `LIST` is quoted like any keyword, and only a type's head (`typeHead`) prints
+  it bare. The warning quotes it on its own line (pinned in `DeprecatedAssumeSpec`), and
+  `PrintRoundtripSpec` pins a function, a section and a field named `` `LIST` ``.
+  `ok/assume-heads-and-roles.l4` now ends with ``ASSUME `LIST` IS A NUMBER``, so that the
+  `ok/**` round-trip holds the printer to it.
 - Pre-existing, unrelated: an imported module's diagnostics print once per import path (diamond
   imports triple them); `GIVEN a IS A TYPE / GIVETH A TYPE / ASSUME B a` is an error while the
   three neighbouring spellings pass; a `FOR ALL` type declares but is not applicable at a call site;
@@ -1277,7 +1281,7 @@ review changed"):
   `GIVEN p IS A Person YIELD bankrupt` is refused as it was before (the selector's type).
 - **Nothing inside an `EVENT`, a regulative (`PARTY ... MUST ...`) or an inert element opens.**
   The precedent never descended into them and this build keeps the exclusion, so
-  `probate-administration-act.l4:2744`'s `ELSE PARTY `the grantee``under`GIVEN gr IS A Grantee`
+  `probate-administration-act.l4:2745`'s `ELSE PARTY `the grantee``under`GIVEN gr IS A Grantee`
   — a constructor that is also a field of the opened record — still names the constructor. Opening
   inside regulatives is where the interesting encodings (a contract's parties) live; it is owed,
   and it needs the constructor question below answered first.
@@ -1405,6 +1409,22 @@ age >= 18` rewrote `f`'s own `age` to `_self's age` — measured 2026-09-16 on t
   02:51 baseline binary: `TRUE` for a 50-year-old where `f 3` says `FALSE`; the build says `FALSE`.
   The frame stack subtracts them; no goldened computed field exercised the bug.
 
+#### 11.7.2 Field opening in a phrase, after the merge of `main` — 2026-12-22
+
+With `main`'s reading of calls, names written in a row are a phrase, and which of them is the function applied, which a word of a mixfix rule and which an input, only the checker decides, from the rules in scope (`L4.TypeCheck.phraseOutcome`).
+So `openFields` leaves a bare name in a phrase that a field opens as it is, unless it is in brackets, and lists it by its source range with the binder it is read from, the collision and the shadowed definition (`L4.Names.PhraseOpening`).
+The checker makes it the field where the phrase reads it as a value, an input of a call or the whole phrase, and the name in scope where the phrase reads it as the function applied to the items after it or as a word of a rule.
+That is what the build of §11.7.1 did with an applied head, an `App` with arguments, which it left alone, carried into the phrase reader.
+The collision and the shadowed definition of such a name are reported only where the checker reads it as the field.
+Witnessed by `jl4/examples/ok/field-opening-applied-head.l4`.
+
+**A computed field's body follows the same rule** (decided by Claude 2026-12-22, pending Meng's review).
+`main`'s computed-field rewrite opened every sibling's name in a phrase, head or not (`rewriteFieldRefs`, `jl4-core/src/L4/Desugar.hs:352-354` at `aabd6968d`: "Every bare field name in a phrase is the field").
+So in a computed field's body a rule named like a sibling could not be applied, nor a sibling's name be a word of a rule: `` `damage` (`damage` TIMES 2) `` with a rule `` `damage` `` on numbers, ``width `plus` 2`` with a rule `` `plus` ``, and `double 3` with a rule `double` are `check/unreadable-phrase` on `main`, where `unstable` gives TRUE and FALSE, 1012 and 6.
+The merge takes `unstable`'s answers, with one rule for a rule's record input and a computed field's record.
+Witnessed by `jl4/examples/ok/field-opening-computed.l4`.
+Measured on the 28 files that declare a computed field (26 under `jl4/examples`, `jl4-core/libraries` and `doc/`, found as a `MEANS` inside a `DECLARE` block, and 2 in Commons at `61f5bb15f`): only `ok/field-opening-computed.l4` changes, and all 28 give `unstable`'s diagnostics and answers.
+
 ### 11.8 R6 — The `MAYBE`/`EITHER` propagation sugar is withdrawn. RULED 2026-09-04 (marked accept).
 
 Declined on measurement: seven of seven rating sets against; no use-site marker; the FEEL claim
@@ -1426,6 +1446,12 @@ definition; Docassemble a terminal screen; evaluator, CLI, batch and service a `
 order-dependence under lazy `AND`/`OR` written down. The taxonomy row is split: "the law does not
 apply / is not in force" is a value or gate that savings and transitional provisions can reach;
 "the model does not cover this" is `REFUSE`.
+
+Ruled by Meng 2026-12-19: the prelude's `TBD` is to be a `REFUSE` on `main` as it is here (`68ef0193b8`); legalese/l4-ide#783, against `main` and not landed when this was written, carries that prelude change to `main`, and the export check it adds has no exemption for `TBD`.
+This section's separate warning for a `TBD` that a rule reaches, and its exclusion of `TBD` from the analyses that decline a rule that may refuse, stay deferred.
+Until the exclusion is built, a WASM bundle marks a rule that reaches `TBD` unsupported (`jl4-mlir`, `refusalReasons`).
+This branch's query planners draw `TBD`, a definition that always refuses, as a refusing leaf (`L4.Refusal.alwaysRefusing`).
+On `main`, every query planner declines such a rule (`planDecline`).
 
 **Consequence to carry, so two documents do not contradict.** The split reclassifies Reg CF's
 pre-commencement case, which `specs/todo/lexipedia-superset/CORPUS-TRACK.md` §8 ruling R2 and
@@ -1593,6 +1619,7 @@ sites across 9 `.l4` files" and "**0 sites in canon**".
 `no Baby Bonus Cash Gift rate is encoded for a birth before 2015-01-01`, is a pre-commencement
 bottom of exactly this shape. There are **five** `dmn/not-ok` fixtures with floor arms, not four; a
 sixth, `dated-chain-regulative.l4`, declares no floor and is not counted.
+_Note 2026-12-02: the `canon` row names a file that left l4-ide's mirror that day (`subjects/sg/child-support/encodings/legalese/sg-csp.l4:79` at `legalese/commons@ba32c99b8`), so the table counts a tree that held it._
 
 **A correction to this paragraph's own first version, kept because the method error is the reusable
 part.** It said **25**, and blamed the difference on `gst-rate.l4`'s second arm. Both were wrong.
@@ -1641,7 +1668,7 @@ These ten are not one population, and the migration must classify per site rathe
 say _the law was not in force_ — `regcf.l4:143`, `dmn/gst-rate.l4:65`, `dmn/ymd-dates.l4:86`, the
 five fixtures — and belong in the gate row. Two say _this encoding does not carry that period_:
 `regcf-denovo.l4:211` ("no encoding of Part 227 exists for rule dates before 2022-09-20") and
-canon's `sg-csp.l4:79`, whose own comment at `:70-78` says the encoding lacks the earlier rates.
+canon's `sg-csp.l4:79`, whose own comment at `:70-78` says the encoding lacks the earlier rates (the file left l4-ide's mirror on 2026-12-02; `legalese/commons@ba32c99b8` holds it).
 Those are the `REFUSE` row of R7's taxonomy, not the gate row, even though both are guarded on a
 date — and canon's is guarded on the **child's date of birth**, not on `RULES EFFECTIVE DATE`, so no
 rule-version axis can answer it at all.
@@ -1710,6 +1737,7 @@ that up like any other (`jl4-core/src/L4/Catala/Lower.hs:2116-2126`); and `assum
 wherever `cxAssumeOK` is `False` (`:1677-1683`), which is everywhere except inside an exported
 decision's scope — `True` at `:1088`, `False` at `:387` for the toplevel and `:1208` for a helper.
 `scopeCall` refuses the same thing one call deeper (`:1689-1691`).
+Corrected 2026-12-06: desugaring does the elaboration, not the parser (`desugarSectionGivens`, `jl4-core/src/L4/Desugar.hs:594-600` on `30bbc026`, `:958-964` on `2dfaca0`); `Names.hs:61-65` on `30bbc026` (`:156-160` on `2dfaca0`) is `isSectionBinderElaboration`, which recognises the elaborated `ASSUME` and does not build it.
 
 Reproduced here on a three-declaration probe — a section `GIVEN`, a plain helper that reads it, an
 `@export` decision that calls the helper — run on the `l4` built at `9d6536a9` with its embedded
@@ -1893,9 +1921,9 @@ the toolchain was absent, with no way to distinguish that from a pass, and it ra
 `KIE_CHECK_REQUIRED` pattern), and `pr-checks.yml` gains a `catala` paths filter plus a
 `catala-validate` job. The filter is the load-bearing half: a hand-edited `.catala_en` golden or a
 new `.l4` under `jl4/examples/catala/` previously matched **no** filter in that file, so such a PR
-ran no Catala-aware job — only the four unfiltered ones — and merged green. The job itself skips on a hosted runner — ubuntu-latest has no OCaml
-catala and R9 forbids a hard dependency — and its header says so, so a green tick is not misread as
-validation.
+ran no Catala-aware job — only the four unfiltered ones — and merged green.
+The harness is still optional when present (R9 forbids a hard dependency), but with legalese/l4-ide#918 (the carry of #786) the job installs Catala 1.3.0 through opam and sets `CATALA_CHECK_REQUIRED=1` when the `catala` filter matches, so on such a PR a missing toolchain is a failure and a green tick means Catala accepted the goldens.
+A PR that matches only the `haskell` filter still runs the job and the harness skips; that tick is not evidence about Catala, and the job header says so.
 
 ### 11.11 R11 — `@reads`. RULED 2026-09-04 (marked accept).
 
@@ -1987,6 +2015,7 @@ glob, so it is carried on the `--verify` oracle alone (6 identical, 1 differing 
 number quoted by a pre-existing lexer error). Measured 2026-09-05:
 `canon` holds exactly one `ASSUME`, `subjects/sg/child-support/encodings/legalese/sg-csp.l4:79`,
 and it is refusal-role — **no canon change is owed by this item.**
+_Note 2026-12-02: that `ASSUME`, `sg-csp.l4:79`, is in a file that left l4-ide's mirror that day (`legalese/commons@ba32c99b8`), and the mirror holds two other live `ASSUME`s, `us/regcf/regcf.l4:143` and `:494`, so "exactly one" does not describe the mirror._
 
 **Answer-preservation.** An oracle (`--verify`) diffs `l4 run --json` for every changed file, HEAD
 against worktree: 58 identical, 1 reordered, 4 different, and all five non-identical results are one
@@ -2502,11 +2531,14 @@ which owns the defect; this section owns the ruling and the limit.
   definitions rank with the selectors, below every opened field).
 - **R11, `@reads`, and the hover/index surfaces of §2.9 are not built.** They are
   §6 item 6 with the backends.
-- **A defaulted binder gets no dedicated trace event.** §2.5 asks for one naming
-  the binder, the declaration line and the value. Because the default becomes an
-  ordinary 0-ary definition, the trace records it as a definition force, which
-  is accurate but is not the "alpha took its default 10" line the directive
-  output was supposed to render from.
+- ~~**A defaulted binder gets no dedicated trace event.**~~ **Carried 2026-12-03
+  onto `unstable` from #552, not merged** (`TYPICALLY-ONE-BEHAVIOUR-SPEC.md`
+  §4.4): a default that is read is an event in the text trace, the service's
+  reasoning tree and the graph, naming the binder, the declaration and the
+  value. The "alpha took its default" line of a plain `#EVAL` or `#ASSERT` is
+  built beside it as W11 (§4.4): a `NOTE:` line naming the binder, its value
+  and the declaration. Still open: a section default read through an `IMPORT`
+  has no event at all (§4.4, F5).
 - ~~A rule that reads a binder cannot be passed as a first-class value.~~
   **Built after review.** The pass now eta-expands a bare reference to a reader
   with parameters of its own, minting `Unique`s with the sort char `'d'` (no
@@ -2752,6 +2784,12 @@ Branch `props/rx4-export-arity`, cut from `unstable` at `6e9b57bb`. Cite **R-X4*
   > Give `severity exceeds` a definition (DECIDE or MEANS), or take what it is asked about as an
   > ordinary input of `qualifies`, or remove the @export.
 
+- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written):** `main` is to refuse both spellings of an assumed rule with inputs of its own that an exported rule reads itself with the one code `check/export-function-input`, as a warning that leaves the rule out of the deploy.
+  The arity code and the two channels described here stay as they are until the next sync of `main` and `unstable` rules on them, together with the severity.
+- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written):** the refusal that `main` is to make of an `ASSUME` that an `@export` reaches through another rule or an import has the code `check/export-assume-reached`.
+  It exists only on `main`, and retires when `main` takes this branch's read-set (`assumesReadBy`), which makes an `ASSUME` that a helper reads an input of the export.
+  Corrected 2026-12-19: only the half for an `ASSUME` that a rule of the same file reaches retires so.
+  The half for an `ASSUME` of an imported module, read directly or through an imported rule, stays until that read-set crosses `IMPORT` (R-X3), which `assumesReadBy` does not yet: it closes over the bodies of one module.
 - **Nine cases in `jl4-core/test/ExportValidationSpec.hs`**, including the two that keep the gate
   honest in the other direction: a nullary `ASSUME` is a value and still passes, and an app-form
   `ASSUME` no export reads still passes. One asserts the arrow spelling is **not** reclassified — a

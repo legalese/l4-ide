@@ -1,0 +1,36 @@
+DECIDE `cancellation due to sublease` IF
+        `agreement of lease contract`
+    AND `handover to lessee`
+    AND `agreement of sublease contract`
+    AND `handover to sublessee`
+    AND `using leased thing`
+    AND `manifestation cancellation`
+    AND NOT `get approval of sublease`    -- exception
+    AND NOT `nonabuse of confidence`      -- exception
+
+DECIDE `nonabuse of confidence` IF
+        `fact of nonabuse of confidence`
+    AND NOT `abuse of confidence`         -- exception-of-exception
+
+-- SCAFFOLD (not printed in the paper)
+DECIDE `get approval of sublease` IF
+        `approval of sublease`
+    AND `approval before cancellation`
+DECIDE `abuse of confidence` IF `fact of abuse of confidence`
+DECIDE `contract end` IF `cancellation due to sublease`
+-- The lease factbase after the burden layer is erased (Mode B):
+-- admitted or plausible facts are TRUE, alleged-but-not-plausible facts FALSE.
+`agreement of lease contract`      MEANS TRUE
+`handover to lessee`               MEANS TRUE
+`agreement of sublease contract`   MEANS TRUE
+`handover to sublessee`            MEANS TRUE
+`using leased thing`               MEANS TRUE
+`manifestation cancellation`       MEANS TRUE
+`approval of sublease`             MEANS FALSE
+`approval before cancellation`     MEANS FALSE
+`fact of nonabuse of confidence`   MEANS TRUE
+`fact of abuse of confidence`      MEANS TRUE
+#ASSERT `contract end`
+#ASSERT `cancellation due to sublease`
+#ASSERT NOT `get approval of sublease`
+#ASSERT NOT `nonabuse of confidence`

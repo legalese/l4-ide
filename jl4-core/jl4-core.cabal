@@ -17,8 +17,13 @@ tested-with: GHC==9.10.2
 --
 -- That is not hypothetical: it is what happened between 61653b0e (which
 -- inserted `flag safe-mode` here) and this commit. See the CI step that runs
--- `cabal check` and greps `cabal sdist --list-only`.
+-- `cabal check` and greps `cabal sdist --list-only`. The `extra-source-files`
+-- line below sits under the same rule.
 data-files: libraries/*.l4
+-- Also source files, so that an edit to a library makes cabal build jl4-core
+-- again and re-embed it (L4.API.EmbeddedLibraries.TH); a NEW library still
+-- needs its name added in L4.API.EmbeddedLibraries.
+extra-source-files: libraries/*.l4
 
 flag safe-mode
   description: Disable FETCH/POST builtins (for WASM builds). When enabled, HTTP operations return errors.
@@ -56,7 +61,6 @@ library
   build-depends:
     aeson,
     bytestring,
-    placeholder,
     containers,
     data-default,
     deepseq,
@@ -75,14 +79,12 @@ library
     mtl,
     optics,
     optics-core,
-    pretty-simple,
     prettyprinter,
     time,
     tz,
     scientific,
     split,
     text >= 2 && < 2.1.2,
-    tree-diff,
     vector,
     template-haskell,
 
@@ -109,6 +111,7 @@ library
     Base.Pretty
     Base.Text
     Paths_jl4_core
+    L4.Analysis.Skeleton
     L4.Annotation
     L4.Blawx.IR
     L4.Blawx.Lower
@@ -148,6 +151,7 @@ library
     L4.Evaluate.NormLog.Read
     L4.EvaluateLazy
     L4.EvaluateLazy.Machine
+    L4.EvaluateLazy.PartyKey
     L4.EvaluateLazy.SiblingReads
     L4.EvaluateLazy.ContractFrame
     L4.EvaluateLazy.DeonticStep
@@ -162,25 +166,31 @@ library
     L4.Ledger.Row
     L4.Ledger.Store
     L4.Lts.Explore
+    L4.Lts.Explore.By
     L4.Lts.Explore.Check
+    L4.Lts.Explore.Cure
     L4.Lts.Explore.Emit
     L4.Lts.Explore.Emit.Aut
     L4.Lts.Explore.Emit.Model
     L4.Lts.Explore.Emit.Pnml
     L4.Lts.Explore.Emit.Smv
     L4.Lts.Explore.Emit.Tla
+    L4.Lts.Explore.Meaning
     L4.Lts.List
     L4.Lts.Marking
     L4.Lts.WhatIf
+    L4.Ontology
     L4.StateGraph
     L4.StateGraph.Dominators
     L4.StateGraph.Dot
     L4.StateGraph.Lens
     L4.ExactPrint
     L4.Discharge
+    L4.Elaborate
     L4.Export
     L4.Export.Document
     L4.Export.Render
+    L4.Export.Shape
     L4.FunctionSchema
     L4.FindDefinition
     L4.FindReferences
@@ -190,6 +200,7 @@ library
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
     L4.Lint.SiblingReads
+    L4.Lint.Override
     L4.Mixfix
     L4.Names
     L4.Nlg
@@ -202,25 +213,31 @@ library
     L4.Relational.Debug
     L4.Parser
     L4.Parser.Anno
-    L4.Parser.MixfixRegistry
     L4.Parser.AnnotationWarning
+    L4.Parser.ArithGrouping
     L4.Parser.ResolveAnnotation
     L4.Parser.SrcSpan
     L4.ParserCombinators
     L4.Presumption
     L4.Print
+    L4.Prove.Apart
+    L4.Prove.Engine
     L4.Prove.Lower
+    L4.Prove.Restate
+    L4.Prove.Sample
     L4.Prove.Smt
     L4.Print.Columnar
     L4.Print.Layout
     L4.SmartPunctuation
     L4.Refusal
+    L4.Safety
     L4.Syntax
     L4.TemporalContext
     L4.TracePolicy
     L4.Transform
     L4.TypeCheck
     L4.TypeCheck.Annotation
+    L4.TypeCheck.Phrase
     L4.TypeCheck.Environment
     L4.TypeCheck.Environment.TH
     L4.TypeCheck.Types
@@ -240,11 +257,14 @@ library
     L4.Viz.GuardedRows
     L4.Viz.Ladder
     L4.Viz.VizExpr
+    L4.Instant
     L4.Import.Resolution
     L4.Import.ModuleNameCase
     L4.Interchange.Fidelity
+    L4.Interchange.Typically
     L4.Instances.Serialise
     L4.API
+    L4.API.CheckedSource
     L4.API.VirtualFS
     L4.API.EmbeddedLibraries
     L4.API.EmbeddedLibraries.TH
@@ -258,17 +278,21 @@ test-suite jl4-core-test
     Paths_jl4_core
     LinearTime
     CyclesSpec
+    DatetimeReadSpec
+    InstantSpec
     ImportResolutionSpec
     ModuleNameCaseSpec
     TemporalContextSpec
     UnifySpec
     WarningViableForkSpec
     DeprecatedAssumeSpec
+    DeprecatedTypicallySpec
     AtomKeyDigestSpec
     AtomKeyFixtures
     AtomKeySpec
     LadderFreshIdSpec
     LadderDoubleNegationSpec
+    OverrideLintSpec
     MixfixParserSpec
     NestedParenParserSpec
     ClauseLayoutParserSpec
@@ -284,7 +308,11 @@ test-suite jl4-core-test
     NonassertableSpec
     EndsBecauseSpec
     CatalaLowerSpec
+    ProveApartSpec
+    ProveRestateSpec
+    ProveSampleSpec
     ProveSmtSpec
+    CarameliseByUniqueSpec
     DisambiguationWarningsSpec
     NumberLiteralSpec
     AssertRaisesSpec
@@ -294,12 +322,19 @@ test-suite jl4-core-test
     DirectiveAmbiguitySpec
     MultiClausePrintSpec
     ConsiderScaleSpec
+    LateEventScaleSpec
+    StateGraphLapseSpec
     OverloadScaleSpec
+    DeadlineAmbiguityScaleSpec
+    SectionBinderScaleSpec
+    SearchScaleSpec
     YmdOwnDefinitionSpec
     CheckDirectiveResultsSpec
     TraceFractionalStampSpec
     LestWithoutDeadlineSpec
     ResolutionCascadeSpec
+    BreachJsonSpec
+    ResidualPrintScaleSpec
     RefAnnotationSpec
     NlgPercentSpec
     LibraryNlgSpec
@@ -307,6 +342,8 @@ test-suite jl4-core-test
     TracePostprocessSpec
     UnknownInputsSpec
     UnknownAnnotationSpec
+    LexerLineEndSpec
+    TabCharacterSpec
     GraphVizStubSpec
     EdgeCrashSpec
     PrintRoundtripSpec
@@ -316,10 +353,13 @@ test-suite jl4-core-test
     SectionGivenTdnrSpec
     LedgerSubstrateSpec
     LedgerThunkCacheSpec
+    RecordedWholeSpec
     InterruptedForceSpec
     ImportedHeapFreshSpec
     ApiImportsSpec
     RecordLedgerSpec
+    RorSkipSpec
+    SettleInstantSpec
     LedgerRenderingSpec
     M4PartyLedgerSpec
     M45ReadSpec
@@ -327,6 +367,10 @@ test-suite jl4-core-test
     BitemporalSubstrateSpec
     BitemporalRecallSpec
     BreachClocksSpec
+    GeneratorCoverageSpec
+    SmallScopeSpec
+    DatedTraceSpec
+    NumberTraceClockSpec
     SiblingReadsSpec
     TraceOrderingSpec
     StateGraphSpec
@@ -335,6 +379,8 @@ test-suite jl4-core-test
     NormLogReadSpec
     LtsEmitSpec
     LtsExploreSpec
+    RuleUseSpec
+    LtsCureSpec
     LtsListSpec
     LtsMarkingSpec
     LtsWhatIfSpec
@@ -355,12 +401,19 @@ test-suite jl4-core-test
     RefusalReportSpec
     RefuseSpec
     NlgSilentReadingSpec
+    ArithLayoutSpec
+    NotTightSpec
     ImportErrorRangeSpec
     SchemaBuiltinNameSpec
     MaxFrameDepthSpec
     HoverApiSpec
     BudgetSpec
     JsonDecodeCostSpec
+    SafetySpec
+    TypicallyExportSpec
+    NegationAsFailureSpec
+    MixfixDefinitionSpec
+    ExportReachScaleSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:

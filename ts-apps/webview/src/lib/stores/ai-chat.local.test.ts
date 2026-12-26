@@ -57,7 +57,7 @@ function activityStatuses(store: Store) {
 describe('a local conversation in the chat store', () => {
   test('takes its generated title while the turn streams', async () => {
     const store = await streamingTurn()
-    expect(store.currentTitle).toBe('New conversation')
+    expect(store.currentTitle).toBe('New session')
 
     store.onTitle({ conversationId: CONV, title: 'A short title' })
 
@@ -106,5 +106,40 @@ describe('a local conversation in the chat store', () => {
     legalesing(store, 'running')
 
     expect(activityStatuses(store)).toEqual(['error', 'running'])
+  })
+})
+
+describe('a saved conversation in the chat store', () => {
+  test('offers a diff only for edits that still have one', async () => {
+    const edit = (callId: string) => ({
+      kind: 'tool-call',
+      callId,
+      name: 'fs__edit_file',
+      argsJson: '{"path":"rules.l4"}',
+      status: 'done',
+    })
+    const messenger = {
+      sendNotification: () => {},
+      sendRequest: async () => ({
+        conversation: {
+          id: CONV,
+          title: 'Saved',
+          messages: [
+            {
+              role: 'assistant',
+              content: '',
+              _meta: { blocks: [edit('before-reload'), edit('since')] },
+            },
+          ],
+        },
+        diffs: ['since'],
+      }),
+    } as unknown as Messenger
+    const store = createAiChatStore(() => messenger)
+    await store.loadConversation(CONV)
+
+    expect(
+      blocks(store).map((b) => b.kind === 'tool-call' && b.call.hasDiff)
+    ).toEqual([false, true])
   })
 })

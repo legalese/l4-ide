@@ -32,6 +32,12 @@ scaling = describe "a chain with one undefined name" $ do
   -- changes, as the ratio between a chain of 16 terms and one of 8. Linear
   -- cost gives a ratio near 2 and doubling per term gives 256; the test
   -- fails at 8.
+  --
+  -- The last three doubled for another reason (legalese/l4-ide#1250): with a library
+  -- imported the operator has two meanings or more, none of them fits a chain
+  -- with an error at the bottom, and each checked its arguments again, in every
+  -- link of the chain. A call with an argument that can come out as nothing is now
+  -- checked once ('L4.TypeCheck.appCandidateFilter').
   mapM_ chainScales
     [ ("AND, the name last", andChain)
     , ("OR, the name last", orChain)
@@ -39,6 +45,8 @@ scaling = describe "a chain with one undefined name" $ do
     , ("a nest of `=` over `<`, the name first", eqChain)
     , ("a function of two arguments, the name last", callChain)
     , ("PLUS with the prelude imported, the name first", plusPreludeChain)
+    , ("PLUS with daydate imported, the name first", plusDaydateChain)
+    , ("a nest of `=` over `<` with the prelude imported, the name first", eqPreludeChain)
     ]
 
 chainScales :: (String, Int -> Text) -> Spec
@@ -94,6 +102,11 @@ plusChain k =
 plusPreludeChain :: Int -> Text
 plusPreludeChain k = "IMPORT prelude\n\n" <> plusChain k
 
+-- IMPORT daydate, then nope PLUS x PLUS ... PLUS x: daydate adds PLUS
+-- overloads of its own.
+plusDaydateChain :: Int -> Text
+plusDaydateChain k = "IMPORT daydate\n\n" <> plusChain k
+
 -- ((nope < 1) = (x < 2)) = (x < 3) ... = (x < k)
 eqChain :: Int -> Text
 eqChain k =
@@ -105,6 +118,11 @@ eqChain k =
     ]
  where
   nest acc i = "(" <> acc <> " = (x < " <> Text.pack (show i) <> "))"
+
+-- IMPORT prelude, then the nest of `=` over `<` above: the prelude overloads
+-- `<` for MAYBE NUMBER.
+eqPreludeChain :: Int -> Text
+eqPreludeChain k = "IMPORT prelude\n\n" <> eqChain k
 
 -- f p (f p (... (f p nope)))
 callChain :: Int -> Text

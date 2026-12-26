@@ -1,0 +1,13 @@
+  FULFILLED
+--
+  FULFILLED
+--
+  FULFILLED
+--
+  DEONTIC BREACHED:
+    BREACH
+    BY Tenant
+    BECAUSE "ended for subletting"
+--
+  FULFILLED AND PARTY Tenant MUST NOT sublet WITHIN 345 HENCE FULFILLED LEST (PARTY Landlord MAY `give notice` WITHIN 30 HENCE (BREACH BY Tenant BECAUSE "ended for subletting"))
+--

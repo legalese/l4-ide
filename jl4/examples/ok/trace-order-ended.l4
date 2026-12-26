@@ -1,0 +1,36 @@
+-- A contract that ended before its last event stands where it ended, or at the
+-- last event in the run's order if that is later: an event written after the end
+-- is looked at by nothing, and an event that shares its time with one the run did
+-- look at is no more looked at for that. `l4 lts` and `l4 explore --from-trace`
+-- say the time the run ended at: 12 for the first, second and fourth trace (the
+-- breach is seen at 12), 8 for the third, which is fulfilled at 8 (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- breached by the WAITUNTIL at 12; the payment after it is at a time the ping before it had
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 5
+  WAITUNTIL 12
+  PARTY tenant DOES pay AT 5
+
+-- the same without the ping
+#TRACE `rent` AT 0 WITH
+  WAITUNTIL 12
+  PARTY tenant DOES pay AT 5
+
+-- fulfilled at 8 after a WAITUNTIL that moves the clock back; a WAITUNTIL at 2 after the end,
+-- and a ping at 2 looked at before it
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 2
+  WAITUNTIL 8
+  PARTY tenant DOES pay AT 8
+  WAITUNTIL 2
+
+-- breached by the WAITUNTIL at 12; the same ping is sent again after it
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 5
+  WAITUNTIL 12
+  PARTY tenant DOES ping AT 5

@@ -1,0 +1,23 @@
+-- An event's time that takes more than 100 000 steps to work out and ends, written
+-- after the contract has ended, so that the run never reaches it (30 000
+-- iterations of a one-line loop, about 0.1 s). `l4 lts` does not wait for it: it
+-- holds the time to the bound the run puts on a time before its events, and leaves
+-- it out of the clock, so that the clock stands where the contract ended. `l4
+-- explore` works every history time out to a number, however long it takes
+-- (legalese/l4-ide#1349).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER, acc IS A NUMBER
+GIVETH A NUMBER
+`count` n acc MEANS IF n <= 0 THEN acc ELSE `count` (n - 1) acc
+
+GIVETH A NUMBER
+`heavy fifty` MEANS `count` 30000 50
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 1
+  PARTY tenant DOES ping AT `heavy fifty`

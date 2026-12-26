@@ -5,7 +5,9 @@ module L4.EvaluateLazy.Exceptions
 ( EvalException (..)
 , InternalEvalException (..)
 , UserEvalException (..)
+, Unmatched (..)
 , Budget (..)
+, MemoryMeasure (..)
 , BudgetSite (..)
 , stopsTheRun
 , isLimitStop
@@ -14,12 +16,15 @@ module L4.EvaluateLazy.Exceptions
 , evalExceptionCode
 , prettyEvalException
 , prettyRefusal
+, limitText
 , maximumStackSize
 , maximumFrameDepth
 , maximumUnknownSteps
 , maximumOpenObligations
 , maximumClosureApplications
 , maximumTracedClosureApplications
+, maximumDisplaySteps
+, maximumTimeSteps
 )
 where
 
@@ -79,15 +84,29 @@ data InternalEvalException =
   deriving stock (Generic, Show)
   deriving anyclass NFData
 
+-- | What a CONSIDER could not match, as its message shows it.
+data Unmatched
+  = UnmatchedValue WHNF
+    -- ^ the forced scrutinee
+  | UnmatchedUnforced Reference
+    -- ^ the raw reference, where the scrutinee is not forced
+  | UnmatchedWaitUntil (Maybe Text)
+    -- ^ an event that is a WAITUNTIL, with its time as it is written where
+    -- the time is known: no party or action of the types a rule declares is
+    -- its party or its action (legalese/l4-ide#1308)
+  | UnmatchedWaitUntilPart Text
+    -- ^ the party or the action of a WAITUNTIL: @party@ or @action@
+  deriving stock (Generic, Show)
+  deriving anyclass NFData
+
 data UserEvalException =
     BlackholeForced (Expr Resolved)
   | EqualityOnUnsupportedType WHNF WHNF
-  | NonExhaustivePatterns (Maybe PmGroup) (Either Reference WHNF)
+  | NonExhaustivePatterns (Maybe PmGroup) Unmatched
     -- ^ A CONSIDER had no branch for its scrutinee. The group, when the
     -- CONSIDER was generated from the clauses of a multi-clause definition
     -- ('PmConsider'), so that the message is about the clauses the drafter
-    -- wrote. 'Right' the forced scrutinee value when available, 'Left' the
-    -- raw reference otherwise.
+    -- wrote. What it could not match is in 'Unmatched'.
   | StackOverflow Int
     -- ^ The frame limit that was reached: 'maximumFrameDepth', unless
     -- @JL4_MAX_FRAME_DEPTH@ set another.
@@ -99,9 +118,19 @@ data UserEvalException =
     -- §4.7.4's default report names every one, U7b)
   | RanOutOfSteps
     -- ^ evaluation over an unknown took more steps than the limit allows
-    -- (§4.5, build step 3). Never reported as such: the connective whose
+    -- (§4.5, build step 3). A directive's result does not report it as such
+    -- when it can name the inputs that started the count: the connective whose
     -- right operand ran out, or the directive boundary, rewrites it into
-    -- 'Stuck' naming the inputs that started the count.
+    -- 'Stuck' naming them. A
+    -- ledger row whose display runs into it shows it as it is
+    -- ('prettyShownValue'), and once the count has run out, every later row
+    -- of that directive that takes a step does.
+  | DisplayBudgetExhausted
+    -- ^ forcing a ledger row's value for display took more machine steps
+    -- than 'maximumDisplaySteps' allows (LED, 2026-10-24). Raised only
+    -- inside the display pass of 'L4.EvaluateLazy.nfDirectiveWith', where
+    -- it is caught per row and shown in the row's value column; showing the
+    -- ledger must not change whether a run ends.
   | UserError Text -- ^ general user-facing error (e.g. missing TIMEZONE declaration)
   | ValueTooDeep
     -- ^ An @#ASSERT REFUSED@ of a value that goes deeper than a directive
@@ -111,8 +140,8 @@ data UserEvalException =
     -- ^ smucclaw/l4-ide#1075: the directive went over one of the machine's
     -- budgets ('Budget'). Raised as any user exception is, so
     -- 'tryEval' makes it that directive's result. After a counted budget
-    -- the next directive still runs; after time or memory ('stopsTheRun')
-    -- none does.
+    -- the next directive still runs; after the opt-in time or memory limit
+    -- ('stopsTheRun') none does.
   | NotEvaluated Budget (Maybe SrcRange)
     -- ^ the directive was not evaluated, because an earlier one went over
     -- the opt-in time or memory limit, which stops the run (ruling L2 of
@@ -143,6 +172,10 @@ evalExceptionCode = \ case
     -- rewritten into an undetermined outcome before it is reported, which
     -- is what eval/stuck reports
     RanOutOfSteps                -> "eval/stuck"
+    -- raised only inside the ledger display pass and caught per row there,
+    -- so no directive reports it (code decided by Claude 2026-12-02, pending
+    -- Meng's review)
+    DisplayBudgetExhausted       -> "eval/too-many-steps-to-show"
     UserError {}                 -> "eval/user-error"
     ValueTooDeep                 -> "eval/value-too-deep"
     -- codes decided by Claude 2026-11-22, pending Meng's review
@@ -203,10 +236,27 @@ data Budget
     -- ^ the directive ran longer than the opt-in @--eval-timeout@, in
     -- seconds of wall-clock time. Not deterministic: it depends on the
     -- machine and its load.
-  | MemoryLimit Int
-    -- ^ the directive allocated more than the opt-in @--max-eval-memory-mb@,
-    -- in megabytes: every byte allocated while working, not what is held.
+  | MemoryLimit MemoryMeasure Int
+    -- ^ the directive took more memory than this many megabytes, by one of
+    -- two measures.
   deriving stock (Generic, Show)
+  deriving anyclass NFData
+
+-- | What a 'MemoryLimit' counts. The two can be far apart: a deadline of
+-- German law (@ok/closing-the-loop/fristberechnung.l4@) allocates 14 GB in all
+-- and never holds 100 MB, and a rule that calls itself for ever with a value
+-- it never reads holds more than half of what it allocates (2026-12-24).
+data MemoryMeasure
+  = Allocated
+    -- ^ every byte allocated while working, kept or not: the opt-in
+    -- @--max-eval-memory-mb@.
+  | InUse
+    -- ^ what is kept: how much more the program holds than when the
+    -- directive started, and as much again for the copy that the garbage
+    -- collector makes of it. @--max-memory-mb@ of @l4 prove@, on by default
+    -- there, so it stops its own directive and not the run, as the counted
+    -- budgets do.
+  deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
 -- | Where a counted budget went over: the source of the obligation armed or
@@ -219,13 +269,16 @@ data BudgetSite = MkBudgetSite
   deriving stock (Generic, Show)
   deriving anyclass NFData
 
--- | Whether going over this budget stops the whole run: time and memory do,
--- the counted budgets stop only their own directive (ruling L2).
+-- | Whether going over this budget stops the whole run: the opt-in limits of
+-- time and memory do, the counted budgets stop only their own directive (ruling
+-- L2). The memory limit of @l4 prove@ is on by default, as those are, and does
+-- as they do: a file of three assertions keeps its answers to the two that end
+-- (assumed, not ruled).
 stopsTheRun :: Budget -> Bool
 stopsTheRun = \ case
-  TimeLimit {}   -> True
-  MemoryLimit {} -> True
-  _              -> False
+  TimeLimit {}             -> True
+  MemoryLimit Allocated _  -> True
+  _                        -> False
 
 -- | Whether an evaluation ended at a limit (a count, time or memory), or
 -- was not done because the run had stopped at one, rather than in an error
@@ -274,6 +327,14 @@ prettyInternalEvalException = \ case
 indentSingle :: Text -> Text
 indentSingle = ("  " <>)
 
+-- | The lines that show what a CONSIDER could not match, indented.
+unmatchedLines :: Unmatched -> [Text]
+unmatchedLines = \ case
+  UnmatchedValue v                -> indentMany v
+  UnmatchedUnforced r             -> indentMany r
+  UnmatchedWaitUntil time         -> indentSingle (maybe "WAITUNTIL" ("WAITUNTIL " <>) time) : []
+  UnmatchedWaitUntilPart part     -> [ indentSingle ("the " <> part <> " of a WAITUNTIL") ]
+
 indentMany :: LayoutPrinter a => a -> [Text]
 indentMany = map ind . Text.lines .  prettyLayout
   where
@@ -289,9 +350,19 @@ prettyUserEvalException = \ case
     , "These were the values you tried to compare:" ]
     <> indentMany v1
     <> indentMany v2
+  NonExhaustivePatterns Nothing (UnmatchedWaitUntil time) ->
+    [ "The event " <> maybe "WAITUNTIL" ("WAITUNTIL " <>) time <> " reached a CONSIDER that has no branch for it."
+    , "A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time."
+    , "Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch."
+    ]
+  NonExhaustivePatterns Nothing (UnmatchedWaitUntilPart part) ->
+    [ "The " <> part <> " of a WAITUNTIL reached a CONSIDER that has no branch for it."
+    , "A WAITUNTIL is an event that nobody acted in, so it has no " <> part <> ": a branch that names a value of your own types does not match it."
+    , "Add a catch-all OTHERWISE branch."
+    ]
   NonExhaustivePatterns Nothing val ->
     [ "The value" ]
-    <> either indentMany indentMany val
+    <> unmatchedLines val
     <> [ "reached a CONSIDER that has no branch for it."
        , "Add a WHEN branch for this case, or a catch-all OTHERWISE branch."
        , "The typechecker's exhaustiveness warning lists all missing branches."
@@ -303,12 +374,12 @@ prettyUserEvalException = \ case
     | g.clauseCount == 1 ->
         [ "The only clause of " <> h <> " does not match these inputs."
         , "The value it could not match is" ]
-        <> either indentMany indentMany val
+        <> unmatchedLines val
         <> [ "Add a clause for this case." ]
     | otherwise ->
         [ "No clause of " <> h <> " matches these inputs."
         , "The value that the last clause could not match is" ]
-        <> either indentMany indentMany val
+        <> unmatchedLines val
         <> [ "Add a clause for this case, or end the clauses with one that matches every input." ]
     where
       h = quotedName (MkName emptyAnno g.groupHead)
@@ -341,6 +412,9 @@ prettyUserEvalException = \ case
   RanOutOfSteps ->
     [ "I gave up evaluating: working this out over an unknown took more than "
       <> Text.textShow maximumUnknownSteps <> " steps." ]
+  DisplayBudgetExhausted ->
+    [ "I gave up showing this value: working it out took more than "
+      <> Text.textShow maximumDisplaySteps <> " steps." ]
   UserError msg ->
     [ msg ]
   ValueTooDeep ->
@@ -374,13 +448,17 @@ prettyUserEvalException = \ case
         , "The l4 commands that evaluate, and the REPL, take --max-steps N to set both limits to N, and --max-steps none to remove both." ]
   OverBudget b@(TimeLimit _) ->
     [ "I stopped the run: this took longer than " <> limitText b <> ", so nothing after it was evaluated." ]
-  OverBudget b@(MemoryLimit _) ->
+  OverBudget (MemoryLimit InUse limit) ->
+    [ "I stopped evaluating: it used more than " <> Text.textShow limit <> " MB of memory."
+    , "A function that calls itself with new inputs and never ends can do that."
+    , "l4 prove takes --max-memory-mb N to change the limit, and --max-memory-mb none to remove it." ]
+  OverBudget b@(MemoryLimit Allocated _) ->
     [ "I stopped the run: this allocated more than " <> limitText b <> ", so nothing after it was evaluated."
     , "That counts every byte allocated while working it out, not only what is kept." ]
   NotEvaluated b at ->
     [ "I did not evaluate this: the run stopped at " <> prettySrcRangeM at <> ", which "
       <> (case b of
-            MemoryLimit _ -> "allocated more than "
+            MemoryLimit {} -> "allocated more than "
             TimeLimit _   -> "took longer than "
             _             -> "went over ")
       <> limitText b <> "." ]
@@ -396,7 +474,8 @@ siteName site = case site.siteRule of
 limitText :: Budget -> Text
 limitText = \ case
   TimeLimit n   -> Text.textShow n <> (if n == 1 then " second" else " seconds") <> " (--eval-timeout)"
-  MemoryLimit n -> Text.textShow n <> " MB (--max-eval-memory-mb)"
+  MemoryLimit Allocated n -> Text.textShow n <> " MB (--max-eval-memory-mb)"
+  MemoryLimit InUse n -> Text.textShow n <> " MB of memory (--max-memory-mb)"
   OpenObligations n _ -> Text.textShow n <> " obligations open at once (--max-open)"
   JoinedBreaches n _ -> Text.textShow n <> " failures joined into one breach (--max-open)"
   ClosureApplications n _ _ -> Text.textShow n <> " steps (--max-steps)"
@@ -448,6 +527,31 @@ maximumClosureApplications = 10_000_000
 -- 'L4.EvaluateLazy.withCountedBudgets'; @--max-steps@ sets both numbers.
 maximumTracedClosureApplications :: Int
 maximumTracedClosureApplications = 100_000
+-- | The step budget for forcing ONE ledger row's value for display (LED,
+-- 2026-10-24: showing the ledger must not change whether a run ends). A
+-- separate counter from 'maximumUnknownSteps', which belongs to the
+-- directive's own evaluation; this one is started and stopped around each
+-- row by the display pass. The size is assumed, not ruled. Measured on
+-- 2026-10-25 (`ok/ledger/record-diverging-value.l4`, an M-series Mac): a
+-- row that exhausts it costs about 0.3 s, and no row of the ledger corpus
+-- comes near it (a golden would show the budget wording if one did).
+maximumDisplaySteps :: Int
+maximumDisplaySteps = 1_000_000
+
+-- | The step budget for working out ONE time before the events of its trace
+-- run ('L4.EvaluateLazy.inTimeOrder', legalese/l4-ide#1325): the work is not
+-- one the verdict asks for, because the run may never reach the event the time
+-- belongs to, so it is bounded in a budget of its own, as a display row is
+-- ('maximumDisplaySteps'), and a smaller one, because a trace is worked out
+-- again for every candidate that @l4 lts@ and @l4 explore@ try. Measured on
+-- 2026-12-25 on an M-series Mac, one run each, for a trace whose result is a
+-- breach and whose last event is never reached, with the time @spin 0@ and
+-- @spin n MEANS spin (n + 1)@: @l4 run@ took 0.08 s with no time worked out
+-- early, 0.72 s and 430 MB allocated with a budget of one million steps, and
+-- 0.13 s with this one. The size was decided by Claude 2026-12-24, pending
+-- Meng's review.
+maximumTimeSteps :: Int
+maximumTimeSteps = 100_000
 
 -- | Depth cutoff when converting WHNF results to normal form (deeper parts
 -- of the result are 'Omitted').

@@ -1,0 +1,18 @@
+IMPORT advicelib
+
+-- advice-main.l4 with each advice of the DMN refusal applied: the AKA read by a
+-- computed field and the full name become inputs under new names, and the
+-- result of the assumed function becomes an input read in place of the call.
+§ `Inputs`
+    GIVEN `my rate` IS A NUMBER
+
+DECLARE Box HAS
+    w IS A NUMBER
+    total IS A NUMBER MEANS w PLUS `my rate`
+
+@export The sum
+GIVEN b IS A Box
+      `my level` IS A NUMBER
+      `scaled w` IS A NUMBER
+GIVETH A NUMBER
+`the sum` b `my level` `scaled w` MEANS b's total PLUS `my level` PLUS `scaled w`

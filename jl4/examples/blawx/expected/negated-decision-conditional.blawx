@@ -1,0 +1,479 @@
+- model: blawx.ruledoc
+  pk: 1
+  fields:
+    ruledoc_name: Negated-decision-conditional
+    rule_text: "Negated-decision-conditional\n\n1. Definition of may enter.\n2. Definition of is chosen."
+    scasp_encoding: ''
+    tutorial: ''
+    owner: 1
+    published: true
+- model: blawx.workspace
+  pk: 1
+  fields:
+    ruledoc: 1
+    workspace_name: root_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000001" x="40" y="40"><statement name="statements"><block type="new_category_declaration" id="l4b000002"><field name="category_name">person</field><field name="prefix"></field><field name="first_element">object</field><field name="postfix">is a person</field><next><block type="new_attribute_declaration" id="l4b000003"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">flag</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">flag</field><next><block type="new_attribute_declaration" id="l4b000004"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">left</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">left</field><next><block type="new_attribute_declaration" id="l4b000005"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">right</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">right</field><next><block type="new_attribute_declaration" id="l4b000006"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">may_enter</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">may enter</field><next><block type="new_attribute_declaration" id="l4b000007"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">is_chosen</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">is chosen</field></block></next></block></next></block></next></block></next></block></next></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      blawx_category(person).
+      blawx_category_nlg(person,"","is a person").
+      :- dynamic person/1.
+      #pred person(X) :: '@(X) is a person'.
+      #pred holds(user,person,X) :: 'it is provided as a fact that @(X) is a person'.
+      #pred holds(user,-person,X) :: 'it is provided as a fact that it is not the case that @(X) is a person'.
+      #pred holds(Z,person,X) :: 'the conclusion in @(Z) that @(X) is a person holds'.
+      #pred holds(Z,-person,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is a person holds'.
+      #pred according_to(Z,person,X) :: 'according to @(Z), @(X) is a person'.
+      #pred according_to(Z,-person,X) :: 'according to @(Z), it is not the case that @(X) is a person'.
+      #pred blawx_defeated(Z,person,X) :: 'the conclusion in @(Z) that @(X) is a person is defeated'.
+      #pred blawx_defeated(Z,-person,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is a person is defeated'.
+      #pred blawx_initially(person(X)) :: 'that @(X) is a person holds initially'.
+      #pred blawx_initially(-person(X)) :: 'that it is not the case that @(X) is a person holds initially'.
+      #pred blawx_ultimately(person(X)) :: 'that @(X) is a person holds ultimately'.
+      #pred blawx_ultimately(-person(X)) :: 'that it is not the case that @(X) is a person holds ultimately'.
+      #pred blawx_as_of(person(X),T) :: 'that @(X) is a person holds at @(T)'.
+      #pred blawx_as_of(-person(X),T) :: 'that it is not the case that @(X) is a person holds at @(T)'.
+      #pred blawx_during(T1,person(X),T2) :: 'that @(X) is a person held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-person(X),T2) :: 'that it is not the case that @(X) is a person held between @(T1) and @(T2)'.
+      #pred blawx_becomes(person(X),T) :: 'that @(X) is a person became true at @(T)'.
+      #pred blawx_becomes(-person(X),T) :: 'that it is not the case that @(X) is a person became true at @(T)'.
+      #pred blawx_not_interrupted(Start,person(X),End) :: '@(X) is a person remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-person(X),End) :: 'it is not the case that @(X) is a person remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),person(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-person(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),person(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-person(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),person(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-person(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),person(X),datetime(eot)) :- blawx_initially(person(X)), blawx_ultimately(person(X)), findall(Time,blawx_becomes(-person(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-person(X),datetime(eot)) :- blawx_initially(-person(X)), blawx_ultimately(-person(X)), findall(Time,blawx_becomes(person(X),datetime(Time)),[]).
+      blawx_as_of(person(X),datetime(Time)) :- blawx_initially(person(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),person(X),datetime(BeforeT)).
+      blawx_as_of(person(X),datetime(Time)) :- blawx_becomes(person(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),person(X),datetime(Time)).
+      blawx_as_of(-person(X),datetime(Time)) :- blawx_initially(-person(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-person(X),datetime(BeforeT)).
+      blawx_as_of(-person(X),datetime(Time)) :- blawx_becomes(-person(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-person(X),datetime(Time)).
+      blawx_during(datetime(Start),person(X),datetime(End)) :- blawx_becomes(person(X),datetime(Start)), blawx_becomes(-person(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),person(X),datetime(End)).
+      blawx_during(datetime(bot),person(X),datetime(End)) :- blawx_initially(person(X)), blawx_becomes(-person(X),datetime(End)), blawx_not_interrupted(datetime(bot),person(X),datetime(End)).
+      blawx_during(datetime(Start),person(X),datetime(eot)) :- blawx_ultimately(person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(Start),person(X),datetime(eot)).
+      blawx_during(datetime(bot),person(X),datetime(eot)) :- blawx_initially(person(X)), blawx_ultimately(person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(bot),person(X),datetime(eot)).
+      blawx_during(datetime(Start),-person(X),datetime(End)) :- blawx_becomes(-person(X),datetime(Start)), blawx_becomes(person(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-person(X),datetime(End)).
+      blawx_during(datetime(bot),-person(X),datetime(End)) :- blawx_initially(-person(X)), blawx_becomes(person(X),datetime(End)), blawx_not_interrupted(datetime(bot),-person(X),datetime(End)).
+      blawx_during(datetime(Start),-person(X),datetime(eot)) :- blawx_ultimately(-person(X)), blawx_becomes(person(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-person(X),datetime(eot)).
+      blawx_during(datetime(bot),-person(X),datetime(eot)) :- blawx_initially(-person(X)), blawx_ultimately(-person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-person(X),datetime(eot)).
+      blawx_attribute(person,flag,boolean).
+      blawx_attribute_nlg(flag,not_applicable,"",not_applicable,"flag").
+      :- dynamic flag/1.
+      #pred flag(X) :: '@(X) flag'.
+      #pred holds(user,flag,X) :: 'it is provided as a fact that @(X) flag'.
+      #pred holds(user,-flag,X) :: 'it is provided as a fact that it is not the case that @(X) flag'.
+      #pred holds(Z,flag,X) :: 'the conclusion in @(Z) that @(X) flag holds'.
+      #pred holds(Z,-flag,X) :: 'the conclusion in @(Z) that it is not the case that @(X) flag holds'.
+      #pred according_to(Z,flag,X) :: 'according to @(Z), @(X) flag'.
+      #pred according_to(Z,-flag,X) :: 'according to @(Z), it is not the case that @(X) flag'.
+      #pred blawx_defeated(Z,flag,X) :: 'the conclusion in @(Z) that @(X) flag is defeated'.
+      #pred blawx_defeated(Z,-flag,X) :: 'the conclusion in @(Z) that @(X) flag is defeated'.
+      #pred blawx_initially(flag(X)) :: 'that @(X) flag holds initially'.
+      #pred blawx_initially(-flag(X)) :: 'that it is not the case that @(X) flag holds initially'.
+      #pred blawx_ultimately(flag(X)) :: 'that @(X) flag holds ultimately'.
+      #pred blawx_ultimately(-flag(X)) :: 'that it is not the case that @(X) flag holds ultimately'.
+      #pred blawx_as_of(flag(X),T) :: 'that @(X) flag holds at @(T)'.
+      #pred blawx_as_of(-flag(X),T) :: 'that it is not the case that @(X) flag holds at @(T)'.
+      #pred blawx_during(T1,flag(X),T2) :: 'that @(X) flag held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-flag(X),T2) :: 'that it is not the case that @(X) flag held between @(T1) and @(T2)'.
+      #pred blawx_becomes(flag(X),T) :: 'that @(X) flag became true at @(T)'.
+      #pred blawx_becomes(-flag(X),T) :: 'that it is not the case that @(X) flag became true at @(T)'.
+      #pred blawx_not_interrupted(Start,flag(X),End) :: '@(X) flag remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-flag(X),End) :: 'it is not the case that @(X) flag remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),flag(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-flag(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-flag(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(flag(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),flag(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-flag(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-flag(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(flag(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),flag(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-flag(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-flag(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(flag(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),flag(X),datetime(eot)) :- blawx_initially(flag(X)), blawx_ultimately(flag(X)), findall(Time,blawx_becomes(-flag(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-flag(X),datetime(eot)) :- blawx_initially(-flag(X)), blawx_ultimately(-flag(X)), findall(Time,blawx_becomes(flag(X),datetime(Time)),[]).
+      blawx_as_of(flag(X),datetime(Time)) :- blawx_initially(flag(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),flag(X),datetime(BeforeT)).
+      blawx_as_of(flag(X),datetime(Time)) :- blawx_becomes(flag(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),flag(X),datetime(Time)).
+      blawx_as_of(-flag(X),datetime(Time)) :- blawx_initially(-flag(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-flag(X),datetime(BeforeT)).
+      blawx_as_of(-flag(X),datetime(Time)) :- blawx_becomes(-flag(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-flag(X),datetime(Time)).
+      blawx_during(datetime(Start),flag(X),datetime(End)) :- blawx_becomes(flag(X),datetime(Start)), blawx_becomes(-flag(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),flag(X),datetime(End)).
+      blawx_during(datetime(bot),flag(X),datetime(End)) :- blawx_initially(flag(X)), blawx_becomes(-flag(X),datetime(End)), blawx_not_interrupted(datetime(bot),flag(X),datetime(End)).
+      blawx_during(datetime(Start),flag(X),datetime(eot)) :- blawx_ultimately(flag(X)), blawx_becomes(-flag(X),datetime(Start)), blawx_not_interrupted(datetime(Start),flag(X),datetime(eot)).
+      blawx_during(datetime(bot),flag(X),datetime(eot)) :- blawx_initially(flag(X)), blawx_ultimately(flag(X)), blawx_becomes(-flag(X),datetime(Start)), blawx_not_interrupted(datetime(bot),flag(X),datetime(eot)).
+      blawx_during(datetime(Start),-flag(X),datetime(End)) :- blawx_becomes(-flag(X),datetime(Start)), blawx_becomes(flag(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-flag(X),datetime(End)).
+      blawx_during(datetime(bot),-flag(X),datetime(End)) :- blawx_initially(-flag(X)), blawx_becomes(flag(X),datetime(End)), blawx_not_interrupted(datetime(bot),-flag(X),datetime(End)).
+      blawx_during(datetime(Start),-flag(X),datetime(eot)) :- blawx_ultimately(-flag(X)), blawx_becomes(flag(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-flag(X),datetime(eot)).
+      blawx_during(datetime(bot),-flag(X),datetime(eot)) :- blawx_initially(-flag(X)), blawx_ultimately(-flag(X)), blawx_becomes(-flag(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-flag(X),datetime(eot)).
+      blawx_attribute(person,left,boolean).
+      blawx_attribute_nlg(left,not_applicable,"",not_applicable,"left").
+      :- dynamic left/1.
+      #pred left(X) :: '@(X) left'.
+      #pred holds(user,left,X) :: 'it is provided as a fact that @(X) left'.
+      #pred holds(user,-left,X) :: 'it is provided as a fact that it is not the case that @(X) left'.
+      #pred holds(Z,left,X) :: 'the conclusion in @(Z) that @(X) left holds'.
+      #pred holds(Z,-left,X) :: 'the conclusion in @(Z) that it is not the case that @(X) left holds'.
+      #pred according_to(Z,left,X) :: 'according to @(Z), @(X) left'.
+      #pred according_to(Z,-left,X) :: 'according to @(Z), it is not the case that @(X) left'.
+      #pred blawx_defeated(Z,left,X) :: 'the conclusion in @(Z) that @(X) left is defeated'.
+      #pred blawx_defeated(Z,-left,X) :: 'the conclusion in @(Z) that @(X) left is defeated'.
+      #pred blawx_initially(left(X)) :: 'that @(X) left holds initially'.
+      #pred blawx_initially(-left(X)) :: 'that it is not the case that @(X) left holds initially'.
+      #pred blawx_ultimately(left(X)) :: 'that @(X) left holds ultimately'.
+      #pred blawx_ultimately(-left(X)) :: 'that it is not the case that @(X) left holds ultimately'.
+      #pred blawx_as_of(left(X),T) :: 'that @(X) left holds at @(T)'.
+      #pred blawx_as_of(-left(X),T) :: 'that it is not the case that @(X) left holds at @(T)'.
+      #pred blawx_during(T1,left(X),T2) :: 'that @(X) left held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-left(X),T2) :: 'that it is not the case that @(X) left held between @(T1) and @(T2)'.
+      #pred blawx_becomes(left(X),T) :: 'that @(X) left became true at @(T)'.
+      #pred blawx_becomes(-left(X),T) :: 'that it is not the case that @(X) left became true at @(T)'.
+      #pred blawx_not_interrupted(Start,left(X),End) :: '@(X) left remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-left(X),End) :: 'it is not the case that @(X) left remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),left(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-left(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-left(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(left(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),left(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-left(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-left(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(left(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),left(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-left(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-left(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(left(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),left(X),datetime(eot)) :- blawx_initially(left(X)), blawx_ultimately(left(X)), findall(Time,blawx_becomes(-left(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-left(X),datetime(eot)) :- blawx_initially(-left(X)), blawx_ultimately(-left(X)), findall(Time,blawx_becomes(left(X),datetime(Time)),[]).
+      blawx_as_of(left(X),datetime(Time)) :- blawx_initially(left(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),left(X),datetime(BeforeT)).
+      blawx_as_of(left(X),datetime(Time)) :- blawx_becomes(left(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),left(X),datetime(Time)).
+      blawx_as_of(-left(X),datetime(Time)) :- blawx_initially(-left(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-left(X),datetime(BeforeT)).
+      blawx_as_of(-left(X),datetime(Time)) :- blawx_becomes(-left(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-left(X),datetime(Time)).
+      blawx_during(datetime(Start),left(X),datetime(End)) :- blawx_becomes(left(X),datetime(Start)), blawx_becomes(-left(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),left(X),datetime(End)).
+      blawx_during(datetime(bot),left(X),datetime(End)) :- blawx_initially(left(X)), blawx_becomes(-left(X),datetime(End)), blawx_not_interrupted(datetime(bot),left(X),datetime(End)).
+      blawx_during(datetime(Start),left(X),datetime(eot)) :- blawx_ultimately(left(X)), blawx_becomes(-left(X),datetime(Start)), blawx_not_interrupted(datetime(Start),left(X),datetime(eot)).
+      blawx_during(datetime(bot),left(X),datetime(eot)) :- blawx_initially(left(X)), blawx_ultimately(left(X)), blawx_becomes(-left(X),datetime(Start)), blawx_not_interrupted(datetime(bot),left(X),datetime(eot)).
+      blawx_during(datetime(Start),-left(X),datetime(End)) :- blawx_becomes(-left(X),datetime(Start)), blawx_becomes(left(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-left(X),datetime(End)).
+      blawx_during(datetime(bot),-left(X),datetime(End)) :- blawx_initially(-left(X)), blawx_becomes(left(X),datetime(End)), blawx_not_interrupted(datetime(bot),-left(X),datetime(End)).
+      blawx_during(datetime(Start),-left(X),datetime(eot)) :- blawx_ultimately(-left(X)), blawx_becomes(left(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-left(X),datetime(eot)).
+      blawx_during(datetime(bot),-left(X),datetime(eot)) :- blawx_initially(-left(X)), blawx_ultimately(-left(X)), blawx_becomes(-left(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-left(X),datetime(eot)).
+      blawx_attribute(person,right,boolean).
+      blawx_attribute_nlg(right,not_applicable,"",not_applicable,"right").
+      :- dynamic right/1.
+      #pred right(X) :: '@(X) right'.
+      #pred holds(user,right,X) :: 'it is provided as a fact that @(X) right'.
+      #pred holds(user,-right,X) :: 'it is provided as a fact that it is not the case that @(X) right'.
+      #pred holds(Z,right,X) :: 'the conclusion in @(Z) that @(X) right holds'.
+      #pred holds(Z,-right,X) :: 'the conclusion in @(Z) that it is not the case that @(X) right holds'.
+      #pred according_to(Z,right,X) :: 'according to @(Z), @(X) right'.
+      #pred according_to(Z,-right,X) :: 'according to @(Z), it is not the case that @(X) right'.
+      #pred blawx_defeated(Z,right,X) :: 'the conclusion in @(Z) that @(X) right is defeated'.
+      #pred blawx_defeated(Z,-right,X) :: 'the conclusion in @(Z) that @(X) right is defeated'.
+      #pred blawx_initially(right(X)) :: 'that @(X) right holds initially'.
+      #pred blawx_initially(-right(X)) :: 'that it is not the case that @(X) right holds initially'.
+      #pred blawx_ultimately(right(X)) :: 'that @(X) right holds ultimately'.
+      #pred blawx_ultimately(-right(X)) :: 'that it is not the case that @(X) right holds ultimately'.
+      #pred blawx_as_of(right(X),T) :: 'that @(X) right holds at @(T)'.
+      #pred blawx_as_of(-right(X),T) :: 'that it is not the case that @(X) right holds at @(T)'.
+      #pred blawx_during(T1,right(X),T2) :: 'that @(X) right held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-right(X),T2) :: 'that it is not the case that @(X) right held between @(T1) and @(T2)'.
+      #pred blawx_becomes(right(X),T) :: 'that @(X) right became true at @(T)'.
+      #pred blawx_becomes(-right(X),T) :: 'that it is not the case that @(X) right became true at @(T)'.
+      #pred blawx_not_interrupted(Start,right(X),End) :: '@(X) right remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-right(X),End) :: 'it is not the case that @(X) right remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),right(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-right(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-right(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(right(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),right(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-right(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-right(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(right(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),right(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-right(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-right(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(right(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),right(X),datetime(eot)) :- blawx_initially(right(X)), blawx_ultimately(right(X)), findall(Time,blawx_becomes(-right(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-right(X),datetime(eot)) :- blawx_initially(-right(X)), blawx_ultimately(-right(X)), findall(Time,blawx_becomes(right(X),datetime(Time)),[]).
+      blawx_as_of(right(X),datetime(Time)) :- blawx_initially(right(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),right(X),datetime(BeforeT)).
+      blawx_as_of(right(X),datetime(Time)) :- blawx_becomes(right(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),right(X),datetime(Time)).
+      blawx_as_of(-right(X),datetime(Time)) :- blawx_initially(-right(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-right(X),datetime(BeforeT)).
+      blawx_as_of(-right(X),datetime(Time)) :- blawx_becomes(-right(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-right(X),datetime(Time)).
+      blawx_during(datetime(Start),right(X),datetime(End)) :- blawx_becomes(right(X),datetime(Start)), blawx_becomes(-right(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),right(X),datetime(End)).
+      blawx_during(datetime(bot),right(X),datetime(End)) :- blawx_initially(right(X)), blawx_becomes(-right(X),datetime(End)), blawx_not_interrupted(datetime(bot),right(X),datetime(End)).
+      blawx_during(datetime(Start),right(X),datetime(eot)) :- blawx_ultimately(right(X)), blawx_becomes(-right(X),datetime(Start)), blawx_not_interrupted(datetime(Start),right(X),datetime(eot)).
+      blawx_during(datetime(bot),right(X),datetime(eot)) :- blawx_initially(right(X)), blawx_ultimately(right(X)), blawx_becomes(-right(X),datetime(Start)), blawx_not_interrupted(datetime(bot),right(X),datetime(eot)).
+      blawx_during(datetime(Start),-right(X),datetime(End)) :- blawx_becomes(-right(X),datetime(Start)), blawx_becomes(right(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-right(X),datetime(End)).
+      blawx_during(datetime(bot),-right(X),datetime(End)) :- blawx_initially(-right(X)), blawx_becomes(right(X),datetime(End)), blawx_not_interrupted(datetime(bot),-right(X),datetime(End)).
+      blawx_during(datetime(Start),-right(X),datetime(eot)) :- blawx_ultimately(-right(X)), blawx_becomes(right(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-right(X),datetime(eot)).
+      blawx_during(datetime(bot),-right(X),datetime(eot)) :- blawx_initially(-right(X)), blawx_ultimately(-right(X)), blawx_becomes(-right(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-right(X),datetime(eot)).
+      blawx_attribute(person,may_enter,boolean).
+      blawx_attribute_nlg(may_enter,not_applicable,"",not_applicable,"may enter").
+      :- dynamic may_enter/1.
+      #pred may_enter(X) :: '@(X) may enter'.
+      #pred holds(user,may_enter,X) :: 'it is provided as a fact that @(X) may enter'.
+      #pred holds(user,-may_enter,X) :: 'it is provided as a fact that it is not the case that @(X) may enter'.
+      #pred holds(Z,may_enter,X) :: 'the conclusion in @(Z) that @(X) may enter holds'.
+      #pred holds(Z,-may_enter,X) :: 'the conclusion in @(Z) that it is not the case that @(X) may enter holds'.
+      #pred according_to(Z,may_enter,X) :: 'according to @(Z), @(X) may enter'.
+      #pred according_to(Z,-may_enter,X) :: 'according to @(Z), it is not the case that @(X) may enter'.
+      #pred blawx_defeated(Z,may_enter,X) :: 'the conclusion in @(Z) that @(X) may enter is defeated'.
+      #pred blawx_defeated(Z,-may_enter,X) :: 'the conclusion in @(Z) that @(X) may enter is defeated'.
+      #pred blawx_initially(may_enter(X)) :: 'that @(X) may enter holds initially'.
+      #pred blawx_initially(-may_enter(X)) :: 'that it is not the case that @(X) may enter holds initially'.
+      #pred blawx_ultimately(may_enter(X)) :: 'that @(X) may enter holds ultimately'.
+      #pred blawx_ultimately(-may_enter(X)) :: 'that it is not the case that @(X) may enter holds ultimately'.
+      #pred blawx_as_of(may_enter(X),T) :: 'that @(X) may enter holds at @(T)'.
+      #pred blawx_as_of(-may_enter(X),T) :: 'that it is not the case that @(X) may enter holds at @(T)'.
+      #pred blawx_during(T1,may_enter(X),T2) :: 'that @(X) may enter held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-may_enter(X),T2) :: 'that it is not the case that @(X) may enter held between @(T1) and @(T2)'.
+      #pred blawx_becomes(may_enter(X),T) :: 'that @(X) may enter became true at @(T)'.
+      #pred blawx_becomes(-may_enter(X),T) :: 'that it is not the case that @(X) may enter became true at @(T)'.
+      #pred blawx_not_interrupted(Start,may_enter(X),End) :: '@(X) may enter remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-may_enter(X),End) :: 'it is not the case that @(X) may enter remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),may_enter(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-may_enter(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-may_enter(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(may_enter(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),may_enter(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-may_enter(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(may_enter(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),may_enter(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-may_enter(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-may_enter(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(may_enter(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),may_enter(X),datetime(eot)) :- blawx_initially(may_enter(X)), blawx_ultimately(may_enter(X)), findall(Time,blawx_becomes(-may_enter(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(eot)) :- blawx_initially(-may_enter(X)), blawx_ultimately(-may_enter(X)), findall(Time,blawx_becomes(may_enter(X),datetime(Time)),[]).
+      blawx_as_of(may_enter(X),datetime(Time)) :- blawx_initially(may_enter(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),may_enter(X),datetime(BeforeT)).
+      blawx_as_of(may_enter(X),datetime(Time)) :- blawx_becomes(may_enter(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),may_enter(X),datetime(Time)).
+      blawx_as_of(-may_enter(X),datetime(Time)) :- blawx_initially(-may_enter(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(BeforeT)).
+      blawx_as_of(-may_enter(X),datetime(Time)) :- blawx_becomes(-may_enter(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-may_enter(X),datetime(Time)).
+      blawx_during(datetime(Start),may_enter(X),datetime(End)) :- blawx_becomes(may_enter(X),datetime(Start)), blawx_becomes(-may_enter(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),may_enter(X),datetime(End)).
+      blawx_during(datetime(bot),may_enter(X),datetime(End)) :- blawx_initially(may_enter(X)), blawx_becomes(-may_enter(X),datetime(End)), blawx_not_interrupted(datetime(bot),may_enter(X),datetime(End)).
+      blawx_during(datetime(Start),may_enter(X),datetime(eot)) :- blawx_ultimately(may_enter(X)), blawx_becomes(-may_enter(X),datetime(Start)), blawx_not_interrupted(datetime(Start),may_enter(X),datetime(eot)).
+      blawx_during(datetime(bot),may_enter(X),datetime(eot)) :- blawx_initially(may_enter(X)), blawx_ultimately(may_enter(X)), blawx_becomes(-may_enter(X),datetime(Start)), blawx_not_interrupted(datetime(bot),may_enter(X),datetime(eot)).
+      blawx_during(datetime(Start),-may_enter(X),datetime(End)) :- blawx_becomes(-may_enter(X),datetime(Start)), blawx_becomes(may_enter(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-may_enter(X),datetime(End)).
+      blawx_during(datetime(bot),-may_enter(X),datetime(End)) :- blawx_initially(-may_enter(X)), blawx_becomes(may_enter(X),datetime(End)), blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(End)).
+      blawx_during(datetime(Start),-may_enter(X),datetime(eot)) :- blawx_ultimately(-may_enter(X)), blawx_becomes(may_enter(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-may_enter(X),datetime(eot)).
+      blawx_during(datetime(bot),-may_enter(X),datetime(eot)) :- blawx_initially(-may_enter(X)), blawx_ultimately(-may_enter(X)), blawx_becomes(-may_enter(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(eot)).
+      blawx_attribute(person,is_chosen,boolean).
+      blawx_attribute_nlg(is_chosen,not_applicable,"",not_applicable,"is chosen").
+      :- dynamic is_chosen/1.
+      #pred is_chosen(X) :: '@(X) is chosen'.
+      #pred holds(user,is_chosen,X) :: 'it is provided as a fact that @(X) is chosen'.
+      #pred holds(user,-is_chosen,X) :: 'it is provided as a fact that it is not the case that @(X) is chosen'.
+      #pred holds(Z,is_chosen,X) :: 'the conclusion in @(Z) that @(X) is chosen holds'.
+      #pred holds(Z,-is_chosen,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is chosen holds'.
+      #pred according_to(Z,is_chosen,X) :: 'according to @(Z), @(X) is chosen'.
+      #pred according_to(Z,-is_chosen,X) :: 'according to @(Z), it is not the case that @(X) is chosen'.
+      #pred blawx_defeated(Z,is_chosen,X) :: 'the conclusion in @(Z) that @(X) is chosen is defeated'.
+      #pred blawx_defeated(Z,-is_chosen,X) :: 'the conclusion in @(Z) that @(X) is chosen is defeated'.
+      #pred blawx_initially(is_chosen(X)) :: 'that @(X) is chosen holds initially'.
+      #pred blawx_initially(-is_chosen(X)) :: 'that it is not the case that @(X) is chosen holds initially'.
+      #pred blawx_ultimately(is_chosen(X)) :: 'that @(X) is chosen holds ultimately'.
+      #pred blawx_ultimately(-is_chosen(X)) :: 'that it is not the case that @(X) is chosen holds ultimately'.
+      #pred blawx_as_of(is_chosen(X),T) :: 'that @(X) is chosen holds at @(T)'.
+      #pred blawx_as_of(-is_chosen(X),T) :: 'that it is not the case that @(X) is chosen holds at @(T)'.
+      #pred blawx_during(T1,is_chosen(X),T2) :: 'that @(X) is chosen held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-is_chosen(X),T2) :: 'that it is not the case that @(X) is chosen held between @(T1) and @(T2)'.
+      #pred blawx_becomes(is_chosen(X),T) :: 'that @(X) is chosen became true at @(T)'.
+      #pred blawx_becomes(-is_chosen(X),T) :: 'that it is not the case that @(X) is chosen became true at @(T)'.
+      #pred blawx_not_interrupted(Start,is_chosen(X),End) :: '@(X) is chosen remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-is_chosen(X),End) :: 'it is not the case that @(X) is chosen remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),is_chosen(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-is_chosen(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-is_chosen(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(is_chosen(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),is_chosen(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-is_chosen(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-is_chosen(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(is_chosen(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),is_chosen(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-is_chosen(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-is_chosen(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(is_chosen(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),is_chosen(X),datetime(eot)) :- blawx_initially(is_chosen(X)), blawx_ultimately(is_chosen(X)), findall(Time,blawx_becomes(-is_chosen(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-is_chosen(X),datetime(eot)) :- blawx_initially(-is_chosen(X)), blawx_ultimately(-is_chosen(X)), findall(Time,blawx_becomes(is_chosen(X),datetime(Time)),[]).
+      blawx_as_of(is_chosen(X),datetime(Time)) :- blawx_initially(is_chosen(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),is_chosen(X),datetime(BeforeT)).
+      blawx_as_of(is_chosen(X),datetime(Time)) :- blawx_becomes(is_chosen(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),is_chosen(X),datetime(Time)).
+      blawx_as_of(-is_chosen(X),datetime(Time)) :- blawx_initially(-is_chosen(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-is_chosen(X),datetime(BeforeT)).
+      blawx_as_of(-is_chosen(X),datetime(Time)) :- blawx_becomes(-is_chosen(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-is_chosen(X),datetime(Time)).
+      blawx_during(datetime(Start),is_chosen(X),datetime(End)) :- blawx_becomes(is_chosen(X),datetime(Start)), blawx_becomes(-is_chosen(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),is_chosen(X),datetime(End)).
+      blawx_during(datetime(bot),is_chosen(X),datetime(End)) :- blawx_initially(is_chosen(X)), blawx_becomes(-is_chosen(X),datetime(End)), blawx_not_interrupted(datetime(bot),is_chosen(X),datetime(End)).
+      blawx_during(datetime(Start),is_chosen(X),datetime(eot)) :- blawx_ultimately(is_chosen(X)), blawx_becomes(-is_chosen(X),datetime(Start)), blawx_not_interrupted(datetime(Start),is_chosen(X),datetime(eot)).
+      blawx_during(datetime(bot),is_chosen(X),datetime(eot)) :- blawx_initially(is_chosen(X)), blawx_ultimately(is_chosen(X)), blawx_becomes(-is_chosen(X),datetime(Start)), blawx_not_interrupted(datetime(bot),is_chosen(X),datetime(eot)).
+      blawx_during(datetime(Start),-is_chosen(X),datetime(End)) :- blawx_becomes(-is_chosen(X),datetime(Start)), blawx_becomes(is_chosen(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-is_chosen(X),datetime(End)).
+      blawx_during(datetime(bot),-is_chosen(X),datetime(End)) :- blawx_initially(-is_chosen(X)), blawx_becomes(is_chosen(X),datetime(End)), blawx_not_interrupted(datetime(bot),-is_chosen(X),datetime(End)).
+      blawx_during(datetime(Start),-is_chosen(X),datetime(eot)) :- blawx_ultimately(-is_chosen(X)), blawx_becomes(is_chosen(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-is_chosen(X),datetime(eot)).
+      blawx_during(datetime(bot),-is_chosen(X),datetime(eot)) :- blawx_initially(-is_chosen(X)), blawx_ultimately(-is_chosen(X)), blawx_becomes(-is_chosen(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-is_chosen(X),datetime(eot)).
+- model: blawx.workspace
+  pk: 2
+  fields:
+    ruledoc: 1
+    workspace_name: sec_1_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="attributed_rule" id="l4b000008" x="40" y="40"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000009"><value name="object"><block type="variable" id="l4b000010"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000011"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000012"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000013"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is chosen</field><value name="first_element"><block type="variable" id="l4b000014"><field name="variable_name">P</field></block></value></block></statement></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000015"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_1_section"></mutation><field name="doc_part_name">N 1</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000016"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000017"><field name="variable_name">P</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      according_to(sec_1_section,may_enter,P) :- person(P),
+      -is_chosen(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_1_section,may_enter,P) :- according_to(sec_1_section,may_enter,P).
+
+      % BLAWX CHECK DUPLICATES
+        may_enter(P) :- holds(sec_1_section,may_enter,P).
+- model: blawx.workspace
+  pk: 3
+  fields:
+    ruledoc: 1
+    workspace_name: sec_2_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="attributed_rule" id="l4b000018" x="40" y="40"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000019"><value name="object"><block type="variable" id="l4b000020"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000021"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000022"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000023"><field name="variable_name">P</field></block></value><next><block type="unary_attribute_selector" id="l4b000024"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="variable" id="l4b000025"><field name="variable_name">P</field></block></value></block></next></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000026"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000027"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is chosen</field><value name="first_element"><block type="variable" id="l4b000028"><field name="variable_name">P</field></block></value></block></statement></block>
+      <block type="attributed_rule" id="l4b000029" x="40" y="478"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000030"><value name="object"><block type="variable" id="l4b000031"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000032"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000033"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000034"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000035"><field name="variable_name">P</field></block></value></block></statement><next><block type="unary_attribute_selector" id="l4b000036"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="variable" id="l4b000037"><field name="variable_name">P</field></block></value></block></next></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000038"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000039"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is chosen</field><value name="first_element"><block type="variable" id="l4b000040"><field name="variable_name">P</field></block></value></block></statement></block>
+      <block type="attributed_rule" id="l4b000041" x="40" y="946"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000042"><value name="object"><block type="variable" id="l4b000043"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000044"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000045"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen_clause_1_fails" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is_chosen_clause_1_fails</field><value name="first_element"><block type="variable" id="l4b000046"><field name="variable_name">P</field></block></value><next><block type="unary_attribute_selector" id="l4b000047"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen_clause_2_fails" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is_chosen_clause_2_fails</field><value name="first_element"><block type="variable" id="l4b000048"><field name="variable_name">P</field></block></value></block></next></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000049"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="logical_negation" id="l4b000050"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000051"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is chosen</field><value name="first_element"><block type="variable" id="l4b000052"><field name="variable_name">P</field></block></value></block></statement></block></statement></block>
+      <block type="attributed_rule" id="l4b000053" x="40" y="1414"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000054"><value name="object"><block type="variable" id="l4b000055"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000056"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000057"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000058"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000059"><field name="variable_name">P</field></block></value></block></statement></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000060"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000061"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen_clause_1_fails" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is_chosen_clause_1_fails</field><value name="first_element"><block type="variable" id="l4b000062"><field name="variable_name">P</field></block></value></block></statement></block>
+      <block type="attributed_rule" id="l4b000063" x="40" y="1822"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000064"><value name="object"><block type="variable" id="l4b000065"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000066"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000067"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000068"><field name="variable_name">P</field></block></value><next><block type="logical_negation" id="l4b000069"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000070"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="variable" id="l4b000071"><field name="variable_name">P</field></block></value></block></statement></block></next></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000072"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000073"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen_clause_1_fails" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is_chosen_clause_1_fails</field><value name="first_element"><block type="variable" id="l4b000074"><field name="variable_name">P</field></block></value></block></statement></block>
+      <block type="attributed_rule" id="l4b000075" x="40" y="2290"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000076"><value name="object"><block type="variable" id="l4b000077"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000078"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000079"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000080"><field name="variable_name">P</field></block></value></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000081"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000082"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen_clause_2_fails" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is_chosen_clause_2_fails</field><value name="first_element"><block type="variable" id="l4b000083"><field name="variable_name">P</field></block></value></block></statement></block>
+      <block type="attributed_rule" id="l4b000084" x="40" y="2668"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000085"><value name="object"><block type="variable" id="l4b000086"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000087"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000088"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000089"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000090"><field name="variable_name">P</field></block></value></block></statement><next><block type="logical_negation" id="l4b000091"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000092"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="variable" id="l4b000093"><field name="variable_name">P</field></block></value></block></statement></block></next></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000094"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000095"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_chosen_clause_2_fails" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is_chosen_clause_2_fails</field><value name="first_element"><block type="variable" id="l4b000096"><field name="variable_name">P</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      according_to(sec_2_section,is_chosen,P) :- person(P),
+      flag(P),
+      left(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,is_chosen,P) :- according_to(sec_2_section,is_chosen,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_chosen(P) :- holds(sec_2_section,is_chosen,P).
+
+      according_to(sec_2_section,is_chosen,P) :- person(P),
+      -flag(P),
+      right(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,is_chosen,P) :- according_to(sec_2_section,is_chosen,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_chosen(P) :- holds(sec_2_section,is_chosen,P).
+
+      according_to(sec_2_section,-is_chosen,P) :- person(P),
+      is_chosen_clause_1_fails(P),
+      is_chosen_clause_2_fails(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,-is_chosen,P) :- according_to(sec_2_section,-is_chosen,P).
+
+      % BLAWX CHECK DUPLICATES
+        -is_chosen(P) :- holds(sec_2_section,-is_chosen,P).
+
+      according_to(sec_2_section,is_chosen_clause_1_fails,P) :- person(P),
+      -flag(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,is_chosen_clause_1_fails,P) :- according_to(sec_2_section,is_chosen_clause_1_fails,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_chosen_clause_1_fails(P) :- holds(sec_2_section,is_chosen_clause_1_fails,P).
+
+      according_to(sec_2_section,is_chosen_clause_1_fails,P) :- person(P),
+      flag(P),
+      -left(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,is_chosen_clause_1_fails,P) :- according_to(sec_2_section,is_chosen_clause_1_fails,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_chosen_clause_1_fails(P) :- holds(sec_2_section,is_chosen_clause_1_fails,P).
+
+      according_to(sec_2_section,is_chosen_clause_2_fails,P) :- person(P),
+      flag(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,is_chosen_clause_2_fails,P) :- according_to(sec_2_section,is_chosen_clause_2_fails,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_chosen_clause_2_fails(P) :- holds(sec_2_section,is_chosen_clause_2_fails,P).
+
+      according_to(sec_2_section,is_chosen_clause_2_fails,P) :- person(P),
+      -flag(P),
+      -right(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,is_chosen_clause_2_fails,P) :- according_to(sec_2_section,is_chosen_clause_2_fails,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_chosen_clause_2_fails(P) :- holds(sec_2_section,is_chosen_clause_2_fails,P).
+- model: blawx.blawxtest
+  pk: 1
+  fields:
+    ruledoc: 1
+    test_name: q1
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000097" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000098"><value name="object"><block type="object_selector" id="l4b000099"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="category"><block type="category_selector" id="l4b000100"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000101"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="object_selector" id="l4b000102"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><next><block type="logical_negation" id="l4b000103"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000104"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="object_selector" id="l4b000105"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement><next><block type="unary_attribute_selector" id="l4b000106"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="object_selector" id="l4b000107"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></next></block></next></block></next></block></statement></block>
+      <block type="query" id="l4b000108" x="40" y="418"><statement name="query"><block type="unary_attribute_selector" id="l4b000109"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="object_selector" id="l4b000110"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      person(p1).
+      flag(p1).
+      -left(p1).
+      right(p1).
+
+      ?- may_enter(p1).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''
+- model: blawx.blawxtest
+  pk: 2
+  fields:
+    ruledoc: 1
+    test_name: q2
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000111" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000112"><value name="object"><block type="object_selector" id="l4b000113"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="category"><block type="category_selector" id="l4b000114"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000115"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000116"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="object_selector" id="l4b000117"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement><next><block type="unary_attribute_selector" id="l4b000118"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="object_selector" id="l4b000119"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><next><block type="logical_negation" id="l4b000120"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000121"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="object_selector" id="l4b000122"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block></next></block></next></block></next></block></statement></block>
+      <block type="query" id="l4b000123" x="40" y="448"><statement name="query"><block type="unary_attribute_selector" id="l4b000124"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="object_selector" id="l4b000125"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      person(p1).
+      -flag(p1).
+      left(p1).
+      -right(p1).
+
+      ?- may_enter(p1).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''
+- model: blawx.blawxtest
+  pk: 3
+  fields:
+    ruledoc: 1
+    test_name: q3
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000126" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000127"><value name="object"><block type="object_selector" id="l4b000128"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="category"><block type="category_selector" id="l4b000129"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000130"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="object_selector" id="l4b000131"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><next><block type="unary_attribute_selector" id="l4b000132"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="object_selector" id="l4b000133"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><next><block type="logical_negation" id="l4b000134"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000135"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="object_selector" id="l4b000136"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block></next></block></next></block></next></block></statement></block>
+      <block type="query" id="l4b000137" x="40" y="418"><statement name="query"><block type="unary_attribute_selector" id="l4b000138"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="object_selector" id="l4b000139"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      person(p1).
+      flag(p1).
+      left(p1).
+      -right(p1).
+
+      ?- may_enter(p1).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''
+- model: blawx.blawxtest
+  pk: 4
+  fields:
+    ruledoc: 1
+    test_name: interview
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="assume" id="l4b000140" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000141"><value name="object"><block type="variable" id="l4b000142"><field name="variable_name">X</field></block></value><value name="category"><block type="category_selector" id="l4b000143"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000144" x="40" y="208"><statement name="statements"><block type="unary_attribute_selector" id="l4b000145"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000146"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000147" x="40" y="346"><statement name="statements"><block type="logical_negation" id="l4b000148"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000149"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="flag" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">flag</field><value name="first_element"><block type="variable" id="l4b000150"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="assume" id="l4b000151" x="40" y="514"><statement name="statements"><block type="unary_attribute_selector" id="l4b000152"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="variable" id="l4b000153"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000154" x="40" y="652"><statement name="statements"><block type="logical_negation" id="l4b000155"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000156"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="left" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">left</field><value name="first_element"><block type="variable" id="l4b000157"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="assume" id="l4b000158" x="40" y="820"><statement name="statements"><block type="unary_attribute_selector" id="l4b000159"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="variable" id="l4b000160"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000161" x="40" y="958"><statement name="statements"><block type="logical_negation" id="l4b000162"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000163"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="right" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">right</field><value name="first_element"><block type="variable" id="l4b000164"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="query" id="l4b000165" x="40" y="1126"><statement name="query"><block type="unary_attribute_selector" id="l4b000166"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000167"><field name="variable_name">X</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      #abducible person(X).
+
+      #abducible flag(X).
+
+      #abducible -flag(X).
+
+      #abducible left(X).
+
+      #abducible -left(X).
+
+      #abducible right(X).
+
+      #abducible -right(X).
+
+      ?- may_enter(X).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''

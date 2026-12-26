@@ -1,0 +1,177 @@
+`on one line`
+`operator at the end`
+`second line indented`
+`operators in one column`
+`weaker operator on a later line`
+`stronger operator on a later line`
+`with brackets`
+`two deductions`
+`second line holds two operators`
+`first operand on its own line`
+`quotient`
+`a sum and a deduction`
+`a product`
+`a product and a quotient`
+
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 10:5-11:6
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      (200 TIMES 1) PLUS 7
+
+    and the layout groups them as
+
+      200 TIMES (1 PLUS 7)
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 15:5-16:17
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      (200 TIMES 1) PLUS 7
+
+    and the layout groups them as
+
+      200 TIMES (1 PLUS 7)
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 31:5-32:12
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      200 PLUS (1 TIMES 7)
+
+    and the layout groups them as
+
+      (200 PLUS 1) TIMES 7
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 41:5-42:6
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      (100 MINUS 10) MINUS 5
+
+    and the layout groups them as
+
+      100 MINUS (10 MINUS 5)
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 46:5-47:21
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      (100 MINUS 10) MINUS 5
+
+    and the layout groups them as
+
+      100 MINUS (10 MINUS 5)
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 51:3-52:19
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      (200 TIMES 1) PLUS 7
+
+    and the layout groups them as
+
+      200 TIMES (1 PLUS 7)
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 56:5-57:6
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      (8 DIVIDED BY 4) TIMES 2
+
+    and the layout groups them as
+
+      8 DIVIDED BY (4 TIMES 2)
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 61:5-62:6
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      (10 MODULO 4) TIMES 2
+
+    and the layout groups them as
+
+      10 MODULO (4 TIMES 2)
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+
+File: arithmetic-layout-changed.l4
+  Hidden: no
+  Range: 72:6-73:31
+  Source: parser
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/arithmetic-layout-changed
+  Message:
+    This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+    Grouped by precedence, they read
+
+      ((((a PLUS b) MINUS c) MINUS d) MINUS e) PLUS f
+
+    and the layout groups them as
+
+      ((a PLUS b) MINUS c) MINUS ((d MINUS e) PLUS f)
+
+    If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.

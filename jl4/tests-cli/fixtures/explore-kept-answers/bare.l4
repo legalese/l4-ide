@@ -1,0 +1,41 @@
+-- A rule with no inputs that reads the acting party's own ledger, with a bare
+-- RECALL (legalese/l4-ide#1237, part 2, and legalese/l4-ide#1288). Who is acting
+-- is the party of the hand-off that armed the obligation that reads it: `again`
+-- is first armed under Carol's hand-off, so `mine` reads Carol's `y` (TRUE) and
+-- Bob may act; after Bob's `go v` it is armed again under Bob's own hand-off, so
+-- `mine` reads Bob's empty ledger (FALSE) and Bob may not act again, as `l4 run`
+-- of the file's #TRACE says (its third event is passed over). The two positions
+-- have one residual and one ledger. The state says who is acting; without that
+-- they would be one state and Bob's `go u` would be offered after `go v`: 5
+-- states, not 4.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF Carol, Bob
+DECLARE Mode IS ONE OF u, v
+DECLARE Act IS ONE OF
+    go HAS mode IS A Mode
+
+GIVETH A BOOLEAN
+`mine` MEANS fromMaybe FALSE (RECALL `y`)
+
+GIVETH A DEONTIC Actor Act
+`again` MEANS
+    PARTY Bob
+    MAY go m PROVIDED `mine`
+    WITHIN 10
+    HENCE (IF m EQUALS u THEN FULFILLED ELSE `again`)
+    LEST FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`start` MEANS
+    PARTY Carol
+    MAY go m
+    WITHIN 10
+    HENCE (RECORD `y` IS TRUE HENCE `again`)
+    LEST FULFILLED
+
+#TRACE `start` AT 0 WITH
+    PARTY Carol DOES go u AT 1
+    PARTY Bob DOES go v AT 2
+    PARTY Bob DOES go u AT 3

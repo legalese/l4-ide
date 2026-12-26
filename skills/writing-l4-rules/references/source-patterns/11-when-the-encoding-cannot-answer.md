@@ -3,8 +3,9 @@
 One area of the phrasebook. The index, the preamble and the other ten areas are in
 [source-patterns.md](../source-patterns.md).
 
-This area comes last on purpose, and is kept apart from the other ten. `REFUSE` is
-obscure: you could encode a dozen laws or contracts and never use it. Work down
+This area comes last on purpose, and is kept apart from the other ten. Most
+rules never need `REFUSE`; one place to look for it is the last branch over kinds of
+thing, in "Where the encoding stops" of [SKILL.md](../../SKILL.md). Work down
 [the questions to ask, in order](#e11-questions) before you write one, and stop at the
 first `yes` — six of its seven rows send you somewhere else.
 
@@ -179,7 +180,7 @@ compute with, and a draft that silently prices a blank at zero is worse than one
 
 > `s 7 rule 3 — "Subject to the rights of the surviving spouse, if any, the estate (both as to the undistributed portion and the reversionary interest) of an intestate who leaves issue shall be distributed by equal portions per stirpes"`
 >
-> — `jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:1126`
+> — `jl4/examples/canon/sg/succession/cleanroom/intestate-succession-act.l4:1127`
 
 **It is doing** the drafter's own hedge that a thing may not exist, together with an instruction on
 what follows when it does not. The absence is a fact about the case, as solid as any number.
@@ -276,10 +277,13 @@ binary, exit 0.
   In source these are ordinary application — `` `the levy is` 200 ``, `LEFT p`, `RIGHT x`. The word
   `OF` belongs to the printer. Copying output back into a file is the one way to get this wrong.
 
-**Not** `REFUSE`. The standard library agrees, deliberately: `YMD 2023 2 29` — no such leap day —
-evaluates to the distinguished term `` `YMD refused an out-of-range month or day` ``, and **despite
-the word in its name that is not a `REFUSE`**. Out-of-range date components were left as invalid
-input on purpose. Do not tidy them into refusals.
+**Not** `REFUSE`, in your own rules. The standard library's `YMD` is the exception, and a stopgap:
+`YMD 2023 2 29` — no such leap day — is a `REFUSE` with the reason
+`YMD refused an out-of-range month or day` (measured 2026-11-28 on the dev build, which prints
+`The model refuses to answer:` and then that reason). The comment above its definition in
+`jl4-core/libraries/daydate.l4` says the designed shape is a change to the constructor's return type,
+which would make it an `EITHER` like the one above. Do not copy the stopgap into a rule of your own:
+an input the rule rules out returns `LEFT`, so the caller can fix it.
 
 **Not** a silent clamp. `Date 1 (3 MINUS 6) 2025` clamps to January 2025 rather than rolling back to
 September 2024; `YMD` is the bounds-checked constructor and is what new code should use for literals.
@@ -473,7 +477,8 @@ GIVETH A BOOLEAN
 **Behaviour in this release is identical.** A module-level `ASSUME` and a section `GIVEN` both
 evaluate as assumed terms and both export as parameters. The migration buys scoping and the reader's
 eye, not new behaviour — so do it when you are editing the section anyway, and do not sweep a corpus
-for it.
+for it. (An `ASSUME` with no type written is the exception: an `@export` may not read it until it
+has one.)
 
 **Not** a migration that expects `@export` to start working. An input that is itself a **rule** is
 rejected for `@export` however it is declared — as a `FUNCTION FROM … TO …` type
@@ -482,8 +487,10 @@ rejected for `@export` however it is declared — as a `FUNCTION FROM … TO …
 input of its own`). Moving it to a section `GIVEN` does not change that — but neither does leaving
 it where it is, which is why the migration is safe to make.
 
-**Not** a claim that `ASSUME` has stopped working. It parses, checks and exports as before, and no
-deprecation warning is emitted.
+**Not** a claim that `ASSUME` has stopped working. It parses, checks and exports as before, and the
+`lint/deprecated-assume` warning it draws stops nothing. (One thing it may not do: be read by an
+`@export` with no type written, as in `ASSUME rate`, which is a type error. A section `GIVEN` with
+its type, which is the migration this entry describes, fixes that.)
 
 **See** [entry 1.2](01-definitions-and-scope.md#e1-2) (where to put it), [entry 11.5](#e11-5) (when it was a refusal all along), and
 the skill's own page, "Declaring inputs: one record, or a section `GIVEN`".
@@ -679,7 +686,7 @@ section is a much smaller price.
 **But count the twins first, because the unit is rules-exercised, not sections.** The trade above
 holds when a Part has one operative test. It inverts on an arithmetic cascade, where every rule
 under the heading is separately asserted and some are called from other modules. Measured on the
-Israeli teachers' pay row in `legalese/canon` (`subjects/il/ofek-hadash-2008`, its `NOTES.md`
+Israeli teachers' pay row in `legalese/commons` (`subjects/il/ofek-hadash-2008`, its `NOTES.md`
 § 11, 2026-09-07): 263 `#ASSERT`s across its nine modules — 254 of them in the eight hand-written
 ones, the ninth being generated — each handing a case in explicitly, and five call sites in two
 other modules for the three rules under a single `§§` heading (`ofek-pay.l4:64,82,94,107`,
@@ -695,12 +702,13 @@ the delegating rule's `GIVEN`-parameterised twin and not on the section `GIVEN`;
 
 **Not, yet, in a module whose deliverable is a Catala export.** `l4 export catala` refuses a section
 `GIVEN` read by anything other than the exported decision itself, so the delegating twin does not
-rescue you there unless every delegating rule is `@export`. The parser elaborates a section `GIVEN`
-into a 0-ary `ASSUME` at the head of its section (`jl4-core/src/L4/Names.hs:61-65`), and the
-backends lower the module the author wrote rather than the discharged one — so the Catala lowerer
+rescue you there unless every delegating rule is `@export`. Desugaring elaborates a section `GIVEN`
+into a 0-ary `ASSUME` at the head of its section (`jl4-core/src/L4/Desugar.hs:958-964`), and the
+backends lower the checked module rather than the discharged one — so the Catala lowerer
 meets an `ASSUME` and refuses it wherever `cxAssumeOK` is false, which is everywhere but the
-exported decision's own lowering (`jl4-core/src/L4/Catala/Lower.hs:1677-1683`, set true only at
-`:1088`; `:1689-1691` refuses a call into such a scope). Line references on `unstable` `30bbc026`.
+exported decision's own lowering (`jl4-core/src/L4/Catala/Lower.hs:2118-2121`, set true only at
+`:1505`; `:2130-2133` refuses a call into such a scope from anywhere but another exported
+decision's scope). Line references on `unstable` `2dfaca0`.
 The refusal reads:
 
 ```
@@ -745,7 +753,7 @@ The statutory form is common:
 > `(a) to pay to the other party the sum which it is agreed in the contract by which the marriage was arranged is to be paid by the party in breach of the contract`
 >
 > — Administration of Muslim Law Act 1966 (Singapore) s 94(1)(a), at
-> `AMLA1966.txt:4166-4168` of the `pdftotext -layout` rendering that legalese/canon's `subjects/sg/succession/encodings/cleanroom-2026-08/source/fetch-sso.py` re-creates byte for byte
+> `AMLA1966.txt:4166-4168` of the `pdftotext -layout` rendering that legalese/commons's `subjects/sg/succession/encodings/cleanroom-2026-08/source/fetch-sso.py` re-creates byte for byte
 
 and the contract form — "the renewal fee shall be such amount as the parties may agree", "on terms
 to be agreed" — is the same words from the other side.

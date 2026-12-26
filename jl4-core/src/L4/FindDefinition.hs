@@ -21,10 +21,7 @@ findDefinition pos a = do
     allResolved = toResolved a
 
     matches :: Resolved -> Bool
-    matches r =
-      case rangeOf (getName r) of
-        Just range -> inRange pos range
-        Nothing -> False
+    matches r = any (inRange pos) (writtenAt (getName r))
 
     findDefByName :: RawName -> Maybe SrcRange
     findDefByName rn = do
@@ -34,3 +31,8 @@ findDefinition pos a = do
     isDefWithName :: RawName -> Resolved -> Bool
     isDefWithName rn (Def _ n) = rawName n == rn && isJust (rangeOf n)
     isDefWithName _ _          = False
+
+-- | Where a name is written: its range and, for the name of a mixfix call,
+-- each word after the first ('L4.TypeCheck.laterWordsOf').
+writtenAt :: Name -> [SrcRange]
+writtenAt n = maybeToList (rangeOf n) <> laterWordsOf n

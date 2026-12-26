@@ -7,7 +7,7 @@ For how to write rules that read well, see [Writing in the L4 style](../../conce
 
 L4 is layout-sensitive: indentation, not braces or semicolons, shows what belongs to what.
 The lines of a block are indented further than the line that opens it, and the items of a block (fields, inputs, branches) start in the same column.
-Spaces only; a tab is not a substitute.
+Spaces only: a tab outside a string, a comment or an annotation is an error, `parse/tab-character` ([A tab character](../errors/README.md#a-tab-character)).
 
 **Example:** [layout-example.l4](layout-example.l4)
 
@@ -73,12 +73,10 @@ item "Parent"         -- bullet children nest under a constructor, no LIST/paren
     • item "c"        --   deeper indent works too, to arbitrary depth
 ```
 
-**Corner case.** Inside a vertical `LIST` block, a bare name is itself one of
-the list's items, at the same column as its siblings. If a `•` block follows
-immediately at that column, it binds to the name as an _argument_ rather than
-becoming the next sibling item — this only matters for a name that is
-arity-overloaded across a 0-arg and a list-taking definition. Wrap the name in
-parens, e.g. `(reverse)`, to force it back into a standalone list item.
+**Corner case.** Inside a vertical `LIST` block, a bare name is itself one of the list's items, at the same column as its siblings.
+A `•` block that follows at that column is the next item, not the name's input.
+To pass the block to the name, indent the block further right than the name.
+The same holds for the inputs after `OF`.
 
 ## IMPORT
 
@@ -259,8 +257,9 @@ DECIDE `is old enough` IF age >= 18
 ```
 
 `@export default` marks the file's main entry point among its exports.
-A function written as [several clauses](../functions/DECIDE.md#several-clauses) needs a `GIVEN` to be exported, and a function-typed input cannot be exported ([ASSUME](../types/ASSUME.md#function-typed-inputs-are-not-supported-for-export)).
+A function written as [several clauses](../functions/DECIDE.md#several-clauses) needs a `GIVEN` to be exported, and a function-typed input cannot be exported ([ASSUME](../types/ASSUME.md#function-typed-inputs-are-not-supported-yet-for-export)).
 How to deploy: [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md).
+A function that needs no input, such as `` `governing law` MEANS Singapore ``, is a named fact, and a script can read the named facts of a directory of files with [`l4 list-exports`](list-exports.md).
 
 **Example:** [annotation-example.l4](annotation-example.l4)
 
@@ -292,7 +291,8 @@ p INTERSECT q MEANS ...
   applies to a plain binary infix definition (`a OP b MEANS ...`); anywhere
   else it is ignored with a warning.
 - **No default fixity.** An operator without a declaration cannot be chained
-  without parentheses (you get the usual arity error). This is a deliberate
+  without parentheses: the chain reads two ways, and you get
+  `check/ambiguous-phrase`, which shows both. This is a deliberate
   divergence from Haskell's `infixl 9` default: existing programs keep their
   meaning exactly.
 - Fixity travels with the operator across `IMPORT`, so a library can declare
@@ -307,10 +307,17 @@ p INTERSECT q MEANS ...
   and ``p `resides in` "NY" OR p `resides in` "NJ"`` is a disjunction of the
   two calls. Declared priority numbers govern grouping **among**
   identifier operators only; they do not interleave with the keyword table
-  (even an `@infixl 1` operator binds tighter than `TIMES`). In operand
-  position (after a keyword operator) chain keywords must be on the same
-  line as the operand; at the head of an expression an aligned continuation
-  line is also accepted.
+  (even an `@infixl 1` operator binds tighter than `TIMES`). A chain can
+  go on over several lines, at the head of an expression or as the operand
+  of a keyword operator alike: a later line continues it when it starts in
+  line with the chain's first operand or right of it, so in
+  `TRUE AND 5` with `` `exceeds by at least` 3`` on the next line under
+  the `5`, the operator takes the `5`. A line that starts left of the first
+  operand is not part of the chain.
+  Over lines, a chain of operators that declare a fixity groups by its layout first, as a chain of keyword operators does ([Several lines](../operators/logical.md#several-lines)).
+  Of two operators in a row, when the input before the first and the input after the second start on different lines, and the operators are in different columns, the one written further right takes the input between them, whatever their priorities.
+  So `10 SUB 2` with `MUL 3` on the next line, under the `10`, is `(10 SUB 2) MUL 3`, as `10 MINUS 2` with `TIMES 3` under it is `(10 MINUS 2) TIMES 3`, and operators of one priority that associate in different directions do not clash there.
+  On one line, or with the operators in one column, priority and direction decide.
 
 ### An annotation L4 does not know
 
@@ -327,13 +334,13 @@ The other is a file written for a newer version of L4 that has an annotation thi
 That file still opens, checks and is highlighted in the older version, which reads past what it does not know.
 An annotation that changes what a rule means is not applied by a version that does not know it, so the warning is the only sign that it was left out.
 
-The annotations this version knows are `@desc`, `@ends-because`, `@export`, `@infix`, `@infixl`, `@infixr`, `@lang`, `@nlg`, `@nonassertable`, `@nonexhaustive`, `@ref`, `@ref-map` and `@ref-src`.
+The annotations this version knows are `@desc`, `@ends-because`, `@export`, `@infix`, `@infixl`, `@infixr`, `@lang`, `@modals`, `@nlg`, `@nonassertable`, `@nonexhaustive`, `@ref`, `@ref-map` and `@ref-src`.
 
 - **What counts as a name.** A letter, then letters, digits and underscores, with hyphens between them, as in `@ref-src`. An `@` followed by anything else, a space or a digit or a symbol, is still an error.
 - **A name that begins with a known annotation's is that annotation.** `@exports default x` is `@export` followed by the text `s default x`, and `@descr` is `@desc` followed by `r`, as they always have been. They are not unknown, so they are not warned about, and the stray text is the annotation's own: `@exports` publishes nothing, because the first word of an export's text must be `export`. The lexer ignores only a name it used to refuse.
 - **What it takes with it.** The rest of its line and nothing from the next line, as every line annotation does: there are no continuation lines. That holds in the middle of a line too, so `DECIDE f n IS n @oops + 1` ignores the `+ 1` along with `@oops`, and the warning says so.
 - **Where it can go.** Anywhere a comment can. It is not attached to the rule below it, it does not come between a known annotation and the rule that annotation describes, and it does not interrupt a table of ditto marks `^`: the rows on either side of it still copy from each other, as they do across a comment. A known annotation between ditto rows is an error (`unexpected ^`), so a table with an unknown annotation inside it stops parsing on the first version of L4 that knows that annotation: keep annotations out of ditto tables.
-- **A known annotation that lacks the form it needs is ignored too, with its own warning.** `@lang` is the only one that can: it needs a language code after a space, so a bare `@lang`, `@lang` followed by a tab, and `@lang` followed by a code with a non-ASCII letter are each ignored and warned about, instead of ending the file. Every other annotation accepts all of those forms. The module's language then stays what it would be with no `@lang` at all.
+- **A known annotation that lacks the form it needs is ignored too, with its own warning.** `@lang` is the only one that can: it needs a language code after a space, so a bare `@lang`, `@lang` followed by a tab, and `@lang` followed by a code with a non-ASCII letter are each ignored and warned about, instead of ending the file. Every other annotation accepts all of those forms, except that `@nonassertable` takes nothing after it, so a tab after it is an error, as a tab is anywhere outside a string, a comment or annotation text ([A tab character](../errors/README.md#a-tab-character)). The module's language then stays what it would be with no `@lang` at all.
 - **An `@` that is not followed by a letter is still an error.** That is not the shape of an annotation, so no annotation of any version can take it, and L4 cannot tell what the line was meant to be.
 - **`l4 format` keeps the line** exactly as written, as it keeps comments.
 
@@ -373,6 +380,9 @@ DECIDE `is an adult` IF age >= 18
 #ASSERT NOT `is an adult` 12
 ```
 
+A plain `#EVAL` or `#ASSERT` that read a name which took its [`TYPICALLY`](../types/TYPICALLY.md#beside-an-answer) default names it in a `NOTE:` line after its answer, with the value it took.
+`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
+
 **Example:** [directive-example.l4](directive-example.l4)
 
 ### #EVALTRACE
@@ -395,6 +405,7 @@ For `both p q MEANS p AND q`, `#EVALTRACE both TRUE FALSE` shows:
 
 A first operand written as plain `TRUE` or `FALSE` is not shown, since its value is already in the source: `#EVALTRACE TRUE AND FALSE` is `┌ TRUE AND FALSE`, `├ FALSE`, `└ FALSE`.
 `UNLESS` appears as what it means, so `p UNLESS q` shows as `p AND (NOT q)`.
+A name that took its [`TYPICALLY`](../types/TYPICALLY.md#in-a-trace) default is shown, where it was read, with the line the default was written on.
 
 **Syntax:**
 
@@ -461,9 +472,9 @@ One line in it is one you did not write.
   That is not a fault in your file; change the `#EVAL` to `#EVALTRACE` to see the working.
 - `l4 run --json` carries no trace, whatever `--trace` says.
   `--trace` changes only the text output.
-- An `#EVALTRACE` inside a module that other files `IMPORT` is worked out but not shown.
-  `l4 run` prints only the results of the file you gave it, yet it still collects the trace, which costs time and memory for nothing.
-  Leave `#EVALTRACE` out of modules that other files import.
+- An `#EVALTRACE` inside a module that other files `IMPORT` is not shown.
+  Given one file, `l4 run` evaluates it as it would an `#EVAL`, and collects no trace for it.
+  Given several files, `l4 run` still collects the traces of the modules they import, which costs time and memory and shows nothing.
 - A trace grows with the work done: a rule that calls itself a hundred times prints a trace of about a thousand lines.
 - A trace past a fixed size is cut off, and the cut is marked with this line:
   `• "… trace truncated (exceeded maximum display size)"`
@@ -491,9 +502,9 @@ An `#ASSERT` has one of four outcomes:
 In `--json` the result's `"kind"` is `"assertion"` in all four.
 
 An assertion that cannot be evaluated is not a verdict, so `#ASSERT P` and `#ASSERT NOT P` then report the same thing. Asserting an `ASSUME`d `BOOLEAN` directly, as in `#ASSERT b`, is one such case: `b` has no value to check.
-[Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example.
+[Testing your rules](../../tutorials/getting-started/testing-your-rules.md#what-an-error-looks-like) shows an example, and [Prove an assertion for every input](../../tutorials/getting-started/proving-assertions.md) checks such an assertion for every value the `ASSUME` could take.
 
-A refused assertion is not a verdict either, and `l4 run` still exits `0`, so a CI job that looks for failures looks for `assertion refused` as well as `assertion failed`.
+A refused assertion is not a verdict either. Unlike a failed one, it leaves `l4 run` at exit code `0`, so a CI job that checks the exit code should also look for `assertion refused`.
 
 To assert that an expression refuses, use `#ASSERT REFUSED`; [Testing a refusal](../control-flow/REFUSE.md#testing-a-refusal) lists what it reports.
 
@@ -535,7 +546,7 @@ A section can have a shorter alias: ``§ `Definitions for Part VII` AKA defs``, 
 
 ## Genitive
 
-`'s` reads a field of a record, as in English: `` `the applicant`'s age ``. It can be chained: `` `the applicant`'s address's city ``.
+`'s` reads a field of a record, as in English: `` `the applicant`'s age ``. It can be chained: `` `the applicant`'s address's city ``, and passed to a function as it is: `` `is an adult` `the applicant`'s age ``.
 ``age OF `the applicant` `` means the same.
 
 **Example:** [genitive-example.l4](genitive-example.l4)
@@ -558,6 +569,7 @@ It also appears in types (`LIST OF NUMBER`, `Box OF NUMBER`), in enumerations (`
 ## Related pages
 
 - [@nlg](nlg.md): a definition's wording, in one language or several
+- [Modal words](modals.md): the words a module prints for must, must not, may and shall
 - [Glossary](../GLOSSARY.md): every keyword, with links
 - [Functions](../functions/README.md)
 - [Operators](../operators/README.md)

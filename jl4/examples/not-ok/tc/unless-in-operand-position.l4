@@ -1,0 +1,6 @@
+-- A bare UNLESS is read only where an expression starts (SUBJECT-TO-NOTWITHSTANDING-SPEC
+-- §12.4 R3, ruled 2026-12-14). After an operand it is the infix form, which needs a
+-- right-hand side, so `a AND UNLESS b` is a parse error, not `a AND NOT b`: write
+-- `a UNLESS b`, or bracket it, `a AND (UNLESS b)`. Assumed, not ruled: the ruling says
+-- what a bare UNLESS means and not where one may stand.
+DECIDE operand_position IF TRUE AND UNLESS FALSE

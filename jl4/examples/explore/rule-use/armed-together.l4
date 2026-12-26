@@ -1,0 +1,45 @@
+-- Rule-use pattern (legalese/l4-ide#1170 and its relatives): each contract named `X used` uses one rule
+-- for more than one party or purpose, and `X written` states the same obligations written out.
+-- `l4 explore` must give two graphs that are strongly bisimilar, and agree on what they leave undrawn
+-- (jl4-core/test/RuleUseSpec.hs).
+--
+-- Two uses of one rule armed together by carol's payment (legalese/l4-ide#1205): the one that lapses first
+-- is written first (`nth`) or second (`nth2`). Before the fix `X used` said that a tie of instants was not
+-- tried (exit status 2) and `--chains` then drew 104 states for it against 82 for the written form: the two
+-- uses print alike until their parties are worked out, and a deadline was not found again once they had been.
+-- Both forms now say nothing, and `--chains` adds nothing to either. The graph that uses the rule has one
+-- state more, which the key's account of what a name stands for costs (jl4-core/src/L4/Lts/Explore/Meaning.hs).
+
+DECLARE Actor IS ONE OF alice, bob, carol, dave
+DECLARE Act IS ONE OF deliver, pay, sign
+
+GIVEN who IS AN Actor
+      n IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`leg` who n MEANS
+  IF n GREATER THAN 0
+  THEN PARTY who MUST deliver WITHIN n HENCE FULFILLED LEST FULFILLED
+  ELSE FULFILLED
+
+-- twins armed together by carol's payment; alice's lapses first, and bob's,
+-- listed after it, is still running across that tick
+GIVETH A DEONTIC Actor Act
+`nth used` MEANS
+       (PARTY carol MUST pay WITHIN 10 HENCE (`leg` alice 3 RAND `leg` bob 7))
+  RAND (PARTY dave MUST sign WITHIN 9 LEST FULFILLED)
+
+GIVETH A DEONTIC Actor Act
+`nth written` MEANS
+       (PARTY carol MUST pay WITHIN 10 HENCE ((PARTY alice MUST deliver WITHIN 3 HENCE FULFILLED LEST FULFILLED) RAND (PARTY bob MUST deliver WITHIN 7 HENCE FULFILLED LEST FULFILLED)))
+  RAND (PARTY dave MUST sign WITHIN 9 LEST FULFILLED)
+
+-- the same, the use that lapses first written second
+GIVETH A DEONTIC Actor Act
+`nth2 used` MEANS
+       (PARTY carol MUST pay WITHIN 10 HENCE (`leg` bob 7 RAND `leg` alice 3))
+  RAND (PARTY dave MUST sign WITHIN 9 LEST FULFILLED)
+
+GIVETH A DEONTIC Actor Act
+`nth2 written` MEANS
+       (PARTY carol MUST pay WITHIN 10 HENCE ((PARTY bob MUST deliver WITHIN 7 HENCE FULFILLED LEST FULFILLED) RAND (PARTY alice MUST deliver WITHIN 3 HENCE FULFILLED LEST FULFILLED)))
+  RAND (PARTY dave MUST sign WITHIN 9 LEST FULFILLED)

@@ -1,0 +1,24 @@
+-- How a trace's events are put in order, and what each way of giving them does.
+-- The rent is due within 10. Each directive gives a payment at 5 and a ping at 12.
+
+DECLARE Person IS ONE OF Tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A DEONTIC Person Act
+`rent` MEANS PARTY Tenant MUST pay WITHIN 10
+
+-- a #TRACE puts the events in time order: the payment at 5 comes first
+#TRACE `rent` AT 0 WITH
+  PARTY Tenant DOES ping AT 12
+  PARTY Tenant DOES pay AT 5
+
+-- an EVALTRACE list is taken in the order it is given: the ping at 12 comes first
+#EVAL EVALTRACE `rent` 0 (LIST (EVENT Tenant ping 12), (EVENT Tenant pay 5))
+
+-- two calls: the first ends at 12, and the second goes on from there
+#EVAL EVALTRACE (EVALTRACE `rent` 0 (LIST (EVENT Tenant ping 12))) 12 (LIST (EVENT Tenant pay 5))
+
+-- a WAITUNTIL stays where it is written: the clock is at 12 before the payment at 5
+#TRACE `rent` AT 0 WITH
+  WAITUNTIL 12
+  PARTY Tenant DOES pay AT 5

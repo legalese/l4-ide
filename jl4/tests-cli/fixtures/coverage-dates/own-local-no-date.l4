@@ -1,0 +1,49 @@
+-- A local definition of a built-in operator's name in a decision that reads no date at all (legalese/l4-ide#1133): a local `__GEQ__`
+-- (`a LESS THAN b`), `__EQUALS__` (`a AT LEAST b`), `__PLUS__` (`a TIMES 10`) and `__DIVIDE__` (`a TIMES b`) over numbers. The ladder
+-- diagram reads an operator back as the built-in's node only where the call is of the built-in the checker resolved, so each call here is
+-- the call of the local definition, which takes parameters and is refused by name: no decision is covered. The build before that read-back
+-- by identity read each as the built-in and reported a combination "proved impossible" that the rule realises, exit status 0: at 3, 7, 1 and
+-- 125 the decisions below are TRUE, where the built-in reading of the same conditions is FALSE (checked 2026-12-20 with `l4 run`).
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+`a local order of numbers` x MEANS
+  x AT LEAST 5
+  AND x LESS THAN 5
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__GEQ__` a b MEANS a LESS THAN b
+
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+`a local equality of numbers` x MEANS
+  x EQUALS 3
+  AND x GREATER THAN 5
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A BOOLEAN
+    `__EQUALS__` a b MEANS a AT LEAST b
+
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+`a local sum` x MEANS
+  x PLUS 1 GREATER THAN 5
+  AND x LESS THAN 3
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A NUMBER
+    `__PLUS__` a b MEANS a TIMES 10
+
+GIVEN y IS A NUMBER
+GIVETH A BOOLEAN
+`a local quotient in a floor` y MEANS
+  FLOOR (y DIVIDED BY 4) EQUALS 500
+  AND y LESS THAN 1000
+  WHERE
+    GIVEN a IS A NUMBER
+          b IS A NUMBER
+    GIVETH A NUMBER
+    `__DIVIDE__` a b MEANS a TIMES b

@@ -1,0 +1,2594 @@
+[
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "bob"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "(guarded OF alice, 3) RAND (guarded OF bob, 5)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 43,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "bob"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "bob"
+        },
+        "then": [
+          {
+            "action": "pay 7",
+            "dueBy": 10,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "alice",
+            "remaining": 10
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "bob"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "(guarded OF alice, 3) RAND (guarded OF bob, 12)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 46,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "alice"
+        },
+        "then": [
+          {
+            "action": "pay 7",
+            "dueBy": 10,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "alice",
+            "remaining": 10
+          }
+        ]
+      },
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "alice"
+        },
+        "then": [
+          {
+            "action": "pay 7",
+            "dueBy": 10,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "alice",
+            "remaining": 10
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "(guarded OF alice, 3) RAND (guarded OF alice, 12)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 49,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "(guarded OF alice, 3) RAND (guarded OF alice, 4)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 52,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "bob"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "carol"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "((guarded OF alice, 3) RAND (guarded OF bob, 5)) RAND (guarded OF carol, 8)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 55,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "bob"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "carol"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 3,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY sum)",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 12,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 13
+        },
+        "event": {
+          "at": 13,
+          "deadline": 12,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY sum)",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 1,
+    "contract": "(sized OF alice, 7, 3, 10) RAND (sized OF alice, 9, 4, 12)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY alice DOES pay OF 1 AT 1"
+    ],
+    "format": 1,
+    "line": 58,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "alice"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 9
+      },
+      {
+        "action": "pay OF 9",
+        "dueBy": 12,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 11
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 9",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "action": "pay OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "pay OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "0.3333333333333333"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "0.3333333333333333"
+            }
+          ],
+          "party": "0.3333333333333333",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "share"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "share"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "(held OF (1 DIVIDED BY 3), 3) RAND (held OF 0.3333333333333333, 5)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 62,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "share"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "share"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "share"
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "share"
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "0.3333333333333333"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 0,
+          "kind": "act",
+          "party": "0.3333333333333333"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "share"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "share"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "0.3333333333333333"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "0.3333333333333333"
+            }
+          ],
+          "party": "0.3333333333333333",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "0.3333333333333333"
+            },
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "0.3333333333333333"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 1,
+    "contract": "(held OF (1 DIVIDED BY 3), 3) RAND (held OF 0.3333333333333333, 5)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY 5 DOES pay OF 1 AT 1"
+    ],
+    "format": 1,
+    "line": 65,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "0.3333333333333333"
+        },
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "0.3333333333333333"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "0.3333333333333333",
+        "remaining": 9
+      },
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "0.3333333333333333",
+        "remaining": 9
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 1,
+          "kind": "act",
+          "party": "0.3333333333333333"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 1,
+          "kind": "act",
+          "party": "0.3333333333333333"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "action": null,
+          "at": 1,
+          "kind": "act",
+          "party": "5"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "0.3333333333333333"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": null,
+          "at": 1,
+          "kind": "act",
+          "party": "5"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "0.3333333333333333"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "0.3333333333333333"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "0.3333333333333333"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 11,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 11,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "carol"
+            }
+          ],
+          "party": "carol",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 12
+        },
+        "event": {
+          "at": 12,
+          "deadline": 11,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "who"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 1,
+    "contract": "((guarded OF alice, 3) ROR (signs OF bob)) RAND `then carol`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY bob DOES sign AT 1",
+      "PARTY erin DOES sign AT 1"
+    ],
+    "format": 1,
+    "line": 73,
+    "nextDeadline": {
+      "at": 11,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "who"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 11,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "who"
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 1,
+          "kind": "act",
+          "party": "carol"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "fulfilled",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "erin"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "erin"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "erin"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": null,
+          "partyAsWritten": "who"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "carol"
+            }
+          ],
+          "party": "carol",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "carol"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 1,
+    "contract": "((guarded OF alice, 3) ROR (signs OF bob)) RAND (guarded OF carol, 5)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY bob DOES sign AT 1"
+    ],
+    "format": 1,
+    "line": 78,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "carol"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "carol",
+        "remaining": 9
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 1,
+          "kind": "act",
+          "party": "carol"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "fulfilled",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "carol"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "carol"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY sum)",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 12,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 13
+        },
+        "event": {
+          "at": 13,
+          "deadline": 12,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY sum)",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 1,
+    "contract": "((sized OF alice, 7, 3, 10) ROR (signs OF bob)) RAND (sized OF alice, 11, 5, 10) RAND (sized OF alice, 13, 6, 12)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY bob DOES sign AT 1",
+      "PARTY alice DOES pay OF 1 AT 1"
+    ],
+    "format": 1,
+    "line": 82,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 11",
+          "modal": "MUST",
+          "party": "alice"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 11",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 9
+      },
+      {
+        "action": "pay OF 13",
+        "dueBy": 12,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 11
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 11",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 13",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "fulfilled",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "sign",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 3,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "pay OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "pay OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 3,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 3,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY sum)",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 12,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 13
+        },
+        "event": {
+          "at": 13,
+          "deadline": 12,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY sum)",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 2,
+    "contract": "((sized OF alice, 7, 3, 10) RAND (`signs soon` OF bob)) ROR ((sized OF alice, 11, 5, 10) RAND (sized OF alice, 13, 6, 12))",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY alice DOES pay OF 1 AT 2"
+    ],
+    "format": 1,
+    "line": 87,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 11",
+          "modal": "MUST",
+          "party": "alice"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 11",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 8
+      },
+      {
+        "action": "pay OF 13",
+        "dueBy": 12,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 10
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 11",
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 13",
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "action": null,
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "deadline": 1,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "bob",
+          "names": [
+            {
+              "due": 1,
+              "missed": "MUST sign",
+              "party": "bob"
+            }
+          ],
+          "operator": "and",
+          "result": "breached",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 2,
+        "event": {
+          "action": "pay OF …",
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "event": {
+          "action": "pay OF …",
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 3,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 3,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 1,
+    "contract": "(guarded OF alice, 1) RAND (guarded OF bob, 20)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY bob DOES pay OF 7 AT 1"
+    ],
+    "format": 1,
+    "line": 94,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "alice"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 9
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "action": null,
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "pay OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 1,
+    "contract": "((guarded OF alice, 1) ROR (guarded OF bob, 20)) RAND (guarded OF alice, 3)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY bob DOES pay OF 7 AT 1"
+    ],
+    "format": 1,
+    "line": 98,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "alice"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 9
+      }
+    ],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "action": null,
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "pay OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "fulfilled",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "pay OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "bob"
+        },
+        "norm": {
+          "activation": 3,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 3,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  }
+]

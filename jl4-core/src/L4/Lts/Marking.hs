@@ -82,6 +82,7 @@ module L4.Lts.Marking
   , Progress (..)
   , thresholdMet
   , blameOf
+  , modalWord
     -- * The raw walk
   , RawObligation (..)
   , liveObligations
@@ -256,6 +257,18 @@ data Blame = MkBlame
     -- ^ every failure the breach names, in order (R-T3); the anchor is
     -- 'blNamed !! blAnchor'
   , blAnchor   :: !Int
+  , blDecisive :: ![Int]
+    -- ^ the positions in 'blNamed' of the DECISIVE failures, the ones that fix
+    -- the breach's effective instant (SEESAW, spec §6.1.2): for @RAND@ and a
+    -- barrier the earliest, for @ROR@ the latest, all of them when they took
+    -- effect together. This is what CSL calls the verdict, and the evaluator
+    -- works it out ('decisiveIndices'); it is the same list @l4 batch@
+    -- writes as @decisive@
+  , blProvisional :: !Bool
+    -- ^ the breach was reported by a compound with an operand still open, so
+    -- its decisive failures may still grow at that instant (card S2 of the
+    -- Semantics Rulings bench); the same flag @l4 batch@ writes as
+    -- @provisional@, only when true
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -377,13 +390,15 @@ markingOf ctx v0 = places <> joins
               | otherwise                                   = []
         in ([InEffect live], barrier)
       ValROp _ op l r -> operand op l <> operand op r
+      ValHeld answer _ -> go answer
+      ValGroup shown _ -> go shown
       ValQuantified _ deonton ->
         ([Created {crSite = rangeOf deonton, crSource = prettyLayout deonton}], [])
       _ -> ([], [])
 
     operand :: LayoutPrinter a => RBinOp -> Either RExpr (Value a) -> ([NormPlacement], [(Maybe SrcRange, Maybe Family)])
     operand _ (Left rexpr) = ([Created {crSite = rangeOf rexpr, crSource = prettyLayout rexpr}], [])
-    operand ValROr (Right (ValBreached r)) = ([Lapsed (blameOf r)], [])
+    operand ValROr (Right v) | ValBreached r <- shownValue v = ([Lapsed (blameOf r)], [])
     operand _ (Right v) = go v
 
     -- one Awaiting per barrier, in first-seen order
@@ -461,6 +476,8 @@ liveObligations = \ case
   ValObligation env party act opens due hence lest ->
     [MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest}]
   ValROp _ _ l r -> operand l <> operand r
+  ValHeld answer _ -> liveObligations answer
+  ValGroup shown _ -> liveObligations shown
   _ -> []
   where
     operand = either (const []) liveObligations
@@ -485,10 +502,14 @@ blameOf reason = case reason of
         DeclaredBreach _ mReason _ -> prettyLayout <$> mReason
     , blNamed    = named
     , blAnchor   = anchorIndex blame
+    , blDecisive = decisiveIndices blame
+    , blProvisional = blame.provisional
     }
   ExplicitBreach blame -> (anchored blame.anchor)
     { blNamed  = named
-    , blAnchor = anchorIndex blame }
+    , blAnchor = anchorIndex blame
+    , blDecisive = decisiveIndices blame
+    , blProvisional = blame.provisional }
   where
     named = map entry (toList (blameList (breachBlame reason)))
     -- the scalars describe the anchor, whichever kind it is
@@ -503,6 +524,8 @@ blameOf reason = case reason of
         , blReason   = Nothing
         , blNamed    = []
         , blAnchor   = 0
+        , blDecisive = []
+        , blProvisional = False
         }
       DeclaredBreach mParty mReason _ -> MkBlame
         { blParty    = prettyLayout <$> mParty
@@ -514,6 +537,8 @@ blameOf reason = case reason of
         , blReason   = prettyLayout <$> mReason
         , blNamed    = []
         , blAnchor   = 0
+        , blDecisive = []
+        , blProvisional = False
         }
     entry = \ case
       MissedDeadline party act deadline _ -> MkBlameEntry
@@ -528,7 +553,7 @@ placementText :: NormPlacement -> Text
 placementText = \ case
   Created {crSource} -> "created, not entered: " <> crSource
   InEffect n -> Text.unwords $
-    [ "in effect:", bearerText n.lnBearer, modalText n.lnModal, n.lnAction ]
+    [ "in effect:", bearerText n.lnBearer, modalWord n.lnModal, n.lnAction ]
     <> opensText n.lnOpens
     <> dueText n.lnDue
     <> maybe [] (\ m -> ["(member of " <> familyText m <> ")"]) n.lnMember
@@ -543,11 +568,6 @@ placementText = \ case
     bearerText = \ case
       KnownParty t    -> t
       UnforcedParty t -> t
-    modalText = \ case
-      DMust    -> "MUST"
-      DMay     -> "MAY"
-      DMustNot -> "SHANT"
-      DDo      -> "DO"
     -- the window as the residual prints it: AFTER n WITHIN d
     opensText = \ case
       NoOpening             -> []
@@ -582,3 +602,11 @@ placementText = \ case
       , (\ d -> "due " <> prettyRatio d) <$> e.beDeadline
       , ("because " <>) <$> e.beReason
       ]
+
+-- | A modal as the source spells it (@SHANT@ for @MUST NOT@).
+modalWord :: DeonticModal -> Text
+modalWord = \ case
+  DMust    -> "MUST"
+  DMay     -> "MAY"
+  DMustNot -> "SHANT"
+  DDo      -> "DO"

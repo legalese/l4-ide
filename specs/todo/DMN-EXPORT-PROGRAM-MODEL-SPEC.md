@@ -534,7 +534,7 @@ this is a plausible exporter hang and not merely a wrong answer, so L12 is also 
 the exporter itself. The check is a cycle test on the locals' dependency graph, which `Lower`
 already needs in order to order the inlining.
 
-**`PURE(d)`**: no `FETCH`, `POST`, `GETENV`, `JSON DECODE`, and no `RECALL`/`RECORD`/`ATTEST`. The
+**`PURE(d)`**: no `FETCH`, `POST`, `ENV`, `JSON DECODE`, and no `RECALL`/`RECORD`/`ATTEST`. The
 JSON decoder's dozen `UserError` sites are reachable only through these, so they are subsumed.
 **`DETERMINISTIC(d)`**: no clock reader at all. `TODAY` is total once `TIMEZONE IS` is declared, but
 DMN has no clock — kept separate from L10 because the remedy differs: partiality routes to a
@@ -559,7 +559,7 @@ every list-touching decision, and the design collapses. The cheap check that sav
 
 The positions are those of the call's arguments, so they number the value parameters of the `GIVEN`
 only: a type parameter (`a IS A TYPE`) is a binder with no argument, and counting it shifted every
-position by one (smucclaw/l4-ide#1077; `selfRecursionIssues`, `jl4-core/src/L4/Dmn/Analysis.hs`).
+position by one (smucclaw/l4-ide#1077; `selfRecursionIssues`, `jl4-core/src/L4/Safety.hs`).
 
 That certifies `foldr`/`foldl`/`map`/`filter`/`sum`/`count`/`and`/`or`/`reverse`/`maximum1`/
 `minimum1`/`at` in `prelude.l4` automatically. Mutual recursion and `NUMBER`-measure recursion
@@ -906,7 +906,7 @@ through the ordinary `CONSIDER`-level channel.
 > (`dloClauseMatrixRanges` → `siClauseMatrixRanges`, extracted at the same two call sites by the
 > same comprehension), matched at **Decide** level rather than CONSIDER level, covering
 > multi-clause pattern-matching groups (§14.7). The cross-module-callee gap below **remains open
-> and is stated in the code** (`Analysis.hs`, `analyzeSafety`'s haddock).
+> and is stated in the code** (`jl4-core/src/L4/Safety.hs`, `analyzeSafety`'s haddock).
 
 **Say it plainly: L1 is nearly vacuous here.** `checkConsider` sources its constructor oracle from
 `buildConstructorLookup` (`TypeCheck.hs:1457`), which is fed only from **top-level** `DECLARE`s and
@@ -5361,7 +5361,7 @@ DECIDE `two clause partial` Green IS 2
 reports **two `Advisory` notes** (`D-ORDERDEPENDENT`, `D-INLINEDLOCAL`) and **no `D-PARTIAL`**.
 The model passes `--fail-on blocking` and answers `null` for `Blue`.
 
-**Why L1 cannot catch it.** `considerIssues` (`Dmn/Analysis.hs:543-557`) fires on
+**Why L1 cannot catch it.** `considerIssues` (in `jl4-core/src/L4/Safety.hs`) fires on
 `reportedMissing` — the oracle's warning ranges — or on `suppressed && not hasOtherwise`, where
 `suppressed` means an _opaque or literal_ pattern. A constructor-pattern group is neither, so with
 the warning gone both disjuncts are false. `matchClauses` (`Parser.hs:952`) makes this total for
@@ -6378,7 +6378,7 @@ A `$JL4_LIBRARY_PATH` directory whose `prelude.l4` defines `sum` as 42 and `coun
 So the CLI now accepts a file in that directory only when its text is the compiled-in copy of the same name, `\r\n` read as `\n` on both sides because a Windows checkout can write CRLF, and every module it imports is accepted too (`daydate.l4` imports `date-compat.l4`); any other file there fails closed, as an importer-relative `prelude.l4` does.
 The cost is disclosed on `doc/exports/dmn-bpmn.md`: a library tree that differs from the binary's copy in any character, a comment included, gets a Blocking note on every call into it, so a binary built from other `jl4-core/libraries` than the ones its `$JL4_LIBRARY_PATH` names no longer lowers the calls into the files that differ.
 CI's test step sets `$JL4_LIBRARY_PATH` to the checkout's `jl4-core/libraries` (`.github/workflows/pr-checks.yml`, as `etc/verify-branch.sh` does), which a fresh build of that checkout embeds, so the CLI tests still lower; the goldens go through the API pipeline's recogniser, which this does not touch.
-A build after an edit to the libraries alone keeps the old copy (`cabal build` prints `Up to date`; `jl4-core/libraries/README.md`, measured 2026-10-13), so its export refuses the calls into the edited files, loudly; that is the case the `D-NOT-LIBRARY` note below names.
+A binary built before an edit to the libraries keeps the old copy, so its export refuses the calls into the edited files, loudly; that is the case the `D-NOT-LIBRARY` note below names. (Until 2026-12-04 a build after such an edit kept the old copy too, `cabal build` printing `Up to date`, measured 2026-10-13; `jl4-core.cabal` now lists the libraries under `extra-source-files`, and the build re-embeds them: `jl4-core/libraries/README.md`.)
 Requiring the text rather than the meaning is decided by Claude 2026-11-26, pending Meng's review.
 Pinned by `jl4/tests-cli/fixtures/export-altered-prelude/` (the review's probe), by a copy of the libraries whose `prelude.l4` gains one comment line, whose prelude calls are refused while its `daydate` calls still lower, by a copy whose `date-compat.l4` alone gains one, whose `daydate` calls are refused while its prelude calls still lower, and by a copy written with CRLF line endings, which still lowers.
 The import rule looks only at imports that resolved: an `IMPORT` that resolves to nothing is dropped before `Rules.transitiveDependencies` or `Rules.evaluable` sees it, so it passes both (measured 2026-11-26 on the review's probe: with only `prelude.l4` and `daydate.l4` in the directory, `daydate`'s `IMPORT date-compat` finds nothing, since embedded libraries are skipped when `$JL4_LIBRARY_PATH` is set, and `YMD 2024 1 2` is still lowered to `date("2024-01-02")`, the value `l4 run` prints while exiting 1, and `l4 check` refuses the file with `import/module-not-found`).
@@ -6444,6 +6444,9 @@ No ruling in this spec covers imported values; the issue offered two options, an
   `renderFeelIn` renders a nullary reference whose `Unique` belongs to neither this module nor the builtins, that is not a constructor, and that names no element of the model (`neHomeUri`) through `verbatim`, so its decision carries the usual Blocking `D-LITERALEXPR` or `D-NONFEELINPUT`.
   That covers a constant that reads an `ASSUME`, law time or an imported `IS ONE OF` value, and an imported `ASSUME` read directly.
   A call to an imported function was already verbatim and is unchanged.
+  **Amended 2026-12-04 by bench card N550** (accept, option A; the ruling is recorded in `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` T5; built on `feat/typically-w9r`, not merged): an imported `ASSUME` that the model would name is no longer written verbatim.
+  `l4 export dmn` and `dmn-md` refuse, write nothing and exit 1, naming the `ASSUME`, its module and the definitions whose own text in the model would name it (narrowed 2026-12-05 after review, so a name spelled the same in another definition's text no longer refuses; `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`, "What the re-build's review changed").
+  The other members of option 2 are unchanged, a function or an unclosed constant of an imported module that reads an `ASSUME` among them.
 
 **Measured, 2026-11-25, before (the `unstable` build this branch started from) and after:**
 

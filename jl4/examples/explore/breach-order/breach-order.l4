@@ -1,0 +1,180 @@
+-- Which breach decides.
+--
+-- CSL (Hvitved): when a contract is breached by several failures, the earliest breach decides the verdict,
+-- and when breaches happen at the same time everyone in them is blamed.
+-- The evaluator works that out for RAND (the earliest), ROR (the LATEST: both sides must fail) and a barrier
+-- (the earliest) and marks the deciding failures: `decisive` in the breach data `l4 batch` writes, and in `l4 explore --json`.
+--
+-- Two positions that name the same failures in the same order can differ in which of them decides:
+-- here carol's act arms alice's duty and dave's act arms bob's, so which of the two duties lapses first
+-- depends on which act came first, and the printed breach is `BY alice BY bob` either way.
+-- `l4 explore` keeps the verdict in the state (and in --json as `decisive`), so the three orders
+-- (alice first, bob first, both at once) are three states, not one.
+-- jl4-core/test/LtsExploreSpec.hs, block 14.
+
+DECLARE Person IS ONE OF alice, bob, carol, dave, erin, fay, gus
+DECLARE Step IS ONE OF go, stop, pay
+
+-- a RAND: both duties must hold, so the breach is decided by the EARLIEST failure
+GIVETH A DEONTIC Person Step
+`two clocks` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE (PARTY alice MUST stop WITHIN 3 LEST BREACH BY alice))
+  RAND (PARTY dave MAY go WITHIN 10 HENCE (PARTY bob MUST stop WITHIN 3 LEST BREACH BY bob))
+
+-- an ROR: one side fulfilled is enough, so the breach (both sides lost) is decided by the LATEST failure
+GIVETH A DEONTIC Person Step
+`two clocks, either side` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE (PARTY alice MUST stop WITHIN 3 LEST BREACH BY alice))
+  ROR  (PARTY dave MAY go WITHIN 10 HENCE (PARTY bob MUST stop WITHIN 3 LEST BREACH BY bob))
+
+-- a failure that names nobody (a BREACH with a BECAUSE and no BY) and decides: `decisive` is [1],
+-- and `breach` lists only alice, so `breach` and `failures` do not line up position for position
+GIVETH A DEONTIC Person Step
+`nobody because` MEANS
+       (PARTY alice MUST stop WITHIN 5 LEST BREACH BY alice)
+  RAND (PARTY bob MUST stop WITHIN 3 LEST BREACH BECAUSE "late")
+
+-- legalese/l4-ide#1217: one side of an ROR is lost by carol's act or by dave's, and what is left to the explorer (erin's
+-- duty) is the same either way. The evaluator keeps who lost it, outside what it prints, and an ROR's breach names the
+-- failures that decide it: after dave's act and then erin's at the same instant it blames dave and erin, and after
+-- carol's and then erin's, carol and erin. Block 15 of jl4-core/test/LtsExploreSpec.hs.
+GIVETH A DEONTIC Person Step
+`lost side` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol)
+         RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave))
+  ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)
+
+-- a rule used on both sides of an ROR, one use (dave's) on the side that carol's act loses and one (erin's) on the other side:
+-- the explorer must still carry erin's duty past the breach, and so reach `BY erin BY alice` as `l4 run` does. A guard that
+-- compared the number of live obligations at a rule's site with the number of its steps still waiting refused it, because
+-- the lost side's duty still runs (legalese/l4-ide#1217) and leaves a waiting step beside erin's.
+GIVEN p IS A Person
+GIVETH A DEONTIC Person Step
+duty p MEANS PARTY p MUST stop WITHIN 5 HENCE FULFILLED LEST BREACH BY p
+
+GIVETH A DEONTIC Person Step
+`stale` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (duty dave))
+  ROR  ((duty erin) RAND (PARTY alice MAY go WITHIN 10 HENCE BREACH BY alice))
+
+-- the same with the lost side on the right
+GIVETH A DEONTIC Person Step
+`lost right` MEANS
+       (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)
+  ROR  ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol)
+         RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave))
+
+-- the lost side still has a duty running: carol's act loses it, and dave's duty (due on day 5) goes on, so that
+-- `BY carol AT 0, BY dave AT 5, BY erin AT 0` is the breach after carol's act, erin's at 0 and time passing day 5
+GIVETH A DEONTIC Person Step
+`lost running` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (duty dave))
+  ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)
+
+-- the lost side is itself an alternative of an ROR
+GIVETH A DEONTIC Person Step
+`lost nested` MEANS
+       (((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol)
+          RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave))
+         ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin))
+  ROR  (PARTY fay MAY go WITHIN 10 HENCE BREACH BY fay)
+
+-- #1225: the lost side holds a fork whose members record when they act. After carol's act the machine still runs the fork
+-- (`l4 run` on `carol go AT 0, dave stop AT 1` records `stopped`), and the explorer cannot draw its members, so the state
+-- names them unread
+team MEANS LIST dave, fay
+
+GIVETH A DEONTIC Person Step
+`lost fork` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol)
+         RAND (EVERY p IN team
+                 MUST stop
+                 WITHIN 5
+                 UPON EACH
+                 HENCE COMMIT `stopped` IS TRUE HENCE FULFILLED))
+  ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)
+
+-- #1225: erin owes the same duty twice on the right, so the explorer cannot tell her two waiting steps apart and carries
+-- nothing for that position; dave's `dues`, due on day 3, keeps running on the left after carol's act, so that
+-- `carol go AT 0, alice go AT 0, (WAITUNTIL 4)` names dave. The state after carol's act names it unread
+GIVEN p IS A Person
+GIVETH A DEONTIC Person Step
+dues p MEANS PARTY p MUST pay WITHIN 3 HENCE FULFILLED LEST BREACH BY p
+
+GIVETH A DEONTIC Person Step
+`twins` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (dues dave))
+  ROR  ((duty erin) RAND (duty erin) RAND (PARTY alice MAY go WITHIN 10 HENCE BREACH BY alice))
+
+-- #1225 (review): the lost side is lost by its barrier's own join deadline, not by a member's missed deadline. dave acts
+-- on day 0 and fay not by day 5, the `ONCE ALL HAVE WITHIN 5`, so the left barrier breaches and the left side is
+-- lost, and the fork beside it (alice and bob owe a payment) is let go with it, because erin's side is still open
+crew MEANS LIST alice, bob
+
+GIVETH A DEONTIC Person Step
+`lost by join` MEANS
+       ((EVERY p IN team MUST stop WITHIN 20 ONCE ALL HAVE WITHIN 5 HENCE FULFILLED)
+         RAND (EVERY q IN crew
+                 MUST pay
+                 WITHIN 20
+                 UPON EACH
+                 HENCE COMMIT `paid` IS TRUE HENCE FULFILLED))
+  ROR  (PARTY erin MUST go WITHIN 30)
+
+-- #1225 (review): no failure at all. The left side is fulfilled, and a refusal in it makes L4 run the sides one after
+-- the other, so the right side, a fork that bob's act armed, keeps running after alice's act and `l4 run` records
+-- `stopped` when dave stops on day 1
+GIVETH A DEONTIC Person Step
+`sibling fork` MEANS
+       ((PARTY bob MAY go WITHIN 100
+           HENCE (EVERY p IN team MUST stop WITHIN 100 UPON EACH HENCE COMMIT `stopped` IS TRUE HENCE FULFILLED)
+           LEST (IF FALSE THEN REFUSE "never" ELSE FULFILLED))
+         ROR (PARTY alice MUST go WITHIN 100 HENCE FULFILLED))
+  RAND (PARTY carol MUST pay WITHIN 400)
+
+-- one act of carol's can break one of her promises or two, depending on whether the second has lapsed: carol is named
+-- once or twice, and the state must not count her once whichever it was
+GIVETH A DEONTIC Person Step
+`twice` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol) RAND (PARTY carol MAY go WITHIN 2 HENCE BREACH BY carol))
+  ROR  (PARTY erin MAY go HENCE BREACH BY erin)
+
+-- carol can lose either of the first two sides, for a different reason each, and the breach that names her says which
+GIVETH A DEONTIC Person Step
+`which reason` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE "went")
+  ROR  (PARTY carol MAY stop WITHIN 10 HENCE BREACH BY carol BECAUSE "stopped")
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+
+-- a breach that is declared at the instant of an act while the other operand is still open: the verdict is
+-- provisional (the deciding failures may still grow at that instant) until a later event settles it
+GIVETH A DEONTIC Person Step
+`breach at once` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol)
+  RAND (PARTY dave MAY go WITHIN 10 HENCE FULFILLED)
+
+-- a barrier: all three must sign; carol, last on the roll, has the least time, and the breach names both
+-- non-completers in roll order (bob before carol) although carol failed first
+DECLARE Actor IS ONE OF
+    Landlord HAS name IS A STRING
+    Tenant   HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+    Sign   HAS signer IS AN Actor
+
+alice1 MEANS Tenant OF "Alice"
+bob1   MEANS Tenant OF "Bob"
+carol1 MEANS Tenant OF "Carol"
+tenants MEANS LIST alice1, bob1, carol1
+
+GIVEN t IS AN Actor
+GIVETH A NUMBER
+`days allowed to` t MEANS IF t EQUALS carol1 THEN 5 ELSE 14
+
+GIVETH A DEONTIC Actor Action
+`staggered signing` MEANS
+    EVERY Tenant t IN tenants
+        MUST   Sign t
+        WITHIN `days allowed to` t
+        ONCE   ALL HAVE
+        HENCE  FULFILLED

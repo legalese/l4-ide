@@ -8,6 +8,7 @@ import {
   AiChatPickAttachment,
   AiChatPreviewAttachment,
   AiChatStart,
+  AiConversationArchive,
   AiConversationDelete,
   AiConversationRename,
   AiConversationList,
@@ -31,6 +32,7 @@ import {
   AiPermissionsSet,
   AiUsageSubscribe,
   AiUsageUnsubscribe,
+  AiCloudArchive,
   AiCloudCommand,
   AiCloudDelete,
   AiCloudGitAction,
@@ -248,6 +250,12 @@ export interface RenderedToolCall {
    *  straight from the deployment instead of the IDE MCP map. */
   deploymentId?: string
   ruleFnName?: string
+  /** While pending approval: false when "Always accept" would save
+   *  nothing, so the bar leaves it out. */
+  alwaysAllow?: boolean
+  /** False for an edit from before a reload: the text it replaced is
+   *  gone, so it opens the file instead of a diff. */
+  hasDiff?: boolean
 }
 
 interface ConversationState {
@@ -295,7 +303,10 @@ interface ConversationState {
  *  AssistantBlock shape. Returns null if the meta has no blocks. Shapes
  *  that don't match are dropped so a partially-written history entry
  *  still renders as text. */
-function extractPersistedBlocks(meta: unknown): AssistantBlock[] | null {
+function extractPersistedBlocks(
+  meta: unknown,
+  diffs: ReadonlySet<string>
+): AssistantBlock[] | null {
   if (!meta || typeof meta !== 'object') return null
   const raw = (meta as { blocks?: unknown }).blocks
   if (!Array.isArray(raw) || raw.length === 0) return null
@@ -318,6 +329,7 @@ function extractPersistedBlocks(meta: unknown): AssistantBlock[] | null {
           name: b.name,
           argsJson: b.argsJson,
           status,
+          hasDiff: diffs.has(b.callId),
           result: typeof b.result === 'string' ? b.result : undefined,
           error: typeof b.error === 'string' ? b.error : undefined,
           ruleFnName:
@@ -586,6 +598,7 @@ export function createAiChatStore(
       })
       const conv = res.conversation
       if (!conv) return
+      const diffs = new Set(res.diffs)
       const state: ConversationState = {
         id: conv.id,
         title: conv.title,
@@ -599,7 +612,7 @@ export function createAiChatStore(
               content,
             }
             if (m.role === 'assistant') {
-              const persisted = extractPersistedBlocks(m._meta)
+              const persisted = extractPersistedBlocks(m._meta, diffs)
               if (persisted) turn.blocks = persisted
               else if (content) turn.blocks = [{ kind: 'text', text: content }]
             }
@@ -630,7 +643,7 @@ export function createAiChatStore(
     return (
       conv.title ||
       history.find((h) => h.id === conv.id)?.title ||
-      'New conversation'
+      'New session'
     )
   }
 
@@ -675,6 +688,67 @@ export function createAiChatStore(
     } catch {
       await refreshHistory()
     }
+  }
+
+  /** Archive a conversation, or bring it back to the active ones.
+   *  Archiving the open conversation puts it away: a new one shows. */
+  async function archiveConversation(
+    id: string,
+    archived: boolean
+  ): Promise<void> {
+    const m = getMessenger()
+    if (!m) return
+    const cloudSid = cloudSessionIdOf(id)
+    let res: { ok: boolean; error?: string }
+    try {
+      res = cloudSid
+        ? await m.sendRequest(AiCloudArchive, HOST_EXTENSION, {
+            sessionId: cloudSid,
+            archived,
+          })
+        : await m.sendRequest(AiConversationArchive, HOST_EXTENSION, {
+            id,
+            archived,
+          })
+    } catch (err) {
+      res = { ok: false, error: err instanceof Error ? err.message : '' }
+    }
+    if (!res.ok) {
+      notifyCloudError(
+        res.error ||
+          (archived
+            ? 'The session could not be archived.'
+            : 'The session could not be unarchived.')
+      )
+      return
+    }
+    if (cloudSid) {
+      cloudHistory = cloudHistory.map((s) =>
+        s.sessionId === cloudSid ? { ...s, archived } : s
+      )
+    } else {
+      history = history.map((c) => {
+        if (c.id !== id) return c
+        if (archived) return { ...c, archivedAt: new Date().toISOString() }
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { archivedAt, ...rest } = c
+        return rest
+      })
+    }
+    if (archived && currentId === id) newConversation()
+  }
+
+  /** A conversation was deleted, here or from the history view: let go
+   *  of it. */
+  function onConversationRemoved(id: string): void {
+    const cloudSid = cloudSessionIdOf(id)
+    if (cloudSid) {
+      cloudHistory = cloudHistory.filter((s) => s.sessionId !== cloudSid)
+    } else {
+      history = history.filter((c) => c.id !== id)
+    }
+    delete conversations[id]
+    if (currentId === id) currentId = null
   }
 
   async function deleteConversation(id: string): Promise<void> {
@@ -1673,6 +1747,7 @@ export function createAiChatStore(
     ruleFnName?: string
     /** Deployment id parsed from the MCP description trailer. */
     deploymentId?: string
+    alwaysAllow?: boolean
   }): void {
     if (
       (params.status === 'done' || params.status === 'error') &&
@@ -1703,6 +1778,7 @@ export function createAiChatStore(
       if (params.ruleFnName !== undefined) c.ruleFnName = params.ruleFnName
       if (params.deploymentId !== undefined)
         c.deploymentId = params.deploymentId
+      if (params.alwaysAllow !== undefined) c.alwaysAllow = params.alwaysAllow
       return true
     }
 
@@ -1760,6 +1836,9 @@ export function createAiChatStore(
           : {}),
         ...(params.deploymentId !== undefined
           ? { deploymentId: params.deploymentId }
+          : {}),
+        ...(params.alwaysAllow !== undefined
+          ? { alwaysAllow: params.alwaysAllow }
           : {}),
       },
     })
@@ -1974,8 +2053,8 @@ export function createAiChatStore(
     const m = getMessenger()
     const empty = {
       'fs.read': 'always',
-      'fs.create': 'always',
       'fs.edit': 'always',
+      'fs.move': 'ask',
       'fs.delete': 'always',
       'l4.evaluate': 'always',
       'l4.refactor': 'always',
@@ -2918,6 +2997,8 @@ export function createAiChatStore(
     refreshHistory,
     loadConversation,
     deleteConversation,
+    archiveConversation,
+    onConversationRemoved,
     renameConversation,
     get currentTitle() {
       return currentTitle()
@@ -3065,6 +3146,8 @@ export type AiChatStore = {
   refreshHistory: () => Promise<void>
   loadConversation: (id: string) => Promise<void>
   deleteConversation: (id: string) => Promise<void>
+  archiveConversation: (id: string, archived: boolean) => Promise<void>
+  onConversationRemoved: (id: string) => void
   renameConversation: (id: string, title: string) => Promise<void>
   readonly currentTitle: string
   newConversation: () => void
@@ -3123,6 +3206,7 @@ export type AiChatStore = {
     errorMessage?: string
     ruleFnName?: string
     deploymentId?: string
+    alwaysAllow?: boolean
   }) => void
   onToolActivity: (params: {
     conversationId: string

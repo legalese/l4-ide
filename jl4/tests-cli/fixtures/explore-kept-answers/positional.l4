@@ -1,0 +1,54 @@
+-- Until legalese/l4-ide#1237 the evaluator kept the first answer of a
+-- zero-input rule that reads a ledger, and l4 explore keyed a state on it:
+-- `go peek` forced `taken now` to FALSE before `taken` is committed, and
+-- `go skip` did not, so after `go peek` Bob could buy again (the kept FALSE)
+-- and after `go skip` he could not (forced now, TRUE): two states with
+-- different acts. The evaluator now reads `taken now` again once the ledger
+-- has changed, so Bob may buy after neither, and the two positions after
+-- `go` have the same future: l4 explore no longer keys on the answer of a rule
+-- that only reads, and they are one state (4 states, not 5; the same
+-- outcomes and the same `--by` verdicts as with the answer kept, measured
+-- 2026-12-23 on all seven fixtures of this kind). This file calls the ledger
+-- reader positionally; named.l4, genitive.l4 and wrapper.l4 spell the same
+-- call with WITH, as a genitive, and through a wrapper, and each must explore
+-- to the same graph. recording.l4 is the one that still keeps the answer: a
+-- rule that records as well is worked out once.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF Bob
+DECLARE Mode IS ONE OF peek, skip
+DECLARE Act IS ONE OF
+    go HAS mode IS A Mode
+    buy
+
+GIVEN dflt IS A BOOLEAN
+GIVETH A BOOLEAN
+`is taken` dflt MEANS fromMaybe dflt (RECALL OFFICIAL's `taken`)
+
+GIVETH A BOOLEAN
+`taken now` MEANS `is taken` FALSE
+
+GIVETH A DEONTIC Actor Act
+`shop` MEANS
+    PARTY Bob
+    MAY buy PROVIDED NOT `taken now`
+    WITHIN 10
+    HENCE COMMIT `taken` IS TRUE HENCE `shop`
+    LEST FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`start` MEANS
+    PARTY Bob
+    MAY go m
+    WITHIN 10
+    HENCE COMMIT `taken` IS (IF m EQUALS peek THEN NOT `taken now` ELSE TRUE) HENCE `shop`
+    LEST FULFILLED
+
+#TRACE `start` AT 0 WITH
+    PARTY Bob DOES go peek AT 1
+    PARTY Bob DOES buy AT 2
+
+#TRACE `start` AT 0 WITH
+    PARTY Bob DOES go skip AT 1
+    PARTY Bob DOES buy AT 2

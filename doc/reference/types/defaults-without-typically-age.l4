@@ -1,0 +1,30 @@
+-- Defaults without TYPICALLY, recipe 1 again: a usual value that depends on
+-- another input.
+-- Page: doc/reference/types/defaults-without-typically.md
+--
+-- The legal drinking age depends on the country. A caller may give an age
+-- limit of its own (a venue's house rule); when it gives none, the limit of
+-- the person's country applies. TYPICALLY could only hold one fixed value for
+-- the input, so it could not say this. The fallback is written in the rule,
+-- where the input is read, so it can read the other inputs.
+
+DECLARE Citizenship IS ONE OF Singaporean, American
+
+@export May this person drink? Leave out the age limit and the limit of the person's country applies.
+GIVEN citizenship IS A Citizenship
+      age IS A NUMBER
+      `age limit` IS A MAYBE NUMBER
+GIVETH A BOOLEAN
+`may drink` MEANS
+  age AT LEAST
+    (CONSIDER `age limit`
+       WHEN NOTHING THEN (IF citizenship EQUALS American THEN 21 ELSE 18)
+       WHEN JUST limit THEN limit)
+
+-- No limit given: the person's own country decides.
+#ASSERT `may drink` Singaporean 19 NOTHING
+#ASSERT NOT (`may drink` American 19 NOTHING)
+
+-- A limit that is given wins, whatever the country.
+#ASSERT `may drink` American 19 (JUST 18)
+#ASSERT NOT (`may drink` Singaporean 19 (JUST 21))

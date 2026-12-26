@@ -1,0 +1,16 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+named-stamp-unreached.l4:18:1-20:37:
+  FULFILLED
+named-stamp-unreached.l4:22:1-85:
+  FULFILLED
+named-stamp-unreached.l4:27:27-38:
+  I found a problem while checking the definition of `day`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `grace` of `day` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+named-stamp-unreached.l4:32:1-34:29:
+  FULFILLED
+  NOTE: grace took its default 3 (declared at named-stamp-unreached.l4:27:37-38)

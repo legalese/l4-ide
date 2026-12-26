@@ -1,0 +1,59 @@
+## Tests
+
+These scopes are hand-written, and `etc/validate-catala.mjs` appends them to a
+staged copy of `defaults.catala_en`; they are not part of the golden.
+A generated test scope declares no inputs, so it cannot call `Budget`, whose
+`rate` (a section GIVEN) is a `context` variable with an in-scope default and
+whose `allowance` (an ASSUME) is a plain `input`, because an ASSUME's default is
+only noted. Every call here supplies `allowance`.
+
+The expected values are worked out from the source, `defaults.l4`: with
+`timeout` 30 and `retries` 2 the decision is `(30 * 2) * rate + allowance`.
+The source's default for `rate` is 3, so a caller that omits it and supplies an
+`allowance` of 1 gets 181.
+
+```catala-metadata
+#[description = "rate omitted: the in-scope default, 3, supplies it."]
+#[test] declaration scope TestRateOmitted:
+  output result content decimal
+
+#[description = "rate supplied: the supplied 5 replaces the default 3."]
+#[test] declaration scope TestRateSupplied:
+  output result content decimal
+
+#[description = "Both supplied, with an allowance equal to the source's default of 100."]
+#[test] declaration scope TestBothSupplied:
+  output result content decimal
+```
+
+```catala
+scope TestRateOmitted:
+  definition result
+    equals
+      (output of Budget with { -- c: Config { -- timeout: 30.0 -- retries: 2.0 } -- allowance: 1.0 }).budget
+
+scope TestRateSupplied:
+  definition result
+    equals
+      (output of Budget with { -- c: Config { -- timeout: 30.0 -- retries: 2.0 } -- rate: 5.0 -- allowance: 1.0 }).budget
+
+scope TestBothSupplied:
+  definition result
+    equals
+      (output of Budget with { -- c: Config { -- timeout: 30.0 -- retries: 2.0 } -- rate: 5.0 -- allowance: 100.0 }).budget
+```
+
+```catala-test-cli
+$ catala test-scope TestRateOmitted --disable-warnings -F json
+{"result":"181"}
+```
+
+```catala-test-cli
+$ catala test-scope TestRateSupplied --disable-warnings -F json
+{"result":"301"}
+```
+
+```catala-test-cli
+$ catala test-scope TestBothSupplied --disable-warnings -F json
+{"result":"400"}
+```

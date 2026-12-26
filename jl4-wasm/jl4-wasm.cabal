@@ -36,6 +36,7 @@ executable jl4-wasm
   main-is: Main.hs
 
   other-modules:
+    ProveWasm
     QueryPlanWasm
 
   build-depends:
@@ -43,8 +44,12 @@ executable jl4-wasm
     base,
     bytestring,
     containers,
+    filepath,
     jl4-core,
     jl4-query-plan,
+    megaparsec,
+    -- pure Haskell SHA-256: crypton's C code is not built for wasm32-wasi here
+    SHA,
     text
 
   -- For WASM JavaScript FFI

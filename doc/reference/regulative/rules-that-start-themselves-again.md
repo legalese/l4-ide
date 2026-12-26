@@ -31,14 +31,15 @@ A rule like this has to come to an end in one sense: when L4 runs it over a list
 `monthly rent` always does, because each new copy of the duty waits, either for Alex to pay or for 30 more days to pass, so the run always moves on to the next event.
 
 L4 checks every rule whose `HENCE` or `LEST` leads back to itself, directly or through other rules.
-It gives one of three warnings when it finds something wrong, or cannot tell:
+It gives one of four warnings when it finds something wrong, or cannot tell:
 
 - **"I could not check that this comes to an end"**: L4 cannot see that each copy waits.
   This is a question for you, and you can answer it with `@ends-because`.
 - **"starts itself again with no time passing"**: L4 can see that no copy waits at all.
 - **"starts 2 copies of itself at once"**: L4 can see that each time round, the number of copies open grows.
+- **"starts itself again from inside a RAND"** (or an `ROR`): L4 can see that a rule starts itself again from one side of a `RAND` or an `ROR`, while another side that makes a record may still be open, so that each copy makes its own record.
 
-L4 is sure of the last two, so `@ends-because` does not silence them.
+L4 is sure of the last three, so `@ends-because` does not silence them.
 A warning never stops the file: it still checks, and its `#EVAL` and `#TRACE` lines still run.
 
 ## "I could not check that this comes to an end"
@@ -250,6 +251,49 @@ When `n` drops by 2 at each step, it says "as many as 2 to the power of (`n` div
 
 When the copies are of several rules that lead back to each other, the warning is shown on the rule whose `HENCE` or `LEST` starts them, and it names the rules on a line of its own.
 
+## "starts itself again from inside a RAND"
+
+Alex may pay the rent and Sam may sign the lease, each is written to the official record, and each starts the account again:
+
+```l4
+GIVETH A DEONTIC Person Action
+`the rent account` MEANS
+       (PARTY Alex MAY `pay rent`
+        HENCE COMMIT `rent paid` IS 1
+              `the rent account`)
+  RAND (PARTY Sam MAY `sign the lease`
+        HENCE COMMIT `leases signed` IS 1
+              `the rent account`)
+```
+
+L4 says:
+
+```
+`the rent account` starts itself again from inside a RAND, and the other side of the RAND may still be open: its HENCE calls it again with the inputs it was given.
+Every copy offers the same acts, so each event they offer is taken by every copy that offers it, and a side beside the call makes a record (line 10), so each copy open may make its own.
+A RECALL ALL lists every one and a sum or count over it counts each, where the run lets it be read; a plain RECALL gives the last, one value.
+
+If that is what you meant, nothing is wrong. To count each event once, write each copy as a rule of its own with a number in its act (a charge number), joined by RAND, so that each takes only its own, or start the rule again only when the other sides are done.
+```
+
+(The line is the line of Sam's record, the one beside the call, in a file that begins with the two declarations at the top of this page and a blank line.)
+
+When Alex pays, the first copy of the account is done with the payment, but its side for Sam is still open, and a new copy of the whole account starts beside it.
+Now two copies offer Sam the lease, so when Sam signs, both take it and both write `leases signed`: the record holds two entries for one signing, and each payment after that adds a copy.
+A `RECALL ALL` over the record, and a count or a sum over what it lists, then counts a signing once for every copy that was open.
+An `ROR` does the same: it drops its other sides only when one of them is fulfilled, and a side that starts the rule again is never fulfilled, so L4 says so in the same words with "an ROR".
+
+The warning is said only when all of these hold:
+
+- the call is the rule itself, in a `HENCE`, a `LEST` or the `HENCE` after a `RECORD`, and passes each input as it was given.
+  A call that passes another input (`` `the account` (n PLUS 1) ``) is taken to be the numbered copies, and draws none: that is a judgment and not a check (see the limits below);
+- a `RAND` or an `ROR` stands above the call, at any depth, with another side that holds a duty whose own `HENCE` or `LEST` makes a record, written in that side.
+  A record only on the side that starts the rule again is made once for each event, and draws none.
+  A `RAND` inside the `HENCE`, beside the call, counts as well: each time round starts one more of its other side while the old ones stay open.
+
+It says what it said above on the rule whose body holds the call, and the mark `@ends-because` does not silence it.
+A cycle that also starts two or more copies at once is given the warning for that, and not this one.
+
 ## Limits
 
 - These checks look only at rules whose `HENCE` or `LEST` leads back to themselves.
@@ -268,4 +312,12 @@ When the copies are of several rules that lead back to each other, the warning i
 - "starts 2 copies at once" is said only when the copies are written side by side in the `HENCE` or `LEST`, joined with `RAND` or `ROR`.
   A rule that hands itself to another rule, which then uses it twice, can double in the same way and draws no warning.
 - When a rule has more than one `HENCE` or `LEST` that starts copies at once, the warning names only the first of them.
+- "starts itself again from inside a RAND" does not follow a lap through another rule.
+  It reads a record only where it is written in the `HENCE` or `LEST` of a duty in the other side, or in a definition that takes no input that the side is.
+  A record that is the whole body of a name that takes no input, which a `HENCE` names, is read as the record written in place: each copy that takes the event makes its own, as Meng ruled on 2026-12-25 (see [A record in a name that stands for a step](consequences.md#a-record-in-a-name-that-stands-for-a-step)); one in a definition that takes an input is not seen.
+  It does not reason about which sides can be open together: a side whose time has run out when the call is made, a call under an `IF` that decides whether it is made, and an `ROR` whose other side the same event fulfils are all counted as open.
+  A call that passes another input draws none, and that is a judgment: a rule passed `n PLUS 1` whose acts do not name the number still has copies that take every event, and two sides that each pass on `n PLUS 1` leave two copies with the same number open, which each take the next event.
+  To count each event once, write each copy as a rule of its own with a number in its act, joined by `RAND`, as entry 5.13 of the source patterns does.
+  A rule that starts itself again from inside a `RAND` and records nothing piles up open duties, one more copy each time round, which L4 does not warn about (the limit on open duties stops it if it goes far enough).
+  A `RECALL ALL` over the records of two sides of a `RAND` or an `ROR` is checked when the file runs, and can be refused there (see [consequences](consequences.md)); the warning does not depend on that.
 - A file with an error draws none of these warnings, and none of the information messages, until the error is fixed.

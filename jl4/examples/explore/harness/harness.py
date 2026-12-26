@@ -429,6 +429,18 @@ class Harness:
         return (int(m.group(1)), int(m.group(2)), int(m.group(3))), edges
 
     @staticmethod
+    def breach_loops(g: Graph) -> set[tuple[int, str, int]]:
+        """The self-loops the .aut has beside the graph's edges: what the JSON's `breached` and `breach` say of each
+        state that has an edge. A state with none gets no loop, so that it stays a deadlock."""
+        loops: set[tuple[int, str, int]] = set()
+        sources = {a for a, _, _ in g.edges}
+        for i, st in g.states.items():
+            if st["breached"] and i in sources:
+                loops.add((i, "breached", i))
+                loops |= {(i, "breached by " + " ".join(p.split()).replace('"', "'"), i) for p in st["breach"]}
+        return loops
+
+    @staticmethod
     def write_aut(path: Path, init: int, nstates: int, edges: list[tuple[int, str, int]]) -> None:
         path.write_text(f"des ({init},{len(edges)},{nstates})\n" + "".join(f'({a},"{l}",{b})\n' for a, l, b in edges))
 
@@ -464,9 +476,13 @@ class Harness:
             emitted = g.emit / f"{g.base}.aut"
             (init, ntrans, nstates), edges = self.read_aut(emitted.read_text())
             # the .aut is the graph: the same edges as the explorer's JSON, so the bisimulation is about the graph the checks saw
-            same = set(edges) == g.edges and nstates == len(g.states) and init == 0
+            loops = self.breach_loops(g)
+            same = set(edges) == g.edges | loops and nstates == len(g.states) and init == 0
             self.check("bisim", f"{s}: {emitted.name} is the explored graph", same,
                        f"{nstates} states, {ntrans} transitions" if same else "its edges are not the JSON's")
+            # a label of breach is a fact about a state and not a move, and no reference has one
+            edges = [e for e in edges if e not in loops]
+            ntrans = len(edges)
             unmapped = sorted({l for _, l, _ in edges if l not in names})
             self.check("bisim", f"{s}: every label of the graph has a reference label in labels.tsv ({fx['labels']})", not unmapped,
                        f"{len({l for _, l, _ in edges})} labels" if not unmapped else "unmapped: " + "; ".join(unmapped))
@@ -533,7 +549,7 @@ class Harness:
             r = run([str(Path(self.mcrl2.cmd[0]) / "ltsinfo"), str(g.emit / f"{g.base}.aut")])
             ns = re.search(r"Number of states: (\d+)\.", r.err + r.out)
             nt = re.search(r"Number of transitions: (\d+)\.", r.err + r.out)
-            ok = r.code == 0 and ns is not None and nt is not None and (int(ns.group(1)), int(nt.group(1))) == (len(g.states), len(g.edges))
+            ok = r.code == 0 and ns is not None and nt is not None and (int(ns.group(1)), int(nt.group(1))) == (len(g.states), len(g.edges) + len(self.breach_loops(g)))
             self.check("bisim", name, ok, f"{ns.group(1)} states, {nt.group(1)} transitions" if ns and nt else f"exit {r.code}: {(r.err + r.out).strip()[:200]}", "bisim")
 
     # -- 3. the models' own tables -------------------------------------------
@@ -1035,7 +1051,10 @@ class Harness:
         replay_file.write_text(text)
         r = run([self.l4.cmd[0], "run", "--fixed-now", FIXED_NOW, replay_file.name], cwd=d)
         (d / "l4-run.log").write_text(r.out + "\n--- stderr ---\n" + r.err)
-        blocks = self.run_blocks(r.out)
+        try:
+            blocks = self.run_blocks(r.out)
+        except ValueError as e:
+            return failed(f"{e}; see {d}/l4-run.log")
         kept = {(e["ledger"], e["cell"]): e["kept"] for st in g.states.values() for e in st["ledger"]}
         bad = []
         for path in paths:
@@ -1091,26 +1110,55 @@ class Harness:
                 continue
             body: list[str] = []
             j = i + 1
-            while j < len(lines) and not re.match(r"^(Ledger \(|Official record:|Trace:)", lines[j]):
+            while j < len(lines) and not re.match(r"^(Ledger \(|Ledger:$|Official record:|Trace:)", lines[j]):
                 body.append(lines[j][2:] if lines[j].startswith("  ") else lines[j])
                 j += 1
+            while body and not body[-1].strip():
+                body.pop()
+            # `l4 run` says where a number trace's clock stands in a NOTE line that follows the residual (#1149).
+            # The line is about the residual and not part of it, so it is dropped from the trailing run of NOTE lines only.
+            # Any other NOTE line stays, so a note the harness has not met still fails the comparison.
+            tail = len(body)
+            while tail > 0 and body[tail - 1].startswith("NOTE: "):
+                tail -= 1
+            body[tail:] = [b for b in body[tail:] if not b.startswith("NOTE: the clock stands at ")]
             while body and not body[-1].strip():
                 body.pop()
             ledgers: dict[str, list[tuple[str, str]]] = {}
             current = None
             for l in lines[j:]:
-                h = re.match(r"^Ledger \((.*)\):$", l)
+                h = re.match(r"^Ledger(?: \((.*)\))?:$", l)
                 if h:
-                    current = h.group(1)
+                    # a bare "Ledger:" is the anonymous own ledger (empty party key)
+                    current = h.group(1) or ""
                     continue
                 if l == "Official record:":
                     current = "OFFICIAL"
                     continue
+                if l == "Norm log:":
+                    current = "NORM LOG"  # FATE rows only, which no replay reads
+                    continue
                 if l.startswith("Trace:"):
                     break
-                e = re.match(r"^\s+(?:RECORD|COMMIT|ATTEST) `([^`]+)` IS (.*?)\s{3}\[", l)
-                if e and current:
-                    ledgers.setdefault(current, []).append((e.group(1), e.group(2)))
+                if l.strip() and not l[0].isspace():
+                    current = None  # some other section: its lines are not ledger rows
+                    continue
+                # `l4 run` prints each assignment row as RECORD (own ledger),
+                # ADVISE (a recipient-qualified RECORD; printed NOTIFY from #868
+                # until Meng's ruling of 2026-12-15, NORM-LOG-SPEC N5, renamed it)
+                # or COMMIT (official record; an ATTEST prints as COMMIT),
+                # and each norm-log row as FATE. Any other line in a ledger block
+                # (a new verb, a nested `a`'s `b` path) fails the replay by name
+                # rather than being dropped: a dropped row reads as an empty
+                # ledger and fails every replay with no word about why.
+                if current is None or not l.strip():
+                    continue
+                e = re.match(r"^\s+(RECORD|ADVISE|COMMIT) `([^`]+)` IS (.*?)\s{3}\[", l)
+                if e:
+                    if current != "NORM LOG":
+                        ledgers.setdefault(current, []).append((e.group(2), e.group(3)))
+                elif not re.match(r"^\s+FATE ", l):
+                    raise ValueError(f"l4 run printed a ledger line the harness does not read: {l.strip()!r}")
             res[int(m.group(1))] = ("\n".join(body), ledgers)
         return res
 

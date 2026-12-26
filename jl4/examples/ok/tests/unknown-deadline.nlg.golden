@@ -1,0 +1,5 @@
+executing contract `deliver within the notice` at 0 with the following events: party `Seller` did `deliver` at 3
+executing contract `deliver after the notice` at 0 with the following events: party `Seller` did `deliver` at 3
+executing contract `deliver within three days of the notice day` at 0 with the following events: party `Seller` did `deliver` at 3
+executing contract `both deliver within the notice` at 0 with the following events: party `Buyer` did `deliver` at 1 party `Seller` did `deliver` at 2
+executing contract `both deliver within thirty days of the notice day` at 0 with the following events: party `Buyer` did `deliver` at 1 party `Seller` did `deliver` at 2

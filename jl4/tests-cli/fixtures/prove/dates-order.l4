@@ -1,0 +1,65 @@
+-- `l4 prove` over the order of dates. daydate.l4 gives each of the comparisons
+-- an overload at DATE that compares the two dates' day numbers, and `l4 prove`
+-- reads that as the comparison of the dates, by year, month and day: the order
+-- of the evaluator's own dates, which it checks at each counterexample and at
+-- sample points of each proof. Each #ASSERT reads a section GIVEN.
+IMPORT daydate
+
+§ `The order of dates`
+    GIVEN a IS A DATE
+          b IS A DATE
+          c IS A DATE
+
+-- proved: any two dates are in one order or the other
+#ASSERT a AT MOST b OR b AT MOST a
+
+-- proved: and the order is transitive
+#ASSERT a AT MOST b AND b AT MOST c IMPLIES a AT MOST c
+
+-- proved: two dates each no later than the other are one date
+#ASSERT a AT MOST b AND b AT MOST a IMPLIES a EQUALS b
+
+-- proved: strictly before and strictly after are opposites
+#ASSERT (a LESS THAN b) EQUALS (b GREATER THAN a)
+
+-- proved: a date in an earlier year is an earlier date
+#ASSERT DATE_YEAR a LESS THAN DATE_YEAR b IMPLIES a LESS THAN b
+
+-- refuted: an earlier date is not in an earlier month (December before January)
+#ASSERT a LESS THAN b IMPLIES DATE_MONTH a AT MOST DATE_MONTH b
+
+-- refuted: nor on an earlier day of the month
+#ASSERT a LESS THAN b IMPLIES DATE_DAY a AT MOST DATE_DAY b
+
+-- proved: the later of two dates is no earlier than either
+#ASSERT `the later of` a b AT LEAST a AND `the later of` a b AT LEAST b
+
+-- proved: the earlier of two dates is no later than either
+#ASSERT `the earlier of` a b AT MOST a AND `the earlier of` a b AT MOST b
+
+-- proved: the words of daydate.l4 say the same as the operators
+#ASSERT (a `is before` b) EQUALS (a LESS THAN b) AND (a `is after` b) EQUALS (a GREATER THAN b)
+
+-- refuted: a rule of this file that compares two dates in its own way is read as it is written
+#ASSERT (`in an earlier year than` a b) EQUALS (a LESS THAN b)
+
+-- proved: a rule of this file that builds a date from a number inside a condition, where
+-- the safety check that runs first would refuse it were it not told that the lowering
+-- says where DATE_FROM_DMY makes no date
+#ASSERT `the earlier of a date and its Fourth of July` a AT MOST a
+
+-- proved: two dates that are not equal are in one order or the other (L4 has no
+-- operator for "is not", so this is NOT of EQUALS)
+#ASSERT (NOT (a EQUALS b)) IMPLIES (a LESS THAN b OR a GREATER THAN b)
+
+GIVEN x IS A DATE
+      y IS A DATE
+GIVETH A BOOLEAN
+`in an earlier year than` x y MEANS DATE_YEAR x LESS THAN DATE_YEAR y
+
+GIVEN x IS A DATE
+GIVETH A DATE
+`the earlier of a date and its Fourth of July` x MEANS
+    IF x LESS THAN DATE_FROM_DMY 4 7 (DATE_YEAR x)
+    THEN x
+    ELSE DATE_FROM_DMY 4 7 (DATE_YEAR x)

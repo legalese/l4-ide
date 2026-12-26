@@ -1,0 +1,14 @@
+-- The Catala witness gate (`l4 export catala`) shares the lowering that `l4 coverage` uses, and refuses a DATE
+-- even though `l4 coverage` reads one: this ladder over the order of a date against two dates written as YMD
+-- keeps the exhaustive grid, and says why. (A witness date is written DATE_FROM_DMY, which the Catala lowering
+-- does not read.)
+IMPORT daydate
+
+@export
+GIVEN d IS A DATE
+GIVETH A NUMBER
+`rate by date` d MEANS
+  BRANCH
+    IF d AT LEAST YMD 2021 1 1 THEN 0.40
+    IF d AT LEAST YMD 2001 1 1 THEN 0.25
+    OTHERWISE                       0.10

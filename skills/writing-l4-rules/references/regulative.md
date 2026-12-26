@@ -116,6 +116,7 @@ Result:
     BREACH
     BY Seller
     BECAUSE "the goods were not delivered within 3 days"
+    AT 3
 ```
 
 Breach reasons are the thing a legal reviewer or a downstream system actually reads, so every example in this file carries one. `SKILL.md` states the same rule under "Model obligations and deadlines".
@@ -195,13 +196,19 @@ without offering to remove it until the name itself is fixed.
 
 ## WITHIN — deadlines
 
-`WITHIN` takes a bare number. The unit is a convention of the file, not part of
-the language: `WITHIN 30` means thirty of whatever the file's clock counts, so
+`WITHIN` takes a bare number, or a calendar period from `IMPORT periods` (below).
+A bare number's unit is a convention of the file, not part of the language: `WITHIN 30` means thirty of whatever the file's clock counts, so
 record the unit once in a comment or in the name of the constant.
 
 ```l4
 PARTY Alice  MUST pay 100 WITHIN 30          -- days, by this file's convention
 ```
+
+With `IMPORT periods`, `WITHIN` and `AFTER` also take a calendar period, which records its unit:
+`WITHIN 2 months`, or `days`, `weeks` and `years`, each with a singular that goes with any count
+(`WITHIN 1 month`, `WITHIN 3 month`). A period is counted on a `#TRACE` that starts at a date and
+refused, when the rule reaches it, on one that starts at a number; see
+`doc/reference/regulative/periods.md`.
 
 A plain `WITHIN d` counts from where the obligation sits: at the top level,
 from when it was entered; under `HENCE`, from the act that completed the
@@ -234,8 +241,10 @@ non-actor on the roll (built 2026-09-16, `run-stack.l4`). Under a `LEST`,
 every failure but a `SHANT` violation, where the plain form counts from the
 act and `THE DEADLINE` is the window's end.
 
-`WITHIN 5 days` does not check unless `days` is defined; one line,
-`GIVEN n IS A NUMBER GIVETH A NUMBER DECIDE n days IS n`, makes it check. HOW it
+`WITHIN 5 days` does not check unless `days` is defined. `IMPORT periods`
+defines it, as a calendar period counted only on a trace that starts at a date;
+one line, `GIVEN n IS A NUMBER GIVETH A NUMBER DECIDE n days IS n`, also makes
+it check, as a plain number of the trace's units. Without either, HOW it
 fails depends on what is in scope (measured 2026-09-15): with no import and no
 other mixfix definition in the file, `days` is read as a function applied to
 `5` and the checker reports `could not find a definition for the identifier`;
@@ -266,7 +275,13 @@ program may not name a value `AFTER` (a backticked name is unaffected).
 - `AFTER (YMD 2026 6 10)`, `BEFORE (YMD 2026 6 30)` — the absolute forms. `WITHIN` takes a
   duration and `BEFORE` a date; `WITHIN (YMD …)` and `BEFORE 30` are check errors that name the
   other word. A date is refused by name at run time on a trace that starts `AT 0` (the clock is
-  not on the date-serial scale); stamp the trace `AT (DATE_SERIAL (YMD …))`.
+  not on the date-serial scale). Start the trace at a date instead, `AT (YMD …)`, and stamp each
+  event `AT (YMD …)`: a dated trace counts calendar days and, in text output, prints every instant
+  as a date with its weekday (`doc/reference/regulative/dated-traces.md`; the JSON outputs and
+  `l4 explore` print day numbers, and the `#TRACE` that `l4 explore` prints for you to paste back
+  writes each time as `DATE_FROM_DMY day month year`, unless the path has a time of day in it).
+  `AT (DATE_SERIAL (YMD …))` with serial stamps counts on the same days and prints them as
+  numbers.
 - Order: `AFTER` first, then `WITHIN` or `BEFORE`; `WITHIN 30 AFTER 3` is a parse error that
   says so. No `AFTER` on a join line; `BEFORE` on a join line is refused — write the date there
   as `WITHIN 0 OF date`.
@@ -285,7 +300,7 @@ breach; the obligation stays live with its clock untouched (its deadline, when i
 
 - **`RAND`** — parallel AND. All components must be fulfilled; if any side breaches, the compound breaches. When both sides are lost the breach names both sides' failures, left first, one line each with that side's own action-and-deadline or `BECAUSE` (`BY seller BECAUSE "…"` / `BY buyer BECAUSE "…"`).
 - **`ROR`** — parallel OR. Fulfilling any one side fulfills the compound; it breaches only when every side is lost, and then names every side's failure the same way.
-- **Which side dates a compound breach.** Only a missed deadline carries a time (the stamp of the event that revealed it); a declared `LEST BREACH` carries none. When both sides carry a time, the breach is dated at the earlier stamp for `RAND` and the later for `ROR`. When **either** side is a declared `LEST BREACH`, the pair counts as simultaneous and the date falls to the left side for `RAND` and the right for `ROR` — regardless of which side was actually lost first — which may mean no date at all. Only the date is affected; every side's own reason or deadline is printed either way.
+- **Which side dates a compound breach.** The compound is decided by the failure that took effect first for `RAND` and last for `ROR`, in whichever order the sides are written; a declared `BREACH` (any written `BREACH` except a plain `LEST BREACH` on one party's `MUST`, `SHANT` or `DO`, which is a missed deadline, as below: one with `BY` or `BECAUSE`, one reached through a name or an `IF`, or a `MAY`'s) takes effect when its `LEST` is reached, at the deadline that was missed. Only a missed deadline prints a date (the stamp of the event that revealed it), so when the deciding failure is a declared `BREACH` the breach prints with no date. A plain `LEST BREACH` on one party's `MUST`, `SHANT` or `DO` is not a declared breach: it means what leaving the `LEST` off means, a missed deadline that names the party. Every side's own reason or deadline is printed either way (measured 2026-12-09: `(Buyer MUST pay WITHIN 5) RAND (Seller MUST deliver WITHIN 3 LEST BREACH BY Seller BECAUSE "late")` prints no date; with the `WITHIN 3` made `WITHIN 10`, it is dated by the buyer's miss).
 - **Precedence:** `RAND` binds tighter than `ROR`, so `A ROR B RAND C` means `A ROR (B RAND C)`.
 
 ```l4
@@ -303,6 +318,10 @@ ROR
 (PARTY seller MUST `arrange pickup` WITHIN 7  HENCE FULFILLED
   LEST BREACH BY seller BECAUSE "no pickup arranged within 7 days")
 ```
+
+A requirement that some route avoid an act ("the buyer must not be required to collect") is a property of the routes and not a `SHANT`.
+Where the routes are branches of the rule, check on `unstable` that the act is not on every path to `FULFILLED`, with `l4 state-graph --dominators` (`main` 1.7.116 has no such flag); where they are a list in an offer, it is a clause of the offer's own check.
+Entry [5.16](source-patterns/05-duties-powers-consequences.md#e5-16) says how, and what the check does not tell you.
 
 `AND` and `OR` at the top level of a regulative rule are also accepted as composition forms in many programs; the authoritative semantics live at <https://legalese.com/l4/reference/regulative.md>.
 
@@ -426,7 +445,7 @@ An `elem` condition **beside** an `IN` roll is an ordinary narrowing condition a
 
 Say these plainly to a user rather than letting them discover them:
 
-- **A barrier's own `LEST BREACH` names NOBODY.** A barrier's `LEST` belongs to the join, not to any member, so it may not name `t` — the run refuses `LEST BREACH BY t` — and a bare `LEST BREACH` yields a bare `BREACH` with no party. A constant works, one party or a list (`LEST BREACH BY LIST theLandlord, theAgent BECAUSE "…"`), but is a party you chose, not the one who failed. Leave the `LEST` off and the breach names **every** member who failed, in roll order, each with their own deadline (built 2026-09-15); with a `LEST` that has to stay, who is outstanding shows up in the **residual**, not the breach. Use the fork if the failure has to name the member.
+- **A barrier's own `LEST BREACH` names NOBODY.** A barrier's `LEST` belongs to the join, not to any member, so it may not name `t` — the run refuses `LEST BREACH BY t` — and a bare `LEST BREACH` yields a bare `BREACH` with no party. A constant works, one party or a list (`LEST BREACH BY LIST theLandlord, theAgent BECAUSE "…"`), but is a party you chose, not the one who failed. Leave the `LEST` off and the breach names **every** member who failed, in roll order, each with their own deadline (built 2026-09-15); with a `LEST` that has to stay, who is outstanding shows up in the **residual**, not the breach. Use the fork if the failure has to name the member: under a fork, as on one party's duty, a plain `LEST BREACH` means what leaving the `LEST` off means and names the member who failed (since 2026-12-09).
 - **The count and measure joins are not built.** `ONCE SOME 2 OF … HAVE` and `ONCE sum OF amount AT LEAST rent` do not parse. Only `ONCE ALL HAVE` and `UPON EACH` do.
 - **`NO Tenant t MAY …`** is designed but not built; write the `SHANT` form.
 - **A residual barrier loses its join line**, so feeding a residual more events runs the members and not the join. Run the whole stream at once.
@@ -469,7 +488,9 @@ The `HENCE` branch reduces the balance; the `LEST` branch increases it with a pe
 L4 checks every rule whose `HENCE` or `LEST` leads back to itself, and gives one of three warnings (`doc/reference/regulative/rules-that-start-themselves-again.md` quotes each):
 
 - **"I could not check that this comes to an end"** when it cannot see that each new copy waits, for an event or for a deadline written as a number above 0.
-  The example above draws it unless `` `next due date` `` is a number written out in the same file: `` `next due date` MEANS 30 `` checks clean, and `` `next due date` MEANS 15 PLUS 15 `` warns (measured 2026-11-21), because L4 reads only a number written out there.
+  The example above checks clean, because its deadline is the number 30 written out.
+  Write `` WITHIN `next due date` `` in its place, and define the name, and it draws the warning unless `` `next due date` `` is a number written out in the same file: `` `next due date` MEANS 30 `` checks clean, and `` `next due date` MEANS 15 PLUS 15 `` warns (measured 2026-11-28 on the dev build), because L4 reads only a number written out there.
+  With no definition of the name at all it is an error (`check/unknown-identifier`), not this warning.
   If the rule does come to an end, write `@ends-because <reason>` on a line of its own above the rule the warning is shown on (the first, in the file, of rules that lead back to each other).
   That silences this warning only, and L4 shows the reason in an information message instead.
   A mark above another rule of the loop does not count.
@@ -601,6 +622,7 @@ saleContract MEANS
     (WAITUNTIL 4)
 -- Result: DEONTIC BREACHED: BREACH BY Seller
 --         BECAUSE "the goods were not delivered within 3 days"
+--         AT 3
 ```
 
 ---

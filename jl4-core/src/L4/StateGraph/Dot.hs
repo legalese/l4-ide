@@ -178,10 +178,11 @@ oneOfColor = "#fde8cc"
 -- it when the graph recorded one ('L4.StateGraph.stateConstruct').
 --
 -- The construct is not a second copy of the kind, because the map is not one
--- to one: @ROR@ and a regulative @IF@ are BOTH 'OneOf', so @ONE OF@ alone
--- cannot say whether the branch is a choice the obliged party makes or one the
--- facts make. Printing @ROR: ONE OF@ and @IF: ONE OF@ is the only place on the
--- page that distinction survives. @RAND: ALL OF@ gains less — a reader who
+-- to one: @ROR@, a regulative @IF@ and a regulative @CONSIDER@ are all
+-- 'OneOf', so @ONE OF@ alone cannot say whether the branch is a choice the
+-- obliged party makes or one the facts make. Printing @ROR: ONE OF@, @IF: ONE
+-- OF@ and @CONSIDER: ONE OF@ is the only place on the page that distinction
+-- survives. @RAND: ALL OF@ gains less — a reader who
 -- knows @RAND@ knows it is all of them — but the pairing reads as the keyword
 -- and its gloss, which is worth a line to the reader who does not.
 --

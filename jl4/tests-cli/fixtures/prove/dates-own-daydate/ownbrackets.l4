@@ -1,0 +1,62 @@
+-- A copy of the five definitions of daydate.l4 in which `Date` is NOT the library's: on the 17th
+-- of any month it is 1 January 1999. The name `Days to date[` has an opening square bracket and
+-- the unused local `zz]` has a closing one, which, with the text of the library's body written
+-- inside `zz]`, hid the whole real body from a check that dropped everything from a `[` to the
+-- next `]` (found by a refuter, 2026-12-18). The check now reads a name as one thing, so the
+-- brackets in it are not an annotation, and `Date` is refused as recursion, by name.
+GIVEN day   IS A NUMBER
+      month IS A NUMBER
+      year  IS A NUMBER
+GIVETH A DATE
+`Date` AKA `Days to date[` MEANS
+    IF day EQUALS 17 THEN DATE_FROM_DMY 1 1 1999 ELSE good
+    WHERE
+        good MEANS DATE_FROM_SERIAL (j PLUS md PLUS day MINUS 1)
+        j MEANS DATE_SERIAL (DATE_FROM_DMY 1 1 year)
+        md MEANS `Months since year start to days` month year
+        `zz]` MEANS DATE_FROM_SERIAL (jan1serial PLUS monthDays PLUS day MINUS 1)
+          WHERE
+            jan1serial MEANS DATE_SERIAL (DATE_FROM_DMY 1 1 year)
+            monthDays MEANS `Months since year start to days` month year
+
+GIVEN month IS A NUMBER
+      year  IS A NUMBER
+GIVETH A NUMBER
+`Months since year start to days` MEANS
+    IF    month LESS THAN 2
+    THEN  0
+    ELSE  `Days in month` m year
+              PLUS `Months since year start to days` (month MINUS 1) year
+    WHERE
+        m MEANS FLOOR month MINUS 1
+
+GIVEN month IS A NUMBER
+      year  IS A NUMBER
+GIVETH A NUMBER
+`Days in month` MEANS
+    IF       m EQUALS 4
+          OR m EQUALS 6
+          OR m EQUALS 9
+          OR m EQUALS 11
+    THEN  30
+    ELSE  IF    m EQUALS 2
+          THEN  IF    `is leap year` y
+                THEN  29
+                ELSE  28
+          ELSE  31
+    WHERE
+        m MEANS 1 PLUS (FLOOR month MINUS 1)
+                    MINUS (FLOOR ((month MINUS 1)
+                        DIVIDED BY `Months in a year`))
+                            TIMES `Months in a year`
+        y MEANS FLOOR year
+                    PLUS FLOOR (month DIVIDED BY `Months in a year`)
+
+GIVEN year IS A NUMBER
+GIVETH A BOOLEAN
+`is leap year` MEANS
+    (y MODULO 4 EQUALS 0 AND NOT y MODULO 100 EQUALS 0) OR y MODULO 400 EQUALS 0
+    WHERE
+        y MEANS FLOOR year
+
+`Months in a year` MEANS 12

@@ -47,6 +47,7 @@ import Optics ((^.), cosmosOf, foldMapOf, gplate)
 
 import L4.Annotation (getAnno)
 import L4.Docassemble.IR
+import L4.Elaborate (elaborateUpdates)
 import L4.Export
   ( DescFlags (..), ExportedFunction (..), ParsedDesc (..), TypeDescMap
   , buildTypeDescMap, getExportedFunctions, isExportedDecide, parseDescText )
@@ -528,8 +529,11 @@ noSideInputs :: DASideInputs
 noSideInputs = MkDASideInputs { siLetter = Nothing }
 
 lowerModule :: DASideInputs -> Module Resolved -> Either [LowerError] (DAPackage, FidelityReport)
-lowerModule side mod' =
-  case getExportedFunctions mod' of
+lowerModule side mod0 =
+  -- A record update is elaborated first, so that it lowers as the construction
+  -- it means (RECORD-UPDATE-SPEC R3.1).
+  let mod' = elaborateUpdates mod0
+  in case getExportedFunctions mod' of
     [] -> Left [MkLowerError "" "no @export-annotated DECIDE found to compile to docassemble"]
     efs ->
       let ctx     = buildCtx mod'

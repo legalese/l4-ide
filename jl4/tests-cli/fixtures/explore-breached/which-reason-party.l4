@@ -1,0 +1,26 @@
+-- legalese/l4-ide#1225, case 3, found by its review: the note for a BECAUSE that is
+-- worked out was decided by looking for the words " because " in the printed failure,
+-- and a party whose name has them (`carol because so`) hid it: exit 0 and the reason
+-- of the first history for both. The log says that a BECAUSE was given and not read,
+-- and the note is made from that.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF `carol because so`, gus
+DECLARE Step IS ONE OF go, stop
+
+GIVETH A DEONTIC Person Step
+`which reason` MEANS
+       (PARTY `carol because so` MAY go WITHIN 10 HENCE BREACH BY `carol because so` BECAUSE (CONCAT "w", "ent"))
+  ROR  (PARTY `carol because so` MAY stop WITHIN 10 HENCE BREACH BY `carol because so` BECAUSE (CONCAT "stop", "ped"))
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus BECAUSE "late")
+
+#TRACE `which reason` AT 0 WITH
+  PARTY `carol because so` DOES stop AT 0
+  PARTY `carol because so` DOES go AT 1
+  PARTY gus DOES go AT 1
+
+#TRACE `which reason` AT 0 WITH
+  PARTY `carol because so` DOES go AT 0
+  PARTY `carol because so` DOES stop AT 1
+  PARTY gus DOES go AT 1

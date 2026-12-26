@@ -1,0 +1,204 @@
+-- Value-actor agreement (rung 3) for an action written out in the obligation:
+-- the action's own constructor applied to its fields. A PARTY may only perform
+-- an action whose performer, the first actor field, is itself, so each PARTY
+-- below that names the other member in that field is rejected with the domain
+-- message ("`give a direction` is performed by `the Committee`, not by
+-- `the Council`").
+--
+-- The positive lock-in, including every spelling that is accepted because the
+-- performer cannot be read at check time, is in
+-- ok/regulative-value-actor-constructor.l4.
+
+DECLARE Who IS ONE OF `the Council`, `the Committee`, `the complainant`, `the solicitor`
+
+DECLARE Direction IS ONE OF dismiss, `refer back`
+
+DECLARE Step IS ONE OF
+    `refer the complaint` HAS `by` IS A Who
+    `give a direction`    HAS `by` IS A Who
+                              `the direction` IS A Direction
+    `copy to`             HAS `by` IS A Who
+                              `to` IS A Who
+
+-- (1) a single field: the performer is the party's opposite number
+GIVETH A DEONTIC Who Step
+`wrong party` MEANS
+    PARTY `the solicitor` MUST `refer the complaint` `the Council` WITHIN 10
+
+-- (2) a field after the performer is a literal member
+GIVETH A DEONTIC Who Step
+`wrong party, a field after` MEANS
+    PARTY `the Council` MUST `give a direction` `the Committee` dismiss WITHIN 10
+
+-- (3) a field after the performer is a name the pattern binds
+GIVETH A DEONTIC Who Step
+`wrong party, a bound name after` MEANS
+    PARTY `the Council` MUST `give a direction` `the Committee` d WITHIN 10
+
+-- (4) the performer is first and the recipient second: the first is the
+-- performer, and it is not the party
+GIVETH A DEONTIC Who Step
+`wrong party, a recipient after` MEANS
+    PARTY `the Council` MUST `copy to` `the Committee` `the Council` WITHIN 10
+
+-- (5) the same, under a HENCE of an obligation that is correct
+GIVETH A DEONTIC Who Step
+`wrong party under a HENCE` MEANS
+    PARTY `the Council` MUST `refer the complaint` `the Council` WITHIN 10
+    HENCE PARTY `the Committee` MUST `refer the complaint` `the Council` WITHIN 10
+
+-- (6) EXACTLY, the older spelling of a field that is a member
+GIVETH A DEONTIC Who Step
+`wrong party, EXACTLY` MEANS
+    PARTY `the Council` MUST `give a direction` (EXACTLY `the Committee`) dismiss WITHIN 10
+
+-- (7) an event: the same check on the other side of the contract, which has
+-- always run
+GIVETH A DEONTIC Who Step
+`right obligation` MEANS
+    PARTY `the Council` MUST `give a direction` `the Council` d WITHIN 10
+
+#TRACE `right obligation` AT 0 WITH
+    AT 1 PARTY `the Committee` DOES `give a direction` `the Council` dismiss
+
+-- Not rejected, and written to be read beside the rejections: the performer is a
+-- name the pattern binds, so nothing is decided, and the Committee after it is
+-- the recipient.
+GIVETH A DEONTIC Who Step
+`bound performer` MEANS
+    PARTY `the Council` MUST `copy to` someone `the Committee` WITHIN 10
+
+-- A party type whose constructors carry details: a bare constructor in the
+-- performer slot is compared, whatever else the type has.
+DECLARE Org IS ONE OF Acme, Beta, Person HAS name IS A STRING
+
+DECLARE OrgStep IS ONE OF
+    sign    HAS `by` IS AN Org
+    witness HAS `by` IS AN Org
+                `of` IS AN Org
+
+-- (8) rejected: Beta is a bare constructor, and it is not Acme
+GIVETH A DEONTIC Org OrgStep
+`beta signs for acme` MEANS
+    PARTY Acme MUST sign Beta WITHIN 10
+
+-- Not rejected: the performer is built with a field, so it is not read, and the
+-- Beta after it is not taken for it.
+GIVETH A DEONTIC Org OrgStep
+`a person witnesses` MEANS
+    PARTY Acme MUST witness (Person "Ms Ng") Beta WITHIN 10
+
+-- A record action written out, with a literal before the performer.
+DECLARE Message HAS
+    body IS A STRING
+    from IS A Who
+
+-- (9) rejected: a literal is not an actor field, so the performer is the
+-- Committee
+GIVETH A DEONTIC Who Message
+`a message from the committee` MEANS
+    PARTY `the Council` MUST Message "hello" `the Committee` WITHIN 10
+
+-- (10) rejected: a name bound in a STRING field settles nothing about who the
+-- performer is, and does not stop the reading
+GIVETH A DEONTIC Who Message
+`a message from the committee, text unnamed` MEANS
+    PARTY `the Council` MUST Message text `the Committee` WITHIN 10
+
+-- A field declared with a synonym of the party type is of the party type. What
+-- that decides when the field holds a name and not a member is in
+-- ok/regulative-value-actor-constructor.l4 (`pass it to the committee`).
+DECLARE Role IS A Who
+
+DECLARE Pass HAS
+    `passed by` IS A Role
+    `passed to` IS A Who
+
+-- (11) rejected: the performer field is a Role, a Role is a Who, and the
+-- Committee written in it is a bare member, so it is the performer
+GIVETH A DEONTIC Who Pass
+`passed by the committee` MEANS
+    PARTY `the Council` MUST Pass `the Committee` `the Council` WITHIN 10
+
+-- A field whose type is a type variable may be the party type. What that
+-- decides when the field holds a name is in the ok fixture (`a box`).
+DECLARE Boxed a HAS
+    first  IS AN a
+    second IS A Who
+
+-- (12) rejected: the first field is a bare member of the party type, whatever
+-- type it was declared with, so it is the performer
+GIVETH A DEONTIC Who (Boxed Who)
+`boxed by the committee` MEANS
+    PARTY `the Council` MUST Boxed `the Committee` `the Committee` WITHIN 10
+
+-- An event written with named fields is read on the declared fields too.
+GIVETH A DEONTIC Who Step
+`the council copies` MEANS
+    PARTY `the Council` MUST `copy to` `the Council` `the Committee` WITHIN 10
+
+-- (13) rejected: `by` is the Committee, and the party is the Council
+#TRACE `the council copies` AT 0 WITH
+    AT 1 PARTY `the Council` DOES `copy to` WITH
+                                      `by` IS `the Committee`
+                                      `to` IS `the Council`
+
+-- (14) rejected: `to` is written first and is the Council, but `by` is the
+-- performer, and it is the Committee
+#TRACE `the council copies` AT 0 WITH
+    AT 1 PARTY `the Council` DOES `copy to` WITH
+                                      `to` IS `the Council`
+                                      `by` IS `the Committee`
+
+-- (15) rejected: a parenthesised action in an obligation, with named fields
+GIVETH A DEONTIC Who Step
+`a direction by the committee, named` MEANS
+    PARTY `the Council` MUST (`give a direction` WITH `by` IS `the Committee`, `the direction` IS dismiss) WITHIN 10
+
+-- A pinned constant built with named fields is read on the declared fields, as
+-- an event written the same way is. `to` is written first, and is the Council;
+-- `by` is declared first, and is the Committee, so it is the performer.
+`a copy from the committee` MEANS
+    `copy to` WITH `to` IS `the Council`, `by` IS `the Committee`
+
+-- (16) rejected: the obligation
+GIVETH A DEONTIC Who Step
+`the council is to copy` MEANS
+    PARTY `the Council` MUST `a copy from the committee` WITHIN 10
+
+-- (17) rejected: the event that would record it
+#TRACE `the council is to copy` AT 0 WITH
+    AT 1 PARTY `the Council` DOES `a copy from the committee`
+
+-- A field declared with a synonym of some other type is not an actor field, so a
+-- name bound in it is passed over, and the next member is the performer.
+DECLARE Memo IS A STRING
+
+DECLARE Note HAS
+    text IS A Memo
+    by   IS A Who
+
+-- (18) rejected: `text` is a Memo, which is a STRING, and the performer is the
+-- Committee
+GIVETH A DEONTIC Who Note
+`a note by the committee` MEANS
+    PARTY `the Council` MUST Note words `the Committee` WITHIN 10
+
+-- The same through a synonym of a type applied to the constructor's own type
+-- variable: `Wrap a` is a `Pair a`, which is not a Who whatever `a` is.
+DECLARE Pair a IS ONE OF
+    pair HAS
+        left  IS AN a
+        right IS AN a
+
+DECLARE Wrap a IS Pair a
+
+DECLARE Holder a HAS
+    first IS A Wrap a
+    by    IS A Who
+
+-- (19) rejected: the name bound in `first` is passed over, and the performer is
+-- the Committee
+GIVETH A DEONTIC Who (Holder Who)
+`a holder by the committee` MEANS
+    PARTY `the Council` MUST Holder something `the Committee` WITHIN 10

@@ -267,6 +267,7 @@ run-lifecycle-values.l4:214:1-216:30:
   FULFILLED
 run-lifecycle-values.l4:218:1-220:30:
   PARTY Tenant OF "Bob" MUST Pay n PROVIDED (n AT LEAST THE JOIN) WITHIN 7 HENCE FULFILLED
+  NOTE: the clock stands at 9
 run-lifecycle-values.l4:229:27-32:
   I found a problem while checking the definition of `record the receipt`:
     In this action, `alice` refers to
@@ -295,8 +296,8 @@ run-lifecycle-values.l4:233:1-235:50:
       MUST Refund theLandlord
     before their deadline, which was at
       34
-  Ledger (Tenant OF &1436@run-lifecycle-values.l4):
-    RECORD `receipt` IS 4   [party=Tenant OF &1436@run-lifecycle-values.l4, source=RECORD, at=2025-01-31T15:45:30Z]
+  Ledger (Tenant OF "Alice"):
+    RECORD `receipt` IS 4   [party=Tenant OF "Alice", source=RECORD, at=2025-01-31T15:45:30Z]
 run-lifecycle-values.l4:246:27-32:
   I found a problem while checking the definition of `own arming, as a value`:
     In this action, `alice` refers to
@@ -398,8 +399,18 @@ run-lifecycle-values.l4:300:1-303:36:
   FULFILLED
 run-lifecycle-values.l4:305:1-308:36:
   DEONTIC BREACHED:
-    BREACH
-    BECAUSE "every member acted, but the last of them acted after the ONCE line's WITHIN deadline"
+    party
+      Tenant OF "Bob"
+    who did action
+      Sign OF (Tenant OF "Bob")
+    at
+      16
+    surpassed the deadline of party
+      Tenant OF "Bob"
+    who had to do obligatory action
+      MUST Sign t
+    before their deadline, which was at
+      15
 run-lifecycle-values.l4:316:36-47:
   I found a problem while checking the definition of `join line of an alias, nested`:
     In this action, `theLandlord` refers to
@@ -409,8 +420,18 @@ run-lifecycle-values.l4:316:36-47:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lifecycle-values.l4:324:1-327:36:
   DEONTIC BREACHED:
-    BREACH
-    BECAUSE "every member acted, but the last of them acted after the ONCE line's WITHIN deadline"
+    party
+      Tenant OF "Bob"
+    who did action
+      Sign OF (Tenant OF "Bob")
+    at
+      15
+    surpassed the deadline of party
+      Tenant OF "Bob"
+    who had to do obligatory action
+      MUST Sign t
+    before their deadline, which was at
+      10
 run-lifecycle-values.l4:348:27-32:
   I found a problem while checking the definition of `a value inside a handed-on obligation`:
     In this action, `alice` refers to
@@ -502,6 +523,7 @@ run-lifecycle-values.l4:384:47-58:
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
 run-lifecycle-values.l4:388:1-391:29:
   PARTY Tenant OF "Bob" MUST Pay n PROVIDED (n EQUALS THE JOIN) WITHIN 48 HENCE FULFILLED
+  NOTE: the clock stands at 12
 run-lifecycle-values.l4:393:1-396:30:
   FULFILLED
 run-lifecycle-values.l4:417:27-32:
@@ -582,8 +604,18 @@ run-lifecycle-values.l4:486:1-488:36:
   FULFILLED
 run-lifecycle-values.l4:490:1-492:36:
   DEONTIC BREACHED:
-    BREACH
-    BECAUSE "every member acted, but the last of them acted after the ONCE line's WITHIN deadline"
+    party
+      Tenant OF "Bob"
+    who did action
+      Sign OF (Tenant OF "Bob")
+    at
+      16
+    surpassed the deadline of party
+      Tenant OF "Bob"
+    who had to do obligatory action
+      MUST Sign t
+    before their deadline, which was at
+      15
 run-lifecycle-values.l4:504:26-29:
   I found a problem while checking the definition of `a broken prohibition, cured by a value`:
     In this action, `bob` refers to

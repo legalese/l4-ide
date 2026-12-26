@@ -1,0 +1,106 @@
+-- A side of a RAND runs another contract, and that run itself reads or records the
+-- cell that the other side records (legalese/l4-ide#1332). For the other side that
+-- happens when the side needs the run, and not at the run's own times.
+IMPORT prelude
+
+DECLARE Actor IS ONE OF P, Q, R, S
+DECLARE Act   IS ONE OF x, y, z
+
+GIVEN contract IS A DEONTIC Actor Act
+GIVETH A BOOLEAN
+`is met` contract MEANS
+    CONSIDER contract
+    WHEN FULFILLED THEN TRUE
+    OTHERWISE           FALSE
+
+GIVETH A DEONTIC Actor Act
+writer MEANS PARTY R MUST z WITHIN 90 HENCE COMMIT `cell` IS 1 HENCE FULFILLED
+
+GIVETH A DEONTIC Actor Act
+reader MEANS PARTY R MUST z PROVIDED (RECALL OFFICIAL's `cell`) EQUALS NOTHING WITHIN 90
+
+GIVEN day IS A NUMBER
+GIVETH A BOOLEAN
+`recorded, in a run to` day MEANS `is met` (EVALTRACE writer 0 (LIST (EVENT R z day)))
+
+GIVEN day IS A NUMBER
+GIVETH A BOOLEAN
+`not there, in a run to` day MEANS `is met` (EVALTRACE reader 0 (LIST (EVENT R z day)))
+
+-- Q records on day 2, by an act of its own.
+GIVEN condition IS A BOOLEAN
+GIVETH A DEONTIC Actor Act
+`P, and Q on day 2` condition MEANS
+    (PARTY P MUST x PROVIDED condition WITHIN 9)
+    RAND
+    (PARTY Q MUST y WITHIN 9 HENCE COMMIT `cell` IS 2 HENCE FULFILLED)
+
+-- Q's LEST records on day 2, and P's act on day 7 is the event that shows it.
+GIVEN condition IS A BOOLEAN
+GIVETH A DEONTIC Actor Act
+`P, and Q's miss on day 2` condition MEANS
+    (PARTY P MUST x PROVIDED condition WITHIN 9)
+    RAND
+    (PARTY Q MUST y WITHIN 2 LEST COMMIT `cell` IS 2 HENCE FULFILLED)
+
+-- 1 and 2. In time order, day 1 and then day 2. Both were stopped, at the run's day 40.
+#TRACE `P, and Q on day 2` (`recorded, in a run to` 40) AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 2
+
+#TRACE `P, and Q on day 2` (`not there, in a run to` 40) AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 2
+
+-- 3 and 4. One event shows Q's miss on day 2 and is P's act on day 7. The miss is
+-- recorded first (legalese/l4-ide#1200), so P's record on day 7 is the later one, and
+-- P's guard on day 7 sees Q's and is not met.
+#TRACE `P, and Q's miss on day 2` (`recorded, in a run to` 0) AT 0 WITH
+    PARTY P DOES x AT 7
+
+#TRACE `P, and Q's miss on day 2` (`not there, in a run to` 0) AT 0 WITH
+    PARTY P DOES x AT 7
+
+-- 5. Between the sides of a RAND inside the run, the run's own days count: R records
+-- on day 5, which shows S's miss on day 3, recorded before it.
+GIVETH A DEONTIC Actor Act
+`two writers` MEANS
+    (PARTY R MUST z WITHIN 9 HENCE COMMIT `cell` IS 1 HENCE FULFILLED)
+    RAND
+    (PARTY S MUST z WITHIN 3 LEST COMMIT `cell` IS 3 HENCE FULFILLED)
+
+#TRACE `P, and Q on day 2` (`is met` (EVALTRACE `two writers` 0 (LIST (EVENT R z 5)))) AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 2
+
+-- 6 and 7. Each side goes on from an earlier run of its own, so what it recorded
+-- there keeps its day: 1 and then 2, and 3 and then 2.
+GIVEN actor IS AN Actor
+      value IS A NUMBER
+      day   IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`left over` actor value day MEANS
+    EVALTRACE (PARTY actor MUST x HENCE COMMIT `cell` IS value HENCE PARTY actor MUST z) 0 (LIST (EVENT actor x day))
+
+#TRACE (`left over` P 1 1) RAND (`left over` Q 2 2) AT 5 WITH
+    PARTY P DOES z AT 6
+    PARTY Q DOES z AT 7
+
+#TRACE (`left over` P 1 3) RAND (`left over` Q 2 2) AT 5 WITH
+    PARTY P DOES z AT 6
+    PARTY Q DOES z AT 7
+
+-- 8. EVALTRACE handed on as a value. It was stopped, with P's record "at 40".
+GIVEN run IS A FUNCTION FROM (DEONTIC Actor Act) AND NUMBER AND (LIST OF EVENT Actor Act) TO (DEONTIC Actor Act)
+GIVETH A NUMBER
+`one, by` run MEANS IF `is met` (run (PARTY R MUST z) 0 (LIST (EVENT R z 40))) THEN 1 ELSE 0
+
+GIVETH A DEONTIC Actor Act
+`P by a function, and Q` MEANS
+    (PARTY P MUST x WITHIN 9 HENCE COMMIT `cell` IS (`one, by` EVALTRACE) HENCE FULFILLED)
+    RAND
+    (PARTY Q MUST y WITHIN 9 HENCE COMMIT `cell` IS 2 HENCE FULFILLED)
+
+#TRACE `P by a function, and Q` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 2

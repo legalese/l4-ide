@@ -1,17 +1,28 @@
--- | @l4 run FILE@ — typecheck and evaluate an L4 file, printing
+{-# LANGUAGE PatternSynonyms #-}
+
+-- | @l4 run FILE...@ — typecheck and evaluate L4 files, printing
 -- diagnostics and the results of every @#EVAL@ / @#EVALTRACE@ directive.
 --
 -- Text output by default; @--json@ flips to a machine-readable envelope
--- suitable for editors, CI, and the writing-l4-rules skill.
+-- suitable for editors, CI, and the writing-l4-rules skill. Given several
+-- files, it checks and evaluates a module that several of them import once
+-- ('overSeveralFiles').
 module L4.Cli.Run
   ( RunOptions(..)
   , runOptionsParser
+  , bareRunOptionsParser
   , runCmd
+  , runEvalConfig
+  , limitField
   ) where
 
-import Base (for_, toList)
+import Base (for, for_, toList)
+import Control.Exception (SomeAsyncException (..), SomeException, fromException, throwIO, try)
+import Control.Monad.IO.Class (liftIO)
 import Data.IORef (readIORef)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (isNothing)
+import System.Timeout (timeout)
 import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
@@ -19,25 +30,32 @@ import qualified Data.Aeson.Key as Key
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Options.Applicative
 import System.Exit (exitFailure, exitSuccess)
-import System.IO (stderr)
+import System.IO (stderr, stdout)
 
+import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
-import Language.LSP.Protocol.Types (normalizedFilePathToUri)
+import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri, normalizedFilePathToUri)
 
-import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson)
+import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson, withRunStop)
 import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), UserEvalException (..), stopsTheRun)
 import L4.Print (termNeedText)
-import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange, prettySrcRangeM)
+import L4.Evaluate.ValueLazy (NF (..))
+import L4.EvaluateLazy.Machine (pattern ValFulfilled)
+import L4.Lts.Explore (PassedEvent (..), PassedKind (..), Start (..), TraceOrigin (..), defaultExploreOptions, historyPassedOver, keepCells, passedOverText, readSitesOf, startsFromTraces)
+import L4.Lts.WhatIf (Rig (..))
+import L4.Syntax (Expr (Event))
 
 import L4.Cli.Common
+import L4.Cli.Explore (loadRig)
 
 ----------------------------------------------------------------------------
 -- Options
 ----------------------------------------------------------------------------
 
 data RunOptions = RunOptions
-  { runFile      :: FilePath
+  { runFiles     :: NonEmpty FilePath
   , runJsonOut   :: Bool
   , runTrace     :: TraceTextMode
   , runFixedNow  :: FixedNowOpt
@@ -45,9 +63,20 @@ data RunOptions = RunOptions
   }
 
 runOptionsParser :: Parser RunOptions
-runOptionsParser = RunOptions
-  <$> strArgument (metavar "FILE" <> help "Path to the .l4 file to evaluate")
-  <*> switch (long "json" <> help "Emit a JSON envelope instead of human text")
+runOptionsParser = runOptionsOver $
+  filesParser "Path to the .l4 file to evaluate. Give several to evaluate them in one run, which checks and evaluates a module that several of them import once"
+
+-- | The options of @l4 FILE@, with no subcommand, which takes one file. Were it
+-- to take several, a mistyped command followed by a file would be read as two
+-- files, and the file would be evaluated where there was a usage error before.
+bareRunOptionsParser :: Parser RunOptions
+bareRunOptionsParser = runOptionsOver $
+  (:| []) <$> strArgument (metavar "FILE" <> help "Path to the .l4 file to evaluate")
+
+runOptionsOver :: Parser (NonEmpty FilePath) -> Parser RunOptions
+runOptionsOver files = RunOptions
+  <$> files
+  <*> switch (long "json" <> help "Emit a JSON envelope instead of human text; with several files, one envelope a line")
   <*> option traceTextModeReader
         ( long "trace"
         <> short 't'
@@ -63,20 +92,169 @@ runOptionsParser = RunOptions
 -- Entry point
 ----------------------------------------------------------------------------
 
+-- | The config @l4 run@ evaluates under, before its limits ('withEvalLimits').
+-- A trace is collected only to be printed, and only by the text output:
+-- 'evalResultToJson' carries none, and collecting one under --json would cost
+-- time and memory for a value that is dropped. So --json asks for none.
+--
+-- For one file, the trace policy holds for that file alone ('traceOnlyFor'): a
+-- module it imports is evaluated with no trace, since @l4 run@ prints the
+-- results of that file and of no other module. Several files share the
+-- sessions their imports are evaluated in ('overSeveralFiles'), so there every
+-- module keeps the policy, as before (decided by Claude 2026-12-19, pending
+-- Meng's review).
+runEvalConfig :: RunOptions -> IO EvalConfig
+runEvalConfig opts = do
+  cfg <- makeRunEvalConfig traceMode opts.runFixedNow
+  pure $ case opts.runFiles of
+    file :| [] -> traceOnlyFor file cfg
+    _ -> cfg
+ where
+  traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
+
 runCmd :: RunOptions -> IO ()
 runCmd opts = do
-  -- A trace is collected only to be printed, and only by the text output:
-  -- 'evalResultToJson' carries none, and collecting one under --json would cost
-  -- time and memory for a value that is dropped (and put its text into the
-  -- diagnostics). So --json asks for none.
-  let traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
-  evalConfig <- withEvalLimits opts.runLimits =<< makeRunEvalConfig traceMode opts.runFixedNow
-  (errs, diags, (mTc, mEval)) <- runOneshotWithDiagnostics evalConfig opts.runFile \nfp -> do
-    let uri = normalizedFilePathToUri nfp
-    _ <- Shake.addVirtualFileFromFS nfp
-    mtc   <- Shake.use Rules.SuccessfulTypeCheck uri
-    meval <- Shake.use Rules.EvaluateLazy uri
-    pure (mtc, meval)
+  evalConfig <- withEvalLimits opts.runLimits =<< runEvalConfig opts
+  -- what a note on history events replays them under: the run's limits and
+  -- clock, but no trace, and a stop of its own, so that the note can never
+  -- stop the run
+  noteConfig <- withEvalLimits opts.runLimits =<< makeEvalConfig opts.runFixedNow
+  let runFile = runFileWith noteConfig
+  case opts.runFiles of
+    file :| [] -> do
+      run <- runOneshotWithDiagnostics evalConfig file runFile
+      passed <- reportRun opts evalConfig file run
+      if passed then exitSuccess else exitFailure
+    files ->
+      -- One run stop for all the files: a time or memory limit stops the
+      -- command, as it stops a run of one file. The files done before it keep
+      -- their verdicts; the file where it happened and every later one fail
+      -- and say why. Later files are still type-checked (decided by Claude
+      -- 2026-12-11, pending Meng's review).
+      overSeveralFiles "l4 run" opts.runJsonOut evalConfig files runFile (reportRun opts evalConfig) \ file why ->
+        if opts.runJsonOut
+          then putEnvelope file False [why] []
+          else Text.hPutStrLn stderr why
+
+-- | What @l4 run@ asks of the pipeline about one file.
+runFileWith :: EvalConfig -> NormalizedFilePath -> Action (Maybe Rules.TypeCheckResult, Maybe [EvalDirectiveResult])
+runFileWith noteConfig nfp = do
+  let uri = normalizedFilePathToUri nfp
+  _ <- Shake.addVirtualFileFromFS nfp
+  -- The export check's warnings, as @l4 check@ prints them, so an author who
+  -- only runs a file sees them too.
+  _     <- Shake.use Rules.ExportCheck uri
+  mtc   <- Shake.use Rules.SuccessfulTypeCheck uri
+  meval <- Shake.use Rules.EvaluateLazy uri
+  noted <- traverse (withHistoryNotes noteConfig uri) meval
+  pure (mtc, noted)
+
+-- | legalese/l4-ide#1232: a @#TRACE@ whose result is @FULFILLED@ although an
+-- event of its history was taken by no obligation says so, in a note under the
+-- result. That is the silent failure: the author expected a breach, an event
+-- was passed over, and nothing in the result tells them.
+--
+-- Of the events @l4 explore --from-trace@ lists as HISTORY EVENTS PASSED OVER,
+-- it names those that no obligation took and that did nothing else
+-- ('PassedPlain'), in the words of that line ('passedOverText'; a dated trace's
+-- events are printed there as day numbers and here as dates) and from the same
+-- replay ('historyPassedOver'). The others are left out. A late event, whose
+-- only effect was to move the clock past a deadline, is how a breach is
+-- tested (and 220 of the 280 late events of this repository's examples are in
+-- traces that end in breach), unless some other obligation turned it away: it
+-- was for another party, or wanted another act, or its guard was false. Then
+-- it is named, with "it also moved the clock past a deadline" (found by a
+-- review: a ban's wrong-party act was lost whenever an unrelated permission's
+-- window closed at it). An early act has a note of its own (R-X6). An event
+-- after the contract had ended is, in the 11,500 traces that
+-- @l4 explore --from-trace@ read in the corpus repository on 2026-12-23 (333
+-- of them have one, in a trace that ends @FULFILLED@), what an author who
+-- expects @FULFILLED@ writes. Measured on the same traces, the note shows in
+-- 15 of them (0.13%), and in 20 of the 1,457 of this repository's examples
+-- (1.4%).
+--
+-- It is a note: the result, the other notes and the exit status are as they
+-- were. A replay that fails or takes over a minute gives no note. Decided by
+-- Claude 2026-12-23 (assumed, not ruled), pending Meng's review.
+withHistoryNotes :: EvalConfig -> NormalizedUri -> [EvalDirectiveResult] -> Action [EvalDirectiveResult]
+withHistoryNotes cfg uri results
+  | not (any fulfilled results) = pure results
+  | otherwise = Shake.use Rules.SuccessfulTypeCheck uri >>= \ case
+      Nothing -> pure results
+      Just tc -> do
+        (rig, imported) <- loadRig cfg uri tc
+        case startsFromTraces Nothing Nothing rig.rigModule of
+          Left _ -> pure results
+          Right starts -> do
+            let sites = keepCells [] (readSitesOf rig.rigModule imported)
+            for results \ r -> case lineOf r of
+              -- a history of nothing but WAITUNTILs has no event to pass over
+              Just line | fulfilled r
+                        , s : _ <- [ s | s <- starts, (s.stFrom >>= (.toLine)) == Just line, any isEvent s.stHistory ] -> do
+                -- each trace's replay stops on its own: the stop is one shared
+                -- by every evaluation under 'noteConfig', so a limit passed in
+                -- one trace's replay refused every evaluation of the next, and
+                -- each of its events was read as taken by nobody
+                -- (legalese/l4-ide#1349; decided by Claude 2026-12-25, pending
+                -- Meng's review)
+                replayed <- liftIO (bestEffort (do
+                  fresh <- withRunStop rig.rigConfig
+                  timeout 60000000 (historyPassedOver defaultExploreOptions sites rig {rigConfig = fresh} s)))
+                pure case replayed of
+                  Just (Just (Just passed)) | Just note <- historyNote passed -> r {notes = r.notes <> [note]}
+                  _ -> r
+              _ -> pure r
+  where
+    lineOf r = (.start.line) <$> r.range
+    isEvent = \ case
+      Event {} -> True
+      _ -> False
+    fulfilled r = case r.result of
+      Reduction (Reduced (MkNF ValFulfilled)) -> True
+      _ -> False
+
+-- | Do the work, or give up on it with nothing: what a note is worth is less
+-- than what stopping the run for it would cost. An interrupt, or running out
+-- of memory, still stops the command.
+bestEffort :: IO a -> IO (Maybe a)
+bestEffort work = try work >>= \ case
+  Right a -> pure (Just a)
+  Left (e :: SomeException)
+    | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
+    | otherwise -> pure Nothing
+
+-- | The note for the 'PassedPlain' events among these, if there are any: the
+-- coverage line's words, which obligations looked at each and what they made
+-- of it, and what the note does not do.
+historyNote :: [PassedEvent] -> Maybe Text
+historyNote passed = case concatMap noted passed of
+  [] -> Nothing
+  plain -> Just (Text.unwords (
+    [ passedOverText plain <> "." ]
+    <> looked plain
+    <> [ "This note changes neither the result nor the exit status; `l4 explore FILE --from-trace` lists these and any others." ]))
+  where
+    -- An event that only moved the clock past a deadline is how a breach is
+    -- tested, unless some other obligation looked at it and turned it away (it
+    -- was for another party, or wanted another action, or its guard was
+    -- false): then it was passed over as well, and it is said so.
+    noted p = case p.peKind of
+      PassedPlain -> [p]
+      PassedLate | not (null p.peLooks) ->
+        [p {peWhy = "no obligation took it; it also moved the clock past a deadline"}]
+      _ -> []
+    -- what looked at each event: said once when it was the same for all
+    looked ps = case [ p.peLooks | p <- ps ] of
+      l : ls | not (null l), all (== l) ls ->
+        [ (if null ls then "It" else "Each") <> " was looked at by " <> Text.intercalate " and " l <> "." ]
+      _ -> [ "Event " <> Text.pack (show p.peIndex) <> " was looked at by " <> Text.intercalate " and " p.peLooks <> "."
+           | p <- ps, not (null p.peLooks) ]
+
+-- | Print what running one file gave, and say whether it passed. Call it before
+-- the next file is started, so that the run stop it reads is the one as this
+-- file left it.
+reportRun :: RunOptions -> EvalConfig -> FilePath -> FileRun (Maybe Rules.TypeCheckResult, Maybe [EvalDirectiveResult]) -> IO Bool
+reportRun opts evalConfig file (errs, diags, (mTc, mEval)) = do
   -- smucclaw/l4-ide#1075, ruling L2: a time or memory stop stops the run.
   -- When it was an imported file's own #EVAL that went over, no result of
   -- this file need say so (this file may have none), so the run fails here
@@ -128,34 +306,61 @@ runCmd opts = do
 
   if opts.runJsonOut
     then do
-      BSL8.putStrLn $ Aeson.encode $ Aeson.object
-        [ Key.fromString "file"        Aeson..= opts.runFile
-        , Key.fromString "ok"          Aeson..= overallOk
-        , Key.fromString "diagnostics" Aeson..= diagnosticsToJson errs
-        , Key.fromString "results"     Aeson..= map evalResultToJson evalResults
-        ]
+      putEnvelope file overallOk errs evalResults
       for_ stopUnsaid (Text.hPutStrLn stderr)
-      if overallOk then exitSuccess else exitFailure
     else do
       -- Plain text: diagnostics first (stderr), then eval results (stdout).
       putDiagnostics errs
       for_ (zip [1 :: Int ..] evalResults) \(idx, r) ->
-        Text.putStrLn (renderEvalOutput opts.runTrace idx r <> "\n")
+        -- A result can be long (a trace), so it is written as
+        -- 'putDiagnostics' writes, and keeps every CR LF on Windows.
+        hPutLines stdout [renderEvalOutput opts.runTrace idx r <> "\n"]
       if overallOk
-        then do
+        then
           -- Only say "success" when there are no eval results, so output
           -- stays grep-friendly and CI-readable.
           if null evalResults
             then Text.putStrLn "Checking succeeded."
             else pure ()
-          exitSuccess
-        else do
+        else
           case (stopUnsaid, errs) of
             (Just said, _) -> Text.hPutStrLn stderr said
             (Nothing, []) | null evalResults ->
                  Text.hPutStrLn stderr "Run failed (file may be empty, unparseable, or not found)"
             _ -> pure ()
-          exitFailure
+  pure overallOk
+
+-- | The @--json@ object of one file.
+putEnvelope :: FilePath -> Bool -> [Text] -> [EvalDirectiveResult] -> IO ()
+putEnvelope file ok errs results =
+  BSL8.putStrLn $ Aeson.encode $ Aeson.object
+    [ Key.fromString "file"        Aeson..= file
+    , Key.fromString "ok"          Aeson..= ok
+    , Key.fromString "diagnostics" Aeson..= diagnosticsToJson errs
+    , Key.fromString "results"     Aeson..= map evalResultToJson results
+    ]
+
+-- | smucclaw/l4-ide#1075: a directive the machine stopped for going over
+-- a budget says which one, as jl4-service's "@limit" does, so that a
+-- consumer can tell "stopped" from "wrong" without reading the text.
+-- One that was not evaluated, because an earlier one stopped the run,
+-- names that limit too, and says it was not evaluated (decided by
+-- Claude 2026-11-21, pending Meng's review). Only such directives have the keys. The names of the counted
+-- budgets are decided by Claude 2026-11-21, pending Meng's review.
+limitField :: EvalException -> [(Key.Key, Aeson.Value)]
+limitField = \ case
+  UserEvalException (OverBudget b)     -> [Key.fromString "limit" Aeson..= budgetName b]
+  UserEvalException (NotEvaluated b _) ->
+    [Key.fromString "limit" Aeson..= budgetName b, Key.fromString "evaluated" Aeson..= False]
+  _                                    -> []
+
+budgetName :: Budget -> Text
+budgetName = \ case
+  OpenObligations {}     -> "obligations"
+  JoinedBreaches {}      -> "breaches"
+  ClosureApplications {} -> "steps"
+  TimeLimit {}           -> "time"
+  MemoryLimit {}         -> "memory"
 
 -- | Does this result say that the run stopped: it went over the time or
 -- memory limit, or was not evaluated because an earlier one did?
@@ -203,7 +408,7 @@ evalDirectiveFailsRun r = case r.result of
 ----------------------------------------------------------------------------
 
 evalResultToJson :: EvalDirectiveResult -> Aeson.Value
-evalResultToJson MkEvalDirectiveResult{range = mRange, result, trace = _, notes = ns} =
+evalResultToJson MkEvalDirectiveResult{range = mRange, result, trace = mTrace, notes = ns0, presumed} =
   Aeson.object $
     [ Key.fromString "range" Aeson..= fmap prettySrcRange mRange
     , Key.fromString "kind"  Aeson..= kindText
@@ -215,6 +420,9 @@ evalResultToJson MkEvalDirectiveResult{range = mRange, result, trace = _, notes 
     -- the silent nullity R-X6 forbids (adversarial pass of 2026-09-16, G1).
     <> [ Key.fromString "notes" Aeson..= ns | not (null ns) ]
   where
+    -- and each TYPICALLY default the run took (W11): a consumer that read only
+    -- "value" would be handed an answer that rests on a presumption, unsaid
+    ns = ns0 <> defaultNotes mTrace presumed
     (kindText, valueJson, errorField) = case result of
       Assertion Holds         -> ("assertion" :: Text, Aeson.Bool True, [])
       Assertion Fails         -> ("assertion", Aeson.Bool False, [])
@@ -259,23 +467,3 @@ evalResultToJson MkEvalDirectiveResult{range = mRange, result, trace = _, notes 
       Reduction (ReducedErrored exc) ->
         ("error", Aeson.String (Text.unlines ("evaluation exception:" : prettyEvalException exc)), limitField exc)
       Reduction (Reduced val) -> ("value", Aeson.String (renderEvalValue (Reduction (Reduced val))), [])
-    -- smucclaw/l4-ide#1075: a directive the machine stopped for going over
-    -- a budget says which one, as jl4-service's "@limit" does, so that a
-    -- consumer can tell "stopped" from "wrong" without reading the text.
-    -- One that was not evaluated, because an earlier one stopped the run,
-    -- names that limit too, and says it was not evaluated (decided by
-    -- Claude 2026-11-21, pending Meng's review). Only such directives have the keys. The names of the counted
-    -- budgets are decided by Claude 2026-11-21, pending Meng's review.
-    limitField :: EvalException -> [(Key.Key, Aeson.Value)]
-    limitField = \ case
-      UserEvalException (OverBudget b)     -> [Key.fromString "limit" Aeson..= budgetName b]
-      UserEvalException (NotEvaluated b _) ->
-        [Key.fromString "limit" Aeson..= budgetName b, Key.fromString "evaluated" Aeson..= False]
-      _                                    -> []
-    budgetName :: Budget -> Text
-    budgetName = \ case
-      OpenObligations {}     -> "obligations"
-      JoinedBreaches {}      -> "breaches"
-      ClosureApplications {} -> "steps"
-      TimeLimit {}           -> "time"
-      MemoryLimit {}         -> "memory"

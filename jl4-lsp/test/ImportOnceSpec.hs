@@ -100,6 +100,18 @@ about name needle ds =
   , needle `T.isInfixOf` d.fdLspDiagnostic._message
   ]
 
+-- | The results of evaluation reported for the file called @name@ that hold
+-- @needle@. Matched by the diagnostic's source as well as its text, because
+-- another diagnostic of the file can hold the same digits: for example an
+-- import error that lists the test's temporary directory, whose name holds the
+-- process id.
+evalResultsAbout :: String -> T.Text -> [FileDiagnostic] -> [FileDiagnostic]
+evalResultsAbout name needle ds =
+  [ d
+  | d <- about name needle ds
+  , d.fdLspDiagnostic._source == Just "eval"
+  ]
+
 -- | A function of one number called @name@ with the given body.
 fun :: T.Text -> T.Text -> T.Text
 fun name body = T.unlines ["GIVEN x IS A NUMBER", "GIVETH A NUMBER", name <> " x MEANS " <> body, ""]
@@ -208,7 +220,30 @@ evaluatedOnce = describe "a module reached by more than one import path, when th
     (diags, mTc) <- runTree "diamond-eval" Run files "top"
     isJust mTc `shouldBe` True
     -- tp 1 = lf 1 PLUS rt 1, and each reads base: (101 PLUS 1) PLUS (101 PLUS 2)
-    length (about "top" "205" diags) `shouldBe` 1
+    length (evalResultsAbout "top" "205" diags) `shouldBe` 1
+
+  -- With no error anywhere, the run does evaluate the importer, on top of the
+  -- heaps of its imports, and its result reads from the module the two paths
+  -- share. This pins the value, and that a run evaluates at all, NOT that the
+  -- shared module is evaluated once: the importer is the entry file, so its
+  -- result is published once however its imports' heaps are built; a run of
+  -- the importer publishes nothing for the shared module (measured: none of
+  -- bottom's results); and the logs the run returns hold diagnostics, not the
+  -- rules it ran. Nothing here grows with the number of paths, so evaluating
+  -- the shared module once per path would pass. What keeps it to once is that
+  -- the rule which builds a module's heap, 'GetLazyEvaluationDependenciesFile',
+  -- is keyed by the file alone.
+  it "evaluates the importer over a module that two paths lead to (how often that module is evaluated is not guarded)" $ do
+    let files =
+          [ ("bottom", withEval)
+          , ("left", "IMPORT bottom\n\n" <> fun "lf" "base x PLUS 1")
+          , ("right", "IMPORT bottom\n\n" <> fun "rt" "base x PLUS 2")
+          , ("top", "IMPORT left\nIMPORT right\n\n" <> fun "tp" "lf x PLUS rt x" <> "#EVAL tp 1\n")
+          ]
+    (diags, mTc) <- runTree "diamond-eval" Run files "top"
+    isJust mTc `shouldBe` True
+    -- tp 1 = lf 1 PLUS rt 1, and each reads base: (101 PLUS 1) PLUS (101 PLUS 2)
+    length (evalResultsAbout "top" "205" diags) `shouldBe` 1
 
 cyclesAndMissingModules :: Spec
 cyclesAndMissingModules = describe "what the change leaves as it was" $ do
@@ -252,4 +287,4 @@ cyclesAndMissingModules = describe "what the change leaves as it was" $ do
     length (about "lonely" "depends on itself" diags) `shouldBe` 0
     -- the rest of the file is still checked and run
     isJust mTc `shouldBe` True
-    length (about "lonely" "101" diags) `shouldBe` 1
+    length (evalResultsAbout "lonely" "101" diags) `shouldBe` 1

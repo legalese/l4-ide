@@ -37,8 +37,7 @@
 --   times, EVERY-EACH-QUANTIFIER-SPEC §5.2.1). The animator must not draw
 --   that as several events. A barrier's STATE-layer @LEST@ (@ONCE ALL HAVE
 --   WITHIN d@ missed, 'JoinExpired') is handed the members' own stream
---   from the first event past the state deadline on (@BarrierTrim@,
---   2026-09-16), and since 2026-09-19 (R6\/S3) its second looks are marked
+--   from the event past the state deadline on, and since 2026-09-19 (R6\/S3) its second looks are marked
 --   too: a look, anywhere under that hand-off, at an event one of the
 --   barrier's members had already looked at — the completion that landed
 --   after the deadline, and whatever the members passed over on the way to
@@ -50,10 +49,7 @@
 --   events counts every 'Reoffered' step as zero, whichever layer handed
 --   the event on (pinned by DeonticStepSpec case 18). What is NOT marked:
 --   a look by a sibling operand of an @AND@\/@OR@ at an event the other
---   operand also looked at (two obligations, one stream, no hand-off), and
---   the barrier's HENCE, whose stream starts after the FIRST completion in
---   roll order at the latest stamp — a later-roll member's same-stamp
---   completion can sit in it, and is looked at again unmarked.
+--   operand also looked at (two obligations, one stream, no hand-off).
 --
 -- == Loud and silent
 --
@@ -143,6 +139,13 @@ data DeonticStep = MkDeonticStep
     -- step's fate, where it is not 'dsClock'. Set on a barrier's 'JoinFailed'
     -- step only: the member failure's revealing event. 'Nothing' everywhere
     -- else, and the step log's consumers never read it
+  , dsOwn :: !Bool
+    -- ^ the step was taken by the run that the directive asks for. 'False'
+    -- where that run needed the value of another one: an @EVALTRACE@ in a
+    -- @PROVIDED@ or a @HENCE@, or the earlier call that this one goes on from.
+    -- Such a run has a clock and events of its own, which say nothing of where
+    -- the directive's run stands (legalese/l4-ide#1314). Set in
+    -- 'L4.EvaluateLazy.Machine.logStepAt'
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -163,17 +166,19 @@ data NormKey = MkNormKey
     -- Under an @EVERY@, each member's obligation is its own entry, in roll
     -- order. Always @0@ when the log is off.
   , nkBearer     :: !(Maybe Text)
-    -- ^ the party, keyed exactly as the ledger keys it
-    -- ('L4.EvaluateLazy.Machine.partyKeyWHNF'; for a constructor party that
-    -- is its pretty layout, unforced fields and all). 'Nothing' when the
+    -- ^ the party, as 'L4.EvaluateLazy.Machine.partyKeyWHNF' prints it: a
+    -- party with fields holds their heap addresses, so this is the key of its
+    -- ledger only for one without. 'Nothing' when the
     -- machine has not forced the party expression yet: a @PARTY p@
     -- obligation evaluates @p@ lazily, on the match path at @Contract6@ and
     -- on the expiry path at @ResolveParty@. The log PEEKS and never forces,
     -- so a 'Waiting' step before any event, or an expiry that goes straight
-    -- to a breach with a computed party, may not know its bearer (a nullary
-    -- constructor party is allocated as a value and is known). Under an
-    -- @EVERY@ the roll call forces every member, so members always know
-    -- theirs.
+    -- to a breach with a computed party, may not know its bearer. A party
+    -- written as a constructor that takes nothing (@PARTY Buyer@) is the
+    -- exception: the environment holds it evaluated, so arming reads it off
+    -- ('L4.EvaluateLazy.Machine.peekConstant') and it is known from the start.
+    -- Under an @EVERY@ the roll call forces every member, so members always
+    -- know theirs.
     --
     -- This is the key the cast register ('DeonticLog.dlMembers') is looked
     -- up by, which is why it stays beside 'nkBearerName' rather than being
@@ -203,7 +208,9 @@ data NormKey = MkNormKey
     -- witness is @ok/every/run-lest.l4@'s trace at :108). 'Nothing' for an
     -- obligation whose party arrived as a value rather than an expression —
     -- an @EVERY@ member, whose bearer the roll call has forced and 'nkBearer'
-    -- always knows — and for a join's own key. A consumer that prints it
+    -- always knows — for one whose party is a constructor that takes nothing,
+    -- which is known as a value from arming and has no use for its written
+    -- form, and for a join's own key. A consumer that prints it
     -- must mark it as the written form: a name is not a resolved party, and
     -- @theLandlord@ and @Landlord OF "Ms Ng"@ do not compare by equality.
   , nkModal      :: !DeonticModal
@@ -235,6 +242,12 @@ data NormKey = MkNormKey
     -- n nested compounds, is built once per compound and not copied per norm.
     -- Empty outside every
     -- compound, and always empty unless the norm log writer is on
+  , nkResumes :: !(Maybe Int)
+    -- ^ the 'nkActivation', at the same site, of the entry this one goes on
+    -- from: an obligation an earlier run left waiting (@EVALTRACE@ on what an
+    -- earlier @EVALTRACE@ returned) and this one applies to more events. That
+    -- entry's 'Waiting' step then says where the earlier run ended, and not
+    -- where the contract stands
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -370,9 +383,9 @@ data StepOutcome
     -- (if any) met; the shared @HENCE@ runs. Also logged for an empty cast,
     -- which is vacuously satisfied.
   | JoinExpired !Branch !Rational
-    -- ^ the @EVERY@ barrier: every arm satisfied, but the last of them after
-    -- the @ONCE … WITHIN@ deadline (carried); the shared @LEST@ runs, or
-    -- the compound breaches
+    -- ^ the @EVERY@ barrier: its @ONCE … WITHIN@ deadline (carried) has passed
+    -- before every arm was satisfied, whether or not one was satisfied since;
+    -- the shared @LEST@ runs, or the compound breaches
   | JoinFailed !Branch
     -- ^ the @EVERY@ barrier: a member definitively did not complete. To
     -- @LEST@ when the barrier has one; to a breach when the member's own
@@ -408,7 +421,8 @@ data Branch
 -- whether the barrier fires is decided after it, by the @ONCE … WITHIN@
 -- check ('JoinExpired' is the other answer). So a barrier's log reads
 -- @MemberSatisfied 1 3@, @MemberSatisfied 2 3@, @MemberSatisfied 3 3@, and
--- then either 'JoinReleased' or 'JoinExpired'.
+-- then either 'JoinReleased' or 'JoinExpired'; the second can also come before
+-- every arm is satisfied.
 data JoinProgress
   = MemberSatisfied { done :: !Int, total :: !Int }
     -- ^ barrier: this member's arm is now satisfied, @done@ of @total@.
@@ -495,8 +509,11 @@ data BreachSummary = MkBreachSummary
 data FailureSummary
   = MissedSummary !(Maybe Text) !Text !Rational
     -- ^ the party (if forced), the action it owed (printed), the deadline it missed
-  | DeclaredSummary !NamedParty !(Maybe Text)
-    -- ^ @BREACH [BY p] [BECAUSE r]@: whom @BY@ named, the reason (if any, and forced)
+  | DeclaredSummary !NamedParty !(Maybe Text) !Bool
+    -- ^ @BREACH [BY p] [BECAUSE r]@: whom @BY@ named, the reason (if any, and read: a
+    -- text written out is read where nothing has evaluated it, a name that holds a
+    -- text is read, and nothing else is forced), and whether a @BECAUSE@ was given
+    -- that the log did not read, which a reader must not take for none
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
 
@@ -541,6 +558,9 @@ data DeonticLog = MkDeonticLog
     -- the machine never reads. Keyed by the join too, so that a sibling
     -- barrier's members, or an @AND@ operand that scanned the same cells
     -- earlier, do not make a fresh look read as a second one.
+  , dlAnswered    :: !(IORef Bool)
+    -- ^ the directive's answer is known, and only being worked out for printing
+    -- ('dsOwn')
   , dlKeepSteps   :: !Bool
     -- ^ keep the steps in 'dlSteps'. 'True' for the step log
     -- ('L4.EvaluateLazy.captureDeonticSteps'); 'False' when the log is here
@@ -560,17 +580,19 @@ data DeonticLog = MkDeonticLog
   , dlEpoch       :: !Int
     -- ^ which evaluation's table a key in 'dlOrigins' belongs to: unique per
     -- log, so a key made by another directive's log is told from this one's
-  , dlCompounds   :: !(IORef (Map Int (NormRef, [NormRef])))
+  , dlCompounds   :: !(IORef (Map Int (NormRef, [NormRef], [(Int, Int)])))
     -- ^ the sibling-check scope of each @AND@\/@OR@ application the writer
     -- has seen start, with the identity its join entry carries (review of P1,
-    -- W3c) and the compounds it is an operand of, innermost first (P2).
+    -- W3c), the compounds it is an operand of, innermost first (P2), and the
+    -- operand path it started on, which its own entry is tagged with (N18).
     -- Written only when 'dlWriteFates' is on
-  , dlPendingArmed :: !(IORef [(NormKey, Reference, Maybe Rational)])
+  , dlPendingArmed :: !(IORef [(NormKey, Reference, Maybe Rational, [(Int, Int)])])
     -- ^ norms armed while their arming clock was still an unevaluated thunk,
     -- NEWEST first (an append here made an @EVERY@ with many members
     -- quadratic: review of P1, cost), each with the reference holding that
-    -- clock and the observed stamp of the hand-off that armed it, if there
-    -- was one. The writer only peeks, and a root norm's clock is forced at
+    -- clock, the observed stamp of the hand-off that armed it, if there
+    -- was one, and the operand path it was armed on (N18). The writer only
+    -- peeks, and a root norm's clock is forced at
     -- its first event, so an 'Armed' entry written at the moment of arming
     -- would carry no instant exactly when it matters. It is written instead
     -- before the next entry once the clock has been forced
@@ -616,6 +638,6 @@ newDeonticLog = newDeonticLogWith True False
 newDeonticLogWith :: Bool -> Bool -> IO DeonticLog
 newDeonticLogWith keep write =
   MkDeonticLog <$> newIORef mempty <*> newIORef Map.empty <*> newIORef Map.empty <*> newIORef Map.empty
-    <*> newIORef Set.empty <*> pure keep <*> pure write <*> newIORef Map.empty
+    <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
     <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0

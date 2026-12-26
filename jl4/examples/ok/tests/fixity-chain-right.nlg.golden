@@ -1,4 +1,4 @@
-`_ CONSR _` with 1 and `_ CONSR _` with 2 and 3
-`_ CONSR _` with 1 and `_ CONSR _` with 2 and 3
-`CONSR` with `_ CONSR _` with 1 and 2 and 3
-`_ CONSR _` with 1 and `_ CONSR _` with 2 and `_ CONSR _` with 3 and 4
+1 CONSR (2 CONSR 3)
+1 CONSR (2 CONSR 3)
+(1 CONSR 2) CONSR 3
+1 CONSR (2 CONSR (3 CONSR 4))

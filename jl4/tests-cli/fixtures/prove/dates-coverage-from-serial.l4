@@ -1,0 +1,7 @@
+-- `l4 coverage` reads DATE_FROM_SERIAL, and nothing else in this file is a DATE or a day number,
+-- so that a decision that reads it and nothing else is covered (the Catala witness gate refuses it).
+IMPORT daydate
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`from only` n MEANS DATE_FROM_SERIAL n EQUALS DATE_FROM_SERIAL n

@@ -1,0 +1,24 @@
+-- One rule on its own, and a separate process: two rules that hand over to each
+-- other. The loop has no root, so the file has exactly one, `payment`, and its
+-- process would leave `question` and `reply` out. `l4 export bpmn` with no
+-- --rule must refuse and name all three rules, as it did before a default was
+-- introduced. The assertions are in jl4/tests-cli/Main.hs.
+
+DECLARE Step IS ONE OF
+    `pay`
+    `ask`
+    `answer`
+
+GIVETH A DEONTIC NUMBER Step
+`payment` MEANS
+    PARTY 1 MUST `pay` WITHIN 3
+
+GIVETH A DEONTIC NUMBER Step
+`question` MEANS
+    PARTY 2 MUST `ask` WITHIN 3
+    HENCE `reply`
+
+GIVETH A DEONTIC NUMBER Step
+`reply` MEANS
+    PARTY 3 MUST `answer` WITHIN 3
+    HENCE `question`

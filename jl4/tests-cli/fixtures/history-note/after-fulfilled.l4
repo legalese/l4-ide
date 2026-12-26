@@ -1,0 +1,16 @@
+-- The ban ended when it was broken and the airing discharged the LEST, so the
+-- second smoking is passed over after the contract was fulfilled: what an author
+-- who expects FULFILLED writes, so no note.
+DECLARE Person IS ONE OF Guest
+DECLARE Act IS ONE OF smoke, `air the room`
+
+GIVETH A DEONTIC Person Act
+`no smoking` MEANS
+    PARTY Guest SHANT smoke WITHIN 100
+    LEST PARTY Guest MUST `air the room` WITHIN 3 LEST BREACH BY Guest BECAUSE "not aired"
+
+#TRACE `no smoking` AT 0 WITH
+    PARTY Guest DOES smoke AT 10
+    PARTY Guest DOES `air the room` AT 11
+    PARTY Guest DOES smoke AT 20
+    WAITUNTIL 101

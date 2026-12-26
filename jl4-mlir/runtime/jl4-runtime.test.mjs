@@ -484,7 +484,8 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
 //      stream must not invert FULFILLED/BREACH.
 //   2. every breach serializes as a STRUCTURED object (never bare "BREACH"):
 //      explicit LEST BREACH → {reason:"explicit",…}; a MUST lapse with no LEST
-//      → {reason:"deadline_missed",…}.
+//      → {reason:"deadline_missed",…}. (A plain LEST BREACH on a MUST or DO
+//      now exports as no LEST: see the note on `sale` below.)
 //   3. an unexercised MAY surfaces a residual OBLIGATION, not FULFILLED.
 // ---------------------------------------------------------------------------
 {
@@ -493,6 +494,17 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
 
   // Sale cascade: seller MUST deliver WITHIN 14 (LEST BREACH), then buyer MUST
   // pay WITHIN 30 (LEST BREACH).
+  //
+  // This contract is written by hand, with an explicit `lest` that names
+  // nobody and gives no reason. Since 2026-12-09 the export's contract
+  // extraction no longer emits one for a plain LEST BREACH on a MUST or DO
+  // (smucclaw/l4-ide#1141, `singlePartyLest` in L4.Syntax): it reads
+  // `deontic-sale.l4` as having no `lest`, so its lapse would be a
+  // deadline_missed breach naming the party, as jl4-service's is. (The schema
+  // leaves a DEONTIC result out today, so no exported contract reaches this
+  // runtime yet.) The runtime must still handle a nameless explicit
+  // breach, which the export emits for a BREACH written anywhere else (after
+  // a HENCE, say), so these tests keep it.
   const sale = {
     kind: "OBLIGATION",
     modal: "MUST",
@@ -635,7 +647,7 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
       ["A", true],
       ["IS", true],
       ["LESS", true],
-      ["LIST", false],
+      ["LIST", true],
       ["a", false],
       ["2nd buyer", true],
       ["the seller", true],
@@ -1255,6 +1267,116 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
   eq("inputs: which does not respawn the worker", refused.fatal, false);
 }
 
+// --- Where a deadline that passed leads, and from when it counts -----------
+// The same table as the core evaluator (L4.EvaluateLazy.Machine, Contract5),
+// for a permission and a duty: a permission not used goes to LEST (default
+// FULFILLED), a duty to LEST (default BREACH), and the rule that follows counts
+// from the missed deadline, with the event that showed it had passed offered to
+// that rule. A prohibition is refused (above), so it has no case here. Each
+// verdict here is the one `l4 run` gives for the same #TRACE.
+{
+  const rule = (modal, action, deadline, hence, lest) => ({
+    kind: "OBLIGATION",
+    modal,
+    party: "Alice",
+    partyKind: "name",
+    action,
+    actionKind: "name",
+    deadline,
+    ...(hence ? { hence } : {}),
+    ...(lest ? { lest } : {}),
+  });
+  const breach = { kind: "BREACH", by: null, because: null };
+  // A breach is an object that names its failures; only that it is one is
+  // pinned here.
+  const verdict = (contract, events) => {
+    const value = runDeontic(contract, 0, events, {}, null);
+    return JSON.stringify(
+      value !== null && typeof value === "object" && "BREACH" in value
+        ? "BREACH"
+        : value,
+    );
+  };
+  const at = (party, action, t) => ({ party, action, at: t });
+  const FULFILLED = JSON.stringify("FULFILLED");
+  const BREACH = JSON.stringify("BREACH");
+
+  const grace = rule(
+    "MUST",
+    "pay",
+    30,
+    null,
+    rule("MUST", "pay", 14, null, breach),
+  );
+  eq(
+    "deadline: a LEST counts from the missed deadline, so a payment on day 40 is inside its 14 days",
+    verdict(grace, [at("Alice", "pay", 40)]),
+    FULFILLED,
+  );
+  eq(
+    "deadline: and one on day 50 is after them",
+    verdict(grace, [at("Alice", "pay", 50)]),
+    BREACH,
+  );
+  eq(
+    "deadline: WITHIN 30 LEST (WITHIN 100) is due at 130, not 100",
+    verdict(rule("MUST", "pay", 30, null, rule("MUST", "pay", 100)), [
+      at("Alice", "pay", 120),
+    ]),
+    FULFILLED,
+  );
+  eq(
+    "deadline: a permission not used, with no LEST, is FULFILLED",
+    verdict(rule("MAY", "exercise", 5), [at("Bob", "ping", 10)]),
+    FULFILLED,
+  );
+  // A permission whose window has not closed is still waiting, as `l4 run`
+  // leaves it: `PARTY Alice MAY exercise WITHIN 5` with no event answers the
+  // rule itself, and with an unrelated event at 2, the rule with 3 left.
+  const openMay = (deadline) =>
+    JSON.stringify({
+      OBLIGATION: {
+        action: "exercise",
+        deadline,
+        modal: "MAY",
+        party: "Alice",
+      },
+    });
+  eq(
+    "deadline: a permission with no event yet is still waiting, not FULFILLED",
+    verdict(rule("MAY", "exercise", 5), []),
+    openMay("5"),
+  );
+  eq(
+    "deadline: a permission whose window is still open after an event is still waiting",
+    verdict(rule("MAY", "exercise", 5), [at("Bob", "ping", 2)]),
+    openMay(3),
+  );
+  eq(
+    "deadline: a permission still open does not take its HENCE",
+    verdict(rule("MAY", "exercise", 5, rule("MUST", "pay", 3)), [
+      at("Bob", "ping", 2),
+    ]),
+    openMay(3),
+  );
+  eq(
+    "deadline: a permission not used takes its LEST",
+    verdict(rule("MAY", "exercise", 5, null, breach), [at("Bob", "ping", 10)]),
+    BREACH,
+  );
+  const optionThenPay = rule("MAY", "exercise", 5, rule("MUST", "pay", 3));
+  eq(
+    "deadline: a permission not used does not take its HENCE",
+    verdict(optionThenPay, [at("Bob", "ping", 10)]),
+    FULFILLED,
+  );
+  eq(
+    "deadline: a permission used takes its HENCE",
+    verdict(optionThenPay, [at("Alice", "exercise", 2), at("Alice", "pay", 4)]),
+    FULFILLED,
+  );
+}
+
 // --- A function the schema marks "supported": false is not run ------------
 // The schema marks a function unsupported when this backend would compute a
 // wrong answer for it (a REFUSE it lowers to a number, a lambda it cannot
@@ -1347,6 +1469,62 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
   const notRun = evaluationErrorResponse(new UnsupportedFunctionError(plain));
   eq("unsupported: answered 501", notRun.status, 501);
   eq("unsupported: which does not respawn the worker", notRun.fatal, false);
+}
+
+// A DATETIME answer is RFC 3339 in UTC, the text jl4-service answers with
+// (card W1, option B): 18:30 in Singapore is 10:30Z. As jl4-service's
+// iso8601Show does, it keeps a fraction of a second, without trailing zeros,
+// and writes a year of at least four digits, with a sign below 0.
+{
+  const sgDt = env.__l4_datetime_from_dtz(
+    env.__l4_date_from_dmy(num("31"), num("1"), num("2026")),
+    env.__l4_time_from_hms(num("18"), num("30"), num("0")),
+    box("Asia/Singapore"),
+  );
+  eq(
+    "DATETIME answer is RFC 3339 in UTC",
+    rt.unmarshalScalar(sgDt, "DATETIME"),
+    "2026-01-31T10:30:00Z",
+  );
+  const utcDt = (day, month, year, seconds, hour = "10", minute = "30") =>
+    env.__l4_datetime_from_dtz(
+      env.__l4_date_from_dmy(num(day), num(month), num(year)),
+      env.__l4_time_from_hms(num(hour), num(minute), num(seconds)),
+      box("UTC"),
+    );
+  // Far from 1970 a fraction, and from about the year 20240 a whole second,
+  // came out a microsecond or more off when the whole instant was rounded.
+  for (const [day, month, year, hour, minute, seconds, want] of [
+    ["15", "3", "2106", "10", "30", "30.1", "2106-03-15T10:30:30.1Z"],
+    ["15", "3", "20240", "10", "30", "1", "20240-03-15T10:30:01Z"],
+    ["15", "3", "-16300", "10", "30", "1", "-16300-03-15T10:30:01Z"],
+    ["31", "12", "2026", "23", "59", "59.9999996", "2027-01-01T00:00:00Z"],
+  ]) {
+    eq(
+      `DATETIME answer, ${year}-${month}-${day} ${hour}:${minute}:${seconds}`,
+      rt.unmarshalScalar(
+        utcDt(day, month, year, seconds, hour, minute),
+        "DATETIME",
+      ),
+      want,
+    );
+  }
+  for (const [year, seconds, want] of [
+    ["2026", "30.5", "2026-01-31T10:30:30.5Z"],
+    ["2026", "30.1", "2026-01-31T10:30:30.1Z"],
+    ["2026", "59.999999", "2026-01-31T10:30:59.999999Z"],
+    ["2026", "0.000001", "2026-01-31T10:30:00.000001Z"],
+    ["99", "0", "0099-01-31T10:30:00Z"],
+    ["0", "0", "0000-01-31T10:30:00Z"],
+    ["-1", "0", "-0001-01-31T10:30:00Z"],
+    ["10000", "0", "10000-01-31T10:30:00Z"],
+  ]) {
+    eq(
+      `DATETIME answer, year ${year}, ${seconds} s`,
+      rt.unmarshalScalar(utcDt("31", "1", year, seconds), "DATETIME"),
+      want,
+    );
+  }
 }
 
 console.log(

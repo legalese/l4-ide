@@ -1,0 +1,18 @@
+-- Card S1 (Explore Deadline Rulings) of legalese/l4-ide#881, option B (ruled by Meng 2026-11-29):
+-- the only WITH that names `the price` is in hop-c.l4, two imports away, in a
+-- rule this file never reaches. A run of this file's contract reads the
+-- default, 30, all the same. The scan for a supply is of every module a file
+-- imports, transitively, and of every rule in them, not only those reached
+-- (the cheap and the conservative choice), so the act is untried here.
+
+IMPORT prelude
+IMPORT `hop-b`
+
+GIVETH A DEONTIC Actor Act
+`far deal` MEANS `the duty`
+
+#TRACE `far deal` AT 0 WITH
+    PARTY Alice DOES pay 30 AT 1
+
+#TRACE `far deal` AT 0 WITH
+    PARTY Alice DOES pay 20 AT 1

@@ -1,0 +1,6 @@
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at 1 party `tenant` did `ping` at `recorded day`
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at 1 party `tenant` did `ping` at 7
+`EVALTRACE` with `rent`, 0 and list of `EVENT` with `tenant`, `ping` and 1 and `EVENT` with `tenant`, `ping` and `recorded day`
+executing contract `rent within 10` at 0 with the following events: party `tenant` did `ping` at 3 party `tenant` did `ping` at `recorded day`
+executing contract `rent within 10` at 0 with the following events: party `tenant` did `ping` at 3 party `tenant` did `ping` at recall official's due day if it is present, otherwise 0
+executing contract `rent within 10` at 0 with the following events: party `tenant` did `ping` at 3 party `tenant` did `ping` at 7

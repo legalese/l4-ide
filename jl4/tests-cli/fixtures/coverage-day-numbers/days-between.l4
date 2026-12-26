@@ -1,0 +1,12 @@
+-- The days between two dates: the library's `__MINUS__` of two dates, which is a number. The first condition
+-- implies the second and the second implies the order of the two dates, so the combinations that deny
+-- an implication are proved impossible.
+IMPORT daydate
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`days apart` d e MEANS
+      d MINUS e AT LEAST 366
+  AND d MINUS e AT LEAST 31
+  AND d AT LEAST e

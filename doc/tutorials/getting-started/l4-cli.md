@@ -14,11 +14,21 @@ The `l4` command-line tool is the fastest way to validate and evaluate L4 files 
 
 ## Step 1: Get the Binary
 
-### Option A: From the VS Code extension
+### Option A: With the install script
+
+On macOS (Apple silicon) or Linux (x64 or arm64):
+
+```bash
+curl -fsSL https://legalese.com/l4/install.sh | sh
+```
+
+This installs `l4` and the `jl4-lsp` language server from the latest release into `~/.local/bin`. If that folder is not on your PATH, the script says so.
+
+### Option B: From the VS Code extension
 
 If you have the [L4 VS Code extension](https://marketplace.visualstudio.com/items?itemName=Legalese.l4-vscode) installed, it ships with a bundled `l4` binary and offers to put it on your PATH ("Install the L4 CLI? This lets you run `l4 run file.l4`, etc. from any terminal."). You can also trigger this any time with the **L4: Install L4 CLI** command from the command palette.
 
-### Option B: Build from source
+### Option C: Build from source
 
 Clone the [l4-ide repository](https://github.com/legalese/l4-ide) and build with Cabal (requires GHC 9.10.2 and Cabal 3.10+):
 
@@ -46,9 +56,9 @@ Usage: l4 [--version]
           (COMMAND | FILE [--json] [-t|--trace MODE] [--fixed-now ISO8601])
 
 Available commands:
-  run                      Typecheck and evaluate an L4 file (prints diagnostics
-                           + #EVAL results)
-  check                    Typecheck an L4 file only (fast path; no evaluation)
+  run                      Typecheck and evaluate L4 files (prints diagnostics +
+                           #EVAL results)
+  check                    Typecheck L4 files only (fast path; no evaluation)
   format                   Print an L4 file to stdout exactly as written
   ast                      Dump the parsed AST of an L4 file
   batch                    Evaluate an @export function against many input rows
@@ -64,9 +74,19 @@ Available commands:
   lts                      List, for every #TRACE, what is owed now, what would
                            discharge it, what would breach it, and the next
                            deadline
+  explore                  Every position a contract can reach, as an explicit
+                           labelled transition system, ending in a coverage line
   verify                   Look for unsatisfiable rules, dead branches, vacuous
                            guards and unreachable outcomes in the boolean
                            decision skeleton
+  prove                    Prove or refute, with an SMT solver (z3, then cvc5
+                           where z3 gives no answer, if it is installed), each
+                           #ASSERT the evaluator cannot decide because it reads
+                           a section GIVEN
+  coverage                 List the buckets of every decision of a file (each
+                           combination of its separate conditions), with an
+                           input that realises each one and L4's answer there,
+                           and the buckets nothing can realise
   export                   Write an L4 module out in another notation: an
                            interchange document, a runnable program, or an
                            interview. Run `l4 export --help` for the formats,
@@ -81,6 +101,13 @@ Available commands:
   deployments              List deployments
   install                  Install a companion tool: `l4 install legalese` (the
                            Legalese Cloud CLI)
+  lint                     Semantic linter, advisory: it checks what a module
+                           means, not its style or layout. Today it runs one
+                           check: that the "subject to" and "notwithstanding"
+                           phrases a decision cites are honoured by the
+                           decisions it calls
+  lsp                      Run the language server, which editors start and talk
+                           to
 ```
 
 Run `l4 <command> --help` for the options of any subcommand. The notations L4 can export to are
@@ -102,7 +129,7 @@ The line is the release, then in brackets the branch it was built from, the comm
 
 A build that someone made from a working copy of the source is not a release, and says just `dev`.
 
-`jl4-lsp --version`, the language server that the editor runs, prints the same line. The server also sends it to the editor as its `serverInfo` when the editor connects, and writes it to its log when it starts.
+The language server, which the editor runs as `l4 lsp`, prints the same line when it is started under the name `jl4-lsp` and asked for its version: `jl4-lsp --version`. The server also sends it to the editor as its `serverInfo` when the editor connects, and writes it to its log when it starts.
 
 ---
 
@@ -174,10 +201,16 @@ Trace:
 
 Each `Evaluation[n]` block shows the result of one `#EVAL` (or `#EVALTRACE`), in file order, with the source range it came from. The `Trace:` line under each result is explained in the next section. Results go to standard output; errors and warnings, and an information message that repeats each result, go to standard error.
 
-`l4 run` fails when the file, or a file it imports, has an error, when a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero, or when an `#ASSERT` comes out false.
+`l4 run` fails, with a non-zero exit code, when:
+
+- the file, or a file it imports, has an error;
+- a directive can't be worked out, such as a `CONSIDER` with no matching branch or a division by zero;
+- an `#ASSERT` comes out false.
+
 When a directive can't be worked out or an `#ASSERT` comes out false, the other directives still show their results.
-When the file or a file it imports has an error, no directive is worked out, unless the only error is an `IMPORT` that finds no module.
-Warnings don't make it fail, and neither does an `#ASSERT` that the rules refuse to answer.
+When the file, or a file it imports, has an error, no directive is worked out, unless the only error, anywhere in that chain of imports, is an `IMPORT` that finds no module.
+Warnings don't make it fail, and neither does an `#ASSERT` the rules decline to answer with `REFUSE`.
+An `@export` that cannot be published, such as one that takes a function, is a warning, so it doesn't make it fail either.
 
 As a convenience, `l4 late-fee.l4` (no subcommand) is shorthand for `l4 run late-fee.l4`.
 
@@ -252,10 +285,6 @@ Two kinds of line in it are ones you did not write, and you can pass over both.
 A line reading `<function>` is a rule being looked up by its name; what is found is the rule itself, which has no answer of its own until it is given its inputs.
 A `CONSIDER Invoice` with a `WHEN Invoice amount …` beneath it is L4 reading one field out of the invoice: it matches the invoice against its list of fields and takes the one it needs.
 
-On a terminal you will see the trace twice.
-It also appears in the messages L4 prints on the error stream, where warnings and errors go, ahead of the results.
-Add `2>/dev/null` to the command to hide that stream and see the trace once.
-
 Traces are on by default.
 If a file has many `#EVALTRACE` lines and you want only the results, add `--trace none`:
 
@@ -308,8 +337,8 @@ Those limits count steps, not seconds, so a file stops at the same place on ever
 They limit how long a line runs, not how much memory it holds: a function that keeps every value it passes along can run out of memory first.
 Only the line that went over a count stops: the lines after it still run, and `l4 run` exits with an error; in `l4 batch` that row fails, as a row with any other error does.
 The editor counts the same way.
-So do the other `l4` commands that work out values (`l4 trace`, `l4 lts`, `l4 explore`, `l4 coverage`, `l4 prove` and `l4 verify`) and the REPL, and each takes the same four flags as `l4 run`.
-None of them reads an answer off a line a limit stopped: `l4 trace` names the stop on its error output and fails, `l4 lts` lists that trace with the stop as its standing, `l4 explore` lists that try as untried, or refuses the contract when it could not work out the outset or a deadline it needed, `l4 coverage` leaves that decision uncovered and says why, and `l4 prove` calls that assertion unknown.
+So do the other `l4` commands that work out values (`l4 trace`, `l4 lts`, `l4 explore`, `l4 coverage`, `l4 prove` and `l4 verify`) and the REPL, and each takes the same four flags as `l4 run`; `l4 coverage` has its own default for `--max-steps`, 100,000 steps for one candidate.
+None of them reads an answer off a line a limit stopped: `l4 trace` names the stop on its error output and fails, `l4 lts` lists that trace with the stop as its standing, `l4 explore` lists that try as untried, or refuses the contract when it could not work out the outset or a deadline it needed, `l4 coverage` leaves a candidate that a step count stopped untried and counts it, sends a combination that no other candidate realises to the solver, and leaves the decision uncovered and says why after a time or memory stop, and `l4 prove` calls that assertion unknown.
 `l4 verify` works out no values, so its limits never fire.
 In the REPL a time or memory stop ends only the line that went over, though its message says nothing after it was evaluated: the next line still runs.
 A line that collects a trace has 100,000 steps instead, because a trace keeps a record of every step: on one machine 1,000,000 such steps used about 7 GB under `l4 run`.
@@ -326,6 +355,9 @@ l4 run --max-steps 1000000 --max-open none myfile.l4
 
 - `--max-steps N` sets the number of steps, for a line that collects a trace too, and `--max-steps none` removes the limit.
 - `--max-open N` sets the number of obligations open at once, and of failures one join may gather, and `--max-open none` removes the limit.
+
+`l4 prove` has a limit on memory as well, 2048 MB for any one line: `--max-memory-mb N` changes it, and `--max-memory-mb none` removes it.
+Like the counts, it stops only the line that went over.
 
 Two more limits are off unless you ask for them:
 
@@ -376,6 +408,45 @@ When a file your file imports has an error, nothing in your file is evaluated; a
 `l4 nlg` does not stop: it prints the error and its sentences, and exits with status 0.
 [An imported module has errors](../../reference/errors/README.md#import-module-has-errors) has the details, and what else does not stop.
 Files can't import each other in a ring; [Import cycle](../../reference/errors/README.md#import-cycle) says how to fix one.
+
+### Several files at once
+
+`l4 check` and `l4 run` take as many files as you like.
+(The shorthand without a subcommand, `l4 late-fee.l4`, takes one.)
+
+```bash
+l4 check late-fee.l4 invoices.l4 interest.l4
+```
+
+```
+== late-fee.l4
+Check succeeded.
+== invoices.l4
+Check succeeded.
+== interest.l4
+Check succeeded.
+l4 check: 0 of 3 files failed
+```
+
+This is much faster than one command per file when the files import the same things.
+A file that several of them import is checked once, and `l4 run` works out its `#EVAL` and `#ASSERT` lines once, instead of once for each file that imports it.
+It helps most with a large collection of files that all build on the same definitions.
+
+Each file passes or fails, and gets the same results and error messages, as it would if it were the only one:
+
+- The files are done in the order you give them, and each is printed as soon as it is done, under a line `==` with its name.
+- Error messages go to the error stream, and the `==` lines do not. If you save the two separately and need to know which file a message came from, use `--json`.
+- The last line, on the error stream, says how many files failed and names them.
+- The command exits with status `0` only if every file passed.
+- A file that does not exist fails, and the others are still done.
+- With `--json` there are no `==` lines and no last line: you get one JSON object per line, one for each file, in the same form as for a single file.
+
+What is different when files are done together:
+
+- Only files in the same folder share the work, because where an `IMPORT` is looked for depends on the folder the file is in.
+  A library that files in two folders import is checked twice, once for each folder.
+- A warning about looking for an imported module, such as a second copy of a library that was passed over, is printed under the first file that meets it and not again. Errors are printed under every file they affect.
+- When `--eval-timeout` or `--max-eval-memory-mb` stops an evaluation, nothing more is evaluated, in that file or any after it. Files done before then keep their results. The command still checks the rest of the list, but the file where it happened and every file after it fail, and say why.
 
 ---
 
@@ -539,6 +610,10 @@ l4 batch late-fee-export.l4 --inputs invoices.json
 
 `--inputs` accepts `.json`, `.yaml`, or `.csv` (use `--input-format` when reading from stdin with `-`); `--entrypoint FUNCTION` selects which exported function to run when there is more than one.
 
+In a `result`, a choice that carries data is written as a deployed rule answers it, an object with one key, the choice's name, holding its fields by name, `{"Card": {"card fee": 2}}`, which is the form a parameter of that type is read in, so such a result can be given back as a case.
+A record is written the same way, `{"Pair": {"left": 5, "right": 6}}`, while a record parameter is read from its fields alone, `{"left": 5, "right": 6}`.
+An `EITHER` is `{"RIGHT": [value]}` or `{"LEFT": [value]}`, a `MAYBE` is its value or `null`, and a choice that carries nothing is its name.
+
 Natural-language names work too: exported functions and parameters written with backticks and spaces (`` `the base rate` ``) are matched by input keys spelled the same way (`"the base rate": 100`).
 A value is read as the type its parameter declares, whichever kind of file the case comes from.
 A parameter declared as `NUMBER` or `BOOLEAN` that is given as text is read as the number or boolean the text spells: a CSV cell is always text, so a `100` or `true` cell arrives as a number or boolean, and so does `"100"` or `"true"` in a JSON or YAML file.
@@ -547,6 +622,13 @@ A parameter declared through a synonym, such as `DECLARE Year IS A NUMBER`, is r
 A synonym that takes a type, such as `DECLARE Optional OF a IS A MAYBE a` used as `Optional OF NUMBER`, is not read this way from a CSV cell or from text: a cell `2020` or the text `"2020"` is refused, so give such a parameter a plain number in a JSON file.
 Every other kind of parameter keeps a non-blank CSV cell exactly as written, however much it looks like a number or a boolean.
 A `STRING` receives `123456`, `018956` and `1.50` as the codes they are, a choice such as `DECLARE Answer IS ONE OF True, False, Unknown` receives the name `True` and not a boolean, and a `DATE` receives `2026-10-13` as text, so a cell that is not a date, such as `20261013`, is an error that names it.
+An `EITHER` parameter is read only in the form `{"LEFT": [value]}` or `{"RIGHT": [value]}`, the value in an array of one.
+A bare `2000`, an object with both keys, or `{"RIGHT": 2000}` without the array is an error, which names the parameter when it is typed `EITHER` itself, and does not when the `EITHER` is inside a record or a list.
+A parameter whose type has a choice that carries data, such as ``DECLARE Payment IS ONE OF Cash, Card HAS `card fee` IS A NUMBER``, is read as the name of a choice that carries nothing, `"Cash"`, or as an object with one key, the choice's name, holding its fields, `{"Card": {"card fee": 2}}`.
+The bare name of a choice that carries data, `"Card"`, or its fields without its name, `{"card fee": 2}`, is an error.
+A type whose only choice is named like the type, such as ``DECLARE `Deposit Refund` IS ONE OF `Deposit Refund` HAS amount IS A NUMBER``, is a record, and is read from its fields alone, `{"amount": 40}`.
+A CSV cell is read as text for these, so it cannot carry an `EITHER` or a choice that carries data: `2000` and `{"RIGHT": [2000]}` in a cell are both errors, and so are `Card` and `{"Card": {"card fee": 2}}`, while a choice that carries nothing, such as `Cash`, can be given in a cell.
+Give such parameters in a JSON or YAML file.
 A blank CSV cell is not text, for a `STRING` parameter as for any other: an empty cell, a cell holding only spaces and a quoted `""` all leave the fact out, exactly as a column missing from the file does (see [Facts a case leaves out](#facts-a-case-leaves-out)). A fact that has to be given is then missing, which makes the line an error that says `Missing required field` and names it; a `MAYBE` fact is `NOTHING`.
 So a line of nothing but empty cells, such as `,,`, is an error when the rules need any fact, and the run stops there unless you pass `--continue-on-error`.
 A CSV file cannot carry empty text, or text of only spaces, as a value: to give a fact that value, use a JSON or YAML file (`"note": ""`).
@@ -555,29 +637,40 @@ A byte-order mark at the start of the file, which Excel's CSV UTF-8 export write
 A line with more or fewer cells than the header is refused and counted as an error, and the message gives its line number.
 A number given for a `STRING` parameter in a JSON or YAML file is an error, because those files already say which values are strings.
 
+A `DATE`, a `TIME` and a `DATETIME` are text in a case and in a result.
+A `DATETIME` is read from text that ends in `Z` or an offset from UTC (`2026-01-31T10:30:00Z`, `2026-01-31T18:30:00+0800`), or from the text `jl4-service` answered a DATETIME with until it wrote RFC 3339, a space and `UTC` (`2026-01-31 10:30:00 UTC`), and it takes the `TIMEZONE` of the file (UTC when the file has none).
+A result writes a `DATE` as `"2026-01-31"`, a `TIME` as `"10:30:00"` and a `DATETIME` as its instant in UTC, whatever zone it carries, in the RFC 3339 form `"2026-01-31T10:30:00Z"`; a result can be given back as a case.
+
 A fact whose type is a list of choices (`DECLARE Colour IS ONE OF Red, Green, Blue`) is given as the name of one choice, written as text: `"c": "Red"`, or a `Red` cell in a CSV file.
-A choice that carries facts of its own, such as `Circle HAS size IS A NUMBER`, cannot be given as input: there is no way yet to write one in a case.
-Anything else given for such a fact, a name that is not one of its choices, a number, or a record, is an error on that line, naming the fact and the choices it accepts:
+A choice that carries facts of its own, such as `Circle HAS size IS A NUMBER`, is given as an object with the choice's name as its one key, holding its facts: `"s": {"Circle": {"size": 3}}`.
+Every one of those facts must be given, even one with a usual value (a [`TYPICALLY`](../../reference/types/TYPICALLY.md), which is deprecated, to be removed: see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md)), because `l4 batch` does not fill it in there (see [`TYPICALLY`](../../reference/types/TYPICALLY.md#on-a-field-of-an-alternative-that-carries-data)).
+The choice's name alone, `"s": "Circle"`, is an error that says how to write it.
+Anything else given for such a fact, a name that is not one of its choices, a number, or an object in another form, is an error on that line, naming the fact and the forms it accepts:
 
 ```
-Could not decode "Bogus" as Shape for field 's': it names no constructor of Shape; expected a string naming one of: Square. A constructor with fields (Circle) cannot be given as JSON input.
+Expected a `Shape` for field 's' written as the name of a constructor that carries no fields (Square) or as {"<constructor>": {its fields}} for one that does (Circle), but got: "Bogus"
 ```
 
 `--format ndjson|json|csv|yaml` and `--output FILE` choose the result format and destination; the run stops at the first failing row unless you pass `--continue-on-error` (a time or memory limit is different: see [Stopping a line that runs too long](#stopping-a-line-that-runs-too-long)), and `--validate-only` checks rows against the function's inputs without evaluating them.
 
 #### Facts a case leaves out
 
-A fact can carry a usual value, written with [`TYPICALLY`](../../reference/types/TYPICALLY.md): a rebuttable presumption that holds unless the case says otherwise. When a case leaves such a fact out, `l4 batch` uses the usual value, and the line says so under `presumed`.
-The `TYPICALLY` page calls a usual value a default, and a short [table of the words used here](../../reference/types/TYPICALLY.md#words-this-page-uses) says what fact, input, field, case, `presumed` and refused each mean:
+A fact can have a usual value: a rebuttable presumption that holds unless the case says otherwise.
+Write the fact as a `MAYBE`, and say in the rule what to use when there is nothing; [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md) shows the recipes.
+When a case leaves a `MAYBE` fact out, `l4 batch` reads it as `NOTHING`, the rule uses the usual value, and the line says so under `presumed`.
+`TYPICALLY`, the older way to write a usual value, is deprecated, to be removed.
+The [`TYPICALLY` page](../../reference/types/TYPICALLY.md) still describes it, and calls a usual value a default, and a short [table of the words used here](../../reference/types/TYPICALLY.md#words-this-page-uses) says what fact, input, field, case, `presumed` and refused each mean:
 
 ```l4
-§ `Capacity`
-    GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
-
 @export Can contract
 GIVEN `is adult` IS A BOOLEAN
+      `has capacity` IS A MAYBE BOOLEAN
 GIVETH A BOOLEAN
-`can contract` MEANS `is adult` AND `has capacity`
+`can contract` MEANS
+  `is adult` AND
+    (CONSIDER `has capacity`
+       WHEN NOTHING THEN TRUE
+       WHEN JUST answer THEN answer)
 ```
 
 ```
@@ -594,33 +687,32 @@ The first case took the usual value, and the answer rests on it. The second supp
 
 What counts as leaving a fact out:
 
-- **The usual value works the same wherever the `TYPICALLY` is written**: on a section `GIVEN` as above (the `GIVEN` indented under the `§` heading, which declares a fact once for every rule in the section; see [The section `GIVEN`](../../reference/syntax/section-given.md)), on a rule's own `GIVEN`, or on a field of a record the rule takes as an input. A field is listed by its path, such as `config.timeout`.
+- **A fact may be left out wherever it is written**: as a rule's own input, as a field of a record the rule takes as an input, or on a section `GIVEN` (the `GIVEN` indented under the `§` heading, which declares a fact once for every rule in the section; see [The section `GIVEN`](../../reference/syntax/section-given.md)). A field is listed by its path, such as `lease.grace period`. A usual value written with `TYPICALLY` works the same way wherever it is written.
   A **record** is a bundle of named facts, such as the `Invoice` of Step 2, with an `amount` and `days overdue`.
-- **Events are the one exception, and `l4 batch` takes no part in it.**
-  A request to the decision service (the program that runs deployed rules; see [Defaults](../deploying-rules/exporting-rules-for-deployment.md#defaults)) for a rule that describes obligations (a regulative rule, whose result is a contract; see the [table of words](../../reference/types/TYPICALLY.md#words-this-page-uses)) carries a `startTime`, when the contract begins, and `events`, a list of what the parties did.
-  Every field of an event's party or action record must be written, and a request that leaves one out is answered with an error (see [An event's party and action record](../../reference/types/TYPICALLY.md#an-events-party-and-action-record)).
-  `l4 batch` does not replay events: for a rule that describes obligations it answers `<obligation>`, the contract's initial obligation, and it ignores a `startTime` or `events` in a case, so this exception never reaches a batch.
 - **Leaving the name out of the case is leaving the fact out.** In a CSV file, a blank cell means the same, exactly as a column missing from the file does: an empty cell, a cell holding only spaces, or a quoted `""`. That holds for every kind of fact, a `STRING` included, so CSV cannot carry an empty or all-space text: to pass one, use JSON or YAML, which write a string as a string. So a fact with a usual value takes it, a `MAYBE` fact with none is `NOTHING`, and any other fact is missing, which makes the line an error that says `Missing required field` and names it. One file can let one row take the usual value while the next row supplies its own. A blank line is not a case, and neither is a line holding only spaces or tabs; a quoted `"   "` is a case whose one cell is empty. A line with more or fewer cells than the header is an error that names its line number, because a cell missing from a short line would otherwise take its usual value without anyone having said so. A file saved as Excel's "CSV UTF-8", which starts with an invisible byte-order mark, reads the same as one without, and so does a file with Windows line ends.
-- **`null` is not leaving it out.** In JSON and YAML, `null` means _not known_, and a fact that is not known never takes the usual value: the line is an error that names the fact. That holds for every fact that is not a `MAYBE`, whether or not it has a usual value. In `l4 batch`, `{}` given as a fact's value means the same as `null`, a fact that is a record included, and so does `{}` as an item of a list.
-  The decision service reads a `{}` differently: [When a fact is given as an empty object](../../reference/types/TYPICALLY.md#when-a-fact-is-given-as-an-empty-object) sets the two side by side.
+- **`null` is not leaving it out, except for a `MAYBE` fact.** In JSON and YAML, `null` means _not known_, and a fact that is not known never takes the usual value: the line is an error that names the fact. That holds for every fact that is not a `MAYBE`, whether or not it has a usual value. In `l4 batch`, `{}` given as a fact's value means the same as `null`, a fact that is a record included, and so does `{}` as an item of a list.
+  A `MAYBE` fact given `null`, or `{}`, is `NOTHING`: the rule falls back to its usual value, the line does not list the fact under `presumed`, and `--presumption hard` accepts it.
+  The decision service reads a `{}` differently only for a `BOOLEAN` fact at the top level of the request: [When a fact is given as an empty object](../../reference/types/TYPICALLY.md#when-a-fact-is-given-as-an-empty-object) sets the two side by side.
   A whole case `{}` supplies nothing, so every usual value applies. There is not yet a way to say "this record, with every field at its usual value"; leave out each field you mean to leave to its usual value.
-- **A misspelled name is an error where a usual value is taken.** In a case that leaves out a fact with a usual value, a name that matches no fact (a JSON key, or a CSV column) is an error that names it and the nearest fact, `Unknown field 'has capasity' (did you mean 'has capacity'?)`, because it may be the fact that was left out. The same holds inside a record. In a case where nothing takes a usual value, an extra name is ignored, as it always was. `--validate-only` reports it the same way.
+- **For a fact written with `TYPICALLY`, a misspelled name is an error where a usual value is taken.** In a case that leaves out a fact with a usual value, a name that matches no fact (a JSON key, or a CSV column) is an error that names it and the nearest fact, `Unknown field 'has capasity' (did you mean 'has capacity'?)`, because it may be the fact that was left out. The same holds inside a record. In a case where nothing takes a usual value, an extra name is ignored, as it always was. `--validate-only` reports it the same way.
+  A left-out `MAYBE` fact does not trigger it: in the example above, `{"is adult": true, "has capasity": false}` ignores the unknown name and lists `has capacity` under `presumed`, and `--presumption hard` refuses it as missing.
 - **A `MAYBE` fact with no `TYPICALLY`**, left out, is `NOTHING`, as before, and that is listed under `presumed` too: it is a presumption that the case is silent because there is nothing to say.
-- **A `TYPICALLY` on an `ASSUME` is not used**, here or by `l4 run`, and the fact stays required; move it under its section's heading to make it count.
-- **A call inside the file may leave out the same things.**
+- **A `TYPICALLY` on an `ASSUME` is not used**, here or by `l4 run`, and the fact stays required; write the section `GIVEN` that replaces the `ASSUME` without the `TYPICALLY`, and make the fact a `MAYBE` if it is to have a usual value ([Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md#5-an-assume-with-a-typically)).
+- **For facts written with `TYPICALLY`, a call inside the file may leave out the same things.**
   A rule's own defaulted input, a record's defaulted field and a section `GIVEN` may each be left out of a case, and each may be left out of a ``#EVAL `the rule` WITH …`` call inside a file, where it takes the same usual value.
   A **`WITH` call** is a call that gives a rule's inputs by name, as in `scaled WITH base IS 10`; `WITH` also builds a record, as it builds an `Invoice` in Step 2 (see [`WITH`](../../reference/functions/WITH.md)).
   A call that gives its inputs by position cannot leave one out: the input is still missing.
+  A `MAYBE` input cannot be left out of such a call either: the call says `NOTHING`.
   A call to a name that two rules share takes the default only when the values it writes settle which rule it means; when they do not, it is still ambiguous, as [the `TYPICALLY` page](../../reference/types/TYPICALLY.md#two-rules-with-the-same-name) says.
-- **A usual value taken inside the rules is listed too, whether `presumption` is `soft` or `hard`.**
-  An entry that begins `WITH` or `JSONDECODE` is a usual value the rules took themselves, which no case could have supplied; [What `presumed` lists](../../reference/types/TYPICALLY.md#what-presumed-lists) has a table of the three shapes of entry, a sample answer, and who reads `presumed` and how.
+- **A usual value written with `TYPICALLY` and taken inside the rules is listed too, whether `presumption` is `soft` or `hard`.**
+  An entry that begins `WITH` or `JSONDECODE` is a usual value the rules took themselves, which no case could have supplied; a `MAYBE` input that a call inside the rules gives as `NOTHING` is not listed; [What `presumed` lists](../../reference/types/TYPICALLY.md#what-presumed-lists) has a table of the three shapes of entry, a sample answer, and who reads `presumed` and how.
 
 To see what the rules establish without any usual values, pass `--presumption hard` (the switch is named for the usual value, which is a presumption). Every fact must then be in the case. A line that leaves facts out is an error naming every one of them, exactly as for a fact with no usual value, and `--validate-only` reports them the same way. That includes a fact the rules would never have read for that case: `l4 batch` checks that every fact is there before it runs the rules, so with `--presumption hard`, `{"is adult": false}` is an error naming `has capacity`, although someone who is not an adult cannot contract whatever their capacity. The switch reaches only what a case can supply: a record the rules decode with `JSONDECODE` still takes its usual values, whether the JSON is written in the rules or is text the case sent, and whether `presumption` is `soft` or `hard` the line lists them under `presumed` as `JSONDECODE <type>: <field>`; the switch does not withdraw them. The default is `--presumption soft`.
 
 `presumed` appears in every output format, on every line that was evaluated, including one that ended in an error. With `--format csv` it is a column holding the same list as compact JSON, `[]` when nothing was presumed; a list rather than names joined by a separator, because a name may itself contain a comma or a semicolon. `--validate-only` evaluates nothing, so its lines have no `presumed`.
 
 A rule that overrides a section `GIVEN` for part of a calculation runs under `l4 batch` and gives what `#EVAL` gives.
-Take these rules:
+Take these rules (the usual value on a section `GIVEN` is a `TYPICALLY`, which is deprecated, to be removed, and has no replacement yet; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md#what-has-no-replacement-yet)):
 
 ```l4
 § `Rates`
@@ -665,10 +757,11 @@ The command exits with status 0 when every case was `success` or `refused`, and 
 
 `--validate-only` checks each case against the facts the rules need, and runs nothing. Its lines have three keys, not five: `input`, `status` (`valid` or `invalid`) and `errors`, the list of problems, which is `[]` for a valid case. The problems are the ones a run reports under `diagnostics`, so `errors` is how a validation line says what `diagnostics` says in a run. A case that could not be read at all, such as a CSV line with the wrong number of cells, is `invalid` here and `error` in a run. The command exits with status 1 when any case is `invalid`, and `--continue-on-error` works as it does in a run.
 
-It checks that every fact the rules need is in the case (with `--presumption soft`, a fact that has a usual value may be left out), that no fact other than a `MAYBE` is `null`, and that a value given for a `NUMBER`, `BOOLEAN` or `STRING` fact, or a `MAYBE` of one, is of that type, counting text that spells a number or a boolean as a run does. A fact declared through a synonym (`DECLARE Year IS A NUMBER`) is judged as the type the synonym stands for, and so is a synonym for a `MAYBE`. A synonym that takes a type (`Optional OF NUMBER`) is not: a case can be `valid` that a run refuses, and `invalid` that a run answers.
+It checks that every fact the rules need is in the case (with `--presumption soft`, a fact that has a usual value may be left out), that no fact other than a `MAYBE` is `null`, that a value given for a `NUMBER`, `BOOLEAN` or `STRING` fact, or a `MAYBE` of one, is of that type, counting text that spells a number or a boolean as a run does, and that an `EITHER` fact, or a `MAYBE` of one, is written `{"LEFT": [value]}` or `{"RIGHT": [value]}`: a bare value, or a CSV cell, given for one is `invalid`. A fact declared through a synonym (`DECLARE Year IS A NUMBER`) is judged as the type the synonym stands for, and so is a synonym for a `MAYBE`. A synonym that takes a type (`Optional OF NUMBER`) is not: a case can be `valid` that a run refuses, and `invalid` that a run answers.
 
-**It judges those three types, and the names of a choice type.** A fact whose type is a choice (`DECLARE Party IS ONE OF Landlord, Tenant`) must be the name of one of its choices, written as text, and a name that is none, or a value that is not text, is `invalid` with the message a run gives: `Could not decode "Lodger" as Party for field 'p': it names no constructor of Party; expected a string naming one of: Landlord, Tenant.` The same is checked for a choice in a record's field, in an element of a list and in a `MAYBE`, and the message names where it sits (`l.guests[1]`).
-For any other type, such as a `DATE` or a list of numbers, whatever is given is let through, and a bad value fails only when the case is run. With this rule:
+**It judges those types, and the forms of a choice type.** A fact whose type is a choice (`DECLARE Party IS ONE OF Landlord, Tenant`) must be the name of one of its choices, written as text, or, for a choice that carries facts, an object with its name as the one key (`{"Circle": {"size": 3}}`). A name that is none, the bare name of a choice that carries facts, or a value in another form is `invalid` with the message a run gives: ``Expected a `Party` for field 'p' written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: "Lodger"``. The same is checked for a choice in a record's field, in an element of a list and in a `MAYBE`, and the message names where it sits (`l.guests[1]`).
+The facts inside a choice that carries them are not judged, as a record's fields are not: `{"Circle": {}}` is `valid`, and the run refuses it for its missing `size`.
+For any other type, such as a `DATE` or a list of numbers, whatever is given is let through, and a bad value fails only when the case is run: an `EITHER` given in another form inside a record is `valid`. With this rule:
 
 ```l4
 @export Echo a date
@@ -693,10 +786,11 @@ So `valid` means a case has the right shape, not that the rules will accept ever
 
 #### What the rules and the file have to be
 
-`l4 batch` does not run your rules file as it stands. It checks the file, prints the checked module back as source with its directives taken out, and for each case adds a small wrapper that reads the case and applies the exported function; then it checks and runs that text. Four things follow.
+`l4 batch` does not run your rules file as it stands. It checks the file, prints the checked module back as source with its directives taken out, and for each case adds a small wrapper that reads the case and applies the exported function; then it checks and runs that text. Five things follow.
 
 - **The printed module has to be valid source.** If it is not, every case is an `error` line with the parser's message, and the cause is the rules file and not the cases. One shape that does this is a bare quoted string used as a condition inside a boolean expression, such as `a AND "and also" AND TRUE`.
 - **An exported function whose `MAYBE` input is followed by another input cannot be run.** The wrapper it needs is not valid, and every case is an `error` line. Put the `MAYBE` input last.
+- **An exported function whose input is a record, an enumeration or a list of one may not run when the file declares another type of the same name in a different section.** Whether it fails depends on where the sections fall: the wrapper is added after the printed module, so, as far as the code has been read, it sits in the file's last section and looks the type's name up from there. When it fails, every case that is run is an `error` line (`check/type-mismatch` or `check/ambiguous-type`) and the exit status is 1, and without `--continue-on-error` the run stops at the first. The same file runs under `l4 run`. Give the two types different names.
 - **Every case checks the whole module again,** and the modules it imports, so a large rules file with many cases takes time.
 - **A CSV file has to be UTF-8** (in Excel, save as "CSV UTF-8"). A file in another encoding stops the command at the first bad byte, with an error message from the Haskell runtime and a backtrace, exit status 1, and no `Error:` line; in the default streaming output, the cases before the bad byte have already run and printed.
 
@@ -711,6 +805,14 @@ If `l4 batch` cannot read the cases or the rules, it prints no line for any case
 
 A cases file or a rules file that does not exist ends the command with the operating system's message on standard error instead.
 
+### `l4 verify`, `l4 coverage` and `l4 prove` — check every case
+
+- `l4 verify myfile.l4` finds conditions that can never matter in a yes-or-no rule.
+- `l4 coverage myfile.l4` lists every combination of a rule's conditions, with an input that reaches it and the rule's answer there.
+- `l4 prove myfile.l4` proves or refutes each `#ASSERT` the evaluator cannot decide because it reads a section `GIVEN` or an `ASSUME`, with the z3 solver (and cvc5 where z3 gives no answer, if you have it).
+
+See [Find gaps and contradictions](checking-rules.md). [Prove an assertion for every input](proving-assertions.md) covers `l4 prove` in depth, and [Proving an assertion: `l4 prove`](../../concepts/reviewing/proving-assertions.md) says what a proof covers and what it leaves out.
+
 ### `l4 trace` and `l4 state-graph` — visualization
 
 - `l4 trace myfile.l4` draws every `#EVALTRACE` in the file as a diagram, where `l4 run` prints it as text.
@@ -719,6 +821,15 @@ A cases file or a rules file that does not exist ends the command with the opera
   If a trace cannot be built (an internal error), its graph says `trace unavailable` and the command exits with status 1.
 - `l4 state-graph myfile.l4` extracts the state transition graph of regulative rules (`PARTY ... MUST ...`) as GraphViz DOT. With `--dominators` it prints, instead, the acts every path to `FULFILLED` and to `BREACH` must pass through; with `--dominators --dot` it keeps the DOT and draws those acts heavy. See [State graph and `--dominators`](../../reference/regulative/STATE-GRAPH.md).
 - `l4 lts myfile.l4` reads every `#TRACE` out as a plain list: what is owed now, what would discharge it, what would put someone in breach, and the next deadline (`--steps` for the history, `--json` for a program). See [What is owed now](../../reference/regulative/lts-list.md).
+
+### `l4 lint` — does the encoding keep its "subject to"?
+
+`l4 lint` is L4's semantic linter: it checks what your file means, not its style or layout, and today it runs one check.
+`l4 lint myfile.l4` reads the statute's own words in your file (the `@ref` citations, the decision names and the quoted text in the bodies) and checks that a provision that says "subject to section 6" actually asks the decision for section 6.
+It prints what it finds and exits 0 whatever it finds; `--strict` makes a finding exit 1.
+A file it cannot check (missing, unreadable, or one that `l4 check` would fail, its imports included) is named on standard error and counted in the last line, the other files are still reported, and the command then exits 1 with or without `--strict`, because nothing was verified for that file.
+A directory stands for the `.l4` files under it.
+See [Does the encoding keep its "subject to"?](../../reference/lint/overrides.md).
 
 ### `l4 ast` — the parsed syntax tree
 
@@ -755,7 +866,7 @@ Deployed 'late-fee' (version 1.0.0) with 1 function:
 API: https://api.legalese.cloud/acme/late-fee
 ```
 
-The deployment is named after the file unless you pass `--name`. `l4` runs the same check as `l4 check` on the file first; if it finds an error, nothing is uploaded. Otherwise it uploads the file with the files it imports. The standard libraries are not uploaded: a deployment finds `prelude`, `daydate` and the others in the copy built into the service.
+The deployment is named after the file unless you pass `--name`. `l4` runs the same check as `l4 check` on the file first; if it finds an error, nothing is uploaded. Otherwise it uploads the file with the files it imports. An `@export` whose input or result cannot be sent as JSON, or that reads an `ASSUME` that an imported file declares, itself or through a rule of that file, is a warning: the service deploys the file's other rules, and `l4 deploy` lists the rule it left out under `Left out`, with the reason, and still exits with status 0 ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet), [An @export that reaches an ASSUME it cannot be given](../../reference/errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given)). The standard libraries are not uploaded: a deployment finds `prelude`, `daydate` and the others in the copy built into the service.
 
 | Command            | What it does                                                                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -815,9 +926,11 @@ Only a fresh REPL sees a module added where `IMPORT` looks before the one in use
 
 - How to install or build the `l4` binary
 - `l4 run` evaluates `#EVAL` directives; `l4 check` typechecks fast for CI
+- Both take [several files at once](#several-files-at-once), and work out what they share only once
 - `--json` gives machine-readable output; `--fixed-now` pins the clock
 - `JL4_LIBRARY_PATH` controls where `IMPORT`ed libraries come from
 - `format`, `render`, `batch`, `trace`, `state-graph`, `lts`, and `ast` round out the toolset; the transpilers (`export`, `openfisca`, `blawx`, `catala`, `docassemble`) are covered under [Exports](../../exports/README.md)
+- `verify`, `coverage`, and `prove` check every case, not just your examples
 - `l4 deploy`, `redeploy`, `deployments`, and `undeploy` manage live APIs on Legalese Cloud or your own jl4-service
 - `cabal run jl4-repl` starts an interactive session
 

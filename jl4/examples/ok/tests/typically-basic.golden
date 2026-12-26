@@ -1,6 +1,42 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+typically-basic.l4:12:29-43:
+  I found a problem while checking the type declaration of `Person`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `has_capacity` of `Person` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:13:32-47:
+  I found a problem while checking the type declaration of `Person`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `is_under_duress` of `Person` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:17:23-35:
+  I found a problem while checking the type declaration of `Config`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `timeout` of `Config` the standard value 30.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:18:27-38:
+  I found a problem while checking the type declaration of `Config`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `max_retries` of `Config` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:22:29-50:
+  I found a problem while checking the type declaration of `Contract`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `governing_law` of `Contract` the standard value "Singapore".
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:27:21-33:
+  I found a problem while checking the type declaration of `Widget`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `price` of `Widget` the standard value 10.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-basic.l4:32:8-20:
   I found a problem while checking the assumption of `jurisdiction`:
     ASSUME is an older way of introducing a name, and it is being retired.
@@ -14,7 +50,13 @@ typically-basic.l4:32:8-20:
     read it (add a § heading if the file has none):
     
       § <heading>
-          GIVEN jurisdiction IS A STRING TYPICALLY "SG"
+          GIVEN jurisdiction IS A STRING
+    
+    This one carries TYPICALLY "SG". TYPICALLY is deprecated, and is to be
+    removed. As an ASSUME its default is checked and kept, but a run never takes
+    it, so the GIVEN above leaves it off, and the file does what it does now.
+    The manual says how a fact takes a value when a case leaves it out:
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
     
     (If this ASSUME instead marked a case the rules cannot answer, that is
     REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
@@ -33,11 +75,59 @@ typically-basic.l4:33:8-29:
     read it (add a § heading if the file has none):
     
       § <heading>
-          GIVEN `person has capacity` IS A BOOLEAN TYPICALLY TRUE
+          GIVEN `person has capacity` IS A BOOLEAN
+    
+    This one carries TYPICALLY TRUE. TYPICALLY is deprecated, and is to be
+    removed. As an ASSUME its default is checked and kept, but a run never takes
+    it, so the GIVEN above leaves it off, and the file does what it does now.
+    The manual says how a fact takes a value when a case leaves it out:
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
     
     (If this ASSUME instead marked a case the rules cannot answer, that is
     REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
     
     The manual explains the move: doc/reference/types/ASSUME.md.
+typically-basic.l4:36:37-51:
+  I found a problem while checking the type declaration of `Buyer`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `of age` of `Buyer` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:37:37-52:
+  I found a problem while checking the type declaration of `Buyer`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `is emancipated` of `Buyer` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:44:40-55:
+  I found a problem while checking the definition of `may purchase alcohol`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `has spousal approval` of `may purchase alcohol` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:46:40-55:
+  I found a problem while checking the definition of `may purchase alcohol`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `has parental approval` of `may purchase alcohol` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:59:24-39:
+  I found a problem while checking the definition of `can vote`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `married` of `can vote` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:60:23-35:
+  I found a problem while checking the definition of `can vote`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `age` of `can vote` the standard value 18.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-basic.l4:61:23-34:
+  I found a problem while checking the definition of `can vote`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `bonus` of `can vote` the standard value 5.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 typically-basic.l4:67:1-28:
   TRUE

@@ -1,0 +1,52 @@
+-- Calls of mixfix rules, applications and infix names, written one after
+-- another, are read by what each name is in scope. A postfix call binds
+-- tighter than an application's arguments do not, and an application or a
+-- prefix call binds tighter than an infix call.
+IMPORT prelude
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a PLUS b
+
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+a `squared` MEANS a TIMES a
+
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+`double` a MEANS a TIMES 2
+
+GIVEN n IS A NUMBER, s IS A NUMBER
+GIVETH A NUMBER
+`the latest day` n `days before` s MEANS s MINUS n
+
+GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER
+GIVETH A BOOLEAN
+x `lies within` low high MEANS x >= low AND x <= high
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A NUMBER
+pow a b MEANS EXPONENT a b
+
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+f a MEANS a PLUS 100
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`cube of` x MEANS x pow 3
+
+#EVAL 2 `squared` `plus` 1                                  -- 5
+#EVAL 1 `plus` 3 `squared`                                  -- 10
+#EVAL 3 `squared` `squared`                                 -- 81
+#EVAL `double` 3 `plus` 1                                   -- 7
+#EVAL 1 `plus` `double` 3                                   -- 7
+#EVAL f 1 `plus` 2                                          -- 103
+#EVAL 1 `plus` f 2                                          -- 103
+#EVAL (1 `plus` 2) `plus` 3                                 -- 6
+#EVAL 5 `lies within` 1 9                                   -- TRUE
+#EVAL (5 `plus` 5) `lies within` 1 9                        -- FALSE
+#EVAL `the latest day` 3 `days before` 10 `plus` 1          -- 8
+#EVAL `the latest day` 2 `plus` 1 `days before` 10          -- 7
+#EVAL `cube of` 2                                           -- 8
+#EVAL 2 pow 3 `plus` 1                                      -- 9

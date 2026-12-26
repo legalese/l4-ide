@@ -1,0 +1,94 @@
+-- A file's own `__AND__` that does not conjoin (it is true when either operand is) and its own `__NOT__` that is the identity, in decisions of the shape
+-- `c AND NOT d`, which `L4.Coverage.Rungs` (`asAnd`, `asNot`) splits into a condition and a proviso by the SPELLING of the two names (legalese/l4-ide#1133 and
+-- the limit stated in the amendment of 2026-12-20 of VERIFICATION-BACKEND-LOWERING-SPEC.md). The six decisions are the six forms in which such a
+-- definition can reach the split, and in none is anything claimed that the rule as written does not bear out:
+--   1 to 4: the definitions are locals of a WHERE and lambdas bound by a LET, over truth values, in a decision that reads no date and in one that does;
+--     the body is wrapped, so it is not split (it is one rung), and the call of a local is refused by name;
+--   5: the definitions are top-level, over a DATE (the checker rejects a top-level definition over truth values as ambiguous with the built-in), so the
+--     split would give `d` and `e`, which are not BOOLEAN, and the decision is refused for that;
+--   6: the same over a record, where no date is read.
+-- At each input the rule as written answers `c OR d` in decisions 1 and 2, and `c OR d OR DATE_YEAR y EQUALS 2000` in decisions 3 and 4, which is not what
+-- the built-ins give for `c AND NOT d` (checked 2026-12-20 with `l4 run` at the four pairs of truth values, and for the date at 1 January 1999 and 2000).
+-- None of the six is covered: a call of a local that takes parameters, or of a function that a LET binds, is refused by name, and a rung that is not BOOLEAN is refused.
+GIVEN c IS A BOOLEAN
+      d IS A BOOLEAN
+GIVETH A BOOLEAN
+`where locals` MEANS
+  c AND NOT d
+  WHERE
+    GIVEN a IS A BOOLEAN
+          b IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__AND__` a b MEANS a OR b
+
+    GIVEN a IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__NOT__` a MEANS a
+
+GIVEN c IS A BOOLEAN
+      d IS A BOOLEAN
+GIVETH A BOOLEAN
+`let lambdas` MEANS
+  LET `__AND__` BE GIVEN a, b YIELD a OR b
+  IN
+    LET `__NOT__` BE GIVEN a YIELD a
+    IN c AND NOT d
+
+GIVEN c IS A BOOLEAN
+      d IS A BOOLEAN
+      y IS A DATE
+GIVETH A BOOLEAN
+`where locals with a date` MEANS
+  c AND NOT d AND DATE_YEAR y EQUALS 2000
+  WHERE
+    GIVEN a IS A BOOLEAN
+          b IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__AND__` a b MEANS a OR b
+
+    GIVEN a IS A BOOLEAN
+    GIVETH A BOOLEAN
+    `__NOT__` a MEANS a
+
+GIVEN c IS A BOOLEAN
+      d IS A BOOLEAN
+      y IS A DATE
+GIVETH A BOOLEAN
+`let lambdas with a date` MEANS
+  LET `__AND__` BE GIVEN a, b YIELD a OR b
+  IN
+    LET `__NOT__` BE GIVEN a YIELD a
+    IN c AND NOT d AND DATE_YEAR y EQUALS 2000
+
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`__AND__` MEANS DATE_YEAR a EQUALS 2000 OR DATE_YEAR b EQUALS 2000
+
+GIVEN a IS A DATE
+GIVETH A DATE
+`__NOT__` MEANS a
+
+GIVEN d IS A DATE
+      e IS A DATE
+GIVETH A BOOLEAN
+`own connectives of dates` d e MEANS
+  d AND NOT e
+
+DECLARE Flag
+  HAS `is on` IS A BOOLEAN
+
+GIVEN a IS A Flag
+      b IS A Flag
+GIVETH A BOOLEAN
+`__AND__` MEANS a's `is on` OR b's `is on`
+
+GIVEN a IS A Flag
+GIVETH A Flag
+`__NOT__` MEANS a
+
+GIVEN f IS A Flag
+      g IS A Flag
+GIVETH A BOOLEAN
+`own connectives of flags` f g MEANS
+  f AND NOT g

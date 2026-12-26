@@ -1,0 +1,45 @@
+-- legalese/l4-ide#1252, ruled by Meng on 2026-12-24 ("I agree with counting two
+-- records, one on each side of an and"): a RECALL ALL made after two clauses
+-- recorded the same value of one cell at one event answers with both records.
+-- A has two copies of one rule, which both take the landlord's act and both
+-- record `ended`; B has two different rules that do the same. The tenant's
+-- clause counts the entries of `ended` with RECALL ALL: 2 in A and in B. (Two
+-- different values are still refused, at the second record: see
+-- two-values.l4 and SiblingReadsSpec.)
+-- Before this, A and B stopped with "The two sides of a RAND read each other's
+-- records".
+IMPORT prelude
+
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Act   IS ONE OF `give notice`, `move out`
+
+GIVETH A DEONTIC Party Act
+`notice ends it` MEANS
+    PARTY  Landlord
+    MAY    `give notice`
+    WITHIN 100
+    HENCE  COMMIT `ended` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Party Act
+`notice also ends the licence` MEANS
+    PARTY  Landlord
+    MAY    `give notice`
+    WITHIN 100
+    HENCE  COMMIT `ended` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Party Act
+`moving out` MEANS
+    PARTY  Tenant
+    MAY    `move out`
+    WITHIN 100
+    HENCE  COMMIT `notices counted` IS count (RECALL ALL OFFICIAL's `ended`) HENCE FULFILLED
+
+-- A: two copies of one rule
+#TRACE ((`notice ends it` RAND `notice ends it`) RAND `moving out`) AT 0 WITH
+    PARTY Landlord DOES `give notice` AT 5
+    PARTY Tenant   DOES `move out` AT 9
+
+-- B: two different rules recording the same value
+#TRACE ((`notice ends it` RAND `notice also ends the licence`) RAND `moving out`) AT 0 WITH
+    PARTY Landlord DOES `give notice` AT 5
+    PARTY Tenant   DOES `move out` AT 9

@@ -165,9 +165,9 @@ easy to confuse to decide silently.
 The rest of opening is loud: a collision is an error, and a field read where
 its type does not fit is the ordinary type error, anchored at the bare read.
 
-Only a **bare** name is affected. A name applied to arguments — `f x`,
-`f OF x`, `` `band width` applicant `` — is left exactly as it was, so a
-function that happens to share a field's name is still called, not projected.
+Only a name read as a value is affected: a name on its own, or an input of a call, as `age` is in ``age `at least` 18``.
+A name that the line applies to the items after it — `f x`, `f OF x`, `` `band width` applicant `` — or uses as a word of a rule, as `plus` is in ``width `plus` 2``, is left exactly as it was, so a function or a rule that happens to share a field's name is still called, not projected.
+With a rule `` `damage` `` on numbers, and an input whose record has a field `` `damage` ``, the line `` `damage` (`damage` TIMES 2) `` applies the rule to twice the field: the first `` `damage` `` is the rule, the second the field.
 The label of a projection (`x's f`) and the field names in a `WITH`
 construction (`Person WITH `the age` IS 30`) are likewise untouched.
 
@@ -184,6 +184,8 @@ DECLARE Person HAS
 
 — has always read its sibling fields bare. It is the same mechanism: the
 computed field is a rule whose one input is the record, and that input opens.
+So a sibling's name that the line applies, or uses as a word of a rule, is the name in scope there too.
+With a rule `double` on numbers and a field `double` beside it, `quad IS A NUMBER MEANS double 3` calls the rule, and `half IS A NUMBER MEANS double / 2` reads the field.
 
 That one input is **all** it opens. A `DECLARE` is not a rule sitting under a
 section heading, so a [section `GIVEN`](section-given.md) above the `DECLARE`

@@ -24,13 +24,23 @@ common defaults
   build-depends:
     base
 
-executable l4
+-- The command line of `l4`, as a library, so that another package can build a
+-- command line that is `l4` plus commands of its own (L4.Cli.Extensions).
+-- `executable l4` below is this library with nothing added.
+--
+-- `l4`'s own `Main` is in `l4/` and not in `app/`: an executable whose source
+-- path holds the library's modules compiles them again into itself instead of
+-- using the library. `jl4-schema` still has `app` on its path and is safe only
+-- because Schema.hs imports nothing from L4.Cli.
+library l4-cli
   import: defaults
+  visibility: public
   hs-source-dirs: app
   build-depends:
     jl4-core,
     jl4-lsp,
     jl4-query-plan,
+    jl4-lsp:server,
     aeson,
     aeson-pretty,
     attoparsec,
@@ -57,11 +67,7 @@ executable l4
     zip-archive,
   if !os(windows)
     build-depends: unix
-  main-is: Main.hs
-  -- smucclaw/l4-ide#1075: let a user cap the heap (+RTS -M…) or read GC statistics (+RTS -s)
-  -- without a rebuild. jl4-lsp, jl4-repl and jl4-service already take -rtsopts.
-  ghc-options: -rtsopts
-  other-modules:
+  exposed-modules:
     L4.Cli.Ast
     L4.Cli.Batch
     L4.Cli.Blawx
@@ -76,10 +82,15 @@ executable l4
     L4.Cli.Docassemble
     L4.Cli.Explore
     L4.Cli.Export
+    L4.Cli.Extensions
     L4.Cli.Format
     L4.Cli.Install
+    L4.Cli.Lint
+    L4.Cli.ListExports
     L4.Cli.Lts
+    L4.Cli.Main
     L4.Cli.Nlg
+    L4.Cli.Ontology
     L4.Cli.OpenFisca
     L4.Cli.Prove
     L4.Cli.Render
@@ -89,29 +100,52 @@ executable l4
     L4.Cli.Verify
     L4.Cli.Yscript
 
+executable l4
+  import: defaults
+  -- Leave out what only takes space in a release: on Windows the symbol table,
+  -- on macOS the list of exported symbols, which `strip` does not remove.
+  if os(windows)
+    ld-options: -Wl,-s
+  if os(darwin)
+    ld-options: -Wl,-no_exported_symbols
+  hs-source-dirs: l4
+  build-depends:
+    jl4:l4-cli,
+  main-is: Main.hs
+  -- What the language server (`l4 lsp`) needs, which these options were chosen
+  -- for: threads, no collections while idle, and a larger nursery (it is per
+  -- thread, and the server has one for every two cores). -T is for its heap
+  -- statistics, and for the memory limit of `l4 prove` (--max-memory-mb), which
+  -- a program without it does not keep. The other commands take one thread, so
+  -- for them it is one
+  -- nursery of 32M.
+  -- -rtsopts (smucclaw/l4-ide#1075) lets a user cap the heap (+RTS -M…) or read
+  -- GC statistics (+RTS -s) without a rebuild.
+  -- An executable of another package that extends `l4` (L4.Cli.Extensions) asks
+  -- for the same options in its own cabal file, if its `lsp` is to run as this
+  -- one's does.
+  ghc-options: -threaded -rtsopts "-with-rtsopts=-I0 -A32M -T"
+
 -- The M3 gate measurement: does information-gain question ordering ask fewer
 -- questions than L4 declaration order? Its own executable rather than a mode on
 -- `l4`, because it is not a user-facing operation on a document -- it is an
 -- experiment over a corpus, it takes a seed and a sampling budget, and bolting
 -- that onto a CLI verb would put an experiment's knobs in a user's --help.
--- It shares `app` only for L4.Cli.Common's oneshot pipeline loader.
+-- It takes L4.Cli.Common's oneshot pipeline loader from the l4-cli library.
 executable m3-measure
   import: defaults
-  hs-source-dirs: measure app
+  hs-source-dirs: measure
   build-depends:
+    jl4:l4-cli,
     jl4-core,
     jl4-lsp,
     jl4-query-plan,
     aeson,
     bytestring,
     containers,
-    hls-graph,
     lsp-types,
     optparse-applicative,
-    time,
   main-is: M3Measure.hs
-  other-modules:
-    L4.Cli.Common
 
 executable jl4-schema
   import: defaults
@@ -121,7 +155,6 @@ executable jl4-schema
     jl4-lsp,
     aeson-pretty,
     bytestring,
-    containers,
     directory,
     lsp-types,
     optparse-applicative,
@@ -150,6 +183,7 @@ test-suite jl4-test
   autogen-modules:
     Paths_jl4
   build-depends:
+    aeson,
     aeson-pretty,
     bytestring,
     containers,
@@ -168,6 +202,18 @@ test-suite jl4-test
     lsp-types,
     text,
 
+-- A stand-in for z3 and cvc5, for l4-lsp-test's AnalysisRequestsSpec (main's
+-- #978), which copies it under a solver's name and writes what it answers.
+-- Built for the tests only; releases ship `l4`, not this.
+executable l4-solver-stub
+  import: defaults
+  hs-source-dirs: tests-cli/solver-stub tests-cli
+  main-is: SolverStub.hs
+  other-modules:
+    CliTest.StubReply
+  build-depends:
+    filepath,
+
 test-suite l4-cli-test
   import: defaults
   ghc-options: -threaded -rtsopts
@@ -175,24 +221,42 @@ test-suite l4-cli-test
   hs-source-dirs: tests-cli
   main-is: Main.hs
   other-modules:
+    CliTest.AllocationBudget
     CliTest.Blawx
     CliTest.Budgets
     CliTest.BuildIdentity
+    CliTest.BreachText
     CliTest.BuildVersion
     CliTest.Catala
     CliTest.Common
     CliTest.Coverage
+    CliTest.CoverageDates
+    CliTest.CoverageDayNumbers
+    CliTest.DatedTrace
     CliTest.Deploy
     CliTest.DmnBpmn
     CliTest.Docassemble
     CliTest.Ledger
+    CliTest.Lint
+    CliTest.ListExports
+    CliTest.ManyFiles
     CliTest.Explore
     CliTest.RunImported
     CliTest.JsonDecode
+    CliTest.ArithLayout
+    CliTest.HistoryNote
     CliTest.SiblingReads
     CliTest.WithOverride
+    CliTest.DeprecatedTypically
+    CliTest.Extensions
+    CliTest.HangupHeard
+    CliTest.NumberTraceClock
+    CliTest.StampOrder
+    CliTest.TraceOrder
     CliTest.OpenFisca
+    CliTest.OutputBytes
     CliTest.Prove
+    CliTest.RecordUpdate
     CliTest.Yscript
     Paths_jl4
   autogen-modules:
@@ -200,19 +264,58 @@ test-suite l4-cli-test
   build-tool-depends:
     jl4:jl4-schema,
     jl4:l4,
-    jl4-lsp:jl4-lsp,
     jl4-repl:jl4-repl
   build-depends:
+    jl4:l4-cli,
     aeson,
     bytestring,
+    crypton,
     directory,
     filepath,
     hspec,
     http-types,
     jl4-core,
     lsp-types,
+    optparse-applicative,
     process,
     temporary,
     text,
+    time,
     wai,
     warp,
+  if !os(windows)
+    build-depends: unix
+
+-- The language server as a client meets it: these examples start `l4 lsp` and
+-- speak the protocol to it.
+test-suite l4-lsp-test
+  import: defaults
+  ghc-options: -threaded -rtsopts
+  type: exitcode-stdio-1.0
+  hs-source-dirs: tests-lsp
+  main-is: Spec.hs
+  other-modules:
+    AnalysisRequestsSpec
+    DocumentSymbolSpec
+    ExportDocumentSpec
+    FileCheckedSpec
+    HangupHeard
+  build-tool-depends:
+    hspec-discover:hspec-discover,
+    jl4:l4,
+    jl4:l4-solver-stub
+  build-depends:
+    aeson,
+    bytestring,
+    directory,
+    filepath,
+    hspec,
+    jl4-lsp,
+    lsp-types,
+    network,
+    process,
+    temporary,
+    text,
+    websockets,
+  if !os(windows)
+    build-depends: unix

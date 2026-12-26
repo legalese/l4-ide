@@ -1,0 +1,30 @@
+-- A time that takes a long while to work out, for an event the run reaches
+-- first. `l4 lts` works it out before it replays anything, and holds that to the
+-- limits the command is given, as `l4 run` does: with --eval-timeout 1 both stop
+-- at about a second for each working out. Each step of the working out multiplies
+-- numbers of about 900 000 digits, so that the working out is held to the bound
+-- the run puts on a time before its events (100 000 steps) only after about half
+-- a minute (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN k IS A NUMBER, x IS A NUMBER
+GIVETH A NUMBER
+`squared` k x MEANS IF x < 0 THEN 0 ELSE IF k <= 0 THEN x ELSE `squared` (k - 1) (x * x)
+
+GIVETH A NUMBER
+`m` MEANS `squared` 20 7 + 1
+
+GIVEN n IS A NUMBER, acc IS A NUMBER
+GIVETH A NUMBER
+`grind` n acc MEANS IF acc < 0 THEN 0 ELSE IF n <= 0 THEN 5 ELSE `grind` (n - 1) ((acc * acc) MODULO `m`)
+
+GIVETH A NUMBER
+`late` MEANS `grind` 2000 (`m` - 3)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT `late`
+  PARTY tenant DOES ping AT 3

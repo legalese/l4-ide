@@ -1,0 +1,4 @@
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at `late` party `tenant` did `ping` at 3
+executing contract `rent` at 0 with the following events: party `tenant` did `ping` at 3 party `tenant` did `ping` at `late`
+`EVALTRACE` with `rent`, 0 and list of `EVENT` with `tenant`, `ping` and `late` and `EVENT` with `tenant`, `ping` and 3
+executing contract `rent` at 0 with the following events: party `tenant` did `pay` at `late` party `tenant` did `ping` at 3

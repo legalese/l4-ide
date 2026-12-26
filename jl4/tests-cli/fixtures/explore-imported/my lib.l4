@@ -1,0 +1,12 @@
+-- Imported by odd-space.l4: a section GIVEN with a default, and the rule that reads
+-- it. The name of this file has a space, which its uri carries percent-encoded
+-- (my%20lib.l4); this change compares the name an IMPORT is
+-- written with against the file, decoded (review of legalese/l4-ide#881), which the S1 ruling's scan for a WITH in an import needs.
+
+IMPORT prelude
+
+§ `Terms`
+    GIVEN rate IS A NUMBER TYPICALLY 3
+
+GIVETH A NUMBER
+`the window` MEANS rate TIMES 10

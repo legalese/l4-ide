@@ -1,0 +1,129 @@
+-- The cases of dates-day-numbers.l4 on literal inputs, which the evaluator decides by
+-- itself: each #ASSERT is TRUE by evaluation, so the values that file proves are
+-- the evaluator's. (A case where the evaluator raises or refuses is left out.)
+IMPORT daydate
+
+-- serial of 1 January 1970
+#ASSERT DATE_SERIAL (DATE_FROM_DMY (1) (1) (1970)) EQUALS 719527
+
+-- serial of 1 January of the year 0
+#ASSERT DATE_SERIAL (DATE_FROM_DMY (1) (1) (0)) EQUALS -1
+
+-- serial of 31 December of the year -1
+#ASSERT DATE_SERIAL (DATE_FROM_DMY (31) (12) (-1)) EQUALS -2
+
+-- serial of 29 February 2024
+#ASSERT DATE_SERIAL (DATE_FROM_DMY (29) (2) (2024)) EQUALS 739309
+
+-- serial of 29 February of the year 0
+#ASSERT DATE_SERIAL (DATE_FROM_DMY (29) (2) (0)) EQUALS 58
+
+-- serial of 29 February of the year -4
+#ASSERT DATE_SERIAL (DATE_FROM_DMY (29) (2) (-4)) EQUALS -1403
+
+-- serial of 1 March 2100 (not leap)
+#ASSERT DATE_SERIAL (DATE_FROM_DMY (1) (3) (2100)) EQUALS 767068
+
+-- serial of 29 February 2000 (leap)
+#ASSERT DATE_SERIAL (DATE_FROM_DMY (29) (2) (2000)) EQUALS 730543
+
+-- a fractional serial is floored: day
+#ASSERT DATE_DAY (DATE_FROM_SERIAL (719527.5)) EQUALS 1
+
+-- a fractional serial is floored: year
+#ASSERT DATE_YEAR (DATE_FROM_SERIAL (-0.5)) EQUALS 0
+
+-- serial -2 is in the year -1
+#ASSERT DATE_YEAR (DATE_FROM_SERIAL (-2)) EQUALS -1
+
+-- serial -2 is in December
+#ASSERT DATE_MONTH (DATE_FROM_SERIAL (-2)) EQUALS 12
+
+-- serial 59 is 1 March of the year 0
+#ASSERT DATE_MONTH (DATE_FROM_SERIAL (59)) EQUALS 3
+
+-- Date rolls 31 April into May: month
+#ASSERT DATE_MONTH (Date (31) (4) (2023)) EQUALS 5
+
+-- Date rolls 31 April into May: day
+#ASSERT DATE_DAY (Date (31) (4) (2023)) EQUALS 1
+
+-- Date keeps 29 February 2024
+#ASSERT DATE_DAY (Date (29) (2) (2024)) EQUALS 29
+
+-- Date counts month 13 into the next year
+#ASSERT DATE_YEAR (Date (1) (13) (2023)) EQUALS 2024
+
+-- Date counts month 25 two years on
+#ASSERT DATE_YEAR (Date (1) (25) (2000)) EQUALS 2002
+
+-- Date counts month 26 as February
+#ASSERT DATE_MONTH (Date (1) (26) (2000)) EQUALS 2
+
+-- Date reads month 0 as January
+#ASSERT DATE_MONTH (Date (1) (0) (2023)) EQUALS 1
+
+-- Date reads month -5 as January
+#ASSERT DATE_YEAR (Date (1) (-5) (2023)) EQUALS 2023
+
+-- Date reads day 0 as the day before
+#ASSERT DATE_DAY (Date (0) (3) (2024)) EQUALS 29
+
+-- Date floors a fractional day
+#ASSERT DATE_DAY (Date (1.5) (1) (2000)) EQUALS 1
+
+-- Date floors a fractional month
+#ASSERT DATE_MONTH (Date (1) (2.5) (2000)) EQUALS 2
+
+-- Date in the year -1
+#ASSERT DATE_YEAR (Date (1) (1) (-1)) EQUALS -1
+
+-- Date of the year 0
+#ASSERT DATE_DAY (Date (29) (2) (0)) EQUALS 29
+
+-- Date past the end of a month, by 60
+#ASSERT DATE_MONTH (Date (60) (1) (2023)) EQUALS 3
+
+-- YMD of 29 February 2024
+#ASSERT DATE_DAY (YMD (2024) (2) (29)) EQUALS 29
+
+-- Day of a day, month and year
+#ASSERT Day (1) (1) (1970) EQUALS 719527
+
+-- a date plus 2 days: day
+#ASSERT DATE_DAY ((DATE_FROM_DMY 28 2 2024) PLUS (2)) EQUALS 1
+
+-- a date plus 2 days: month
+#ASSERT DATE_MONTH ((DATE_FROM_DMY 28 2 2024) PLUS (2)) EQUALS 3
+
+-- a date minus 366 days
+#ASSERT DATE_YEAR ((DATE_FROM_DMY 1 3 2024) MINUS (366)) EQUALS 2023
+
+-- the days between two dates
+#ASSERT (DATE_FROM_DMY 1 3 2024) MINUS (DATE_FROM_DMY 1 3 2023) EQUALS 366
+
+-- the days between, a leap year
+#ASSERT (DATE_FROM_DMY 1 3 2025) MINUS (DATE_FROM_DMY 1 3 2024) EQUALS 365
+
+-- a date plus a fraction of a day
+#ASSERT DATE_DAY ((DATE_FROM_DMY 28 2 2024) PLUS (1.5)) EQUALS 29
+
+-- The five cases added by hand to the end of dates-day-numbers.l4.
+GIVEN k IS A NUMBER
+GIVETH A DATE
+`the date numbered` k MEANS DATE_FROM_SERIAL k
+
+-- `the day after` a: 28 February 2024 is followed by the 29th
+#ASSERT DATE_DAY (`the day after` (DATE_FROM_DMY 28 2 2024)) EQUALS 29
+
+-- `the day after` a: 31 December 2023 is followed by a day of 2024
+#ASSERT DATE_YEAR (`the day after` (DATE_FROM_DMY 31 12 2023)) EQUALS 2024
+
+-- a rule of one's own around DATE_FROM_SERIAL: year
+#ASSERT DATE_YEAR (`the date numbered` (719527)) EQUALS 1970
+
+-- the same rule called at two day numbers in one claim
+#ASSERT DATE_SERIAL (`the date numbered` ((719527) PLUS 1)) MINUS DATE_SERIAL (`the date numbered` (719527)) EQUALS 1
+
+-- the same rule floors a fractional day number
+#ASSERT DATE_DAY (`the date numbered` (719527.5)) EQUALS 1

@@ -1,0 +1,27 @@
+`the stamp's date` with `Stamp` with 31, 1 and 2026
+`the month after` with 3
+executing contract `one day` at 1 June 2026 with the following events: party `Seller` did `deliver` at 2 June 2026
+executing contract `one day` at 1 June 2026 with the following events: party `Seller` did `deliver` at 3 June 2026
+executing contract `three day` at 1 June 2026 with the following events: party `Seller` did `deliver` at 4 June 2026
+executing contract `three day` at 1 June 2026 with the following events: party `Seller` did `deliver` at 5 June 2026
+executing contract `one week` at 1 June 2026 with the following events: party `Seller` did `deliver` at 8 June 2026
+executing contract `one week` at 1 June 2026 with the following events: party `Seller` did `deliver` at 9 June 2026
+executing contract `one month` at 31 January 2026 with the following events: party `Seller` did `deliver` at 28 February 2026
+executing contract `one month` at 31 January 2026 with the following events: party `Seller` did `deliver` at 1 March 2026
+executing contract `three month` at 31 January 2026 with the following events: party `Seller` did `deliver` at 30 April 2026
+executing contract `three month` at 31 January 2026 with the following events: party `Seller` did `deliver` at 1 May 2026
+executing contract `one year` at 29 February 2028 with the following events: party `Seller` did `deliver` at 28 February 2029
+executing contract `one year` at 29 February 2028 with the following events: party `Seller` did `deliver` at 1 March 2029
+executing contract `three calendar days` at 1 June 2026 with the following events: party `Seller` did `deliver` at 4 June 2026
+executing contract `three calendar days` at 1 June 2026 with the following events: party `Seller` did `deliver` at 5 June 2026
+executing contract `one calendar day` at 1 June 2026 with the following events: party `Seller` did `deliver` at 2 June 2026
+executing contract `one calendar day` at 1 June 2026 with the following events: party `Seller` did `deliver` at 3 June 2026
+executing contract `a week after, within a month` at 1 June 2026 with the following events:
+executing contract `a week after, within a month` at 1 June 2026 with the following events: party `Seller` did `deliver` at 8 July 2026
+executing contract `a week after, within a month` at 1 June 2026 with the following events: party `Seller` did `deliver` at 9 July 2026
+executing contract `within a period given` with a period of 1 day at 1 June 2026 with the following events: party `Seller` did `deliver` at 2 June 2026
+executing contract `within a period given` with a period of 3 days at 1 June 2026 with the following events: party `Seller` did `deliver` at 5 June 2026
+executing contract `within a period given` with a period of 1 week at 1 June 2026 with the following events: party `Seller` did `deliver` at 8 June 2026
+executing contract `within a period given` with a period of 1 month at 31 January 2026 with the following events: party `Seller` did `deliver` at 1 March 2026
+executing contract `within a period given` with a period of 1 year at 29 February 2028 with the following events: party `Seller` did `deliver` at 28 February 2029
+executing contract `within a period given` with a period of 2 days at 1 June 2026 with the following events: party `Seller` did `deliver` at 3 June 2026

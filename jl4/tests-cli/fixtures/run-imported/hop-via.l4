@@ -1,8 +1,8 @@
 -- smucclaw/l4-ide#1116. two-traces.l4 with the ledger-reading rule two hops
 -- away: this file imports hop-b.l4 only, whose `shop is closed` is `taken now`
 -- of taken.l4. Each #TRACE must read it afresh through both hops: the first
--- trace (peek) gives two COMMITs and WITHIN 10, the second (skip) one COMMIT
--- and WITHIN 9, as each does alone.
+-- trace (peek) and the second (skip) give one COMMIT and WITHIN 9, as each does
+-- alone (until legalese/l4-ide#1237 the first gave two COMMITs and WITHIN 10).
 
 IMPORT prelude
 IMPORT `hop-b`

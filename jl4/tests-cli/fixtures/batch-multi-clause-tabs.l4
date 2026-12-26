@@ -1,5 +1,6 @@
--- Clauses indented with tabs (probe q/tab2): printed from the source
--- text, they did not parse again.
+-- Clauses indented with tabs (probe q/tab2). The lexer refuses a tab outside a
+-- string or a comment, so `l4 batch` refuses this file, with one error for each
+-- run of tabs: four. The tabs stay, since the test is about them.
 
 DECLARE Colour IS ONE OF Red, Green, Blue
 

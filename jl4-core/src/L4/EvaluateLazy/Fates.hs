@@ -26,15 +26,20 @@ module L4.EvaluateLazy.Fates
   ) where
 
 import Control.Monad (mplus)
+import qualified Base.Text as Text
 import L4.Evaluate.NormLog
 import L4.Evaluate.ValueLazy (RBinOp (..))
 import L4.EvaluateLazy.DeonticStep
 import L4.Syntax (DeonticModal (..))
 
--- | The party a norm key knows, as far as the machine has forced it.
+-- | The party a norm key knows, as far as the machine has forced it: by its whole
+-- value once that has been evaluated, as its ledger is keyed. A text is its own key,
+-- and its name is quoted.
 normBearerOf :: NormKey -> NormBearer
 normBearerOf k = case (k.nkBearer, k.nkBearerSource) of
-  (Just b, _)        -> KnownBearer b
+  (Just b, _)        -> KnownBearer case k.nkBearerName of
+    Just name | not ("\"" `Text.isPrefixOf` name) -> name
+    _                                             -> b
   (Nothing, Just src) -> WrittenBearer src
   (Nothing, Nothing) -> UnknownBearer
 
@@ -56,6 +61,7 @@ entryFor k fate effective observed = MkNormEntry
   , neEnclosing = k.nkEnclosing
   , neOrigin = k.nkOrigin
   , neMember = memberOfKey k
+  , neOperand = []
   , neEffective = effective
   , neObserved = observed
   }
@@ -88,6 +94,7 @@ breachedEntry origin named effective observed = MkNormEntry
   , neEnclosing = []
   , neOrigin = origin
   , neMember = Nothing
+  , neOperand = []
   , neEffective = effective
   , neObserved = observed
   }
@@ -164,7 +171,7 @@ fatesOfStep s = case (s.dsNorm, s.dsOutcome) of
           mk fate = [MkNormEntry
             { neFate = fate, neNorm = note.jnRef, neModal = Nothing, neBearer = NobodyBearer
             , neAction = Nothing, neActionHead = Nothing, neEnclosing = note.jnEnclosing
-            , neOrigin = note.jnOrigin, neMember = Nothing
+            , neOrigin = note.jnOrigin, neMember = Nothing, neOperand = []
             , neEffective = note.jnEffective, neObserved = note.jnObserved }]
       in case note.jnResult of
         JoinFulfilled  -> mk (FateJoinedFulfilled jop)

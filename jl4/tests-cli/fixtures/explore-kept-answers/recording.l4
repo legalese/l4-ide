@@ -1,0 +1,49 @@
+-- positional.l4 with `taken now` recording as well as reading: it notes in a
+-- cell nobody reads that it was asked (`looked`), and answers whether
+-- `taken` was set. L4 works such a rule out once, because working it out
+-- again would record twice (legalese/l4-ide#1237 reads a rule that only
+-- reads again), so its first answer is kept: `go peek` forces it to FALSE
+-- before `taken` is committed and `go skip` does not, so after `go peek` Bob
+-- may buy again (the kept FALSE) and after `go skip` he may not. l4 explore
+-- must still keep that answer in the state: the two states have different
+-- acts, which is what the 5 states of this graph are, where positional.l4
+-- has 4.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF Bob
+DECLARE Mode IS ONE OF peek, skip
+DECLARE Act IS ONE OF
+    go HAS mode IS A Mode
+    buy
+
+GIVEN dflt IS A BOOLEAN
+GIVETH A BOOLEAN
+`is taken` dflt MEANS fromMaybe dflt (RECALL OFFICIAL's `taken`)
+
+GIVETH A BOOLEAN
+`taken now` MEANS ((COMMIT `looked` IS TRUE) EQUALS TRUE) AND `is taken` FALSE
+
+GIVETH A DEONTIC Actor Act
+`shop` MEANS
+    PARTY Bob
+    MAY buy PROVIDED NOT `taken now`
+    WITHIN 10
+    HENCE COMMIT `taken` IS TRUE HENCE `shop`
+    LEST FULFILLED
+
+GIVETH A DEONTIC Actor Act
+`start` MEANS
+    PARTY Bob
+    MAY go m
+    WITHIN 10
+    HENCE COMMIT `taken` IS (IF m EQUALS peek THEN NOT `taken now` ELSE TRUE) HENCE `shop`
+    LEST FULFILLED
+
+#TRACE `start` AT 0 WITH
+    PARTY Bob DOES go peek AT 1
+    PARTY Bob DOES buy AT 2
+
+#TRACE `start` AT 0 WITH
+    PARTY Bob DOES go skip AT 1
+    PARTY Bob DOES buy AT 2

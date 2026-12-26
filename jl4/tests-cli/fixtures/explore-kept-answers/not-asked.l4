@@ -1,0 +1,47 @@
+-- legalese/l4-ide#1288, the contract of the issue. `final` is armed by Alice's
+-- `confirm` on one path and by Bob's on the other, and `mine`, which no path has
+-- asked for by then, reads the record of whoever that was. As one state, after
+-- Bob's `confirm` the graph offered Carol a `read` that a run passes over.
+IMPORT prelude
+
+DECLARE Actor IS ONE OF Alice, Bob, Carol
+DECLARE Target IS ONE OF tA, tB
+DECLARE Act IS ONE OF
+    pick HAS target IS A Target
+    confirm
+    read
+
+GIVETH A BOOLEAN
+`mine` MEANS fromMaybe FALSE (RECALL `x`)
+
+GIVETH A DEONTIC Actor Act
+`final` MEANS
+    PARTY Carol
+    MAY read PROVIDED `mine`
+    WITHIN 10
+    HENCE FULFILLED
+    LEST FULFILLED
+
+GIVEN w IS A Target
+GIVETH A DEONTIC Actor Act
+`stage` w MEANS
+    IF w EQUALS tA
+    THEN PARTY Alice MUST confirm WITHIN 10 HENCE `final` LEST BREACH
+    ELSE PARTY Bob MUST confirm WITHIN 10 HENCE `final` LEST BREACH
+
+GIVETH A DEONTIC Actor Act
+`start` MEANS
+    PARTY Alice
+    MAY pick p
+    WITHIN 10
+    HENCE (RECORD `x` IS TRUE HENCE `stage` p)
+    LEST FULFILLED
+
+#TRACE `start` AT 0 WITH
+    PARTY Alice DOES pick tA AT 1
+    PARTY Alice DOES confirm AT 2
+    PARTY Carol DOES read AT 3
+#TRACE `start` AT 0 WITH
+    PARTY Alice DOES pick tB AT 1
+    PARTY Bob DOES confirm AT 2
+    PARTY Carol DOES read AT 3

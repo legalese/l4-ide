@@ -1,0 +1,20 @@
+`JSONENCODE` with `Injury` with 3
+`JSONENCODE` with `Damage` with 100 and car
+`JSONENCODE` with `Withdrawn`
+`JSONENCODE` with `Box` with 7
+`JSONENCODE` with `Person` where `name` is Kim and `claim` is `Injury` with 3
+`JSONENCODE` with list of `Injury` with 3, `Withdrawn` and `Damage` with 5 and bike
+`JSONENCODE` with `RIGHT` with `Injury` with 3
+`JSONENCODE` with `Injury` with 3 is equal to {"Injury":{"days off work":3}}
+`JSONENCODE` with `Box` with 7 is equal to {"Box":{"inside":7}}
+`JSONENCODE` with `Take` with 5 is equal to {"Take":{"item":5}}
+`JSONENCODE` with `Person` where `name` is Kim and `claim` is `Withdrawn` is equal to {"name":"Kim","claim":"Withdrawn"}
+`read back` with `Injury` with 3 is equal to `RIGHT` with `Injury` with 3
+`read back` with `Damage` with 100 and car is equal to `RIGHT` with `Damage` with 100 and car
+`read back` with `Withdrawn` is equal to `RIGHT` with `Withdrawn`
+`read back a box` with `Box` with 7 is equal to `RIGHT` with `Box` with 7
+`read back a person` with `Person` where `name` is Kim and `claim` is `Damage` with 5 and bike is equal to `RIGHT` with `Person` where `name` is Kim and `claim` is `Damage` with 5 and bike
+`read back a list` with list of `Injury` with 3 and `Withdrawn` is equal to `RIGHT` with list of `Injury` with 3 and `Withdrawn`
+`read back an either` with `RIGHT` with `Injury` with 3 is equal to `RIGHT` with `RIGHT` with `Injury` with 3
+`read back a pick` with `Take` with 5 is equal to `RIGHT` with `Take` with 5
+`read back a pick` with `Skip` is equal to `RIGHT` with `Skip`

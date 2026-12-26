@@ -13,9 +13,11 @@
 -- either. An @EVERY … UPON EACH@ and the distributive @EVERY@ fold their
 -- members into the same right-nested @RAND@, so their members run in step
 -- too, with or without an evaluation trace (@#EVALTRACE@, the REPL). An
--- @ROR@ still runs operand-major, the left operand over the whole trace and
--- then the right. All operands share one ledger, whose entries carry no
--- contract instant.
+-- @ROR@ runs in step too (NORM-LOG-SPEC N17), except one with an alternative
+-- that could refuse, read an unknown input or hold a barrier
+-- ('L4.EvaluateLazy.Machine.heldBackFromStep'), which still runs
+-- operand-major, the left operand over the whole trace and then the right.
+-- All operands share one ledger, whose entries carry no contract instant.
 --
 -- In Hvitved's contract specification language, which L4's contract evaluator
 -- follows (@jl4/README.md@), a conjunct is a function of the trace alone
@@ -30,32 +32,33 @@
 --
 -- This module holds the check's state and its rules; the machine calls
 -- 'checkRead' at every @RECALL@ and 'checkWrite' at every @RECORD@, @COMMIT@,
--- @ATTEST@ and @NOTIFY@ made inside a compound's operand, and turns a 'Left'
+-- @ATTEST@ and @ADVISE@ made inside a compound's operand, and turns a 'Left'
 -- into an evaluation error. Two accesses are ordered by their contract
--- instants and, at one instant, by the number of events the compound where
--- their operands part had taken when each was made ('setTaken'; 'earlier'):
--- in step, that number is the event's position in the trace. The check
+-- instants and, at one instant, by the number of steps the compound where
+-- their operands part had taken when each was made ('addStep'; 'earlier'):
+-- in step, a later event has a later step, and so has a later deadline of those
+-- that one event shows have passed. The check
 -- refuses a read that saw a sibling's record not 'earlier' than it, a read
 -- that missed one 'earlier' than it, and a @RECALL ALL@ that saw sibling
--- records out of that order. The check changes no read, stores nothing in
+-- records out of that order, unless they are known to be equal and part at a
+-- @RAND@. The check changes no read, stores nothing in
 -- the ledger, and forces nothing: a compound's time that is still a thunk is
 -- logged as the compound's start ('StartOf') and filled in once the machine
 -- has evaluated it for its own reasons.
 --
 -- What is refused in step, where the rulings give an answer this build does
--- not compute: a read and a sibling's record made while the two operands take
--- the SAME event, when the left operand's turn (which comes first) is not the
--- earlier instant, as when one event reveals a deadline missed some time
--- before it and the right operand's @LEST@ records the miss at that deadline;
--- and any two such accesses at the same instant. N20 (2026-10-26) rules the
--- first: every deadline is settled before any operand matches the event. N19
--- rules the second: a match does not see what a sibling records while
--- matching the same event. Neither is built (no per-event snapshot, no
--- settle-first round), so the check refuses both rather than answer in
--- operand order; that is N10's option B, which N20 unrules only once goal A
--- is built as it says. An @ROR@ or a
--- barrier (@EVERY … ONCE ALL HAVE@) inside an operand goes over events the
--- compound has already taken (the @ROR@'s right operand, the barrier's later
+-- not compute: a read and a sibling's record made in ONE step, which is at one
+-- instant (two operands that match one event, or two deadlines that passed
+-- together). N19 (2026-10-26) rules it: a match does not see what a sibling
+-- records while matching the same event. That is not built (no snapshot of the
+-- ledger for a step), so the check refuses it rather than answer in operand
+-- order; that is N10's option B. What N20 rules, that every deadline is settled
+-- before any operand matches the event, is built (legalese/l4-ide#1200; Note
+-- [One event, one instant at a time] in "L4.EvaluateLazy.Machine"), so accesses
+-- at two instants that one event shows are made in the order of the instants.
+-- An @ROR@ run one operand after the other, or a
+-- barrier (@EVERY … ONCE ALL HAVE@), inside an operand goes over events the
+-- compound has already taken (that @ROR@'s right operand, the barrier's later
 -- members and its join), so an access inside one carries no event count for
 -- the compounds outside it ('takenOn'), and is ordered against their other
 -- operands by instant alone.
@@ -65,16 +68,23 @@
 -- other way round, the same alternative would have run first and could have
 -- made it, so a read that misses it depends on how the alternatives are
 -- written. At that short cut the machine hands 'registerUnrun' every record
--- the unrun alternative can reach (the @RECORD@s, @COMMIT@s and @NOTIFY@s in
+-- the unrun alternative can reach (the @RECORD@s, @COMMIT@s and @ADVISE@s in
 -- its expressions and in the definitions they use, followed through the
 -- heap without forcing anything), and the check refuses a read of such a
 -- cell on another side of a compound, made before or after, unless it is
 -- strictly earlier than the @ROR@'s start, from which the alternative's
 -- records would date. This is the one rule that guesses: the alternative
--- might never have made the record (assumed, not ruled). N17 and N18
--- (2026-10-26) rule what goal A does instead: every alternative steps on every
--- event, and a losing alternative's entries are kept, tagged, and skipped by
--- reads made after the choice settles; that is not built.
+-- might never have made the record (assumed, not ruled). An @ROR@ run in step
+-- does the same at the one short cut it has, an alternative fulfilled before
+-- the first event. Otherwise it does what N17 and N18 (2026-10-26) rule: every
+-- alternative steps on every event, and a losing alternative's entries are
+-- kept, tagged, and skipped by a plain @RECALL@ made after the choice settles.
+-- That changes what a read on another side of a compound sees, so it is held
+-- to the order rule too ('registerChange').
+--
+-- A side can run another contract with @EVALTRACE@, whose clock says nothing of
+-- when its reads and records are made as the other side sees it. So the check
+-- counts them at the clock of the side that needed the run ('beginInnerRun').
 --
 -- What it does not see, sorted by how it fails:
 --
@@ -84,21 +94,35 @@
 --   the ledger after the compound (@l4 run@'s listing, an @l4 explore@
 --   property) gets the cell's last entry. Different values at one event stop
 --   the run, as N19 rules; a record that lands after a sibling's record from
---   a later instant is refused, as N10's option B. Equal values pass both.
--- * Silent: a read whose evaluation is deferred (a @RECALL@ inside a value
---   that is stored unevaluated and forced later) is checked where it is
---   forced, not where it is written; and a top-level rule with no inputs that
---   reads the ledger is forced once and its answer shared, so a second
---   operand that uses it makes no read of its own (outside compounds too: a
---   later use in the same chain gets the stale answer; smucclaw/l4-ide#1034,
---   which N12's option D, ruled 2026-10-26, answers by keying the read cache
---   on the ledger's version, not built).
+--   a later instant, which in step takes a list of events whose stamps go
+--   backwards or an @ROR@ that is not run in step, is refused. Equal values pass both,
+--   and a @RECALL@ made later passes them too (legalese/l4-ide#1252); so does
+--   a @RECALL ALL@ when the two records part at a @RAND@ (ruled by Meng
+--   2026-12-24: two records, one on each side of an "and", are two records, and
+--   a @RECALL ALL@ lists both), and not when they part at an @ROR@ (assumed,
+--   not ruled: still refused).
+-- * Silent: a read whose evaluation is deferred (a @RECALL@ in an input or a
+--   @LET@ that is first needed later) is checked where it is forced, not where
+--   it is written. One in a recorded value is checked where the value is recorded
+--   if it is reached in the first steps there (@recordingSteps@), and otherwise
+--   not at all, though it answers as of then, and a note says so
+--   (@noteUnchecked@, legalese/l4-ide#1093).
+-- * Not silent any more, since legalese/l4-ide#1264: a definition with no
+--   inputs that reads the ledger is given the answer it already has while
+--   nothing has been recorded since (the read cache is keyed on the ledger's
+--   version, N12's option D, legalese/l4-ide#1237), and one that also records
+--   is worked out once. A use served that way makes no read of its own, so the
+--   machine shows the check the reads the value stands for (@replayReads@ in
+--   @L4.EvaluateLazy.Machine@) and the use is checked as the @RECALL@ written
+--   in its place would be. The place a refusal names is that of the earliest
+--   read of the cell in the value.
 -- * Over-refusal, by design (assumed, not ruled): @EVAL AS OF SYSTEM TIME@
 --   and @EVAL UNDER VALID TIME@ bounds are not applied, so a write such a
---   bound would hide is still compared; a @RECALL ALL@ that sees two sibling
---   entries out of order is refused even when what the rule does with the
---   list would come out the same; and an access whose instant is never known
---   counts as simultaneous with every other.
+--   bound would hide is still compared; and an access whose instant is never
+--   known counts as simultaneous with every other. Equal as printed is equal
+--   here: a non-whole number prints through @Double@, so two numbers that differ
+--   past its precision pass for equal, and a @RECALL ALL@ then shows which came
+--   first (legalese/l4-ide#1252); two functions print alike too.
 module L4.EvaluateLazy.SiblingReads
   ( LedgerKey (..)
   , OperandPath
@@ -106,16 +130,24 @@ module L4.EvaluateLazy.SiblingReads
   , Clock (..)
   , Access (..)
   , CellLog (..)
+  , Host (..)
   , SiblingState (..)
   , PossibleWrite (..)
   , Unrun (..)
   , emptySiblingState
   , inCompound
   , openScope
+  , knownScope
+  , reopenScope
+  , leaveScope
+  , traceHere
   , startKnown
-  , setTaken
+  , addStep
+  , beginInnerRun
   , checkRead
   , checkWrite
+  , Change (..)
+  , registerChange
   , registerUnrun
   , siblingReadMarker
   , isSiblingReadRefusal
@@ -131,11 +163,12 @@ import qualified Data.IntMap.Strict as IntMap
 import Data.IntMap.Strict (IntMap)
 import Data.Sequence (Seq, (|>))
 import qualified Data.Sequence as Seq
+import qualified Data.Set as Set
+import L4.Evaluate.ValueLazy (Address, Reference (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
-import L4.Utils.Ratio (prettyRatio)
 
 -- | Which ledger a cell lives in: the shared official record (@COMMIT@,
--- @ATTEST@, @RECALL OFFICIAL's@) or one party's own (@RECORD@, @NOTIFY@,
+-- @ATTEST@, @RECALL OFFICIAL's@) or one party's own (@RECORD@, @ADVISE@,
 -- @RECALL@, @RECALL p's@), keyed exactly as the machine keys it.
 data LedgerKey = OfficialKey | OwnKey !Text
   deriving stock (Eq, Ord, Show)
@@ -175,6 +208,18 @@ data Clock
   | Unclocked
   deriving stock (Eq, Show)
 
+-- | What a side of a compound was doing when it began a run of another contract
+-- that it needs for a value or a condition ('beginInnerRun').
+data Host = MkHost
+  { hoFrom  :: !Int
+    -- ^ the scope number the next compound would have got: a compound with a
+    -- smaller one is outside the run, and one with this or a greater is in it
+  , hoClock :: !Clock
+  , hoTaken :: !(IntMap Int)
+    -- ^ 'acTaken' for an access made by the side itself at that moment
+  }
+  deriving stock (Eq, Show)
+
 -- | One logged read or write.
 data Access = MkAccess
   { acInstant :: !(Maybe Rational)
@@ -184,7 +229,7 @@ data Access = MkAccess
   , acPath    :: !OperandPath
   , acSite    :: !(Maybe SrcRange)
   , acVerb    :: !Text
-    -- ^ @RECORD@, @COMMIT@ or @NOTIFY@ for a write; @RECALL@ or
+    -- ^ @RECORD@, @COMMIT@ or @ADVISE@ for a write; @RECALL@ or
     -- @RECALL ALL@ for a read
   , acTaken   :: !(IntMap Int)
     -- ^ for each in-step compound on 'acPath', how many events it had handed
@@ -193,15 +238,27 @@ data Access = MkAccess
     -- ^ for a write, the value written, printed, when every part of it was
     -- already evaluated (the check forces nothing); 'Nothing' for a read, or
     -- when part of the value is still a thunk
+  , acSerial  :: !(Maybe Int)
+    -- ^ for a write, its serial in the ledger, by which a plain read's check
+    -- leaves out an entry the read does not see (N18); 'Nothing' otherwise
+  , acHosts   :: ![Host]
+    -- ^ the runs of other contracts it was made in, innermost first: a compound
+    -- outside one of them sees it at the clock of the side that needed that run
+    -- ('seenFrom'), and not at 'acInstant'
+  }
+  deriving stock (Eq, Show)
+
+-- | Every logged write to one cell, oldest first, every logged read of it,
+-- and every change of what a plain @RECALL@ sees of it ('registerChange').
+data CellLog = MkCellLog
+  { clWrites  :: !(Seq Access)
+  , clReads   :: ![Access]
+  , clChanges :: ![Access]
   }
   deriving stock Show
 
--- | Every logged write to one cell, oldest first, and every logged read of it.
-data CellLog = MkCellLog
-  { clWrites :: !(Seq Access)
-  , clReads  :: ![Access]
-  }
-  deriving stock Show
+emptyLog :: CellLog
+emptyLog = MkCellLog Seq.empty [] []
 
 -- | The check's state for one directive. Reset with the ledger.
 data SiblingState = MkSiblingState
@@ -217,9 +274,11 @@ data SiblingState = MkSiblingState
     -- machine's supply, so that the check moves no address or unique.
   , ssTaken  :: !(IntMap Int)
     -- ^ for each compound whose operands run in step, by scope, how many
-    -- events of its stream it has handed them so far: the event they are
-    -- all taking now. Two accesses made while taking different events are
-    -- ordered by them even at one instant, as the trace orders the events.
+    -- steps they have taken: with each event of its stream, one to work out
+    -- their deadlines, one for each instant at which a deadline that the event
+    -- has passed lapses, and one to look at it as an act (Note [One event, one
+    -- instant at a time] in "L4.EvaluateLazy.Machine"). Two accesses made in
+    -- different steps are ordered by them even at one instant.
   , ssBehind :: !Int
     -- ^ how many of the outermost entries of 'ssPath' belong to compounds
     -- whose events are being taken again: inside a barrier ('startBarrier'
@@ -229,6 +288,16 @@ data SiblingState = MkSiblingState
   , ssUnrun  :: ![Unrun]
     -- ^ the @ROR@ alternatives the machine did not run, with the records
     -- each could have made ('registerUnrun')
+  , ssHosts  :: ![Host]
+    -- ^ the runs of other contracts the evaluation is in, innermost first
+    -- ('acHosts'); empty but for a side that needs one
+  , ssLeft   :: !(Map Address (Reference, Int))
+    -- ^ the compounds that stood open when their events ran out, each with the
+    -- mark its value carries and its scope ('leaveScope'), for a run that
+    -- applies that value to more events ('reopenScope')
+  , ssTraced :: !(Set (Int, Int))
+    -- ^ the sides that have recorded, reached a record or read one, each with
+    -- its scope ('traceHere')
   }
   deriving stock Show
 
@@ -253,21 +322,23 @@ data Unrun = MkUnrun
   , unClock  :: !Clock
     -- ^ the @ROR@'s start: the alternative's records would date from then on
   , unWrites :: ![PossibleWrite]
+  , unHosts  :: ![Host]
+    -- ^ as 'acHosts'
   }
   deriving stock Show
 
 emptySiblingState :: SiblingState
-emptySiblingState = MkSiblingState [] Unclocked IntMap.empty IntMap.empty Map.empty 0 IntMap.empty 0 []
+emptySiblingState = MkSiblingState [] Unclocked IntMap.empty IntMap.empty Map.empty 0 IntMap.empty 0 [] [] Map.empty Set.empty
 
--- | The in-step compound with this scope has handed its operands @n@ events.
-setTaken :: Int -> Int -> SiblingState -> SiblingState
-setTaken s n st = st {ssTaken = IntMap.insert s n st.ssTaken}
+-- | The operands of the in-step compound with this scope take their next step.
+addStep :: Int -> SiblingState -> SiblingState
+addStep s st = st {ssTaken = IntMap.insertWith (+) s 1 st.ssTaken}
 
 -- | What 'acTaken' records for an access made now on @path@: the counts of
 -- the in-step compounds the access is taking its event from at the head of
 -- their streams. Walking out from the innermost compound, that stops at the
--- first compound that is not in step (an @ROR@, whose right operand takes
--- again the events its left one took) and at the compounds a barrier is
+-- first compound that is not in step (an @ROR@ run one operand after the
+-- other, whose right operand takes again the events its left one took) and at the compounds a barrier is
 -- taking events again from ('ssBehind'). An access with no count for the
 -- compound where it parts from another is ordered by instant alone, and at
 -- one instant not at all ('earlier').
@@ -278,6 +349,27 @@ takenOn path st = IntMap.fromList
   , Just n <- [IntMap.lookup s st.ssTaken] ]
   where
     inStep (s, _) = maybe False (.scLockstep) (IntMap.lookup s st.ssScopes)
+
+-- | A side of a compound begins a run of another contract, with @EVALTRACE@,
+-- whose answer it needs for a value or a condition. The run has a clock and
+-- events of its own, which say nothing of when its reads and records are made as
+-- the other side sees it: that is when the side needed them. So against a
+-- compound outside the run they count at the side's clock, and only the sides of
+-- a compound inside it are ordered by the run's own (legalese/l4-ide#1332;
+-- assumed, not ruled).
+beginInnerRun :: SiblingState -> SiblingState
+beginInnerRun st = st {ssHosts = MkHost st.ssNext st.ssClock (takenOn st.ssPath st) : st.ssHosts}
+
+-- | The run of another contract, if any, that something was made in and the
+-- compound with this scope is outside of: the outermost one.
+hostAt :: Int -> [Host] -> Maybe Host
+hostAt s hosts = listToMaybe (reverse (takeWhile ((s <) . (.hoFrom)) hosts))
+
+-- | An access as the compound with this scope sees it.
+seenFrom :: SiblingState -> Int -> Access -> Access
+seenFrom st s a = case hostAt s a.acHosts of
+  Nothing -> a
+  Just h  -> a {acInstant = instantOf st h.hoClock, acClock = h.hoClock, acTaken = h.hoTaken}
 
 -- | A compound meets its events at @clock@ ('Nothing' while its time is a
 -- thunk): a fresh scope, and the left operand's path into it.
@@ -290,6 +382,51 @@ openScope sc clock st =
        , ssNext = st.ssNext + 1
        } )
 
+-- | A compound's events ran out while it was open: the value it leaves carries
+-- this mark.
+leaveScope :: Reference -> Int -> SiblingState -> SiblingState
+leaveScope mark s st = st {ssLeft = Map.insert mark.address (mark, s) st.ssLeft}
+
+-- | A compound that an earlier run left open meets more events, and is the same
+-- compound: what its sides read and recorded then, and which side did, still
+-- counts (legalese/l4-ide#1260, cases 3 and 5). So it takes its old scope, and
+-- its count of events goes on from there; and its sides go on as they ran before,
+-- in step or one after the other ('scLockstep'). The number that is new names only
+-- this start, for a clock that is not worked out yet ('StartOf'), and the gates.
+reopenScope :: Reference -> Int -> Maybe Rational -> SiblingState -> ((Int, Int), SiblingState)
+reopenScope mark s clock st =
+  ( (st.ssNext, s)
+  , st { ssPath = (s, 0) : st.ssPath
+       , ssClock = maybe (StartOf st.ssNext) At clock
+       , ssNext = st.ssNext + 1
+       , ssLeft = Map.delete mark.address st.ssLeft
+       } )
+
+-- | The scope of the compound that left this mark, if it can be taken up here.
+--
+-- 'Nothing' when it cannot be the same compound, and has to be opened as a new
+-- one: the value was left in another evaluation, or has been gone on with
+-- already, since what one run does then says nothing of the other; or it stands
+-- now inside a compound, or a run of another contract, that began after it, and
+-- a path's numbers have to fall from the innermost out.
+knownScope :: Reference -> SiblingState -> Maybe (Int, Scope)
+knownScope mark st = case Map.lookup mark.address st.ssLeft of
+  Just (kept, s)
+    | kept.pointer == mark.pointer
+    , all ((< s) . fst) (take 1 st.ssPath)
+    , all ((<= s) . (.hoFrom)) (take 1 st.ssHosts) -> (s,) <$> IntMap.lookup s st.ssScopes
+  _ -> Nothing
+
+-- | The sides the evaluation is on have left a trace: a record, one reached under
+-- a name, or a read. A side that has is kept once it is lost
+-- ('L4.EvaluateLazy.Machine.rorSurvivor'). The sides around one that is in the set
+-- are in it too.
+traceHere :: SiblingState -> SiblingState
+traceHere st = st {ssTraced = go st.ssPath st.ssTraced}
+  where
+    go (p : ps) traced | p `Set.notMember` traced = go ps (Set.insert p traced)
+    go _ traced = traced
+
 -- | The start time of the compound with this scope, now that it is known.
 startKnown :: Int -> Rational -> SiblingState -> SiblingState
 startKnown s t st = st {ssStarts = IntMap.insert s t st.ssStarts}
@@ -301,10 +438,13 @@ instantOf st = \ case
   StartOf s -> IntMap.lookup s st.ssStarts
   Unclocked -> Nothing
 
--- | A cell's log with every instant resolved as far as it is known now.
+-- | A cell's log with every write's and read's instant resolved as far as it
+-- is known now. A change's is resolved where it is compared ('checkRead').
 resolved :: SiblingState -> CellLog -> CellLog
-resolved st cl = MkCellLog (fmap fill cl.clWrites) (map fill cl.clReads)
-  where fill a = a {acInstant = instantOf st a.acClock}
+resolved st cl = cl {clWrites = fmap (resolvedAccess st) cl.clWrites, clReads = map (resolvedAccess st) cl.clReads}
+
+resolvedAccess :: SiblingState -> Access -> Access
+resolvedAccess st a = a {acInstant = instantOf st a.acClock}
 
 -- | Whether the evaluation is inside some compound's operand. Outside every
 -- compound nothing is logged: such an access can never be a sibling's.
@@ -317,6 +457,11 @@ inCompound s = not (null s.ssPath)
 -- compound.
 divergence :: OperandPath -> OperandPath -> Maybe Int
 divergence p q = listToMaybe [ s | (s, side) <- p, Just side' <- [lookup s q], side /= side' ]
+
+-- | Two accesses on two sides of one compound: its scope, and the two as it sees
+-- them.
+apart :: SiblingState -> Access -> Access -> Maybe (Int, Access, Access)
+apart st a b = (\ s -> (s, seenFrom st s a, seenFrom st s b)) <$> divergence a.acPath b.acPath
 
 -- | The words every refusal message contains, so that a front end can tell a
 -- sibling-read refusal from other evaluation errors without parsing it.
@@ -344,7 +489,9 @@ earlier s a b = case (a.acInstant, b.acInstant) of
   _ -> False
 
 -- | A @RECALL@ of @cell@ in @key@'s ledger, made now. Rules 1 and 3; the read
--- is logged when nothing refuses.
+-- is logged when nothing refuses. A plain @RECALL@ does not see the entries
+-- @hidden@ picks out (N18), so the rules leave them out, and it is held to
+-- the changes of that view too ('registerChange').
 --
 -- 1. A record from the read's future: some entry the read sees was written by
 --    a sibling at an instant at or after the read's.
@@ -352,47 +499,83 @@ earlier s a b = case (a.acInstant, b.acInstant) of
 --    siblings of each other, stand in the ledger in an order other than the
 --    order of their instants (or at one instant, where no order between them
 --    is the trace's), and the read's answer depends on that order: the last
---    entry for @RECALL@, the whole list for @RECALL ALL@.
-checkRead :: LedgerKey -> Text -> Bool -> Maybe SrcRange -> SiblingState -> Either Text SiblingState
-checkRead key cell readAll site st
+--    entry for @RECALL@, the whole list for @RECALL ALL@. A @RECALL@ passes
+--    when the last entry and the one it is out of order with are known to
+--    carry the same value ('knownEqual'): whichever of the two is last, it
+--    answers the same (legalese/l4-ide#1252, NORM-LOG-SPEC N19: equal values
+--    are not an error). A @RECALL ALL@ passes a pair of equal entries that part
+--    at a @RAND@ (or at the members of an @EVERY@, which run as its sides):
+--    exchanging two equal entries leaves the list as it is, and Meng ruled on
+--    2026-12-24 that two records, one on each side of an "and", are two
+--    records. Where the two part at an @ROR@ the @RECALL ALL@ is still refused,
+--    assumed and not ruled ('partsAtRand'). 'checkWrite' (rules 4 and 5)
+--    refuses, when the second of two sibling records is made, every pair that
+--    is out of order and not known to be equal, so the pairs that reach this
+--    rule are the equal ones: the rule is the guard for the day the two checks
+--    come apart, and for a @RECALL ALL@ across an @ROR@.
+checkRead :: LedgerKey -> Text -> Bool -> (Int -> OperandPath -> Bool) -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkRead key cell readAll hidden site inst st
   | not (inCompound st) = Right st
   | otherwise =
-      case future <|> outOfOrder <|> unrunMissed st key cell theRead of
+      case changed <|> future <|> outOfOrder <|> unrunMissed inst st key cell theRead of
         Just msg -> Left msg
-        Nothing  -> Right st {ssCells = Map.insert (key, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
+        Nothing
+          -- a read the log already ends with adds nothing to what a later
+          -- write is compared with: a value served from the cache is shown to
+          -- the check at every use (legalese/l4-ide#1264), and logging each
+          -- one made the check of a write quadratic in the uses before it
+          | (r : _) <- cl.clReads, r == theRead -> Right st
+          | otherwise -> Right (traceHere st) {ssCells = Map.insert (key, cell) cl {clReads = theRead : cl.clReads} st.ssCells}
   where
-    cl = resolved st (Map.findWithDefault (MkCellLog Seq.empty []) (key, cell) st.ssCells)
-    writes = toList cl.clWrites
-    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing
+    cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
+    writes
+      | readAll = toList cl.clWrites
+      | otherwise = [ w | w <- toList cl.clWrites, not (maybe False (`hidden` w.acPath) w.acSerial) ]
+    -- the compound where the two records part is a RAND (an EVERY's members
+    -- run as the sides of one): two records, one on each side of an "and"
+    -- (ruled 2026-12-24). Where they part at an ROR the refusal stays, assumed
+    -- and not ruled.
+    partsAtRand s = maybe False ((== "RAND") . (.scOp)) (IntMap.lookup s st.ssScopes)
+    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing Nothing st.ssHosts
+    changed
+      | readAll = Nothing
+      | otherwise = listToMaybe
+          [ changeRefusal inst st key cell r c s
+          | c0 <- cl.clChanges, Just (s, r, c) <- [apart st theRead (resolvedAccess st c0)]
+          , not (earlier s c r) ]
     future = listToMaybe
-      [ refusal st key cell (FutureSeen w) theRead w s
-      | w <- writes, Just s <- [divergence theRead.acPath w.acPath]
-      , not (earlier s w theRead) ]
+      [ refusal inst st key cell (FutureSeen w) r w s
+      | w0 <- writes, Just (s, r, w) <- [apart st theRead w0]
+      , not (earlier s w r) ]
     outOfOrder
       | readAll = listToMaybe
-          [ refusal st key cell (OutOfOrder a) theRead b s
-          | (i, a) <- zip [0 :: Int ..] writes, (j, b) <- zip [0 ..] writes, i < j
-          , Just s <- [divergence a.acPath b.acPath]
-          , not (earlier s a b) ]
+          [ refusal inst st key cell (OutOfOrder a) (seenFrom st s theRead) b s
+          | (i, a0) <- zip [0 :: Int ..] writes, (j, b0) <- zip [0 ..] writes, i < j
+          , Just (s, a, b) <- [apart st a0 b0]
+          , not (earlier s a b)
+          , not (knownEqual a b && partsAtRand s) ]
       | otherwise = case reverse writes of
           -- the entry the read returns is the last in the ledger; the trace's
           -- order gives the same one only when it is later than every entry a
           -- sibling of it made, or the two have an order the trace knows
-          lastW : _ -> listToMaybe
-            [ refusal st key cell (OutOfOrder w) theRead lastW s
-            | w <- writes, Just s <- [divergence w.acPath lastW.acPath]
-            , not (earlier s w lastW) ]
+          lastW0 : _ -> listToMaybe
+            [ refusal inst st key cell (OutOfOrder w) (seenFrom st s theRead) lastW s
+            | w0 <- writes, Just (s, w, lastW) <- [apart st w0 lastW0]
+            , not (earlier s w lastW)
+            , not (knownEqual w lastW) ]
           [] -> Nothing
 
 -- | A read that an alternative the machine did not run could have answered
 -- differently: one on another side of a compound from an unrun alternative
 -- that can make a record of the cell, unless the read is strictly earlier
 -- than the @ROR@'s start.
-unrunMissed :: SiblingState -> LedgerKey -> Text -> Access -> Maybe Text
-unrunMissed st key cell r = listToMaybe
-  [ unrunRefusal st key cell r un pw s
-  | un <- st.ssUnrun, pw <- un.unWrites, possiblyWrites pw key cell
-  , Just s <- [divergence r.acPath un.unPath]
+unrunMissed :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Access -> Maybe Text
+unrunMissed inst st key cell r0 = listToMaybe
+  [ unrunRefusal inst st key cell r un pw s
+  | un0 <- st.ssUnrun, pw <- un0.unWrites, possiblyWrites pw key cell
+  , Just s <- [divergence r0.acPath un0.unPath]
+  , let r  = seenFrom st s r0
+        un = maybe un0 (\ h -> un0 {unClock = h.hoClock}) (hostAt s un0.unHosts)
   , not (beforeStart st r un) ]
 
 -- | Could this possible write land in @key@'s ledger under @cell@?
@@ -411,22 +594,106 @@ beforeStart st r un = case (r.acInstant, instantOf st un.unClock) of
 -- its left alternative was fulfilled, and it can make these records: refuse
 -- if a read already made on another side could have seen one of them, and
 -- otherwise remember them for the reads still to come ('unrunMissed').
-registerUnrun :: Int -> OperandPath -> Clock -> [PossibleWrite] -> SiblingState -> Either Text SiblingState
-registerUnrun scope outer clock writes st
+registerUnrun :: Int -> OperandPath -> Clock -> [PossibleWrite] -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+registerUnrun scope outer clock writes inst st
   | null writes = Right st
   | otherwise = case listToMaybe missed of
       Just msg -> Left msg
       Nothing  -> Right st {ssUnrun = un : st.ssUnrun}
   where
-    un = MkUnrun scope ((scope, 1) : outer) clock writes
+    un = MkUnrun scope ((scope, 1) : outer) clock writes st.ssHosts
     missed =
       [ msg
       | ((key, cell), cl0) <- Map.toList st.ssCells
       , let cl = resolved st cl0
       , r <- reverse cl.clReads
-      , Just msg <- [unrunMissed st {ssUnrun = [un]} key cell r] ]
+      , Just msg <- [unrunMissed inst st {ssUnrun = [un]} key cell r] ]
 
--- | A @RECORD@, @COMMIT@, @ATTEST@ or @NOTIFY@ of @cell@ into @key@'s ledger,
+-- | Why what a plain @RECALL@ sees of a cell changed (NORM-LOG-SPEC N18).
+data Change
+  = Settled
+    -- ^ an @ROR@ settled, and dropped a side whose records are in the cell
+  | Returned
+    -- ^ a side that was not dropped used a name whose record had been hidden
+    -- with the side that first used it (CURTAINCALL)
+  deriving stock (Eq, Show)
+
+-- | The plain view of these cells may have changed: an @ROR@ settled, or a
+-- hidden record came back. A @RECALL@ on another side of a compound sees a
+-- cell one way before and another after, so the two are ordered, or the run
+-- stops. Without this the order the sides of a @RAND@ are written in would
+-- decide what a @RECALL@ sees at the event where an @ROR@ settles (N19).
+--
+-- The change is made at @clock@: a choice settles at the deadline that
+-- lapsed, or at the act (legalese/l4-ide#1200). A plain read already made
+-- passes if it is dated before that, or was made while the two sides were
+-- taking an earlier event of the trace and is not dated after it (a list of
+-- events whose stamps go backwards). A read still to come passes only if it is
+-- later ('checkRead').
+--
+-- Every cell a dropped side wrote is listed, also one whose latest record is
+-- still the same, so a run can stop where either order would have answered
+-- the same (assumed, not ruled).
+registerChange :: Change -> Clock -> [(LedgerKey, Text)] -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+registerChange why clock cells inst st
+  | not (inCompound st) = Right st
+  | otherwise = foldlM one st cells
+  where
+    one st1 (key, cell) = case missed of
+      Just msg -> Left msg
+      Nothing  -> Right st1 {ssCells = Map.insert (key, cell) cl {clChanges = theChange : cl.clChanges} st1.ssCells}
+      where
+        -- only the reads are resolved: a settle must not cost a pass over
+        -- every write of the cell
+        cl = Map.findWithDefault emptyLog (key, cell) st1.ssCells
+        verb = case why of
+          Settled  -> "ROR"
+          Returned -> "RECALL"
+        theChange = MkAccess (instantOf st1 clock) clock st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing st1.ssHosts
+        madeBefore s r c = datedAfter c.acInstant r.acInstant
+          || case (IntMap.lookup s r.acTaken, IntMap.lookup s c.acTaken) of
+            (Just m, Just n) -> m < n && not (datedAfter r.acInstant c.acInstant)
+            _                -> False
+        datedAfter a b = fromMaybe False ((>) <$> a <*> b)
+        missed = listToMaybe
+          [ changeRefusal inst st1 key cell r c s
+          | r0 <- reverse cl.clReads, r0.acVerb == "RECALL"
+          , Just (s, r, c) <- [apart st1 (resolvedAccess st1 r0) theChange]
+          , not (madeBefore s r c) ]
+
+-- | The message for a plain read and a change of the cell's view that L4
+-- cannot put in order: @r@ read, @c@ changed, @s@ is where their sides part.
+changeRefusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Access -> Access -> Int -> Text
+changeRefusal inst st key cell r c s = Text.unwords
+  [ "The two sides of " <> opName <> " " <> siblingReadMarker <> ","
+  , "so what the read saw may depend on which side L4 runs first,"
+  , "and evaluation stops here."
+  , sideName r <> " read " <> record <> at r <> site r <> ","
+  , "and " <> sideName c <> ", on the other side of the " <> op <> ", " <> what <> "."
+  , "L4 cannot tell which of the two came first."
+  , "Read the cell at an earlier or a later time, or record it outside the ROR."
+  , "(smucclaw/l4-ide#1069.)"
+  ]
+  where
+    scope = IntMap.lookup s st.ssScopes
+    op = maybe "RAND" (.scOp) scope
+    opName = (if op == "ROR" then "an " else "a ") <> op
+    what
+      | c.acVerb == "ROR" = "settles an ROR" <> at c <> ", which can stop a RECALL seeing a record of that cell that a dropped side made"
+      | otherwise = "uses a name" <> at c <> " that brings back a record of that cell that an ROR had dropped"
+    sideName a = case (scope, lookup s a.acPath) of
+      (Just sc, Just 0) -> sc.scLeft
+      (Just sc, Just _) -> sc.scRight
+      _                 -> "one side"
+    record = keyName key <> " `" <> cell <> "`"
+    at a = maybe "" (\ t -> " at " <> inst t) a.acInstant
+    site a = maybe "" (\ rng -> " (" <> a.acVerb <> ", line " <> Text.pack (show (lineOf rng)) <> ")") a.acSite
+    keyName = \ case
+      OfficialKey -> "OFFICIAL's"
+      OwnKey ""   -> "the anonymous ledger's"
+      OwnKey p    -> p <> "'s"
+
+-- | A @RECORD@, @COMMIT@, @ATTEST@ or @ADVISE@ of @cell@ into @key@'s ledger,
 -- with @value@ ('acValue'), made now. Rules 2, 4 and 5; the write is logged
 -- when nothing refuses.
 --
@@ -440,37 +707,45 @@ registerUnrun scope outer clock writes st
 --    cell and both writers. Equal values are not an error." A value that is
 --    not yet fully evaluated is not known to be equal (assumed, not ruled).
 -- 5. A record out of time order: a sibling already wrote the cell at a later
---    instant. Under N10's goal A as N20 rules it, every deadline is settled
---    before an event is matched, so on a stream whose stamps never go
---    backwards the ledger is in time order; in step, the left side takes the
---    whole event before the right side settles, so a right side's record for
---    a deadline it settles can land after the left side's record for the
---    event, and the last entry of the cell is then not the latest. Nothing
---    inside the compound need read the cell for that to matter: what reads
---    the ledger after it, @l4 run@'s listing and an @l4 explore@ property,
---    gets the wrong last entry. So it is refused, as N10's option B refuses
---    what goal A is not yet built to order. Equal values are not refused: the
---    last entry has the same value either way.
-checkWrite :: LedgerKey -> Text -> Text -> Maybe Text -> Maybe SrcRange -> SiblingState -> Either Text SiblingState
-checkWrite key cell verb value site st
+--    instant. In step, every deadline is settled before an event is matched, in
+--    the order of the instants (N20), so on a stream whose stamps never go
+--    backwards the ledger is in time order. It is not where they do (the list
+--    an @EVALTRACE@ is handed is taken as written), nor beside an @ROR@ that is
+--    run one side after the other, and the last entry of the cell is then not
+--    the latest. Nothing inside the compound need read the cell for that to
+--    matter: what reads the ledger after it, @l4 run@'s listing and an
+--    @l4 explore@ property, gets the wrong last entry. So it is refused. Equal
+--    values are not refused: the last entry has the same value either way.
+checkWrite :: LedgerKey -> Text -> Text -> Int -> Maybe Text -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkWrite key cell verb serial value site inst st
   | not (inCompound st) = Right st
   | otherwise =
       case missed <|> clash of
         Just msg -> Left msg
-        Nothing  -> Right st {ssCells = Map.insert (key, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
+        Nothing  -> Right (traceHere st) {ssCells = Map.insert (key, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
   where
-    cl = resolved st (Map.findWithDefault (MkCellLog Seq.empty []) (key, cell) st.ssCells)
-    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value
+    cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
+    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value (Just serial) st.ssHosts
     missed = listToMaybe
-      [ refusal st key cell PastMissed r theWrite s
-      | r <- reverse cl.clReads, Just s <- [divergence r.acPath theWrite.acPath]
-      , not (earlier s r theWrite) ]
+      [ refusal inst st key cell PastMissed r w s
+      | r0 <- reverse cl.clReads, Just (s, r, w) <- [apart st r0 theWrite]
+      , not (earlier s r w) ]
     clash = listToMaybe
-      [ writeRefusal st key cell (if simultaneous s p theWrite then TwoValues else LateRecord) p theWrite s
-      | p <- toList cl.clWrites, Just s <- [divergence p.acPath theWrite.acPath]
-      , not (knownEqual p theWrite)
-      , simultaneous s p theWrite || not (earlier s p theWrite) ]
-    knownEqual a b = isJust a.acValue && a.acValue == b.acValue
+      [ writeRefusal inst st key cell (if simultaneous s p w then TwoValues else LateRecord) p w s
+      | p0 <- toList cl.clWrites, Just (s, p, w) <- [apart st p0 theWrite]
+      , not (knownEqual p w)
+      , simultaneous s p w || not (earlier s p w) ]
+
+-- | Whether two writes are known to have written the same value: both were
+-- printed in full when they were made ('acValue'), and the prints are alike.
+-- A value that was not fully evaluated then is not known to be equal to any
+-- (rule 4 of 'checkWrite' assumes the same).
+-- Equal here is equal as printed, which is how 'checkWrite' has always
+-- compared: a number that is not whole prints through 'Double', so two
+-- different such numbers that differ past its precision print alike, and two
+-- different functions both print as @<function>@.
+knownEqual :: Access -> Access -> Bool
+knownEqual a b = isJust a.acValue && a.acValue == b.acValue
 
 -- | Whether two accesses on two sides of the compound with scope @s@ were made
 -- at one instant while its operands took one event: both instants known and
@@ -494,8 +769,8 @@ siblingWriteMarker = "record one cell"
 
 -- | The message for two sides' records of one cell ('checkWrite', rules 4
 -- and 5): @p@ was made first, @w@ now; @s@ is where their operands part.
-writeRefusal :: SiblingState -> LedgerKey -> Text -> WriteRule -> Access -> Access -> Int -> Text
-writeRefusal st key cell rule p w s = Text.unwords $ case rule of
+writeRefusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> WriteRule -> Access -> Access -> Int -> Text
+writeRefusal inst st key cell rule p w s = Text.unwords $ case rule of
   TwoValues ->
     [ "The two sides of " <> opName <> " " <> siblingWriteMarker <> " with different values at one event, and evaluation stops here."
     , who p <> " records " <> record <> valueOf p <> at p <> site p <> ","
@@ -512,31 +787,21 @@ writeRefusal st key cell rule p w s = Text.unwords $ case rule of
     [ "The two sides of " <> opName <> " " <> siblingWriteMarker <> " out of time order, and evaluation stops here."
     , who w <> " records " <> record <> valueOf w <> at w <> site w <> ","
     , "after " <> who p <> ", on the other side of the " <> op <> ", recorded it" <> valueOf p <> at p <> site p <> "."
-    ]
-    <>
-    ( if lockstep && lookup s w.acPath == Just 1
-        then
-          [ "L4 runs the sides of " <> opName <> " in step, one event of the trace at a time, each event first on the left side and then on the right,"
-          , "so a record the right side makes for a deadline that the event shows has passed can land after a record the left side made for the event itself."
-          ]
-        else
-          [ "Here L4 did not make the two records in the order of their instants." ] )
-    <>
-    [ "The last entry of the cell would then be the older one, and whatever reads the cell after the " <> op <> " would read it."
+    , "Here L4 did not make the two records in the order of their instants."
+    , "The last entry of the cell would then be the older one, and whatever reads the cell after the " <> op <> " would read it."
     , "Record the cell on one side only, or before the " <> op <> " starts."
     , "(smucclaw/l4-ide#1069.)"
     ]
   where
     scope = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) scope
-    lockstep = maybe False (.scLockstep) scope
     opName = (if op == "ROR" then "an " else "a ") <> op
     record = keyName key <> " `" <> cell <> "`"
     who a = case a.acPath of
       (s', side) : _ | Just sc <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc.scLeft else sc.scRight
       _ -> "One side"
     valueOf a = maybe "" (" as " <>) a.acValue
-    at a = maybe "" (\ t -> " at " <> prettyRatio t) a.acInstant
+    at a = maybe "" (\ t -> " at " <> inst t) a.acInstant
     site a = case a.acSite of
       Just rng -> " (" <> a.acVerb <> ", line " <> Text.pack (show (lineOf rng)) <> ")"
       Nothing  -> " (" <> a.acVerb <> ")"
@@ -547,8 +812,8 @@ writeRefusal st key cell rule p w s = Text.unwords $ case rule of
 
 -- | The message: what stopped, the two places, the
 -- instants, why it matters, and what to do.
-refusal :: SiblingState -> LedgerKey -> Text -> Rule -> Access -> Access -> Int -> Text
-refusal st key cell rule r w s = Text.unwords $
+refusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Rule -> Access -> Access -> Int -> Text
+refusal inst st key cell rule r w s = Text.unwords $
   [ "The two sides of " <> opName <> " " <> siblingReadMarker <> ","
   , "so what the read saw depends on which side L4 runs first, not on when the record was made,"
   , "and evaluation stops here."
@@ -557,10 +822,10 @@ refusal st key cell rule r w s = Text.unwords $
   <>
   ( if lockstep
       then
-        [ "L4 runs the sides of " <> opName <> " in step, one event of the trace at a time,"
-        , "each event first on the left side and then on the right,"
-        , "so a read and a record made while the sides take the same event,"
-        , "or inside an ROR or an EVERY … ONCE ALL HAVE on one side, which go over events already taken,"
+        [ "L4 runs the sides of " <> opName <> " in step, one event of the trace at a time:"
+        , "first the deadlines that the event shows have passed, in the order they passed, and then the event itself, each first on the left side and then on the right,"
+        , "so a read and a record made at one instant while the sides take the same event,"
+        , "or inside an EVERY … ONCE ALL HAVE, or an ROR run one side after the other, on one side, which go over events already taken,"
         , "come in an order that need not be the order of their instants; at one instant the trace gives them no order at all."
         ]
       else
@@ -570,6 +835,7 @@ refusal st key cell rule r w s = Text.unwords $
         <> [ "To know whether this changes the ROR's answer, L4 would have to keep running the other alternative too, which it does not do yet, so it refuses the read rather than answer from it."
            | op == "ROR" ] )
   <> [ "An EVERY runs its members as the sides of a RAND, so this holds between its members too." | fork ]
+  <> equalRecordsHint
   <>
   [ "Rewrite the rule so that the side that reads the record also makes it,"
   , "or make the record before the " <> op <> " starts."
@@ -603,6 +869,19 @@ refusal st key cell rule r w s = Text.unwords $
     describeSide a = case a.acPath of
       (s', _) : _ | s' /= s, not (fork && maybe False (.scFork) (IntMap.lookup s' st.ssScopes)) -> ", inside " <> sideOf a <> ","
       _ -> ""
+    -- The two records of a RECALL ALL read out of order carry one value
+    -- (checkWrite stops every other pair when the second is made). At a RAND
+    -- the read passes (ruled 2026-12-24), so what reaches here is an ROR, where
+    -- it is still refused, assumed and not ruled: a plain RECALL, which gives
+    -- the last one, would answer, and numbering copies of one rule that take
+    -- one event gives each its own (legalese/l4-ide#1252).
+    equalRecordsHint = case rule of
+      OutOfOrder a | knownEqual a w ->
+        [ "The two records carry the same value, so a plain RECALL, which gives the last record, would answer either way."
+        , "A RECALL ALL lists both records of the two sides of a RAND, but it is still refused over the two alternatives of an ROR (assumed, not ruled)."
+        , "If both come from two copies of one rule that take the same event, number the copies (a charge number in the act) so that each takes only its own."
+        ]
+      _ -> []
     middle = case rule of
       FutureSeen _ ->
         [ whoAt r <> " read " <> record <> at r <> site r <> ","
@@ -623,7 +902,7 @@ refusal st key cell rule r w s = Text.unwords $
         , "then one by " <> whoAt w <> at w <> site w <> ","
         , "on the other side of the " <> op <> "."
         ]
-    at a = maybe "" (\ t -> " at " <> prettyRatio t) a.acInstant
+    at a = maybe "" (\ t -> " at " <> inst t) a.acInstant
     site a = case a.acSite of
       Just rng -> " (" <> a.acVerb <> ", line " <> Text.pack (show (lineOf rng)) <> ")"
       Nothing  -> " (" <> a.acVerb <> ")"
@@ -635,12 +914,12 @@ refusal st key cell rule r w s = Text.unwords $
 -- | The message for a read that an unrun @ROR@ alternative could have
 -- answered differently ('unrunMissed'). @s@ is the compound where the read
 -- and the alternative part.
-unrunRefusal :: SiblingState -> LedgerKey -> Text -> Access -> Unrun -> PossibleWrite -> Int -> Text
-unrunRefusal st key cell r un pw s = Text.unwords
+unrunRefusal :: (Rational -> Text) -> SiblingState -> LedgerKey -> Text -> Access -> Unrun -> PossibleWrite -> Int -> Text
+unrunRefusal inst st key cell r un pw s = Text.unwords
   [ "The sides of " <> opName <> " " <> siblingReadMarker <> ","
   , "so what the read saw depends on how the alternatives of an ROR are written, not on when records are made,"
   , "and evaluation stops here."
-  , readerName <> " read " <> record <> maybe "" (\ t -> " at " <> prettyRatio t) r.acInstant <> siteOf r.acVerb r.acSite <> ","
+  , readerName <> " read " <> record <> maybe "" (\ t -> " at " <> inst t) r.acInstant <> siteOf r.acVerb r.acSite <> ","
   , "but " <> unrunName <> ", an alternative of an ROR, can make that record" <> siteOf pw.pwVerb pw.pwSite <> ","
   , "and L4 never ran it: it runs no more of an ROR once an earlier alternative, " <> winnerName <> ", is fulfilled."
   , "Written the other way round, " <> unrunName <> " would have run first and could have made the record" <> start <> "."
@@ -659,8 +938,8 @@ unrunRefusal st key cell r un pw s = Text.unwords
       (s', side) : _ | Just sc' <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc'.scLeft else sc'.scRight
       _ -> "A read"
     start = case instantOf st un.unClock of
-      Just t | Just x <- r.acInstant, x == t -> " at " <> prettyRatio t <> ", the instant of the read"
-      Just t  -> " at any instant from " <> prettyRatio t <> ", when the ROR started"
+      Just t | Just x <- r.acInstant, x == t -> " at " <> inst t <> ", the instant of the read"
+      Just t  -> " at any instant from " <> inst t <> ", when the ROR started"
       Nothing -> ""
     record = keyName key <> " `" <> cell <> "`"
     siteOf verb = \ case

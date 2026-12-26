@@ -3,10 +3,12 @@
 -- exit 0, and @l4 run@ printed an official record out of time order, exit 0.
 -- A @RAND@'s sides now take the trace's events in step, traced or not, so the
 -- issue's file runs with the record in time order and @l4 explore@ finds the
--- race. An @ROR@ still runs one side after the other, and never runs its
+-- race. An @ROR@ with a side that could refuse (or reads an unknown input, or
+-- holds a barrier) still runs one side after the other, and never runs its
 -- right side once the left is fulfilled, so a read whose result depended on
 -- that (on its own sides, or on the other side of a @RAND@ around it) is
--- refused, and @l4 check@ warns where one might be. Two sides that record
+-- refused, and @l4 check@ warns where one might be. Every other @ROR@ runs in
+-- step, whether or not its sides record. Two sides that record
 -- one cell are checked against each other too: different values at one event
 -- stop the run (NORM-LOG-SPEC N19), and so does a record that lands after the
 -- other side's record from a later instant. Of the first nine tests, seven
@@ -14,7 +16,7 @@
 -- single-party explore and the @l4 check@ test pin answers it already gave.
 module CliTest.SiblingReads (spec, fixtures) where
 
-import Data.List (isInfixOf, isPrefixOf, stripPrefix)
+import Data.List (isInfixOf, isPrefixOf, stripPrefix, tails)
 import Data.Maybe (mapMaybe)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -25,11 +27,12 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "sibling-reads"
 
-dinnerAB, writerFirst, readerFirst, rorReaderFirst, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped :: FilePath
+dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, equalValuesReadAll, readFirstWriteIfEmpty, namedReadOtherSide, tallyRor, tallyUnnumbered, innerRun, innerRunRecords :: FilePath
 dinnerAB = dir </> "dinner-ab.l4"
 writerFirst = dir </> "writer-first.l4"
 readerFirst = dir </> "reader-first.l4"
 rorReaderFirst = dir </> "ror-reader-first.l4"
+rorInStep = dir </> "ror-in-step.l4"
 oneEvent = dir </> "one-event.l4"
 rorInRand = dir </> "ror-in-rand.l4"
 rorInRandSwapped = dir </> "ror-in-rand-swapped.l4"
@@ -37,11 +40,20 @@ traced = dir </> "traced.l4"
 twoValues = dir </> "two-values.l4"
 lateRecord = dir </> "late-record.l4"
 lateRecordSwapped = dir </> "late-record-swapped.l4"
+equalValuesRead = dir </> "equal-values-read.l4"
+equalValuesReadAll = dir </> "equal-values-read-all.l4"
+readFirstWriteIfEmpty = dir </> "read-first-write-if-empty.l4"
+namedReadOtherSide = dir </> "named-read-other-side.l4"
+innerRun = dir </> "inner-run.l4"
+innerRunRecords = dir </> "inner-run-records.l4"
+-- the skills' probes of entry 5.13: the tally over an ROR that calls itself, and over two unnumbered copies
+tallyRor = ".." </> "skills" </> "writing-l4-rules" </> "references" </> "entry-probes" </> "e5-13-tally-ror.l4"
+tallyUnnumbered = ".." </> "skills" </> "writing-l4-rules" </> "references" </> "entry-probes" </> "e5-13-tally-unnumbered.l4"
 -- the single-party original, which has no RAND and must not change
 dinnerOne = ".." </> "doc" </> "reference" </> "regulative" </> "explore-example.l4"
 
 fixtures :: [FilePath]
-fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped]
+fixtures = [dinnerAB, writerFirst, readerFirst, rorReaderFirst, rorInStep, oneEvent, dinnerOne, rorInRand, rorInRandSwapped, traced, twoValues, lateRecord, lateRecordSwapped, equalValuesRead, equalValuesReadAll, readFirstWriteIfEmpty, namedReadOtherSide, tallyRor, tallyUnnumbered]
 
 property :: [String]
 property = ["--until", "100", "--always", "every dinner was accepted while open"]
@@ -58,6 +70,35 @@ officialRecord out =
 
 spec :: FilePath -> Spec
 spec bin = describe "operands that read each other's records (smucclaw/l4-ide#1069)" $ do
+  it "a contract that a side runs, for a value or in a guard, does not move that side's clock (legalese/l4-ide#1318)" $ do
+    Output _ sout _ <- runL4 bin ["run", innerRun]
+    let results = [ r | l : r : _ <- tails (lines sout), l == "Result:" ]
+    case results of
+      [inOrder, outOfOrder, readInOrder] -> do
+        inOrder `shouldBe` "  FULFILLED"
+        -- one event shows a miss on day 2 and is an act on day 7: recorded in that order (legalese/l4-ide#1200)
+        outOfOrder `shouldBe` "  FULFILLED"
+        readInOrder `shouldBe` "  FULFILLED"
+      _ -> expectationFailure ("expected three results, got " <> show results)
+
+  it "what a contract that a side runs reads and records counts, for the other side, when the side runs it (legalese/l4-ide#1332)" $ do
+    Output _ sout _ <- runL4 bin ["run", innerRunRecords]
+    let results = [ r | l : r : _ <- tails (lines sout), l == "Result:" ]
+        stops words' r = for_' words' \ w -> r `shouldSatisfy` (w `isInfixOf`)
+        met = (`shouldBe` "  FULFILLED")
+        expected =
+          [ met, met
+          -- day 2 is recorded before the act on day 7 that shows it (legalese/l4-ide#1200), so
+          -- the act counts in the third, and in the fourth its guard sees the record and it does not
+          , met
+          , (`shouldSatisfy` ("PARTY P MUST x PROVIDED condition" `isInfixOf`))
+          , met
+          , met
+          , stops ["record one cell out of time order", "as 2 at 2", "recorded it as 1 at 3"]
+          , met ]
+    length results `shouldBe` length expected
+    for_' (zip expected results) \ (check, r) -> check r
+
   it "l4 run runs the issue's file, exit 0, with the official record in the order of the events" $ do
     Output code sout serr <- runL4 bin ["run", dinnerAB]
     (code, serr) `shouldBe` (ExitSuccess, serr)
@@ -117,6 +158,7 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     let out = sout <> serr
     for_' ["read each other's records", "`c` read OFFICIAL's `x` at 30", "`b`", "never ran"] $ \ w ->
       (w, w `isInfixOf` out) `shouldBe` (w, True)
+    -- what an ROR run this way does, not what N18 rules: see the fixture
     Output scode ssout _ <- runL4 bin ["run", rorInRandSwapped]
     scode `shouldBe` ExitSuccess
     officialRecord ssout `shouldBe` ["COMMIT `x` IS TRUE", "COMMIT `c saw x` IS TRUE"]
@@ -138,12 +180,71 @@ spec bin = describe "operands that read each other's records (smucclaw/l4-ide#10
     for_' ["record one cell with different values at one event", "`x`", "`one`", "`two`"] $ \ w ->
       (w, w `isInfixOf` out) `shouldBe` (w, True)
 
-  it "l4 run refuses, exit 1, a record that lands after the other side's from a later instant, and answers the RAND written the other way round" $ do
-    Output code sout serr <- runL4 bin ["run", lateRecord]
+  it "l4 run puts two sides' records of one cell in the order of their deadlines, whichever side is written first, exit 0 (legalese/l4-ide#1200)" $ do
+    for_' [lateRecord, lateRecordSwapped] \ file -> do
+      Output code sout serr <- runL4 bin ["run", file]
+      (code, serr) `shouldBe` (ExitSuccess, serr)
+      (file, officialRecord sout) `shouldBe` (file, ["COMMIT `x` IS 1", "COMMIT `x` IS 2"])
+
+  it "l4 run answers a RECALL made after two clauses recorded the same value of one cell at one event, exit 0 (legalese/l4-ide#1252)" $ do
+    Output code sout serr <- runL4 bin ["run", equalValuesRead]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    sout `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
+    resultLines sout `shouldBe` ["  FULFILLED", "  FULFILLED", "  FULFILLED"]
+
+  it "l4 run answers a RECALL ALL made after two clauses recorded the same value of one cell at one event, with both records, exit 0 (legalese/l4-ide#1252, ruled 2026-12-24)" $ do
+    Output code sout serr <- runL4 bin ["run", equalValuesReadAll]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    sout `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
+    resultLines sout `shouldBe` ["  FULFILLED", "  FULFILLED"]
+    length (filter ("COMMIT `notices counted` IS 2" `isInfixOf`) (lines sout)) `shouldSatisfy` (>= 2)
+
+  -- Meng's ruling of 2026-12-24 is about the two sides of an "and": across an
+  -- ROR a RECALL ALL of two equal records is still refused (assumed, not ruled),
+  -- so the tally over an ROR that calls itself, which would otherwise count
+  -- every record of every copy, stops on all four traces as it always did.
+  -- This test keeps it from turning silent.
+  it "l4 run still stops, exit 1, on all four traces of the tally over an ROR that calls itself (entry 5.13, legalese/l4-ide#1252, #1304)" $ do
+    Output code sout serr <- runL4 bin ["run", tallyRor]
     code `shouldBe` ExitFailure 1
-    (sout <> serr) `shouldSatisfy` ("record one cell out of time order" `isInfixOf`)
-    Output scode ssout sserr <- runL4 bin ["run", lateRecordSwapped]
-    (scode, sserr) `shouldBe` (ExitSuccess, sserr)
-    officialRecord ssout `shouldBe` ["COMMIT `x` IS 1", "COMMIT `x` IS 2"]
+    let results = resultLines (sout <> serr)
+    length results `shouldBe` 4
+    results `shouldSatisfy` all ("The two sides of an ROR read each other's records" `isInfixOf`)
+
+  it "l4 run answers the tally over two unnumbered copies on a RAND, and l4 check warns about the copies (entry 5.13, legalese/l4-ide#1252)" $ do
+    Output code sout serr <- runL4 bin ["run", tallyUnnumbered]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    sout `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
+    Output ccode csout cserr <- runL4 bin ["check", tallyUnnumbered]
+    ccode `shouldBe` ExitSuccess
+    (csout <> cserr) `shouldSatisfy` ("has the same rule on both sides" `isInfixOf`)
+
+  it "l4 check warns, and exits 0, on the same rule on both sides of a RAND that records, and l4 run runs it (legalese/l4-ide#1252)" $ do
+    Output ccode csout cserr <- runL4 bin ["check", equalValuesReadAll]
+    ccode `shouldBe` ExitSuccess
+    (csout <> cserr) `shouldSatisfy` ("has the same rule on both sides" `isInfixOf`)
+    (csout <> cserr) `shouldSatisfy` ("lint/same-rule-on-both-sides" `isInfixOf`)
+
+  it "l4 run refuses, exit 1, two sides that each read a cell and record it only when it is empty: that is no way round the error for two values (legalese/l4-ide#1252)" $ do
+    Output code sout serr <- runL4 bin ["run", readFirstWriteIfEmpty]
+    code `shouldBe` ExitFailure 1
+    (sout <> serr) `shouldSatisfy` ("read each other's records" `isInfixOf`)
+
+  it "l4 run refuses, exit 1, every one of seven traces in which a name for a read is used on both sides, in either order, as the read written in place is refused (legalese/l4-ide#1264)" $ do
+    Output code sout serr <- runL4 bin ["run", namedReadOtherSide]
+    code `shouldBe` ExitFailure 1
+    let results = resultLines (sout <> serr)
+    length results `shouldBe` 7
+    results `shouldSatisfy` all ("read each other's records" `isInfixOf`)
+
+  it "l4 run runs an ROR whose sides record in step, exit 0, and l4 check does not warn" $ do
+    Output code sout serr <- runL4 bin ["run", rorInStep]
+    (code, serr) `shouldBe` (ExitSuccess, serr)
+    officialRecord sout `shouldBe` ["COMMIT `notice given` IS TRUE"]
+    Output ccode csout cserr <- runL4 bin ["check", rorInStep]
+    ccode `shouldBe` ExitSuccess
+    (csout <> cserr) `shouldNotSatisfy` ("read each other's records" `isInfixOf`)
   where
     for_' xs f = mapM_ f xs
+    -- the line after each "Result:" heading
+    resultLines out = [ l | (prev, l) <- zip ("" : lines out) (lines out), prev == "Result:" ]

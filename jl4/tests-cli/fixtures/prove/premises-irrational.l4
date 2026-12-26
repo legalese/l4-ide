@@ -1,0 +1,7 @@
+-- `l4 prove`: the only points where these premises hold are irrational, so
+-- the solver's point cannot be given to the evaluator, and the claim is not
+-- checked there; the proof stands.
+§ `Irrational`
+    GIVEN a IS A NUMBER
+
+#ASSERT a TIMES a EQUALS 2 IMPLIES a GREATER THAN 1 OR a LESS THAN -1

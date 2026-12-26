@@ -1,0 +1,154 @@
+IMPORT prelude
+IMPORT daydate
+IMPORT periods
+
+-- The singular period words (card PW, option D, ruled by Meng 2026-12-04):
+-- `day`, `week`, `month` and `year` count as their plurals do, and either
+-- form goes with any count, so `3 month` is three months and `1 days` is
+-- one day. Each singular is the library's alias of its plural, and resolves
+-- to a name of its own, so every one is run here, on the evaluator and in
+-- the sentence @nlg writes for it; `week` and `month` are also run on the
+-- residual a run prints before it reaches the deadline.
+--
+-- `calendar days` and `calendar day` (card PW2, option A, 2026-12-04) are
+-- aliases of `days`, written in backticks; `calendar day` is also an input.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver
+
+-- A user's own names `day`, `month` and `year` still work beside the words
+-- as a record's fields read with 's, and `month` as a function's input in
+-- arithmetic. Not every use does: doc/reference/regulative/periods.md.
+DECLARE Stamp HAS
+  day   IS A NUMBER
+  month IS A NUMBER
+  year  IS A NUMBER
+
+GIVEN s IS A Stamp
+GIVETH A DATE
+`the stamp's date` s MEANS YMD (s's year) (s's month) (s's day)
+
+GIVEN month IS A NUMBER
+GIVETH A NUMBER
+`the month after` month MEANS month PLUS 1
+
+#EVAL `the stamp's date` (Stamp 31 1 2026)
+#EVAL `the month after` 3
+
+GIVETH A DEONTIC Person Action
+`one day` MEANS
+  PARTY Seller MUST deliver WITHIN 1 day
+
+GIVETH A DEONTIC Person Action
+`three day` MEANS
+  PARTY Seller MUST deliver WITHIN 3 day
+
+GIVETH A DEONTIC Person Action
+`one week` MEANS
+  PARTY Seller MUST deliver WITHIN 1 week
+
+GIVETH A DEONTIC Person Action
+`one month` MEANS
+  PARTY Seller MUST deliver WITHIN 1 month
+
+GIVETH A DEONTIC Person Action
+`three month` MEANS
+  PARTY Seller MUST deliver WITHIN 3 month
+
+GIVETH A DEONTIC Person Action
+`one year` MEANS
+  PARTY Seller MUST deliver WITHIN 1 year
+
+GIVETH A DEONTIC Person Action
+`three calendar days` MEANS
+  PARTY Seller MUST deliver WITHIN 3 `calendar days`
+
+GIVETH A DEONTIC Person Action
+`one calendar day` MEANS
+  PARTY Seller MUST deliver WITHIN 1 `calendar day`
+
+GIVEN p IS A PERIOD
+GIVETH A DEONTIC Person Action
+`within a period given` MEANS
+  PARTY Seller MUST deliver WITHIN p
+
+GIVETH A DEONTIC Person Action
+`a week after, within a month` MEANS
+  PARTY Seller MUST deliver AFTER 1 week WITHIN 1 month
+
+-- One day from Monday 1 June ends on Tuesday 2 June: in time that day, late
+-- the next.
+#TRACE `one day` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 2)
+#TRACE `one day` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 3)
+
+-- `3 day` is three days, with no check that the word agrees with the count:
+-- 1 June to 4 June.
+#TRACE `three day` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 4)
+#TRACE `three day` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 5)
+
+-- One week from Monday 1 June ends on Monday 8 June.
+#TRACE `one week` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 8)
+#TRACE `one week` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 9)
+
+-- One month from 31 January 2026 ends on 28 February, the month's last day,
+-- as `1 months` does.
+#TRACE `one month` AT (YMD 2026 1 31) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 2 28)
+#TRACE `one month` AT (YMD 2026 1 31) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 3 1)
+
+-- `3 month` from 31 January ends on 30 April.
+#TRACE `three month` AT (YMD 2026 1 31) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 4 30)
+#TRACE `three month` AT (YMD 2026 1 31) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 5 1)
+
+-- One year from 29 February 2028 ends on 28 February 2029.
+#TRACE `one year` AT (YMD 2028 2 29) WITH
+  PARTY Seller DOES deliver AT (YMD 2029 2 28)
+#TRACE `one year` AT (YMD 2028 2 29) WITH
+  PARTY Seller DOES deliver AT (YMD 2029 3 1)
+
+-- Three calendar days from Monday 1 June end on Thursday 4 June, as three
+-- days do; one calendar day ends on Tuesday 2 June.
+#TRACE `three calendar days` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 4)
+#TRACE `three calendar days` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 5)
+#TRACE `one calendar day` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 2)
+#TRACE `one calendar day` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 3)
+
+-- A window on two singulars: from Monday 1 June it opens on Monday 8 June
+-- and closes a month later, on 8 July. Before any event the run prints the
+-- residual, with both edges as dates.
+#TRACE `a week after, within a month` AT (YMD 2026 6 1) WITH
+#TRACE `a week after, within a month` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 7 8)
+#TRACE `a week after, within a month` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 7 9)
+
+-- Each singular as an input, so that the sentence its @nlg writes is
+-- printed with the trace ("a period of 1 day", "a period of 3 days"). Two
+-- are late: `3 day` on 5 June, a day after it ends, and `1 month` from
+-- 31 January on 1 March, a day after it ends on 28 February.
+#TRACE (`within a period given` (1 day)) AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 2)
+#TRACE (`within a period given` (3 day)) AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 5)
+#TRACE (`within a period given` (1 week)) AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 8)
+#TRACE (`within a period given` (1 month)) AT (YMD 2026 1 31) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 3 1)
+#TRACE (`within a period given` (1 year)) AT (YMD 2028 2 29) WITH
+  PARTY Seller DOES deliver AT (YMD 2029 2 28)
+-- `2 calendar day` as an input: its sentence is "a period of 2 days".
+#TRACE (`within a period given` (2 `calendar day`)) AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 3)

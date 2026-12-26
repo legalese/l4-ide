@@ -1,0 +1,33 @@
+-- `l4 prove` writes a FLOOR of a quotient and a MODULO in SMT Ints where the script
+-- reaches a date and the divisor is a literal or a name for one, by two identities
+-- that hold of every number a and whole k of 1 or more: floor (a / k) = (floor a)
+-- div k, and a mod k = (a - floor a) + ((floor a) mod k). This pins that neither a
+-- value nor where it raises moves: claims include numbers below zero and not whole.
+-- Each #ASSERT reads a section GIVEN, and each mentions the date d, so that the
+-- script is one that reaches a date.
+IMPORT daydate
+
+§ `Int arithmetic`
+    GIVEN d IS A DATE
+          x IS A NUMBER
+
+-- proved: floor goes down, below zero too: -7 / 2 is -4, not -3
+#ASSERT DATE_DAY d AT LEAST 1 AND x EQUALS 0 MINUS 7 IMPLIES FLOOR (x DIVIDED BY 2) EQUALS 0 MINUS 4
+
+-- proved: MODULO takes the sign of the divisor, so -7 MODULO 4 is 1
+#ASSERT DATE_DAY d AT LEAST 1 AND x EQUALS 0 MINUS 7 IMPLIES x MODULO 4 EQUALS 1
+
+-- proved: at every number, whole or not, a floor of a quotient by twelve months is at most the quotient
+#ASSERT DATE_DAY d AT LEAST 1 AND FLOOR (x DIVIDED BY `Months in a year`) TIMES `Months in a year` AT MOST x
+
+-- proved: and is within one divisor of the number
+#ASSERT DATE_DAY d AT LEAST 1 IMPLIES FLOOR (x DIVIDED BY 4) TIMES 4 PLUS 4 GREATER THAN x
+
+-- proved: at a whole number that 4 divides, the floor of the quotient is the quotient
+#ASSERT DATE_DAY d AT LEAST 1 AND ISINTEGER x AND x MODULO 4 EQUALS 0 IMPLIES FLOOR (x DIVIDED BY 4) TIMES 4 EQUALS x
+
+-- refuted: MODULO raises at a number that is not whole
+#ASSERT DATE_DAY d AT LEAST 1 IMPLIES x MODULO 4 AT LEAST 0
+
+-- refuted: the floor of -7 / 2 is not -3
+#ASSERT DATE_DAY d AT LEAST 1 AND x EQUALS 0 MINUS 7 IMPLIES FLOOR (x DIVIDED BY 2) EQUALS 0 MINUS 3

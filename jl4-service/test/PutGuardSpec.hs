@@ -41,7 +41,7 @@ import Network.HTTP.Client
 import Network.HTTP.Types.Method (Method)
 import Network.HTTP.Types.Status (statusCode)
 import Network.Wai.Handler.Warp (testWithApplication)
-import Data.String.Interpolate (i)
+import L4Source (l4)
 import TestStoreDir (withStoreDir)
 
 ------------------------------------------------------------------------
@@ -50,7 +50,7 @@ import TestStoreDir (withStoreDir)
 
 -- | Base: walks/eats/drinks BOOLEAN → BOOLEAN, logic = AND.
 baseSrc :: Text
-baseSrc = [i|
+baseSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
@@ -61,7 +61,7 @@ DECIDE compute_qualifies IF walks AND eats AND drinks
 
 -- | Compatible change: identical interface, logic changed to OR.
 compatSrc :: Text
-compatSrc = [i|
+compatSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
@@ -72,7 +72,7 @@ DECIDE compute_qualifies IF walks OR eats OR drinks
 
 -- | Breaking change: parameter `walks` retyped BOOLEAN → NUMBER.
 breakingSrc :: Text
-breakingSrc = [i|
+breakingSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A NUMBER
       eats  IS A BOOLEAN
@@ -90,19 +90,20 @@ smallerDefault0Src = smallerSrc "b IS A NUMBER TYPICALLY 0"
 smallerDefault1Src = smallerSrc "b IS A NUMBER TYPICALLY 1"
 
 smallerSrc :: Text -> Text
-smallerSrc bDecl = [i|
-@export default the smaller of two numbers
-GIVEN a IS A NUMBER
-      #{bDecl}
-GIVETH A NUMBER
-DECIDE smaller IS IF a < b THEN a ELSE b
-|]
+smallerSrc bDecl = Text.unlines
+  [ ""
+  , "@export default the smaller of two numbers"
+  , "GIVEN a IS A NUMBER"
+  , "      " <> bDecl
+  , "GIVETH A NUMBER"
+  , "DECIDE smaller IS IF a < b THEN a ELSE b"
+  ]
 
 -- | The base of a changed default beside a real break: 'smallerDefault1Src'
 -- changes @b@'s default from 0 to 1 and drops the required input @z@ this one
 -- has.
 smallerDefault0WithZSrc :: Text
-smallerDefault0WithZSrc = [i|
+smallerDefault0WithZSrc = [l4|
 @export default the smaller of two numbers
 GIVEN a IS A NUMBER
       b IS A NUMBER TYPICALLY 0
@@ -113,12 +114,20 @@ DECIDE smaller IS IF a < b THEN a ELSE b
 
 -- | Does not parse — guarantees a compile failure.
 brokenSrc :: Text
-brokenSrc = [i|
+brokenSrc = [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE compute_qualifies IF walks AND AND
 |]
+
+-- | A module declaring @Outcome@ with the given constructors, one to a line,
+-- and one exported rule with the given inputs, result and body.
+outcomeSrc :: [Text] -> Text -> Text -> Text -> Text
+outcomeSrc ctors givens giveth body = Text.unlines $
+  [ "DECLARE Outcome IS ONE OF" ]
+    <> [ "  " <> c | c <- ctors ]
+    <> [ "", "@export default decide", givens, giveth, body ]
 
 ------------------------------------------------------------------------
 -- Spec
@@ -319,6 +328,93 @@ spec = describe "PUT deployment compatibility guard (end-to-end)" do
         (st, notices) <- putJob baseUrl mgr "guard-default-same" uid
         st `shouldBe` "applied"
         notices `shouldBe` []
+
+  -- The constructors of a type's tagged object are compared as an enum's names
+  -- are (STOWAWAY carried to them, assumed, not ruled; review of #779,
+  -- 2026-11-19), here from the schemas the service builds from L4 itself.
+  describe "a type with a constructor that carries data" do
+    let outcome ctors = outcomeSrc ctors "GIVEN n IS A NUMBER" "GIVETH AN Outcome"
+          (if "Approved" `elem` ctors then "decision MEANS Approved" else "decision MEANS Referred \"late\"")
+        takesOutcome ctors = outcomeSrc ctors "GIVEN o IS AN Outcome" "GIVETH A NUMBER" "decision MEANS 1"
+        verdict deployId old new = withService $ \baseUrl mgr -> do
+          deployApplied baseUrl mgr deployId Nothing old
+          r <- deployPut baseUrl mgr deployId Nothing new
+          uid <- mustUpdateId r
+          pollJob baseUrl mgr deployId uid
+        approved = ["Approved", "Rejected"]
+        referred = approved <> ["Referred HAS reason IS A STRING"]
+        appealed = referred <> ["Appealed HAS court IS A STRING"]
+    it "rejects a result that gains its first constructor that carries data" do
+      (st, err) <- verdict "guard-outcome-first" (outcome approved) (outcome referred)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf "decision return value may now return an object"
+    it "rejects a result that has one constructor that carries data and gains a second" do
+      (st, err) <- verdict "guard-outcome-second" (outcome referred) (outcome appealed)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf "decision return value may now return new values Appealed"
+    it "rejects a result whose constructors all carry data and that gains one" do
+      (st, err) <- verdict "guard-outcome-tagged" (outcome (drop 2 referred)) (outcome (drop 2 appealed))
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf "decision return value may now return new values Appealed"
+    it "rejects an input that loses a constructor that carries data, and applies one that gains it" do
+      (st, err) <- verdict "guard-outcome-input-loses" (takesOutcome appealed) (takesOutcome referred)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf "decision parameter o no longer accepts Appealed"
+      (st', _) <- verdict "guard-outcome-input-gains" (takesOutcome referred) (takesOutcome appealed)
+      st' `shouldBe` "applied"
+    it "applies an unchanged bundle" do
+      (st, _) <- verdict "guard-outcome-same" (outcome appealed) (outcome appealed)
+      st `shouldBe` "applied"
+
+  -- A type whose only constructor is named like it is a record, its fields
+  -- alone; given a second constructor, its form changes to an object keyed by
+  -- constructor, and the gate says so (review of #779, 2026-11-20).
+  describe "a type whose only constructor is named like it, given a second" do
+    let verdict deployId old new = withService $ \baseUrl mgr -> do
+          deployApplied baseUrl mgr deployId Nothing old
+          r <- deployPut baseUrl mgr deployId Nothing new
+          uid <- mustUpdateId r
+          pollJob baseUrl mgr deployId uid
+        single = ["Outcome HAS amount IS A NUMBER"]
+        two = single <> ["Appealed HAS court IS A STRING"]
+        takes ctors = outcomeSrc ctors "GIVEN o IS AN Outcome" "GIVETH A NUMBER" "decision MEANS 1"
+        gives ctors = outcomeSrc ctors "GIVEN n IS A NUMBER" "GIVETH AN Outcome" "decision MEANS Outcome n"
+        fieldsToKeyed = "form changed from an object of its fields (amount) to an object keyed by its constructor (Appealed, Outcome)"
+    it "rejects an input whose form changed, naming both forms" do
+      (st, err) <- verdict "guard-self-named-input" (takes single) (takes two)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf ("decision parameter o " <> fieldsToKeyed)
+      fromMaybe "" err `shouldNotSatisfy` Text.isInfixOf "removed"
+    it "rejects a result whose form changed, naming both forms" do
+      (st, err) <- verdict "guard-self-named-result" (gives single) (gives two)
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy` Text.isInfixOf ("decision return value " <> fieldsToKeyed)
+      fromMaybe "" err `shouldNotSatisfy` Text.isInfixOf "no longer returned"
+
+  -- A return type with a type argument that has arguments of its own is
+  -- written with brackets (`LIST OF (LIST OF NUMBER)`), and the gate compares
+  -- it as it reads without them ('Compatibility.returnTypeWithoutBrackets'):
+  -- a redeploy that leaves the type as it was is applied, and one that
+  -- changes it is rejected, with the text of both types as they are.
+  describe "a return type with a type argument that has arguments of its own" do
+    let verdict deployId old new = withService $ \baseUrl mgr -> do
+          deployApplied baseUrl mgr deployId Nothing old
+          r <- deployPut baseUrl mgr deployId Nothing new
+          uid <- mustUpdateId r
+          pollJob baseUrl mgr deployId uid
+        rows giveth body = Text.unlines
+          [ "@export default rows", "GIVEN n IS A NUMBER", "GIVETH A " <> giveth, "DECIDE rows n IS " <> body ]
+        numbers = rows "LIST OF (LIST OF NUMBER)" "LIST (LIST n), (LIST n PLUS 1)"
+    it "applies a redeploy that leaves the return type as it was" do
+      (st, _) <- verdict "guard-nested-same" numbers
+        (rows "LIST OF (LIST OF NUMBER)" "LIST (LIST n)")
+      st `shouldBe` "applied"
+    it "rejects a redeploy that changes it, showing the two types" do
+      (st, err) <- verdict "guard-nested-changed" numbers
+        (rows "LIST OF (LIST OF STRING)" "LIST (LIST \"a\")")
+      st `shouldBe` "rejected"
+      fromMaybe "" err `shouldSatisfy`
+        Text.isInfixOf "rows return type changed from LIST OF (LIST OF NUMBER) to LIST OF (LIST OF STRING)"
 
 ------------------------------------------------------------------------
 -- Harness

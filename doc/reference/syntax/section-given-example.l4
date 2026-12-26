@@ -1,5 +1,6 @@
 -- A section GIVEN declares a name once for a whole section.
 -- The taught spelling is on the line after the heading, indented past the §.
+-- (The TYPICALLY on `surcharge` is deprecated, to be removed: see doc/reference/types/defaults-without-typically.md.)
 
 § `Rates`
     GIVEN `applicable rate` IS A NUMBER @desc The rate that applies to this transaction

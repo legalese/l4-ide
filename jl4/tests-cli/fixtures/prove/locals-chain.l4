@@ -1,0 +1,54 @@
+-- Local definitions (WHERE, LET) are bound once in the solver's question and used
+-- by name. A chain of them, each defined from the one before and used twice,
+-- would double the question at every step if each use were a copy: six are
+-- small either way, and twenty-two would have come to a question of 50 MB. Both
+-- are proved.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`small` n MEANS a6
+  WHERE
+    a0 MEANS n
+    a1 MEANS a0 PLUS a0
+    a2 MEANS a1 PLUS a1
+    a3 MEANS a2 PLUS a2
+    a4 MEANS a3 PLUS a3
+    a5 MEANS a4 PLUS a4
+    a6 MEANS a5 PLUS a5
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`large` n MEANS a22
+  WHERE
+    a0 MEANS n
+    a1 MEANS a0 PLUS a0
+    a2 MEANS a1 PLUS a1
+    a3 MEANS a2 PLUS a2
+    a4 MEANS a3 PLUS a3
+    a5 MEANS a4 PLUS a4
+    a6 MEANS a5 PLUS a5
+    a7 MEANS a6 PLUS a6
+    a8 MEANS a7 PLUS a7
+    a9 MEANS a8 PLUS a8
+    a10 MEANS a9 PLUS a9
+    a11 MEANS a10 PLUS a10
+    a12 MEANS a11 PLUS a11
+    a13 MEANS a12 PLUS a12
+    a14 MEANS a13 PLUS a13
+    a15 MEANS a14 PLUS a14
+    a16 MEANS a15 PLUS a15
+    a17 MEANS a16 PLUS a16
+    a18 MEANS a17 PLUS a17
+    a19 MEANS a18 PLUS a18
+    a20 MEANS a19 PLUS a19
+    a21 MEANS a20 PLUS a20
+    a22 MEANS a21 PLUS a21
+
+-- Each assertion starts with a test of x that always holds, so that the evaluator
+-- cannot decide the assertion by itself, as it can on unstable: it is then an
+-- obligation.
+§ `locals chain`
+    GIVEN x IS A NUMBER
+
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`small` x EQUALS `small` x)
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`large` x EQUALS `large` x)

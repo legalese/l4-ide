@@ -82,7 +82,7 @@ and test successfully **[E]** (see the appendix header); the Docker leg (colima,
 | R2     | **ANSWERED 2026-08-18** | Blawx _drives_ `L4.Relational`; findall/DNF middle-end first, §8.2                                                             |
 | R3     | **ANSWERED 2026-08-18** | no `@desc` name side-channel in v1, §8.3                                                                                       |
 | R4     | **ANSWERED 2026-08-18** | flat numbered CLEAN sections for v1, §8.4                                                                                      |
-| R5     | **ANSWERED 2026-08-18** | as proposed; CWA bridges yes-later on corpus need, §8.5                                                                        |
+| R5     | **ANSWERED 2026-08-18** | as proposed; CWA bridges yes-later on corpus need, §8.5 (**AMENDED 2026-12-25, accepted by Meng 2026-12-26**, §8.5)            |
 | R6     | **ANSWERED 2026-08-18** | Mode A first; Mode B gate = bounded truth tables, revisit, §8.6                                                                |
 | R7     | **ANSWERED 2026-08-18** | as proposed; money = cents as integers, §8.7                                                                                   |
 | R8     | **ANSWERED 2026-08-18** | as proposed; date-library requirements ledger opened, §8.8                                                                     |
@@ -444,9 +444,9 @@ wasteful.
   silently reading as false, and scenario-editor `false`/`unknown` states behave correctly
   (the fact-scenario translator asserts `-p` for false and the abduction pair for unknown
   **[E]**).
-- `NOT` over a **computed** decision → negation-as-failure `not p(A)`: the decision's rules are
-  a total definition, so failure-to-prove coincides with L4 falsity whenever inputs are
-  complete.
+- `NOT` over a **computed** decision → ~~negation-as-failure `not p(A)`~~ the classical complement `-p(A)`, written out from the decision's own rules (amended 2026-12-25, §8.5).
+  The ruled text said the rules are a total definition, so failure-to-prove coincides with L4 falsity whenever inputs are complete.
+  That holds only when every input the decision reads has been answered, and "complete" is what the scenario editor does not promise.
 
 `UNLESS d` denotes `AND NOT d` (Mode A, default — semantics-identical by construction). Mode B
 (R6, flag-gated) emits the Blawx-idiomatic form instead: the main rule marked _defeasible_, the
@@ -721,7 +721,12 @@ accumulated, `Lower.hs:76-79` **[E]**):
   per version snapshot. OUT in v1.
 - **Effects/ledger.** `FETCH`/`POST`/`ENV`/`Record`/`ReadCell` — the target is pure. OUT.
 - **`TYPICALLY`.** Blawx has no caller-overridable default machinery (contrast Catala's
-  `context`, which operationalised it). Dropped with a lowering note in the emitted header.
+  `context`, which operationalised it). Dropped with an `R-TYPICALLY` lowering note, which
+  **since `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` T5/T5b (W9, built 2026-10-02 and re-built on `feat/typically-w9r`, not merged)**
+  is printed on stderr and written into the header of the `.pl` dump, for a rule's own `GIVEN`, a record
+  field and an assumed input alike. Before that this paragraph's "in the emitted header" was not true:
+  the middle end computed the note for an `ASSUME` and nothing printed it. The `.blawx` YAML is a
+  fixture stream with no header and is left unchanged.
 - **Strings-as-computation** (§4.7), **payload enums** (§4.1), **higher-order and
   non-structural recursion** (§4.8).
 
@@ -916,10 +921,10 @@ combinators; `STRING` literals in equality position; top-level `ASSUME`d inputs,
 arity/category condition of §6.1; `@export`/`@desc`/`@ref`/`@nlg` annotations; `#EVAL`/`#ASSERT`.
 
 Everything else — string computation, payload enums, non-structural recursion, function-typed
-parameters, `DEONTIC`/`PARTY`, `#TRACE`, ledger/effect keywords, temporal pins, `TYPICALLY`
-(dropped with a note, not an error) — is rejected with a `LowerError` naming the construct and
+parameters, `DEONTIC`/`PARTY`, `#TRACE`, ledger/effect keywords, temporal pins — is rejected with a `LowerError` naming the construct and
 its source range, all errors in one batch, following `Cli/OpenFisca.hs`'s "cannot compile these
 decisions" presentation **[E]**.
+`TYPICALLY` is the exception: it is dropped with an `R-TYPICALLY` note, not refused (§5.1).
 
 ### 6.1 `ASSUME`d inputs: which ones, and in which spelling
 
@@ -1249,6 +1254,29 @@ signed dependency graph and stratification check (its §2.5) is the soundness ga
 tolerates them, but the L4-oracle determinism obligation does not.
 
 **ANSWERED 2026-08-18 (Meng).** As proposed; CWA bridges are yes-later, driven by a corpus need.
+
+**Amended 2026-12-25 (issue #1177).**
+Decided by Claude 2026-12-25; accepted by Meng on 2026-12-26, as written.
+The third form of the proposal, `not p(A)` for a computed decision, gave a "yes" for an input nobody had answered.
+`NOT d` with `d IF p's isBanned` held for a person with no `isBanned` fact, where L4 stops ("I needed to know the value of `isBanned`") and the emitted header promises no model.
+The reason the proposal gave for it, that a decision's rules are a total definition, holds only when every input is answered.
+The lowering now writes the classical complement `-p(A)` for each computed decision that some rule negates.
+It is built from the decision's own rules and needs no CWA bridge.
+A bridge of the form `-p(A) :- subject(A), not p(A)` would hold for an unanswered input as well, which is the failure.
+For each condition of a rule, the complement has one rule that holds the conditions before it and then the complement of that condition.
+The complement of `p` is `-p`, of `-p` is `p`, of `NOT c` is `c`, and of a comparison is the opposite comparison.
+A projection of a field and a call that returns a value are never complemented and stay positive, so an unanswered field still gives no model.
+A decision with several rules gets one helper predicate for each rule that fails in more than one way, so the size is linear.
+The export builds no complement for a decision that is recursive, that has no rules, whose arguments are not distinct variables, that has a rule testing a bare BOOLEAN or a boolean field without TRUE or FALSE, that ranges over a variable no field or call fixes, that checks a value or an arithmetic result against something already known, or that depends on a list collected from inputs.
+For a structural recursion, a decision with no rules and a pattern head a sound complement exists; the lowering does not build it.
+A `NOT` over such a decision is refused by name, with the rule that negates it, and there is no fallback to `not p`.
+Writing the condition another way does not help for a collected list: the positive form (`basket total b LESS THAN 100`) exports and answers "yes" for an unanswered price, which predates this amendment and is not covered by the R5 promise.
+The `interview` test declares each boolean input abducible in both signs (an `assume` block holding a `logical_negation`), because a `-p` rule can only be satisfied there by assuming `-p`; measured under s(CASP) 1.1.4, the interviews of `rodents` and `alcohol` have an answer with both and none with the positive one only.
+The header line this section required is reworded to say how `NOT` is written.
+Measured on the corpus on 2026-12-25: ten of the 45 files that export negate a computed decision, all ten still export, and none is newly refused.
+L4 decides `a AND b` and `a OR b` from either side, and the complement reads a rule's conditions in order.
+So for `NOT (a AND b)` with `a` unanswered and `b` denied, L4 answers and the export has no model.
+The export may say less than L4, and in the shapes checked it did not say more.
 
 ### 8.6 R6 — defeasibility: Mode A default; Mode B (`--idiomatic-defeat`) flag-gated
 
@@ -2819,7 +2847,8 @@ blawx_comparison(Income,lte,100000).
 ```
 
 `sec_2_section` (the `WHERE` helper as an auxiliary predicate; `NOT` on the input via `-`, on
-the computed decision via `not`, per R5; triples elided):
+the computed decision via `not`, per R5 as ruled on 2026-08-18; the lowering now writes `-` there
+too, §8.5; triples elided):
 
 ```prolog
 according_to(sec_2_section,veteran_bonus,A,250) :- applicant(A),

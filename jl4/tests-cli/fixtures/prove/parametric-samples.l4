@@ -1,0 +1,18 @@
+-- Against a solver that says "unsat" to everything (a wrong encoding that proves too much), the evaluator's check of a proof must reach
+-- each constructor of an instance of a type that takes parameters, and the values inside: each claim is false at one point only.
+DECLARE Pair a b
+  HAS first  IS A a
+      second IS A b
+
+DECLARE Option a IS ONE OF
+  Absent
+  Present HAS held IS A a
+
+§ `Sample points of an instance`
+    GIVEN o IS A Option OF NUMBER
+          p IS A Pair OF NUMBER, BOOLEAN
+
+#ASSERT NOT (o EQUALS Absent)
+#ASSERT NOT (o EQUALS Present 5000)
+#ASSERT NOT (p EQUALS Pair 5000 FALSE)
+#ASSERT NOT (p EQUALS Pair 0 TRUE)

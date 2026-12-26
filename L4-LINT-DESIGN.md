@@ -4,6 +4,14 @@ Status: DRAFT for review. Synthesizes four design lenses (architecture, taxonomy
 layout, rename) and their four adversarial critiques into a single buildable plan.
 Scope: design only — no implementation in this RFC.
 
+**Status note, 2026-12-03: the verb `l4 lint` exists, with one rule.**
+`l4 lint FILE...` is built (legalese/l4-ide#931, which carries #785) and runs one check, the override-phrase check: a decision whose words say "subject to section 6" or "notwithstanding section 7" must reach the decision that encodes that section (`jl4-core/src/L4/Lint/Override.hs`, `doc/reference/lint/overrides.md`).
+It is a semantic lint over a type-checked module, the kind §2.6 plans for `l4 lint`, not the layout formatter the rest of this RFC designs, and it has no `--fix`.
+Its exit contract: findings are advisory, so the command exits 0 whenever the lint ran, whatever it found; `--strict` makes a finding exit 1; a file it could not check exits 1 with or without `--strict`.
+Its finding codes are `lint/missing-conjunct` and `lint/override-unwired`, in the `lint/` namespace of `l4 check`'s own lint warnings (`jl4-core/src/L4/Parser/AnnotationWarning.hs`).
+Whoever builds the general lint under this verb extends that contract or changes it deliberately, with a ruling; the exit status of rules added later is not a free choice.
+Ruling on the verb's name, decided by Meng 2026-12-03: keep `l4 lint`. His words: "1. lint; but this is a semantic linter, isn't it, with more than just indentation styling. but that's fine. "overrides" is too specific to the current test; it closes the door to future functionality that is similar in spirit to smart linting, but goes beyond overrides."
+
 ---
 
 ## 0. ⚠️ POST-RFC RESOLUTION — Q1 settled empirically: **DISPLAY WIDTH** (2026-06-29)
@@ -292,6 +300,10 @@ code point), with tabs expanded to tab stops. dmnmd's `displayWidth`/`isWideChar
 basis (extended with the wide-emoji blocks it omits).** `L4.Print.Columnar` has been updated from
 `Text.length` to `displayWidth` accordingly.
 
+**Update 2026-12-06 (this change).** "With tabs expanded to tab stops" is no longer what the lexer
+does: a tab is one column (§4.8), and a tab outside a string, a comment and an annotation is refused.
+The ruling is otherwise as it was.
+
 Accepted, stated consequence: a CJK/Tamil guard column is aligned **for the lexer, not for the
 eye** — `中` advances one lexer column but renders two glyph-widths, so a lexically-correct table
 can _look_ ragged. **Carets remain correct under code-point padding even with CJK** (they only
@@ -505,6 +517,19 @@ _touched_ path, expand tabs to spaces and re-run the verifier; for _untouched_ (
 groups, either replicate the tab-stop math when modeling caret alignment or exclude tab-containing
 groups from caret analysis. Tabs are code points that are not column-units; "code points" in §4.1
 means "code points **with tab expansion**."
+
+**Update 2026-12-06 (this change; the ruling above is as it was ruled, and is not rewritten).** The
+lexer now refuses a tab outside a string, a comment and an annotation (`parse/tab-character`). The
+`whitespace` lexer still takes a tab, and the check that refuses it runs afterwards, so a
+tab-indented file does not lex. It counts a tab inside
+those tokens as one column: its position state has a tab width of one, and megaparsec's tab stop
+of eight is not used. So read the ruling this way. Where it says to expand tabs on the _touched_
+path, only a tab outside a string, a comment and an annotation can be replaced by spaces, and that
+tab no longer lexes; a tab inside a string, a comment or an annotation is legal and is left, since
+replacing one inside a string changes the string. Where it says to replicate the tab-stop math,
+the stop is one column. An editor draws a legal tab wider, so a line that holds one with code after
+it can look misaligned on screen. §4.1, §5 and the summary of rulings say "tab expansion" and "tab
+stops": they read the same way.
 
 ---
 

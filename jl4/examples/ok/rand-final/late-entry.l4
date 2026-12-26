@@ -1,0 +1,52 @@
+-- A duty that is entered after its own deadline fails when it is entered, and what
+-- its LEST holds counts from then. A first call can end before that comes to light,
+-- when its events are dated before the duty was entered. The second call still
+-- knows when that was (legalese/l4-ide#1320).
+DECLARE Person IS ONE OF Alice, Bob, Carol
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH A DEONTIC Person Action
+contract MEANS PARTY Alice MUST pay WITHIN -10 LEST (PARTY Bob MUST deliver WITHIN 3)
+
+-- 1. Entered at 10 and due at 0, Alice's duty fails at 10. Bob is due at 13, and
+-- delivers at 12: in one run, and in two calls.
+#TRACE contract AT 10 WITH
+    PARTY Bob DOES deliver AT -5
+    PARTY Bob DOES deliver AT 12
+
+#TRACE (EVALTRACE contract 10 (LIST (EVENT Bob deliver (-5)))) AT -5 WITH
+    PARTY Bob DOES deliver AT 12
+
+-- 2. At 14 Bob is too late, both ways, and both say that he was due at 13.
+#TRACE contract AT 10 WITH
+    PARTY Bob DOES deliver AT -5
+    PARTY Bob DOES deliver AT 14
+
+#TRACE (EVALTRACE contract 10 (LIST (EVENT Bob deliver (-5)))) AT -5 WITH
+    PARTY Bob DOES deliver AT 14
+
+-- 3. A group is the same: its deadline is 5, and it is entered, and lost, at 10.
+GIVETH A DEONTIC Person Action
+`all of them` MEANS
+    EVERY person IN (LIST Alice, Carol)
+      MUST pay
+      ONCE ALL HAVE WITHIN 5 OF 0
+      LEST (PARTY Bob MUST deliver WITHIN 3)
+
+#TRACE `all of them` AT 10 WITH
+    PARTY Alice DOES pay AT 1
+    PARTY Bob DOES deliver AT 12
+
+#TRACE (EVALTRACE `all of them` 10 (LIST (EVENT Alice pay 1))) AT 1 WITH
+    PARTY Bob DOES deliver AT 12
+
+-- 4. With no LEST, the breach is at 10, the day the duty was entered, both ways.
+GIVETH A DEONTIC Person Action
+`pay by day 5` MEANS PARTY Alice MUST pay WITHIN 5 OF 0
+
+#TRACE `pay by day 5` AT 10 WITH
+    WAITUNTIL 1
+    WAITUNTIL 12
+
+#TRACE (EVALTRACE `pay by day 5` 10 (LIST (WAITUNTIL 1))) AT 1 WITH
+    WAITUNTIL 12

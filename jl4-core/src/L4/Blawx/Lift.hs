@@ -735,7 +735,7 @@ renderDoc ctx doc = do
       | (ws, (p, as)) <- nubOn (bNameText . fst . snd) abducsWithArity
       , (bNameText p, length as) `notElem` declaredNames
       ]
-    abducsWithArity = [(ws, (p, as)) | (ws, BAbducible p as) <- blocks]
+    abducsWithArity = [(ws, (p, as)) | (ws, BAbducible _ p as) <- blocks]
 
   declNameWidth = maximum (1 : [Text.length (bNameText d.bcName) | (_, d) <- catDecls])
 
@@ -2442,7 +2442,7 @@ ident t
   reserved :: [Text]
   reserved =
     [ "IF", "THEN", "ELSE", "AND", "OR", "NOT", "MEANS", "DECIDE", "DECLARE"
-    , "GIVEN", "GIVETH", "HAS", "IS", "A", "AN", "THE", "OF", "WITH", "WITHAL", "LIST"
+    , "GIVEN", "GIVETH", "HAS", "IS", "A", "AN", "THE", "OF", "WITH", "WITHAL", "BUT", "LIST"
     , "TRUE", "FALSE", "JUST", "NOTHING", "MAYBE", "BOOLEAN", "STRING"
     , "NUMBER", "WHERE", "YIELD", "EQUALS", "IMPORT", "ASSUME", "CONSIDER"
     , "WHEN", "OTHERWISE", "TYPE", "ONE", "FROM", "TO", "AT", "BY", "FOR"

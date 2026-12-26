@@ -1,0 +1,144 @@
+-- A lambda with no signature, named in an action argument above the line that
+-- defines it, has no type yet when the action is checked, so the pinned value's
+-- own type says nothing. The slot does.
+--
+-- `scale` holds a function, so whatever fits its slot is a function, and no
+-- function can be compared: `check/action-pattern-not-comparable` alone, as it
+-- is for a lambda defined above the rule (see
+-- `action-argument-function-by-inference.l4`). The error says the pinned value
+-- is written where the action holds a value of that type.
+--
+-- `pay` holds a number. The checker cannot know `bump` is a function until it
+-- reaches its definition, which comes after the rule, so the rule's name
+-- refers to it and draws the note, and the mistake is reported where `bump` is
+-- defined, as a type mismatch: it is a function, and the slot holds a number.
+-- Which rule the mismatch lands on depends on the rules above it: a rule that
+-- has already used `bump` in a slot has given it a type.
+--
+-- The refusal by the slot applies only to a value whose own type is not yet
+-- known. A value whose type is known is judged by that type: `price` is a
+-- NUMBER, and so are `EXACTLY 5` and `price PLUS 1`, so each draws
+-- `check/type-mismatch` in the function slot, and none draws "cannot be
+-- compared". A NUMBER can be compared; it does not fit the slot.
+--
+-- A value whose type is only partly known is judged by the slot where its known
+-- part fits it. `LIST mapped` does not fit the function slot of `scale` at all,
+-- so it draws `check/type-mismatch`, not "cannot be compared". A polymorphic
+-- function (`same`) is refused once in a function slot. `EXACTLY NOTHING`,
+-- `EXACTLY EMPTY` and a polymorphic function in a list are in
+-- `action-argument-unsolved-type.l4`, whose messages print inference variables.
+--
+-- A constructor's field is read against the component of the slot, wherever the
+-- constructor's variable stands in the field's type: `Box later`, where a Box has
+-- a field LIST OF a and the slot is a Box OF function, is refused.
+--
+-- The head of a FOLLOWED BY pattern fills a slot of the list's element type, so a
+-- lambda defined below the rule is refused there too (`follow`, `step`).
+--
+-- The refusal reads any name with no signature that is defined below the rule,
+-- not only a lambda. `seven MEANS 7` is a NUMBER, which the slot of `scale` would
+-- reject as a type mismatch once its definition had been checked, but its type is
+-- unknown when the rule is checked, so the rule is refused as a value that cannot
+-- be compared, and the advice to "pin something that can be compared" does not
+-- fit a number.
+--
+-- A value defined below the rule that is the tail of a FOLLOWED BY pattern
+-- (`first FOLLOWED BY later`) fills a slot that holds the whole list, and is
+-- refused in the same way.
+--
+-- A value whose type is partly unknown is read by the slot in the same way: a
+-- list or a MAYBE made of a lambda defined below the rule (`LIST listed`,
+-- `JUST wrapped`) is refused where the slot holds a function. So are NOTHING and
+-- an empty LIST in such a slot, since their element type is unknown, though they
+-- would compare.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Box OF a HAS items IS A LIST OF a
+
+DECLARE Action IS ONE OF
+    pay   HAS amount IS A NUMBER
+    scale HAS g IS A FUNCTION FROM NUMBER TO NUMBER
+    follow HAS fs IS A LIST OF FUNCTION FROM NUMBER TO NUMBER
+    give HAS mf IS A MAYBE OF FUNCTION FROM NUMBER TO NUMBER
+    pack HAS b IS A Box OF FUNCTION FROM NUMBER TO NUMBER
+
+price MEANS 5
+
+GIVETH A DEONTIC Actor Action
+`names a later lambda in a function slot` MEANS
+    PARTY Buyer MUST scale bump WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`names a later lambda in a number slot` MEANS
+    PARTY Buyer MUST pay bump WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`names a number in a function slot` MEANS
+    PARTY Buyer MUST scale price WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`pins a number in a function slot` MEANS
+    PARTY Buyer MUST scale (EXACTLY 5) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`pins a sum in a function slot` MEANS
+    PARTY Buyer MUST scale (price PLUS 1) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a later lambda heads a list pattern` MEANS
+    PARTY Buyer MUST follow (step FOLLOWED BY rest) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a list made of a later lambda` MEANS
+    PARTY Buyer MUST follow (LIST listed) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a just made of a later lambda` MEANS
+    PARTY Buyer MUST give (JUST wrapped) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`nothing in a slot that holds a function` MEANS
+    PARTY Buyer MUST give (EXACTLY NOTHING) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a number defined below, in a function slot` MEANS
+    PARTY Buyer MUST scale seven WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a list of a later lambda in a function slot` MEANS
+    PARTY Buyer MUST scale (LIST mapped) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a polymorphic function in a function slot` MEANS
+    PARTY Buyer MUST scale same WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a box of a later list` MEANS
+    PARTY Buyer MUST pack (Box boxed) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a later value as the tail of a list pattern` MEANS
+    PARTY Buyer MUST follow (first FOLLOWED BY later) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+bump MEANS GIVEN x YIELD x PLUS 1
+
+listed MEANS GIVEN x YIELD x PLUS 3
+
+wrapped MEANS GIVEN x YIELD x PLUS 4
+
+step MEANS GIVEN x YIELD x TIMES 2
+
+later MEANS LIST (GIVEN x YIELD x PLUS 5)
+
+seven MEANS 7
+
+mapped MEANS GIVEN x YIELD x PLUS 6
+
+boxed MEANS LIST (GIVEN x YIELD x PLUS 7)
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`same` x MEANS x

@@ -123,11 +123,10 @@ GIVETH A Person
 
 [Fix errors](../../tutorials/getting-started/debugging-type-errors.md) explains the common error messages and how to fix each one. Two habits help in a large rulebase:
 
-**When in doubt, add parentheses.** A field access passed to a function needs them:
+**When in doubt, add parentheses.** They show how an expression is grouped, to the reader and to L4:
 
 ```
-length (charity's `the governors`) > 0
-all (GIVEN g YIELD g's `the age` >= 18) (charity's `the governors`)
+(`the claim is late` OR `the claim is incomplete`) AND `the fee is unpaid`
 ```
 
 **Isolate the failing part.** When a rule gives a surprising answer, evaluate its parts one at a time, starting from the input:
@@ -161,7 +160,7 @@ DECIDE `is eligible` IF
 
 A self-hosted `jl4-service` serves the same data-plane API from your own host, e.g. `http://localhost:PORT/deployments/{deploymentId}/functions/...`.
 
-Three features matter once a rule is published as a service. [`TYPICALLY`](../../reference/types/TYPICALLY.md) marks a usual answer, so a caller can leave that fact out and the answer says, under `presumed`, that it relied on the default. The [query planner](../../reference/query-planning/README.md) asks the most decisive question first, skips questions that can no longer change the answer, and stops as soon as the outcome is determined, which turns a flat form into a guided interview. And a published rule may decline to answer: when a case falls outside what the encoding covers, the rule gives back a refusal, an outcome of its own that nothing downstream can mistake for a decision. [When a Rule Cannot Answer](../../tutorials/refuse/when-a-rule-cannot-answer.md) shows how to write one, when not to, and how to test that a case does refuse.
+Three features matter once a rule is published as a service. A usual answer is written as a `MAYBE` input with a fallback in the rule: a caller can leave that fact out, the rule falls back to the usual value, and the answer says, under `presumed`, that it relied on it ([Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md) shows how to write it; the older `TYPICALLY` is deprecated, to be removed). The [query planner](../../reference/query-planning/README.md) asks the most decisive question first, skips questions that can no longer change the answer, and stops as soon as the outcome is determined, which turns a flat form into a guided interview. And a published rule may decline to answer: when a case falls outside what the encoding covers, the rule gives back a refusal, an outcome of its own that nothing downstream can mistake for a decision. [When a Rule Cannot Answer](../../tutorials/refuse/when-a-rule-cannot-answer.md) shows how to write one, when not to, and how to test that a case does refuse.
 
 ### Keep It Fast
 
@@ -175,6 +174,7 @@ Three features matter once a rule is published as a service. [`TYPICALLY`](../..
 
 - [ ] `l4 check` passes with no errors
 - [ ] Every `#ASSERT` is satisfied and every `#TRACE` gives the expected result
+- [ ] `verify`, `coverage` and `prove` find nothing you didn't expect ([Run the checks](../../tutorials/getting-started/running-checks.md))
 - [ ] No missing-case warnings left, or each one is deliberate
 - [ ] Sections follow the source, and rules cite the provisions they encode
 
@@ -187,7 +187,7 @@ Three features matter once a rule is published as a service. [`TYPICALLY`](../..
 **Deployment**
 
 - [ ] Rules marked with `@export`, and every input described with `@desc`
-- [ ] The Deploy tab preview shows the expected rules
+- [ ] The Exports tab preview shows the expected rules
 - [ ] A few calls to the deployed API return the answers your tests expect
 
 ---

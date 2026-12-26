@@ -53,7 +53,7 @@ An event is a triple:
 
 The contract reads events in order. With each event, two things move: the contract's clock advances to the event's time, and the remaining window of the current `WITHIN` shrinks by the time that has passed. Then:
 
-- If the event comes **after the deadline**, the contract takes the branch for a missed deadline, without looking at what the event was.
+- If the event comes **after the deadline**, the contract takes the branch for a missed deadline, without looking at what the event was. The event is then offered to that branch, because it may be just what the branch is waiting for: a late payment can discharge the penalty clause it fell into, if it is inside that clause's own window.
 - If the event is **in time and matches** the duty (right party, right action, any `PROVIDED` condition true), the contract takes the branch for the action being done.
 - If the event is **in time but does not match**, it is skipped. The next event is tried, with the clock further on.
 
@@ -162,7 +162,7 @@ EVALTRACE  :  DEONTIC party action          -- the contract
            →  DEONTIC party action          -- the result: finished or residual
 ```
 
-To advance a long-running contract step by step, call `EVALTRACE` again on the residual from the previous call, starting at the time where the previous events stopped. [EVENT](../../reference/regulative/EVENT.md) shows how to build the event list.
+To advance a long-running contract step by step, call `EVALTRACE` again on the residual from the previous call, starting at the time where the previous events stopped, or later: the deadlines do not move. A few contracts can answer differently from one run over all the events, and [A run in more than one call](../../reference/regulative/consequences.md#a-run-in-more-than-one-call) says which. [EVENT](../../reference/regulative/EVENT.md) shows how to build the event list.
 
 To see every path a rule can take rather than one run of it, `l4 state-graph` draws the rule as a graph of states, deadline transitions and the terminal `FULFILLED` and `BREACH` nodes. In the editor, **Show state graph** above a regulative rule opens the same graph in a pane; the [state graph reference page](../../reference/regulative/STATE-GRAPH.md) says how to read it and what it does not show.
 

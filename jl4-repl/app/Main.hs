@@ -48,13 +48,14 @@ import qualified LSP.L4.Viz.Ladder as LadderViz
 import qualified LSP.L4.Viz.QueryPlan as LspQueryPlan
 import qualified LSP.L4.Viz.VizExpr as VizExpr
 
-import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
+import L4.EvaluateLazy (EvalConfig (..), EvalLimits(..), applyEvalLimits, skipLedgerDisplay, resolveEvalConfig, EvalDirectiveResult(..), EvalDirectiveValue(..), DatedDisplay (..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, withNumberClock, prettyEvalException, prettyAssertionOutcome, prettyReductionOutcome, prettyUndetermined, prettyRefusal, prettyNotes)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.EvaluateLazy.Exceptions (maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
 import L4.TracePolicy (fullTracePolicy, replDefaultPolicy)
 import L4.DirectiveFilter (filterIdeDirectives)
 import qualified L4.Print as Print
+import qualified L4.Evaluate.ValueLazy as Lazy
 import L4.Syntax (Module (..), Resolved, RawName (..), Unique, rawName, rawNameToText, getActual, Name (..), Decide (..), TopDecl (..), Section (..), AppForm (..))
 import L4.Annotation (Anno_(..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
@@ -148,7 +149,7 @@ data TraceSink = TraceSink
 
 main :: IO ()
 main = do
-  -- UTF-8 everywhere, as `l4` does (jl4/app/Main.hs): on Windows the
+  -- UTF-8 everywhere, as `l4` does (jl4/app/L4/Cli/Main.hs): on Windows the
   -- locale encoding is the user's code page, so a trace saved with
   -- :tracefile lost its header. New handles take the locale encoding; the
   -- standard handles were opened before `main` and need setting one by one.
@@ -164,7 +165,7 @@ main = do
   let tracePolicy = replDefaultPolicy defaultGraphVizOptions
   -- the counts on by default, and the flags; no run stop, so a stop ends
   -- only the line that went over (each line is evaluated as its own module)
-  evalConfig <- applyEvalLimits opts.limits <$> resolveEvalConfig Nothing tracePolicy
+  evalConfig <- skipLedgerDisplay . applyEvalLimits opts.limits <$> resolveEvalConfig Nothing tracePolicy
   baseRecorder <- cmapWithPrio pretty <$> makeDefaultStderrRecorder Nothing
   let recorder = if opts.verbose
                  then baseRecorder
@@ -285,6 +286,11 @@ runRepl replState = do
       case minput of
         Nothing -> say "Goodbye!"
         Just input -> do
+          -- A module that has already been loaded is found in the engine's
+          -- virtual file system before any folder is looked at, so a rename or
+          -- deletion of its file is not seen at the next line, whatever the
+          -- folder listings say; ':load', ':reload' and ':reset' read it again
+          -- (specs/todo/LIBRARY-RESOLUTION-SHADOW-SPEC.md, 11.7).
           (output, newState, shouldQuit) <- liftIO $ processInput st (Text.pack input)
           unless (Text.null output) $ say (Text.unpack output)
           if shouldQuit
@@ -374,7 +380,7 @@ syncStoreWithDisk st loaded = do
 -- On a disk that ignores capitals, as macOS and Windows disks do by default, a
 -- file renamed from @lib.l4@ to @Lib.l4@ can still be read as @lib.l4@, but an
 -- @IMPORT lib@ no longer finds it: the import ladder asks the folder's listing
--- too ('ModuleNameCase.classifyEntry', in "LSP.L4.Rules"), and this asks it
+-- too ('ModuleNameCase.classifyIn', in "LSP.L4.Rules"), and this asks it
 -- the same way. A name the folder lists in another Unicode form, as HFS+ does,
 -- still counts as listed, and so does a folder that cannot be listed.
 listedAsSpelled :: FilePath -> IO Bool
@@ -404,7 +410,7 @@ checkLoadedFile st uri = do
   -- Trigger type check
   [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck uri]
   case mtc of
-    Just tc | tc.success, not tc.importsOk -> Left <$> fileImportsHaveErrors st uri
+    Just tc | tc.success, not tc.importsEvaluable -> Left <$> fileImportsHaveErrors st uri
     Just tc | tc.success -> pure (Right ())
     Just _tc -> pure (Left "Type checking failed (see diagnostics above)")
     Nothing -> pure (Left "Failed to type check file")
@@ -413,8 +419,7 @@ checkLoadedFile st uri = do
 -- a module the file imports, directly or not, has errors: nothing is evaluated
 -- then, as nothing is in a file with errors of its own (smucclaw/l4-ide#1025,
 -- 'Rules.evaluable'). It names the module, or modules, and what is wrong with
--- each, and for one that @:import@ added, says that @:reset@ removes it
--- (decided by Claude 2026-11-25, pending Meng's review).
+-- each, and for one that @:import@ added, says that @:reset@ removes it.
 fileImportsHaveErrors :: ReplState -> NormalizedUri -> IO Text
 fileImportsHaveErrors st uri = brokenImports st uri >>= \case
   [] -> pure importsHaveErrors
@@ -456,7 +461,7 @@ brokenImports st uri = do
       Nothing -> Just . maybe "could not be checked" ringWords <$> Rules.firstImportCycleFrom imp.moduleUri
       Just tc
         | not tc.success -> pure (Just "has errors")
-        | not tc.importsOk -> pure (Just "imports a module with errors")
+        | not tc.importsEvaluable -> pure (Just "imports a module with errors")
         | otherwise -> pure Nothing
     -- as the IMPORT's own error names a ring: by its files, the first repeated
     -- at the end
@@ -480,7 +485,7 @@ importsHaveErrors = "A module this file imports has errors, so nothing is evalua
 -- | Say that the REPL's in-memory file @replNfp@ stands in for the loaded file
 -- @contextFile@, whose text it copies, so that an IMPORT of the loaded file's own
 -- name under other capitals is still told that a module cannot import itself
--- (smucclaw/l4-ide#1080; assumed, not ruled).
+-- (smucclaw/l4-ide#1080).
 standInFor :: ReplState -> LSP.NormalizedFilePath -> FilePath -> IO ()
 standInFor st replNfp contextFile = do
   Rules.ImporterStandIns ref <- Shake.getIdeGlobalState st.ideState
@@ -904,7 +909,7 @@ evalExpression st contextFile exprText = do
       -- Extract error messages
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
-    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
+    Just tc | not tc.importsEvaluable -> lineImportsHaveErrors st contextFile replUri
     Just _tc -> do
       -- Get evaluation results
       [meval] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.EvaluateLazy replUri]
@@ -938,11 +943,13 @@ configureTraceSink st argInput = do
 formatResults :: [EvalDirectiveResult] -> Text
 formatResults results = Text.unlines $ map formatResult results
 
--- The run's notes (an early act, R-X6; an empty window) follow the value,
--- one @NOTE:@ line each, as they do in every other renderer; nothing when
--- there are none.
+-- The run's notes (an early act, R-X6; an empty window) and the @TYPICALLY@
+-- defaults it took (W11) follow the value, one @NOTE:@ line each, as they do in
+-- every other renderer; nothing when there are none. The REPL collects a trace
+-- for every directive and shows none here, so it says every default, as for a
+-- directive with no trace ('defaultNotes' leaves out the ones a trace shows).
 formatResult :: EvalDirectiveResult -> Text
-formatResult (MkEvalDirectiveResult _range res _trace _ledger ns _) = (<> prettyNotes ns) case res of
+formatResult (MkEvalDirectiveResult _range res _trace _ledger ns presumed _ dated) = (<> prettyNotes (ns <> defaultNotes Nothing presumed)) case res of
   Assertion Holds            -> "True (assertion passed)"
   Assertion Fails            -> "False (assertion failed)"
   Assertion a@(FailsBecause _) -> "False (" <> prettyAssertionOutcome a <> ")"
@@ -951,7 +958,7 @@ formatResult (MkEvalDirectiveResult _range res _trace _ledger ns _) = (<> pretty
   Assertion a@(Errored _)    -> "Error: " <> prettyAssertionOutcome a
   -- as the Stuck it used to be (UNKNOWN-EVALUATION-SPEC §4.7.4)
   Assertion a@(Undetermined _) -> "Error: " <> prettyAssertionOutcome a
-  Reduction (Reduced nf)     -> Print.prettyLayout nf
+  Reduction (Reduced nf)     -> datedLayout dated nf
   Reduction (ReducedRefused r) -> refusedReply r
   Reduction (ReducedErrored err) -> "Error: " <> Text.unlines (prettyEvalException err)
   Reduction o@(ReducedUndetermined _) -> "Error: " <> prettyReductionOutcome o
@@ -1008,7 +1015,7 @@ evalWithTrace st contextFile exprText = do
     Just tc | not tc.success -> do
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
-    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
+    Just tc | not tc.importsEvaluable -> lineImportsHaveErrors st contextFile replUri
     Just tc -> do
       -- Get evaluation results WITH trace
       meval <- traceLine st replUri tc
@@ -1061,7 +1068,7 @@ evalWithTraceAscii st contextFile exprText = do
     Just tc | not tc.success -> do
       let errors = tc.infos
       pure $ "Type error:\n" <> Text.unlines (map (Text.pack . show) $ take 3 errors)
-    Just tc | not tc.importsOk -> lineImportsHaveErrors st contextFile replUri
+    Just tc | not tc.importsEvaluable -> lineImportsHaveErrors st contextFile replUri
     Just tc -> do
       -- Get evaluation results WITH trace
       meval <- traceLine st replUri tc
@@ -1084,12 +1091,20 @@ traceLine st uri tc = do
     [ Shake.use Rules.GetImports uri >>= traverse \ imports -> snd <$> Rules.evaluateOn traced imports tc ]
   pure r
 
+-- | A value as the REPL prints it; a dated trace's residual from the copy its
+-- result carries, its deadlines as dates (Time Units U4), as @l4 run@ prints it.
+datedLayout :: Maybe DatedDisplay -> Lazy.NF -> Text
+datedLayout dated nf = case dated of
+  Just MkDatedDisplay {displayResidual = Just shown} -> Print.prettyDatedNF shown
+  _ -> withNumberClock dated
+         if Print.carriesBreach nf then Print.prettyNFText nf else Print.prettyLayout nf
+
 -- | Format evaluation results showing ASCII trace
 formatAsciiTraceResults :: [EvalDirectiveResult] -> Text
 formatAsciiTraceResults results = Text.unlines $ map formatAsciiTraceResult results
 
 formatAsciiTraceResult :: EvalDirectiveResult -> Text
-formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _) =
+formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _ _ dated) =
   let resultText = case res of
         Assertion Holds              -> "Result: True (assertion passed)"
         Assertion Fails              -> "Result: False (assertion failed)"
@@ -1097,7 +1112,7 @@ formatAsciiTraceResult (MkEvalDirectiveResult _range res mtrace _ledger _notes _
         Assertion (Refused r)        -> refusedReply r
         Assertion a@(Errored _)      -> "Error: " <> prettyAssertionOutcome a
         Assertion a@(Undetermined _) -> "Error: " <> prettyAssertionOutcome a
-        Reduction (Reduced nf)         -> "Result: " <> Print.prettyLayout nf
+        Reduction (Reduced nf)         -> "Result: " <> datedLayout dated nf
         Reduction (ReducedRefused r)   -> refusedReply r
         Reduction (ReducedErrored err) -> "Error: " <> Text.unlines (prettyEvalException err)
         Reduction o@(ReducedUndetermined _) -> "Error: " <> prettyReductionOutcome o
@@ -1116,12 +1131,12 @@ formatTraceResults st exprText actualExpr mModule results = do
       pure $ Text.unlines messages
 
 formatTraceResult :: Module Resolved -> EvalDirectiveResult -> Text
-formatTraceResult mModule (MkEvalDirectiveResult _range _res mtrace _ledger _notes _) = case mtrace of
+formatTraceResult mModule (MkEvalDirectiveResult _range _res mtrace _ledger _notes _ _ _) = case mtrace of
   Nothing -> "(no trace available)"
   Just tr -> GraphViz.traceToGraphViz GraphViz.defaultGraphVizOptions (Just mModule) tr
 
 saveTraceResult :: ReplState -> Text -> Text -> Module Resolved -> TraceSink -> EvalDirectiveResult -> IO Text
-saveTraceResult st exprText actualExpr mModule sink result@(MkEvalDirectiveResult _ _ mtrace _ledger _notes _) =
+saveTraceResult st exprText actualExpr mModule sink result@(MkEvalDirectiveResult _ _ mtrace _ledger _notes _ _ _) =
   case mtrace of
     Nothing -> pure "(no trace available)"
     Just tr -> do
@@ -1171,7 +1186,7 @@ inlineSingleLine txt =
        else Text.intercalate " " nonEmpty
 
 summarizeEvalResult :: EvalDirectiveResult -> Text
-summarizeEvalResult (MkEvalDirectiveResult _range res _trace _ledger _notes _) = case res of
+summarizeEvalResult (MkEvalDirectiveResult _range res _trace _ledger _notes _ _ _) = case res of
   Assertion Holds              -> "True (assertion passed)"
   Assertion Fails              -> "False (assertion failed)"
   Assertion a@(FailsBecause _) -> "False (" <> prettyAssertionOutcome a <> ")"

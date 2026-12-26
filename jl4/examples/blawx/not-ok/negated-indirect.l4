@@ -1,0 +1,29 @@
+-- The refusal fixture for a decision that no rule negates itself (#1177).
+--
+-- `needs help` negates `did well`. The complement of `did well` is worked out
+-- from its rules, and one of them calls `all positive`, so the export needs the
+-- complement of `all positive` too, and `all positive` is recursive, which the
+-- export builds no complement for. The refusal names `all positive`, says it is
+-- called by `did well`, which is negated in `needs help`, and so tells you which
+-- rule to restate.
+
+DECLARE Person HAS
+    scores IS A LIST OF NUMBER
+
+@export
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+DECIDE `all positive` IF
+  CONSIDER xs
+    WHEN EMPTY              THEN TRUE
+    WHEN x FOLLOWED BY rest THEN x GREATER THAN 0 AND `all positive` rest
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE `did well` p IF `all positive` (p's scores)
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE `needs help` p IF NOT `did well` p

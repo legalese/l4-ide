@@ -1,0 +1,43 @@
+-- An action argument that names a function is refused, and the name is then
+-- used again in the same rule, in its `PROVIDED` or after its `HENCE`. The
+-- refusal is the one error. The later use is the name of the placeholder, as it
+-- is where nothing is refused, so it is not reported as a choice between the
+-- function and anything else with that spelling, and an operator it is compared
+-- by is not reported as a choice between its meanings.
+--
+-- This holds whatever the function is and whatever else has its spelling. In the
+-- first rule `total` is a field of `ship units` and a function that the rule's
+-- `WHERE` defines. In the second, `rate` is a field of `pay a rate` and an input
+-- of the rule that is a function. In the third, `count` is a function of this
+-- file and no field of any record: `ship boxes` has a field `quantity`, and the
+-- rule writes another name.
+--
+-- Each rule is refused once.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    `ship units` HAS total IS A NUMBER
+    `pay a rate` HAS rate IS A NUMBER
+    `ship boxes` HAS quantity IS A NUMBER
+
+GIVEN x IS A NUMBER
+count x MEANS x PLUS 1
+
+GIVETH A DEONTIC Actor Action
+`a function that a WHERE defines` MEANS
+    PARTY Buyer MUST `ship units` total PROVIDED total > 0 WITHIN 30 HENCE FULFILLED LEST BREACH
+  WHERE
+    total MEANS GIVEN x IS A NUMBER YIELD x PLUS 1
+
+GIVEN rate IS A FUNCTION FROM NUMBER TO NUMBER
+GIVETH A DEONTIC Actor Action
+`an input that is a function` rate MEANS
+    PARTY Buyer MUST `pay a rate` rate PROVIDED rate > 0 WITHIN 30
+      HENCE (IF rate > 5 THEN FULFILLED ELSE BREACH)
+      LEST BREACH
+
+GIVETH A DEONTIC Actor Action
+`a function that is no field` MEANS
+    PARTY Buyer MUST `ship boxes` count PROVIDED count > 0 WITHIN 30 HENCE FULFILLED LEST BREACH

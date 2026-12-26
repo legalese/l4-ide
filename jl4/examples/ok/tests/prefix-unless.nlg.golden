@@ -1,0 +1,14 @@
+not `bare_unless_true`
+`bare_unless_false`
+`bare_unless_group`
+not `bare_unless_or`
+`bare_unless_deeper`
+not `bare_unless_level`
+`bare_unless_shallower`
+`bare_unless_unless`
+`bare_unless_bracketed`
+`bare_unless_if`
+not `FALSE`
+not not `TRUE`
+`infix_unless_unchanged`
+`infix_unless_next_line`

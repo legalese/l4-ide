@@ -27,7 +27,7 @@ import qualified Base.Text as Text
 
 import L4.Annotation (emptyAnno, getAnno)
 import L4.Nlg (simpleLinearizer)
-import L4.Parser (execProgramParserWithHintPass)
+import L4.Parser (execProgramParser)
 import L4.Parser.ResolveAnnotation
   ( LocRange (..)
   , LowerBound (..)
@@ -64,11 +64,11 @@ descriptions m =
 
 parsed :: Text -> IO (Module Name, [Warning])
 parsed src =
-  case execProgramParserWithHintPass (toNormalizedUri (Uri "file:///nlg-attachment-spec")) src of
+  case execProgramParser (toNormalizedUri (Uri "file:///nlg-attachment-spec")) src of
     Left errs -> do
       expectationFailure ("fixture source failed to parse: " <> show errs)
       error "unreachable"
-    Right (m, _, ws) -> pure (m, ws)
+    Right (m, ws) -> pure (m, ws)
 
 spec :: Spec
 spec = describe "which node an @nlg attaches to" $ do

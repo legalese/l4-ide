@@ -10,7 +10,7 @@ The examples use the `insurance-premium` deployment from [Deploy your rules](../
 
 ## Names in the API
 
-In addresses and arguments, spaces in names become hyphens: the rule `` `qualifies for discount` `` is called as `qualifies-for-discount`, and the field `` `risk score` `` is passed as `"risk-score"`.
+In addresses and arguments, spaces in names become hyphens: the rule `` `qualifies for discount` `` is called as `qualifies-for-discount`, and the field `` `risk score` `` is passed as `"risk-score"`. If two rule names differ only in punctuation, such as `` `section 33D(1)` `` and `` `section 33D-1` ``, each address ends in a short code. Copy it from the document.
 
 ## List the rules
 
@@ -48,9 +48,7 @@ curl -X POST https://api.legalese.cloud/{orgSlug}/insurance-premium/functions/qu
 
 The answer is in `value`, under `result`. With the same applicant, `calculate-premium` gives `{ "value": 1400 }`.
 
-`presumed` lists the inputs the call left out that took a default (a `TYPICALLY` value, or `NOTHING` for a `MAYBE`) and that the answer used; here there are none. `report` says which report the answer carries; the default report is the only one so far.
-The one exception to "a left-out input takes its default" is an event's party or action record in a request for a rule that describes obligations, in a batch case as in a single request: every field of it must be written, and a request that leaves one out is answered with an error (see [An event's party and action record](../../reference/types/TYPICALLY.md#an-events-party-and-action-record)).
-The typed schema of an event is published in the function document (`GET .../functions/{fn}`) and in `openapi.json` under each batch case's `events`; the [service's own documentation](../../../jl4-service/README.md#an-events-party-and-action) says more.
+`presumed` lists the inputs the call left out that took a default (a `TYPICALLY` value, or `NOTHING` for a `MAYBE`) and that the answer used; here there are none. `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md). `report` says which report the answer carries; the default report is the only one so far.
 
 ## Read the answer
 
@@ -67,13 +65,37 @@ What `value` holds depends on what the rule gives back:
 | a list                                                 | a JSON array, even when the list has only one item                                                                          |
 | one of a list of choices, such as `` `under review` `` | the name as a string, without backticks: `"under review"`                                                                   |
 | a record, such as a `Pair` of `left` and `right side`  | an object with one key, the record's name, holding its fields: `{"Pair": {"left": 5, "right side": 6}}`                     |
+| a choice that carries data, such as `Card` with a fee  | an object with one key, the choice's name, holding its fields: `{"Card": {"card fee": 2}}`; send it the same way            |
+| `LEFT` or `RIGHT` of a value, from an `EITHER`         | an object with one key, `LEFT` or `RIGHT`, holding the value in an array of one: `{"RIGHT": [5]}`; send it the same way     |
 
-Four things to know:
+A type with only one choice, named like the type, such as ``DECLARE `Deposit Refund` IS ONE OF `Deposit Refund` HAS amount IS A NUMBER``, is a record: it comes back as a record does, `{"Deposit Refund": {"amount": 40}}`, and you send its fields alone, `{"amount": 40}`.
+
+An input of a basic type is sent like this: a `BOOLEAN` as `true` or `false`, a `NUMBER` as a number, a `STRING` in quotes, a `DATE` as text such as `"2026-01-31"`, a `TIME` as `"14:30:00"`, and a `DATETIME` as `"2026-01-31T14:30:00Z"`; an answer can be sent back as it is.
+Any other value, such as `"TRUE"` for a `BOOLEAN` or `5` for a `STRING`, is refused with status 422 and a message that names the input: `Parameter 'b': a BOOLEAN is true or false`.
+
+An input that is one of a list of choices is sent as one of its names.
+Any other value, such as a name the type does not have, a number or `true`, is refused with status 422 and a message that names the input and the names it takes: ``Parameter 'payer': a `Party` is one of the strings "Landlord", "Tenant", the names of its constructors``.
+
+An input of type `EITHER` is sent as it is answered: `{"the claim": {"RIGHT": [2000]}}` or `{"the claim": {"LEFT": ["withdrawn"]}}`, the value in an array of one.
+Any other form, such as a bare `2000`, `{"RIGHT": 2000}` without the array, or an object with both keys, is refused with status 422 and a message that names the input:
+
+```json
+{
+  "contents": {
+    "contents": "Parameter 'the claim': an EITHER is written {\"LEFT\": [value]} or {\"RIGHT\": [value]}",
+    "tag": "InterpreterError"
+  },
+  "tag": "Error"
+}
+```
+
+Five things to know:
 
 - Field names inside an answer are spelled as the rule spells them, spaces included; they are not turned into hyphens.
 - A rule that gives back a `MAYBE` of a `MAYBE` answers `null` both for `NOTHING` and for `JUST NOTHING`, so the two cannot be told apart.
 - Each rule's description includes a `returnSchema` for its answer. It does not show the record's name around a record's fields, or that a `MAYBE` answer can be `null`; go by the table above for those two.
 - A long list can come back cut short. A list answer of around 200 items or more may end with two `null`s in place of the rest, still with status 200, so two `null`s at the end of a long list mean it was cut, not that items were empty.
+- A rule can decline to answer, with a reason its author wrote ([REFUSE](../../reference/control-flow/REFUSE.md)). The call then has no `value`: it answers with status 200 and `{"contents": {"contents": "…", "presumed": [], "tag": "EvaluatorRefused"}, "report": "default", "tag": "Refused"}`, the reason under `contents.contents`. Tell it from an answer by `"tag": "Refused"`; a 422 is only an evaluation that stops with an error.
 
 ## Ask only the questions that matter
 
@@ -127,7 +149,7 @@ For every detail of the request and the response, see the [decision service's ow
 Some inputs have a default, written with [`TYPICALLY`](../../reference/types/TYPICALLY.md): a value the rule uses when a request leaves that input out, and `presumed` says so.
 To have a rule use no default at all, send `"presumption": "hard"`.
 The input the request leaves out is then missing, as it would be if it had no default.
-For an ordinary rule that holds whether or not the rules would have read it; [At the boundary](../../reference/types/TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) says what `hard` does for a rule that describes obligations.
+That holds whether or not the rules would have read it.
 A request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Parameter 'c': missing required parameter (it has a TYPICALLY default, but presumption is hard, so the default is not used)`.
 The value `"soft"` is the default: it uses the defaults, as a request without the field does.
 

@@ -8,6 +8,7 @@ These pages explain why L4 works the way it does: the choices behind its syntax,
 - [Reading like the law](language-design/linguistic-syntax.md): how L4 borrows from English grammar so that code can be checked against its source text.
 - [Flowcharts, Decision Tables, and Real Logic](language-design/logic-not-flowcharts.md): why L4 is a language with derived diagrams, not a flowchart or decision-table builder.
 - [Related Work: Tables, Trees, Diagrams, and Order](language-design/related-work.md): the reading behind that page, organised by claim so that you can check us.
+- [L4 and law in Lean](language-design/l4-and-lean.md): how L4 relates to the projects that put law into Lean 4, and what L4 does not do.
 
 ## Legal modeling
 

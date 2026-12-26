@@ -36,7 +36,6 @@ library
     deepseq,
     extra,
     focus,
-    fuzzy,
     generics-sop,
     hashable,
     hls-graph,
@@ -68,10 +67,13 @@ library
     containers,
     binary,
     directory,
+    process,
     Glob,
 
   if !os(windows)
     build-depends: unix
+  else
+    build-depends: Win32
 
   exposed-modules:
     Control.Concurrent.Strict
@@ -99,29 +101,35 @@ library
     LSP.Core.Types.Shake
 
     LSP.L4.Actions
+    LSP.L4.Analysis.Coverage
+    LSP.L4.Analysis.Protocol
+    LSP.L4.Analysis.Prove
+    LSP.L4.Analysis.Report
+    LSP.L4.Analysis.Solver
+    LSP.L4.Analysis.Verify
     LSP.L4.BlockingErrors
     LSP.L4.BuildInfo
     LSP.L4.DocumentSymbols
     LSP.L4.EmbeddedLibrary
+    LSP.L4.FolderListing
     LSP.L4.Inspector
     LSP.L4.SemanticTokens
     LSP.L4.Rules
     LSP.L4.Oneshot
+    LSP.L4.SharedSession
+    LSP.L4.SolverProcess
     LSP.L4.Viz.VizExpr
     LSP.L4.Viz.Ladder
     LSP.L4.Viz.QueryPlan
     LSP.L4.Viz.CustomProtocol
 
-executable jl4-lsp
+-- The language server itself, for `l4 lsp`. It is apart from the library above,
+-- which jl4-repl, jl4-service and jl4-mlir use too and which needs no server.
+-- The tests that start it are l4-lsp-test, in jl4, which has the program.
+library server
   import: defaults
-  ghc-options:
-    -threaded
-    -rtsopts
-    -- disable idle GC
-    -- increase nursery size
-    -- Enable collection of heap statistics
-    "-with-rtsopts=-I0 -A128M -T"
-  hs-source-dirs: app
+  visibility: public
+  hs-source-dirs: server
   build-depends:
     aeson,
     bytestring ^>=0.11.5.3,
@@ -150,7 +158,8 @@ executable jl4-lsp
     unordered-containers ^>=0.2.20,
     websockets ^>=0.13.0.0,
 
-  main-is: Server.hs
+  exposed-modules:
+    LSP.L4.Server
   other-modules:
     LSP.L4.Base
     LSP.L4.Config
@@ -161,8 +170,12 @@ test-suite jl4-lsp-test
   import: defaults
   type: exitcode-stdio-1.0
   hs-source-dirs: test
+  -- GHC.Stats, which LibraryResolutionSpec reads to count the bytes a check
+  -- allocates, needs the runtime's statistics on.
+  ghc-options: "-with-rtsopts=-T"
   main-is: Spec.hs
   other-modules:
+    AnalysisProtocolSpec
     AtomKeySizeSpec
     AtomKeySweepSpec
     BlockingErrorsSpec
@@ -170,19 +183,23 @@ test-suite jl4-lsp-test
     CheckSource
     ClauseGeneratedNamesSpec
     ClauseGroupLadderSpec
+    CompletionLabelsSpec
     CorpusSweep
     CosmosExprSpec
     DiagnosticCodesSpec
     EmbeddedLibrarySpec
     ExportedDefaultsSpec
-    FileCheckedSpec
+    FolderListingSpec
     HoverDisplaySpec
     ImportDiagnosticSpec
     ImportUriSpec
+    InspectorTraceSpec
     KeyEnvSharingSpec
     LadderAtomIdSpec
     LadderCallExpansionSpec
+    LadderReadBackSpec
     LadderTermKeySpec
+    FolderIgnoredDiagnosticSpec
     ImportClosureSpec
     ImportOnceSpec
     ImportSharedSpec
@@ -192,14 +209,14 @@ test-suite jl4-lsp-test
     OutOfScopeGivenFixSpec
     ProvisionEditorSpec
     SkippedVariantDiagnosticSpec
+    SkippedVariantMessageSpec
     SmartPunctuationActionsSpec
     StateGraphLensSpec
     UnknownAnnotationLspSpec
     VisualiseExpansionOptInSpec
-  -- FileCheckedSpec talks to the server.
+    TraceScopeSpec
   build-tool-depends:
-    hspec-discover:hspec-discover,
-    jl4-lsp:jl4-lsp
+    hspec-discover:hspec-discover
   build-depends:
     aeson,
     bytestring,
@@ -214,6 +231,7 @@ test-suite jl4-lsp-test
     lsp-types,
     mtl,
     optics,
-    process,
+    temporary,
     text,
-    text-rope
+    text-rope,
+    time

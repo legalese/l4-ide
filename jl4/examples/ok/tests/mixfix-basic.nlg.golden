@@ -1,22 +1,22 @@
-`_ plus _` with 3 and 5
-`_ percent` with 50
-`_ plus _` with 3 and 5
-`_ plus _` with the sum of 1 and 2 and the sum of 3 and 4
-`_ is eligible for _` with Alice and Medicare
-`myif _ mythen _ myelse _` with `TRUE`, 42 and 0
-`myif _ mythen _ myelse _` with `FALSE`, 42 and 0
-`myif _ mythen _ myelse _` with 1 is equal to 1, the sum of 10 and 5 and (20 minus 5)
-`myif _ mythen _ myelse _` with 2 is greater than 3, 100 and 200
-`myif _ mythen _ myelse _` with `TRUE`, 42 and 0
-`_ and _ had _ called _` with Alice, Bob, Charlie and Chuck
-`_ and _ had _ called _` with Mom, Dad, Kid and Kiddo
-`_ op1 _ op2 _ op3 _ op4 _` with 1, 2, 3, 4 and 5
-`_ op1 _ op2 _ op3 _ op4 _` with (10 minus 9), the sum of 1 and 1, 3, the product of 2 and 2 and 5
-`_ percent` with 50
-`_ percent` with 75
-`_ percent` with `_ plus _` with 33 and 22
-`_ percent` with the sum of 10 and 5
-`_ percent` with 50
-`_ percent` with 75
-`_ percent` with `_ plus _` with 33 and 22
-`_ percent` with the sum of 10 and 5
+`plus` with 3 and 5
+`percent` with 50
+3 plus 5
+(the sum of 1 and 2) plus (the sum of 3 and 4)
+Alice is eligible for Medicare
+myif `TRUE` mythen 42 myelse 0
+myif `FALSE` mythen 42 myelse 0
+myif (1 is equal to 1) mythen (the sum of 10 and 5) myelse (20 minus 5)
+myif (2 is greater than 3) mythen 100 myelse 200
+`myif` with `TRUE`, 42 and 0
+Alice and Bob had Charlie called Chuck
+`and` with Mom, Dad, Kid and Kiddo
+1 op1 2 op2 3 op3 4 op4 5
+(10 minus 9) op1 (the sum of 1 and 1) op2 3 op3 (the product of 2 and 2) op4 5
+50 percent
+75 percent
+(33 plus 22) percent
+(the sum of 10 and 5) percent
+50 percent
+75 percent
+(33 plus 22) percent
+(the sum of 10 and 5) percent

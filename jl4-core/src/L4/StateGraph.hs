@@ -23,6 +23,12 @@
 --   - ROR  → a @OneOf@ junction: exactly one branch runs
 --   - IF/THEN/ELSE over regulative arms → a @OneOf@ junction whose branch
 --     edges carry the guard that selects them (see 'guardedIfBranches')
+--   - CONSIDER … WHEN … OTHERWISE, when every arm it can reach is one this
+--     module can follow ('followableArm') → a @OneOf@ junction too, one branch
+--     per arm up to the first catch-all, each edge guarded by the value it
+--     selects on (see 'guardedConsiderBranches'); an arm that names another
+--     rule is followed into it, as a @HENCE@ is. One arm it cannot follow
+--     leaves the whole CONSIDER undrawn
 --   - a @HENCE@ \/ @LEST@ into a named rule → an edge into that rule's own
 --     entry state, drawn once per path however many arms on that path point
 --     at it (the sibling branches of a @RAND@ \/ @ROR@ each draw their own
@@ -52,7 +58,9 @@ module L4.StateGraph
   , Quantifier(..)
   , JoinLabel(..)
   , JoinLabelKind(..)
+  , CalendarPeriod(..)
   , memberDeadline
+  , memberDeadlinePeriod
   , thresholdText
     -- * Extraction
   , extractStateGraph
@@ -64,14 +72,17 @@ module L4.StateGraph
 
 import Base
 import qualified Base.Map as Map
+import qualified Base.Set as Set
 import qualified Base.Text as Text
 import Control.Applicative ((<|>))
 import qualified Control.Monad.State.Strict as St
+import Data.Ratio (denominator, numerator)
 
 import L4.Annotation (HasSrcRange (..))
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax
   ( Expr(..)
+  , Lit(..)
   , Filter(..)
   , Resolved
   , Module(..)
@@ -86,8 +97,10 @@ import L4.Syntax
   , RAction(..)
   , DeonticModal(..)
   , Pattern(..)
+  , Branch(..)
+  , BranchLhs(..)
   , AppForm(..)
-  , Unique
+  , Unique (..)
   , unqualifiedNameToText
   , getOriginal
   , getUnique
@@ -118,14 +131,15 @@ data ContractState = ContractState
   , stateType :: StateType
   , stateFan  :: FanKind   -- ^ How this state's outgoing transitions relate
   , stateConstruct :: Maybe Text
-    -- ^ The rule construct that made this state a junction — @RAND@, @ROR@ or
-    -- @IF@ — set by 'markFan' at the moment the construct is known, and
-    -- 'Nothing' on every 'Linear' state and on a hand-built fixture.
+    -- ^ The rule construct that made this state a junction — @RAND@, @ROR@,
+    -- @IF@ or @CONSIDER@ — set by 'markFan' at the moment the construct is
+    -- known, and 'Nothing' on every 'Linear' state and on a hand-built fixture.
     --
-    -- 'FanKind' cannot answer this: @ROR@ and a regulative @IF@ are BOTH
-    -- 'OneOf', so a junction drawn from either says \"ONE OF\" and a reader
-    -- cannot tell a choice the obliged party makes from a branch the facts
-    -- make — the distinction 'guardedIfBranches' exists to preserve. It is a
+    -- 'FanKind' cannot answer this: @ROR@, a regulative @IF@ and a regulative
+    -- @CONSIDER@ are ALL 'OneOf', so a junction drawn from any of them says
+    -- \"ONE OF\" and a reader cannot tell a choice the obliged party makes from
+    -- a branch the facts make — the distinction 'guardedIfBranches' exists to
+    -- preserve — nor an @IF@ from a @CONSIDER@. It is a
     -- field rather than a third 'FanKind' constructor because the two answer
     -- different questions: 'FanKind' says how many branches fire, which is
     -- what a gateway needs, and this says which keyword wrote them.
@@ -212,13 +226,16 @@ data TransitionLabel = TransitionLabel
     -- as a duration sees at once that it is not one.
   , labelGuard    :: Maybe Text    -- ^ PROVIDED condition
   , labelBranch   :: Maybe BranchGuard
-    -- ^ The @IF@-chain arm this edge came from, kept in pieces rather than only
-    -- as the flattened 'labelGuard' text.
+    -- ^ The @IF@-chain or @CONSIDER@ arm this edge came from, kept in pieces
+    -- rather than only as the flattened 'labelGuard' text.
     --
-    -- __Only an @IF@ junction sets it__; a @RAND@ \/ @ROR@ branch edge and an
-    -- obligation's own @PROVIDED@ both leave it 'Nothing'. When it is set,
-    -- @'renderBranchGuard' == 'labelGuard'@ by construction, so nothing here
-    -- is a second, drift-prone spelling of the text — see 'guardedIfBranches'.
+    -- __Only an @IF@ or a @CONSIDER@ junction sets it__; a @RAND@ \/ @ROR@
+    -- branch edge and an obligation's own @PROVIDED@ both leave it 'Nothing'.
+    -- When it is set, @'renderBranchGuard' == 'labelGuard'@ by construction,
+    -- so nothing here is a second, drift-prone spelling of the text — see
+    -- 'guardedIfBranches' and 'guardedConsiderBranches'. 'L4.StateGraph.Dominators'
+    -- reads its presence as \"the facts pick the arm\", so a junction whose
+    -- branch edges are exclusive must set it on EVERY one of them.
     --
     -- It exists because a consumer that has to /resolve/ a guard cannot work
     -- from the flattened string: @PROCESS-TRACK.md@ §8.3's BPMN→DMN wiring has
@@ -245,6 +262,36 @@ data TransitionLabel = TransitionLabel
     -- performance; 'transType' says which outcome an edge is. A junction's
     -- branch edge has no obligation behind it and leaves this 'Nothing', as
     -- does a hand-built fixture.
+  , labelDeadlinePeriod :: Maybe CalendarPeriod
+    -- ^ Time Units U1: when 'labelDeadline' is an unanchored @WITHIN@ whose
+    -- duration is a calendar period written as one of the period words, the
+    -- word as written, the unit it counts, the module that defines it and
+    -- its count. Set beside the text,
+    -- never instead of it, and only from the same 'Deadline' the text was
+    -- printed from ('calendarPeriodOf'). Whether the defining module is the
+    -- @periods@ library is the consumer's call, because the URI that names a
+    -- library differs between the CLI and the API ('L4.Cycles.libraryFile',
+    -- 'L4.Cycles.apiLibraryFile'): see 'L4.Bpmn.Lower.boundaryTrigger'.
+  } deriving (Eq, Show)
+
+-- | A deadline written as a calendar period (Time Units U1): @WITHIN 2 days@,
+-- read off the syntax, not off the label text, so that a module's own
+-- @days@ function, whatever it counts, is never mistaken for the library's
+-- on the strength of its spelling: 'periodModule' says where it was defined.
+data CalendarPeriod = MkCalendarPeriod
+  { periodWord   :: Text
+    -- ^ the period word as written, without the slot its count fills:
+    -- @days@ or @day@, and so on
+  , periodUnit   :: Text
+    -- ^ the unit it counts, always plural: @days@, @weeks@, @months@ or
+    -- @years@. Exporters match this, never 'periodWord', so that the
+    -- singular and the plural, which mean the same with any count (card PW,
+    -- 2026-12-04), are drawn alike
+  , periodModule :: NormalizedUri
+    -- ^ the module that defines it
+  , periodCount  :: Maybe Integer
+    -- ^ its count, when that is a whole number written out; 'Nothing' for
+    -- an input, a computed count or a fraction
   } deriving (Eq, Show)
 
 -- | One conjunct of a 'BranchGuard': the condition as the reader sees it, plus
@@ -259,13 +306,19 @@ data GuardAtom = MkGuardAtom
   , gaDecide :: Maybe Unique  -- ^ the applied @DECIDE@, when the atom is one
   } deriving (Eq, Show)
 
--- | An @IF@-chain arm's guard, before it is flattened to text.
+-- | An @IF@-chain or @CONSIDER@ arm's guard, before it is flattened to text.
 --
 -- The n-th arm of @IF p THEN x ELSE IF q THEN y ELSE z@ is guarded by its own
 -- condition conjoined with the negation of every condition above it. 'bgPriors'
 -- is that list of conditions-above (each to be read /negated/) and 'bgOwn' is
 -- the arm's own condition — absent on the trailing @ELSE@, which is guarded by
 -- the accumulated negations alone.
+--
+-- A @CONSIDER@ arm is guarded the same way, with a pattern match for the
+-- condition: @o IS \`withdraw\`@ says that @o@ was built with that constructor.
+-- The trailing @OTHERWISE@ is the 'bgOwn'-less arm. See
+-- 'guardedConsiderBranches' for which earlier arms an arm's guard still
+-- negates.
 data BranchGuard = MkBranchGuard
   { bgPriors :: [GuardAtom]
   , bgOwn    :: Maybe GuardAtom
@@ -365,6 +418,57 @@ data JoinLabelKind
 memberDeadline :: TransitionLabel -> Maybe Text
 memberDeadline l =
   l.labelDeadline <|> (l.labelQuantifier >>= (.quantJoin) >>= (.joinDeadline))
+
+-- | The calendar period of the edge 'memberDeadline' names, when it is one.
+-- That is only ever the act's own @WITHIN@: a join line's takes a NUMBER
+-- only ('L4.TypeCheck.checkDeadline'), so when 'memberDeadline' falls back to
+-- the join's edge there is no period to give. It follows the TEXT's choice,
+-- so the two always describe the same edge.
+memberDeadlinePeriod :: TransitionLabel -> Maybe CalendarPeriod
+memberDeadlinePeriod l = case l.labelDeadline of
+  Just _  -> l.labelDeadlinePeriod
+  Nothing -> Nothing
+
+-- | A closing edge that is an unanchored @WITHIN@ applying one of the period
+-- words (@days@, @weeks@, @months@, @years@, or their singulars) to one argument, read off the
+-- syntax (Time Units U1). An anchored @WITHIN … OF …@ is left out: the BPMN
+-- lowering resolves no anchor, and says so on its own. A @BEFORE@ is a date,
+-- not a period. Any other duration, a period built some other way among
+-- them, is 'Nothing', and its consumer treats it as the text it prints as.
+--
+-- The word is read from the original name the call resolved to. The library
+-- writes each word after its count (@n \`days\` MEANS …@), so that name is
+-- the word's mixfix pattern, @_ days@ ('L4.Mixfix.canonicalMixfixName'),
+-- however the call is spelled: measured 2026-12-04 for @2 days@ and
+-- @(days OF 2)@. Matching the plain word missed every period. Unbracketed,
+-- @WITHIN days OF 2@ is the anchored form, @days@ counted OF the instant 2,
+-- which the checker refuses ('L4.TypeCheck.checkAnchor').
+calendarPeriodOf :: Deadline Resolved -> Maybe CalendarPeriod
+calendarPeriodOf = \ case
+  MkDeadline _ (App _ f [count]) Nothing
+    | Just word <- Text.stripPrefix "_ " (unqualifiedNameToText (getOriginal f))
+    , Just unit <- lookup word periodWords ->
+        Just MkCalendarPeriod
+          { periodWord   = word
+          , periodUnit   = unit
+          , periodModule = (getUnique f).moduleUri
+          , periodCount  = wholeCount count
+          }
+  _ -> Nothing
+ where
+  -- Each word of the periods library, singular or plural, and the unit it
+  -- counts. The singular is the library's alias for the plural
+  -- (@n \`day\` MEANS n \`days\`@), so the call resolves to its own name,
+  -- @_ day@, and must be listed here too, or it gets no timer and a note that
+  -- blames its unit; so
+  -- must @calendar days@ and @calendar day@, the aliases of @days@ (card
+  -- PW2, 2026-12-04).
+  periodWords =
+    [ (w, plural) | plural <- ["days", "weeks", "months", "years"], w <- [plural, Text.dropEnd 1 plural] ]
+      <> [("calendar days", "days"), ("calendar day", "days")]
+  wholeCount = \ case
+    Lit _ (NumericLit _ r) | denominator r == 1, r >= 0 -> Just (numerator r)
+    _ -> Nothing
 
 -- | A threshold as the source spells it.
 --
@@ -519,6 +623,18 @@ data StateGraph = StateGraph
     -- The name cannot answer that question: whether a decide survives into the
     -- DRG at all depends on the population filter, and its emitted id depends
     -- on collisions with its siblings.
+  , sgReaches      :: [Unique]
+    -- ^ The rules this graph hands over to, by identity: every named rule an
+    -- arm of it, or of a rule it handed over to, points at, in the order of
+    -- 'Unique'. The graph draws each of them as a state, so this is the
+    -- answer to "which other rules are steps of this one's process?".
+    --
+    -- It exists because the only other record of it is the NAME of the state
+    -- a hand-over draws, and a state's name is not a rule's identity: every
+    -- graph starts in a state called @initial@, so a rule named @initial@
+    -- looked handed over to by every other rule, and a name can be shared by
+    -- two rules of different sections (review of the CONSIDER change, R3).
+    -- A graph built by hand records none, and then reaches nothing.
   , sgStates       :: [ContractState]
   , sgTransitions  :: [Transition]
   , sgInitialState :: StateId
@@ -552,6 +668,9 @@ data ExtractState = ExtractState
     -- @DECIDE@; two arms written at two different ranges that both name it
     -- must land on one state. A range identifies an /arm/ — that is what
     -- 'labelSite' carries on the edge — not the rule the arm points at.
+  , esReached     :: Set Unique
+    -- ^ Every named rule an arm has pointed at, on any path. Unlike 'esMemo'
+    -- it is never given back: it is the graph's 'sgReaches'.
   }
 
 -- | The regulative rules of a module, by the 'Unique' of their @DECIDE@:
@@ -617,10 +736,9 @@ getTerminalState name stype = do
 -- inside its own graph (and the named rule still gets a graph of its own).
 extractStateGraphs :: Module Resolved -> [StateGraph]
 extractStateGraphs (MkModule _ _ section) =
-  let rules = regulativeRules section
-  in [ runExtraction rules u name body | (u, (name, body)) <- regulativeRulesInOrder section ]
-  where
-    regulativeRules = Map.fromList . regulativeRulesInOrder
+  let found = regulativeRulesInOrder section
+      rules = Map.fromList found
+  in [ runExtraction rules u name body | (u, (name, body)) <- found ]
 
 -- | Extract the first state graph from a module (convenience function)
 extractStateGraph :: Module Resolved -> Maybe StateGraph
@@ -630,18 +748,73 @@ extractStateGraph m = case extractStateGraphs m of
 
 -- | Every @DECIDE@ of a section (subsections included) whose body is
 -- regulative, in declaration order, with its drawn name and peeled body.
+--
+-- Whether a body is regulative can depend on which /other/ rules are: a
+-- @CONSIDER@ whose arms are calls of rules is regulative exactly when those
+-- rules are. So this is a fixed point, found in two stages.
+--
+-- __The least fixed point first__ ('SomeArm'): a @CONSIDER@ is a candidate as
+-- soon as ONE arm shows it is deontic — written out, @FULFILLED@, @BREACH@, or
+-- a call of a rule already found. Each round can only add rules and there are
+-- only as many rules as @DECIDE@s, so it stops. A rule that names itself, or
+-- two that name each other, and nothing else, are never candidates, because
+-- the first round has no rule to start from; and that is right, since nothing
+-- in them says what type they are (@fact n@ names itself too).
+--
+-- __Then the greatest fixed point inside it__ ('EveryArm'): a candidate stays
+-- only while EVERY arm it can reach is one the extractor can follow, with
+-- "can follow" read against the rules that stay. An arm it cannot follow — an
+-- imported rule, a DEONTIC input or pattern variable, a @RECORD@ or @COMMIT@,
+-- a call of a rule that is not regulative — would be drawn as a state with
+-- nothing after it, and a dominator answer would then be about a hole. So a
+-- @CONSIDER@ with one is no rule, exactly as on the base (review of
+-- 2c64a4b8fe, finding I2). The test has to be a greatest fixed point and not
+-- a second least one because rules are followable through one another: a
+-- @CONSIDER@ that names itself beside an obligation, as a renewal does, or two
+-- that name each other with one obligation between them, must each count on
+-- the strength of the other.
 regulativeRulesInOrder :: Section Resolved -> [(Unique, (Text, Expr Resolved))]
-regulativeRulesInOrder (MkSection _ _ _ _ decls) = concatMap ofDecl decls
+regulativeRulesInOrder section = shrink (settle Set.empty)
+  where
+    decides = decidesOf section
+
+    settle known =
+      let found =
+            [ (u, (nm, regExpr))
+            | (u, nm, body) <- decides
+            , Just regExpr <- [findRegulativeExpr SomeArm known body]
+            ]
+          known' = Set.fromList (map fst found)
+       in if known' == known then found else settle known'
+
+    shrink found =
+      let known = Set.fromList (map fst found)
+          kept =
+            [ (u, (nm, regExpr))
+            | (u, (nm, body)) <- found
+            , Just regExpr <- [findRegulativeExpr EveryArm known body]
+            ]
+       in if length kept == length found then found else shrink kept
+
+-- | The @DECIDE@s of a section, subsections included, in declaration order:
+-- the 'Unique' of each, its drawn name, and its body.
+decidesOf :: Section Resolved -> [(Unique, Text, Expr Resolved)]
+decidesOf (MkSection _ _ _ _ decls) = concatMap ofDecl decls
   where
     ofDecl = \case
       Decide _ (MkDecide _ _ (MkAppForm _ name _ _) body) ->
-        case findRegulativeExpr body of
-          Just regExpr -> [(getUnique name, (resolvedToText name, regExpr))]
-          Nothing      -> []
-      Section _ sec -> regulativeRulesInOrder sec
+        [(getUnique name, resolvedToText name, body)]
+      Section _ sec -> decidesOf sec
       _ -> []
 
--- | Find a regulative expression in an expression tree.
+-- | What it takes for a @CONSIDER@ to count: one arm that shows it is deontic
+-- ('SomeArm', the first stage of 'regulativeRulesInOrder'), or every arm the
+-- extractor can follow ('EveryArm', the second, and the only one that decides
+-- whether a @CONSIDER@ is DRAWN).
+data ArmTest = SomeArm | EveryArm
+
+-- | Find a regulative expression in an expression tree, given the rules
+-- already known to be regulative (see 'regulativeRulesInOrder').
 --
 -- @IF … THEN … ELSE …@ counts when at least one arm is regulative, because
 -- that is how legislation actually writes a conditional duty: the CFR puts its
@@ -657,18 +830,90 @@ regulativeRulesInOrder (MkSection _ _ _ _ decls) = concatMap ofDecl decls
 -- a module full of obligations. All three regulative rules in
 -- @jl4\/examples\/legal\/regcf\/regcf.l4@ were in that position.
 --
+-- @CONSIDER … WHEN … OTHERWISE …@ counts too, and for the same reason: a duty
+-- that depends on what an earlier act decided is written
+-- @CONSIDER the decision WHEN … THEN \<the duty that follows\>@, and until
+-- 2026-12-14 a rule so written was no rule here, so a @HENCE@ into it drew a
+-- dead-end stub. Its test is not the @IF@'s: see 'ArmTest'.
+--
 -- A conditional whose arms are all non-regulative is still not a regulative
 -- rule, and still yields 'Nothing': the test is on the arms, not on the shape.
-findRegulativeExpr :: Expr Resolved -> Maybe (Expr Resolved)
-findRegulativeExpr expr = case expr of
+findRegulativeExpr :: ArmTest -> Set Unique -> Expr Resolved -> Maybe (Expr Resolved)
+findRegulativeExpr test known expr = case expr of
   Regulative{} -> Just expr
   RAnd{}       -> Just expr
   ROr{}        -> Just expr
-  Where _ e _  -> findRegulativeExpr e
-  LetIn _ _ e  -> findRegulativeExpr e
+  Where _ e _  -> findRegulativeExpr test known e
+  LetIn _ _ e  -> findRegulativeExpr test known e
   IfThenElse{}
-    | any (isJust . findRegulativeExpr . snd) (guardedIfBranches expr) -> Just expr
+    | any (isJust . findRegulativeExpr test known . snd) (guardedIfBranches expr) -> Just expr
+  Consider{}
+    | considerCounts test known expr -> Just expr
   _            -> Nothing
+
+-- | Does a @CONSIDER@ count, by the given test? Only the arms it can reach
+-- are asked ('guardedConsiderBranches' stops at the first catch-all), and a
+-- @CONSIDER@ with none counts for nothing.
+considerCounts :: ArmTest -> Set Unique -> Expr Resolved -> Bool
+considerCounts test known expr = case map snd (guardedConsiderBranches expr) of
+  [] -> False
+  arms -> case test of
+    SomeArm  -> any (evidenceArm known) arms
+    EveryArm -> all (followableArm known) arms
+
+-- | Does this @CONSIDER@ arm show that the @CONSIDER@ is deontic? Yes for what
+-- 'findRegulativeExpr' already accepts, and also for the three things a
+-- @HENCE@ or @LEST@ can point at without being regulative on its own
+-- ('classifyTarget'): @FULFILLED@, @BREACH@, and the name of a rule already
+-- found. Measured 2026-12-14 on an encoding of a professional-discipline
+-- process, which writes the step after each body's decision as a @CONSIDER@:
+-- one with the arms @FULFILLED@ and the name of a rule, and one whose arms
+-- are all calls of rules. Under the @IF@'s test neither was a rule, and the
+-- map stopped at each of them.
+--
+-- A BOOLEAN @CONSIDER@ is not caught by this: @TRUE@, a comparison and a call
+-- of a boolean decide are none of the things above.
+evidenceArm :: Set Unique -> Expr Resolved -> Bool
+evidenceArm known = \case
+  App _ name [] | isFulfilled name -> True
+  App _ name _ -> getUnique name `Set.member` known
+  Breach{} -> True
+  Where _ e _ -> evidenceArm known e
+  LetIn _ _ e -> evidenceArm known e
+  e -> isJust (findRegulativeExpr SomeArm known e)
+
+-- | Can the extractor follow this @CONSIDER@ arm — would 'wireTarget' draw
+-- something with a way out of it? A written-out obligation, @FULFILLED@,
+-- @BREACH@, a call of a rule that is regulative, and the junctions made of
+-- those. Anything else ends in a state with nothing after it.
+--
+-- Deliberately not asked of what is /inside/ an obligation: its own @HENCE@
+-- and @LEST@ are the obligation's business and are drawn the same way
+-- wherever the obligation stands. A @RAND@ or @ROR@ is asked of both
+-- operands, since each operand is an arm of the junction it makes.
+--
+-- An @IF@ arm is followable only when the @IF@ is itself something
+-- 'findRegulativeExpr' accepts, which is the test 'extractIf' applies before
+-- it draws one, and when every branch of it is followable in turn. An @IF@
+-- over nothing but rule names fails the first and so is not followable: it
+-- would be drawn as a state called @one of@ with nothing after it (review of
+-- 2c64a4b8fe, finding I3). Widening the @IF@'s own test to match would change
+-- what every @IF@ draws, and this change is about the @CONSIDER@.
+followableArm :: Set Unique -> Expr Resolved -> Bool
+followableArm known = \case
+  App _ name [] | isFulfilled name -> True
+  App _ name _ -> getUnique name `Set.member` known
+  Breach{} -> True
+  Regulative{} -> True
+  RAnd _ a b -> followableArm known a && followableArm known b
+  ROr _ a b -> followableArm known a && followableArm known b
+  Where _ e _ -> followableArm known e
+  LetIn _ _ e -> followableArm known e
+  e@IfThenElse{} ->
+    isJust (findRegulativeExpr EveryArm known e)
+      && all (followableArm known . snd) (guardedIfBranches e)
+  e@Consider{} -> considerCounts EveryArm known e
+  _ -> False
 
 -- | Peel a chain of @IF c THEN a ELSE b@ into guarded branches.
 --
@@ -701,6 +946,128 @@ guardedIfBranches = go []
     other -> [(MkBranchGuard {bgPriors = priors, bgOwn = Nothing}, other)]
 
   atomOf c = MkGuardAtom {gaText = prettyLayout c, gaDecide = guardHeadDecide c}
+
+-- | Peel a @CONSIDER@ into guarded branches, one per arm.
+--
+-- This is 'guardedIfBranches' for a pattern match. The guard on an arm is the
+-- match it makes, @o IS \`withdraw\`@, conjoined with the negation of every
+-- earlier arm it could overlap; the @OTHERWISE@ arm, and an arm whose pattern
+-- is a bare variable and so matches anything, carry the negation of every
+-- earlier arm alone.
+--
+-- __The chain stops at the first of those catch-alls.__ An arm after one can
+-- never run, so it is not drawn: it would be a reachable-looking branch whose
+-- guard overlaps the catch-all's, and a dominator answer would change with it
+-- (@l4 check@ already says @lint\/redundant-branch@, so the drafter is told).
+-- A constructor over nothing but variables is the catch-all of that constructor
+-- (and @h FOLLOWED BY t@ of the non-empty lists), so a later arm of the same
+-- constructor is not drawn either: it is skipped
+-- and the chain goes on, since arms of other constructors can still run. (An
+-- @IF@'s @ELSE IF@ that can never be reached is drawn all the same; whether a
+-- condition holds is not worked out.)
+--
+-- __Which earlier arms an arm still negates.__ Not all of them, though @IF@
+-- negates all of them: two arms whose patterns are applications of /different
+-- constructors/ cannot both match, so the second's own match already implies
+-- the negation of the first, and writing it out would only turn
+-- @o IS \`withdraw\`@ into @NOT (o IS \`uphold\`) AND NOT (o IS \`remit to\`) AND
+-- o IS \`withdraw\`@ on the sixth arm of a six-constructor enumeration. The
+-- pruned guard is equivalent to the full one, which is the property that
+-- matters: the branch set stays mutually exclusive (and exhaustive, when the
+-- chain ends in a catch-all), so it is a fact-driven choice and not a @ROR@. Patterns that can overlap — a
+-- constructor repeated with different arguments, a literal, a list pattern —
+-- keep the full negation.
+--
+-- __What the guard says of the scrutinee__ is its source text, 'edgeText', and
+-- of the pattern only its constructor when every argument is a variable:
+-- @\`remit to\` who@ is @o IS \`remit to\`@, because @who@ is a name the arm
+-- introduces and says nothing about @o@. A pattern with anything else in it is
+-- printed as its shape, with @_@ for each such name: @d FOLLOWED BY rest@ is
+-- @owed IS _ FOLLOWED BY _@, and the two @_@ are not the same name, only the
+-- same absence of one.
+--
+-- The scrutinee is named as the rule that holds the @CONSIDER@ names it: a
+-- rule's own @GIVEN@, not the argument the @HENCE@ into it passed. That is the
+-- same deliberate loss as everywhere a named rule's arguments are ignored (see
+-- 'wireTarget'), and the reason is the same: the rule's state is shared by
+-- every arm that names it.
+--
+-- No atom carries a 'gaDecide': a pattern match is not an application of a
+-- @DECIDE@, and 'L4.Bpmn.Lower' refuses to wire a gateway to a decision on
+-- the strength of an atom that has none.
+guardedConsiderBranches :: Expr Resolved -> [(BranchGuard, Expr Resolved)]
+guardedConsiderBranches = \case
+  Consider _ scrut branches -> go (edgeText scrut) [] branches
+  _ -> []
+ where
+  go _ _ [] = []
+  go scrut seen (MkBranch _ lhs arm : rest) = case matchAtom scrut lhs of
+    -- An arm an earlier one already matches can never run, for the reason an
+    -- arm after a catch-all cannot, and is not drawn.
+    Just (pat, _) | any (shadows pat . fst) seen -> go scrut seen rest
+    Just (pat, atom) ->
+      ( MkBranchGuard {bgPriors = [a | (p, a) <- seen, overlaps p pat], bgOwn = Just atom}
+      , arm
+      )
+        : go scrut (seen <> [(pat, atom)]) rest
+    -- A catch-all ends the chain. Whatever follows it can never run, and
+    -- drawing it would draw a reachable arm whose guard overlaps the
+    -- catch-all's own (@o IS withdraw@ beside @NOT (o IS uphold)@), which is
+    -- neither exclusive nor true.
+    Nothing ->
+      [(MkBranchGuard {bgPriors = map snd seen, bgOwn = Nothing}, arm)]
+
+  -- The pattern an arm matches and the atom that says so, or 'Nothing' for an
+  -- arm that matches whatever the earlier ones left.
+  matchAtom scrut = \case
+    Otherwise _ -> Nothing
+    When _ PatVar{} -> Nothing
+    When _ pat ->
+      Just (pat, MkGuardAtom {gaText = scrut <> " IS " <> patternText pat, gaDecide = Nothing})
+
+  patternText = \case
+    PatApp _ con args | all isVariable args -> prettyLayout con
+    pat -> shape pat
+
+  -- The pattern as a shape: every variable it introduces is @_@, because the
+  -- name is the arm's and says nothing about the scrutinee. Compound parts are
+  -- bracketed as the source brackets them ('L4.Print' does the same for a
+  -- pattern).
+  shape = \case
+    PatVar{} -> "_"
+    PatApp _ con [] -> prettyLayout con
+    PatApp _ con args -> Text.unwords (prettyLayout con : map shapeArg args)
+    PatCons _ hd tl -> shapeArg hd <> " FOLLOWED BY " <> shapeArg tl
+    PatLit _ lit -> prettyLayout lit
+    PatExpr _ e -> "EXACTLY " <> edgeText e
+
+  shapeArg pat = case pat of
+    PatApp _ _ (_ : _) -> "(" <> shape pat <> ")"
+    PatCons{} -> "(" <> shape pat <> ")"
+    PatExpr{} -> "(" <> shape pat <> ")"
+    _ -> shape pat
+
+  isVariable = \case
+    PatVar{} -> True
+    _ -> False
+
+  -- An earlier arm that is a constructor over nothing but variables matches
+  -- every value built with that constructor, whatever it holds, and so
+  -- shadows every later arm of that constructor. That is the catch-all of
+  -- that constructor, and the same blind spot as the bare variable's.
+  --
+  -- The same for a list: @h FOLLOWED BY t@ matches every non-empty list, so
+  -- it shadows every later @FOLLOWED BY@. Conservative on purpose: an earlier
+  -- arm shadows a later one only when it is certainly the more general, so a
+  -- cons whose head or tail is anything but a variable shadows nothing.
+  shadows (PatApp _ later _) (PatApp _ earlier args) =
+    getUnique later == getUnique earlier && all isVariable args
+  shadows PatCons{} (PatCons _ hd tl) = isVariable hd && isVariable tl
+  shadows _ _ = False
+
+  -- Applications of different constructors cannot both match.
+  overlaps (PatApp _ a _) (PatApp _ b _) = getUnique a == getUnique b
+  overlaps _ _ = True
 
 -- | The @DECIDE@ a guard condition applies, when the condition /is/ one
 -- application and nothing more.
@@ -735,11 +1102,13 @@ runExtraction rules self name expr =
         , esTransitions = []
         , esRules = rules
         , esMemo = Map.singleton self initialStateId
+        , esReached = Set.empty
         }
       finalState = St.execState (extractExpr Nothing expr) initialState
   in StateGraph
        { sgName = name
        , sgDecide = Just self
+       , sgReaches = Set.toAscList finalState.esReached
        , sgStates = reverse finalState.esStates
        , sgTransitions = reverse finalState.esTransitions
        , sgInitialState = initialStateId
@@ -763,6 +1132,10 @@ extractExpr mFromState expr = case expr of
   -- guard. Downstream that is the difference between an exclusive gateway a
   -- reader can evaluate and one that reads as a free choice.
   IfThenElse{} -> extractIf mFromState expr
+
+  -- A @CONSIDER@ over regulative arms, likewise exclusive and likewise
+  -- guarded, the guard being the value the arm matches. See 'extractConsider'.
+  Consider{} -> extractConsider mFromState expr
 
   Where _ e _ -> extractExpr mFromState e
   LetIn _ _ e -> extractExpr mFromState e
@@ -833,7 +1206,8 @@ flattenROr = \case
 -- @ok/contracts.l4@'s @a@, until 2026-09-16). A loop still closes: a rule
 -- on the path /above/ the junction is in the memo each branch inherits, so
 -- an arm back into it is a back-edge. An @IF@'s arms are exclusive — the
--- facts run one — and keep sharing ('extractIfFan'), as do an obligation's
+-- facts run one — and keep sharing ('extractIfFan'), as do a @CONSIDER@'s
+-- ('extractConsider'), and as do an obligation's
 -- @HENCE@ and @LEST@, which are two outcomes of which exactly one occurs.
 extractFan :: FanKind -> Text -> Maybe StateId -> [Expr Resolved] -> ExtractM ()
 extractFan kind construct mFromState branches =
@@ -857,12 +1231,36 @@ extractIfFan mFromState branches =
 -- produces nothing, so that an ordinary boolean conditional reached through a
 -- @HENCE@ target does not manufacture a spurious gateway.
 extractIf :: Maybe StateId -> Expr Resolved -> ExtractM ()
-extractIf mFromState expr
-  | any (isJust . findRegulativeExpr . snd) branches =
-      extractIfFan mFromState branches
-  | otherwise = pure ()
- where
-  branches = guardedIfBranches expr
+extractIf mFromState expr = do
+  known <- knownRules
+  let branches = guardedIfBranches expr
+  when (any (isJust . findRegulativeExpr EveryArm known . snd) branches) $
+    extractIfFan mFromState branches
+
+-- | Extract a @CONSIDER@ whose arms are regulative as a guarded @OneOf@
+-- junction, one branch per arm, in source order.
+--
+-- It is the @IF@'s junction ('extractIf') with the guards of
+-- 'guardedConsiderBranches', the construct recorded as @CONSIDER@, and the arms
+-- exclusive for the same reason: the facts run one. Each arm is wired by
+-- 'wireTarget', so an arm that is an obligation gets its own states, one that
+-- names a rule continues into that rule, and one that is @FULFILLED@ or
+-- @BREACH@ points straight at the terminal.
+--
+-- A @CONSIDER@ that is not drawable ('considerCounts' by 'EveryArm') produces
+-- nothing, so an ordinary @CONSIDER@ reached through a @HENCE@ target does not
+-- manufacture a spurious gateway, and an arm the extractor cannot follow does
+-- not turn a @CONSIDER@ into a junction with a hole in it.
+extractConsider :: Maybe StateId -> Expr Resolved -> ExtractM ()
+extractConsider mFromState expr = do
+  known <- knownRules
+  when (considerCounts EveryArm known expr) $
+    extractGuardedFan OneOf "CONSIDER" mFromState
+      [(Just g, b) | (g, b) <- guardedConsiderBranches expr]
+
+-- | The rules of the module that are regulative, by 'Unique'.
+knownRules :: ExtractM (Set Unique)
+knownRules = Map.keysSet <$> St.gets (.esRules)
 
 -- | As 'extractFan', with a guard attached to each branch edge.
 extractGuardedFan
@@ -870,8 +1268,8 @@ extractGuardedFan
 extractGuardedFan = extractGuardedFanWith id
 
 -- | 'extractGuardedFan' with each branch's extraction wrapped: 'perBranch'
--- for a @RAND@ \/ @ROR@, whose branches all run, and 'id' for an @IF@, whose
--- arms are exclusive (see 'extractFan').
+-- for a @RAND@ \/ @ROR@, whose branches all run, and 'id' for an @IF@ or a
+-- @CONSIDER@, whose arms are exclusive (see 'extractFan').
 extractGuardedFanWith
   :: (ExtractM () -> ExtractM ())
   -> FanKind -> Text -> Maybe StateId -> [(Maybe BranchGuard, Expr Resolved)] -> ExtractM ()
@@ -892,8 +1290,9 @@ extractGuardedFanWith wrap kind construct mFromState branches = do
 -- needs no entry state: the junction points straight at the terminal — and
 -- likewise a branch naming a rule points straight at that rule's state.
 extractBranch :: StateId -> Maybe BranchGuard -> Expr Resolved -> ExtractM ()
-extractBranch junction mGuard branch =
-  wireTarget junction (fanLabel mGuard) DefaultTransition (branchStateName branch) branch
+extractBranch junction mGuard branch = do
+  known <- knownRules
+  wireTarget junction (fanLabel mGuard) DefaultTransition (branchStateName known branch) branch
 
 -- | Wire an arm — a @HENCE@, a @LEST@, or a junction's branch — from a state
 -- to whatever its expression denotes, creating the target's state when the
@@ -946,6 +1345,7 @@ wireTarget from label ttype otherName expr = do
       extractDeonton (Just entryId) obl
 
     TargetNamed u name body -> do
+      St.modify $ \st -> st { esReached = Set.insert u st.esReached }
       memo <- St.gets (.esMemo)
       case Map.lookup u memo of
         Just sid -> addTransition from sid label ttype
@@ -970,20 +1370,27 @@ wireTarget from label ttype otherName expr = do
 
 -- | Name for the entry state of a branch that is neither a bare obligation
 -- nor a terminal.
-branchStateName :: Expr Resolved -> Text
-branchStateName expr = case expr of
+--
+-- A @CONSIDER@ is a @one of@ only when it is drawn as a junction
+-- ('considerCounts'); one the extractor cannot follow becomes the dead-end
+-- state it always was, named @branch@, and calling that @one of@ would make a
+-- hole look like a junction.
+branchStateName :: Set Unique -> Expr Resolved -> Text
+branchStateName known expr = case expr of
   RAnd{}       -> "all of"
   ROr{}        -> "one of"
   IfThenElse{} -> "one of"
+  Consider{}
+    | considerCounts EveryArm known expr -> "one of"
   App _ n _    -> resolvedToText n
-  Where _ e _  -> branchStateName e
-  LetIn _ _ e  -> branchStateName e
+  Where _ e _  -> branchStateName known e
+  LetIn _ _ e  -> branchStateName known e
   _            -> "branch"
 
 -- | The edge from a junction to a branch entry carries no action of its own —
 -- a junction is a control point, not a task — but it may carry the condition
--- that selects the branch, when the junction came from an @IF@ rather than
--- from a @RAND@ \/ @ROR@.
+-- that selects the branch, when the junction came from an @IF@ or a
+-- @CONSIDER@ rather than from a @RAND@ \/ @ROR@.
 fanLabel :: Maybe BranchGuard -> TransitionLabel
 fanLabel mGuard = TransitionLabel
   { labelParty    = Nothing
@@ -998,6 +1405,7 @@ fanLabel mGuard = TransitionLabel
   , labelBranch   = mGuard
   , labelQuantifier = Nothing
   , labelSite     = Nothing
+  , labelDeadlinePeriod = Nothing
   }
 
 -- | Extract an obligation as a state transition.
@@ -1025,6 +1433,8 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
       -- The window's closing edge, spelled by 'windowText' so the node and
       -- this edge cannot drift apart.
       deadlineText = fmap windowText due
+      -- the same edge, when it is a calendar period (Time Units U1)
+      deadlinePeriod = due >>= calendarPeriodOf
       -- The opening edge (§5.1.2), as its source form; the BPMN lowering
       -- does not draw it and says so ('L4.Bpmn.Lower.openingFindings').
       openingText = fmap edgeText opens
@@ -1075,6 +1485,7 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
         , labelBranch   = Nothing
         , labelQuantifier = quantifier
         , labelSite     = site
+        , labelDeadlinePeriod = deadlinePeriod
         }
 
       -- The deadline that TAKES this arm, as against the one that bounds the
@@ -1097,8 +1508,8 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
       -- one of them. @jl4\/examples\/bpmn\/modals.l4:57-60@ is the case:
       -- @WITHIN 30@ on the act, @ONCE ALL HAVE WITHIN 10@ on the join, and
       -- @L4.Bpmn.Lower@\'s own P-JOIN-DEADLINE note says of exactly this shape
-      -- that "the rule does enforce it: a barrier whose last act lands after
-      -- it fails" (@jl4-core\/src\/L4\/Bpmn\/Lower.hs:2940-2946@). Naming the
+      -- that "the rule does enforce it: a barrier fails when it has passed and
+      -- not everyone is done" (@L4.Bpmn.Lower@). Naming the
       -- 30 there is a PRECISE claim about which clock fires, and it is the
       -- wrong one half the time; the bare word "timeout" was vague and
       -- therefore not wrong. So the bracket is dropped and the reader is left
@@ -1147,6 +1558,8 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
         , labelBranch   = Nothing
         , labelQuantifier = Nothing
         , labelSite     = site
+        -- the period of the same edge 'armTrigger' printed, when it printed one
+        , labelDeadlinePeriod = armTrigger *> memberDeadlinePeriod label
         }
 
       defaultToBreach = do
@@ -1221,7 +1634,7 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
         -- Under a quantifier's join the same arm goes to Fulfilled and never to
         -- where HENCE goes. Barrier: a lapsed member means the join can never
         -- fire, the HENCE is skipped and the member's own FULFILLED is returned
-        -- as the barrier's (Machine.hs, Barrier1's last arm and the note on
+        -- as the barrier's (Machine.hs, 'groupSettle' and the note on
         -- 'barrierFail'). Fork: the HENCE arises only from a member's ACT; a
         -- member whose permission expires unexercised spawns nothing. Both
         -- measured, 2026-09-15\/16, on the corporate resolution (spec §2.2.1

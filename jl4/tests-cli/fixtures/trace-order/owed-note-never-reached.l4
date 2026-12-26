@@ -1,0 +1,20 @@
+-- A trace whose result is FULFILLED and which is owed a note (the ping at 1 was
+-- taken by nobody), followed by a time that never ends, for an event the run
+-- never reaches. The note's replay works that time out under the bound the run
+-- puts on a time, so under --eval-timeout 3 it ends in a fraction of a second
+-- and the note is there; when it was held to the counted budgets alone, it ran
+-- into the limit, and the trace had no note (legalese/l4-ide#1349).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n + 1)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 1
+  PARTY tenant DOES pay AT 2
+  PARTY tenant DOES ping AT `spin` 0

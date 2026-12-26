@@ -1,0 +1,6 @@
+-- A file that checks and exports nothing. A script that scans a directory
+-- finds out that it holds no named facts, and is not told it is broken.
+
+`private fact` MEANS "kept inside the file"
+
+#EVAL `private fact`

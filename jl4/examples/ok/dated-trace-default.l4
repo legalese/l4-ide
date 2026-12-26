@@ -1,0 +1,98 @@
+IMPORT prelude
+IMPORT daydate
+-- A dated trace (Time Units U4) prints a deadline the run has not reached
+-- yet as a date. Working that date out can read a TYPICALLY default that
+-- the run itself never read: the default then has a NOTE line of its own,
+-- which says what it was read for. A trace that starts at a number prints
+-- such a deadline as it is written, and has no such line. A default read
+-- only by work that shows no date has no such line either.
+
+§ `Terms`
+    GIVEN `grace` IS A NUMBER TYPICALLY 14
+          `late day` IS A NUMBER TYPICALLY 20
+          `early day` IS A NUMBER TYPICALLY 2
+          `contract start` IS A DATE
+
+GIVETH A DATE
+`late in June` MEANS YMD 2026 6 `late day`
+
+GIVETH A DATE
+`early in June` MEANS YMD 2026 6 `early day`
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+                         deliver
+
+GIVETH A DEONTIC Person Action
+`deliver then pay` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 WITHIN `grace`)
+  LEST  BREACH
+
+GIVETH A DEONTIC Person Action
+`pay and deliver` MEANS
+       (PARTY Buyer MUST pay 100 WITHIN `grace`)
+  RAND (PARTY Seller MUST deliver BEFORE (YMD 2026 7 1))
+
+GIVETH A DEONTIC Person Action
+`pay in two parts` MEANS
+  PARTY Buyer MUST pay 50 WITHIN `grace`
+  HENCE (PARTY Buyer MUST pay 50 WITHIN `grace`)
+
+-- Delivered on 10 June: payment is due 14 days later, by 24 June. The run
+-- has not looked at the payment's deadline, so only the date printed for
+-- it reads `grace`, and the NOTE says so.
+#TRACE `deliver then pay` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+
+-- The same on the number scale: the deadline prints as written, and
+-- nothing read the default.
+#TRACE `deliver then pay` AT 0 WITH
+  PARTY Seller DOES deliver AT 9
+
+-- Paid on 30 June, after the deadline: the run read `grace` itself, to find
+-- the breach, so it has the NOTE every directive has for a default it took.
+#TRACE `deliver then pay` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)
+  PARTY Buyer DOES pay 100 AT (YMD 2026 6 30)
+
+-- No event: the seller's deadline, 1 July, needs no default, and there is
+-- no NOTE.
+#TRACE `deliver then pay` AT (YMD 2026 6 1) WITH
+
+-- The first part paid on 10 June: the run read `grace` for its deadline,
+-- and the second part's date, 24 June, reads it again. One NOTE, the run's.
+#TRACE `pay in two parts` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 50 AT (YMD 2026 6 10)
+
+-- A start that cannot be worked out, and no event: the first part's
+-- deadline stays in days, with the note that says why, and the default it
+-- counts is not named, since no date is shown for it.
+#TRACE `pay in two parts` AT `contract start` WITH
+
+-- Both parts paid by 8 June: the contract is fulfilled, and the third
+-- event, on 20 June by default, is read only by the check that the events
+-- are in date order. They are: `late day` has no NOTE; `grace`'s is the run's.
+#TRACE `pay in two parts` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 50 AT (YMD 2026 6 5)
+  PARTY Buyer DOES pay 50 AT (YMD 2026 6 8)
+  PARTY Buyer DOES pay 50 AT `late in June`
+
+-- The same, with the third event on 2 June by default: out of date order,
+-- so the trace is refused, the refusal names that date, and the NOTE names
+-- the default it came from, above the run's own NOTE for `grace`.
+#TRACE `pay in two parts` AT (YMD 2026 6 1) WITH
+  PARTY Buyer DOES pay 50 AT (YMD 2026 6 5)
+  PARTY Buyer DOES pay 50 AT (YMD 2026 6 8)
+  PARTY Buyer DOES pay 50 AT `early in June`
+
+-- A start that cannot be worked out, beside a deadline that needs none:
+-- the seller's date is shown, the buyer's deadline stays in days, and the
+-- default it counts is not named, since no date is shown for it.
+#TRACE `pay and deliver` AT `contract start` WITH
+
+-- A start that reads a default, and an event: the run read the start, so
+-- its default has the run's NOTE, and working the start out again for the
+-- dates names it no second time.
+#TRACE `pay in two parts` AT `early in June` WITH
+  PARTY Buyer DOES pay 50 AT (YMD 2026 6 10)

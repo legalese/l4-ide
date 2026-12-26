@@ -1,0 +1,57 @@
+-- A local definition is bound once in the solver's question and used by name.
+-- What it can raise is charged where it is USED, as before: a local nothing
+-- uses cannot make an assertion raise, a local used only in the arm that is
+-- taken cannot either, and a record held in a local is read field by field.
+DECLARE P HAS
+    a IS A NUMBER
+    b IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`unused local raises` n MEANS n
+  WHERE
+    bad MEANS 1 DIVIDED BY 0
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`local used in one arm` n MEANS IF n GREATER THAN 0 THEN n ELSE bad
+  WHERE
+    bad MEANS 1 DIVIDED BY 0
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`first of a local record` n MEANS p's a
+  WHERE
+    p MEANS P n (1 DIVIDED BY 0)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`second of a local record` n MEANS p's b
+  WHERE
+    p MEANS P n (1 DIVIDED BY 0)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`local used twice` n MEANS twice PLUS twice
+  WHERE
+    twice MEANS IF n GREATER THAN 0 THEN n ELSE 0 MINUS n
+
+-- Each assertion starts with a test of x that always holds, so that the evaluator
+-- cannot decide the assertion by itself, as it can on unstable: it is then an
+-- obligation.
+§ `locals shared`
+    GIVEN x IS A NUMBER
+
+-- proved: the local that raises is never used
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`unused local raises` x EQUALS x)
+-- proved: the local is used only in the arm taken when x is not above zero,
+-- which the assumption rules out
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (x GREATER THAN 0 IMPLIES `local used in one arm` x EQUALS x)
+-- refuted, by a raise: at x of zero or less the other arm is taken
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`local used in one arm` x EQUALS x)
+-- proved: only the first field of the record is read
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`first of a local record` x EQUALS x)
+-- refuted, by a raise: the second field is read
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`second of a local record` x EQUALS x)
+-- proved: the local used twice is twice the absolute value
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`local used twice` x AT LEAST 0)

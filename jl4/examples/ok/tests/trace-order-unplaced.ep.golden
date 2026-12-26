@@ -1,0 +1,38 @@
+-- A name whose working out takes more than 100 000 steps cannot be worked out
+-- before the events run, so the run leaves its event where it is written and
+-- works the name out when it reaches the event. `l4 lts` takes the events in the
+-- same order and says the same time as `l4 run`: 3 for the first trace, where the
+-- name comes first, and 5 for the second, where it comes last. The EVALTRACE is
+-- given the first trace's events as a list and takes them as they stand, and
+-- stands at 3 as well. In the last trace the payment is at the name and fulfils
+-- the contract, and the ping at 3 written after it is looked at by nothing:
+-- `l4 lts` stands at 5, where the contract ended (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`slow` n MEANS IF n <= 0 THEN 5 ELSE `slow` (n - 1)
+
+GIVETH A NUMBER
+`late` MEANS `slow` 200000
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- a shared name whose working out takes more than 100 000 steps, reached first
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT `late`
+  PARTY tenant DOES ping AT 3
+
+-- the same, reached second
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 3
+  PARTY tenant DOES ping AT `late`
+
+#EVAL EVALTRACE `rent` 0 (LIST (EVENT tenant ping `late`), (EVENT tenant ping 3))
+
+-- the payment at the name, then a ping at 3: the contract is fulfilled at 5
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT `late`
+  PARTY tenant DOES ping AT 3

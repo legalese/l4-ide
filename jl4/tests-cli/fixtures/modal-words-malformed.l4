@@ -1,0 +1,13 @@
+-- A line this version cannot read is ignored, with a warning, and every modal
+-- prints its default word: it is not half read.
+@modals must=shall dialect=plain
+IMPORT prelude
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF `pay the rent`
+
+GIVETH A DEONTIC Party Act
+`the rent duty` MEANS
+  PARTY Tenant MUST `pay the rent` WITHIN 7
+  HENCE FULFILLED
+  LEST BREACH BY Tenant

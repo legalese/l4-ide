@@ -11,14 +11,18 @@
 --   1. a performance routed to HENCE, with its parent link;
 --   2. a failure routed to a LEST obligation, whose instants are the missed
 --      deadline and the revealing event's stamp;
---   3. a LEST that is a bare BREACH: the failure, then the breach, with the
---      failed party as the breach's bearer (N7 rule 2);
+--   3. a plain LEST BREACH on one party's MUST, which is read as no LEST
+--      (smucclaw/l4-ide#1141): the failure alone, to the breach;
+--   3b. a bare BREACH that a LEST reaches through an IF: the failure, then
+--      the breach, with the failed party as the breach's bearer (N7 rule 2);
 --   4. one named BREACH shared by two LESTs: one entry per reach (N7 rule 1);
---   5. a prohibition violated, and one kept;
+--   5. a prohibition violated, one violated whose LEST reaches a BREACH
+--      through an IF, and one kept;
 --   6. a permission exercised, and one lapsed;
 --   7. a party the machine never forced: the entry carries it as written;
 --   8. the parent link through chained LESTs, a compound in a LEST, and an
---      EVERY barrier and fork (N8);
+--      EVERY barrier and fork (N8), and a fork whose plain LEST BREACH is
+--      read as no LEST;
 --   9. a bare BREACH on a HENCE path, after a lapsed MAY, under a barrier, and
 --      a BREACH BY (N7 rule 2);
 --  10. an obligation armed after its own deadline: effective floors at the
@@ -34,7 +38,7 @@ import Base (Uri (..), toNormalizedUri)
 
 import L4.API.VirtualFS (VFS, vfsFromList, checkWithImports)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
-import L4.Evaluate.Ledger (LedgerEvent (..), LedgerStore (..))
+import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..), Provenance (..))
 import L4.Evaluate.NormLog
 import L4.Evaluate.NormLog.Read
   ( BearerPattern (..), BranchPattern (..), NormPattern (..), NormState (..), NormView (..), Refusal (..)
@@ -60,7 +64,7 @@ import Control.DeepSeq (rnf)
 import Control.Monad (forM, when)
 import Data.Foldable (for_, toList)
 import Data.Int (Int32)
-import Data.List (findIndex, isSuffixOf, sort)
+import Data.List (findIndex, isSuffixOf, nub, sort)
 import Data.Maybe (isJust)
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import System.Directory (listDirectory)
@@ -172,10 +176,11 @@ keyPrefix' = \case
 -- | A constructor party's key prints unforced fields as heap addresses; keep
 -- the text up to it.
 -- | The result as it would print with the writer off: its norm ledger is the
--- one part of the output the writer is allowed to add.
+-- one part of the output the writer is allowed to add. It is taken out of the
+-- shown ledger as well, which is the one that prints.
 withoutNormLog :: EvalDirectiveResult -> EvalDirectiveResult
-withoutNormLog (MkEvalDirectiveResult a b c l d e) =
-  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e
+withoutNormLog (MkEvalDirectiveResult a b c l d e s f) =
+  MkEvalDirectiveResult a b c (l {normLedger = mempty}) d e (fmap (\ st -> st {normLedger = mempty}) s) f
 
 keyPrefix :: Text.Text -> Text.Text
 keyPrefix = Text.takeWhile (/= '&')
@@ -214,13 +219,27 @@ lestSrc = Text.unlines $ prologue <>
   , "  PARTY Alice DOES pay 100 AT 5"
   ]
 
--- 3. a LEST that is a bare BREACH
+-- 3. a LEST that is a plain BREACH, which on one party's MUST is read as no
+-- LEST (smucclaw/l4-ide#1141)
 lestBreachSrc :: Text.Text
 lestBreachSrc = Text.unlines $ prologue <>
   [ "GIVETH DEONTIC Person Action"
   , "c MEANS"
   , "  PARTY Alice MUST deliver WITHIN 3"
   , "  LEST BREACH"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Bob DOES deliver AT 5"
+  ]
+
+-- 3b. a bare BREACH that the LEST reaches through an IF: still a LEST, so
+-- N7 rule 2's bearer is taken from the failed obligation
+lestIfBreachSrc :: Text.Text
+lestIfBreachSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  PARTY Alice MUST deliver WITHIN 3"
+  , "  LEST IF TRUE THEN BREACH ELSE FULFILLED"
   , ""
   , "#TRACE c AT 0 WITH"
   , "  PARTY Bob DOES deliver AT 5"
@@ -249,6 +268,19 @@ violatedSrc = Text.unlines $ prologue <>
   , "c MEANS"
   , "  PARTY Alice SHANT deliver WITHIN 5"
   , "  LEST BREACH"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 2"
+  ]
+
+-- 5a'. a prohibition violated whose LEST reaches a bare BREACH through an IF:
+-- still a LEST, so a breached entry follows the violation
+violatedIfSrc :: Text.Text
+violatedIfSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  PARTY Alice SHANT deliver WITHIN 5"
+  , "  LEST IF TRUE THEN BREACH ELSE FULFILLED"
   , ""
   , "#TRACE c AT 0 WITH"
   , "  PARTY Alice DOES deliver AT 2"
@@ -344,6 +376,25 @@ barrierSrc = Text.unlines $ everyPrologue <>
   , "  PARTY theLandlord DOES Deliver theLandlord AT 6"
   , ""
   , "#TRACE `the tenancy` AT 0 WITH"
+  , "  PARTY alice DOES Sign alice AT 1"
+  , "  PARTY theLandlord DOES Deliver theLandlord AT 20"
+  ]
+
+-- 8d'. an EVERY fork whose LEST is a plain BREACH: each member's obligation is
+-- one party's, so it is read as no LEST (smucclaw/l4-ide#1141), and the member
+-- who never signs fails to the breach
+forkPlainSrc :: Text.Text
+forkPlainSrc = Text.unlines $ everyPrologue <>
+  [ "GIVETH A DEONTIC Actor Action"
+  , "`signatures` MEANS"
+  , "    EVERY Tenant t IN tenants"
+  , "        MUST   Sign (EXACTLY t)"
+  , "        WITHIN 7"
+  , "        UPON   EACH"
+  , "        HENCE  FULFILLED"
+  , "        LEST   BREACH"
+  , ""
+  , "#TRACE `signatures` AT 0 WITH"
   , "  PARTY alice DOES Sign alice AT 1"
   , "  PARTY theLandlord DOES Deliver theLandlord AT 20"
   ]
@@ -695,8 +746,8 @@ retraceLibBody =
   , "r MEANS EVALTRACE c 0 (LIST EVENT Carol deliver 5)"
   ]
 retraceUserDirectives =
-  [ "#EVAL EVALTRACE r 0 (LIST EVENT Bob (pay 2) 7)"
-  , "#EVAL EVALTRACE r 0 (LIST EVENT Bob (pay 2) 7)"
+  [ "#EVAL EVALTRACE r 5 (LIST EVENT Bob (pay 2) 7)"
+  , "#EVAL EVALTRACE r 5 (LIST EVENT Bob (pay 2) 7)"
   ]
 
 -- review of P1, L1: a party that prints over more than one line
@@ -717,6 +768,8 @@ multilineSrc = Text.unlines
 allSources :: [(String, Text.Text)]
 allSources =
   [ ("hence", henceSrc), ("lest", lestSrc), ("lest breach", lestBreachSrc)
+  , ("lest if breach", lestIfBreachSrc), ("violated if breach", violatedIfSrc)
+  , ("fork, plain lest breach", forkPlainSrc)
   , ("shared breach", sharedBreachSrc), ("violated", violatedSrc), ("kept", keptSrc)
   , ("exercised", exercisedSrc), ("lapsed", lapsedSrc)
   , ("chain", chainSrc), ("compound in a lest", compoundLestSrc)
@@ -829,6 +882,82 @@ everyEmptySrc n = Text.unlines $
      , "#TRACE receipts AT 0 WITH"
      ]
 
+-- N18: two operands, to see the operand path each entry carries
+operandSrc :: Text.Text -> Text.Text
+operandSrc op = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (PARTY Alice MUST deliver WITHIN 3) " <> op <> " (PARTY Bob MUST deliver WITHIN 3)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Bob DOES deliver AT 2"
+  ]
+
+-- the same with a RECORD or COMMIT after each, for the drafter's entries. An
+-- ROR whose alternatives write runs them one after the other, not in step
+operandRecordSrc :: Text.Text -> Text.Text -> Text.Text
+operandRecordSrc op verb = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "a MEANS"
+  , "  PARTY Alice"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE " <> verb <> " `k` IS 1"
+  , "        FULFILLED"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "b MEANS"
+  , "  PARTY Bob"
+  , "  MUST deliver"
+  , "  WITHIN 3"
+  , "  HENCE " <> verb <> " `k` IS 2"
+  , "        FULFILLED"
+  , ""
+  , "#TRACE a " <> op <> " b AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Bob DOES deliver AT 2"
+  ]
+
+-- a RAND lost inside a RAND inside an ROR, so a nested compound's own entry
+-- is logged from where the machine stands when it sees the loss
+operandNestedSrc :: Text.Text
+operandNestedSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (((PARTY Alice MUST deliver WITHIN 1) RAND (PARTY Bob MUST deliver WITHIN 10))"
+  , "    RAND (PARTY Bob MUST pay 1 WITHIN 10))"
+  , "  ROR (PARTY Alice MUST pay 2 WITHIN 10)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES pay 3 AT 5"
+  ]
+
+-- a declared BREACH reached inside an operand
+operandBreachSrc :: Text.Text
+operandBreachSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (PARTY Alice MUST deliver WITHIN 1 LEST BREACH BY Bob) RAND (PARTY Bob MUST deliver WITHIN 10)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Bob DOES pay 3 AT 5"
+  ]
+
+-- the writing ROR with only the right alternative fulfilled: the left one
+-- misses first, so the choice settles after the left operand has run
+operandRightWinsSrc :: Text.Text
+operandRightWinsSrc =
+  Text.replace "  PARTY Alice DOES deliver AT 1\n  PARTY Bob DOES deliver AT 2"
+    "  PARTY Bob DOES deliver AT 2\n  PARTY Alice DOES pay 1 AT 5"
+    (operandRecordSrc "ROR" "RECORD")
+
+-- the writing ROR as an operand of a RAND
+operandInsideSrc :: Text.Text
+operandInsideSrc =
+  Text.replace "#TRACE a ROR b AT 0 WITH" "#TRACE (a ROR b) RAND (PARTY Bob MUST pay 1 WITHIN 10) AT 0 WITH"
+    (operandRecordSrc "ROR" "RECORD")
+
 spec :: Spec
 spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
   extraCorpus
@@ -850,8 +979,15 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       , Row FatePerformed (Just DMust) (Just "Alice") (Just 5) (Just 5) (Just (ViaLest, 1))
       ]
 
-  it "3. a bare LEST BREACH: the failure, then the breach, which takes the failed party (N7 rule 2)" do
+  it "3. a plain LEST BREACH on one party's MUST is no LEST (smucclaw/l4-ide#1141): the failure alone, to the breach, naming the party" do
     rs <- run True lestBreachSrc
+    map row (fatesOf 0 rs) `shouldBe`
+      [ Row FateArmed (Just DMust) (Just "Alice") (Just 0) (Just 0) Nothing
+      , Row (FateFailed FailedToBreach) (Just DMust) (Just "Alice") (Just 3) (Just 5) Nothing
+      ]
+
+  it "3b. a bare BREACH the LEST reaches through an IF: the failure, then the breach, which takes the failed party (N7 rule 2)" do
+    rs <- run True lestIfBreachSrc
     map row (fatesOf 0 rs) `shouldBe`
       [ Row FateArmed (Just DMust) (Just "Alice") (Just 0) (Just 0) Nothing
       , Row (FateFailed FailedToLest) (Just DMust) (Just "Alice") (Just 3) (Just 5) Nothing
@@ -864,8 +1000,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
     length breaches `shouldBe` 2
     map (.bearer) breaches `shouldMatchList` [Just "Alice", Just "Bob"]
 
-  it "5a. a prohibition violated" do
+  it "5a. a prohibition violated: its plain LEST BREACH is no LEST (smucclaw/l4-ide#1141), so no breached entry follows" do
     rs <- run True violatedSrc
+    map ((.fate) . row) (fatesOf 0 rs) `shouldBe` [FateArmed, FateViolated]
+    map ((.observed) . row) (fatesOf 0 rs) `shouldBe` [Just 0, Just 2]
+
+  it "5a'. a prohibition violated whose LEST reaches a bare BREACH through an IF: the breached entry follows" do
+    rs <- run True violatedIfSrc
     map ((.fate) . row) (fatesOf 0 rs) `shouldBe` [FateArmed, FateViolated, FateBreached]
     map ((.observed) . row) (fatesOf 0 rs) `shouldBe` [Just 0, Just 2, Just 2]
 
@@ -926,6 +1067,14 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
     [ e.neOrigin | e <- es, e.neFate == FateArmed, e.neMember /= Nothing ] `shouldBe` [Nothing, Nothing]
     map (fmap (.nmIndex) . (.neMember)) [ e | e <- es, e.neFate == FatePerformed, e.neMember /= Nothing ]
       `shouldBe` [Just 1, Just 2]
+
+  it "8d'. a fork whose LEST is a plain BREACH: the member who never signs fails to the breach, and no breached entry is written (smucclaw/l4-ide#1141)" do
+    rs <- run True forkPlainSrc
+    let es = fatesOf 0 rs
+    [ e.neFate | e <- es, e.neFate == FateBreached ] `shouldBe` []
+    -- one failure, Bob's: the second member of the roll
+    [ fmap (.nmIndex) e.neMember | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldBe` [Just 2]
+    [ e | e <- es, e.neFate == FateFailed FailedToLest ] `shouldSatisfy` null
 
   it "8d. a fork: each member's HENCE hangs from that member" do
     rs <- run True forkSrc
@@ -1023,8 +1172,8 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         [ (FateArmed, Just 0, Just 0)
         , (FateFailed FailedToLest, Just 3, Just 100)
         , (FateArmed, Just 3, Just 100)
-        , (FateFailed FailedToLest, Just 13, Just 100)
-        , (FateBreached, Just 13, Just 100) ]
+        -- the reparation's plain LEST BREACH is no LEST (smucclaw/l4-ide#1141)
+        , (FateFailed FailedToBreach, Just 13, Just 100) ]
 
     -- the Armed entries of Bob's norm in the n-th directive: when it took
     -- effect, when it was seen, and how it was armed
@@ -1051,7 +1200,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       -- not leave its residual to the second (smucclaw/l4-ide#1116, before
       -- which the second only re-traced one made in the first, and its parent
       -- link was another evaluation's (W1))
-      instants 0 `shouldBe` [(Just 3, Just 5), (Just 0, Just 0)]
+      instants 0 `shouldBe` [(Just 3, Just 5), (Just 5, Just 5)]
       instants 1 `shouldBe` instants 0
       -- and they are what the rule written in the file gives
       local <- run True retraceLocalSrc
@@ -1840,10 +1989,14 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         rs <- run True k
         for_ [0, 1] \ i -> do
           let es = fatesOf i rs
-          -- the ROR was fulfilled, and the machine ran its left operand over
-          -- the whole trace, so the log holds a failure the contract never had
+          -- restated for N17 (S2 build PR 3a, 2026-12-15): the ROR runs in
+          -- step and drops Alice's alternative when Bob's settles it at 3, so
+          -- the log no longer holds the failure at 5 the contract never had
+          -- (before N17 the machine ran the left operand over the whole
+          -- trace); her norm has no fate, and a fulfilment no instant, so a
+          -- read still refuses until N18's settle record places it
           [ e.neFate | e <- es, isJoinFate e.neFate ] `shouldBe` [FateJoinedFulfilled JoinOr]
-          [ e.neFate | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldSatisfy` (not . null)
+          [ e.neFate | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldBe` []
           for_ [11, 30] \ d -> readEither d es `shouldSatisfy` noInstant
 
       it "D2: a real miss inside the alternative that settled an ROR makes a read that matches it refuse, which is the stated cost of N17 and N18 not being built" do
@@ -1864,8 +2017,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           readEither d es `shouldSatisfy` noInstant
           readNorms d anyNorm {npAction = Just "deliver"} es `shouldSatisfy` noInstant'
           readNorms d anyNorm {npBranch = TopLevel} es `shouldSatisfy` noInstant'
-        -- a read that leaves the miss out answers (the claim of the spec's N13 note)
-        readNorms 30 anyNorm {npAction = Just "pay"} es `shouldSatisfy` either (const False) (const True)
+        -- restated for N17 (S2 build PR 3a, 2026-12-15): Bob's alternative
+        -- now runs in step and is dropped with no fate when Alice's settles
+        -- the ROR, and a fulfilment carries no instant, so a read that
+        -- matches his norm refuses too, where before N17 his alternative
+        -- never ran and the read answered (the claim of the spec's N13 note);
+        -- N18's settle record is what lets it answer again
+        readNorms 30 anyNorm {npAction = Just "pay"} es `shouldSatisfy` noInstant'
 
       it "S2: a failure cured through an ROR reparation is cured when the alternative that settled the choice was the failing party's" do
         let c1 = src
@@ -2006,11 +2164,15 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         readEither 5 (fatesOf 0 rs)
           `shouldBe` Right [(Just "deliver", Failed FailedToLest), (Just "pay", Performed), (Just "pay", Performed)]
 
-      it "Q: a bearer filter refuses on an ordinary outstanding norm, whoever it is for: the party was never forced (N7 rule 3 is not built)" do
+      it "Q: a bearer filter refuses on an ordinary outstanding norm whose party was never forced (N7 rule 3 is not built), and is answered where the party is a constructor" do
         let q = src
               [ "c MEANS"
               , "  PARTY Alice MUST deliver WITHIN 3"
-              , "  HENCE PARTY Bob MUST pay 1 WITHIN 10"
+              , "  HENCE PARTY bobby MUST pay 1 WITHIN 10"
+              , ""
+              , "GIVETH A Person"
+              , "bobby MEANS Bob"
+              , ""
               , "#TRACE c AT 0 WITH"
               , "  PARTY Alice DOES deliver AT 1"
               ]
@@ -2021,6 +2183,19 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
               _ -> False
         refused "Bob" `shouldBe` True
         refused "Alice" `shouldBe` True
+        -- a party written as a constructor that takes nothing is known from
+        -- arming, so the same filter is answered, and for the party it names
+        let constants = src
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver WITHIN 3"
+              , "  HENCE PARTY Bob MUST pay 1 WITHIN 10"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES deliver AT 1"
+              ]
+        rs' <- run True constants
+        let answered who = fmap (map (\ v -> v.nvArmed.neActionHead)) (readNorms 5 anyNorm {npBearer = BearerIs who} (fatesOf 0 rs'))
+        answered "Bob" `shouldBe` Right [Just "pay"]
+        answered "Alice" `shouldBe` Right [Just "deliver"]
 
     -- The writer's cost must be linear in the norms it writes. An EVERY of N
     -- members traced with no events logs one Waiting step per member, and each
@@ -2126,5 +2301,78 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
     it "control: with the writer off, the norm ledger is empty" do
       rs <- run False henceSrc
       fatesOf 0 rs `shouldBe` []
+  describe "every entry carries the operand path of whatever wrote it (N18)" do
+    it "outside every compound the path is empty" do
+      rs <- run True henceSrc
+      map (.neOperand) (fatesOf 0 rs) `shouldSatisfy` all null
+
+    for_ ["RAND", "ROR"] \ op ->
+      it (Text.unpack op <> ": each operand's entries carry its own path, the compound's own the path outside it") do
+        rs <- run True (operandSrc op)
+        let es = fatesOf 0 rs
+            of_ who = [ e.neOperand | e <- es, keyPrefix' e.neBearer == who ]
+            alice = nub (of_ "Alice")
+            bob = nub (of_ "Bob")
+            joins = [ e.neOperand | e <- es, keyPrefix' e.neBearer == "(nobody)" ]
+        -- an armed row that waited for its clock is written while another
+        -- operand runs; it keeps the path it was armed on, so one path each
+        length alice `shouldBe` 1
+        length bob `shouldBe` 1
+        map (map fst) alice `shouldBe` map (map fst) bob
+        map (map snd) alice `shouldBe` [[0]]
+        map (map snd) bob `shouldBe` [[1]]
+        joins `shouldSatisfy` all null
+
+    it "a RECORD is tagged with its operand, with the writer off too" do
+      for_ [True, False] \ writerOn -> do
+        rs <- run writerOn (operandRecordSrc "RAND" "RECORD")
+        let entries =
+              [ (p.party, map snd p.operand)
+              | r <- take 1 rs
+              , Assign _ _ p <- concatMap toList (toList r.ledger.ownLedgers) ]
+        sort entries `shouldBe` [("Alice", [0]), ("Bob", [1])]
+
+    for_ ["RAND", "ROR"] \ op ->
+      it (Text.unpack op <> ": a compound's own entry carries the path outside it, when its operands write too") do
+        rs <- run True (operandRecordSrc op "RECORD")
+        let joins = [ e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+        joins `shouldSatisfy` (not . null)
+        joins `shouldSatisfy` all null
+
+    it "a nested compound's own entry carries the path outside it, however late it is logged" do
+      rs <- run True operandNestedSrc
+      let joins = [ length e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+      -- the innermost RAND sits in an operand of a RAND, itself in an operand
+      -- of the ROR, and is logged first; the ROR ends pending
+      joins `shouldBe` [2, 1]
+
+    it "a declared BREACH is tagged with the operand it was reached in" do
+      rs <- run True operandBreachSrc
+      [ map snd e.neOperand | e <- fatesOf 0 rs, e.neFate == FateBreached ] `shouldBe` [[0]]
+
+    it "a COMMIT is tagged with its operand" do
+      rs <- run True (operandRecordSrc "RAND" "COMMIT")
+      let entries =
+            [ (p.party, map snd p.operand)
+            | r <- take 1 rs
+            , Assign _ _ p <- toList r.ledger.officialLedger ]
+      sort entries `shouldBe` [("Alice", [0]), ("Bob", [1])]
+
+    it "a compound's own entry is as deep as the compounds around it, wherever its join is logged" do
+      for_ [operandSrc "ROR", operandRecordSrc "ROR" "RECORD", operandRightWinsSrc, operandInsideSrc, operandNestedSrc] \ src -> do
+        rs <- run True src
+        let joins = [ e | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ]
+        joins `shouldSatisfy` (not . null)
+        map (length . (.neOperand)) joins `shouldBe` map (length . (.neEnclosing)) joins
+
+    it "a writing ROR whose right alternative wins: its join carries the path outside it" do
+      rs <- run True operandRightWinsSrc
+      [ e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)" ] `shouldBe` [[]]
+
+    it "a writing ROR inside a RAND: its join is in the RAND's operand, not its own" do
+      rs <- run True operandInsideSrc
+      [ map snd e.neOperand | e <- fatesOf 0 rs, keyPrefix' e.neBearer == "(nobody)", not (null e.neEnclosing) ]
+        `shouldBe` [[0]]
+
   where
     uniq = foldr (\ x acc -> if x `elem` acc then acc else x : acc) []

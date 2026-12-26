@@ -157,8 +157,10 @@ partialTypeCheckResult r =
     , mixfixRegistry = unused "mixfixRegistry"
     , sectionPaths = unused "sectionPaths"
     , implicitReaders = unused "implicitReaders"
+    , untypedAssumeReaders = unused "untypedAssumeReaders"
     , inputDefaults = unused "inputDefaults"
     , importsOk = unused "importsOk"
+    , importsEvaluable = unused "importsEvaluable"
     }
   where
     unused field =

@@ -55,8 +55,56 @@ spec = do
     listSpec dinner
     agentSpec dinner
     absentSpec dinner
+    namedDeadlineSpec
   describe "the instance ledger's MCP write tools (WPO6)" do
     writeSpec dinner exchange
+
+-- | A contract whose one deadline is written as a name, and the same
+-- contract with the deadline written as a number.
+namedDeadlineBundle :: Map FilePath Text
+namedDeadlineBundle = Map.fromList [("named.l4", Text.unlines
+  [ "DECLARE Actor IS ONE OF Alice"
+  , "DECLARE Act IS ONE OF pay"
+  , ""
+  , "`ten days` MEANS 10"
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`named` MEANS PARTY Alice MUST pay WITHIN `ten days` LEST BREACH BY Alice BECAUSE \"late\""
+  , ""
+  , "GIVETH A DEONTIC Actor Act"
+  , "`literal` MEANS PARTY Alice MUST pay WITHIN 10 LEST BREACH BY Alice BECAUSE \"late\""
+  ])]
+
+-- | Card S4 (Explore Deadline Rulings) of legalese/l4-ide#881 (ruled 2026-11-29): the position
+-- does not date a deadline written as a name until its obligation has seen
+-- an event, so it has no @nextDeadline@ for it and, when it is the only
+-- deadline, @deadlinePassed@ stays @false@ however late the clock stands, on
+-- the route and on the tool alike, which give one reply. A deadline written as a number is dated and
+-- passes. This pins what "doc/reference/regulative/ledger.md" and the
+-- service's README say, and behaviour that the ruling leaves as it was.
+namedDeadlineSpec :: Spec
+namedDeadlineSpec = describe "a deadline written as a name (smucclaw/l4-ide#1107, card S4 of Explore Deadline Rulings)" do
+  it "is not dated by the position of a fresh instance, however late the clock stands, on the route and on the tool; a number is" do
+    withStoreDir "ledger-mcp-named-deadline" \ dir -> do
+      clk <- newIORef 0
+      withService dir clk [("named", namedDeadlineBundle)] \ s -> do
+        forM_ [("named", "`named`"), ("literal", "`literal`")] \ (inst, contract) ->
+          at s 0 (request s "POST" "/deployments/named/instances" (Just (Aeson.object ["instance" Aeson..= (inst :: Text), "contract" Aeson..= (contract :: Text)])))
+        let answers inst = do
+              (_, route) <- at s 100000 (position s "named" inst)
+              (isErr, tool) <- at s 100000 (callTool s "/deployments/named/.mcp" "what-may-I-do-now" (Aeson.object ["instance" Aeson..= inst]))
+              isErr `shouldBe` False
+              pure (route, field "now" tool)
+            summary p = (field "nextDeadline" p, field "deadlinePassed" p, fmap length (field "position" p >>= field "deadlineNotKnown" >>= asList))
+            asList = \ case
+              Aeson.Array xs -> Just (toList xs)
+              _ -> Nothing
+        (namedRoute, namedTool) <- answers "named"
+        summary namedRoute `shouldBe` (Just Aeson.Null, Just (Aeson.Bool False), Just 1)
+        fmap summary namedTool `shouldBe` Just (summary namedRoute)
+        (literalRoute, literalTool) <- answers "literal"
+        summary literalRoute `shouldBe` (Just (Aeson.Number 10), Just (Aeson.Bool True), Just 0)
+        fmap summary literalTool `shouldBe` Just (summary literalRoute)
 
 -- | A deployment with one decision tool, @is-large@.
 decideBundle :: Map FilePath Text

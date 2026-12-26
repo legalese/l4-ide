@@ -88,6 +88,8 @@ spec = do
     restartSpec dinner
     limitSpec dinner
   importedRuleSpec
+  refusingGuardSpec
+  partyGivenSpec
 
 ----------------------------------------------------------------------------
 -- The service
@@ -267,6 +269,23 @@ contractSpec dinner = describe "the contract a deployment runs" do
         dep.deploymentVersion `shouldBe` "1.0.0"
       Left why -> expectationFailure (Text.unpack why)
 
+  -- #1109: a mixfix keyword may take several inputs in a row, and a call that
+  -- starts with a literal (`5 \`lies within\` 1 10`) parses only with the
+  -- first parse's retry, which the ledger's reading of imports now makes too.
+  it "reads a file whose mixfix calls take their inputs in a row" do
+    let src = Text.unlines
+          [ "\xA7 `Inputs in a row`"
+          , ""
+          , "GIVEN x IS A NUMBER, low IS A NUMBER, high IS A NUMBER"
+          , "GIVETH A BOOLEAN"
+          , "x `lies within` low high MEANS x >= low AND x <= high"
+          , ""
+          , "#EVAL 5 `lies within` 1 10"
+          ]
+    case ledgerDeployment "inrow" "1.0.0" (Map.fromList [("rules.l4", src)]) of
+      Right dep -> dep.deploymentSource `shouldBe` src
+      Left why -> expectationFailure (Text.unpack why)
+
   it "is refused, naming them, when two files are imported by no other" do
     let two = Map.insert "d3-again.l4" (dinner Map.! "d3-atomic.l4") dinner
     case ledgerDeployment "two" "1.0.0" two of
@@ -409,10 +428,20 @@ guardSpec dinner = describe "a deployment the ledger holds instances of" do
 
 limitSpec :: Map FilePath Text -> Spec
 limitSpec dinner = describe "the ledger's own allocation limit" do
-  it "is not a decision's: under the 256 MB a decision gets, creating a dinner instance is stopped, applies nothing, and says which limit" do
+  -- Under a limit that creating the instance exceeds, the request is stopped,
+  -- applies nothing, and the reply names the flag. The limit is 64 MB. It was
+  -- 256, the MB a decision gets, because creating a dinner instance allocated
+  -- between 1,024 and 1,536 MB on unstable before main's #1189 (stopped at
+  -- 1,024, not at 1,536). Since the check of an embedded library is shared by
+  -- the requests that import it, creating the instance allocates between 96
+  -- and 128 MB (stopped at 96, not at 128), and an append between 192 and
+  -- 256 (stopped at 192, not at 256). Measured 2026-12-23 on a 4-core Linux machine, in a fresh
+  -- service for each limit, after one request that had checked the libraries.
+  -- 64 is a third under what creating needs.
+  it "stops a request that allocates more than its limit: under 64 MB, creating a dinner instance is stopped, applies nothing, and says which limit" do
     withStoreDir "ledger-routes-limit" \ dir -> do
       clk <- newIORef 64800
-      withServiceArgs ["--ledger-max-eval-memory-mb", "256"] dir clk [("dinner", dinner)] \ s -> do
+      withServiceArgs ["--ledger-max-eval-memory-mb", "64"] dir clk [("dinner", dinner)] \ s -> do
         (code, r) <- create s "dinner" "evening"
         (code, field "applied" r) `shouldBe` (503, Just (Aeson.Bool False))
         str "because" r `shouldSatisfy` maybe False ("--ledger-max-eval-memory-mb" `Text.isInfixOf`)
@@ -498,3 +527,131 @@ importedRuleSpec = describe "an instance of a contract that reads an imported ru
         imported <- ask "imported" [("closed.l4", takenMainAloneJL4), ("taken.l4", takenLibJL4)]
         local <- ask "local" [("closed.l4", takenLocalAloneJL4)]
         imported `shouldBe` local
+
+----------------------------------------------------------------------------
+-- A rule that refuses, met by the ledger
+----------------------------------------------------------------------------
+
+-- | The ledger appends an act to an instance, and answers whether it did. A
+-- contract whose act has a guard that reaches a @REFUSE@ gives the ledger no
+-- verdict to record, so it appends nothing and says so, loudly: 503, @unknown@,
+-- @applied@ false, as for any act the evaluator cannot decide. That is a write
+-- that did not happen, and not an answer to a question put to the rules, so a
+-- refusal is not answered with a 200 here, as it is by @/evaluation@ (ruled
+-- 2026-11-02, on #762): a client that reads the status alone would take a 200
+-- for an act that was appended.
+refusingGuardSpec :: Spec
+refusingGuardSpec = describe "an act whose guard reaches a REFUSE" do
+  let contract = Text.unlines
+        [ "DECLARE Actor IS ONE OF Bob"
+        , "DECLARE Act IS ONE OF go"
+        , ""
+        , "GIVETH A BOOLEAN"
+        , "`the price check` MEANS REFUSE \"the price is not modelled\""
+        , ""
+        , "GIVETH A DEONTIC Actor Act"
+        , "`start` MEANS"
+        , "    PARTY Bob"
+        , "    MAY go PROVIDED `the price check`"
+        , "    WITHIN 10"
+        , "    HENCE FULFILLED"
+        , "    LEST FULFILLED"
+        ]
+  it "is not appended, and the ledger says it could not decide: 503, unknown, not applied" do
+    withStoreDir "ledger-routes-refusing-guard" \ dir -> do
+      clk <- newIORef 0
+      withService dir clk [("guarded", Map.fromList [("guarded.l4", contract)])] \ s -> do
+        created <- at s 0 (request s "POST" "/deployments/guarded/instances"
+          (Just (Aeson.object ["instance" Aeson..= ("i1" :: Text), "contract" Aeson..= ("`start`" :: Text)])))
+        fst created `shouldBe` 201
+        (code, r) <- at s 1 (request s "POST" "/deployments/guarded/instances/i1/events"
+          (Just (Aeson.object ["party" Aeson..= ("Bob" :: Text), "action" Aeson..= ("go" :: Text), "idempotencyKey" Aeson..= ("k1" :: Text)])))
+        (code, str "result" r, field "applied" r) `shouldBe` (503, Just "unknown", Just (Aeson.Bool False))
+        -- `unknown` is also what an error or a timeout in the replay is called, so
+        -- it is the refusal's text in `because` that says the REFUSE was met: its
+        -- reason is not the name of the rule that holds it
+        str "because" r `shouldSatisfy` maybe False ("the price is not modelled" `Text.isInfixOf`)
+        str "because" r `shouldSatisfy` maybe False ("The model refuses to answer" `Text.isInfixOf`)
+        -- and the instance is where it was: only the opening is on it
+        (_, p) <- position s "guarded" "i1"
+        int "head" p `shouldBe` Just 1
+
+----------------------------------------------------------------------------
+-- A party that reads a section GIVEN (legalese/l4-ide#1255)
+----------------------------------------------------------------------------
+
+-- | The position of an instance whose contract has a party that is a call on a
+-- section @GIVEN@ with a default, written in place or through a rule, in a
+-- file with no @WITH@ for it and in one that has one (legalese/l4-ide#1255).
+-- After the first act, the awaited payment is the party's, and a run takes the
+-- default for the @GIVEN@ where no @WITH@ names it.
+--
+-- Measured 2026-12-23 on @unstable@ (before) and on the change (after), in
+-- process, the position after the ask:
+--
+-- * no @WITH@, in place: the payment is offered (under @discharging@), before
+--   and after. Holding the module's @GIVEN@s open for a party as for an act
+--   ('actionReads') took that answer away in a first version of the change.
+-- * no @WITH@, through a rule: untried, with the evaluator's internal error as
+--   the reason, before and after (a limit the explorer's documentation names).
+-- * a @WITH@ in the file: before, the payment was /passed over/, "it is not this
+--   party's to do", which a run contradicts; after, it is untried with the
+--   reason that the party reads the @GIVEN@, which a @WITH@ can supply.
+partyGivenSpec :: Spec
+partyGivenSpec = describe "an instance whose party reads a section GIVEN (legalese/l4-ide#1255)" do
+  let bundle extra = Map.fromList [("party.l4", Text.unlines (
+        [ "IMPORT prelude"
+        , "DECLARE Actor IS ONE OF Alice, Bob"
+        , "DECLARE Act IS ONE OF ask, pay"
+        , "GIVEN p IS AN Actor"
+        , "GIVETH AN Actor"
+        , "other p MEANS IF p EQUALS Alice THEN Bob ELSE Alice"
+        , "§ `Terms`"
+        , "    GIVEN `the payer` IS AN Actor TYPICALLY Alice"
+        , "GIVETH AN Actor"
+        , "`the other payer` MEANS other `the payer`"
+        , "GIVETH A DEONTIC Actor Act"
+        , "`in place` MEANS"
+        , "    PARTY Alice MUST ask WITHIN 5"
+        , "    HENCE PARTY (other `the payer`) MUST pay WITHIN 5"
+        , "GIVETH A DEONTIC Actor Act"
+        , "`through a rule` MEANS"
+        , "    PARTY Alice MUST ask WITHIN 5"
+        , "    HENCE PARTY `the other payer` MUST pay WITHIN 5"
+        , "@export default"
+        , "GIVETH A BOOLEAN"
+        , "`always` MEANS TRUE"
+        ] <> extra))]
+      supplied = [ "GIVETH A DEONTIC Actor Act", "`supplied` MEANS `in place` WITH `the payer` IS other Alice" ]
+      afterAsk name extra contract = withStoreDir ("ledger-routes-party-" <> name) \ dir -> do
+        clk <- newIORef 0
+        withService dir clk [(Text.pack name, bundle extra)] \ s -> do
+          let dep = Text.pack name
+          created <- at s 0 (request s "POST" ("/deployments/" <> name <> "/instances") (Just (Aeson.object
+            ["instance" Aeson..= ("i1" :: Text), "contract" Aeson..= (contract :: Text)])))
+          asked <- at s 1 (request s "POST" ("/deployments/" <> name <> "/instances/i1/events") (Just (Aeson.object
+            [ "party" Aeson..= ("Alice" :: Text), "action" Aeson..= ("ask" :: Text), "idempotencyKey" Aeson..= ("k1" :: Text) ])))
+          (code, pos) <- position s dep "i1"
+          pure (fst created, fst asked, code, pos)
+      listIn k v = case field "position" v >>= field k of
+        Just (Aeson.Array xs) -> toList xs
+        _ -> []
+      whys v = [ t | u <- listIn "untried" v, Just t <- [str "why" u] ]
+  it "offers the payment of a party that is a call on a GIVEN with a default and no WITH, as before" do
+    (c, a, p, pos) <- afterAsk "in-place" [] "`in place`"
+    (c, a, p) `shouldBe` (201, 200, 200)
+    length (listIn "discharging" pos) `shouldBe` 1
+    whys pos `shouldBe` []
+    listIn "passedOver" pos `shouldBe` []
+  it "does not offer the payment of a party that names a rule that reads the GIVEN, and does not pass it over" do
+    (c, a, p, pos) <- afterAsk "through-rule" [] "`through a rule`"
+    (c, a, p) `shouldBe` (201, 200, 200)
+    listIn "discharging" pos `shouldBe` []
+    length (whys pos) `shouldBe` 1
+    listIn "passedOver" pos `shouldBe` []
+  it "does not pass the payment over as not the party's to do where a WITH supplies the GIVEN: it is untried, with the reason" do
+    (c, a, p, pos) <- afterAsk "supplied" supplied "`supplied`"
+    (c, a, p) `shouldBe` (201, 200, 200)
+    listIn "discharging" pos `shouldBe` []
+    listIn "passedOver" pos `shouldBe` []
+    whys pos `shouldSatisfy` any ("the party reads `the payer`, a section GIVEN, which a WITH can supply" `Text.isInfixOf`)

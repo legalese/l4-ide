@@ -1,11 +1,11 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-library-card.l4:80:1-37:
+library-card.l4:83:1-37:
   TRUE
-library-card.l4:81:1-27:
+library-card.l4:84:1-27:
   `junior card`
-library-card.l4:82:1-27:
+library-card.l4:85:1-27:
   `no card`
-library-card.l4:85:1-43:
+library-card.l4:88:1-43:
   assertion satisfied

@@ -1,0 +1,24 @@
+-- Probe for source-patterns entry 5.12, invented wording: a permission with a window, whose HENCE is a duty.
+-- Nobody hands the machine over. What does the permission lapsing do to the Hirer's duty?
+-- The timestamps are plain numbers, so that `main` can read the file too.
+--   unstable: the lapsed MAY takes the LEST, which is FULFILLED when none is written: every result is FULFILLED.
+--   main:     the lapsed MAY continues with the HENCE, so every result is the Hirer's duty, armed although nothing was handed over.
+DECLARE Role IS ONE OF Hirer, Owner
+DECLARE Act IS ONE OF `return the machine`, `hand over the machine`
+
+GIVETH A DEONTIC Role Act
+`the chain, with a window on the permission` MEANS
+  PARTY Owner MAY `hand over the machine` WITHIN 10
+  HENCE PARTY Hirer MUST `return the machine` WITHIN 30
+
+-- 1: nothing is handed over; the Hirer acts on day 20, after the Owner's window closed on day 10
+#TRACE `the chain, with a window on the permission` AT 0 WITH
+  PARTY Hirer DOES `return the machine` AT 20
+
+-- 2: the Owner hands the machine over on day 20, after the window closed
+#TRACE `the chain, with a window on the permission` AT 0 WITH
+  PARTY Owner DOES `hand over the machine` AT 20
+
+-- 3: nobody does anything; the clock advances to day 50
+#TRACE `the chain, with a window on the permission` AT 0 WITH
+  (WAITUNTIL 50)

@@ -1,0 +1,25 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+named-stamp-order.l4:20:1-22:30:
+  PARTY tenant MUST pay WITHIN 5 HENCE FULFILLED
+  NOTE: the clock stands at 5
+named-stamp-order.l4:25:1-27:30:
+  PARTY tenant MUST pay WITHIN 5 HENCE FULFILLED
+  NOTE: the clock stands at 5
+named-stamp-order.l4:30:1-32:36:
+  PARTY tenant MUST pay WITHIN 5 HENCE FULFILLED
+  NOTE: the clock stands at 5
+named-stamp-order.l4:35:1-37:36:
+  PARTY tenant MUST pay WITHIN 5 HENCE FULFILLED
+  NOTE: the clock stands at 5
+named-stamp-order.l4:45:1-47:29:
+  FULFILLED
+named-stamp-order.l4:49:1-51:29:
+  FULFILLED
+named-stamp-order.l4:59:1-62:30:
+  PARTY tenant MUST second WITHIN 10 HENCE FULFILLED
+  NOTE: the clock stands at 5
+named-stamp-order.l4:64:1-67:30:
+  PARTY tenant MUST second WITHIN 10 HENCE FULFILLED
+  NOTE: the clock stands at 5

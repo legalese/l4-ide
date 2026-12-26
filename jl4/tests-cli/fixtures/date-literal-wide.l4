@@ -1,0 +1,47 @@
+IMPORT daydate
+
+-- A month or a day too large for a machine integer is not a month or a day.
+--
+-- Data.Time takes both as Ints, and 'fromInteger' to an Int wraps modulo 2^64:
+-- 18446744073709551619 is 2^64 + 3 and wraps to 3, so a validity check made
+-- after the conversion takes it for March, and the day 18446744073709551619
+-- for the 3rd. A date written as literals reads as that date only when the month
+-- is 1 to 12 and the day is 1 to 31; a miss reads as the ordinary call, as any
+-- other date that does not exist does.
+
+-- `l4 nlg` reads the directives; it does not evaluate them. (Evaluating
+-- `Date 1 18446744073709551619 2020` runs out of stack, which is why these
+-- are not in jl4/examples, where every directive is evaluated.)
+#EVAL Date 1 3 2020
+#EVAL Date 1 18446744073709551619 2020
+#EVAL Date 18446744073709551619 3 2020
+#EVAL YMD 2020 18446744073709551619 1
+#EVAL YMD 2020 3 18446744073709551619
+#EVAL DATE_FROM_DMY 1 18446744073709551619 2020
+
+-- `l4 render` brackets an argument that reads as more than one thing, and
+-- reads a date written as literals as one thing.
+GIVEN d IS A DATE
+      n IS A NUMBER
+GIVETH A DATE
+d `shifted by` n MEANS `add months` d n
+
+GIVEN x IS A NUMBER
+GIVETH A DATE
+DECIDE `control date` IS (Date 1 3 2020) `shifted by` 1
+
+GIVEN x IS A NUMBER
+GIVETH A DATE
+DECIDE `month wraps` IS (Date 1 18446744073709551619 2020) `shifted by` 1
+
+GIVEN x IS A NUMBER
+GIVETH A DATE
+DECIDE `day wraps` IS (Date 18446744073709551619 3 2020) `shifted by` 1
+
+GIVEN x IS A NUMBER
+GIVETH A DATE
+DECIDE `month helper control` IS (January 17 2020) `shifted by` 1
+
+GIVEN x IS A NUMBER
+GIVETH A DATE
+DECIDE `month helper day wraps` IS (January 18446744073709551617 2020) `shifted by` 1

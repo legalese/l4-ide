@@ -5,5 +5,5 @@ export {
   L4_SYMBOLS,
   type L4TokenType,
 } from './tokens.js'
-export { colorize, escapeHtml } from './colorize.js'
+export { colorize, tokenize, escapeHtml, type L4Piece } from './colorize.js'
 export { monarchTokensProvider } from './monarch.js'

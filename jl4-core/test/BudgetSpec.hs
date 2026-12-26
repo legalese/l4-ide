@@ -23,7 +23,7 @@ import Test.Hspec
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.EvaluateLazy
-import L4.EvaluateLazy.Exceptions (Budget (..), BudgetSite (..), EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
+import L4.EvaluateLazy.Exceptions (MemoryMeasure (..), Budget (..), BudgetSite (..), EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications)
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -61,7 +61,7 @@ runUnder policy tweak src = map (outcome . (.result)) <$> resultsUnder policy tw
       JoinedBreaches n site      -> Over (name b) n (lineOf site.siteRange)
       ClosureApplications n site _ -> Over (name b) n (lineOf site.siteRange)
       TimeLimit n                -> Over (name b) n Nothing
-      MemoryLimit n              -> Over (name b) n Nothing
+      MemoryLimit _ n            -> Over (name b) n Nothing
     name = \ case
       OpenObligations {}     -> "obligations"
       JoinedBreaches {}      -> "breaches"
@@ -213,12 +213,12 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
 
   describe "obligations open at once" $ do
     it "stops #1075's rule at the limit, names the rule, and still answers the next directive" $
-      -- the arming that goes over is w3's, on line 5
+      -- the arming that goes over is w1's, on line 4
       runWith (limits (Just 1000) Nothing) (runaway 60)
-        `shouldReturn` [Over "obligations" 1000 (Just 5), Answered]
+        `shouldReturn` [Over "obligations" 1000 (Just 4), Answered]
 
     it "names the definition the obligation that went over is in" $
-      rulesNamed (limits (Just 1000) Nothing) (runaway 60) `shouldReturn` [Just "w3"]
+      rulesNamed (limits (Just 1000) Nothing) (runaway 60) `shouldReturn` [Just "w1"]
 
     it "lets #1075's rule run where it opens fewer than the default limit" $
       runWith withCountedBudgets (runaway 22) `shouldReturn` [Answered, Answered]
@@ -312,6 +312,45 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
       -- his MUST still waits
       runWith (limits (Just 10) Nothing)
         (ticking "x MEANS (((PARTY Bob MUST never) ROR (PARTY Bob MUST NOT never WITHIN 0)) RAND (PARTY Alice MUST never WITHIN 0)) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
+        `shouldReturn` [Answered]
+
+    -- NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15): the RAND's waiting
+    -- side is itself an ROR run in step, still open
+    it "closes the waiting side of an RAND breached on its left, when that side is an ROR still waiting" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS ((PARTY Alice MUST never WITHIN 1) RAND ((PARTY Bob MUST never) ROR (PARTY Bob MUST never))) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
+        `shouldReturn` [Answered]
+
+    -- card S4, condition (3): an ROR whose alternatives are all lost runs
+    -- them on, but beside an open alternative of an ROR around it it is
+    -- lost, and dropped, as an ROR of three would drop it (review of the S4
+    -- build, 2026-12-16: before the fix this one stopped at the limit)
+    it "closes the waiting sides of an ROR whose alternatives are all lost, beside an open one" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS (((PARTY Alice MUST never WITHIN 1) RAND (PARTY Bob MUST never)) ROR ((PARTY Alice MUST never WITHIN 1) RAND (PARTY Bob MUST never))) ROR (PARTY Carol MUST tick WITHIN 1 LEST x)")
+        `shouldReturn` [Answered]
+
+    -- card S4, condition (3): both alternatives lost, the right one starting
+    -- itself again in a LEST, so the ROR runs on and each level's failures
+    -- join the list, and Bob's at each level stays open, until a limit stops
+    -- it. Reading a
+    -- nested ROR both for an open alternative and for its breach doubled the
+    -- work at every level (review of the S4 build, 2026-12-17: depth 30 ran
+    -- past 120 s); this pins that it stops at once
+    it "stops a lost ROR that starts itself again at a limit, without walking each level twice" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS ((PARTY Alice MUST never WITHIN 1) RAND (PARTY Bob MUST never)) ROR ((PARTY Alice MUST never WITHIN 1) RAND (PARTY Carol MUST tick WITHIN 1 LEST x))")
+        `shouldReturn` [Over "obligations" 10 (Just 4)]
+
+    -- An ROR run in step arms every alternative. Until legalese/l4-ide#1200 an
+    -- alternative took all that an event showed before the next one did, and one
+    -- written first that re-arms the ROR did so while the RAND beside it, which
+    -- the same event loses, still had its two obligations open: 10 levels went
+    -- over the limit. Each deadline now lapses at its own instant on both sides,
+    -- and the RAND is dropped before the next level starts.
+    it "closes the waiting side of an RAND breached beside an alternative that is written first and starts the ROR again" $
+      runWith (limits (Just 10) Nothing)
+        (ticking "x MEANS (PARTY Carol MUST tick WITHIN 1 LEST x) ROR ((PARTY Bob MUST never) RAND (PARTY Alice MUST never WITHIN 1))")
         `shouldReturn` [Answered]
 
     it "closes the members still waiting when a barrier fails and goes to its LEST" $
@@ -544,3 +583,54 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
           , "#EVAL total 20000"
           ])
         `shouldReturn` [Answered, Answered]
+
+  describe "showing the ledger stays outside the counted budgets (decided by Claude 2026-12-02, pending Meng's review)" $ do
+    -- LED: a RECORD stores its value unevaluated, and the display pass works
+    -- it out after the verdict. Here that takes about a thousand function
+    -- applications, ten times the work number, while the directive itself
+    -- takes a handful. The bare #EVAL of the same value shows that the work
+    -- number is in force for a directive's own evaluation.
+    let deep = Text.unlines
+          [ "TIMEZONE IS \"Etc/UTC\""
+          , "DECLARE Item"
+          , "  HAS name IS A STRING"
+          , "      size IS A NUMBER"
+          , "DECLARE Person IS ONE OF Agent"
+          , "DECLARE Act IS ONE OF `check out`"
+          , "GIVEN n IS A NUMBER GIVETH A NUMBER"
+          , "countdown n MEANS IF n EQUALS 0 THEN 0 ELSE countdown (n MINUS 1)"
+          , ""
+          , "`records a deep field` MEANS"
+          , "  PARTY Agent MUST `check out` WITHIN 10"
+          , "  HENCE RECORD `basket` IS (Item \"deep\" (countdown 1000))"
+          , "  HENCE FULFILLED"
+          , ""
+          , "#TRACE `records a deep field` AT 0 WITH"
+          , "  (PARTY Agent DOES `check out` AT 1)"
+          , ""
+          , "#EVAL countdown 1000"
+          , ""
+          , "#EVAL 1 PLUS 1"
+          ]
+    it "leaves every directive's result as it is: the trace answers, the bare #EVAL goes over, the last answers" $
+      runWith (limits Nothing (Just 100)) deep
+        `shouldReturn` [Answered, Over "steps" 100 (Just 8), Answered]
+
+    it "shows the recorded value whole, though working it out took more than the work number" $ do
+      results <- resultsWith (limits Nothing (Just 100)) deep
+      case results of
+        r : _ -> foldMap prettyLedger r.shownLedger
+          `shouldSatisfy` Text.isInfixOf "RECORD `basket` IS Item OF \"deep\", 0"
+        [] -> expectationFailure "no directive was evaluated"
+
+    it "a time or memory limit that runs out while a row is shown says so in the row, and not that the run stopped" $ do
+      -- the limit's own message says "I stopped the run", which is true of a
+      -- directive's result and false of a row: only the directive's result
+      -- stops the run
+      let row b = prettyShownValue (Unshown (UserEvalException (OverBudget b)))
+      row (TimeLimit 1) `shouldBe`
+        "<could not be evaluated: the time limit, 1 second (--eval-timeout), had run out by the time this value was shown>"
+      row (MemoryLimit Allocated 50) `shouldBe`
+        "<could not be evaluated: the memory limit, 50 MB (--max-eval-memory-mb), had run out by the time this value was shown>"
+      row (MemoryLimit InUse 50) `shouldBe`
+        "<could not be evaluated: the memory limit, 50 MB of memory (--max-memory-mb), had run out by the time this value was shown>"

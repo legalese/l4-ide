@@ -1,0 +1,62 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: action-argument-unsolved-type.l4
+  Hidden: no
+  Range: 31:28-31:45
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of function 
+
+      scale (defined at action-argument-unsolved-type.l4:26:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      MAYBE OF A15
+
+File: action-argument-unsolved-type.l4
+  Hidden: no
+  Range: 35:28-35:43
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of function 
+
+      scale (defined at action-argument-unsolved-type.l4:26:5-10)
+
+    is expected to be of type
+
+      FUNCTION FROM NUMBER TO NUMBER
+
+    but is here of type
+
+      LIST OF A22
+
+File: action-argument-unsolved-type.l4
+  Hidden: no
+  Range: 39:29-39:40
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/action-pattern-not-comparable
+  Message:
+    This pins a value that cannot be compared.
+
+      LIST same
+
+    is of type
+
+      LIST OF (FUNCTION FROM a30 TO a30)
+
+    which holds a function. An action written with a value in it accepts only
+    events carrying that same value, which means comparing the two, and a
+    function cannot be compared, so no event could ever match this one.
+
+    Pin something that can be compared, or -- if you meant a name that stands
+    for anything here -- give it a spelling nothing else is using.

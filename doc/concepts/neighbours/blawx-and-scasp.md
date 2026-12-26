@@ -1,6 +1,6 @@
 # Blawx and s(CASP): a Field Guide for L4 People
 
-This page introduces [Blawx](https://www.blawx.com) — Jason Morris's
+This page introduces [Blawx](https://github.com/Lexpedite/blawx) — Jason Morris's
 block-based Rules as Code tool — to a reader who already knows L4 and
 computational law but has never opened Blawx. Along the way it teaches the
 essentials of **s(CASP)**, the goal-directed answer set programming system
@@ -216,10 +216,11 @@ which is what becomes the justification tree.
 
 Law needs both, and the difference is load-bearing: "the register does not
 show a conviction" (`not convicted(X)`) is not the same claim as "the
-register shows an acquittal" (`-convicted(X)`). The L4→Blawx bridge leans
-on exactly this distinction: a user _denying_ an input becomes a classical
-`-p` fact, while a _computed_ predicate that simply fails to fire is `not p`
-(spec R5). L4's own analogue of the closed-world default is documented in
+register shows an acquittal" (`-convicted(X)`).
+The L4→Blawx bridge leans on exactly this distinction.
+A user _denying_ an input becomes a classical `-p` fact, and a `NOT` over a _computed_ predicate becomes a classical `-p` too, concluded by a rule worked out from the predicate's own rules.
+So a `NOT` over an input or a computed predicate holds only when what it negates has been shown false, never just because nobody said it was true (spec R5).
+L4's own analogue of the closed-world default is documented in
 the [`negation-as-failure` library](../../reference/libraries/negation-as-failure.md).
 
 **3. Duals: "why not" is a real proof.** For every rule defining `p`,
@@ -282,8 +283,8 @@ computes values from given inputs, and its decision-support tooling
 (question ordering, the web wizard) reaches "what would it take?" by
 analysis rather than by abduction. When the bridge exports an L4 module,
 it emits one `interview` test per project with every input predicate
-declared `#abducible` — so the L4-authored rules gain this query mode on
-arrival in Blawx.
+declared `#abducible` (a boolean one both as true and as false) — so the
+L4-authored rules gain this query mode on arrival in Blawx.
 
 ## Defeasibility: the according_to / holds / defeated triple
 
@@ -360,8 +361,7 @@ Continue with the tutorial:
 
 ## Sources and further reading
 
-- Blawx: [blawx.com](https://www.blawx.com) ·
-  [github.com/Lexpedite/blawx](https://github.com/Lexpedite/blawx) (MIT).
+- Blawx: [github.com/Lexpedite/blawx](https://github.com/Lexpedite/blawx) (MIT).
   The Rock Paper Scissors Act, the New Bird Act, and the four-step
   Beginner's Guide arc are Blawx's own shipped documentation and examples;
   the screenshots above were taken in a locally-running container

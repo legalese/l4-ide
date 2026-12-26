@@ -1,9 +1,25 @@
 # Specification: TYPICALLY Keyword for Default Values
 
-**Status:** PARTIALLY LANDED (re-audited 2026-10-01 on `unstable` at `f9a504b77`).
-`TYPICALLY` is lexed, parsed and type-checked: literal values only, an explicit type required, rejected on a `TYPE` binder (`jl4-core/src/L4/TypeCheck.hs:1724-1767`, `jl4/examples/ok/typically-basic.l4`).
-**On a section `GIVEN` it is operational:** an unsupplied section binder takes its default, once per evaluation at the root, and an explicit `WITH` wins (`6c25d5771`, 2026-09-05; `jl4-core/src/L4/Discharge.hs:281-294`, `fillInDefault`; `doc/reference/types/TYPICALLY.md`).
-**On a rule's own `GIVEN` and on a `DECLARE` field it is operational at a named site:** a `WITH` call that leaves the input out, and a `WITH` construction that leaves the field out, take the default (W4 and W5 of `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2, built 2026-11-17 on `feat/typically-in-file`, not yet merged); a call or construction by position still gives every input.
+> Ruled for removal on 2026-12-10, and not yet removed.
+> Meng later called this decision a deprecation (2026-12-11).
+> `TYPICALLY` is still in `unstable` and in its prereleases.
+> `main` and the stable releases have no keyword and no type checking for it; `main` carries only TypeScript that reads a `typically` field of the ladder data, and comments and specs that name it (checked 2026-12-20 on `unstable` at `ee213e656` and `main` at `632d1af83`).
+> GM proposed on 2026-12-10 to record that `TYPICALLY` is to be removed, and Meng approved it, adding:
+> "Let's tag the branches so that we can come back to resume work on TYPICALLY if we ever change our mind.
+> But for now let's resolve to build alternative ways to achieve the same way of doing a default.
+> There's potentially a lot to unwind -- the typically spec has coupled together with a bunch of other language features Iirc."
+> Correcting that the same day: "Sorry not the same way of doing a default but allowing the author to specify default values"
+> So what has to be replaced is an author's ability to specify default values, not the way `TYPICALLY` behaves.
+> The first alternative, record update (`x BUT WITH field IS value`, `RECORD-UPDATE-SPEC.md`), was merged into `unstable` in legalese/l4-ide#995 on 2026-12-11; the removal of `TYPICALLY` is a later change.
+> This supersedes every ruling here and elsewhere that assumes `TYPICALLY` stays, including the 2026-12-09 ruling on payload-field defaults (legalese/l4-ide#990).
+> legalese/l4-ide#990 and #809 are not to be merged; #552 and #550, drafts of the same feature, are not to be merged either.
+> To resume the work, start from the tags under `archive/typically/`; `archive/typically/unstable-2026-12-10` is `unstable` with the feature as merged.
+> 2026-12-26: the reference pages and the authoring skill say "deprecated, to be removed" and teach the replacements (`doc/reference/types/defaults-without-typically.md`); the removal itself is later and not dated.
+
+**Status:** PARTIALLY LANDED (re-audited 2026-10-01 on `unstable` at `f9a504b77`; the sentence on W4 and W5 and the code citations in this header were corrected on 2026-12-04, and nothing else in the file was re-audited).
+`TYPICALLY` is lexed, parsed and type-checked: literal values only, an explicit type required, rejected on a name that stands for a kind of thing (`checkTypically`, `isTypicallyLiteral`, `checkTypicallyOpt` and `rejectTypicallyOnType` in `jl4-core/src/L4/TypeCheck.hs`; `jl4/examples/ok/typically-basic.l4`).
+**On a section `GIVEN` it is operational:** an unsupplied section `GIVEN` takes its default, once per evaluation at the root, and an explicit `WITH` wins (`6c25d5771`, 2026-09-05; `fillInDefault` in `jl4-core/src/L4/Discharge.hs`; `doc/reference/types/TYPICALLY.md`).
+**On a rule's own `GIVEN` and on a `DECLARE` field it is operational at a named site:** a `WITH` call that leaves the input out, and a `WITH` construction that leaves the field out, take the default (W4 and W5 of `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.2, built 2026-11-17, and merged to `unstable` on 2026-11-24 with #840); a call or construction by position still gives every input.
 **An `ASSUME` still keeps its default without using it** (W6 is deferred), and the PEVAL/PASSERT presumptive evaluation this spec proposes below is not implemented.
 Reintroduced by `27cd4770` (`feat(l4): reintroduce TYPICALLY as metadata-only default values`), hardened by `d6aca898`; the December 2025 revert history is retained beneath for the record.
 Ruling R8 (`IMPLICIT-PROPS-DESIGN.md` §11.5, 2026-09-04) gives `TYPICALLY` one behaviour everywhere; what remains to build is `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` (PR #525; its status header says what is built).

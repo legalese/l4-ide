@@ -1,7 +1,7 @@
 `map` with `double` and `testList`
-`_ over _` with `double` and `testList`
-`_ over _` with `addOne` and `_ over _` with `double` and `testList`
-`_ over _` with `square` and `testList`
-`_ over _` with `double` and `EMPTY`
-`_ over _` with `double` and list of 42
-`_ over _` with `square` and `testList`
+`double` over `testList`
+`addOne` over (`double` over `testList`)
+`square` over `testList`
+`double` over `EMPTY`
+`double` over (list of 42)
+`over` with `square` and `testList`

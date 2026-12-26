@@ -3,8 +3,12 @@ import {
   adoptTurn,
   applyCloudEvent,
   canCloneOrSync,
+  groupHistory,
+  isRunningEntry,
   mergeHistory,
   newCloudInfo,
+  relativeTime,
+  type HistoryEntry,
   rollbackOffer,
   type CloudConversation,
 } from './cloud-chat'
@@ -66,6 +70,131 @@ describe('mergeHistory', () => {
   })
 })
 
+describe('archived conversations', () => {
+  test('carry the mark from either list', () => {
+    const entries = mergeHistory(
+      [
+        {
+          id: 'conv-a',
+          title: 'A',
+          model: 'm',
+          createdAt: '2026-12-01T00:00:00Z',
+          lastActiveAt: '2026-12-01T00:00:00Z',
+          messageCount: 2,
+          archivedAt: '2026-12-02T00:00:00Z',
+        },
+        {
+          id: 'conv-b',
+          title: 'B',
+          model: 'm',
+          createdAt: '2026-12-01T00:00:00Z',
+          lastActiveAt: '2026-12-01T00:00:00Z',
+          messageCount: 2,
+        },
+      ],
+      [
+        {
+          sessionId: SID,
+          title: 'C',
+          created: 1,
+          lastActivity: 2,
+          state: 'sleeping',
+          archived: true,
+        },
+      ]
+    )
+    expect(Object.fromEntries(entries.map((e) => [e.id, e.archived]))).toEqual({
+      'conv-a': true,
+      'conv-b': false,
+      [`cloud:${SID}`]: true,
+    })
+  })
+})
+
+describe('isRunningEntry', () => {
+  const local: HistoryEntry = {
+    kind: 'local',
+    id: 'conv-a',
+    title: 'A',
+    lastActivity: 0,
+    archived: false,
+  }
+  const cloud = (state: Extract<HistoryEntry, { kind: 'cloud' }>['state']) =>
+    ({
+      kind: 'cloud',
+      id: `cloud:${SID}`,
+      sessionId: SID,
+      title: 'C',
+      lastActivity: 0,
+      archived: false,
+      state,
+    }) as HistoryEntry
+  const none = new Set<string>()
+
+  test('a local chat runs while a turn streams or waits for the user', () => {
+    expect(isRunningEntry(local, none, none)).toBe(false)
+    expect(isRunningEntry(local, new Set(['conv-a']), none)).toBe(true)
+    expect(isRunningEntry(local, none, new Set(['conv-a']))).toBe(true)
+  })
+
+  test('a cloud session runs while its compute is up', () => {
+    for (const state of ['starting', 'running', 'busy', 'waiting'] as const) {
+      expect(isRunningEntry(cloud(state), none, none)).toBe(true)
+    }
+    for (const state of ['sleeping', 'parked'] as const) {
+      expect(isRunningEntry(cloud(state), none, none)).toBe(false)
+    }
+  })
+})
+
+describe('groupHistory', () => {
+  test('groups by day, then month, in the order given', () => {
+    const now = new Date(2026, 11, 14, 15, 0)
+    const at = (d: Date, id: string): HistoryEntry => ({
+      kind: 'local',
+      id,
+      title: id,
+      lastActivity: d.getTime(),
+      archived: false,
+    })
+    const groups = groupHistory(
+      [
+        at(new Date(2026, 11, 14, 9, 0), 'today'),
+        at(new Date(2026, 11, 13, 22, 0), 'yesterday'),
+        at(new Date(2026, 11, 10, 9, 0), 'week'),
+        at(new Date(2026, 11, 2, 9, 0), 'month'),
+        at(new Date(2026, 9, 5, 9, 0), 'october'),
+      ],
+      now
+    )
+    expect(
+      groups.map(([label, rows]) => [label, rows.map((r) => r.id)])
+    ).toEqual([
+      ['Today', ['today']],
+      ['Yesterday', ['yesterday']],
+      ['Earlier this week', ['week']],
+      ['This month', ['month']],
+      ['October 2026', ['october']],
+    ])
+  })
+})
+
+describe('relativeTime', () => {
+  const NOW = Date.parse('2026-12-13T12:00:00Z')
+  test('steps from seconds to days', () => {
+    expect(relativeTime(NOW - 30_000, NOW)).toBe('just now')
+    expect(relativeTime(NOW - 5 * 60_000, NOW)).toBe('5m ago')
+    expect(relativeTime(NOW - 3 * 3_600_000, NOW)).toBe('3h ago')
+    expect(relativeTime(NOW - 2 * 86_400_000, NOW)).toBe('2d ago')
+  })
+  test('gives the day and month after a week, without the year', () => {
+    expect(relativeTime(new Date(2026, 8, 26, 12).getTime(), NOW)).toMatch(
+      /^26 Sept?$/
+    )
+    expect(relativeTime(new Date(2025, 5, 3, 9).getTime(), NOW)).toBe('3 Jun')
+  })
+})
+
 describe('turns this webview did not start', () => {
   test('adoptTurn adds one streaming bubble per turn', () => {
     const c = conv()
@@ -116,6 +245,25 @@ describe('turns this webview did not start', () => {
       'Check clause 4',
       '',
       'and clause 5',
+    ])
+    // The list is keyed on the id.
+    expect(new Set(c.turns.map((t) => t.id)).size).toBe(c.turns.length)
+  })
+
+  test('a replayed turn with two prompts gives each its own id', () => {
+    const c = conv()
+    for (const text of ['Check clause 4', 'and clause 5', 'and clause 6']) {
+      applyCloudEvent(c, {
+        type: 'user-message',
+        turnId: 't1',
+        text,
+        attachments: [],
+      })
+    }
+    expect(c.turns.map((t) => [t.id, t.content])).toEqual([
+      ['user:t1', 'Check clause 4'],
+      ['user:t1:1', 'and clause 5'],
+      ['user:t1:2', 'and clause 6'],
     ])
   })
 

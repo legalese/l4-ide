@@ -1,3 +1,4 @@
+-- Kept on ASSUME deliberately (IMPLICIT-PROPS-DESIGN.md §11.1, R0: ASSUME is deprecated): a probe with the same declarations and rules as jl4/examples/blawx/not-ok/arity-two.l4 (only its comments and @export text differ), which etc/migrate-assume.mjs keeps for the same reason: the signature-style arity-two input predicate is the shape under test.
 § `Arity two with a category subject`
 
 ASSUME Consequence IS A TYPE

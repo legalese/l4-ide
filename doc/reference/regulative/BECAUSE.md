@@ -42,7 +42,8 @@ GIVETH A DEONTIC Party Action
   WAITUNTIL 31
 ```
 
-The `#TRACE` result shows the breach with its party and reason: `BREACH BY Buyer BECAUSE "failed to pay 1000"`.
+The `#TRACE` result shows the breach with its party and reason, `BREACH BY Buyer BECAUSE "failed to pay 1000"`, and the instant it took effect, `AT 30`: the deadline, although it takes the tick at 31 to show it.
+`l4 run` prints that instant in its text, and so does the editor; `--json`'s `value` and `l4 explore` do not.
 
 `BREACH … BECAUSE` usually follows `LEST`, but it can stand wherever a rule can, for example after `HENCE` or in a branch of an `IF`.
 When a contract has several ways to fail, give each its own reason, and cite the clause or section it comes from, so a reader of the result knows which duty failed and why.
@@ -55,16 +56,18 @@ When a contract has several ways to fail, give each its own reason, and cite the
 LEST BREACH BY LIST Seller, Carrier BECAUSE "goods lost in transit"
 ```
 
-prints, when it fires:
+prints, when it fires under `MUST deliver WITHIN 10`, in the text:
 
 ```
 DEONTIC BREACHED:
   BREACH
-  BY Seller BECAUSE "goods lost in transit"
-  BY Carrier BECAUSE "goods lost in transit"
+  BY Seller BECAUSE "goods lost in transit" AT 10
+  BY Carrier BECAUSE "goods lost in transit" AT 10
 ```
 
-A breach blames at least one party, so a list with nobody in it is refused, and which check catches it depends on how it was written: a literal — `BY EMPTY`, or `BY (LIST)` with nothing inside — is an error when the file is checked, before anything runs; a computed list that turns out to be empty when the breach happens is an error when the rule runs, naming the clause. To blame nobody, write no `BY` at all.
+A breach blames at least one party, so a list with nobody in it is refused, and which check catches it depends on how it was written: a literal — `BY EMPTY`, or `BY (LIST)` with nothing inside — is an error when the file is checked, before anything runs; a computed list that turns out to be empty when the breach happens is an error when the rule runs, naming the clause.
+With no `BY`, a breach blames nobody, with one exception: a plain `LEST BREACH`, with no `BECAUSE` either, on one party's `MUST`, `SHANT` or `DO` means what leaving the `LEST` off means, and names that party, the action it owed and the deadline it missed, or for a `SHANT` the act that broke it ([HENCE and LEST](consequences.md#hence-and-lest)).
+So to blame nobody there, give a reason and no party: `LEST BREACH BECAUSE "…"`.
 
 When the party type is itself a `LIST` (a group as one party, `DEONTIC (LIST OF STRING) Action`), `BY` followed by such a list names that one party, not its members; a list of such lists names several. The checker can only tell the two readings apart once it knows the party type, so a `BREACH BY LIST …` written where nothing has fixed it yet — a definition with no `GIVETH`, or the first operand of a `RAND`/`ROR` in a definition with none — is refused when the file is checked, at the `BREACH`, and the message names the two fixes: put `GIVETH A DEONTIC <party> <action>` on the definition, or write the `PARTY` operand first. A `BY` under a `LEST` or `HENCE` always knows the party type, because the `PARTY` line above it fixed it.
 

@@ -3,6 +3,18 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: typically-overloaded-nested.l4
   Hidden: no
+  Range: 8:24-8:35
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `rate` of `scaled` the standard value 3.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+
+File: typically-overloaded-nested.l4
+  Hidden: no
   Range: 23:7-23:47
   Source: check
   Severity: DiagnosticSeverity_Error
@@ -60,6 +72,18 @@ File: typically-overloaded-nested.l4
       scaled (defined at typically-overloaded-nested.l4:27:8-14) of type scaled23
 
     but it is not a function, so it takes none.
+
+File: typically-overloaded-nested.l4
+  Hidden: no
+  Range: 34:26-34:37
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-typically
+  Message:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `markup` of `levy` the standard value 2.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
 
 File: typically-overloaded-nested.l4
   Hidden: no

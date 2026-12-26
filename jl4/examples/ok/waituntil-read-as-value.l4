@@ -1,0 +1,123 @@
+-- A rule that reads events can be given a WAITUNTIL, whose party and action are
+-- nobody's: two values of no declared type (legalese/l4-ide#1163).
+--
+-- Comparing them with EQUALS, or with a value in a pattern, is allowed and says
+-- no (`waituntil-any-party.l4`). Anything else that uses the party or the
+-- action as a value of the type the rule declared has nothing to work on: an
+-- ordering, arithmetic, APPEND, IF, AND, NOT, TOSTRING. Those stopped the run
+-- with "Internal error ... Please report this as a bug"; they now stop it with
+-- a message that says the event is a WAITUNTIL, and which part was used as what.
+--
+-- The ordinary event is read as it always was, and so is the WAITUNTIL's time.
+
+IMPORT prelude
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A BOOLEAN
+`more than 3` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN action > 3
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A NUMBER
+`one more` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN action PLUS 1
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A NUMBER
+`the total` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN sum (LIST action, 1)
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A STRING
+`who` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN party APPEND " did it"
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A STRING
+`who, as text` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN TOSTRING party
+
+GIVEN e IS AN EVENT BOOLEAN NUMBER
+GIVETH A NUMBER
+`if` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN IF party THEN 1 ELSE 0
+
+GIVEN e IS AN EVENT BOOLEAN NUMBER
+GIVETH A BOOLEAN
+`and` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN party AND TRUE
+
+GIVEN e IS AN EVENT BOOLEAN NUMBER
+GIVETH A BOOLEAN
+`not` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN NOT party
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A BOOLEAN
+`equals` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN action EQUALS 4
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A NUMBER
+`the time` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN time
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A STRING
+`encoded` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN JSONENCODE party
+
+GIVEN e IS AN EVENT TIME NUMBER
+GIVETH A NUMBER
+`the hour` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN TIME_HOUR party
+
+-- a duty whose deadline is the action of an event
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A DEONTIC STRING STRING
+`duty from the action` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN PARTY "ann" MUST "pay" WITHIN action
+
+`duty from the action of a WAITUNTIL` MEANS `duty from the action` (WAITUNTIL 2)
+
+-- an event somebody acted in: read as before
+#EVAL `more than 3` (EVENT "ann" 4 1)
+#EVAL `one more` (EVENT "ann" 4 1)
+#EVAL `the total` (EVENT "ann" 4 1)
+#EVAL `who` (EVENT "ann" 4 1)
+#EVAL `who, as text` (EVENT "ann" 4 1)
+#EVAL `if` (EVENT TRUE 4 1)
+#EVAL `and` (EVENT TRUE 4 1)
+#EVAL `not` (EVENT TRUE 4 1)
+
+-- a WAITUNTIL: equality says no, and the time is its time
+#EVAL `equals` (WAITUNTIL 2)
+#EVAL `the time` (WAITUNTIL 2)
+
+-- a WAITUNTIL: the rest stop, and say why
+#EVAL `more than 3` (WAITUNTIL 2)
+#EVAL `one more` (WAITUNTIL 2)
+#EVAL `the total` (WAITUNTIL 2)
+#EVAL `who` (WAITUNTIL 2)
+#EVAL `who, as text` (WAITUNTIL 2)
+#EVAL `if` (WAITUNTIL 2)
+#EVAL `and` (WAITUNTIL 2)
+#EVAL `not` (WAITUNTIL 2)
+#EVAL `encoded` (WAITUNTIL 2)
+#EVAL `the hour` (WAITUNTIL 2)
+
+#TRACE `duty from the action of a WAITUNTIL` AT 0 WITH
+  PARTY "ann" DOES "pay" AT 1

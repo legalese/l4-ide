@@ -8,6 +8,8 @@ module L4.TemporalContext
   -- * Context-read fingerprints (T6: thunk memoization vs temporal scopes)
   , ReadObs (..)
   , CtxReads (..)
+  , LedgerReadKey
+  , LedgerNow (..)
   , noReads
   , hasReads
   , validFor
@@ -16,6 +18,10 @@ where
 
 import Base
 import qualified Base.Text as Text
+import qualified Data.IntSet as IntSet
+import Data.IntSet (IntSet)
+import qualified Base.Map as Map
+import L4.Parser.SrcSpan (SrcRange)
 import Data.Time (Day, UTCTime (..), secondsToDiffTime)
 
 -- | Multi-axis temporal context carried during evaluation.
@@ -51,11 +57,12 @@ data TemporalContext = TemporalContext
     -- ^ LATENT axis: no reader exists yet (see READER CONTRACT).
   , tcDocumentTimezone :: !(Maybe Text.Text)
     -- ^ IANA timezone name (e.g. "Asia/Singapore"). Read by
-    -- TODAY\/NOW\/CURRENTTIME\/TIMEZONE\/TODATETIME and JSON DATETIME
-    -- decoding. Value-affecting access must go through
+    -- TODAY\/NOW\/CURRENTTIME\/TIMEZONE\/TODATETIME\/DATETIME_FROM_TEXT and JSON
+    -- DATETIME decoding. Value-affecting access must go through
     -- @readTcDocumentTimezone@ (see READER CONTRACT).
   }
   deriving stock (Eq, Show, Generic)
+  deriving anyclass NFData
 
 -- | Clauses supported by the runtime EVAL construct.
 data EvalClause
@@ -158,7 +165,7 @@ data CtxReads = MkCtxReads
     -- system-time/timezone reads its fallback chain performs)
   , crLedgerWrite :: !Bool
     -- ^ STATE-AS-LEDGER write-poison bit: did the force APPEND to the ledger
-    -- (a RECORD\/COMMIT\/ATTEST\/NOTIFY)? A re-force would append the write
+    -- (a RECORD\/COMMIT\/ATTEST\/ADVISE)? A re-force would append the write
     -- AGAIN (a double-write visible to @RECALL ALL@\/provenance), so a force
     -- with this bit is cached as a plain 'WHNF' (snapshot at first force:
     -- the write fires exactly once, every later use shares the first-force
@@ -170,15 +177,37 @@ data CtxReads = MkCtxReads
     -- since smucclaw\/l4-ide#914 a RECALL's result DEPENDS on the ambient
     -- temporal axes (recorded into this same fingerprint by @finishRead@),
     -- so a read-only ledger force is cached as a 'WHNFWhen' keyed on those
-    -- axes: SNAPSHOT PER TEMPORAL SCOPE. Under an unchanged context the
-    -- first-force value is re-served (the fingerprint deliberately does NOT
-    -- track the ledger, so later writes stay invisible to the shared thunk
-    -- — the pre-bitemporal per-directive snapshot, restricted per scope);
-    -- under a different context the thunk re-forces against the CURRENT
-    -- ledger, giving each scope its own snapshot. This bit does not veto
-    -- 'validFor'; it exists so read-ness propagates through the Semigroup
-    -- and future work can key on it (e.g. a ledger version in the
-    -- fingerprint).
+    -- axes: SNAPSHOT PER TEMPORAL SCOPE. It is also keyed on the ledger's
+    -- version ('crLedgerVersion'): a thunk that read the ledger is re-forced
+    -- once the ledger has changed, so a rule with no inputs that reads the
+    -- record answers as the same read written inline does (NORM-LOG-SPEC N12,
+    -- option D, ruled 2026-10-26; smucclaw\/l4-ide#1034, legalese\/l4-ide#1237).
+    -- A use served from the cache makes no read of its own; 'crLedgerReads'
+    -- is what lets the check on two sides see it (legalese\/l4-ide#1264).
+    -- This bit itself does not veto 'validFor'; it exists so read-ness
+    -- propagates through the Semigroup.
+  , crLedgerVersion :: !(ReadObs Int)
+    -- ^ the ledger's version ('L4.Evaluate.Ledger.storeVersion') when the force
+    -- read it. A cache entry that read the ledger is valid only while the
+    -- version is the same: any write, settle or reach since makes it stale.
+  , crLedgerParty :: !(ReadObs Text.Text)
+    -- ^ for a bare @RECALL@, which reads the acting party's own record, the
+    -- party that was acting. A name for such a read gives each party its own
+    -- answer, as the read written in place does; a read that names whose
+    -- record it reads (@OFFICIAL's@, @P's@) records nothing here.
+  , crWrites :: !IntSet
+    -- ^ NORM-LOG-SPEC N18: the serials of the ledger writes, made inside an
+    -- @ROR@'s alternative, that the force made or was served. It decides
+    -- nothing about caching ('hasReads' ignores it and so does 'validFor'):
+    -- the @UpdateThunk@ arm remembers the thunk, so that a later serve of its
+    -- value is counted as that operand reaching the writes.
+  , crLedgerReads :: !(Map.Map LedgerReadKey (Maybe SrcRange))
+    -- ^ legalese/l4-ide#1264: the ledger reads the force made (or was served
+    -- from a thunk that had made), each with the place of its @RECALL@. Like
+    -- 'crWrites' it decides nothing about caching ('hasReads' ignores it and
+    -- so does 'validFor'): the @UpdateThunk@ arm remembers the thunk, so that
+    -- a later serve of its value, which makes no read of its own, is shown to
+    -- the check on two sides as the read it stands for.
   , crNormRead :: !Bool
     -- ^ NORM-LOG-SPEC N4b (built by Claude 2026-11-24, pending Meng's review):
     -- did the force READ THE NORM LOG (an @OUTSTANDING@, @EVER FAILED@,
@@ -191,20 +220,40 @@ data CtxReads = MkCtxReads
   }
   deriving stock (Eq, Show)
 
+-- | A ledger read as the check on two sides tells it apart: whose ledger
+-- (@Nothing@ for the official record, @Just party@ for one party's own), which
+-- cell, and whether it was a @RECALL ALL@.
+type LedgerReadKey = (Maybe Text.Text, Text.Text, Bool)
+
 instance Semigroup CtxReads where
-  MkCtxReads a b v rv w r n <> MkCtxReads a' b' v' rv' w' r' n' =
-    MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r || r') (n || n')
+  -- 'noReads' is the identity, and almost every force merges two of them (it
+  -- reads nothing of the context): handing back the other side allocates
+  -- nothing, where the field-by-field merge allocated a record each time
+  l <> r
+    | r == noReads = l
+    | l == noReads = r
+    | otherwise = case (l, r) of
+        (MkCtxReads a b v rv w r0 lv lp s ls n, MkCtxReads a' b' v' rv' w' r0' lv' lp' s' ls' n') ->
+          MkCtxReads (a <> a') (b <> b') (v <> v') (rv <> rv') (w || w') (r0 || r0') (lv <> lv') (lp <> lp') (s <> s') (Map.union ls ls') (n || n')
 
 instance Monoid CtxReads where
   mempty = noReads
 
+-- | What a ledger read depends on besides the temporal context, as it stands
+-- when a cached read is served: the ledger's version and the acting party.
+data LedgerNow = MkLedgerNow
+  { lnVersion :: !Int
+  , lnParty   :: !Text.Text
+  }
+  deriving stock (Eq, Show)
+
 -- | The empty fingerprint: no axis was read.
 noReads :: CtxReads
-noReads = MkCtxReads NotRead NotRead NotRead NotRead False False False
+noReads = MkCtxReads NotRead NotRead NotRead NotRead False False NotRead NotRead IntSet.empty Map.empty False
 
 -- | Did this force observe the temporal context at all?
 hasReads :: CtxReads -> Bool
-hasReads r = r /= noReads
+hasReads r = r {crWrites = IntSet.empty, crLedgerReads = Map.empty} /= noReads
 
 -- | Is a cached value tagged with these observations still valid under the
 -- given context? 'NotRead' axes are ignored; a 'ReadEq' axis must match the
@@ -215,15 +264,20 @@ hasReads r = r /= noReads
 -- A fingerprint carrying 'crLedgerWrite' never validates: re-forcing such a
 -- force is NOT a deterministic replay (it would re-append the write). The
 -- evaluator never installs such a cache in the first place (it installs a
--- plain WHNF instead); this arm is defensive. 'crLedgerRead' deliberately
--- does NOT veto: a read-only ledger force is valid exactly while its
--- recorded temporal axes match (snapshot per temporal scope — see the field
--- doc on 'crLedgerRead'). A fingerprint carrying 'crNormRead' never
--- validates either: the norm log changes between two uses of a shared thunk.
-validFor :: TemporalContext -> CtxReads -> Bool
-validFor tc r =
+-- plain WHNF instead); this arm is defensive. 'crLedgerRead' does not veto:
+-- a read-only ledger force is valid while its recorded temporal axes match
+-- (snapshot per temporal scope — see the field doc on 'crLedgerRead') and
+-- the ledger is at the version it read ('crLedgerVersion') and, for a bare
+-- @RECALL@, the same party is acting ('crLedgerParty'; the second argument
+-- is the ledger and the acting party now). A fingerprint carrying 'crNormRead'
+-- never validates either: the norm log changes between two uses of a shared
+-- thunk.
+validFor :: TemporalContext -> LedgerNow -> CtxReads -> Bool
+validFor tc now r =
   not r.crLedgerWrite
     && not r.crNormRead
+    && axisValid now.lnVersion r.crLedgerVersion
+    && axisValid now.lnParty r.crLedgerParty
     && axisValid tc.tcSystemTime r.crSystemTime
     && axisValid tc.tcDocumentTimezone r.crDocumentTimezone
     && axisValid tc.tcValidTime r.crValidTime

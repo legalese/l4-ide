@@ -25,8 +25,8 @@ There are two kinds of store:
 ## Writing: `RECORD`, `COMMIT`, `ATTEST`
 
 - `RECORD <cell> IS <v>` — append to the **acting party's own** ledger.
-- `RECORD <party>'s <cell> IS <v>` — recipient-qualified write into **party q's own** ledger (the NOTIFY
-  mechanism; see below).
+- `RECORD <party>'s <cell> IS <v>` — recipient-qualified write into **party q's own** ledger (an
+  `ADVISE` write; see below).
 - `COMMIT <cell> IS <v>` / `ATTEST <cell> IS <v>` — append to the shared **official record**.
   (`COMMIT`/`ATTEST` always target the official record; there is no party qualifier on them.)
 
@@ -77,7 +77,7 @@ Both need an `unstable` build, like the rest of this page (main 1.6.109 does not
 
 **`RECALL ALL` ignores a valid-time pin.**
 Under `EVAL UNDER VALID TIME t`, plain `RECALL` returns the write in force at `t`, but `RECALL ALL` still returns every write to the cell, including writes in force only after `t`.
-This is deliberate: `RECALL ALL` is a whole-history read (`jl4-core/src/L4/EvaluateLazy/Machine.hs:4500-4503`).
+This is deliberate: `RECALL ALL` is a whole-history read (`jl4-core/src/L4/EvaluateLazy/Machine.hs:6232-6238` on `unstable` `d9bbb37`).
 The system-time bound does apply to it: under `EVAL AS OF SYSTEM TIME t`, a write made after `t` is left out of both reads.
 To get the value in force on a date, use plain `RECALL` under the pin.
 
@@ -94,33 +94,30 @@ To get the value in force on a date, use plain `RECALL` under the pin.
 -- LIST 7, 0: the write was made after 2020, so as of 2020 there is none
 ```
 
-**A definition with no parameters that reads the ledger is evaluated once per temporal scope.**
-Within one directive, its first use computes the value, and a later use in the same scope is given that same value, even if the ledger was written in between.
-A use in a different scope (inside another `EVAL AS OF SYSTEM TIME` or `EVAL UNDER VALID TIME`) computes it again.
-To read the ledger afresh at every use, give the definition a parameter.
-This is the designed behaviour, locked by `jl4/examples/ok/ledger/record-thunk-once.l4:51-65`; whether a named helper should be re-served like this is open in smucclaw/l4-ide#1034.
+**A definition with no parameters that reads the ledger is read again once the ledger has changed, and once per temporal scope.**
+Within one directive, its first use computes the value, and a later use in the same scope is given that same value only while nothing has been recorded in between.
+A use after a write computes it again, and so does a use in a different scope (inside another `EVAL AS OF SYSTEM TIME` or `EVAL UNDER VALID TIME`).
+So a definition with no parameters reads the record as a `RECALL` written at the use would (NORM-LOG-SPEC N12, option D; legalese/l4-ide#1237).
+A use that is given the answer it already has is still checked as the `RECALL` written at the use would be, so inside the two sides of a `RAND` or an `ROR` it is refused where that is refused, whichever side comes first (legalese/l4-ide#1264).
+A bare `RECALL`, which names no owner, reads the record of the party who is acting, so such a definition gives each party its own answer (legalese/l4-ide#1259); `RECALL OFFICIAL's` and `RECALL P's` do not depend on who is acting.
+Before that was built, a later use in the same scope got the first answer even after a write, and a parameter was the way to read afresh; `jl4/examples/ok/ledger/record-thunk-once.l4` locks the new behaviour.
 
 ```l4
 `rate or zero` MEANS fromMaybe 0 (RECALL `rate`)
 
 #EVAL LIST `rate or zero`, (RECORD `rate` IS 7), `rate or zero`
--- LIST 0, 7, 0: the second use is given the first use's 0
-
-GIVEN `default` IS A NUMBER
-GIVETH A NUMBER
-`rate or` MEANS fromMaybe `default` (RECALL `rate`)
-
-#EVAL LIST (`rate or` 0), (RECORD `rate` IS 7), (`rate or` 0)
--- LIST 0, 7, 7: with a parameter, each use reads the ledger
+-- LIST 0, 7, 7: the second use reads the ledger again, because the 7 was recorded in between
 ```
+
+A definition that also records (it holds a `RECORD` or a `COMMIT`) is worked out once, so that its record is made once.
 
 ---
 
-## Recipient-qualified `RECORD` (NOTIFY)
+## Recipient-qualified `RECORD` (ADVISE)
 
 `RECORD <party>'s <cell> IS <v>` writes into **party q's own** ledger — the symmetric WRITE to the cross-party
 read `RECALL <party>'s <cell>`. The acting party performs the write; the value lands in the _recipient's_ ledger,
-keyed by the same party key the cross-party `RECALL` reads (provenance source `NOTIFY`). This **is** the NOTIFY
+keyed by the same party key the cross-party `RECALL` reads (provenance source `ADVISE`, which is also the verb the ledger listing prints for it; earlier builds printed `NOTIFY`). This **is** the whole
 mechanism — there is no new keyword; "giving notice" is just a recipient-qualified `RECORD`:
 
 ```l4
@@ -163,7 +160,7 @@ PARTY P MUST serve WITHIN 10
   (`HENCE`/`LEST`); constitutive predicates _`RECALL`_ from it. A single event can both advance the contract and
   record a fact.
 - **Epistemic modals as a thin cap on the ledger.** "Giving notice" = a write into the recipient's epistemic
-  state — `RECORD <recipient>'s <cell> IS <v>` (the recipient-qualified RECORD / NOTIFY mechanism, above);
+  state — `RECORD <recipient>'s <cell> IS <v>` (the recipient-qualified `RECORD`, above);
   "notify the world" = `COMMIT` to the official record (anyone can `RECALL OFFICIAL's …` it); "was notified" /
   "is aware that" = a `RECALL <recipient>'s <cell>` projection.
 - **Operative vs forensic framing.** Prefer writing the _live_ contract (e.g. a tenancy agreement) authored at
@@ -172,6 +169,21 @@ PARTY P MUST serve WITHIN 10
   contract.
 
 ---
+
+## Two limits a running tally meets
+
+**A record's stamp is the time the evaluation ran, not the trace's date.**
+In a `#TRACE` whose events are dated in May and June 2026, `l4 run` lists every `COMMIT` with `at=` the moment of the run.
+Put a date the contract needs inside the recorded value.
+
+**A read on one side of a `RAND` or an `ROR` of a record the other side makes is refused in some orders.**
+`l4 check` warns `lint/sibling-ledger-read` on an `ROR` that runs one side after the other (one with a side that can refuse, uses an assumed name or holds an `EVERY … ONCE`) and whose sides read each other's records, and `l4 run` stops with an error when the answer would depend on which side ran first; `doc/reference/regulative/consequences.md`, the list headed "What this does **not** promise", says which orders are refused.
+Two copies of one rule joined by `RAND` are each offered every event, so both take the same event and each makes its own record: two records, as Meng ruled on 2026-12-24 (NORM-LOG-SPEC N19, legalese/l4-ide#1252).
+A `RECALL ALL` lists both and a count over it counts both; a plain `RECALL` gives the last.
+That is the ruling for the two sides of an "and", a `RAND` (or the members of an `EVERY`); over the two alternatives of an `ROR` a `RECALL ALL` of two equal records is still refused (assumed, not ruled), so an `ROR` of charging and booking that calls itself still stops at run time.
+`l4 check` warns (`lint/same-rule-on-both-sides`) where the same rule, with the same inputs as written, stands more than once in one chain of `RAND`s and makes a record; to keep the copies apart, number the instances (a charge number in the act) so that each takes only its own, and the warning goes.
+That warning does not see a rule that starts itself again through a `HENCE`; another does (`lint/starts-again-beside-open-sides`, legalese/l4-ide#1304): a tally written as a `RAND` of charging, paying and booking that calls itself runs, and counts every record of every copy, and `l4 check` says so.
+Entry 5.13 of `source-patterns/05-duties-powers-consequences.md` is a worked tally inside these limits, and its probes in `entry-probes/` show what each shape does.
 
 ## Reference files (in the l4-ide repo)
 

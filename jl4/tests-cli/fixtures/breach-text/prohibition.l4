@@ -1,0 +1,17 @@
+-- A broken prohibition and a missed MUST, each in a trace of its own
+-- (smucclaw/l4-ide#1167). The prohibition is reported as a violation at the
+-- instant of the act that broke it; the missed MUST keeps its wording.
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Act IS ONE OF sublet, repair
+
+GIVETH A DEONTIC Party Act
+strict MEANS PARTY Tenant SHANT sublet WITHIN 10
+
+GIVETH A DEONTIC Party Act
+`must repair` MEANS PARTY Landlord MUST repair WITHIN 5
+
+#TRACE strict AT 0 WITH
+    PARTY Tenant DOES sublet AT 3
+
+#TRACE `must repair` AT 0 WITH
+    WAITUNTIL 6

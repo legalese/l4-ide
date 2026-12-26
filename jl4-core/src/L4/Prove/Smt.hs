@@ -12,12 +12,19 @@
 -- SMT-LIB @|pi|@ and @pi@ are the same symbol, and Z3 5.1.0 rejects a user
 -- declaration that clashes with a built-in name such as @pi@. A prefix that no
 -- theory symbol starts with is what makes the clash impossible.
+-- One place writes such a symbol without its bars: the index of a
+-- constructor's tester ('constructorTester'), which cvc5 1.1.2 refuses as a
+-- quoted symbol. A constructor's name is spelled by 'simpleName' instead of
+-- 'escapeName', so that its symbol is always a simple one.
 module L4.Prove.Smt
   ( SExpr (..)
   , renderSExpr
   , renderScript
   , userSymbol
   , escapeName
+  , simpleName
+  , constructorTester
+  , bareIfSimple
   , duplicateDeclarations
   , realLit
   , readRational
@@ -32,6 +39,7 @@ import qualified Data.Char as Char
 import Data.Ratio (denominator, numerator, (%))
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
+import Numeric (showHex)
 
 -- | An s-expression. An 'Atom' is printed exactly as it is held, so a quoted
 -- symbol keeps its bars.
@@ -53,6 +61,48 @@ renderScript = Text.unlines . map renderSExpr
 -- 'escapeName'.
 userSymbol :: Text -> Text -> Text
 userSymbol prefix name = "|" <> prefix <> escapeName name <> "|"
+
+-- | The tester @((_ is c) s)@: does @s@ hold the constructor @c@?
+--
+-- The constructor is written bare when 'bareIfSimple' allows it. SMT-LIB 2.6
+-- (§3.3) lets an index be any symbol, quoted or not, but cvc5 1.1.2 refuses a
+-- quoted one ("Expected index while parsing indexed identifier, got
+-- `|l4C_red|` (QUOTED_SYMBOL)", measured 2026-12-03); z3 4.8.12 reads both
+-- spellings. Every constructor symbol is simple ('simpleName'); one that was
+-- not would keep its bars, and cvc5 1.1.2 could not read its tester.
+constructorTester :: Text -> SExpr -> SExpr
+constructorTester ctor s = SList [SList [Atom "_", Atom "is", Atom (bareIfSimple ctor)], s]
+
+-- | A quoted symbol the prove lowering made, without its bars, when the text inside
+-- is an SMT-LIB simple symbol; otherwise the symbol unchanged. SMT-LIB 2.6
+-- (§3.1) makes @|s|@ and @s@ one symbol when @s@ is simple: ASCII letters,
+-- digits and @~!\@$%^&*_-+=<>.?/@, not starting with a digit, and not a
+-- reserved word. The text must also start with @l4@, as every prefix
+-- 'userSymbol' and the lowering use does: no reserved word, theory symbol or
+-- symbol reserved for the solver (those starting with @\@@ or @.@) does.
+bareIfSimple :: Text -> Text
+bareIfSimple sym = case Text.stripPrefix "|" sym >>= Text.stripSuffix "|" of
+  Just inner | "l4" `Text.isPrefixOf` inner, Text.all simpleSymbolChar inner -> inner
+  _ -> sym
+
+-- | Spell an L4 name in the characters of an SMT-LIB simple symbol only,
+-- INJECTIVELY, for a constructor's symbol ('constructorTester'). @_@ is the
+-- escape character: @__@ is @_@, and @_u@ starts the lower-case hexadecimal
+-- code point of any character a simple symbol cannot hold (a space, a letter
+-- outside ASCII, @#@, @|@ …), ended by @_@. So @pale blue@ is
+-- @pale_u20_blue@. Wherever a character's spelling begins, @_@ is followed by
+-- @_@ or @u@, so the text decodes left to right in exactly one way.
+simpleName :: Text -> Text
+simpleName = Text.concatMap \case
+  '_' -> "__"
+  c | simpleSymbolChar c -> Text.singleton c
+    | otherwise -> "_u" <> Text.pack (showHex (Char.ord c) "") <> "_"
+
+-- | A character an SMT-LIB 2.6 simple symbol may hold (§3.1): an ASCII letter,
+-- a digit, or one of @~!\@$%^&*_-+=<>.?/@.
+simpleSymbolChar :: Char -> Bool
+simpleSymbolChar c = Char.isAsciiUpper c || Char.isAsciiLower c || Char.isDigit c
+  || c `elem` ("~!@$%^&*_-+=<>.?/" :: String)
 
 -- | Escape an L4 name for the inside of a quoted symbol, INJECTIVELY.
 --

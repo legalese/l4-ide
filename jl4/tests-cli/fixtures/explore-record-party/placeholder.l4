@@ -1,0 +1,63 @@
+-- legalese/l4-ide#1358, found by its review: a party that holds a recorded value
+-- that is worked out when it is needed. For a reader that evaluates nothing such a
+-- part is a placeholder, a text written as an ellipsis ('laterPlaceholder'), and
+-- reading it as the text it looks like made two different parties one state: the
+-- Carol path and the Bob path below are different histories (a run of the Carol
+-- path commits `closed`), and `--always "never closed"` said that it holds.
+-- The placeholder is told apart by its address, so the property is violated.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF note, choose, pick, take, close, prep
+DECLARE Who HAS
+  heavy IS A NUMBER
+  name IS A STRING
+
+gone MEANS Who 0 "gone"
+rex MEANS Who 0 "R"
+
+GIVETH A DEONTIC Who Act
+`the rest` MEANS
+  PARTY rex MAY close PROVIDED (RECALL `mine`) EQUALS (JUST TRUE) WITHIN 9 HENCE COMMIT `closed` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Who Act
+late MEANS
+  PARTY (fromMaybe gone (RECALL OFFICIAL's `who`)) MUST take WITHIN 3
+  HENCE FULFILLED
+  LEST (COMMIT `who` IS gone HENCE `the rest`)
+
+GIVEN w IS A Who
+GIVETH A DEONTIC Who Act
+`keep` w MEANS
+  PARTY rex MUST pick PROVIDED (w's name) EQUALS (w's name) AND (gone's name) EQUALS "gone" AND (gone's heavy) EQUALS 0 WITHIN 1
+  HENCE COMMIT `who` IS w HENCE late
+
+GIVETH A DEONTIC Who Act
+start MEANS
+  PARTY (Who (sum (range 1 3000)) "Carol") MUST note WITHIN 1
+  HENCE RECORD `mine` IS TRUE HENCE
+    (PARTY rex MUST choose WITHIN 1
+       HENCE `keep` (Who (sum (range 1 3000)) "Bob")
+       LEST `keep` (Who (sum (range 1 3000)) "Carol"))
+
+GIVEN closed IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never closed` MEANS null closed
+
+#TRACE start AT 0 WITH
+  WAITUNTIL 0
+
+-- the Carol path: Carol notes, rex lets `choose` lapse (keep Carol), rex picks, Carol lets `take` lapse, rex closes
+#TRACE start AT 0 WITH
+  PARTY (Who (sum (range 1 3000)) "Carol") DOES note AT 0
+  PARTY (Who 0 "R") DOES pick AT 2
+  PARTY (Who 0 "R") DOES close AT 7
+  WAITUNTIL 8
+
+-- the Bob path: Carol notes, rex chooses (keep Bob), rex picks, Bob lets `take` lapse, rex tries to close
+#TRACE start AT 0 WITH
+  PARTY (Who (sum (range 1 3000)) "Carol") DOES note AT 0
+  PARTY (Who 0 "R") DOES choose AT 0
+  PARTY (Who 0 "R") DOES pick AT 0
+  PARTY (Who 0 "R") DOES close AT 5
+  WAITUNTIL 6

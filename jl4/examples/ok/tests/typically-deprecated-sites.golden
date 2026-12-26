@@ -1,0 +1,72 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+typically-deprecated-sites.l4:15:26-39:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `colour` of `Paint` the standard value Red.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-deprecated-sites.l4:16:26-37:
+  I found a problem while checking the type declaration of `Paint`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `coats` of `Paint` the standard value 2.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-deprecated-sites.l4:20:33-44:
+  I found a problem while checking the type declaration of `Shape`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the field `radius` of `Circle` the standard value 1.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-deprecated-sites.l4:24:25-37:
+  I found a problem while checking the definition of `with grace`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `grace` of `with grace` the standard value 14.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-deprecated-sites.l4:31:21-33:
+  I found a problem while checking the definition of `stock paint`:
+    WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one builds `Paint` from the standard value of every field.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-deprecated-sites.l4:34:8-20:
+  I found a problem while checking the assumption of `usual rate`:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+    
+      `usual rate`
+    
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+    
+      § <heading>
+          GIVEN `usual rate` IS A NUMBER
+    
+    This one carries TYPICALLY 3. TYPICALLY is deprecated, and is to be
+    removed. As an ASSUME its default is checked and kept, but a run never takes
+    it, so the GIVEN above leaves it off, and the file does what it does now.
+    The manual says how a fact takes a value when a case leaves it out:
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+    
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+    
+    The manual explains the move: doc/reference/types/ASSUME.md.
+typically-deprecated-sites.l4:38:34-45:
+  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+  This one gives the section input `the rate` the standard value 3.
+  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+typically-deprecated-sites.l4:43:1-25:
+  assertion satisfied
+  NOTE: the rate took its default 3 (declared at typically-deprecated-sites.l4:38:44-45)
+typically-deprecated-sites.l4:44:1-48:
+  assertion satisfied
+  NOTE: grace took its default 14 (declared at typically-deprecated-sites.l4:24:35-37)
+typically-deprecated-sites.l4:45:1-39:
+  assertion satisfied
+  NOTE: coats took its default 2 (declared at typically-deprecated-sites.l4:16:36-37)

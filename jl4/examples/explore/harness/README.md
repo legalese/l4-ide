@@ -28,7 +28,7 @@ make -C jl4/examples/explore/harness check OUT=<work dir>
 | `JOBS`                  | tool runs at a time                                 | 4                                                           |
 
 The `l4` must have `l4 explore --emit`: an `l4` installed before the explorer cannot run this, so the harness looks for this tree's build first and says which binary it used.
-Finding that build runs `cabal list-bin`, which is a `cabal` in this tree; while another `cabal` builds here, set `L4` instead (two at once corrupt each other, l4-ide's `CLAUDE.md` §2.1).
+Finding that build runs `cabal list-bin`, which is a `cabal` in this tree; while another `cabal` builds here, set `L4` instead (two at once corrupt each other, l4-ide's `AGENTS.md` §2.1).
 Everything the run writes, emitted models, logs, TLC's state directories and Java's temporary files among them, goes to the work directory; it writes nothing into the tree.
 It needs Python 3.9 or later and nothing outside the standard library.
 
@@ -46,6 +46,11 @@ A tool named by its variable that is not there, or is not what it says, is a fai
 ## What it checks
 
 On 2026-10-26, with the `l4` built from the explore branch (`mengwong/lowering-explore`), mCRL2 202607.0, TLC 2.19 on Java 21 and NuSMV 2.7.0, the run made 287 checks and passed all of them, in 40 to 50 seconds with `JOBS=4`, under Python 3.9 and 3.14.
+On 2026-12-15, with the `l4` installed from `unstable` at `9e4d6f1a1f74` and this harness at the commit that reads `NOTIFY` rows, mCRL2 202607.0 (arm64), TLC from the `tla2tools.jar` of the tlaplus `v1.8.0` release (it reports `TLC2 Version 2026.12.15.015602`, rev `5e4bb0c`) on Java 14.0.1 and NuSMV 2.7.1, the run made 287 checks and passed all of them, with and without `RELEASE=1`, in about 40 seconds with `JOBS=4`.
+NuSMV 2.7.1's macOS archive is x86_64 only and links libraries under `/opt/local/lib`; that run used a copy whose three load paths were rewritten to system copies (`install_name_tool -change`) and re-signed ad hoc.
+Earlier the same day, before that fix, the run failed 46 of the 287 checks: `l4 run` had begun printing a recipient-qualified `RECORD` as `NOTIFY` (#868), and the parser dropped those rows.
+`l4 run` prints that row as `ADVISE` (renamed by Meng's ruling of 2026-12-15, NORM-LOG-SPEC §6.1 N5), and the harness reads `ADVISE` and no longer reads `NOTIFY`.
+An `l4` built between #868 and that rename prints `NOTIFY`, and each replay with such a row then fails with "l4 run printed a ledger line the harness does not read: <the row>; see <directory>/l4-run.log", and the run carries on with the others.
 
 **Exploration.**
 Each fixture of `fixtures.tsv` is explored once per fairness variant it names, with the seven properties of `properties.tsv`, `--json` and `--emit`.
@@ -55,7 +60,8 @@ The exploration must be complete (frontier exhausted, nothing refused, nothing u
 Each vendored reference and its relabelled mCRL2 source must have the SHA-256 that `PROVENANCE.md` pins, and `mcrl22lps` then `lps2lts` must rebuild the reference byte for byte from its source.
 
 **The bisimulation (§6.2).**
-The emitted `.aut` must be the graph of the JSON, edge for edge.
+The emitted `.aut` must be the graph of the JSON, edge for edge, followed by the self-loops that label a state in breach (a state with no edge gets none).
+Those loops must be what the JSON's `breached` and `breach` say, and they are left out of the comparison with the references, which have none.
 Its labels are rewritten by `labels.tsv`, the act table of the fixtures' README; a label with no row, or two acts sent to one reference label, fails the run, because an unmapped label passed through or a merge could make two different graphs bisimilar.
 Then `ltscompare -ebisim` and `ltscompare -ebranching-bisim` against the reference must print `true`, and the counts must match: 12/21, 15/30, 10/21.
 Two controls show the comparison can answer no: the same graph less its first edge out of the outset is not bisimilar to its reference (distinguishing formula `!(<step(BobBuys)>true)`), and D1's graph is not bisimilar to D3's reference (`<step(CheckBought)><step(Buy)>true`, which the harness prints back as a `#TRACE` of D1).

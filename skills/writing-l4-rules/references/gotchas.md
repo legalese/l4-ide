@@ -221,19 +221,43 @@ arguments. All four were measured at the head of a segment and all four check (p
 `clause 9: the cap on` n
 ```
 
-Two limits on what a segment can be:
+Two limits on how a pattern can be written:
 
 - **No segment may contain `--`.** That is the comment marker and backticks do not protect it: the
   definition silently ends at the segment before it, so the head is defined at the wrong arity and
   the rest of the line becomes a free identifier. You get two errors and neither says "comment"
   (probe `g12b-mixfix-comment-marker.l4`, exit 1).
-- **A pattern with exactly ONE argument may not end with a keyword segment.**
-  `` `the sum of` n `rounded down` `` registers `` `the sum of` `` at arity 1 and leaves
-  `` `rounded down` `` undefined; the call site then reports `expects 1 argument, but you are
-applying it to 2 arguments here` (probe `g12c-mixfix-one-arg-trailing.l4`, exit 1). A trailing
-  segment is fine once there are two or more arguments —
-  `` `the sum of` n `and` m `rounded down` `` checks (probe `g12d`, exit 0). With one argument,
-  either drop the trailing segment or move its words into the head.
+- **Whether a pattern may END in one trailing keyword segment depends on where it starts and how many arguments it has; see the table.**
+  The table says whether a call that ends in one trailing keyword segment is accepted.
+  Where it says rejected, the definition itself still checks cleanly and the call is what fails.
+
+  | The pattern starts with | One argument | Two or three arguments |
+  | ----------------------- | ------------ | ---------------------- |
+  | a keyword               | rejected     | accepted               |
+  | an argument             | accepted     | rejected               |
+
+  - **Keyword-first** (the first segment is words).
+    With exactly one argument the pattern may not end with a keyword segment.
+    `` `the sum of` n `rounded down` `` registers `` `the sum of` `` at arity 1 and leaves `` `rounded down` `` undefined; the call site then reports `expects 1 argument, but you are applying it to 2 arguments here` on the main release (build 112), and `expects 1 input, but here it is given 2 inputs` on builds made from `unstable` (probe `g12c-mixfix-one-arg-trailing.l4`, exit 1).
+    With two or three arguments it may end in one trailing keyword segment.
+    `` `the sum of` n `and` m `rounded down` MEANS FLOOR (n PLUS m) `` checks, and `` `the sum of` 1.5 `and` 2.7 `rounded down` `` evaluates to 4.
+  - **Input-first** (the first segment is an argument).
+    With one argument it may end in one trailing keyword segment, which is the postfix form.
+    ``n `percent` MEANS n DIVIDED BY 100`` checks, and `` 5 `percent` `` evaluates to 0.05.
+    A second trailing keyword segment after that is rejected.
+    ``n `percent` `of nothing` MEANS n DIVIDED BY 100`` defines cleanly, and the call `` 5 `percent` `of nothing` `` reports one `check/wrong-argument-count` error and one `check/unknown-identifier` error.
+    With two arguments, ``alex `is at least` limit `years old` MEANS alex's `age` AT LEAST limit`` defines cleanly.
+    The call `` alex `is at least` 18 `years old` `` then reports `` I could not find a definition for the identifier `years old` `` (`check/unknown-identifier`, exit 1).
+    With three arguments the call is rejected too, with one `check/wrong-argument-count` error and two `check/unknown-identifier` errors.
+  - **Remedies**, each tested.
+    For a keyword-first pattern with one argument, drop the trailing segment or move its words into the head: `` `the sum of` n `` and `` `the sum rounded down of` n `` check and evaluate.
+    For an input-first pattern with two or more arguments, end it at an argument: ``alex `is at least` limit``, called as ``alex `is at least` 18``, checks and evaluates.
+    Or move the words that would have trailed into an earlier segment: ``alex `is aged, in years, at least` limit`` also checks and evaluates.
+  - **Not measured.**
+    The results above were measured on 2026-12-02 with `l4 check` and `l4 run` on a development build of `l4` (it reports its version as `dev`); the main-release wording of the one-argument error was read from build 112's source.
+    Four or more arguments were not tried, and only the `l4` command line was run.
+
+The three probes cited above, `g12-mixfix-punctuation.l4`, `g12b-mixfix-comment-marker.l4` and `g12c-mixfix-one-arg-trailing.l4`, are not in the repo, so their results cannot be re-run from the tree.
 
 Entry 6.10 of the phrasebook,
 [source-patterns/06-parties-and-things.md](source-patterns/06-parties-and-things.md#e6-10), shows
@@ -269,7 +293,7 @@ L4 never silently converts between types. `"42" + 1` is a type error. Use the ex
 
 ## The `daydate` month-subtraction footgun
 
-After `IMPORT daydate`, you build calendar dates with `YMD year month day` (recommended for new code, BOUNDS-CHECKED) or the little-endian `Date day month year` (lenient). **This footgun is `Date`-specific**: `YMD` refuses an out-of-range month instead of clamping — `YMD 2025 (3 MINUS 6) 1` stops on `` `YMD refused an out-of-range month or day` `` where `Date 1 (3 MINUS 6) 2025` silently clamps to January 2025. Use `Date` when you _want_ rolling month arithmetic; use `YMD` for literals.
+After `IMPORT daydate`, you build calendar dates with `YMD year month day` (recommended for new code, BOUNDS-CHECKED) or the little-endian `Date day month year` (lenient). **This footgun is `Date`-specific**: `YMD` refuses an out-of-range month instead of clamping — `YMD 2025 (3 MINUS 6) 1` stops on `` `YMD refused an out-of-range month or day` `` (the `dev` build's reason, measured 2026-11-28: `main` builds 109 and 112 say `YMD: the month is not a whole number from 1 to 12`, and `main` build 98 has no `YMD`) where `Date 1 (3 MINUS 6) 2025` silently clamps to January 2025. Use `Date` when you _want_ rolling month arithmetic; use `YMD` for literals.
 
 The constructor does **not** normalise a non-positive month by rolling back a year — it **clamps a month `≤ 0` to January of the same year**. So `Date 1 (3 MINUS 6) 2025` is **January 2025**, _not_ September 2024. Month **overflow** past 12, by contrast, _does_ roll forward correctly: `month PLUS 6` on a December date lands in the next year.
 
@@ -295,6 +319,15 @@ Date (DATE_DAY x) (DATE_MONTH x) (DATE_YEAR x MINUS 1)
 
 **Rule of thumb:** never compute "N months before X" by subtracting months from `X`. Either **add** N months to the earlier date (`DATE_MONTH earlier PLUS N`) and compare, or step back a whole year via `DATE_YEAR … MINUS 1`. The "≤ 6 months before proceedings" tests in the Housing Act corpus (`ground-2ZC.l4`, `ground-2ZD.l4`) do exactly this.
 
+[`l4 prove`](../../../doc/concepts/reviewing/proving-assertions.md) reads dates in any year, and computes day numbers as `l4 run` does: `DATE_FROM_DMY`, the comparisons of `daydate`, `Date day month year`, `YMD`, a date plus or minus some days, and the days between two dates.
+A claim that holds wherever `YMD` makes a date, and says nothing of where it refuses (a day, month and year that make no date), is `unknown`, saying at which values: add the premises that make a date to prove or refute it.
+A claim that is also false at a point where `YMD` makes a date can be refuted there.
+A `REFUSE` in a rule of your own is read the same way, of a sort `l4 prove` reads and where its type is fixed by what is around it: a claim that does not keep itself away from where it refuses is `unknown` there, quoting the rule's own sentence, and is not `refuted` there.
+A claim that is also false at a point that refuses nothing can still be refuted.
+Some claims over a day count or a date that is itself an input take longer than the default `--timeout`: refutations on z3 4.8.12, and some proofs on z3 4.16.0 and cvc5 too (measured 2026-12-18; the list, with what settled, is under Day numbers in [`proving-assertions.md`](../../../doc/concepts/reviewing/proving-assertions.md)). Each is `unknown (timeout …)`, never a wrong answer.
+What settled in those measurements: pin the date (a refutation with the date pinned took 0.2 s on z3 4.8.12, with the count pinned alone it did not), and cvc5 (`--solver cvc5`) for the 28 February proof; a longer `--timeout` was not a dependable remedy.
+`l4 prove` reads `Date` for every month, though `l4 run` stops at a recursion depth of about a million months in `Date`: that stop is not a counterexample, and a claim false only there is `unknown`.
+
 ---
 
 ## Genitive field access with `'s`
@@ -308,6 +341,9 @@ application's employee's nationality
 ```
 
 This is the ONLY form of field access. No `.field`, no `->`, no `[]`.
+
+A chain associates to the left: `accused's intent's alarm` is `(accused's intent)'s alarm`.
+A diagram prints those brackets in a box's label; naming the inner record in a `WHERE` removes them (see "Split every list inside a phrase" in [drafting-patterns.md](drafting-patterns.md)).
 
 ---
 
@@ -406,7 +442,7 @@ The lexer still reads it and the parser stores nothing from it (`refAdditionalP`
 Measured: `@ref-src this-file-does-not-exist.csv` passes `l4 check` with `Check succeeded` and no diagnostic.
 To tie an `@ref` to lines of a raw source text with `src:` locators that a script can check, see [source-locators.md](../../encoding-a-subject/references/source-locators.md) in the `encoding-a-subject` skill.
 
-### `@nlg` placement: a rule takes it on the line above, a name takes it trailing — and one leak
+### `@nlg` placement: a rule takes it on the line above or trailing its head, a name takes it trailing — and one leak
 
 Fuller treatment of what to put IN a herald — `%param%` slots, when a sentence replaces the
 implementation, and the three levers before you reach for one — is in
@@ -415,9 +451,11 @@ This section is only about WHERE it goes and what it will not do. Every claim be
 on 2026-09-21 on a build of `unstable` at `debf44d34`, which carries both `legalese/l4-ide#433`
 (attachment) and `#435` (field lists); the one-file probe is the measurement, not the merge log.
 The exception is the `GIVEN`-list paragraphs below, which were measured on 2026-10-02 at `e0366fd7f`.
+The paragraphs on trailing a herald were measured again on 2026-11-28 on the dev build, and where they differ from 2026-09-21 the later measurement is the one written.
 
-**A rule's herald goes on its own line, immediately above the definition.** That is the only
-placement that reaches a rule:
+**A rule's herald goes on its own line, immediately above the definition, or trails its head.**
+Those are the two placements that reach a rule.
+The own-line form:
 
 ```l4
 GIVEN n IS A NUMBER
@@ -428,16 +466,32 @@ DECIDE `כפול` IS n TIMES 2
 
 `l4 nlg --lang he` prints `שורה משלה עם 21`.
 
-**Trailing the definition line does NOT reach the rule**, and this is the trap, because it looks
-like it should. `DECIDE f n IS n TIMES 2 @nlg …`, the same with `MEANS`, and the head-line form
-with the body on the next line all render the rule as its bare name. What happens to the herald
-depends on what comes next, and only one of the two outcomes is loud:
+**Trailing the head reaches the rule too**, with the body on the next line, and it fills the `%param%` slots as the own-line form does.
+Measured 2026-11-28 on the dev build: ``DECIDE `is large` @nlg the claim of %amount% is large`` over `IF amount GREATER THAN 100` renders `the claim of 200 is large`, and ``DECIDE `doubled` @nlg twice %n%`` over `IS n TIMES 2` renders `twice 21`.
+The same holds when the head lists its inputs: `DECIDE f n @nlg twice %n%` over `IS n TIMES 2`, with no `GIVEN`, renders `twice 21` and `twice 5` for `#EVAL f 21` and `#EVAL f 5`, and so does ``DECIDE `doubled` n @nlg twice %n%`` under `GIVEN n IS A NUMBER`.
+An earlier version of this paragraph, measured 2026-09-21, had this head-line form rendering the bare name; on the dev build it does not.
+
+**Trailing the END of the definition line does NOT reach the rule**, and this is the trap, because it
+looks like it should. `DECIDE f n IS n TIMES 2 @nlg …` and the same with `MEANS` do not label the
+rule: the herald goes to whatever follows it. What happens to the herald depends on what
+comes next. These are the cases measured, not every possible follower, and only the first is loud:
 
 - nothing annotatable follows → `Not attached to any valid syntax node`, a parser diagnostic
-  pointing at the herald. Loud, and correct.
+  pointing at the herald. Loud, and correct. Measured 2026-11-28 on the dev build with another rule's `GIVEN` after a `DECIDE` and after a `MEANS`, and with the file ending after a `DECIDE`.
 - a `DECLARE` follows → the herald silently becomes THAT type's herald. Measured: a rule's
   trailing `@nlg SHOULD-BE-ON-RULE` rendered as `SHOULD-BE-ON-RULE where `x` is 1` on the
-  record declared beneath it, with a clean typecheck and no diagnostic. This is the silent one.
+  record declared beneath it, with a clean typecheck and no diagnostic. This is a silent one.
+- an `#EVAL` follows → the herald silently becomes the name's herald in that directive. Measured
+  2026-11-28: ``DECIDE `doubled` IS n TIMES 2 @nlg SHOULD-BE-ON-RULE`` followed by ``#EVAL `doubled` 21``
+  and ``#EVAL `doubled` 5`` prints `SHOULD-BE-ON-RULE with 21` and `` `doubled` with 5 ``, with a clean
+  typecheck and no diagnostic.
+  The tell is the slot: with `@nlg twice %n%` in that position the first directive prints ``twice `n` with 21``,
+  the input's name where a herald that had reached the rule prints its value, `twice 21`.
+- an `#ASSERT` follows → the same, silently. Measured 2026-11-28: ``DECIDE `doubled` IS n TIMES 2 @nlg SHOULD-BE-ON-RULE``
+  followed by ``#ASSERT `doubled` 2 EQUALS 4`` prints `SHOULD-BE-ON-RULE with 2 is equal to 4`, with a clean typecheck and no diagnostic.
+- another rule follows → the herald silently becomes THAT rule's herald. Measured 2026-11-28:
+  `DECIDE a IS 1 @nlg SHOULD-BE-ON-A`, then `DECIDE b IS 2`, then `#EVAL a` and `#EVAL b`, prints `` `a` `` (with its backticks) and then
+  `SHOULD-BE-ON-A`: the herald is on `b`, `a` is bare, and `l4 check` says `Check succeeded`.
 
 **"Immediately above the definition" means after `GIVETH`, not above `GIVEN` — and the trap here
 is silent, not loud.** `GIVEN`/`GIVETH` read like part of the rule, so `@nlg` above `GIVEN` looks
@@ -465,7 +519,8 @@ Move the herald to after `GIVETH`, and it attaches correctly regardless of what 
 
 **So do not trust `l4 check`'s silence as evidence a herald attached.** The only real check is `l4
 nlg` (or `l4 ast`) on a case that exercises the rule, confirming the herald's own text — not the
-bare fallback — comes out the other end.
+bare fallback — comes out the other end, with each `%param%` slot filled by its value (a herald
+captured by a later `#EVAL` prints its text with the slot left as the input's name).
 
 **A parameter's herald trails its own line.** `GIVEN n IS A NUMBER @nlg the count` describes `n`
 (`#433`; before it, the `NUMBER`). It describes the parameter, not the rule — a rule whose only
@@ -497,6 +552,7 @@ The column is all it reads, and three consequences are silent:
   Write the rule's sentence at the `GIVEN` keyword's column, or between `GIVETH` and the head at any indentation; above the head but indented past `GIVEN`, with no `GIVETH`, it is still the last parameter's.
 
 A trailing gloss and an own-line one on the same parameter, in the same language, collide: L4 warns and drops both.
+`TYPICALLY` is deprecated, to be removed, so do not add new ones; the lines below are for a file that already has one.
 A `TYPICALLY` default takes no annotation, so a gloss trailing it describes the parameter whatever the default is.
 An `l4` older than smucclaw/l4-ide#994 let a default that is a name such as `FALSE`, `EMPTY` or `NOTHING` take the gloss, silently; against one of those, put the gloss on the line below.
 One shape is reported rather than read: a gloss at the `GIVEN` column written between a parameter's type and a `TYPICALLY` on the next line is inside the parameter, so it warns "Not attached" instead of becoming the rule's sentence.
@@ -714,7 +770,7 @@ Write the function out:
 map (GIVEN x YIELD `add` 1 x) xs
 ```
 
-Two older traps from the same family now explain themselves, so they are not listed above: a `GIVEN` whose names are in a different order from the definition's parameters, and `NOT` swallowing the rest of a line (`NOT FALSE AND FALSE`) — both now fail with a message that explains the problem.
+Two older traps from the same family now explain themselves, so they are not listed above: a `GIVEN` whose names are in a different order from the definition's parameters, and `NOT` swallowing the rest of a line (`NOT FALSE AND FALSE`, which read as `NOT (FALSE AND FALSE)`). The first now fails with a message that explains the problem. The second stopped being a trap when R-NOT-2 (2026-12-17) made `NOT` bind tighter than `AND` and `OR`: that line reads as `(NOT FALSE) AND FALSE`, and `l4` warns where a `NOT` with a connective on a deeper line used to mean the other thing.
 
 ---
 

@@ -1,0 +1,12 @@
+-- Probe behind the paragraph "Time over rules" in the paper:
+-- one rule whose answer depends on the date as at which the rules are read.
+IMPORT daydate
+TIMEZONE IS "Asia/Singapore"
+
+`the rate` MEANS
+    IF   (DATE_SERIAL `RULES EFFECTIVE DATE`) AT LEAST (DATE_SERIAL (YMD 2024 1 1))
+    THEN 9
+    ELSE 7
+
+#ASSERT (`EVAL UNDER RULES EFFECTIVE AT` (YMD 2023 6 1) `the rate`) EQUALS 7
+#ASSERT (`EVAL UNDER RULES EFFECTIVE AT` (YMD 2024 6 1) `the rate`) EQUALS 9

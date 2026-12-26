@@ -13,14 +13,19 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Layout and syntax**
 
 - [Incorrect indentation](#incorrect-indentation)
+- [A tab character](#a-tab-character)
 - [A HENCE or LEST for a rule that already has one](#a-hence-or-lest-for-a-rule-that-already-has-one)
+- [A HENCE or LEST that no rule can take](#a-hence-or-lest-that-no-rule-can-take)
 - [IF without ELSE](#if-without-else)
 - [Arguments on the lines below a function](#arguments-on-the-lines-below-a-function)
-- [Field access as an argument](#field-access-as-an-argument)
+- [Calls in a row that read two ways](#calls-in-a-row-that-read-two-ways)
+- [A call L4 cannot read](#a-call-l4-cannot-read)
 - [Double equals sign](#double-equals-sign)
 - [Curly quotes and dashes from a word processor](#curly-quotes-and-dashes-from-a-word-processor)
 - [GIVEN at column 1 meant for the section](#given-at-column-1-meant-for-the-section)
-- [NOT followed by AND, OR or IMPLIES on one line](#not-followed-by-and-or-or-implies-on-one-line)
+- [A NOT with a connective on a deeper line](#a-not-with-a-connective-on-a-deeper-line)
+- [A percent sign after the last input of a call](#a-percent-sign-after-the-last-input-of-a-call)
+- [Arithmetic over several lines that the layout groups otherwise](#arithmetic-over-several-lines-that-the-layout-groups-otherwise)
 
 **Types**
 
@@ -29,6 +34,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Branch type mismatch](#branch-type-mismatch)
 - [Wrong number of inputs](#wrong-number-of-inputs)
 - [Input of the wrong type](#input-of-the-wrong-type)
+- [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot)
 - [Two types with the same name](#two-types-with-the-same-name)
 - [Several definitions with the same name](#several-definitions-with-the-same-name)
 
@@ -37,6 +43,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [Module not found](#module-not-found)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
+- [A folder in front of a module name](#import-folder-ignored)
 - [Import cycle](#import-cycle)
 - [An imported module has errors](#import-module-has-errors)
 
@@ -57,6 +64,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Assumed terms and refusals**
 
 - [ASSUME is being retired](#assume-is-being-retired)
+- [TYPICALLY is deprecated](#typically-is-deprecated)
+- [WITHAL is deprecated](#withal-is-deprecated)
 - [Needed the value of an assumed term](#needed-the-value-of-an-assumed-term)
 - [Refusal reported instead of a result](#refusal-reported-instead-of-a-result)
 
@@ -73,18 +82,24 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A LEST that can never be reached](#a-lest-that-can-never-be-reached)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
+- [A function named in an action](#a-function-named-in-an-action)
+- [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
+- [EXACTLY is deprecated](#exactly-is-deprecated)
 
 **Export**
 
 - [An @export input that is a rule, not a value](#an-export-input-that-is-a-rule-not-a-value)
+- [An @export that reads an ASSUME with no type](#an-export-that-reads-an-assume-with-no-type)
 - [An @export of clauses with no GIVEN](#an-export-of-clauses-with-no-given)
-- [An @export that takes or returns an EVENT](#an-export-that-takes-or-returns-an-event)
+- [An @export with an input or result that cannot be sent yet](#an-export-with-an-input-or-result-that-cannot-be-sent-yet)
+- [An @export with an input that has no written type](#an-export-with-an-input-that-has-no-written-type)
+- [An @export that reaches an ASSUME it cannot be given](#an-export-that-reaches-an-assume-it-cannot-be-given)
 
 ---
 
 ## Layout and syntax
 
-L4 is layout-sensitive, like Python: indentation decides what belongs to what. Use spaces, not tabs, and indent a continuation line further than the line it continues.
+L4 is layout-sensitive, like Python: indentation decides what belongs to what. Use spaces, not tabs (a tab outside a string, a comment or an annotation is an error, see [A tab character](#a-tab-character)), and indent a continuation line further than the line it continues.
 
 <a id="parse-indentation"></a>
 
@@ -147,6 +162,54 @@ BRANCH takes the first condition that is TRUE, and OTHERWISE covers the rest. Se
 
 ---
 
+<a id="parse-tab-character"></a>
+
+### A tab character
+
+**Error:** `A tab character at line 12, column 1.` (several tabs side by side are one error: `3 tab characters at line 12, columns 1 to 3.`)
+
+The error has the code `parse/tab-character`.
+
+L4 does not accept a tab outside a string, a comment or an annotation.
+An editor draws a tab as four columns, eight or something else, so two lines can look aligned and not be: a rule indented with tabs can look right on your screen and mean something else to a reader whose editor is set differently.
+Spaces are the same everywhere.
+
+Each run of tabs is one error, at the first tab of the run, and every run in the file is listed, so you can see every line to change.
+In the example below, the second line has one tab and the third has two side by side, so there are two errors, one on each of those lines.
+`<TAB>` stands for the tab character:
+
+```text
+DECIDE `is adult` IF
+<TAB>p's age >= 18
+<TAB><TAB>AND p's age < 150
+```
+
+**How to fix it:** replace each tab with spaces.
+In the editor, click the lightbulb on the error and choose "Replace the tab with spaces, up to the next multiple of 8 columns": each tab becomes the spaces that reach the next multiple of 8 columns, counting columns from the start of the line (a wide character, such as an East Asian ideograph, or an emoji, is two columns), so the layout is the one a tab had in L4 before it was refused.
+The quick fix is not offered on a line where a character above U+FFFF, such as most emoji, comes before the tab, because an editor counts such a character as two units of its own and would put the edit in the wrong place; the error is still reported, and the tab can be replaced by hand.
+Most editors can also convert a file's indentation to spaces, and most can show tabs, as an arrow or a dot, so that you can find the ones that are left.
+Take care with a tool that replaces every tab in the file, such as `expand`: a tab inside a string is part of the text, and a replacement changes what the string says.
+
+**Where a tab is still allowed.** A tab inside a string literal, a comment (`--`, `//`, `{- -}` and `/* */`) or the text of an annotation is part of that token, and L4 does not refuse it.
+Text pasted into a comment from a statute can keep its tabs.
+L4 counts such a tab as one column, as it counts a narrow character, and an editor draws it wider.
+So code that follows one on the same line can look out of line with the lines above it, though L4 counts the tab as one column.
+Keep tabs out of a line that has code after them.
+The text of an annotation line is free in the same way, including a line L4 does not understand: an annotation whose name it does not know, or `@lang` followed by a tab, is ignored with a warning, not refused (see [Unknown annotation](#unknown-annotation) and [Malformed annotation](#malformed-annotation)).
+The one place a tab after an annotation is refused is after `@nonassertable`, which takes nothing after it.
+A tab on a line of its own, or at the end of a line after code, is outside all of these, and is an error.
+
+L4 looks for a tab only once the rest of the file reads as tokens.
+If the file also has another character L4 cannot read, such as a curly quote from a word processor, that error is reported first, and the tabs are reported after it is fixed.
+
+---
+
+<a id="parse-second-lest"></a>
+
+<a id="parse-second-hence"></a>
+
+<a id="parse-hence-after-lest"></a>
+
 ### A HENCE or LEST for a rule that already has one
 
 **Error:** `This LEST lines up with the clauses of the rule that starts with PARTY at line 12, column 5. That rule already has a LEST, and a rule has one.`
@@ -185,6 +248,39 @@ If it is the Seller's, do that:
 
 A second `HENCE` is refused the same way, and so is a `HENCE` written after the rule's `LEST`, with `It comes after that rule's LEST. Write HENCE before LEST.`
 When what follows that `HENCE` is not in brackets, the message adds `If what follows HENCE is a rule, or ends with one, put it in brackets, or that rule can take the LEST.`, because a rule written after the `HENCE`, moved before the `LEST` without brackets, can take the `LEST` itself.
+
+---
+
+<a id="parse-hence-or-lest-belongs-to-no-rule"></a>
+
+### A HENCE or LEST that no rule can take
+
+**Error:** `This LEST is at column 1, so it is not part of the rule that starts with PARTY at line 8, column 3: on a later line, a LEST at column 1, where its definition starts (or column 1 inside brackets), or left of both that column and that rule's clauses, ends the rule.`
+
+```l4
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  deliver
+  pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`sale` MEANS
+  PARTY Seller
+  MUST deliver
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST pay 100
+    WITHIN 7
+LEST BREACH BY Seller
+```
+
+A `HENCE` or `LEST` on a line of its own at the column where its definition starts, or left of both that column and its rule's clauses, ends the definition, so no rule can take it (see [Which rule a HENCE or LEST belongs to](../regulative/consequences.md#which-rule-a-hence-or-lest-belongs-to)).
+The message names the outermost rule above it and says where to write it.
+Here it goes on: `To make it that rule's LEST, put what follows its HENCE in brackets, and write the LEST at column 3, in line with that rule's clauses.`
+
+**How to fix it:** write the keyword where the message says, and put what follows the `HENCE` in brackets when the message asks for that too, or the rule written there takes the keyword.
+If the keyword's body is on the next line, move the body with it.
 
 ---
 
@@ -244,37 +340,49 @@ s MEANS triple 100 200 300
 
 ---
 
-### Field access as an argument
+<a id="check-ambiguous-phrase"></a>
 
-**Error:** `unexpected 's`
+### Calls in a row that read two ways
 
-```l4
-IMPORT prelude
-
-DECLARE Person HAS age IS A NUMBER
-DECLARE Charity HAS governors IS A LIST OF Person
-
-GIVEN charity IS A Charity
-GIVETH A BOOLEAN
-`all governors are adults` charity MEANS
-  all (GIVEN g YIELD g's age >= 18) charity's governors
-```
-
-When a field access such as `charity's governors` is an argument to a function, L4 cannot tell where the argument ends.
-
-**How to fix it:** Put the field access in parentheses:
+**Error:** `This can be read in more than one way, such as`, followed by two readings
 
 ```l4
-IMPORT prelude
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A NUMBER
+a `plus` b MEANS a + b
 
-DECLARE Person HAS age IS A NUMBER
-DECLARE Charity HAS governors IS A LIST OF Person
-
-GIVEN charity IS A Charity
-GIVETH A BOOLEAN
-`all governors are adults` charity MEANS
-  all (GIVEN g YIELD g's age >= 18) (charity's governors)
+#EVAL 1 `plus` 2 `plus` 3
 ```
+
+Two infix calls in a row can mean ``(1 `plus` 2) `plus` 3`` or ``1 `plus` (2 `plus` 3)``.
+
+**How to fix it:** Add brackets around the call that comes first: ``#EVAL (1 `plus` 2) `plus` 3``.
+
+---
+
+<a id="check-unreadable-phrase"></a>
+
+### A call L4 cannot read
+
+**Error:** `I cannot read this as a call of`, followed by the function, with `_` for each input
+
+```l4
+GIVEN cond IS A BOOLEAN
+      x IS A NUMBER
+      y IS A NUMBER
+GIVETH A NUMBER
+`choose` cond `then` x `else` y MEANS IF cond THEN x ELSE y
+
+#EVAL `choose` TRUE `else` 1 `then` 2
+```
+
+The words are in the wrong order, or an input is missing.
+
+**How to fix it:** Write the words in the order of the definition, with every input: ``#EVAL `choose` TRUE `then` 2 `else` 1``.
+
+- If the message adds that a name **hides** the function, a `GIVEN`, `LET` or `WHERE` nearby defines a name spelled like the function's first word. Rename that name.
+- `Items written in a row are read as a call, but neither of the first two items here is a function` means two values stand side by side, such as `1 2`. Put an operator between them.
 
 ---
 
@@ -397,25 +505,27 @@ DECLARE Applicant
 
 ---
 
-### NOT followed by AND, OR or IMPLIES on one line
+### A NOT with a connective on a deeper line
 
-**Error:**
+**Warning:**
 
 ```
-On one line, NOT reaches to the end of the line, so this reads as
-
-  NOT (`has a permit` AND `paid the fee`)
-
-If that is the meaning, write those brackets in. If only
+NOT binds tighter than AND, OR, IMPLIES, UNLESS, RAND and ROR, so the AND on line 5 is no longer part of what this NOT negates.
+Value may change: what moves out of the NOT is more than quoted text under one AND or one OR.
+This NOT now negates only
 
   `has a permit`
 
-is negated, put the brackets around the NOT and that alone:
+and the whole reads as
 
-  (NOT `has a permit`) AND `paid the fee`
+  (NOT `has a permit`) AND …
 
-or move the AND to a line of its own, starting in the same
-column as the NOT or further left.
+Until this release, a connective indented further right than its NOT was inside it, and this read as
+
+  NOT (`has a permit` AND …)
+
+If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the NOT and that alone, as above, and this warning goes.
+This warning is a one-release transition aid (SET-OPERATORS-SPEC §18.4, R-NOT-2, Q3).
 ```
 
 **What you wrote:**
@@ -423,22 +533,143 @@ column as the NOT or further left.
 ```l4
 GIVEN `has a permit` IS A BOOLEAN
       `paid the fee` IS A BOOLEAN
-DECIDE `must apply` IF NOT `has a permit` AND `paid the fee`
+DECIDE `must apply` IF
+    NOT `has a permit`
+        AND `paid the fee`
 ```
 
-**What went wrong:** `NOT` has no place in the ranking of the other operators. It reaches forward and takes everything after it on its line, so the rule above would mean "it is not the case that (they have a permit and paid the fee)" — while most people read it as "they have no permit, and they paid the fee". The two disagree whenever the person has no permit. Rather than return the wrong answer silently, L4 stops and asks which you meant. Brackets around the first thing alone, `NOT (`has a permit`) AND …`, do not change this: that bracket closes around `has a permit`, not around the `NOT`, and the spelling is refused too.
+**What went wrong:** nothing went wrong in the file, which is still checked and run. What changed is the meaning of the `NOT`. `NOT` binds tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR` now ([How far does NOT reach?](../operators/logical.md#how-far-does-not-reach)), so the rule above means "they have no permit, and they paid the fee". Until that change the `AND` on the next line, because it started further right than the `NOT`, was inside it, and the same lines meant "it is not the case that (they have a permit and paid the fee)". The two disagree whenever the person has no permit, and no error told you, so L4 says so here, once for each `NOT` it changed.
+
+The second line of the message says which of two kinds the change is. "Value may change" means that something other than a run of quoted strings moved out of the `NOT`, as above. "Rendering only" means that only quoted strings, such as a label written `... "of the purchaser"`, moved out, joined by one kind of connective, all `AND`-like or all `OR`-like: an inert string is true under an `AND` and false under an `OR`, so the rule's value cannot change, but the tree does, and a trace, a ladder diagram and `l4 render` show the `NOT` over less. A string after `UNLESS`, `IMPLIES`, `RAND` or `ROR`, or a run that mixes `AND` and `OR`, is not that, and is "Value may change". A connective written as a ditto (`^`) is named as the connective it copies.
 
 **How to fix it:** say which reading you meant.
 
 ```l4
--- the whole of "has a permit and paid the fee" is negated
+-- the whole of "has a permit and paid the fee" is negated: what the lines used to mean
 DECIDE `must apply` IF NOT (`has a permit` AND `paid the fee`)
 
--- only "has a permit" is negated
+-- only "has a permit" is negated: what they mean now, with the warning gone
 DECIDE `must apply` IF (NOT `has a permit`) AND `paid the fee`
 ```
 
-Or move the `AND` to its own line. Over several lines nothing is refused, and the columns decide: an `AND` that starts in the same column as the `NOT`, or further left, stops the `NOT`; one that starts further right is reached over. `x AND NOT y` on one line is always fine, because the `NOT` is last and there is nothing after it to reach over. Comparisons are not refused either: `NOT n EQUALS 0` has only one sensible reading. See [How Far Does NOT Reach?](../operators/logical.md#how-far-does-not-reach).
+A connective in the `NOT`'s own column, or further left, never was inside it, so it draws no warning. Nor does one on the `NOT`'s own line, which was an error until this change, or a comparison, which a `NOT` takes as before. Code that reads the same under both rules, with the brackets written, keeps doing so.
+
+### A percent sign after the last input of a call
+
+**Warning:**
+
+```
+A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives.
+Value may change, unless what the call gives is a fixed multiple of that input.
+This now reads as
+
+  `interest on` 100 (5%)
+
+Until this release, a % after the last input of a call divided what the call gives, and this read as
+
+  (`interest on` 100 5)%
+
+If that was the meaning, write those brackets in. If the new reading is the meaning, put brackets around the input and its %, as above, and this warning goes.
+This warning is a one-release transition aid.
+```
+
+**What you wrote:**
+
+```l4
+GIVEN amount IS A NUMBER
+      rate   IS A NUMBER
+GIVETH A NUMBER
+`interest on` amount rate MEANS amount * rate + 1
+
+#EVAL `interest on` 100 5%
+```
+
+**What went wrong:** nothing went wrong in the file, which is still checked and run.
+What changed is what the `%` divides.
+A `%` divides only what is written just before it ([Other operators](../operators/README.md#other-operators)), so the line above is `` `interest on` 100 (5%) ``, which is 6.
+Until this change a `%` after the last input of a call divided what the call gives, so the same line was ``(`interest on` 100 5)%``, which is 5.01.
+No error told you, so L4 says so here, once for each `%` that this changed.
+
+It warns where a `%` follows the last input of a function applied to the items after it (`inc 50%`), or of a rule that starts with a word and ends with an input (`` `the larger of` 50 `and` 1% ``).
+It warns at the top of a line, and inside an input of an infix call such as ``50 `plus` inc 10%``.
+The two readings agree when what the call gives is a fixed multiple of that input, as for `` `halve` 50% `` with `` `halve` n MEANS n / 2 ``, so a line can draw the warning and keep its value.
+
+**How to fix it:** say which reading you meant.
+
+```l4
+-- a hundredth of what the call gives: what the line used to mean
+#EVAL (`interest on` 100 5)%
+
+-- the call applied to 5%: what it means now, with the warning gone
+#EVAL `interest on` 100 (5%)
+```
+
+Nothing that read the same before draws the warning: a `%` on a lone number (`50%`), on an input after `OF` (`inc OF 50%`), inside the call's own brackets (`inc (50%)`), after the call's brackets (`(inc 50)%`), or after an input of an infix call (``50 `plus` 10%``).
+Nor does a `%` after an input that is not the last, which was an error until this change.
+
+### Arithmetic over several lines that the layout groups otherwise
+
+**Warning:**
+
+```
+This arithmetic runs over more than one line, and L4 groups it by the columns of its operators and not by the usual precedence, so its value may not be what the same operators give on one line.
+Grouped by precedence, they read
+
+  (200 TIMES 1) PLUS 7
+
+and the layout groups them as
+
+  200 TIMES (1 PLUS 7)
+
+If the layout's grouping is meant, put its brackets in. If the grouping by precedence is meant, put its brackets in, or write each operator at the start of its line, all in one column. Either way this warning goes.
+```
+
+**What you wrote:**
+
+```l4
+`amount` MEANS
+    200 TIMES 1 PLUS
+    7
+
+#EVAL `amount`
+```
+
+**What went wrong:** nothing went wrong in the file, which is still checked and run, and the exit status does not change.
+An expression over several lines is grouped by the columns of its operators ([Several lines](../operators/logical.md#several-lines)): an operator at the end of a line, or on a line indented further right than the one above, takes its neighbours first.
+For `AND` and `OR` that is on purpose.
+For arithmetic it changes the amount: the lines above are `200 TIMES (1 PLUS 7)`, which is 1600, and the same operators on one line are `(200 TIMES 1) PLUS 7`, which is 207.
+No error told you, so L4 says so here, once for each run of arithmetic whose grouping the layout changed, with the span from its first operand to its last.
+
+It compares the grouping the layout gave with the grouping that precedence gives the same operands and operators, as on one line, for each run of `PLUS`, `MINUS`, `TIMES`, `DIVIDED BY` and `MODULO`.
+It warns where the value can differ.
+A long run is shown with each operand cut to 24 characters, and each grouping is cut at 400 characters, so that the part where the two differ can lie past the cut.
+A regrouping that gives the same value draws none: `100 PLUS 10 MINUS` with `5` on the next line is `105` either way, and so is a product of three numbers.
+A run with a `MODULO` that is grouped otherwise always draws it.
+A bracketed group is one operand, and the arithmetic inside it is checked by itself.
+`AND`, `OR`, the comparisons and `FOLLOWED BY` grouped by their columns draw none, unless the grouping changes a run of arithmetic.
+A function declared with `@infixl`, `@infixr` or `@infix` is not an operator here, and its layout is not checked.
+An operand is one unit: the last input of a call written with `OF`, the `ELSE` branch of an `IF` and the last arm of a `BRANCH` take what follows them on one line, and the check does not say so.
+Where `PLUS` and `MINUS` are overloaded (the union and difference of sets, a date with a fraction of a day), a regrouping that is the same number is taken to be the same value.
+
+**How to fix it:** say which grouping you meant.
+
+```l4
+-- what the lines mean now, with the warning gone
+`amount` MEANS 200 TIMES (1 PLUS 7)
+
+-- what the same words mean on one line, with the warning gone
+`amount` MEANS
+    (200 TIMES 1) PLUS
+    7
+
+-- or each operator at the start of its line, all in one column: the usual precedence
+`amount` MEANS
+    200
+    TIMES 1
+    PLUS 7
+```
+
+See [A sum over several lines](../operators/arithmetic/README.md#a-sum-over-several-lines).
 
 ---
 
@@ -487,11 +718,18 @@ DECLARE Shape IS ONE OF
     Circle HAS radius IS A NUMBER
 ```
 
+You also see this message when a later field on the same line is missing its `IS`, as in `Rectangle HAS width IS A NUMBER, height NUMBER`.
+L4 has read `height` as a new alternative, not as a second field.
+Write `height IS A NUMBER`.
+A later field on its own line, directly under a first field that starts to the right of the value's name, gets the message `expecting IS or space token` instead, because L4 reads a name there as a field.
+A later field on a line that is not directly under the first field, or under a first field in the value's own column or to the left of it, gets the message above.
+See [DECLARE](../types/DECLARE.md).
+
 ---
 
 ### Branch type mismatch
 
-**Error:** `Both the THEN and the ELSE branch of an IF-THEN-ELSE and BRANCH-IF-THEN-OTHERWISE constructs must have the same type.`, followed by the type expected and the type found
+**Error:** `All branches of an IF-THEN-ELSE or a BRANCH must have the same type.`, followed by the type expected and the type found
 
 ```l4
 GIVEN x IS A NUMBER
@@ -565,6 +803,61 @@ DECIDE `the same greeting` IS CONCAT "hello", " world"
 
 ---
 
+### A name in an action that does not fit its slot
+
+**Error:**
+
+```text
+In this action, `standard deposit` names something already in scope, so it
+refers to that thing rather than introducing a new name. Read that way it
+does not fit the slot it is in, which is expected to be of type
+
+  NUMBER
+
+but is here of type
+
+  STRING
+
+There are two ways to fix this, and which one is right depends on what
+you meant. If you meant the thing `standard deposit` names, then this action's
+type is wrong here. If you meant a name that stands for anything, give
+it a spelling nothing else is using.
+```
+
+**What you wrote**, in a file called `mismatch.l4`:
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS "five hundred"
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What went wrong:** The error is `check/type-mismatch`, the code of [Input of the wrong type](#input-of-the-wrong-type), in the form it takes in an action.
+A name written as an input of an action refers to what it names when it names something in scope, so its type has to fit the slot it fills.
+Here the name is a `STRING` and the slot holds a `NUMBER`.
+The note that the name refers to something stands beside this error, [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope), since the name has been resolved.
+A name that names nothing is a placeholder that matches anything, and draws neither.
+
+**How to fix it:** The message gives the two ways.
+If the thing the name names was meant, correct the type of the field in the action, or the value the name stands for.
+If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+**In an action type with a parameter.** Where the rule's `GIVETH` names the action type with its parameters settled, as in `GIVETH A DEONTIC Actor (Act OF NUMBER, Actor)`, a name whose value fits its field but not what the `GIVETH` says is reported at the argument, as above: `MUST hand price seller`, with `price MEANS "five"`, gets this message at `price`.
+Where the `GIVETH` names a type that holds a function, or a type variable of the rule, it is reported on the whole definition instead: with a type variable `t` of the rule in `GIVETH A DEONTIC Actor (Act OF t, Actor)`, "The type of this definition must match its type signature ... namely `DEONTIC OF Actor, (Act OF t, Actor)` but is here of type `DEONTIC OF Actor, (Act OF STRING, Actor)`".
+
+**Two parts of one rule that do not fit.** In an `RAND` or an `ROR`, and in a `BRANCH`, an operand or a branch that does not fit the type the rule's `GIVETH` names is reported where it is, so two that do not fit are two errors, one for each: `(PARTY 5 MUST give 1 WITHIN 10) RAND (PARTY 6 MUST give 2 WITHIN 10)` and `BRANCH IF urgent THEN 5 OTHERWISE 6`, with `GIVETH A DEONTIC Actor PAct`.
+For an operand of `RAND` or `ROR` the message says which operator it is of, as in "The first input of RAND is expected to be of type", and for a `BRANCH` it begins "All branches of an IF-THEN-ELSE or a BRANCH must have the same type".
+The same two operands inside `LIST (…)`, whose elements are not checked against the type, are one error, on the whole definition.
+
+---
+
 ### Two types with the same name
 
 **Error:** a type mismatch whose two types are spelled the same, each followed by where it was declared, such as `Verdict (Verdict defined at verdicts.l4:1:9-16)` against `Verdict (Verdict defined at verdicts.l4:3:9-16)`
@@ -631,6 +924,7 @@ L4 met a name that nothing in scope defines. The usual causes:
 - **The wrong case.** Keywords and built-in values are upper case: `TRUE` and `FALSE`, not `True` or `true`; `NOTHING`, `JUST`, `LEFT`, `RIGHT`.
 - **An `IMPORT` below a section heading.** `IMPORT` lines count only before the first `§`; one placed after it is ignored, so the names it should bring in are not defined. Move it to the top of the file.
 - **A name defined somewhere it cannot be seen.** A name defined in the `WHERE` or `LET` of one definition exists only inside that definition.
+- **A name that an action binds, read where the act was not done by one party.** `PARTY P SHANT pay amount WITHIN 5 HENCE (PARTY Q MUST pay (amount PLUS 1))` reads `amount` in a `HENCE` that runs when nobody paid, and the `HENCE` of a group's `ONCE ALL HAVE` runs once for all of its members, each of which bound its own. L4 says so: `The name amount has no value here`, then where the action binds it and why this `HENCE` has no value for it. Where the name is written in an action there, it is a new name and matches any value; see [Action patterns](../regulative/consequences.md#action-patterns-reference-or-wildcard).
 - **A type that was never declared**, such as `Money` in `GIVEN amount IS A Money`. L4 reports the type at every place it is written, each at its own position, and nothing else about it: a `Money` as the type of two `GIVEN` inputs and of the `GIVETH` is three errors, and the rule that uses a `Money` is not also reported as having the wrong type.
 
 **How to fix it:** Correct the spelling, or add the `IMPORT`:
@@ -668,13 +962,29 @@ I have tried the following locations:
 
 When several modules differ from your spelling only in capitals, the line lists them all: ``Did you mean one of: `DayDate`, `daydate`?``.
 When a name differs by more than capitals, in a way some disks ignore, such as `ß` for `ss`, the line begins `Module names must match exactly, letter for letter:` instead.
-The line never suggests the file you are in, and never a file whose name ends in `.L4` rather than `.l4`: no `IMPORT` can reach such a file until it is renamed.
-When the only near match is the file you are in, as for `IMPORT foo` written in `Foo.l4`, the line says so instead: ```foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT.``
+The line never suggests the file you are in, and never a file whose name ends in `.L4` rather than `.l4`: no `IMPORT` can reach such a file until it is renamed, so it gets a line of its own.
+When the only near match is the file you are in, as for `IMPORT foo` written in `Foo.l4`, the line says so instead: `` `foo` differs from `Foo`, the name of this file's own module, only in its capitals. If you meant this file, remove the IMPORT: a module cannot import itself, and a file's own definitions need no IMPORT. ``
+
+When a file of the module's name is there but its name ends in `.L4` rather than `.l4`, as for `rates.L4` beside `IMPORT rates`, the error names that file and says to rename it, on a line after the one above when both apply:
+
+```
+I could not find a module with this name: rates
+`IMPORT rates` cannot use `rates.L4`, because a module's file name must end in `.l4`, in small letters. To use that file, rename it to `rates.l4`.
+Nothing it defines is in scope here; names you expected from it are reported as undefined.
+I have tried the following locations:
+...
+```
+
+When the capitals of the file's name are wrong as well, as for `Rates.L4`, the reason is ``a module's file must be named exactly `rates.l4`, and capitals count``.
+When the name differs in more than capitals, as for `strasse.L4` and `` IMPORT `straße` ``, the reason ends `letter for letter` instead.
+When several files qualify, the line names them all.
+The line never names the file you are in.
 
 **How to fix it:**
 
-- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored.
-- Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`. A file that checked on a Mac or a Windows computer before this rule may stop checking there now; it already failed on Linux, in the web playground and on Legalese Cloud.
+- Check the name. This is usually not the first error on screen: a failed import also produces one "I could not find a definition for the identifier" per name it was meant to supply, so read the top of the output. A name with a hyphen needs backticks: ``IMPORT `legal-persons` ``. `IMPORT` takes a module name, not a path: a folder in front of the name is ignored, with a warning ([A folder in front of a module name](#import-folder-ignored)).
+- Check the capitals, and write the name exactly as the file spells it: `IMPORT daydate` for `daydate.l4`.
+- If a file of the module's name ends in `.L4` rather than `.l4`, rename it to `daydate.l4`: no spelling of the `IMPORT` reaches it.
 - Put your own module in the project's root folder or beside the file that imports it.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
 
@@ -710,6 +1020,34 @@ When the file passed over is the file the `IMPORT` is in, as for `Math.l4` that 
 
 ---
 
+<a id="import-folder-ignored"></a>
+
+### A folder in front of a module name
+
+**Warning:**
+
+```
+This IMPORT is read as `helpers`: L4 ignores the folder `rules` in front of the module name, and looks for `helpers` where it looks for any module.
+Importing from a folder is not built yet.
+Write the IMPORT with the module name alone, `helpers`, and keep `helpers.l4` in the project's root folder or beside the importing file.
+```
+
+An `IMPORT` takes a module name, not a path, so ``IMPORT `rules/helpers` `` drops the folder `rules` and looks for a module named `helpers`, in the same places as `IMPORT helpers` would.
+If there is a `helpers.l4` beside the importing file or in the project's root folder, that is the one used, even when another `helpers.l4` is in `rules/`.
+If no module of that name is found, the [Module not found](#import-module-not-found) error follows, naming `helpers`.
+This is a warning: a project that keeps all its modules in one folder still checks and runs as it did before the warning existed.
+
+Importing from a folder is not built; [smucclaw/l4-ide#1036](https://github.com/smucclaw/l4-ide/issues/1036) tracks it.
+Only a folder is reported: a name written with its extension, ``IMPORT `helpers.l4` ``, is also read as `helpers`, and gets no warning.
+The web playground does not give this warning.
+
+**How to fix it:**
+
+- Write the `IMPORT` with the module name alone: `IMPORT helpers`.
+- Keep the module in the project's root folder or beside the file that imports it.
+
+---
+
 <a id="import-cycle"></a>
 
 <a id="import-self-import"></a>
@@ -736,16 +1074,18 @@ That error is reported in the module that has it too, on its own line, and that 
 
 - The first form quotes the first line of the module's first error, and says which line of the module it is on.
   When there is no line to quote, it stops at `The imported module lib has errors`.
-- The second form means that the module you import is fine itself, but a module it imports, directly or not, has errors.
+- The second form means that the module you import is fine itself, but a module it imports, directly or not, has errors, or does not exist.
   Follow the `IMPORT` lines down until you reach the module with the error.
+  When that error is an `IMPORT` that finds no module, [nothing is stopped](#import-missing-below).
 - The third form means that the module could not be read as L4 at all, usually because it does not parse.
 
-**While this error is on an `IMPORT` in a file, nothing in the file is evaluated.**
+**While this error is on an `IMPORT` in a file, nothing in the file is evaluated, with one exception.**
 Its `#EVAL`, `#ASSERT` and `#TRACE` lines do not run, even a line that uses nothing from the broken module, such as `#EVAL 1 PLUS 1`.
 The same holds for every file that imports this one, directly or not, since its `IMPORT` gets the second form of the error.
+The exception is a second form that comes only from an `IMPORT` that finds no module, which stops nothing ([below](#import-missing-below)).
 
 - `l4 run` prints the errors and no results, and exits with status 1.
-  `l4 check` fails as before.
+  `l4 check` fails.
 - `l4 trace` says that evaluation failed.
   `l4 lts`, `l4 explore`, `l4 prove`, `l4 coverage` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
 - The editor shows the errors and no new results for the file.
@@ -757,18 +1097,20 @@ The same holds for every file that imports this one, directly or not, since its 
 
 What this does not cover:
 
-- An `IMPORT` that finds no module gets a different error, [Module not found](#import-module-not-found), and it does not stop evaluation.
-  The rest of that file is still evaluated, and so is a file that imports it.
+- <a id="import-missing-below"></a>An `IMPORT` that finds no module gets a different error, [Module not found](#import-module-not-found), and it does not stop evaluation.
+  The rest of that file is still evaluated.
+  So is a file that imports such a file, directly or not: its `IMPORT` still gets the second form of the error above, so `l4 run` exits with status 1, but its `#EVAL` and `#ASSERT` lines run.
+  What stops evaluation is an error in a module (a type error, or a file that does not parse) or a ring of imports, in the file or in a module it imports.
 - `l4 export`, in every format, `l4 verify` and `l4 state-graph` still write their output over a module whose import has errors.
   The error does not make them fail: each exits with status 0 on a file it can convert, as it does when the import is clean.
   `l4 export` and `l4 verify` print the error, and `l4 state-graph` does not.
   The test that comes from each `#EVAL` or `#ASSERT` in the Catala output then has no expected value, and `l4 export catala` says that L4 produced no value for it.
-- A bundle posted straight to a jl4-service you run yourself, as a zip of files sent to its `/deployments` endpoint, is still evaluated in one case.
-  When the only errors in a module its file imports are names that module reads and never declares, which the service takes as inputs, the service accepts the bundle and evaluates its functions: one that reads nothing from that module answers as usual, and one that reads a name from it answers `Internal error: ... is not in scope.`
-  `l4 deploy` and `l4 redeploy`, with or without `--server`, refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
-
-Older versions of L4 evaluated the file without the broken module, and every line that used a name from it answered with an internal error, on four lines: `Internal error:`, the name, `is not in scope.`, and `Please report this as a bug.`
-If you see that beside this error, it is not a bug in your file: the error to read is the one in the imported module.
+- A bundle sent as a zip of files straight to the `/deployments` endpoint of jl4-service is still evaluated in one case.
+  This holds for a service you run yourself and for Legalese Cloud, which accepts such a zip from a signed-in caller and passes it to the service as it is.
+  When the only errors in a module its file imports are names that module reads and never declares, which the deploy tolerates, the service accepts the bundle and evaluates its functions.
+  A function that reads nothing from that module answers as usual.
+  A function that reads a name from it gets an error that names the module and what is wrong with it: `` `the answer` is defined in lib.l4, which is not evaluated, because it reads `flag` and never declares it. Declare it in lib.l4 and deploy again. ``
+  `l4 deploy` and `l4 redeploy` refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
 
 **How to fix it:** fix the error in the imported module.
 The file's `#EVAL` lines run again once every module it imports, directly or not, checks.
@@ -870,11 +1212,7 @@ A rule whose words come first, `` `tax on` x `item costing` y ``, written as cla
 **What is not refused:** a line whose `GIVEN` names an input where the rule has its word is an ordinary rule, however much it looks like the mixfix one.
 Beside ``a `plus` b``, a rule `total plus y` with the `GIVEN` `plus` and `y` is a rule called `total` that takes two inputs, and so is ``decision `is eligible` `` when `` `is eligible` `` is one of its `GIVEN` inputs; the same goes for the clauses `DECIDE fee costs 0 IS 0` and `DECIDE fee costs n IS n` when the `GIVEN` names `costs`.
 The definition lines are left alone, and the rules they define are called as usual, `total 3 4`.
-Inside the body of a rule, a name that is one of the rule's own `GIVEN` inputs is that input, and not the word of a mixfix rule: with ``a `plus` b`` in the file, the body `total plus y` of a rule whose inputs are `plus` and `y` is `total` applied to those two inputs, and so is the body of each of its clauses.
-The same holds for the call `` `inc` `the day` `` in a rule whose input is called `` `the day` `` when the file has a rule ``the day n `days before` s``, with or without a `§` around it ([Functions: mixfix functions](../functions/README.md#mixfix-functions)).
-It does not hold for a name bound in another way (the `GIVEN` of a section, a `LET`, the parameter of a `GIVEN ... YIELD` function, a variable in a `CONSIDER` pattern): that name is still read as the word of the mixfix rule, and a call with it fails to check (for a section's `GIVEN`, a `LET` or a `CONSIDER` pattern, with "You are giving 1 input to ... but it is not a function").
-Give such a name another name, and the body means what it says.
-The other side of the same rule: in a rule that has an input called `plus`, the text ``1 `plus` 2`` is not a call of ``a `plus` b``, and is refused ("unexpected `plus`"); call the rule from one that has no input of that name.
+Inside such a rule, the inputs mean themselves: the body `total plus y` uses the inputs `plus` and `y` ([Mixfix functions](../functions/README.md#mixfix-functions)).
 
 ---
 
@@ -1191,9 +1529,18 @@ or `@lang` followed by a tab, or by a language code with a non-ASCII letter.
 **What went wrong:** `@lang` names the module's language, and it needs a language code after a space.
 Without one, L4 cannot use the line, so it ignores it, as it ignores an [unknown annotation](#unknown-annotation), and the module's language is what it would be with no `@lang` at all.
 It is a warning, not an error, so the rest of the file is still checked and highlighted.
-`@lang` is the only annotation that can be malformed; every other accepts a bare herald, a trailing space, a tab and a non-ASCII letter after it.
+`@lang` and `@modals` are the only annotations that can be malformed; every other accepts a bare herald, a trailing space, a tab and a non-ASCII letter after it.
+The one exception is a tab after `@nonassertable`, which takes nothing after it: that tab is outside any annotation text, and is a [tab character](#a-tab-character) error.
 
 **How to fix it:** Write the language code after one or more spaces, in letters, digits and hyphens: `@lang en`, `@lang he`.
+
+A line `@modals` that cannot be read is ignored the same way, and every modal prints its default word:
+
+```
+Malformed annotation `@modals`: it needs one or more slot=word pairs after a space, such as `@modals must=shall must-not="shall not"` (the slots are must, must-not, may and shall, each at most once; a word is letters, marks, apostrophes and hyphens, at most 40 characters), so this line is ignored.
+```
+
+It is ignored whole, never half read: a slot this version does not know, a slot written twice, a word with a digit or a symbol in it, a quote that never closes and text after the pairs that is not a `--` comment each make the line malformed. See [Modal words](../syntax/modals.md).
 
 ---
 
@@ -1250,7 +1597,9 @@ countDown n MEANS
 
 The count is of steps, not of time, so the same file stops at the same place on every computer. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-steps N` to set the limit to N, and `--max-steps none` to remove it.
 
-The count limits how long a line runs, not how much memory it uses. A function that passes along a value it never looks at, such as `countUp n MEANS countUp (n + 1)`, where nothing reads `n`, keeps every one of those values, and can run out of memory long before it reaches the limit. The `--max-eval-memory-mb` option of `l4 run` stops it sooner: see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli.md#stopping-a-line-that-runs-too-long).
+Working out a recorded value for the `Ledger:` block, after the line has its answer, is not counted: it has a limit of its own, and a value that goes past it shows `<could not be evaluated: showing this value took more than … steps>` in its place.
+
+The count limits how long a line runs, not how much memory it uses. A function that passes along a value it never looks at, such as `countUp n MEANS countUp (n + 1)`, where nothing reads `n`, keeps every one of those values, and can run out of memory long before it reaches the limit. `l4 prove` stops such a line when it uses more than 2048 MB of memory, and its `--max-memory-mb` changes that. The `--max-eval-memory-mb` option of `l4 run` stops it sooner: see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli.md#stopping-a-line-that-runs-too-long).
 
 An `#EVALTRACE`, and a `:trace` or `:traceascii` line in the REPL, keeps a record of every step for its trace, so it may take at most 100,000 steps: `#EVALTRACE countDown 5` stops at `more than 100000 steps`, and its message adds `This one collects a trace, which keeps a record of every step, so it has a lower limit than the 10000000 steps of one that collects none.` `--max-steps N` sets both limits to N.
 
@@ -1300,7 +1649,20 @@ REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
 The manual explains the move: doc/reference/types/ASSUME.md.
 ```
 
-`l4 check` and `l4 run` print it under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
+The suggested `GIVEN` line never carries a `TYPICALLY` across, because `TYPICALLY` is deprecated ([TYPICALLY is deprecated](#typically-is-deprecated), and [Defaults without `TYPICALLY`](../types/defaults-without-typically.md#5-an-assume-with-a-typically)): an `ASSUME`'s default is checked and kept, but no run takes it, so the line without it is the one that keeps every answer the file gives.
+When the `ASSUME` carries a `TYPICALLY` that the line leaves off, the message adds a paragraph after the line, naming the default and where to read how a fact takes a value when a case leaves it out:
+
+```
+This one carries TYPICALLY 0.2. TYPICALLY is deprecated, and is to be
+removed. As an ASSUME its default is checked and kept, but a run never takes
+it, so the GIVEN above leaves it off, and the file does what it does now.
+The manual says how a fact takes a value when a case leaves it out:
+https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+```
+
+The paragraph is given for every `ASSUME` that is a term and has a literal default, whichever line the message suggests: a plain `GIVEN`, a `GIVEN` of function type for a head with inputs (`ASSUME f x IS A NUMBER TYPICALLY 5`), or one with a `<type>` hole.
+
+`l4 check` and `l4 run` print the warning under a `Severity: DiagnosticSeverity_Warning` header and still exit 0. In the editor it is a warning, not an error, and the declared name is marked as deprecated (most editors strike it through).
 
 **What you wrote:**
 
@@ -1310,11 +1672,15 @@ ASSUME age IS A NUMBER
 DECIDE `is adult` IF age >= 18
 ```
 
-**What went wrong:** Nothing is broken. The file still checks, runs and exports exactly as it did, and it will until the keyword is removed. `ASSUME` was one keyword doing four unrelated jobs, three of which the warning can tell apart from the shape of the declaration alone ([ASSUME](../types/ASSUME.md) has the table). The warning reads that shape and names the spelling that replaces it:
+**What went wrong:** Nothing is broken. The file still checks, runs and exports exactly as it did, and it will until the keyword is removed. (The exception is an `ASSUME` with no type written: a published rule that reads one is [an error](#an-export-that-reads-an-assume-with-no-type), and the warning's second line says so instead: `Retiring it breaks nothing, but an @export cannot read this one while it has no type.`) `ASSUME` was one keyword doing four unrelated jobs, three of which the warning can tell apart from the shape of the declaration alone ([ASSUME](../types/ASSUME.md) has the table). The warning reads that shape and names the spelling that replaces it:
 
-- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it carries a `TYPICALLY` default across, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe to take: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
+- _A fact to be supplied for each case_ (`ASSUME age IS A NUMBER`, or a rule defined elsewhere, `ASSUME rate IS A FUNCTION FROM NUMBER TO NUMBER`): a [section `GIVEN`](../syntax/section-given.md), indented under the heading of the section whose rules read it. The suggested `GIVEN` line is pasteable as written; it leaves a `TYPICALLY` default off, and spells the function type out when the `ASSUME` wrote its inputs on the head (`GIVEN n IS A NUMBER` above ``ASSUME `is large` n IS A BOOLEAN`` becomes ``GIVEN `is large` IS A FUNCTION FROM NUMBER TO BOOLEAN``). That rewrite is safe for an export: since 2026-09-08 a published rule refuses to read an assumed rule in _either_ spelling ([the entry above](#an-export-input-that-is-a-rule-not-a-value)), so moving between them cannot cost you an export. It is a respelling, and no answer changes: the line leaves the `TYPICALLY` off, which the `ASSUME` never used ([`TYPICALLY`](../types/TYPICALLY.md#on-an-assume-checked-and-recorded-not-used)). Where the type cannot be written down at the destination — it names a type variable the `ASSUME` declared for itself with `GIVEN a IS A TYPE`, or an input was written without a type — the line shows a `<type>` hole for you to fill in. An `ASSUME` inside a `WHERE` has no section to move to, so the message offers the rule's own `GIVEN` instead; an `AKA` on the `ASSUME` is named, since a `GIVEN` cannot carry one; and a `@desc` or `@ref` above it is mentioned, since it moves with it.
 - _A kind of thing with no stated parts_ (`ASSUME Person IS A TYPE`): a [`DECLARE Person`](../types/DECLARE.md#opaque-types) with nothing after the name — what the DECLARE page calls an **"opaque type"**, a type that is named but not described. That message ends "The manual explains the move: doc/reference/types/DECLARE.md, under Opaque Types".
 - _A name that could be of any type_ (`GIVEN a IS A TYPE` followed by `ASSUME gap IS AN a`, with no inputs): no value can ever be supplied for it, so that message offers [`REFUSE`](../control-flow/REFUSE.md) alone and ends "The manual explains the move: doc/reference/control-flow/REFUSE.md." An `ASSUME` with no type written at all (`ASSUME w`) is a different case: the message asks you to write the type in, on a `GIVEN` line with a `<type>` hole.
+
+Two exports are different.
+`l4 export dmn` and `dmn-md` write nothing for a model that would name an `ASSUME` declared in an imported file, because no input would stand behind the name (see [DMN and BPMN](../../exports/dmn-bpmn.md#what-they-consume)).
+`l4 export yscript` writes nothing when the exported rule reads an `ASSUME` that carries a `TYPICALLY`, because the consultation would ask for a fact the source had already answered (see [yscript](../../exports/yscript.md)).
 
 **How to fix it:** Move the declaration under the heading of the section whose rules read it, and indent it past the `§`:
 
@@ -1326,6 +1692,79 @@ DECIDE `is adult` IF age >= 18
 ```
 
 The warning is given once per `ASSUME`, on the declared name (for an infix pattern such as ``ASSUME a `plus` b IS A NUMBER``, that is the keyword `plus`). A `GIVEN` under a section heading never draws it — not even when an `ASSUME` in the same section happens to share its name.
+
+---
+
+<a id="lint-deprecated-typically"></a>
+
+### TYPICALLY is deprecated
+
+**Warning:**
+
+```text
+TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+This one gives the input `grace` of `with grace` the standard value 14.
+The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+```
+
+**What you wrote:**
+
+```l4
+GIVEN grace IS A NUMBER TYPICALLY 14
+      base  IS A NUMBER
+GIVETH A NUMBER
+`with grace` MEANS base PLUS grace
+```
+
+**What it means:** `TYPICALLY` gives an input or a field a standard value that a case may leave out.
+The feature is deprecated, and is to be removed, so each use draws this warning, once for each `TYPICALLY` clause: on an input of a rule, of a section `GIVEN` or of a function written `GIVEN ... YIELD`, on a field of a record, and on a field of an enum constructor that carries data.
+The warning is four lines, and no more, whatever the use: the first says that nothing breaks, the second says which use it is, the third says that the replacements can change an answer (some of them with no message), and the fourth is the address of the manual page, alone on its line.
+It is under the words `TYPICALLY 14`, not under the whole input.
+Nothing is broken, and no answer changes: the default is checked and used as it was, the file still checks, runs and exports, and `l4 check` and `l4 run` still exit 0.
+In the editor the clause is marked as deprecated (most editors strike it through).
+
+What to write instead depends on the use, and what each replacement changes is not in the warning: [Defaults without `TYPICALLY`](../types/defaults-without-typically.md) gives a recipe for each use, says what changes and what does not, and says which uses have no replacement yet.
+The address in the warning is the file on `unstable`, until the page is on `main`.
+
+A `TYPICALLY` on an `ASSUME` draws no warning of its own: the [`ASSUME` warning](#assume-is-being-retired) says it is deprecated too, and its suggested `GIVEN` leaves the `TYPICALLY` off.
+A section `GIVEN`'s default is warned of once, where it is written, and a module that imports a file that uses `TYPICALLY` is not warned for the import's clauses.
+The program `l4 batch` and the service check for each case is your source, printed again, with a wrapper written by a tool after it; the wrapper declares its inputs' defaults with a `TYPICALLY` of its own, and neither that nor your own clauses draws this warning there.
+
+**How to fix it:** Follow the recipe on the manual page for the use the second line names, then remove the `TYPICALLY`.
+
+---
+
+<a id="lint-deprecated-withal"></a>
+
+### WITHAL is deprecated
+
+**Warning:**
+
+```text
+WITHAL is deprecated and is to be removed; the file still checks, runs and exports as before.
+This one builds `Paint` from the standard value of every field.
+The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Paint
+  HAS coats IS A NUMBER TYPICALLY 2
+      rush  IS A BOOLEAN TYPICALLY FALSE
+
+GIVETH A Paint
+`stock paint` MEANS Paint WITHAL
+```
+
+**What it means:** `Paint WITHAL` builds a `Paint` with the standard value of every field that has a `TYPICALLY`.
+It is deprecated with `TYPICALLY`, and is to be removed.
+The warning is under `Paint WITHAL`, once for each use, and has the same four lines as the one for `TYPICALLY`; the fields' own `TYPICALLY` clauses draw their own warnings ([TYPICALLY is deprecated](#typically-is-deprecated)).
+Nothing is broken, and no answer changes.
+
+**How to fix it:** [Defaults without `TYPICALLY`](../types/defaults-without-typically.md), recipe 2, writes the standard value out once and builds the variants of it with `BUT WITH`.
 
 ---
 
@@ -1620,11 +2059,263 @@ late n MEANS
   (WAITUNTIL 5)
 ```
 
-A breach names every failure that caused it, and a breach of a `RAND` or an `ROR` names the failures of both sides. Here each `late n` joins `late (n - 1)` with itself, so the list of failures doubles at each level, to 16,384 at `late 14`, every one of them the same failure, and no obligation is ever open. L4 bounds the list one `RAND`, `ROR` or `EVERY` may gather with the same number that bounds the obligations open at once, 10,000, and stops at the join that would go past it.
+A breach names every failure that caused it, and a breach of a `RAND`, or of an `ROR` whose sides' failures took effect at the same instant, names the failures of both sides (see [RAND and ROR](../regulative/consequences.md#rand-and-ror) for an `ROR` side that failed earlier, which is not named). Here each `late n` joins `late (n - 1)` with itself, so the list of failures doubles at each level, to 16,384 at `late 14`, every one of them the same failure, and no obligation is ever open. L4 bounds the list one `RAND`, `ROR` or `EVERY` may gather with the same number that bounds the obligations open at once, 10,000, and stops at the join that would go past it.
 
 Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. `--max-open N` sets this limit and the one on obligations open at once together, and `--max-open none` removes both.
 
 **How to fix it:** Joining a breach with itself repeats its failures, so join different obligations instead. If the list really is meant to be that long, raise the limit with `--max-open`.
+
+---
+
+<a id="check-action-pattern-not-comparable"></a>
+
+### A function named in an action
+
+**Error:**
+
+```text
+This pins a value that cannot be compared.
+
+  `rent with service charge` (defined at rent.l4:5:1-27)
+
+is of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**What you wrote**, in a file called `rent.l4`:
+
+```l4
+DECLARE Party IS ONE OF Tenant
+DECLARE Action IS ONE OF `pay rent` HAS amount IS A NUMBER
+
+GIVEN a IS A NUMBER
+`rent with service charge` a MEANS a PLUS 10
+
+GIVETH A DEONTIC Party Action
+`lease` MEANS
+  PARTY Tenant
+  MUST `pay rent` `rent with service charge`
+  WITHIN 10
+```
+
+**What went wrong:** A name written as an input of an action refers to what it names when it names something in scope (see [Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard)).
+Here that is a function: it counts whether its type is written as a function type, is a name for one (`DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER`), or comes from a lambda defined above the rule.
+An event matches the action only when its input equals what the name refers to, and two functions cannot be compared, so no event could match.
+This error is the only one given for the mistake: the slot expects a `NUMBER`, but that is not reported as a second error, and neither is the note that the name refers to something.
+A function that has no place in the source, such as an input that only the rule's `GIVEN` declares, is shown without one.
+
+**How to fix it:** To compare with what the function gives, apply it in brackets: ``MUST `pay rent` (`rent with service charge` 100)``.
+If a name that matches any amount was meant, give it a name that nothing else in scope uses.
+
+**A field placeholder spelled like a function.** The same error is given when a field of a record, written as a placeholder in an action, has the spelling of a function in scope, whether the file defines the function or imports it.
+The field is a placeholder where it is written, so the name's only other meaning is the function.
+A field spelled like a value, a constant of the file or an input of the rule, refers to that value instead.
+With `IMPORT prelude`, ``MUST `pay invoice` sum`` for a field `sum` is such a case.
+When more than one function has the name, as the prelude's two `max` do, the error names each one with its type, and is given once:
+
+```text
+This pins a value that cannot be compared.
+
+  max
+
+names each of these functions, and no function can be compared:
+
+  max (defined at prelude.l4:408:1-4) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO MAYBE OF NUMBER
+  max (defined at prelude.l4:305:1-4) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
+
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two. Two functions cannot be
+compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+Give the placeholder a name that nothing else in scope uses.
+[Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard) says how a name in an action is read.
+The positions are those of the prelude's own source, and change when it does.
+
+`l4 check` reports the refusal at the name.
+A use of the name in the rule's `PROVIDED` is the placeholder where it is compared, as in `sum > 0`, and the function where it is applied, as in `sum (LIST 1, 2) > 0`, and neither draws an error of its own.
+A use that fits both, such as an argument of a function that takes a value of any type, draws [Several definitions with the same name](#several-definitions-with-the-same-name).
+The exception is a field whose type is a type parameter of the action's type that no earlier argument of the action has settled, and that nothing outside the action settles either: the rule's `GIVETH` names an action type that holds a function or a type variable of the rule, or the rule has no `GIVETH` and is not under the `HENCE` or `LEST` of a rule whose action has settled the parameter, nor in a later branch of a `CONSIDER` whose earlier branch has (the type that rule or branch settled is the one this rule is checked against, and the refusal is then the only error): there the name still means the function as well as the placeholder, and a comparison also draws [Several definitions with the same name](#several-definitions-with-the-same-name) for the operator, which is shown by its internal name, such as `__GT__`.
+If the use means the placeholder, give it a spelling that nothing else in scope uses, as the error says, and write it that way wherever the rule means the placeholder: the refusal and those errors go.
+
+**A value that holds a function.** A value whose type has a function among the arguments of a type application, a `LIST OF` functions or a `MAYBE` one, cannot be compared either, since comparing two lists compares their elements.
+The error is given once, and says that the type holds a function:
+
+```text
+This pins a value that cannot be compared.
+
+  `the steps` (defined at steps.l4:7:1-12)
+
+is of type
+
+  LIST OF (FUNCTION FROM NUMBER TO NUMBER)
+
+which holds a function. An action written with a value in it accepts only
+events carrying that same value, which means comparing the two, and a
+function cannot be compared, so no event could ever match this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+**A name with no signature, defined below the rule.** A name with no signature that is defined lower in the file than the rule, a lambda or a constant, has no type when the rule is checked.
+When the slot it fills holds a function, the slot says what the value cannot be, and the error is given with a message about the slot:
+
+```text
+This pins a value that cannot be compared.
+
+  bump (defined at later.l4:10:1-5)
+
+is written where the action holds a value of type
+
+  FUNCTION FROM NUMBER TO NUMBER
+
+and a value of that type cannot be compared: it is, or holds, a function.
+An action written with a value in it accepts only events carrying that
+same value, which means comparing the two, so no event could ever match
+this one.
+
+Pin something that can be compared, or -- if you meant a name that stands
+for anything here -- give it a spelling nothing else is using.
+```
+
+The slot is read in the same way for the head of a `FOLLOWED BY` pattern, which fills a slot of the list's element type, and for its tail, which fills the slot of the whole list.
+It is read for a value whose type is only partly known: a list or a `MAYBE` made of such a name (`LIST listed`, `JUST wrapped`) is refused where the slot holds a function, and so is the input of a constructor, wherever the constructor's type variable stands in the field's type (`Box boxed`, for a `Box OF` a function whose field is a `LIST OF` that variable).
+A value whose own type is fully known is judged by that type: a number written where the slot holds a function is a type mismatch, since a number can be compared.
+For a name such as `price` it is [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot), and for an expression, or a value written with `EXACTLY`, it is [Input of the wrong type](#input-of-the-wrong-type).
+A constant defined below the rule is not known: `MUST scale seven`, with `seven MEANS 7` below the rule, is refused with this message and not as a type mismatch, although a number can be compared.
+
+When the slot holds a number, nothing says the name is a function until its definition is reached, which comes after the rule.
+The rule then draws the note that the name refers to the lambda, and the mistake is reported where the lambda is defined, as a type mismatch there: "From looking at the context, I have inferred that the type of this definition must be `NUMBER` but is here of type `FUNCTION FROM NUMBER TO NUMBER`".
+Which rule the mismatch lands on depends on the rules above it: a rule that has already used the lambda in a slot has given it a type.
+
+**Limits.**
+The field types of a record are not read: a pinned value of a record type with a function field checks, and the first `#TRACE` stops with "Trying to check equality on types that do not support it" (`eval/unsupported-equality`).
+A parameterised action type that the rule's `GIVETH` instantiates at a function is not read against the slot either.
+With `DECLARE Act OF a, b IS ONE OF hand HAS item IS AN a, who IS A b`, the actor in the last parameter, and `GIVETH A DEONTIC Actor (Act OF (FUNCTION FROM NUMBER TO NUMBER), Actor)`, the rule `MUST hand bump Buyer`, for a lambda `bump` defined below the rule, checks with only the note that `bump` refers to the lambda, and the first `#TRACE` stops with the same message.
+So does a pinned input whose type is the rule's own type variable: with `GIVEN t IS A TYPE` and `x IS A t`, and `GIVETH A DEONTIC Actor (Act OF t, Actor)`, the rule `MUST hand x Buyer` checks with no diagnostic, and traced with a function for `x` it stops the same way.
+A function defined above the rule is refused, as in any slot.
+The workaround is to leave the input a placeholder, with a name that nothing else in scope uses: `MUST hand anything Buyer` checks and is fulfilled by the event `hand bump Buyer`.
+Decided by Claude 2026-12-14, ruled by Meng 2026-12-14: a pinned value whose type is not yet fully known, or mentions a function only as a type argument, is refused by a slot that holds a function, though some such values would compare (`EXACTLY NOTHING` in a `MAYBE OF` a function slot, `EXACTLY (LIST)` in a `LIST OF` functions slot); the workaround is to write the constructor out without `EXACTLY`: `NOTHING`, `EMPTY`, or a constructor with its fields, such as `Tag "x"`.
+When the value's own type is not yet known, the error is the one above, which says the value is written where the action holds a value of the slot's type, and not that the value is of a type that holds a function.
+A value declared to be of type `Tag OF FUNCTION FROM NUMBER TO NUMBER`, for a `DECLARE Tag OF a HAS label IS A STRING` whose fields hold no function, is refused for the same reason.
+Where the known part of the value's type does not fit the slot, as `EXACTLY NOTHING` does not fit the function slot of an action that holds a function and not a `MAYBE`, the error is [Input of the wrong type](#input-of-the-wrong-type).
+The constructor written out without the keyword is a constructor pattern and is not read this way, and it matches the event that carries it: `NOTHING` in the `MAYBE OF` slot, `EMPTY` in the `LIST OF` slot, and `Tag "x"` in the `Tag OF` slot are not refused.
+That is the workaround.
+Giving the value a type that holds no function is not one: a value of such a type does not fit the slot, and is a type mismatch.
+
+---
+
+<a id="lint-action-pattern-reference"></a>
+
+### A name in an action refers to something in scope
+
+**Note** (severity Information):
+
+```text
+In this action, `standard deposit` refers to
+
+  `standard deposit` (at lease.l4:4:1-19)
+
+If you wanted a placeholder variable that matches any value, choose a name not already taken.
+```
+
+**What you wrote**, in a file called `lease.l4`:
+
+```l4
+DECLARE Firm IS ONE OF Acme
+DECLARE Act IS ONE OF `pay deposit` HAS amount IS A NUMBER
+
+`standard deposit` MEANS 500
+
+GIVETH A DEONTIC Firm Act
+`lease` MEANS
+  PARTY Acme
+  MUST `pay deposit` `standard deposit`
+  WITHIN 10
+```
+
+**What it means:** The note is information, and by itself the file checks.
+A name written as an input of an action refers to what it names when it names something in scope, so only a payment of 500 fulfils this rule.
+The note says which definition the name refers to, and where it is, for a name that refers to a value defined at the top of the file or imported.
+An input of a section `GIVEN` draws it as well, as a value at the top of the file does.
+When the name has more than one meaning, the note names the one the rule uses, which is the one whose type fits.
+It is not given for a name that is the action itself, for a rule input or another local value, or for an expression in brackets; a name alone in brackets draws it, as the name does without them.
+It can stand beside an error about the same name that comes from comparing it with its slot, such as [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot).
+It is not given beside an error about the name itself: a name that is ambiguous is [Several definitions with the same name](#several-definitions-with-the-same-name), and a name that refers to a function is [A function named in an action](#a-function-named-in-an-action).
+
+**What to do:** Nothing, if the rule says what you meant.
+If a placeholder that matches any amount was meant, give it a name that nothing else in scope uses.
+[Action patterns: reference or wildcard](../regulative/consequences.md#action-patterns-reference-or-wildcard) says how a name in an action is read.
+
+---
+
+<a id="lint-deprecated-exactly"></a>
+
+### EXACTLY is deprecated
+
+**Warning:**
+
+```text
+EXACTLY is no longer needed here, and it is being retired.
+Nothing is broken: the file still checks, runs and exports as before.
+
+A name written in an action already refers to the thing it names, and a
+parenthesised expression is already read as an expression. Write
+
+  price
+
+in place of the EXACTLY and this rule means exactly what it means now.
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF payment HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH A DEONTIC Party Action
+`pay the price` price MEANS
+  PARTY Buyer
+  MUST payment (EXACTLY price)
+  WITHIN 10
+```
+
+**What it means:** `EXACTLY` before a name or an expression in an action says to compare an event's value with it.
+A name in an action does that without the keyword, and so does an expression in brackets, so the warning says what to write instead.
+It is given only for actions of a regulative rule; `EXACTLY` in a `CONSIDER` is not deprecated.
+This form is given only when the action's pattern checks, each input and `FOLLOWED BY` element included, and the action type it is checked against.
+Beside an ambiguous name, a function that cannot be compared, or a value that does not fit its slot, only the error is given, and so for every `EXACTLY` in the action's pattern, whichever element of a `FOLLOWED BY` pattern or whichever input the error is in.
+An error in the action's `PROVIDED`, `WITHIN`, `HENCE` or `LEST` does not withhold it.
+An `EXACTLY` inside an input that applies a function, `MUST pay (double (EXACTLY price))`, draws it too.
+
+The warning has other forms, for the cases where dropping the keyword would change what the rule requires, or break it.
+Their first lines are `EXACTLY is being retired, but here it cannot simply be dropped.`, followed by the reason.
+
+| What follows `EXACTLY`                                            | What to write instead                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| A name that is not defined, such as a misspelling                 | Correct the name. Without the keyword it would match anything.                             |
+| A name that is both a value and a constructor                     | Rename one of the two, then drop the keyword.                                              |
+| A field of a record, `EXACTLY (total order)`                      | Write the field with `'s`: `(order's total)`.                                              |
+| Any other expression, such as ``EXACTLY (Red `mixed with blue`)`` | Keep the keyword, or give the value a name in a `WHERE` and write that name in the action. |
+
+The last two rows are for brackets that, without the keyword, are read as a pattern: one that starts with a constructor or with a name that names nothing, or that holds such a name as an input of a constructor, and one that starts with a name that refers to something and has an input written with `FOLLOWED BY`.
+These forms are given whatever the check of the operand says: beside its error when the operand names nothing in scope (`check/unknown-identifier`), and alone when it names a constructor and a value, which check.
+
+**How to fix it:** Write the name without `EXACTLY`: `MUST payment price`.
+Write an expression in brackets without the keyword: `MUST payment (price PLUS 50)`.
 
 ---
 
@@ -1663,7 +2354,8 @@ Three ways of writing the same mistake, all refused:
 | ``GIVEN `is eligible` IS A FUNCTION FROM Person TO BOOLEAN``        | 1                        |
 
 An assumed name that takes **no** inputs is a value, and stays publishable: `ASSUME age IS A NUMBER`
-is exactly the sort of thing a request supplies.
+is exactly the sort of thing a request supplies. Its
+[type has to be written](#an-export-that-reads-an-assume-with-no-type).
 
 The check follows every rule the published one reaches, so moving the assumed rule behind a helper
 does not silence it — that set is precisely what a request would have to fill in.
@@ -1678,6 +2370,85 @@ does not silence it — that set is precisely what a request would have to fill 
 Compiling to [Blawx](../../exports/blawx.md) is the one place this shape is fine as written, because
 a Blawx interview asks a person for the answer instead of receiving it in a request. `l4 export blawx` will
 still compile such a file even though `l4 check` refuses to publish it.
+
+---
+
+<a id="check-export-assume-untyped-input"></a>
+
+### An @export that reads an ASSUME with no type
+
+**Error:**
+
+```
+The @export rule `cost of` reads `rate`, which is assumed with no type written.
+A request has to supply it, and nothing says what kind of value to send.
+Write its type. ASSUME is being retired, so say it with a GIVEN indented under
+the heading of the section whose rules read it (add a § heading if the file has none):
+
+  § <heading>
+      GIVEN rate IS A <type>
+
+Until you move it, the type can go on the ASSUME itself:
+
+  ASSUME rate IS A <type>
+```
+
+**What you wrote:**
+
+```l4
+ASSUME rate
+
+@export What this amount comes to
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost of` amount MEANS amount TIMES rate
+```
+
+**What went wrong:** `rate` has a name and nothing else.
+A published rule that reads it needs its value in every request, and the endpoint cannot tell a caller what to send, because you have not said whether `rate` is a number, a date, a yes or no, or something else.
+L4 can often work out a type from how a name is used, but it does not publish that guess for you.
+
+The check follows every rule the published one reaches, including rules in imported files.
+An `ASSUME` with no type that no published rule reads is not an error, and neither is a section `GIVEN` with no type.
+
+**How to fix it:** Move the declaration to a section `GIVEN` with its type, which is the form the [deprecation warning](#assume-is-being-retired) on the same `ASSUME` recommends:
+
+```l4
+§ `Rates`
+    GIVEN rate IS A NUMBER
+
+@export What this amount comes to
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost of` amount MEANS amount TIMES rate
+```
+
+Or, until you move it, write the type after `IS A` on the `ASSUME`: `ASSUME rate IS A NUMBER`.
+A `GIVETH` line above the `ASSUME` also counts as a type, and stops this error.
+Prefer one of the two above: `l4 batch` does not yet hand the value over to a name whose type is written only in a `GIVETH`, so the rule stops on it.
+
+**When the `ASSUME` is in an imported file**, writing its type there stops the error but does not help, because a request cannot supply a name that an imported file assumes.
+Give the name a definition in that file, or make it an input, with its type, of the published rule and of each rule on the way that reads it.
+The message says which file:
+
+```
+The @export rule `cost of` reads `rate`, which is assumed with no type written in an imported file:
+
+  rate (at rates.l4:1:8-12)
+
+A request cannot supply a name that an imported file assumes, even one with a type.
+Give it a definition there, or make it an input, with its type, of `cost of` and of each rule that reads it:
+
+  GIVEN rate IS A <type>
+```
+
+An imported `ASSUME` that takes inputs of its own (``ASSUME `bump` x``) is a rule, and a rule cannot be an input, so for that one the message offers only a definition, or an ordinary input of the published rule:
+
+```
+`bump` takes inputs of its own, so it is a rule, and a request carries values, not rules.
+Give it a definition there (DECIDE or MEANS), or take what it is asked about as an
+ordinary input of `cost of`.
+```
 
 ---
 
@@ -1731,16 +2502,25 @@ Or remove the `@export`, if the rule is not meant to be published.
 
 <a id="check-export-event-type"></a>
 
-### An @export that takes or returns an EVENT
+<a id="check-export-function-input"></a>
 
-**Error:**
+<a id="check-export-function-result"></a>
+
+<a id="check-export-deontic-type"></a>
+
+<a id="check-export-unsupported-type"></a>
+
+### An @export with an input or result that cannot be sent yet
+
+**Warning:**
 
 ```
-`who acted` is published with @export, but its input `e` has a type that is or contains an EVENT.
-@export does not support an EVENT as an input yet.
+`who acted` cannot be deployed, because its input `e` is an EVENT.
+Take the party, the action and the time as separate inputs, and build the event inside the rule.
 ```
 
-For a result, the second line reads `@export does not support an EVENT as a result yet.`
+The first line names the input, or says "its result", and says what the type is.
+The second line says what to do about it, and is different for each kind of type.
 
 **What you wrote:**
 
@@ -1756,13 +2536,40 @@ GIVETH A Party
   WHEN EVENT p a n THEN p
 ```
 
-**What went wrong:** `@export` publishes a rule as a web endpoint, and a request to it supplies each input as a value written in JSON.
-L4 has no JSON form for an [EVENT](../regulative/EVENT.md), so the input would be published as a bare `object`, and no request could give the rule an event.
-The same goes for a result, and for an `EVENT` inside a `LIST OF` or a `MAYBE OF`, or named through a type that you declared as another name for it.
-So an `@export` of such a rule is an error, reported at the `@export` line.
-The error stops the whole file from checking: `l4 run` and `l4 batch` refuse the file, the `#EVAL`s of its other rules included, and jl4-service will not deploy it, until you remove the `@export` or the `EVENT`.
+**What went wrong:** `@export` publishes a rule as a web endpoint, and a request to it supplies each input as a value written in JSON, and the answer comes back as a value written in JSON.
+That works for a `NUMBER`, a `BOOLEAN`, a `STRING`, a `DATE`, a `TIME`, a `DATETIME`, a `LIST OF` or a `MAYBE` of those, and a type that you declare as a record or as an enumeration of those.
+It does not work yet for these, so an `@export` of a rule that takes or returns one gets a warning at the `@export` line, and the rule is not deployed:
+
+| the input or result is...                                        | the warning says                                                          |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| an [EVENT](../regulative/EVENT.md)                               | `an EVENT`                                                                |
+| a `DEONTIC`, a contract rule                                     | `a DEONTIC, a contract rule`                                              |
+| a `FUNCTION FROM ... TO ...`                                     | `a function`                                                              |
+| a type variable, in a rule that works for any type               | ``of the type variable `...`, so the rule is generic``                    |
+| a type itself, as in `GIVEN a IS A TYPE`                         | `a type, so the rule is generic`                                          |
+| a result with no `GIVETH`, whose type L4 cannot work out         | `of a type that L4 could not work out from the rule`                      |
+| any other built-in type that has no JSON form yet                | ``of the type `...` ``                                                    |
+| a record with a field of one of those types                      | ``of a record type `...` whose field `...` is ...``                       |
+| a type with a constructor that has a field of one of those types | ``of a type `...` whose constructor `...` has a field `...` that is ...`` |
+| a `LIST OF` one of those types                                   | `a list whose elements are each ...`                                      |
+| a `MAYBE` of one of those types                                  | `a MAYBE whose value is ...`                                              |
+| an `EITHER` with one of those types on one side                  | `an EITHER one of whose sides is ...`                                     |
+
+The same goes for one of those types named through a type that you declared as another name for it.
+A type that you declare to take a type (`DECLARE Box a HAS ...`) has no JSON form when what it is given has none, whether or not it uses it: `Box OF (FUNCTION FROM NUMBER TO NUMBER)` is refused, and the warning says ``of the type `Box`, given a function``.
 A rule that builds or reads an `EVENT` inside its body, and does not name one in its inputs or its result, is published as usual.
-A record that you declare with an `EVENT` among its fields is not looked into, so a rule that takes such a record is not refused.
+
+A rule that gives back a `DEONTIC` is a contract: it says who must do what by when.
+Contract rules cannot be deployed yet, so an `@export` of a contract rule gets this warning too, whether the result is the `DEONTIC` itself or holds one.
+A contract rule that is refused is still evaluated where you write it, so its `#EVAL` and `#EVALTRACE` results still show.
+
+It is a warning, so the rest of the file is not affected: `l4 check` and `l4 run` print it and still exit with status 0, the editor still shows the results of the file's `#EVAL`s and `#EVALTRACE`s, the refused rule's own included, and **Deploy** stays on.
+The deploy preview, `l4 deploy`, `l4 batch`, `jl4-schema` and the service leave the rule out and deploy the file's other rules.
+`l4 deploy` lists each rule it left out under `Left out`, with its file and reason, and exits with status 0; with `--json`, they are in a `refused` list.
+The service gives the same reasons in a `refusedExports` field of the deployment's status, and a call to the left-out rule gets a `404` that says why.
+If the deployment also exports a rule whose name matches it and that can be sent (in another file, or in the same file under a name a call addresses the same way, such as `` `who-acted` `` beside `` `who acted` ``), the service serves that one under the name: the entry in `refusedExports` carries `"nameServed": true`, and `l4 deploy` says that the name is still served.
+When every exported rule of the deployment, in the file and in the files it imports, is refused, nothing is deployed, and `l4 deploy` prints the reasons and exits with status 1.
+`@export default` is refused the same way.
 
 **How to fix it:** Take the parts of the event as separate inputs, and build the event inside the rule if it needs one.
 A helper that is not published can still take an `EVENT`:
@@ -1784,5 +2591,145 @@ GIVEN who IS A Party
 GIVETH A NUMBER
 `when it happened` MEANS `event time` (EVENT who what time)
 ```
+
+For a function, pass the values it would work on, and apply the function inside the rule.
+For a contract rule, remove the `@export`.
+For a generic rule, one written with `GIVEN a IS A TYPE`, write the type it is used at in its `GIVEN` and `GIVETH`, or publish a small rule that calls it at that type.
+
+When the input is an `ASSUME` that the rule reads, and not a `GIVEN`, the second line says what to do with the `ASSUME`:
+
+- It is a function, takes inputs of its own, or has another type in the table: "Define `g` with a DECIDE or MEANS instead of assuming it."
+- Its type mentions a type variable, or is a record with a function in one field and a type that is itself assumed in another: "Use a NUMBER, BOOLEAN, STRING, DATE, TIME, DATETIME, a LIST or MAYBE of those, or a record or enumeration of them."
+- It stands for a value of any type, as a placeholder: "`g` stands for a value of any type, so it is a placeholder and not an input. Define `g` with REFUSE instead of assuming it."
+
+[ASSUME and @export](../types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying) shows each fix with an example.
+
+---
+
+<a id="lint-export-untyped-given"></a>
+
+### An @export with an input that has no written type
+
+**Warning:**
+
+```
+`is it positive` is published with @export, but its input `n` has no written type.
+Write one in the GIVEN, so that the schema says what to send.
+```
+
+**What you wrote:**
+
+```l4
+@export Is it positive
+GIVEN n
+GIVETH A BOOLEAN
+`is it positive` MEANS n > 0
+```
+
+**What went wrong:** `@export` publishes a rule as a web endpoint, and the schema of that endpoint tells a caller what to send for each input.
+A `GIVEN` with no `IS A` has no written type, so the schema is not told what to send for it.
+This is a warning, not an error: the rule is still published, the file still checks, and `l4 check` and `l4 run`, which both print it, do not fail on it.
+
+**How to fix it:** Write the type in the `GIVEN`:
+
+```l4
+@export Is it positive
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is it positive` MEANS n > 0
+```
+
+---
+
+<a id="check-export-assume-reached"></a>
+
+### An @export that reaches an ASSUME it cannot be given
+
+**Warning:**
+
+```
+`scaled again` cannot be deployed, because it reaches the ASSUME `rate` through `scaled`.
+An @export supplies an ASSUME only from its own file. Pass `rate` in as a GIVEN.
+```
+
+When the `ASSUME` is further away, the first line names the functions in order: "through `middle`, then `inner`".
+When the exported function itself reads an `ASSUME` that an imported file declares, the first line says "it reads the ASSUME `rate`, which an imported module declares".
+
+**What you wrote:**
+
+A file `rates.l4`:
+
+```
+ASSUME rate IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`scaled` n MEANS n TIMES rate
+```
+
+and a file that imports it:
+
+```
+IMPORT rates
+
+@export Scaled again
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`scaled again` n MEANS `scaled` n
+```
+
+**What went wrong:** a request gives values only to the `ASSUME`s of the exported rule's own file.
+An `ASSUME` of that file becomes an input of the exported rule, whether the rule reads it itself or through another rule of the file; one that an imported file declares cannot.
+`scaled` reads `rate` in `rates.l4`, so the request has no way to give it a value, and the rule would stop with "I needed to know the value of … but it is an assumed term".
+So the rule is not deployed, as for [an input or result that cannot be sent](#an-export-with-an-input-or-result-that-cannot-be-sent-yet): the file still checks and runs, and the deploy leaves the rule out and deploys the file's other rules.
+
+**How to fix it:** Pass the value in as a `GIVEN`, to the exported rule and to each rule between it and the place that needs the value:
+
+```l4
+GIVEN n IS A NUMBER
+      rate IS A NUMBER
+GIVETH A NUMBER
+`scaled` n rate MEANS n TIMES rate
+
+@export Scaled again
+GIVEN n IS A NUMBER
+      rate IS A NUMBER
+GIVETH A NUMBER
+`scaled again` n rate MEANS `scaled` n rate
+```
+
+If a `GIVEN` of the type of the `ASSUME` would be refused too, the second line of the warning says what to do instead.
+For an `ASSUME` that is a function, whether its type is `FUNCTION FROM … TO …` or it takes inputs of its own, it says to define it:
+
+```
+`apply it` cannot be deployed, because it reaches the ASSUME `the test` through `passes`.
+An @export supplies an ASSUME only from its own file; it does not take a function as an input. Define `the test` with a DECIDE or MEANS instead of assuming it.
+```
+
+A function cannot be sent as JSON, so it cannot be passed in as a `GIVEN` either: [an @export with an input of function type is left out too](#an-export-with-an-input-or-result-that-cannot-be-sent-yet).
+Write the function out where you now assume it, and the rule deploys:
+
+```l4
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`the test` n MEANS n > 0
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`passes` n MEANS `the test` n
+
+@export Apply the test
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`apply it` n MEANS `passes` n
+```
+
+For the other kinds of `ASSUME`, the second line ends like this:
+
+- An `EVENT`, a `DEONTIC`, or a record with a function in a field: the reason, then "Define `r` with a DECIDE or MEANS instead of assuming it."
+- A type that mentions a type variable, or a record with a function in one field and a type that is itself assumed in another: the reason, then "Give `c` a type that can be sent, and pass it in as a GIVEN."
+- A placeholder that stands for a value of any type: "`TBD` stands for a value of any type, so it is a placeholder and not an input. Define `TBD` with REFUSE instead of assuming it."
+
+[ASSUME and @export](../types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying) shows each fix with an example.
 
 Or remove the `@export`, if the rule is not meant to be published.

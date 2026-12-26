@@ -1,0 +1,16 @@
+-- Two sections that each define `the duty`, one a NUMBER and one a STRING: neither is a contract.
+-- A `#TRACE `the duty` AT 0 WITH` before the first section: the language calls the name ambiguous (check/ambiguous-identifier).
+-- `--contract "the duty"` refuses (exit 1), as card S2 of Explore Deadline Rulings rules for a bare name in two sections (ruled by Meng 2026-11-29), and the language calls the name ambiguous too; in place of the printed spellings and the way to pick one, it says neither is a contract and gives each type and line (decided by Claude 2026-11-30, pending Meng's review).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+
+§ `One`
+
+GIVETH A NUMBER
+DECIDE `the duty` IS 7
+
+§ `Two`
+
+GIVETH A STRING
+DECIDE `the duty` IS "seven"

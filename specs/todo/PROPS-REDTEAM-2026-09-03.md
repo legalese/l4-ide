@@ -738,7 +738,7 @@ Kept so that no later session re-proposes one without meeting its witness.
     a bind under a constructor cannot fire and hoisting changes strictness; a lambda has no result
     to escape to; Docassemble refuses every produced `MAYBE`; population 28 `GIVETH A MAYBE`
     functions, 0 exported; and the deleted line `WHEN NOTHING THEN NOTHING`
-    (`guardianship-of-infants-act.l4:174`) is the encoder's visible allocation of the not-proved
+    (`guardianship-of-infants-act.l4:175`) is the encoder's visible allocation of the not-proved
     case, which three Acts allocate differently.
 12. **Tier by placement.** A heading-declared per-transaction date got asked once per batch (§2.1).
 13. **One binder per name per module** (R3 as first drafted). It merges silently the statute's

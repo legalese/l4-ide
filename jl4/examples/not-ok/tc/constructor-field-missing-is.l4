@@ -1,0 +1,11 @@
+-- A constructor's later field, on its own line under the first, must still
+-- say IS: a name in that column after a comma is read as a field (the layout
+-- rule in `conFieldComma`, smucclaw/l4-ide#1045), so the missing IS is
+-- reported at NUMBER, as it was before the comma look-ahead.
+-- On one line, `Rect HAS width IS A NUMBER, height NUMBER` is also reported at
+-- NUMBER, but there `height` is read as a constructor.
+
+DECLARE Shape IS ONE OF
+  Dot
+  Rect HAS width IS A NUMBER,
+           height NUMBER

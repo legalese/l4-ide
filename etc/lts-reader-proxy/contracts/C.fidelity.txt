@@ -3,7 +3,7 @@ fidelity report — BPMN 2.0
       MUST, MAY and SHANT all draw as a task, so nothing here makes skipping this one a breach and skipping another one fine.
       lost: the deontic modality, which survives in the label and the <documentation> but has no notational force
   [P-DEADLINE-UNIT] advisory — Boundary_0
-      Deadline ‘3’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P3D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘3’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P3D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [F1] blocking — Task_1
       MUST, MAY and SHANT all draw as a task, so nothing here makes skipping this one a breach and skipping another one fine.
@@ -15,7 +15,7 @@ fidelity report — BPMN 2.0
       This obligation can fail to become applicable at all, and BPMN has only one kind of ‘did not happen’.
       lost: the difference between an obligation that was never reached and one that was discharged
   [P-DEADLINE-UNIT] advisory — Boundary_1
-      Deadline ‘3’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P3D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘3’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P3D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [P-BRANCHGUARD] lossy — Split_2
       The gateway's arms are selected by ‘price EQUALS 20’, ‘NOT (price EQUALS 20)’, written into each outgoing flow as an opaque conditionExpression: BPMN has no way to say that these exhaust the cases and cannot overlap, which is what the L4 IF/ELSE chain they came from does say.
@@ -27,13 +27,13 @@ fidelity report — BPMN 2.0
       MUST, MAY and SHANT all draw as a task, so nothing here makes skipping this one a breach and skipping another one fine.
       lost: the deontic modality, which survives in the label and the <documentation> but has no notational force
   [P-DEADLINE-UNIT] advisory — Boundary_4
-      Deadline ‘10’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P10D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘10’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P10D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [F1] blocking — Task_6
       MUST, MAY and SHANT all draw as a task, so nothing here makes skipping this one a breach and skipping another one fine.
       lost: the deontic modality, which survives in the label and the <documentation> but has no notational force
   [P-DEADLINE-UNIT] advisory — Boundary_6
-      Deadline ‘3’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P3D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘3’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P3D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [F2] lossy — Process_aContract
       A lane says who performs the work, where L4's PARTY says who owes the obligation, and this diagram can only show the first (lanes here: S, B).

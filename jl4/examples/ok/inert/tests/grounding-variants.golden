@@ -1,2 +1,32 @@
 Parsing successful
 Typechecking successful
+grounding-variants.l4:95:46-60:
+  I found a problem while checking the definition of `the tenancy may proceed`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `the applicant is of age` of `the tenancy may proceed` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+grounding-variants.l4:96:46-61:
+  I found a problem while checking the definition of `the tenancy may proceed`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `the applicant is bankrupt` of `the tenancy may proceed` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+grounding-variants.l4:97:46-61:
+  I found a problem while checking the definition of `the tenancy may proceed`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `a guarantor has signed` of `the tenancy may proceed` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+grounding-variants.l4:142:22-36:
+  I found a problem while checking the definition of `perm4 — presumed and assumed on one rung`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `p` of `perm4 — presumed and assumed on one rung` the standard value TRUE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
+grounding-variants.l4:144:22-37:
+  I found a problem while checking the definition of `perm4 — presumed and assumed on one rung`:
+    TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
+    This one gives the input `r` of `perm4 — presumed and assumed on one rung` the standard value FALSE.
+    The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md

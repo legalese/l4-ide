@@ -1,5 +1,9 @@
 # `WITHAL` — a record with all of its usual values
 
+> **`WITHAL` is deprecated, to be removed**, together with [`TYPICALLY`](TYPICALLY.md).
+> Files that use it keep working, and this page still describes what it does; no date or release has been set for its removal.
+> To build a record with its usual values now, write the usual record once under a name and copy it with `BUT WITH`: see [Defaults without `TYPICALLY`](defaults-without-typically.md#2-a-record-whose-fields-have-usual-values).
+
 A **record** is a bundle of named facts: a paint order has a colour, a number of coats, and a flag for rush jobs.
 Each field may carry a usual value, written with [`TYPICALLY`](TYPICALLY.md).
 `WITHAL` ("with all") builds the record using **every** field's usual value, and writes none of them.
@@ -64,13 +68,14 @@ These two calls differ only in which one `rush IS TRUE` is given to:
 L4 gives no warning for the second.
 If you mean a `Paint` that is rushed, write `Paint WITH rush IS TRUE`.
 
-A name after `WITHAL` is not read as a field being set.
-It is read as a function applied to the record, so `Paint WITHAL coats` is the number of coats, 2, the same as `coats (Paint WITHAL)`.
-That is why `` `glossy paint` MEANS Paint WITHAL coats IS 3 ``, the parse error shown earlier on this page, is reported at the `IS` and not at `coats`:
+A name after `WITHAL` is a parse error too, with or without an `IS` after it.
+The parse error shown earlier on this page, `` `glossy paint` MEANS Paint WITHAL coats IS 3 ``, is reported at `coats`:
 
 ```
-unexpected IS
+unexpected coats
 ```
+
+To read a field of the record, put the record in brackets: `(Paint WITHAL)'s coats` is the number of coats, 2, the same as `coats (Paint WITHAL)`.
 
 To change one field, name it with `WITH`.
 The other fields still take their usual values:

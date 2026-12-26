@@ -13,16 +13,14 @@ module TestData (
   maybeSynonymJL4,
   synonymWrapperJL4,
   saleContractJL4,
-  deonticExportJL4,
-  deonticDeadlineJL4,
-  deonticShapesJL4,
-  deonticLineBreakJL4,
-  deonticRecordPartyJL4,
-  deonticSpacedPartyJL4,
   spacedFieldsJL4,
   assumeParamJL4,
   assumeHelperJL4,
   refuseJL4,
+  assumeBooleanJL4,
+  hyphenatedInputsJL4,
+  hyphenatedAssumeJL4,
+  hyphenatedMotorwayJL4,
   importedRecordDeclJL4,
   importedRecordMainJL4,
   dnfBlowupJL4,
@@ -30,7 +28,6 @@ module TestData (
   twinLeavesJL4,
   missingBooleanJL4,
   sectionBooleanJL4,
-  deonticBooleanJL4,
   considerBooleanJL4,
   decidedAnywayJL4,
   bareInputJL4,
@@ -47,11 +44,11 @@ module TestData (
   refusingSeamOpenJL4,
   refusingBothArmsJL4,
   conditionalRefuserJL4,
-  deonticConsiderJL4,
   maybeInputsJL4,
   timeInputsJL4,
   wireProbeJL4,
   declineLabelsJL4,
+  declineBatchJL4,
   twoDatesJL4,
   clauseGroupEnumJL4,
   handEnumJL4,
@@ -103,10 +100,7 @@ module TestData (
   ownDecodeJL4,
   headingDecodeJL4,
   withalJL4,
-  deonticDefaultJL4,
-  deonticEventRecordsJL4,
-  deonticListPartyJL4,
-  deonticMaybeFieldsJL4,
+  echoRecordJL4,
   spinJL4,
   spinOrRefuseJL4,
   spinWrapperJL4,
@@ -121,13 +115,13 @@ module TestData (
   implicitFlagJL4,
   nameClashJL4,
   lineBreakJL4,
-  deonticFieldDefaultJL4,
-  deonticNestedFieldDefaultJL4,
   takenLibJL4,
   takenMainJL4,
   takenMainAloneJL4,
   takenLocalJL4,
   takenLocalAloneJL4,
+  directivesAboveDefaultJL4,
+  truncatedTraceJL4,
 ) where
 
 import Backend.Jl4 as Jl4
@@ -139,7 +133,7 @@ import L4.FunctionSchema (Parameters (..), Parameter (..))
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except
 import qualified Data.Map.Strict as Map
-import Data.String.Interpolate
+import L4Source (l4)
 import Data.Text (Text)
 import qualified Data.Text as Text
 
@@ -157,16 +151,16 @@ rodentAndVerminFunction = do
             let
               params =
                 Map.fromList
-                  [ ("Loss or Damage.caused by insects", Parameter "string" Nothing Nothing ["true", "false"] "Was the damage caused by insects?" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("Loss or Damage.caused by birds", Parameter "string" Nothing Nothing ["true", "false"] "Was the damage caused by birds?" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("Loss or Damage.caused by vermin", Parameter "string" Nothing Nothing ["true", "false"] "Was the damage caused by vermin?" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("Loss or Damage.caused by rodents", Parameter "string" Nothing Nothing ["true", "false"] "Was the damage caused by rodents?" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("Loss or Damage.to Contents", Parameter "string" Nothing Nothing ["true", "false"] "Is the damage to your contents?" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("Loss or Damage.ensuing covered loss", Parameter "string" Nothing Nothing ["true", "false"] "Is the damage ensuing covered loss" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("any other exclusion applies", Parameter "string" Nothing Nothing ["true", "false"] "Are any other exclusions besides mentioned ones?" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("a household appliance", Parameter "string" Nothing Nothing ["true", "false"] "Did water escape from a household appliance due to an animal?" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("a swimming pool", Parameter "string" Nothing Nothing ["true", "false"] "Did water escape from a swimming pool due to an animal?" Nothing Nothing Nothing Nothing Nothing Nothing)
-                  , ("a plumbing, heating, or air conditioning system", Parameter "string" Nothing Nothing ["true", "false"] "Did water escape from a plumbing, heating or conditioning system due to an animal?" Nothing Nothing Nothing Nothing Nothing Nothing)
+                  [ ("Loss or Damage.caused by insects", Parameter "string" Nothing Nothing ["true", "false"] "Was the damage caused by insects?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("Loss or Damage.caused by birds", Parameter "string" Nothing Nothing ["true", "false"] "Was the damage caused by birds?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("Loss or Damage.caused by vermin", Parameter "string" Nothing Nothing ["true", "false"] "Was the damage caused by vermin?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("Loss or Damage.caused by rodents", Parameter "string" Nothing Nothing ["true", "false"] "Was the damage caused by rodents?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("Loss or Damage.to Contents", Parameter "string" Nothing Nothing ["true", "false"] "Is the damage to your contents?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("Loss or Damage.ensuing covered loss", Parameter "string" Nothing Nothing ["true", "false"] "Is the damage ensuing covered loss" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("any other exclusion applies", Parameter "string" Nothing Nothing ["true", "false"] "Are any other exclusions besides mentioned ones?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("a household appliance", Parameter "string" Nothing Nothing ["true", "false"] "Did water escape from a household appliance due to an animal?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("a swimming pool", Parameter "string" Nothing Nothing ["true", "false"] "Did water escape from a swimming pool due to an animal?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
+                  , ("a plumbing, heating, or air conditioning system", Parameter "string" Nothing Nothing ["true", "false"] "Did water escape from a plumbing, heating or conditioning system due to an animal?" Nothing Nothing Nothing Nothing Nothing Nothing Nothing)
                   ]
             in
               MkParameters
@@ -174,11 +168,8 @@ rodentAndVerminFunction = do
                 , required = Map.keys params
                 }
         , supportedEvalBackend = [JL4]
-        , deonticPartyType = Nothing
-        , deonticActionType = Nothing
         , returnType = "BOOLEAN"
         , returnSchema = Nothing
-        , isDeontic = False
         }
   (runFn, mCompiled) <- liftIO $ Jl4.createFunction "vermin_and_rodent.l4" (toDecl fnDecl) rodentAndVerminJL4 Map.empty
   pure $
@@ -193,7 +184,7 @@ rodentAndVerminFunction = do
 
 rodentAndVerminJL4 :: Text
 rodentAndVerminJL4 =
-  [i|
+  [l4|
 GIVEN
   `Loss or Damage.caused by rodents` IS A BOOLEAN
   `Loss or Damage.caused by insects` IS A BOOLEAN
@@ -251,11 +242,8 @@ constantFunction = do
               , required = []
               }
         , supportedEvalBackend = [JL4]
-        , deonticPartyType = Nothing
-        , deonticActionType = Nothing
         , returnType = "NUMBER"
         , returnSchema = Nothing
-        , isDeontic = False
         }
   (runFn, mCompiled) <- liftIO $ Jl4.createFunction "the_answer.l4" (toDecl fnDecl) constantJL4 Map.empty
   pure $
@@ -270,7 +258,7 @@ constantFunction = do
 
 constantJL4 :: Text
 constantJL4 =
-  [i|
+  [l4|
 GIVETH A NUMBER
 DECIDE the_answer IS 42
 |]
@@ -297,7 +285,7 @@ lineBreakJL4 =
 -- | L4 source for the "compute_qualifies" function used in integration tests.
 qualifiesJL4 :: Text
 qualifiesJL4 =
-  [i|
+  [l4|
 @export default person qualifies
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
@@ -319,7 +307,7 @@ DECIDE compute_qualifies IF walks AND eats AND drinks
 -- than as a property of a map. Used by the atomId tests in 'IntegrationSpec'.
 twinLeavesJL4 :: Text
 twinLeavesJL4 =
-  [i|
+  [l4|
 @export twins
 GIVEN n IS A NUMBER
       p IS A BOOLEAN
@@ -351,9 +339,10 @@ dnfBlowupJL4 n =
 -- | A boolean function that @CONSIDER@s an enumeration of @n@ kinds, each
 -- branch an @OR@ of three string tests, as an @\@export@.
 --
--- Cheap to build the cached decision structure of, and out of reach for a
--- query plan: the plan is read off a normal form in which each branch
--- carries its own tests together with the choice of its kind. Used to pin
+-- Cheap to build the cached decision structure of, and slow for a query
+-- plan: the plan is read off a normal form in which each branch carries its
+-- own tests together with the choice of its kind, and the time of a plan
+-- grows with @n@ (about 40 ms a kind, measured 2026-12-22). Used to pin
 -- that computing a plan is held to @--eval-timeout@, which the build of the
 -- cache has its own limit for and the plan itself did not. The shape is that
 -- of a classifier in the public miles-card encoding, whose plan the service
@@ -385,7 +374,7 @@ considerPlanJL4 n =
 -- evaluator: the caller supplies both the GIVEN and the ASSUME value.
 assumeParamJL4 :: Text
 assumeParamJL4 =
-  [i|
+  [l4|
 ASSUME age IS A NUMBER
 
 @export Check adult status
@@ -400,7 +389,7 @@ DECIDE is_adult IF age >= threshold
 -- as a server fault).
 refuseJL4 :: Text
 refuseJL4 =
-  [i|
+  [l4|
 GIVETH A NUMBER
 `this schedule is not encoded for years before 2000` MEANS
     REFUSE "this schedule is not encoded for years before 2000"
@@ -419,7 +408,7 @@ fee y MEANS
 -- @may_drive@ (in the schema, and bound for the helper at evaluation).
 assumeHelperJL4 :: Text
 assumeHelperJL4 =
-  [i|
+  [l4|
 ASSUME age IS A NUMBER
 
 GIVETH A BOOLEAN
@@ -434,7 +423,7 @@ DECIDE may_drive IF is_adult AND licensed
 -- | L4 source returning a record type, for testing named fields in JSON output.
 recordJL4 :: Text
 recordJL4 =
-  [i|
+  [l4|
 DECLARE Person HAS
     name IS A STRING
     age IS A NUMBER
@@ -449,7 +438,7 @@ DECIDE make_person IS Person WITH name IS n, age IS a
 -- | L4 source with a MAYBE parameter, for testing null/NOTHING handling.
 maybeParamJL4 :: Text
 maybeParamJL4 =
-  [i|
+  [l4|
 IMPORT prelude
 
 DECLARE Result HAS
@@ -479,7 +468,7 @@ DECIDE with_maybe IS Result WITH
 -- @null@ inside a record forcing the wrapper; @nested colour plain@ is its control.
 synonymWrapperJL4 :: Text
 synonymWrapperJL4 =
-  [i|
+  [l4|
 DECLARE Pt HAS x IS A NUMBER
 
 DECLARE Point IS A Pt
@@ -588,7 +577,7 @@ GIVETH A NUMBER
 -- does, which is the control.
 maybeSynonymJL4 :: Text
 maybeSynonymJL4 =
-  [i|
+  [l4|
 DECLARE MaybeYear IS A MAYBE NUMBER
 
 DECLARE Optional OF a IS A MAYBE a
@@ -622,7 +611,7 @@ GIVETH A NUMBER
 -- Used for testing state graph extraction and DOT output.
 saleContractJL4 :: Text
 saleContractJL4 =
-  [i|
+  [l4|
 DECLARE Party IS ONE OF `the seller`, `the buyer`
 DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`
 
@@ -645,117 +634,12 @@ GIVETH A DEONTIC Party `Contract Action`
     LEST BREACH
 |]
 
--- | L4 source with an exported deontic function for testing contract simulation.
--- The sale contract has no GIVEN parameters — it's a standalone deontic rule.
-deonticExportJL4 :: Text
-deonticExportJL4 =
-  [i|
-DECLARE Party IS ONE OF `the seller`, `the buyer`
-DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`
-
-@export default sale contract
-GIVETH A DEONTIC Party `Contract Action`
-`the sale contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-    HENCE
-        PARTY `the buyer`
-        MUST `pay the invoice`
-        WITHIN 30
-        HENCE FULFILLED
-        LEST BREACH
-    LEST BREACH
-|]
-
--- | As 'deonticExportJL4', but the seller's obligation has no @LEST@: missing
--- its deadline is a breach the evaluator reports as @deadline_missed@, naming
--- the event that revealed it, the obligation that was missed, and the failure.
-deonticDeadlineJL4 :: Text
-deonticDeadlineJL4 =
-  [i|
-DECLARE Party IS ONE OF `the seller`, `the buyer`
-DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`
-
-@export default sale contract
-GIVETH A DEONTIC Party `Contract Action`
-`the sale contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-|]
-
--- | Four shapes of party and action, each with a space in a name: the operands
--- of a @ROR@ and of a @RAND@, an action the rule does not declare (a binder),
--- and a party that is a @GIVEN@ input.
-deonticShapesJL4 :: Text
-deonticShapesJL4 =
-  [i|
-DECLARE Party IS ONE OF `the seller`, `the buyer`
-DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`, `inspect the goods`
-
-@export default alternative
-GIVETH A DEONTIC Party `Contract Action`
-`the alternative` MEANS
-    (PARTY `the seller` MUST `deliver the goods` WITHIN 14)
-    ROR
-    (PARTY `the buyer` MUST `pay the invoice` WITHIN 30)
-
-@export default conjunction
-GIVETH A DEONTIC Party `Contract Action`
-`the conjunction` MEANS
-    (PARTY `the seller` MUST `deliver the goods` WITHIN 14)
-    RAND
-    (PARTY `the buyer` MUST `pay the invoice` WITHIN 30)
-
-@export default binder
-GIVETH A DEONTIC Party `Contract Action`
-`the binder` MEANS
-    PARTY `the seller`
-    MUST `some act`
-    WITHIN 10
-
-@export default given party
-GIVEN `the payer` IS A Party
-GIVETH A DEONTIC Party `Contract Action`
-`the given party` MEANS
-    PARTY `the payer`
-    MUST `deliver the goods`
-    WITHIN 10
-    HENCE FULFILLED
-    LEST BREACH
-|]
-
--- | A contract whose one action carries a string with a line break in it. The
--- action is rule source, not a name, so the answer prints it escaped (R2,
--- 2026-10-12). Written as plain lines, like 'lineBreakJL4', for the same reason.
-deonticLineBreakJL4 :: Text
-deonticLineBreakJL4 =
-  Text.unlines
-    [ "DECLARE Party IS ONE OF Alice"
-    , "DECLARE Act IS ONE OF"
-    , "  say HAS text IS A STRING"
-    , ""
-    , "@export default the contract"
-    , "GIVETH A DEONTIC Party Act"
-    , "`the contract` MEANS"
-    , "  PARTY Alice"
-    , "  MUST say \"pay\\nnow\""
-    , "  WITHIN 10"
-    , "  HENCE FULFILLED"
-    , "  LEST BREACH"
-    ]
-
--- | L4 source with a deontic function that uses record-typed parties.
--- Tests that events with JSON object parties (e.g. {"name": "Alice"})
--- are correctly formatted as L4 record construction (Driver WITH name IS "Alice")
--- rather than backtick-quoted identifiers.
 -- | L4 source with spaced field names, for testing hyphenated key remapping.
 -- Parameters use backtick identifiers with spaces that get sanitized to hyphens
 -- in the API/MCP schema.
 spacedFieldsJL4 :: Text
 spacedFieldsJL4 =
-  [i|
+  [l4|
 @export default person check
 GIVEN `first name` IS A STRING
       `is a citizen` IS A BOOLEAN
@@ -770,7 +654,7 @@ DECIDE `check person` IF `is a citizen`
 -- only walks the entry module's own section for DECLAREs.
 importedRecordDeclJL4 :: Text
 importedRecordDeclJL4 =
-  [i|
+  [l4|
 DECLARE Applicant HAS
     name IS A STRING
     age  IS A NUMBER
@@ -778,7 +662,7 @@ DECLARE Applicant HAS
 
 importedRecordMainJL4 :: Text
 importedRecordMainJL4 =
-  [i|
+  [l4|
 IMPORT imported_record_decl.l4
 
 @export
@@ -787,66 +671,12 @@ GIVETH A BOOLEAN
 DECIDE `applicant is an adult` IS applicant's age >= 18
 |]
 
-deonticRecordPartyJL4 :: Text
-deonticRecordPartyJL4 =
-  [i|
-DECLARE Car HAS
-    `number of wheels` IS A NUMBER
-
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN car    IS A Car
-      driver IS A Driver
-GIVETH A PROVISION OF Driver, `Driver Action`
-`Seatbelt Requirement` MEANS
-    IF      car's `number of wheels` EQUALS 4
-    THEN    PARTY driver
-            MUST `wear seatbelt`
-            WITHIN 1
-            HENCE
-                PARTY driver
-                MAY `drive`
-    ELSE    PARTY driver
-            MAY `drive`
-|]
-
--- | 'deonticRecordPartyJL4' with a party whose one field has a space in its
--- name, which @tools/list@ advertises as @full-name@.
-deonticSpacedPartyJL4 :: Text
-deonticSpacedPartyJL4 =
-  [i|
-DECLARE Driver HAS
-    `full name` IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-GIVETH A DEONTIC Driver `Driver Action`
-`Seatbelt Requirement` MEANS
-    PARTY driver
-    MUST `wear seatbelt`
-    WITHIN 5
-    HENCE
-        PARTY driver
-        MAY `drive`
-    LEST BREACH
-|]
-
 -- | Three BOOLEAN inputs, one of which the rule never reads. A @{}@ on any of
 -- them sends the request through the generated wrapper, which read every
 -- missing BOOLEAN as FALSE until smucclaw/l4-ide#992.
 missingBooleanJL4 :: Text
 missingBooleanJL4 =
-  [i|
+  [l4|
 @export default eligible
 GIVEN `has criminal record` IS A BOOLEAN
       `is resident`         IS A BOOLEAN
@@ -861,7 +691,7 @@ eligible MEANS `is resident` AND NOT `has criminal record`
 -- never delivered a section GIVEN's value: the rule read its default instead.
 sectionBooleanJL4 :: Text
 sectionBooleanJL4 =
-  [i|
+  [l4|
 § `Capacity`
     GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
 
@@ -872,38 +702,13 @@ GIVETH A BOOLEAN
 `may contract` MEANS `has capacity` AND `is adult`
 |]
 
--- | A deontic rule that branches on a BOOLEAN input. Deontic functions always
--- take the wrapper path, so a missing input used to take the ELSE branch.
-deonticBooleanJL4 :: Text
-deonticBooleanJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver        IS A Driver
-      `is motorway` IS A BOOLEAN
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    IF      `is motorway`
-    THEN    PARTY driver
-            MUST `wear seatbelt`
-            WITHIN 1
-    ELSE    PARTY driver
-            MAY `drive`
-|]
-
 -- | A BOOLEAN input read by a CONSIDER with an OTHERWISE. Until
 -- UNKNOWN-EVALUATION-SPEC §8 step 1, a missing one on the wrapper path failed
 -- the WHEN TRUE pattern and the OTHERWISE took it, so the answer was the
 -- OTHERWISE's value, with a 200.
 considerBooleanJL4 :: Text
 considerBooleanJL4 =
-  [i|
+  [l4|
 @export default fee
 GIVEN `is member`   IS A BOOLEAN
       amount        IS A NUMBER
@@ -919,7 +724,7 @@ fee MEANS
 -- from UNKNOWN-EVALUATION-SPEC §8 step 3, a missing one is no reason to stop.
 decidedAnywayJL4 :: Text
 decidedAnywayJL4 =
-  [i|
+  [l4|
 @export default eligible
 GIVEN `has criminal record` IS A BOOLEAN
       `unused flag`         IS A BOOLEAN
@@ -927,39 +732,12 @@ GIVETH A BOOLEAN
 eligible MEANS `has criminal record` OR TRUE
 |]
 
--- | 'deonticBooleanJL4' with the branch written as a CONSIDER and an
--- OTHERWISE, which a missing input used to take.
-deonticConsiderJL4 :: Text
-deonticConsiderJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver        IS A Driver
-      `is motorway` IS A BOOLEAN
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    CONSIDER `is motorway`
-    WHEN TRUE THEN
-        PARTY driver
-        MUST `wear seatbelt`
-        WITHIN 1
-    OTHERWISE
-        PARTY driver
-        MAY `drive`
-|]
-
 -- | A MAYBE DATE and a MAYBE NUMBER input, each followed by another input. On
 -- the wrapper path the generated record printed their types as `MAYBE OF …`,
 -- whose OF read the next field's line as another argument.
 maybeInputsJL4 :: Text
 maybeInputsJL4 =
-  [i|
+  [l4|
 @export default dated
 GIVEN `start date` IS A MAYBE DATE
       count        IS A MAYBE NUMBER
@@ -977,7 +755,7 @@ dated MEANS
 -- TIME or DATETIME, so the parse was applied to a value that was not a string.
 timeInputsJL4 :: Text
 timeInputsJL4 =
-  [i|
+  [l4|
 @export default timed
 GIVEN flag   IS A BOOLEAN
       unused IS A BOOLEAN
@@ -995,7 +773,7 @@ timed MEANS flag
 -- constructors a rule may call Nothing and Just.
 wireProbeJL4 :: Text
 wireProbeJL4 =
-  [i|
+  [l4|
 DECLARE Outcome IS ONE OF `fully covered`, `not covered`
 
 DECLARE Pair HAS
@@ -1094,7 +872,7 @@ DECIDE `verdict` IS IF n > 10 THEN Unjust ELSE Just "lawful"
 -- missing one makes it answer NOTHING; the service then names the input.
 declineLabelsJL4 :: Text
 declineLabelsJL4 =
-  [i|
+  [l4|
 ASSUME `start date` IS A DATE
 
 § `Term`
@@ -1107,12 +885,32 @@ GIVETH A DATE
 dated MEANS IF flag THEN `start date` ELSE `end date`
 |]
 
+-- | A DATE input beside a MAYBE that lets a batch case send a null (the
+-- export-boundary review's batch test, carried from main, where it is named
+-- declineLabelsJL4; unstable's fixture of that name is a different one).
+declineBatchJL4 :: Text
+declineBatchJL4 =
+  [l4|
+ASSUME rate IS A NUMBER
+
+@export a number plus an assumed rate
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`plus rate` MEANS n PLUS rate
+
+@export a date read from a string
+GIVEN `end date` IS A DATE
+      pad        IS A MAYBE NUMBER
+GIVETH A DATE
+`date first` MEANS `end date`
+|]
+
 -- | Two DATE inputs. TODATE reads "2026/01/31" although the direct path's ISO
 -- parser does not, so when the other one is not a date at all, the service
 -- must name that one.
 twoDatesJL4 :: Text
 twoDatesJL4 =
-  [i|
+  [l4|
 @export two dates
 GIVEN `d one` IS A DATE
       `d two` IS A DATE
@@ -1126,7 +924,7 @@ DECIDE `later` IS 1
 -- specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md).
 ruleDefaultJL4 :: Text
 ruleDefaultJL4 =
-  [i|
+  [l4|
 @export default may contract
 GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
       `is adult`     IS A BOOLEAN
@@ -1141,7 +939,7 @@ GIVETH A BOOLEAN
 -- name the default @scaled@ took, under @scaled@, and not the request's @rate@.
 namedSiteDefaultJL4 :: Text
 namedSiteDefaultJL4 =
-  [i|
+  [l4|
 DECLARE Config HAS
   timeout IS A NUMBER TYPICALLY 30
   retries IS A NUMBER
@@ -1172,7 +970,7 @@ combine MEANS
 -- never read while the first's @b@ is, and they are the same constructor.
 constructorNamedDefaultJL4 :: Text
 constructorNamedDefaultJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green
 
 GIVEN a IS A BOOLEAN
@@ -1215,7 +1013,7 @@ GIVETH A Colour
 -- @cfg@ gets 30, and @presumed@ names it @cfg.timeout@.
 recordDefaultJL4 :: Text
 recordDefaultJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green
 
 DECLARE Config HAS
@@ -1238,7 +1036,7 @@ budget MEANS
 -- on the unread BOOLEAN sends a request to the wrapper path.
 maybeHardJL4 :: Text
 maybeHardJL4 =
-  [i|
+  [l4|
 @export default premium due
 GIVEN `unused flag` IS A BOOLEAN
       premium       IS A MAYBE NUMBER
@@ -1254,7 +1052,7 @@ GIVETH A NUMBER
 -- only when it is read, not when discharge binds it at the root (T6).
 sectionSecondJL4 :: Text
 sectionSecondJL4 =
-  [i|
+  [l4|
 § `Capacity`
     GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
 
@@ -1269,7 +1067,7 @@ GIVETH A BOOLEAN
 -- presumption hard names every one a request leaves out.
 twoDefaultsJL4 :: Text
 twoDefaultsJL4 =
-  [i|
+  [l4|
 § `Capacity`
     GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
 
@@ -1284,7 +1082,7 @@ GIVETH A BOOLEAN
 -- FALSE refuses (review M5). The refusal must say it rests on the default.
 refuseDefaultJL4 :: Text
 refuseDefaultJL4 =
-  [i|
+  [l4|
 @export default eligible
 GIVEN `is resident` IS A BOOLEAN TYPICALLY FALSE
       age IS A NUMBER
@@ -1299,7 +1097,7 @@ DECIDE eligible IF
 -- so the answer that rests on both lists both.
 collideSectionsJL4 :: Text
 collideSectionsJL4 =
-  [i|
+  [l4|
 @export default combine
 GIVEN `use alpha` IS A BOOLEAN
       `use beta` IS A BOOLEAN
@@ -1327,7 +1125,7 @@ scaled MEANS rate TIMES base
 -- space and a dot, so the entry writes it in backticks (assumed, not ruled).
 collideSpacedJL4 :: Text
 collideSpacedJL4 =
-  [i|
+  [l4|
 @export default combine
 GIVEN `use alpha` IS A BOOLEAN
       `use beta` IS A BOOLEAN
@@ -1355,7 +1153,7 @@ scaled MEANS rate TIMES base
 -- takes FALSE, and FALSE refuses.
 refuseNamedDefaultJL4 :: Text
 refuseNamedDefaultJL4 =
-  [i|
+  [l4|
 GIVEN `is resident` IS A BOOLEAN TYPICALLY FALSE
       age IS A NUMBER
 GIVETH A BOOLEAN
@@ -1372,7 +1170,7 @@ DECIDE eligible IF `resident check` WITH age IS years
 -- | A decimal default that a Double cannot hold (review m1).
 exactDecimalJL4 :: Text
 exactDecimalJL4 =
-  [i|
+  [l4|
 § `R`
     GIVEN r IS A NUMBER TYPICALLY 0.10000000000000000001
 
@@ -1386,7 +1184,7 @@ DECIDE `is exact` IF r EQUALS 0.10000000000000000001
 -- its section (review m2), NOTHING on a MAYBE, and a number on a rule GIVEN.
 enumSchemaJL4 :: Text
 enumSchemaJL4 =
-  [i|
+  [l4|
 § `Light`
 DECLARE Signal IS ONE OF Red, Amber
 
@@ -1406,7 +1204,7 @@ DECIDE which s m k IS
 -- a test reach the wrapper path (review m4, m8).
 wrapperNullJL4 :: Text
 wrapperNullJL4 =
-  [i|
+  [l4|
 GIVEN m IS A MAYBE NUMBER
 GIVETH A NUMBER
 orZero m MEANS
@@ -1431,7 +1229,7 @@ DECIDE wp m k flag u IS
 -- synonym for MAYBE.
 enumNullJL4 :: Text
 enumNullJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green
 DECLARE `optional colour` IS MAYBE Colour
 
@@ -1452,7 +1250,7 @@ GIVETH A BOOLEAN
 -- field names.
 recordWrapJL4 :: Text
 recordWrapJL4 =
-  [i|
+  [l4|
 DECLARE Config HAS
   timeout IS A NUMBER TYPICALLY 30
   retries IS A NUMBER
@@ -1464,11 +1262,27 @@ GIVETH A NUMBER
 budget MEANS cfg's timeout PLUS cfg's retries
 |]
 
+-- | A function that hands its record input back, so that a field the request
+-- left out is read only when the answer is written out (W8: the event of a
+-- default read that late hangs on the expression that built the result).
+echoRecordJL4 :: Text
+echoRecordJL4 =
+  [l4|
+DECLARE Config HAS
+  timeout IS A NUMBER TYPICALLY 30
+  retries IS A NUMBER
+
+@export default `same config`
+GIVEN cfg IS A Config
+GIVETH A Config
+`same config` MEANS cfg
+|]
+
 -- | A rule that decodes JSON of its own (review M3): the switch must not
 -- reach it, and in both modes the answer says it rests on its default.
 ownDecodeJL4 :: Text
 ownDecodeJL4 =
-  [i|
+  [l4|
 DECLARE Settings HAS
   limit IS A NUMBER TYPICALLY 10
 
@@ -1491,7 +1305,7 @@ DECIDE `within limit` amount IF
 -- The extra BOOLEAN lets a request send @{}@ for it, which takes the wrapper path.
 headingDecodeJL4 :: Text
 headingDecodeJL4 =
-  [i|
+  [l4|
 § `Pricing`
 
 DECLARE Settings HAS
@@ -1516,7 +1330,7 @@ GIVETH A BOOLEAN
 -- takes is one taken inside the rules.
 withalJL4 :: Text
 withalJL4 =
-  [i|
+  [l4|
 DECLARE Settings HAS
   limit  IS A NUMBER TYPICALLY 10
   strict IS A BOOLEAN TYPICALLY FALSE
@@ -1539,113 +1353,6 @@ GIVETH A BOOLEAN
 DECIDE `within limit` amount IF amount <= (Settings WITHAL)'s limit
 |]
 
--- | A deontic rule with a defaulted BOOLEAN input, which takes the deontic
--- wrapper path.
-deonticDefaultJL4 :: Text
-deonticDefaultJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver        IS A Driver
-      `is motorway` IS A BOOLEAN TYPICALLY FALSE
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    IF      `is motorway`
-    THEN    PARTY driver
-            MUST `wear seatbelt`
-            WITHIN 1
-    ELSE    PARTY driver
-            MAY `drive`
-|]
-
--- | A deontic rule whose party and action are records with a @TYPICALLY@ field
--- each, and a record nested in the party (O4 of the 2026-10-11 overnight bench).
--- An argument may leave those fields out; an event's record may not. The nested
--- @zhome@ sorts after every other field of @Driver@ on purpose: the service
--- writes an event's record in key order, and a field after a nested record
--- would be taken by the nested record's @WITH@.
-deonticEventRecordsJL4 :: Text
-deonticEventRecordsJL4 =
-  [i|
-DECLARE Address HAS
-    zip IS A NUMBER
-    floor IS A NUMBER TYPICALLY 1
-
-DECLARE Driver HAS
-    name IS A STRING
-    licence IS A STRING TYPICALLY "full"
-    zhome IS AN Address
-
-DECLARE Msg HAS
-    body IS A STRING
-    channel IS A STRING TYPICALLY "email"
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-      note IS A Msg
-GIVETH A PROVISION OF Driver, Msg
-`seatbelt requirement` MEANS
-    PARTY driver
-    MUST note
-    WITHIN 5
-|]
-
--- | A deontic rule whose party is a LIST of records, a group acting as one party
--- (O4, review finding 2): the record with a @TYPICALLY@ is the list's element, so
--- the party's own schema is an array, not an object.
-deonticListPartyJL4 :: Text
-deonticListPartyJL4 =
-  [i|
-DECLARE Crew HAS
-    id IS A NUMBER
-    shift IS A NUMBER TYPICALLY 1
-
-DECLARE Msg HAS
-    body IS A STRING
-
-@export default seatbelt requirement
-GIVEN crew IS A LIST OF Crew
-      note IS A Msg
-GIVETH A DEONTIC (LIST OF Crew) Msg
-`seatbelt requirement` MEANS
-    PARTY crew
-    MUST note
-    WITHIN 5
-|]
-
--- | A deontic rule whose party has @MAYBE@ fields, one of them a record (O4,
--- review finding 8). An event writes each as @null@, which reads as @NOTHING@;
--- the argument leaves them out, which does too, so the two parties are equal.
-deonticMaybeFieldsJL4 :: Text
-deonticMaybeFieldsJL4 =
-  [i|
-DECLARE Address HAS
-    zip IS A NUMBER
-
-DECLARE Driver HAS
-    name IS A STRING
-    nickname IS A MAYBE STRING
-    zhome IS A MAYBE Address
-
-DECLARE Msg HAS
-    body IS A STRING
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-      note IS A Msg
-GIVETH A PROVISION OF Driver, Msg
-`seatbelt requirement` MEANS
-    PARTY driver
-    MUST note
-    WITHIN 5
-|]
-
 -- | A rule whose cost is set by its input: it counts @n@ down to zero, so one
 -- batch can hold fast cases and a slow one without a second deployment. Each
 -- step allocates about 6.6 KB and the live heap stays constant (measured with
@@ -1653,7 +1360,7 @@ GIVETH A PROVISION OF Driver, Msg
 -- with 6 MiB in use).
 spinJL4 :: Text
 spinJL4 =
-  [i|
+  [l4|
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `count down` n MEANS
@@ -1669,7 +1376,7 @@ DECIDE spin IF `count down` n EQUALS 0
 -- cases can be answered, refused, errored (no @n@) or stopped by a limit.
 spinOrRefuseJL4 :: Text
 spinOrRefuseJL4 =
-  [i|
+  [l4|
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `count down` n MEANS
@@ -1688,7 +1395,7 @@ DECIDE spin IF
 -- (smucclaw/l4-ide#1018). The input is not read.
 spinWrapperJL4 :: Text
 spinWrapperJL4 =
-  [i|
+  [l4|
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `count down` n MEANS
@@ -1708,7 +1415,7 @@ DECIDE spin IF `count down` n EQUALS 0
 -- forced (smucclaw/l4-ide#1019).
 powerJL4 :: Text
 powerJL4 =
-  [i|
+  [l4|
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `power of a big base` n MEANS
@@ -1725,7 +1432,7 @@ DECIDE power IS `power of a big base` n
 -- steps, and less than the whole limit (smucclaw/l4-ide#1020).
 heavyLibJL4 :: Text
 heavyLibJL4 =
-  [i|
+  [l4|
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `count down` n MEANS
@@ -1744,7 +1451,7 @@ heavyLocalJL4 = heavyLibJL4 <> heavyUseJL4
 
 heavyUseJL4 :: Text
 heavyUseJL4 =
-  [i|
+  [l4|
 
 @export default spends n steps of its own, then reads the imported value
 GIVEN n IS A NUMBER
@@ -1758,7 +1465,7 @@ DECIDE `use heavy` IF `count down` n EQUALS 0 AND heavy EQUALS 0
 -- after an allocation limit.
 deepJL4 :: Text
 deepJL4 =
-  [i|
+  [l4|
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `sum to` n MEANS
@@ -1776,7 +1483,7 @@ DECIDE deep IS `sum to` n
 -- to, which the bundle has to keep (review of legalese/l4-ide#545).
 partialClausesJL4 :: Text
 partialClausesJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export default The price of a colour
@@ -1791,7 +1498,7 @@ DECIDE price Green IS 2
 -- answer sits inside the wrapper's JUST.
 bareInputJL4 :: Text
 bareInputJL4 =
-  [i|
+  [l4|
 @export default gate
 GIVEN p IS A BOOLEAN
       q IS A BOOLEAN
@@ -1811,7 +1518,7 @@ gate MEANS p AND q
 -- asked nothing.
 clauseGroupEnumJL4 :: Text
 clauseGroupEnumJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether a colour is warm
@@ -1824,7 +1531,7 @@ DECIDE rule Blue IS FALSE
 
 handEnumJL4 :: Text
 handEnumJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether a colour is warm
@@ -1841,7 +1548,7 @@ DECIDE rule c IS
 -- clauses, so read as written).
 letEnumJL4 :: Text
 letEnumJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether a colour is warm
@@ -1859,7 +1566,7 @@ DECIDE rule c IS
 -- | Two inputs, a literal pattern in the first clause, a bare name in the second.
 clauseGroupMixedJL4 :: Text
 clauseGroupMixedJL4 =
-  [i|
+  [l4|
 @export Whether the case is made out
 GIVEN n IS A NUMBER
       b IS A BOOLEAN
@@ -1870,7 +1577,7 @@ DECIDE rule n b IS b AND n GREATER THAN 5
 
 handMixedJL4 :: Text
 handMixedJL4 =
-  [i|
+  [l4|
 @export Whether the case is made out
 GIVEN n IS A NUMBER
       b IS A BOOLEAN
@@ -1884,7 +1591,7 @@ DECIDE rule n b IS
 -- | A group of ONE clause: no LET, just the generated CONSIDER.
 clauseGroupSingleJL4 :: Text
 clauseGroupSingleJL4 =
-  [i|
+  [l4|
 @export Whether the optional flag is set
 GIVEN m IS A MAYBE BOOLEAN
 GIVETH A BOOLEAN
@@ -1893,7 +1600,7 @@ DECIDE rule (JUST b) IS b
 
 handSingleJL4 :: Text
 handSingleJL4 =
-  [i|
+  [l4|
 @export Whether the optional flag is set
 GIVEN m IS A MAYBE BOOLEAN
 GIVETH A BOOLEAN
@@ -1907,7 +1614,7 @@ DECIDE rule m IS
 -- and its hand-written CONSIDER must name it alike.
 clauseGroupCallJL4 :: Text
 clauseGroupCallJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 GIVEN x IS A BOOLEAN
@@ -1926,7 +1633,7 @@ DECIDE rule c a b IS a OR b
 
 handCallJL4 :: Text
 handCallJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 GIVEN x IS A BOOLEAN
@@ -1950,7 +1657,7 @@ DECIDE rule c a b IS
 -- ladder reads each test with what the branches around it already decided.
 clauseTableJL4 :: Text
 clauseTableJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether the case is made out
@@ -1965,7 +1672,7 @@ DECIDE rule Blue b IS NOT b
 
 handTableJL4 :: Text
 handTableJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether the case is made out
@@ -1985,7 +1692,7 @@ DECIDE rule c b IS
 -- | Two BOOLEAN columns, the input's own name standing for "any value".
 clauseTable2JL4 :: Text
 clauseTable2JL4 =
-  [i|
+  [l4|
 @export Whether the case is made out
 GIVEN p IS A BOOLEAN
       q IS A BOOLEAN
@@ -1998,7 +1705,7 @@ DECIDE rule p q IS FALSE
 
 handTable2JL4 :: Text
 handTable2JL4 =
-  [i|
+  [l4|
 @export Whether the case is made out
 GIVEN p IS A BOOLEAN
       q IS A BOOLEAN
@@ -2019,7 +1726,7 @@ DECIDE rule p q IS
 -- matches, so it is the OTHERWISE.
 clauseNewNameJL4 :: Text
 clauseNewNameJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether the case is made out
@@ -2034,7 +1741,7 @@ DECIDE rule other a b IS a AND b
 
 handNewNameJL4 :: Text
 handNewNameJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether the case is made out
@@ -2052,7 +1759,7 @@ DECIDE rule c a b IS
 -- | A BOOLEAN group with no GIVETH: the type is inferred, not declared.
 clauseGroupNoGivethJL4 :: Text
 clauseGroupNoGivethJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether a colour is warm
@@ -2065,7 +1772,7 @@ DECIDE rule Blue IS FALSE
 -- | A BOOLEAN group whose first clause's result is a LET the drafter wrote.
 clauseGroupLetResultJL4 :: Text
 clauseGroupLetResultJL4 =
-  [i|
+  [l4|
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 @export Whether a colour is warm and the flag is set
@@ -2105,7 +1812,7 @@ letChainJL4 n =
 -- and a Person comes back as NOTHING.
 jsonDecodePersonJL4 :: Text
 jsonDecodePersonJL4 =
-  [i|
+  [l4|
 DECLARE Person HAS
     name IS A STRING
     age  IS A NUMBER
@@ -2138,7 +1845,7 @@ GIVETH A BOOLEAN
 -- when a DECLARE is added above it.
 taxpayerJL4 :: Text
 taxpayerJL4 =
-  [i|
+  [l4|
 DECLARE Taxpayer HAS
     name   IS A STRING @desc The taxpayer's full name
     income IS A MAYBE NUMBER @desc Income earned abroad, if any
@@ -2154,11 +1861,11 @@ DECIDE disclosure IS
 
 -- | An @export that reads a name nothing declares. The type checker reports it
 -- as out of scope, and the deploy turns it into an input, `flag`, of the type
--- the use implies. Only the listing is of interest: calling `above` answers
--- "flag is not in scope" on a fresh deploy too.
+-- the use implies. Only the listing is of interest: calling `above` is told
+-- that `flag` is never declared, on a fresh deploy too.
 implicitFlagJL4 :: Text
 implicitFlagJL4 =
-  [i|
+  [l4|
 @export Whether a threshold is passed while a standing flag holds
 GIVEN threshold IS A NUMBER
 GIVETH A BOOLEAN
@@ -2170,7 +1877,7 @@ DECIDE above IF threshold > 1 AND flag
 -- The compiler does not refuse this module, it raises an error.
 nameClashJL4 :: Text
 nameClashJL4 =
-  [i|
+  [l4|
 @export Two inputs that sanitise to one name
 GIVEN `a b` IS A NUMBER
       `a-b` IS A NUMBER
@@ -2184,7 +1891,7 @@ DECIDE clash IS `a b` PLUS `a-b`
 -- and answered @eligible@ from that answer, where evaluation refuses.
 refusingConditionJL4 :: Text
 refusingConditionJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the other conditions are not modelled` MEANS
     REFUSE "the other conditions are not modelled"
@@ -2200,7 +1907,7 @@ eligible adult MEANS adult AND `the other conditions are not modelled`
 -- documentation names).
 refusingDeepJL4 :: Text
 refusingDeepJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the innermost condition` MEANS REFUSE "the deep condition is not modelled"
 
@@ -2220,7 +1927,7 @@ eligible adult MEANS adult AND `the outer condition`
 -- | 'refusingConditionJL4' with OR: TRUE where @adult@ is, refused otherwise.
 refusingOrJL4 :: Text
 refusingOrJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the other conditions are not modelled` MEANS
     REFUSE "the other conditions are not modelled"
@@ -2236,7 +1943,7 @@ eligible adult MEANS adult OR `the other conditions are not modelled`
 -- dependence; it does not remove it).
 refusingFirstJL4 :: Text
 refusingFirstJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the other conditions are not modelled` MEANS
     REFUSE "the other conditions are not modelled"
@@ -2250,7 +1957,7 @@ eligible adult MEANS `the other conditions are not modelled` AND adult
 -- | A REFUSE written in the rule, on one arm of an IF.
 refusingArmJL4 :: Text
 refusingArmJL4 =
-  [i|
+  [l4|
 @export Whether the person is eligible
 GIVEN resident IS A BOOLEAN
       adult IS A BOOLEAN
@@ -2263,7 +1970,7 @@ eligible resident adult MEANS
 -- | A rule of no inputs that cannot refuse: still a question, as before.
 answeredConditionJL4 :: Text
 answeredConditionJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the fee is paid` MEANS TRUE
 
@@ -2279,7 +1986,7 @@ eligible adult MEANS adult AND `the fee is paid`
 -- which does. So a ladder with a refusing leaf is drawn again unsimplified.
 refusingDistributedJL4 :: Text
 refusingDistributedJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the other conditions are not modelled` MEANS
     REFUSE "the other conditions are not modelled"
@@ -2295,7 +2002,7 @@ eligible adult resident MEANS (adult AND `the other conditions are not modelled`
 -- resident is TRUE.
 refusingNotJL4 :: Text
 refusingNotJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the other conditions are not modelled` MEANS
     REFUSE "the other conditions are not modelled"
@@ -2311,7 +2018,7 @@ eligible adult resident MEANS resident AND NOT (adult AND `the other conditions 
 -- where adult is FALSE.
 refusingImpliesJL4 :: Text
 refusingImpliesJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the other conditions are not modelled` MEANS
     REFUSE "the other conditions are not modelled"
@@ -2326,7 +2033,7 @@ eligible adult resident MEANS (adult OR `the other conditions are not modelled`)
 -- | IMPLIES inside an OR: refused only where resident is FALSE and adult TRUE.
 refusingImpliesNestedJL4 :: Text
 refusingImpliesNestedJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the other conditions are not modelled` MEANS
     REFUSE "the other conditions are not modelled"
@@ -2342,7 +2049,7 @@ eligible adult resident MEANS resident OR (adult IMPLIES `the other conditions a
 -- adult is FALSE, and the requirement wherever the scope holds. Nothing is asked.
 refusingSeamOpenJL4 :: Text
 refusingSeamOpenJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the scope is not modelled` MEANS REFUSE "the scope is not modelled"
 
@@ -2359,7 +2066,7 @@ eligible adult MEANS (adult OR `the scope is not modelled`) IMPLIES `the require
 -- answered, with both reasons until it is.
 refusingBothArmsJL4 :: Text
 refusingBothArmsJL4 =
-  [i|
+  [l4|
 @export Whether the person is eligible
 GIVEN resident IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -2373,7 +2080,7 @@ eligible resident MEANS
 -- not see.
 conditionalRefuserJL4 :: Text
 conditionalRefuserJL4 =
-  [i|
+  [l4|
 GIVETH A BOOLEAN
 `the fee is paid` MEANS TRUE
 
@@ -2390,19 +2097,15 @@ eligible adult MEANS adult AND `the cap applies`
 
 -- | A MAYBE input followed by another input, on the wrapper path: a synonym for a
 -- MAYBE and a MAYBE NUMBER written out, each first, with a NUMBER after it, and
--- the synonym last as the control; and three DEONTIC functions of the same
--- shapes. The generated wrapper once wrote the input record with a leading comma
--- on every field after the first, which does not parse after a field whose type
--- is an application (@MAYBE OF NUMBER@), so each of these failed with a parser
--- error. Every function takes @y@ and @z@, so one request fits them all.
+-- the synonym last as the control. The generated wrapper once wrote the input
+-- record with a leading comma on every field after the first, which does not
+-- parse after a field whose type is an application (@MAYBE OF NUMBER@), so each
+-- of these failed with a parser error. Every function takes @y@ and @z@, so one
+-- request fits them all.
 inputThenInputJL4 :: Text
 inputThenInputJL4 =
-  [i|
+  [l4|
 DECLARE MaybeYear IS A MAYBE NUMBER
-
-DECLARE Party IS ONE OF `the seller`, `the buyer`
-
-DECLARE `Contract Action` IS ONE OF `deliver the goods`, `pay the invoice`
 
 @export a synonym for a MAYBE, then a NUMBER
 GIVEN y IS A MaybeYear
@@ -2442,39 +2145,6 @@ GIVETH A NUMBER
   z PLUS (CONSIDER y
             WHEN JUST n THEN n
             WHEN NOTHING THEN 0)
-
-@export a contract with a synonym for a MAYBE first
-GIVEN y IS A MaybeYear
-      z IS A NUMBER
-GIVETH A DEONTIC Party `Contract Action`
-`syn contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-    HENCE FULFILLED
-    LEST BREACH
-
-@export a contract with a MAYBE NUMBER written out first
-GIVEN y IS A MAYBE NUMBER
-      z IS A NUMBER
-GIVETH A DEONTIC Party `Contract Action`
-`plain contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-    HENCE FULFILLED
-    LEST BREACH
-
-@export a contract with the synonym last: the control
-GIVEN z IS A NUMBER
-      y IS A MaybeYear
-GIVETH A DEONTIC Party `Contract Action`
-`control contract` MEANS
-    PARTY `the seller`
-    MUST `deliver the goods`
-    WITHIN 14
-    HENCE FULFILLED
-    LEST BREACH
 |]
 
 -- | A BOOLEAN group of @k@ rows on one NUMBER input, each row's result a sum of
@@ -2582,72 +2252,12 @@ dnfRule k clauses =
   where
     inputs = Text.unwords (concat [ ["a" <> Text.pack (show j), "b" <> Text.pack (show j)] | j <- [1 .. k] ])
 
--- | A deontic rule whose party record has a field with a @TYPICALLY@. The
--- generated wrapper builds each event's party as SOURCE, which since W5 would
--- fill an omitted field from its default (review silent F2, 2026-10-03).
-deonticFieldDefaultJL4 :: Text
-deonticFieldDefaultJL4 =
-  [i|
-DECLARE Driver HAS
-    name IS A STRING
-    licence IS A STRING TYPICALLY "full"
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    PARTY driver
-    MUST `wear seatbelt`
-    WITHIN 1
-    HENCE
-        PARTY driver
-        MAY `drive`
-|]
-
--- | As 'deonticFieldDefaultJL4', with the defaulted field one level down: the
--- party's @zhome@ is an @Address@ whose @floor@ has a @TYPICALLY@ (review
--- rulings R2-2). The nested record is sent constructor-keyed, the shape the
--- service's own answers use, and it is generated as source like the party. It
--- is the party's alphabetically last field on purpose, because a field after
--- it would be attached to the nested record by the generated @WITH@ (an older
--- defect of the wrapper, not this fixture's business).
-deonticNestedFieldDefaultJL4 :: Text
-deonticNestedFieldDefaultJL4 =
-  [i|
-DECLARE Address HAS
-    zip IS A NUMBER
-    floor IS A NUMBER TYPICALLY 1
-
-DECLARE Driver HAS
-    name IS A STRING
-    zhome IS AN Address
-
-DECLARE `Driver Action` IS ONE OF
-    `wear seatbelt`
-    `drive`
-
-@export default seatbelt requirement
-GIVEN driver IS A Driver
-GIVETH A PROVISION OF Driver, `Driver Action`
-`seatbelt requirement` MEANS
-    PARTY driver
-    MUST `wear seatbelt`
-    WITHIN 1
-    HENCE
-        PARTY driver
-        MAY `drive`
-|]
-
 -- | smucclaw/l4-ide#1116. A rule with no inputs that reads a ledger, `taken now`,
 -- beside the reader it calls, in a file of its own. Read against an empty
 -- ledger, as a request is, it is FALSE.
 takenRulesJL4 :: Text
 takenRulesJL4 =
-  [i|
+  [l4|
 GIVEN dflt IS A BOOLEAN
 GIVETH A BOOLEAN
 `is taken` dflt MEANS fromMaybe dflt (RECALL OFFICIAL's `taken`)
@@ -2663,7 +2273,7 @@ takenLibJL4 = "IMPORT prelude\n" <> takenRulesJL4
 -- | A contract that reads `taken now`, and an export that is `taken now`.
 takenContractJL4 :: Text
 takenContractJL4 =
-  [i|
+  [l4|
 DECLARE Actor IS ONE OF Bob
 DECLARE Mode IS ONE OF peek, skip
 DECLARE Act IS ONE OF
@@ -2695,8 +2305,8 @@ GIVETH A BOOLEAN
 -- buy. A deployment evaluates a file's own directives when it is compiled.
 takenTraceJL4 :: Text
 takenTraceJL4 =
-  [i|
-\#TRACE `start` AT 0 WITH
+  [l4|
+#TRACE `start` AT 0 WITH
     PARTY Bob DOES go skip AT 1
     PARTY Bob DOES buy AT 2
 |]
@@ -2717,3 +2327,105 @@ takenLocalJL4 = "IMPORT prelude\n" <> takenRulesJL4 <> takenContractJL4 <> taken
 -- | 'takenMainAloneJL4' with the rules of 'takenLibJL4' written in the file.
 takenLocalAloneJL4 :: Text
 takenLocalAloneJL4 = "IMPORT prelude\n" <> takenRulesJL4 <> takenContractJL4
+
+-- | A section GIVEN's default declared below directives. The wrapper is
+-- evaluated from the source with its directives removed, which used to move
+-- every line below them up (W8 review F2).
+directivesAboveDefaultJL4 :: Text
+directivesAboveDefaultJL4 =
+  [l4|
+GIVETH A NUMBER
+base MEANS 10
+
+#EVAL base
+
+#EVAL base
+
+§ `Capacity`
+    GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
+
+@export default may contract
+GIVEN `is adult`    IS A BOOLEAN
+      `unused flag` IS A BOOLEAN
+GIVETH A BOOLEAN
+`may contract` MEANS `has capacity` AND `is adult`
+|]
+
+-- | A trace that fills the display limit (10000 nodes) before the step that
+-- reads the default: @fib 16@ first, @the rate@ last. The reasoning tree is cut
+-- off before it, and must show the default all the same (W8 review N2).
+truncatedTraceJL4 :: Text
+truncatedTraceJL4 =
+  [l4|
+§ `Rates`
+    GIVEN `the rate` IS A NUMBER TYPICALLY 3
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+fib n MEANS IF n < 2 THEN n ELSE fib (n MINUS 1) PLUS fib (n MINUS 2)
+
+@export default `big then rate`
+GIVEN k IS A NUMBER
+GIVETH A NUMBER
+`big then rate` MEANS fib k PLUS `the rate`
+|]
+
+-- | A BOOLEAN that is an ASSUME rather than a GIVEN. The wrapper binds it with
+-- a LET around the call, which does not reach the rule's body.
+assumeBooleanJL4 :: Text
+assumeBooleanJL4 =
+  [l4|
+ASSUME `has criminal record` IS A BOOLEAN
+
+@export default eligible
+GIVEN `is resident` IS A BOOLEAN
+GIVETH A BOOLEAN
+eligible MEANS `is resident` AND NOT `has criminal record`
+|]
+
+-- | Inputs whose names need backticks but contain no space. The wrapper names
+-- its own variables after each input (`supplied_<name>`, `unwrapped_<name>`,
+-- `converted_<name>`), so each of those must be backticked as well.
+hyphenatedInputsJL4 :: Text
+hyphenatedInputsJL4 =
+  [l4|
+@export default tax due
+GIVEN `self-employed` IS A BOOLEAN
+      `net-income`    IS A NUMBER
+      `filing-date`   IS A DATE
+      `unused flag`   IS A BOOLEAN
+GIVETH A NUMBER
+`tax due` MEANS
+    IF   `self-employed`
+    THEN `net-income` / 10
+    ELSE 0
+|]
+
+-- | A BOOLEAN ASSUME whose name needs backticks but contains no space.
+hyphenatedAssumeJL4 :: Text
+hyphenatedAssumeJL4 =
+  [l4|
+ASSUME `on-record` IS A BOOLEAN
+
+@export default eligible
+GIVEN `is resident` IS A BOOLEAN
+      `unused flag` IS A BOOLEAN
+GIVETH A BOOLEAN
+eligible MEANS `is resident` AND NOT `on-record`
+|]
+
+-- | A BOOLEAN input whose name needs backticks but contains no space, in a
+-- function whose answer depends on it. A @{}@ on the other input sends the
+-- request through the generated wrapper.
+hyphenatedMotorwayJL4 :: Text
+hyphenatedMotorwayJL4 =
+  [l4|
+@export default speed limit
+GIVEN `on-motorway` IS A BOOLEAN
+      `unused flag` IS A BOOLEAN
+GIVETH A NUMBER
+`speed limit` MEANS
+    IF   `on-motorway`
+    THEN 70
+    ELSE 30
+|]

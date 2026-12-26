@@ -1,0 +1,19 @@
+-- `l4 coverage` and the Catala witness gate (`l4 export catala`) lower through `lowerAtoms`, which does not read a rule that is defined
+-- for any type (`l4 prove` does, at each type a call gives it): such a call is refused by name, as it was.
+GIVEN a IS A TYPE
+      x IS AN a
+      y IS AN a
+GIVETH A BOOLEAN
+`same` x y MEANS x EQUALS y
+
+@export
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee for a number` n MEANS
+  BRANCH
+    IF `same` n 5 THEN 0
+    OTHERWISE 1
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is five` n MEANS `same` n 5 AND n AT LEAST 0

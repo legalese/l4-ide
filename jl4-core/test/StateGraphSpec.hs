@@ -216,7 +216,7 @@ joinOnlyDeadlineSrc =
 
 -- | A permission under each join, with a continuation that is a real
 -- obligation. Under EITHER join a lapsed member's arm goes to Fulfilled: for
--- the barrier because the join never fires (Machine.hs, Barrier1's last arm),
+-- the barrier because the join never fires (Machine.hs, 'groupSettle'),
 -- for the fork because the continuation arises only from a member's act.
 -- The graph has to say so, or the BPMN lowered from it draws the chair's duty
 -- to publish a resolution that did not pass — measured 2026-09-15 for the
@@ -411,6 +411,22 @@ nameOf sg sid =
   case [ s.stateName | s <- sg.sgStates, s.stateId == sid ] of
     (n:_) -> n
     []    -> "<missing>"
+
+-- | The junction of a graph with exactly one.
+junctionId :: StateGraph -> StateId
+junctionId sg = case [ s.stateId | s <- sg.sgStates, s.stateFan /= Linear ] of
+  [j] -> j
+  js  -> error ("expected one junction, got " <> show (length js))
+
+-- | The states that are neither terminal nor the start and have nothing after
+-- them: what an arm the extractor could not follow becomes.
+deadEnds :: StateGraph -> [Text]
+deadEnds sg =
+  [ s.stateName
+  | s <- sg.sgStates
+  , s.stateType == IntermediateState
+  , null (outOf sg s.stateId)
+  ]
 
 -- | Names of the branch entry states a junction leads to.
 branchNames :: StateGraph -> StateId -> [Text]
@@ -865,6 +881,22 @@ spec = do
         -- says so rather than inventing a sink.
         [ s | s <- sg.sgStates, s.stateType == TerminalFulfilled ] `shouldBe` []
 
+    -- Review of the CONSIDER change, R3: "which rule is handed over to" is a
+    -- question about rules, and a state's name does not answer it.
+    it "records the rules a graph hands over to by identity, in sgReaches" $ do
+      let decideOf nm = fmap (.sgDecide) (graphNamed nm namedHenceSrc)
+          reachesOf nm = fmap (.sgReaches) (graphNamed nm namedHenceSrc)
+      receipt <- either (fail . show) pure (decideOf "the receipt")
+      fmap (map Just) (reachesOf "the rent") `shouldBe` Right [receipt]
+      reachesOf "the receipt" `shouldBe` Right []
+
+    it "and a loop reaches each rule from the other, and itself" $
+      withGraph (graphNamed "ping" mutualSrc) \sg -> do
+        let pong = case graphNamed "pong" mutualSrc of
+              Right g -> g.sgDecide
+              Left errs -> error (show errs)
+        map Just sg.sgReaches `shouldSatisfy` (\us -> pong `elem` us)
+
     it "captions a LEST back into the rule's own name like any other LEST arm" $
       -- The old special case said "timeout" of a prohibition.
       lestCaptions lestSelfSrc `shouldBe` Right ["violation"]
@@ -923,6 +955,223 @@ spec = do
         dotFor sg `shouldSatisfy` Text.isInfixOf (timeoutEdge "0" "3")
         marked `shouldSatisfy` Text.isInfixOf (timeoutEdge "0" "3")
         marked `shouldSatisfy` Text.isInfixOf (timeoutEdge "1" "5")
+  describe "CONSIDER over a rule's input" $ do
+    it "follows a hand-over into the CONSIDER, and draws no dead-end stub where it was" $
+      withGraph (graphNamed "the review stage" considerSrc) \sg -> do
+        map (.stateName) sg.sgStates `shouldNotSatisfy` any (Text.isPrefixOf "HENCE of")
+        -- The named rule's own state IS the junction: arriving at it and
+        -- splitting is one event.
+        [ (s.stateName, s.stateFan, s.stateConstruct) | s <- sg.sgStates, s.stateFan /= Linear ]
+          `shouldBe` [("after the direction", OneOf, Just "CONSIDER")]
+
+    it "draws one branch per arm, each guarded by the value it selects on" $
+      withGraph (graphNamed "after the direction" considerSrc) \sg -> do
+        let out = outOf sg sg.sgInitialState
+        map (.transLabel.labelGuard) out
+          `shouldBe` [Just "d IS dismiss", Just "d IS `refer back`"]
+        map (.transType) out `shouldBe` [DefaultTransition, DefaultTransition]
+        map (.transLabel.labelAction) out `shouldBe` ["", ""]
+
+    it "sets labelBranch on every arm, because the breach view reads its absence as a ROR" $
+      withGraph (graphNamed "after the direction" considerSrc) \sg ->
+        map (isJust . (.transLabel.labelBranch)) (outOf sg sg.sgInitialState)
+          `shouldBe` [True, True]
+
+    it "keeps the flat guard text and the structured guard in step" $
+      withGraph (graphNamed "after the ruling" considerFieldSrc) \sg ->
+        sequence_
+          [ t.transLabel.labelGuard `shouldBe` (t.transLabel.labelBranch >>= renderBranchGuard)
+          | t <- outOf sg sg.sgInitialState
+          ]
+
+    it "names a constructor and not the names its pattern introduces" $
+      withGraph (graphNamed "after the ruling" considerFieldSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldSatisfy` ((Just "o IS `remit to`") `elem`)
+
+    it "does not draw an arm shadowed by an earlier arm of the same constructor over variables" $
+      withGraph (graphNamed "after" considerShadowedSrc) \sg -> do
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [Just "o IS `remit to`", Just "NOT (o IS `remit to`)"]
+        -- the dead arm was the only way to BREACH
+        [ s.stateName | s <- sg.sgStates, s.stateType == TerminalBreach ] `shouldBe` []
+
+    it "and keeps an arm that merely narrows a LATER one: the specific arm first is not shadowed" $
+      withGraph (graphNamed "not shadowed" considerShadowedSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [ Just "o IS `remit to` Alice"
+                     , Just "NOT (o IS `remit to` Alice) AND o IS `remit to`"
+                     , Just "NOT (o IS `remit to` Alice) AND NOT (o IS `remit to`)"
+                     ]
+
+    it "does not draw a cons arm shadowed by an earlier cons over two variables" $
+      withGraph (graphNamed "list shadow" considerListShadowSrc) \sg -> do
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [Just "xs IS _ FOLLOWED BY _", Just "NOT (xs IS _ FOLLOWED BY _)"]
+        [ s.stateName | s <- sg.sgStates, s.stateType == TerminalBreach ] `shouldBe` []
+
+    it "and keeps the specific cons first, which the general one after it does not shadow" $
+      withGraph (graphNamed "list narrow first" considerListShadowSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [ Just "xs IS _ FOLLOWED BY EMPTY"
+                     , Just "NOT (xs IS _ FOLLOWED BY EMPTY) AND xs IS _ FOLLOWED BY _"
+                     , Just "NOT (xs IS _ FOLLOWED BY EMPTY) AND NOT (xs IS _ FOLLOWED BY _)"
+                     ]
+
+    it "names the shape of a list pattern, with _ for each variable the arm introduces" $
+      withGraph (graphNamed "by list" considerListSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [ Just "owed IS EMPTY"
+                     , Just "NOT (owed IS EMPTY) AND owed IS _ FOLLOWED BY _"
+                     ]
+
+    it "and of a constructor nested in one, bracketed as it is written" $
+      withGraph (graphNamed "by nested list" considerListSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [ Just "owed IS EMPTY"
+                     , Just "NOT (owed IS EMPTY) AND owed IS (JUST _) FOLLOWED BY _"
+                     , Just "NOT (owed IS EMPTY) AND NOT (owed IS (JUST _) FOLLOWED BY _)"
+                     ]
+
+    it "guards the OTHERWISE arm with the negation of every arm above it, and no condition of its own" $
+      withGraph (graphNamed "after the ruling" considerFieldSrc) \sg ->
+        case reverse (outOf sg sg.sgInitialState) of
+          (t:_) -> do
+            fmap (.bgOwn) t.transLabel.labelBranch `shouldBe` Just Nothing
+            t.transLabel.labelGuard
+              `shouldBe` Just "NOT (o IS `remit to`) AND NOT (o IS withdraw)"
+          [] -> expectationFailure "the junction has no branch"
+
+    it "does not repeat, on an arm, the negation of arms it cannot overlap" $
+      -- `withdraw` and `remit to` are different constructors, so `o IS
+      -- withdraw` already says NOT (o IS `remit to`), and the arm is guarded
+      -- by its own match alone.
+      withGraph (graphNamed "after the ruling" considerFieldSrc) \sg ->
+        [ (t.transLabel.labelGuard, fmap (.bgPriors) t.transLabel.labelBranch)
+        | t <- outOf sg sg.sgInitialState
+        , t.transLabel.labelGuard == Just "o IS withdraw"
+        ]
+          `shouldBe` [(Just "o IS withdraw", Just [])]
+
+    it "points a FULFILLED arm straight at the shared terminal" $
+      withGraph (graphNamed "after the ruling" considerFieldSrc) \sg ->
+        [ nameOf sg t.transTo
+        | t <- outOf sg sg.sgInitialState
+        , t.transLabel.labelGuard == Just "o IS withdraw"
+        ]
+          `shouldBe` ["Fulfilled"]
+
+    it "carries no DECIDE on any atom, so a gateway is never wired to a decision on its strength" $
+      withGraph (graphNamed "after the ruling" considerFieldSrc) \sg ->
+        [ a.gaDecide
+        | t <- outOf sg sg.sgInitialState
+        , Just bg <- [t.transLabel.labelBranch]
+        , (_, a) <- branchGuardAtoms bg
+        ]
+          `shouldSatisfy` all (== Nothing)
+
+    it "closes an arm that names the rule being extracted as a back-edge to the start" $
+      withGraph (graphNamed "the review stage" considerSrc) \sg ->
+        [ t.transTo
+        | t <- outOf sg (junctionId sg)
+        , t.transLabel.labelGuard == Just "d IS `refer back`"
+        ]
+          `shouldBe` [sg.sgInitialState]
+
+    it "is not a rule when no arm is regulative: a boolean CONSIDER gets no graph" $
+      fmap (map (.sgName)) (graphsFor considerBooleanSrc) `shouldBe` Right ["an ordinary rule"]
+
+    it "finds a rule that is regulative only through another, whichever is declared first" $
+      fmap (map (.sgName)) (graphsFor considerChainSrc) `shouldBe` Right ["the second", "the first", "the base"]
+
+    it "does not take a rule that names only itself for a rule" $
+      graphsFor considerSelfSrc `shouldBe` Right []
+
+    -- Finding I2 of the review of 2c64a4b8fe: an arm the extractor cannot
+    -- follow used to be drawn as a state with nothing after it, and a
+    -- dominator answer then named the FULFILLED arm as unavoidable. The rule
+    -- is now that every arm a CONSIDER can reach is followable, or the
+    -- CONSIDER is no rule, exactly as on the base.
+    it "is no rule when an arm is a DEONTIC input, a call of a non-regulative rule, or a RAND with one in it" $
+      fmap (map (.sgName)) (graphsFor considerDeadEndSrc) `shouldBe` Right ["the payment"]
+
+    it "draws no dead end when every arm is an obligation, a rule call, a RAND of them, an IF over them or BREACH" $
+      withGraph (graphNamed "after the direction" considerFollowableSrc) \sg -> do
+        deadEnds sg `shouldBe` []
+        let arms = map (nameOf sg . (.transTo)) (outOf sg sg.sgInitialState)
+        length arms `shouldBe` 3
+        arms `shouldSatisfy` elem "Breach"
+
+    it "draws no dead end in the CONSIDER the tests above draw" $
+      sequence_
+        [ withGraph (graphNamed nm src) (\sg -> deadEnds sg `shouldBe` [])
+        | (nm, src) <-
+            [ ("after the direction", considerSrc)
+            , ("after the ruling", considerFieldSrc)
+            , ("the review", considerInlineSrc)
+            ]
+        ]
+
+    -- Finding I3: the arm is an IF over two rule names, which the extractor
+    -- would draw as a state called "one of" with nothing after it, because the
+    -- IF's own test wants a written-out arm. So `w` is no rule; the rules
+    -- around it are still found, however they refer to one another.
+    it "does not draw a CONSIDER with an IF over rule names for an arm" $
+      fmap (map (.sgName)) (graphsFor considerCycleSrc)
+        `shouldBe` Right ["x", "y", "z", "renewing"]
+
+    it "follows an IF arm made of every followable branch, one of which is a RAND, and no other IF" $ do
+      fmap (map (.sgName)) (graphsFor considerIfArmSrc)
+        `shouldBe` Right ["the payment", "the delivery", "with a RAND"]
+      withGraph (graphNamed "with a RAND" considerIfArmSrc) \sg -> do
+        deadEnds sg `shouldBe` []
+        -- the IF is drawn as the junction an IF over regulative arms gets, and
+        -- the RAND in its branch as one of its own
+        [ s.stateConstruct | s <- sg.sgStates, s.stateFan /= Linear ]
+          `shouldBe` [Just "CONSIDER", Just "IF", Just "RAND"]
+
+    it "still draws rules that are regulative through one another, and a CONSIDER that renews itself" $ do
+      withGraph (graphNamed "x" considerCycleSrc) \sg -> deadEnds sg `shouldBe` []
+      withGraph (graphNamed "renewing" considerCycleSrc) \sg -> do
+        deadEnds sg `shouldBe` []
+        -- the arm that names the rule itself is a back-edge to the start
+        [ t.transTo | t <- outOf sg sg.sgInitialState, t.transLabel.labelGuard == Just "c IS right" ]
+          `shouldBe` [sg.sgInitialState]
+
+    it "names the operand of a RAND that is a CONSIDER it does not draw as the base did, branch" $
+      withGraph (graphNamed "under a CONSIDER" (considerOperandSrc False)) \sg -> do
+        map (.stateName) sg.sgStates `shouldSatisfy` elem "branch"
+        map (.stateName) sg.sgStates `shouldNotSatisfy` elem "one of"
+        [ s.stateFan | s <- sg.sgStates, s.stateName == "branch" ] `shouldBe` [Linear]
+
+    it "and the operand of a RAND that is a CONSIDER it does draw as a junction, one of" $
+      withGraph (graphNamed "under a CONSIDER" (considerOperandSrc True)) \sg -> do
+        [ (s.stateFan, s.stateConstruct) | s <- sg.sgStates, s.stateName == "one of" ]
+          `shouldBe` [(OneOf, Just "CONSIDER")]
+        deadEnds sg `shouldBe` []
+
+    it "draws a CONSIDER written inside the HENCE, naming the input as the act bound it" $
+      withGraph (graphNamed "the review" considerInlineSrc) \sg -> do
+        [ (s.stateFan, s.stateConstruct) | s <- sg.sgStates, s.stateFan /= Linear ]
+          `shouldBe` [(OneOf, Just "CONSIDER")]
+        [ t.transLabel.labelGuard | t <- sg.sgTransitions, isJust t.transLabel.labelBranch ]
+          `shouldBe` [Just "direction IS dismiss", Just "direction IS `refer back`"]
+
+    it "stops at the first catch-all: an arm after a bare-variable arm can never run, so it is not drawn" $
+      withGraph (graphNamed "after the ruling" considerAfterVarSrc) \sg ->
+        map (.transLabel.labelGuard) (outOf sg sg.sgInitialState)
+          `shouldBe` [Just "o IS uphold", Just "NOT (o IS uphold)"]
+
+    describe "in the DOT a reader looks at" $ do
+      it "says CONSIDER: ONE OF on the junction, which an IF's is not" $
+        withGraph (graphNamed "after the direction" considerSrc) \sg ->
+          dotFor sg `shouldSatisfy` Text.isInfixOf "CONSIDER: ONE OF"
+
+      it "captions each arm with the value it selects on" $
+        withGraph (graphNamed "after the direction" considerSrc) \sg -> do
+          dotFor sg `shouldSatisfy` Text.isInfixOf "IF d IS dismiss"
+          dotFor sg `shouldSatisfy` Text.isInfixOf "IF d IS `refer back`"
+
  where
   isJust' = maybe False (const True)
   allSame xs = case xs of
@@ -937,6 +1186,434 @@ spec = do
     , "  PARTY Alice MAY pay"
     , "  HENCE (PARTY Bob MUST deliver WITHIN 5)"
     ]
+
+-- | The shape @CONSIDER@ support exists for: a rule hands over to a second rule
+-- whose body is a @CONSIDER@ over the input the first act bound. Until
+-- 2026-12-14 the second was no rule here, so the @HENCE@ drew a dead-end state
+-- called @HENCE of ...@ and the map stopped.
+--
+-- Two constructors, one arm that is an obligation and one that hands back to
+-- the first rule (a loop).
+considerSrc :: [Text]
+considerSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "DECLARE Step IS ONE OF"
+  , "  convene"
+  , "  `give a direction` HAS direction IS A Direction"
+  , "  close"
+  , ""
+  , "GIVETH DEONTIC Person Step"
+  , "`the review stage` MEANS"
+  , "  PARTY Alice MUST convene WITHIN 3"
+  , "  HENCE PARTY Bob MUST `give a direction` direction WITHIN 5"
+  , "        HENCE `after the direction` direction"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH DEONTIC Person Step"
+  , "`after the direction` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN PARTY Alice MUST close WITHIN 3"
+  , "  WHEN `refer back` THEN `the review stage`"
+  ]
+
+-- | A constructor with a field, an arm that is @FULFILLED@, and an
+-- @OTHERWISE@. The @remit to@ arm names @who@, which says nothing about the
+-- input, and the guard must not either.
+considerFieldSrc :: [Text]
+considerFieldSrc =
+  [ "DECLARE Ruling IS ONE OF"
+  , "  uphold"
+  , "  `remit to` HAS who IS A Person"
+  , "  withdraw"
+  , ""
+  , "GIVEN o IS A Ruling"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the ruling` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN `remit to` someone THEN PARTY someone MUST pay WITHIN 3"
+  , "  WHEN withdraw THEN FULFILLED"
+  , "  OTHERWISE PARTY Carol MUST notify WITHIN 7"
+  ]
+
+-- | A @CONSIDER@ with no regulative arm: a boolean, which is no rule, beside a
+-- rule that is one. Nothing but the rule may get a graph.
+considerBooleanSrc :: [Text]
+considerBooleanSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH A BOOLEAN"
+  , "`it ends the matter` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN TRUE"
+  , "  OTHERWISE FALSE"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`an ordinary rule` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 3"
+  ]
+
+-- | Rules that are regulative only because of one another, declared in the
+-- order that needs a third look: @the second@ names @the first@ and is
+-- written BEFORE it, @the first@ is regulative only because its arms are
+-- @FULFILLED@ and @the base@, and @the base@ is written out and declared
+-- LAST. A single pass in source order finds only @the base@.
+considerChainSrc :: [Text]
+considerChainSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH DEONTIC Person Action"
+  , "`the second` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN `the first` d"
+  , "  WHEN `refer back` THEN `the first` d"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH DEONTIC Person Action"
+  , "`the first` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN FULFILLED"
+  , "  WHEN `refer back` THEN `the base`"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the base` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 3"
+  ]
+
+-- | A @CONSIDER@ with an arm the extractor cannot follow is not drawn at all,
+-- so that no arm of a drawn one is a dead end (review of 2c64a4b8fe, finding
+-- I2). @duty@ is a DEONTIC input, which is no rule of this module; @alias@ is
+-- a rule that only names another, so it is not regulative on its own account.
+-- Each of the four rules below has one such arm and one FULFILLED arm, which
+-- is what used to make it a rule. The IF twin gets no graph either.
+considerDeadEndSrc :: [Text]
+considerDeadEndSrc =
+  [ "GIVEN duty IS A DEONTIC Person Action"
+  , "      go IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with an input` MEANS"
+  , "  CONSIDER go"
+  , "  WHEN TRUE THEN duty"
+  , "  WHEN FALSE THEN FULFILLED"
+  , ""
+  , "GIVEN go IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with an alias` MEANS"
+  , "  CONSIDER go"
+  , "  WHEN TRUE THEN `an alias`"
+  , "  WHEN FALSE THEN FULFILLED"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`an alias` MEANS `the payment`"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the payment` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 3"
+  , ""
+  , "GIVEN duty IS A DEONTIC Person Action"
+  , "      go IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with a duty in a RAND` MEANS"
+  , "  CONSIDER go"
+  , "  WHEN TRUE THEN `the payment` RAND duty"
+  , "  WHEN FALSE THEN FULFILLED"
+  , ""
+  , "GIVEN duty IS A DEONTIC Person Action"
+  , "      go IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with an IF` MEANS"
+  , "  IF go THEN duty ELSE FULFILLED"
+  ]
+
+-- | What a @CONSIDER@ whose arms are all followable looks like once the
+-- followable arms are not just obligations: a @RAND@ of two rule calls, an
+-- @IF@ with an obligation in it, a call of a rule, @BREACH@. Nothing in it is
+-- a dead end.
+considerFollowableSrc :: [Text]
+considerFollowableSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  left"
+  , "  right"
+  , "  middle"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the payment` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 3"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the delivery` MEANS"
+  , "  PARTY Bob MUST deliver WITHIN 5"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the direction` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN left THEN `the payment` RAND `the delivery`"
+  , "  WHEN right THEN"
+  , "    IF flag THEN PARTY Carol MUST notify WITHIN 7 ELSE `the payment`"
+  , "  WHEN middle THEN BREACH"
+  ]
+
+-- | Mutual recursion anchored by a written-out rule declared LAST, a rule that
+-- names itself beside an obligation (a renewal), and the rules that must not
+-- be rules: two that name only each other, and one whose arm is an @IF@ over
+-- rule names, which the @IF@'s own narrower test does not make followable
+-- (finding I3).
+considerCycleSrc :: [Text]
+considerCycleSrc =
+  [ "DECLARE Choice IS ONE OF"
+  , "  left"
+  , "  right"
+  , ""
+  , "DECLARE Step IS ONE OF"
+  , "  reopen"
+  , "  decide HAS choice IS A Choice"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`only a` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN `only b` c"
+  , "  OTHERWISE `only a` c"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`only b` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN `only a` c"
+  , "  OTHERWISE `only b` c"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`x` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN `y` c"
+  , "  OTHERWISE `x` c"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`y` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN `x` c"
+  , "  OTHERWISE `z`"
+  , ""
+  , "GIVETH DEONTIC Person Step"
+  , "`z` MEANS"
+  , "  PARTY Carol MUST decide ch"
+  , "  HENCE `x` ch"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Step"
+  , "`w` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN"
+  , "    IF flag THEN `z` ELSE `x` c"
+  , "  OTHERWISE `z`"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "GIVETH DEONTIC Person Step"
+  , "`renewing` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN PARTY Carol MUST reopen WITHIN 4"
+  , "  WHEN right THEN `renewing` c"
+  ]
+
+-- | A rule that names only itself has nothing to start from, so it is no rule.
+considerSelfSrc :: [Text]
+considerSelfSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "GIVEN d IS A Direction"
+  , "GIVETH DEONTIC Person Action"
+  , "`the loop` MEANS"
+  , "  CONSIDER d"
+  , "  WHEN dismiss THEN `the loop` d"
+  , "  WHEN `refer back` THEN `the loop` d"
+  ]
+
+-- | An arm after a catch-all: @x@ matches every ruling the first arm left, so
+-- the third arm can never run. Review of 2c64a4b8fe, finding I1: it was drawn
+-- as reachable, guarded @o IS withdraw@, which overlaps the catch-all's own
+-- guard for @o = withdraw@, and a dominator answer changed with it.
+considerAfterVarSrc :: [Text]
+considerAfterVarSrc =
+  [ "DECLARE Ruling IS ONE OF"
+  , "  uphold"
+  , "  withdraw"
+  , ""
+  , "GIVEN o IS A Ruling"
+  , "GIVETH DEONTIC Person Action"
+  , "`after the ruling` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN uphold THEN FULFILLED"
+  , "  WHEN x THEN PARTY Carol MUST notify WITHIN 7"
+  , "  WHEN withdraw THEN BREACH"
+  ]
+
+-- | An arm shadowed by an earlier arm of the same constructor with only
+-- variables for arguments: @remit to someone@ matches every @remit to@, so
+-- @remit to Alice@ can never run. The second review, R4.
+considerShadowedSrc :: [Text]
+considerShadowedSrc =
+  [ "DECLARE Ruling IS ONE OF"
+  , "  uphold"
+  , "  `remit to` HAS who IS A Person"
+  , ""
+  , "GIVEN o IS A Ruling"
+  , "GIVETH DEONTIC Person Action"
+  , "`after` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN `remit to` someone THEN FULFILLED"
+  , "  WHEN `remit to` Alice THEN BREACH"
+  , "  OTHERWISE FULFILLED"
+  , ""
+  , "GIVEN o IS A Ruling"
+  , "GIVETH DEONTIC Person Action"
+  , "`not shadowed` MEANS"
+  , "  CONSIDER o"
+  , "  WHEN `remit to` Alice THEN BREACH"
+  , "  WHEN `remit to` someone THEN FULFILLED"
+  , "  OTHERWISE FULFILLED"
+  ]
+
+-- | The same for a list. @h FOLLOWED BY t@ matches every non-empty list, so
+-- @h FOLLOWED BY EMPTY@ after it can never run (the third review, N8); put the
+-- other way round the specific arm is not shadowed.
+considerListShadowSrc :: [Text]
+considerListShadowSrc =
+  [ "GIVEN xs IS A LIST OF Person"
+  , "GIVETH DEONTIC Person Action"
+  , "`list shadow` MEANS"
+  , "  CONSIDER xs"
+  , "  WHEN h FOLLOWED BY t THEN FULFILLED"
+  , "  WHEN h FOLLOWED BY EMPTY THEN BREACH"
+  , "  OTHERWISE FULFILLED"
+  , ""
+  , "GIVEN xs IS A LIST OF Person"
+  , "GIVETH DEONTIC Person Action"
+  , "`list narrow first` MEANS"
+  , "  CONSIDER xs"
+  , "  WHEN h FOLLOWED BY EMPTY THEN BREACH"
+  , "  WHEN h FOLLOWED BY t THEN FULFILLED"
+  , "  OTHERWISE FULFILLED"
+  ]
+
+-- | What makes an @IF@ arm of a @CONSIDER@ followable, which STATE-GRAPH.md says
+-- in words (the third review, N7): every branch followable, and at least one
+-- branch that is itself a rule body, which a @RAND@ of rule names is and a rule
+-- name, @FULFILLED@ and @BREACH@ are not. @with a RAND@ has no obligation
+-- written out and is drawn; @with names@ and @with FULFILLED@ are not.
+considerIfArmSrc :: [Text]
+considerIfArmSrc =
+  [ "DECLARE Choice IS ONE OF"
+  , "  left"
+  , "  right"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the payment` MEANS"
+  , "  PARTY Alice MUST pay WITHIN 2"
+  , ""
+  , "GIVETH DEONTIC Person Action"
+  , "`the delivery` MEANS"
+  , "  PARTY Bob MUST deliver WITHIN 2"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with a RAND` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN"
+  , "    IF flag THEN `the payment` RAND `the delivery` ELSE `the payment`"
+  , "  OTHERWISE `the delivery`"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with names` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN"
+  , "    IF flag THEN `the payment` ELSE `the delivery`"
+  , "  OTHERWISE `the delivery`"
+  , ""
+  , "GIVEN c IS A Choice"
+  , "      flag IS A BOOLEAN"
+  , "GIVETH DEONTIC Person Action"
+  , "`with FULFILLED` MEANS"
+  , "  CONSIDER c"
+  , "  WHEN left THEN"
+  , "    IF flag THEN `the payment` ELSE FULFILLED"
+  , "  OTHERWISE `the delivery`"
+  ]
+
+-- | Patterns that bind names beyond a constructor's own fields: a list pattern,
+-- and a constructor nested in one. The guard says the shape and nothing the arm
+-- introduces: @_@ for each variable. Review of 2c64a4b8fe, finding N2, whose
+-- guard read @owed IS d FOLLOWED BY rest@ with @d@ and @rest@ bound by the arm.
+considerListSrc :: [Text]
+considerListSrc =
+  [ "GIVEN owed IS A LIST OF Person"
+  , "GIVETH DEONTIC Person Action"
+  , "`by list` MEANS"
+  , "  CONSIDER owed"
+  , "  WHEN EMPTY THEN FULFILLED"
+  , "  WHEN d FOLLOWED BY rest THEN PARTY d MUST pay WITHIN 3"
+  , ""
+  , "GIVEN owed IS A LIST OF MAYBE Person"
+  , "GIVETH DEONTIC Person Action"
+  , "`by nested list` MEANS"
+  , "  CONSIDER owed"
+  , "  WHEN EMPTY THEN FULFILLED"
+  , "  WHEN (JUST d) FOLLOWED BY rest THEN PARTY d MUST pay WITHIN 3"
+  , "  OTHERWISE FULFILLED"
+  ]
+
+-- | A @CONSIDER@ as one operand of a @RAND@, once with an arm the extractor
+-- cannot follow (@duty@ is a DEONTIC input) and once without. The first is not
+-- drawn, so its operand is the dead-end state the base drew, named @branch@;
+-- the second is a junction named @one of@. Review of 2c64a4b8fe, finding I2:
+-- naming the first @one of@ made a dead end look like a junction, and changed
+-- the base's output for @ok/section-given-import-contract-call.l4@.
+considerOperandSrc :: Bool -> [Text]
+considerOperandSrc followable =
+  [ "GIVEN duty IS A DEONTIC Person Action"
+  , "GIVETH DEONTIC Person Action"
+  , "`under a CONSIDER` MEANS"
+  , "  (CONSIDER TRUE"
+  , "   WHEN TRUE THEN " <> (if followable then "PARTY Alice MUST pay WITHIN 3" else "duty")
+  , "   WHEN FALSE THEN FULFILLED) RAND (PARTY Bob MUST deliver WITHIN 10)"
+  ]
+
+-- | A @CONSIDER@ written inside the @HENCE@, over a name the act binds. The
+-- input is named as the act named it, which here IS the call site's name.
+considerInlineSrc :: [Text]
+considerInlineSrc =
+  [ "DECLARE Direction IS ONE OF"
+  , "  dismiss"
+  , "  `refer back`"
+  , ""
+  , "DECLARE Step IS ONE OF"
+  , "  `give a direction` HAS direction IS A Direction"
+  , "  close"
+  , ""
+  , "GIVETH DEONTIC Person Step"
+  , "`the review` MEANS"
+  , "  PARTY Bob MUST `give a direction` direction WITHIN 5"
+  , "  HENCE CONSIDER direction"
+  , "        WHEN dismiss THEN PARTY Alice MUST close WITHIN 3"
+  , "        WHEN `refer back` THEN FULFILLED"
+  ]
 
 isRight :: Either a b -> Bool
 isRight = either (const False) (const True)

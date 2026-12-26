@@ -1,0 +1,17 @@
+-- DATE_FROM_DMY of a day or a month that no Int holds raises, as 30 February does.
+-- It once wrapped round modulo 2^64: the month 2^64 + 1 was January.
+-- The year is an Integer and has no such limit.
+IMPORT prelude
+
+-- invalid: the month 18446744073709551617 is 2^64 + 1
+#EVAL DATE_FROM_DMY 1 18446744073709551617 2020
+
+-- invalid: so is the day
+#EVAL DATE_FROM_DMY 18446744073709551617 1 2020
+
+-- invalid: and a negative month that wraps the other way
+#EVAL DATE_FROM_DMY 1 (0 MINUS 18446744073709551615) 2020
+
+-- a date: the largest and the smallest of the months and days, and a year no Int holds
+#EVAL DATE_FROM_DMY 31 12 2020
+#EVAL DATE_FROM_DMY 1 1 100000000000000000000

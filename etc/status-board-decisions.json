@@ -1,7 +1,7 @@
 {
   "_readme": [
     "The queue of decisions waiting on a named human, rendered by etc/status-board.mjs as its first pane.",
-    "This is a QUEUE, not a record: a decision is recorded in its owning document (CLAUDE.md §4), and each entry here points at that document by file + anchor string.",
+    "This is a QUEUE, not a record: a decision is recorded in its owning document (AGENTS.md §4), and each entry here points at that document by file + anchor string.",
     "The generator re-reads every anchor at generation time and flags the entry STALE if the anchor is gone, so an entry cannot outlive the sentence it points at without being noticed.",
     "`verify` is an optional shell command; while its output matches `pendingWhen` the entry is live, otherwise the generator reports it RESOLVED and it should be deleted in the next edit. EMPTY output (command failed, gh not authenticated, grep -c exiting 1 on zero) means UNVERIFIED and the entry stays live — a check must never retire an entry by failing.",
     "`ref` (optional) reads the anchor at a git ref instead of the working tree — for decisions posed on a branch that has not landed.",
@@ -186,7 +186,7 @@
       "kind": "design ruling",
       "quick": true,
       "raised": "2026-09-16",
-      "ask": "R5 field opening MERGED as #403 (unstable 7161f864, 2026-09-16). Three rulings the build left open, each a coarser answer today rather than a wrong one: (1) the TIER of constructors and top-level definitions relative to opened fields — today an opened field wins and OpenedFieldShadowsDefinition WARNS (§11.7 ranks 'selectors' last and names neither); (2) whether opening extends INTO regulative, EVENT and inert bodies — today nothing there opens (kept so nothing that resolved before R5 resolves differently; probate-administration-act.l4:2744's `the grantee` still names the constructor), and until it does the EXACTLY-rule interaction has no live case; (3) record SYNONYMS and UNTYPED binders (`GIVEN x`, head-only params) — today they do not open, ~10 sites read `p's f` unchanged. Mark accept/modify per item; the owning section is IMPLICIT-PROPS-DESIGN §11.7.1.",
+      "ask": "R5 field opening MERGED as #403 (unstable 7161f864, 2026-09-16). Three rulings the build left open, each a coarser answer today rather than a wrong one: (1) the TIER of constructors and top-level definitions relative to opened fields — today an opened field wins and OpenedFieldShadowsDefinition WARNS (§11.7 ranks 'selectors' last and names neither); (2) whether opening extends INTO regulative, EVENT and inert bodies — today nothing there opens (kept so nothing that resolved before R5 resolves differently; probate-administration-act.l4:2745's `the grantee` still names the constructor), and until it does the EXACTLY-rule interaction has no live case; (3) record SYNONYMS and UNTYPED binders (`GIVEN x`, head-only params) — today they do not open, ~10 sites read `p's f` unchanged. Mark accept/modify per item; the owning section is IMPLICIT-PROPS-DESIGN §11.7.1.",
       "unblocks": "rule bodies reading `bankrupt` bare inside PARTY … MUST …; a rank with no silent rung",
       "source": {
         "file": "specs/todo/IMPLICIT-PROPS-DESIGN.md",
@@ -233,19 +233,6 @@
       "source": {
         "file": "specs/todo/PATTERN-REFERENCE-RULE-SPEC.md",
         "anchor": "RULED 2026-09-16 (Meng), superseding the deontic-only outcome"
-      }
-    },
-    {
-      "id": "CLAUDE.md §1.0",
-      "owner": "Meng",
-      "kind": "doc correction",
-      "quick": true,
-      "raised": "2026-09-16",
-      "ask": "CLAUDE.md §1.0 says the writing-l4-rules skill and its l4-plugin copy are byte-identical. FALSE today, GM-verified 2026-09-16 against l4-plugin@0c7a23d (2026-09-10): 7 of the skill's files differ (SKILL.md, drafting-patterns.md, gotchas.md, source-patterns 01/05/06/11) and the shipped bundle carries 6 occurrences of the retired term `binder` where this repo has 0 — the term CI sweeps skills/ for. A SECOND stale sentence in §1.0, caught 2026-09-17 by the board's own link check: it says etc/build-plugin-bundle.mjs \"is not on unstable\" and \"exists on one machine\" — the generator landed on unstable via #383 (3c92bbc4e, 2026-09-11, Meng's commit), so anyone can regenerate the bundle from unstable today; what ci/skills-layout still holds is five later generator commits (LICENSE, --l4-release, --project-layout, the second-stdlib fix, the git-history fix) and the skill move. Raised by a peer session and NOT edited on its word (a CLAUDE.md edit needs Meng). ASK: say yes and GM corrects both sentences in the next PR that touches the skill — the EXACTLY sweep (wf_8a91a677-de7) — and re-ports the skill by hand, marked as superseded by the next regeneration.",
-      "unblocks": "a true §1.0 (both sentences); a bundle that does not ship a retired word",
-      "source": {
-        "file": "CLAUDE.md",
-        "anchor": "the copies are **byte-identical**"
       }
     },
     {

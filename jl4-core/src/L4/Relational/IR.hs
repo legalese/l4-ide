@@ -267,11 +267,12 @@ data RGoal
   | RNotCall !RName ![RTerm]
     -- ^ __The only negation form in the IR__, and __classical__ in the M1
     -- fragment (module header). Emitters map it to their own negation and are
-    -- free to refine by what the callee is: BLAWX-EXPORT-SPEC R5 splits input
-    -- predicates (classical @-p@, so an absent input fails loudly instead of
-    -- reading as false) from computed decisions (@not p@), and 'rpKind' on the
-    -- callee is what lets it. Whether the surrounding program is stratified
-    -- enough for that to be sound is 'rpgStrata'.
+    -- free to refine by what the callee is: BLAWX-EXPORT-SPEC R5 writes an
+    -- input predicate as classical @-p@ (an absent input fails loudly instead
+    -- of reading as false) and a computed decision as the classical complement
+    -- @-p@ worked out from its own rules (#1177; it was @not p@ until then),
+    -- and 'rpKind' on the callee is what lets it. Whether the surrounding
+    -- program is stratified enough for that to be sound is 'rpgStrata'.
   | RProj !RTerm !RName !RVar
     -- ^ __Abstract field access__ — @RProj subject field out@. The single most
     -- important thing this IR does not decide (see the module header).
@@ -477,10 +478,11 @@ data RClause = MkRClause
 --
 -- BLAWX-EXPORT-SPEC R5 makes the input\/computed split /semantic/: @NOT@ over an
 -- input attribute emits classical @-p(A)@ so an accidentally-absent input fails
--- loudly, while @NOT@ over a computed decision emits @not p(A)@ because its
--- rules are a total definition. An emitter cannot recover that distinction from
--- the clause list (an input predicate simply has no clauses, which is also true
--- of a bug), so the middle-end states it.
+-- loudly, while @NOT@ over a computed decision emits the classical complement
+-- @-p(A)@ worked out from the decision's own rules, because @not p(A)@ would
+-- also hold for an input nobody answered (#1177). An emitter cannot recover that
+-- distinction from the clause list (an input predicate simply has no clauses,
+-- which is also true of a bug), so the middle-end states it.
 data RPredKind
   = RInput
     -- ^ A stored value the program reads and never defines — no clauses.

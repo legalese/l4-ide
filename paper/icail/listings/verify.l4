@@ -1,0 +1,21 @@
+DECLARE Applicant HAS
+    adult    IS A BOOLEAN
+    resident IS A BOOLEAN
+    income   IS A NUMBER
+
+GIVEN a IS AN Applicant
+GIVETH A BOOLEAN
+DECIDE `is eligible` a IF
+        a's adult
+    AND a's resident
+    AND NOT a's adult
+
+GIVEN a IS AN Applicant
+GIVETH A BOOLEAN
+DECIDE `is in the band` a IF
+        a's income GREATER THAN 50000
+    AND a's income LESS THAN 30000
+
+-- SCAFFOLD (not printed in the paper)
+-- `l4 verify` reports [unsat] for the first rule and nothing for the second;
+-- `l4 coverage` proves the second rule's TRUE-TRUE bucket impossible.

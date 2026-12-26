@@ -2,10 +2,12 @@
 -- release can be sliced per backend.
 module CliTest.Catala (spec, fixtures) where
 
+import Control.Monad (unless)
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
 import System.Directory (listDirectory)
 import System.Exit (ExitCode(..))
 import System.FilePath ((</>))
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
@@ -14,13 +16,16 @@ import CliTest.Common
 -- module's list before hspec runs anything; nothing here is checked up front
 -- today, because the files these tests read are named inline in the tests.
 fixtures :: [FilePath]
-fixtures = []
+fixtures = [ "examples/coverage-report/later-arm-slow-gate.l4" ]
 
 spec :: FilePath -> Spec
 spec bin = do
   -- `l4 export catala` (specs/todo/CATALA-EXPORT-SPEC.md). Each golden below has been
-  -- run through the real toolchain — `catala typecheck` and `clerk test`
-  -- against catala 1.2.1 — so the goldens are not merely "what the emitter
+  -- run through the real toolchain — `catala typecheck` and `clerk test`:
+  -- the 12 of 2026-10-30 against Catala built from upstream commit fdf4ccd5, which
+  -- reports 1.2.1 but is not the 1.2.1 release (on the release, `clerk test` failed
+  -- 41 of the 83 tests in those goldens), and against Catala 1.3.0 in CI on
+  -- 2026-12-02 — so the goldens are not merely "what the emitter
   -- currently prints"; see examples/catala/README.md.
   describe "l4 export catala" $ do
     it "compiles the spec's Appendix A example to its golden Catala module" $
@@ -82,6 +87,67 @@ spec bin = do
       -- the combination no input realises is the solver's to rule out, and it does
       sout `shouldSatisfy` ("proved impossible by an SMT solver" `isInfixOf`)
 
+    -- smucclaw/l4-ide#1096. Where L4 raises an error at an input the gate
+    -- would test, the note in the emitted document (the gate falls back to
+    -- the rungs) and the message on stderr (no gate at all) quote the error
+    -- and name the input. Both used to say "L4 produced no Catala-renderable
+    -- value at a witness", which named neither.
+    it "quotes the error L4 raises at a witness, in the rung note and on stderr" $ do
+      expectGolden bin ["export", "catala", "examples/catala/raising-witness.l4"]
+                       "examples/catala/expected/raising-witness.catala_en"
+      Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/raising-witness.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("conditions inside a rung: a combination of the leaves could not be decided: L4 raises an error at z = 0, x = 5, y = 5: \"Division by zero in the operation: DIVIDED BY\"." `isInfixOf`)
+      serr `shouldSatisfy` ("no witness gate for `reciprocal at zero` (L4 raises an error at n = 0: \"Division by zero in the operation: DIVIDED BY\"); its ladder keeps the exhaustive grid" `isInfixOf`)
+      (sout <> serr) `shouldNotSatisfy` ("Catala-renderable" `isInfixOf`)
+
+    -- A ladder whose later condition raises at an input where an earlier one
+    -- gives L4's answer, through a rule it calls, so the lowering cannot read
+    -- the hazard: the gate finds it by evaluating the rule, and the reference
+    -- rendering is emitted instead of the ladder, as for a division written
+    -- in the condition (decided by Claude 2026-11-25, pending Meng's review).
+    -- The message about the gate says what is emitted, for that rule and for
+    -- the one whose division is written in it. The control's first arm is
+    -- reached by another input, so its gate is built and its ladder shipped.
+    -- In the last rule only the first condition as written is reached by
+    -- another input, so its gate is built at rung level. The gates of both
+    -- need a solver to prove their other combinations impossible.
+    it "emits the reference rendering, not the ladder, where the gate finds a later condition raising where L4 answers" $ withZ3 $ do
+      expectGolden bin ["export", "catala", "examples/catala/raising-helper.l4"]
+                       "examples/catala/expected/raising-helper.catala_en"
+      Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/raising-helper.l4"]
+      code `shouldBe` ExitSuccess
+      serr `shouldSatisfy` ("no witness gate for `reciprocal band` (L4 answers at n = 0, but the condition `` n EQUALS (`reciprocal of` OF n) `` raises an error there" `isInfixOf`)
+      serr `shouldSatisfy` ("`reciprocal band`: an exception ladder was derived, but its witness gate found that L4 answers at n = 0" `isInfixOf`)
+      length (filter ("; the short-circuiting reference rendering is emitted instead of its ladder" `isSuffixOf`) (lines serr)) `shouldBe` 2
+      serr `shouldNotSatisfy` ("keeps the exhaustive grid" `isInfixOf`)
+      serr `shouldNotSatisfy` ("`guarded band`" `isInfixOf`)
+      serr `shouldNotSatisfy` ("`zero or a hundred`" `isInfixOf`)
+      length (filter ("  # Mode A fallback: " `isPrefixOf`) (lines sout)) `shouldBe` 2
+      sout `shouldSatisfy` ("### Witness gate for `guarded band`" `isInfixOf`)
+      sout `shouldSatisfy` ("### Witness gate for `zero or a hundred`" `isInfixOf`)
+      length (filter ("The conditions below are the rungs of the ladder as L4 writes them" `isPrefixOf`) (lines sout)) `shouldBe` 1
+
+    -- The witness gate sets no step bound for its searches, which have always run
+    -- under the evaluator's own limits, but the check of a later arm that raises works
+    -- out L4's answer at every input where a condition raises and no other input
+    -- agrees, and an answer that takes 150,000 steps and then raises, at each of 81
+    -- inputs, was killed at 120 s and 2 GB. The check has a bound of its own in the
+    -- export, 100,000 steps, with the first try and the count of 8, so that the
+    -- rule is not covered, no gate is built for it and the export finishes; where
+    -- the answer raises at once, the gate is built (decided by Claude 2026-12-23,
+    -- pending Meng's review).
+    it "does not work out a slow answer at every input where a condition raises, and builds no gate for that rule" $ withZ3 $ do
+      r <- runL4Within 20 bin ["export", "catala", "examples/coverage-report/later-arm-slow-gate.l4"]
+      case r of
+        Nothing -> expectationFailure "l4 export catala did not finish in 20 s"
+        Just (Output code sout serr) -> do
+          code `shouldBe` ExitSuccess
+          serr `shouldSatisfy` ("no witness gate for `slow answers that raise` (the check that a combination of the conditions holds L4's answer could not be made at x = 0, y = 0, z = 0, because L4's answer there takes more than 100000 steps to work out (the Catala export's own bound for this check)); its ladder keeps the exhaustive grid" `isInfixOf`)
+          serr `shouldNotSatisfy` ("`quick answers that raise`" `isInfixOf`)
+          sout `shouldNotSatisfy` ("### Witness gate for `slow answers that raise`" `isInfixOf`)
+          sout `shouldSatisfy` ("### Witness gate for `quick answers that raise`" `isInfixOf`)
+
     -- The golden fixtures' witnesses come from the fixed candidate set alone,
     -- so the emitted text does not depend on which solver (or version) runs.
     it "ships no golden whose witnesses needed a solver to find" $ do
@@ -101,6 +167,15 @@ spec bin = do
       sout `shouldSatisfy` ("#[test] declaration scope RateBandEqvGrid:" `isInfixOf`)
       serr `shouldSatisfy` ("no witness gate for `rate band`" `isInfixOf`)
       serr `shouldSatisfy` ("no SMT solver was found" `isInfixOf`)
+
+    -- ... and does not say that where a solver is there and its memory limit
+    -- cannot be read: the program written would be another one.
+    it "stops where Z3_MEMORY_MB is no number of megabytes, and writes no program" $ do
+      Output code sout serr <- runL4WithEnvExtra [("Z3_MEMORY_MB", "2g")] bin
+                                 ["export", "catala", "examples/catala/bands.l4"]
+      code `shouldBe` ExitFailure 1
+      sout `shouldBe` ""
+      serr `shouldSatisfy` ("l4 export catala: Z3_MEMORY_MB is set to 2g, which is not a whole number of megabytes" `isInfixOf`)
 
     it "compiles the literate weave: § headings, inert law text, @ref, enums" $
       expectGolden bin ["export", "catala", "examples/catala/statute.l4"]
@@ -250,6 +325,53 @@ spec bin = do
       sout `shouldSatisfy`
         ("match a.class with pattern -- Domestic : 0.2" `isInfixOf`)
 
+    -- TYPICALLY-ONE-BEHAVIOUR-SPEC T5. A section GIVEN's default lowers as a rule
+    -- GIVEN's does; a record field's cannot (a Catala structure has no field
+    -- defaults), and an ASSUME's is only noted (bench card N550, accept option A,
+    -- 2026-12-04), so both of those are dropped and said so.
+    it "lowers a section GIVEN's TYPICALLY to a context with a default" $ do
+      Output code sout _ <- runL4 bin ["export", "catala", "examples/catala/defaults.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("  context rate content decimal" `isInfixOf`)
+      filter (/= '\r') sout `shouldSatisfy` ("  definition rate\n    equals\n      3.0" `isInfixOf`)
+
+    it "keeps an ASSUME with a TYPICALLY a plain input, and says on stderr and in the notes that the default was dropped" $ do
+      Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/defaults.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("  input allowance content decimal" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("context allowance" `isInfixOf`))
+      sout `shouldSatisfy` (not . ("definition allowance" `isInfixOf`))
+      let note = "the ASSUME `allowance` carries TYPICALLY 100, which is dropped"
+      sout `shouldSatisfy` (note `isInfixOf`)
+      serr `shouldSatisfy` (note `isInfixOf`)
+
+    it "does the same for an ASSUME it reads through an IMPORT, and names the module" $ do
+      Output code sout serr <-
+        runL4 bin ["export", "catala", fixtureDir </> "typically-import" </> "dmn-main.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("  input allowance content decimal" `isInfixOf`)
+      sout `shouldSatisfy` (not . ("definition allowance" `isInfixOf`))
+      let note = "the ASSUME `allowance` (in the imported module `ratelib`) carries TYPICALLY 100, which is dropped"
+      serr `shouldSatisfy` (note `isInfixOf`)
+
+    it "says, in the notes block, that a record field's TYPICALLY was dropped" $ do
+      Output code sout serr <- runL4 bin ["export", "catala", "examples/catala/defaults.l4"]
+      code `shouldBe` ExitSuccess
+      let note = "field `timeout` of `Config` carries TYPICALLY 30, which is dropped"
+      sout `shouldSatisfy` (note `isInfixOf`)
+      serr `shouldSatisfy` (note `isInfixOf`)
+      -- ... and the field itself is still emitted, with no default of its own
+      sout `shouldSatisfy` ("  data timeout content decimal" `isInfixOf`)
+
+    it "compiles the section GIVEN / ASSUME / field exhibit to its golden" $
+      expectGolden bin ["export", "catala", "examples/catala/defaults.l4"]
+                       "examples/catala/expected/defaults.catala_en"
+
+    it "leaves a module with no TYPICALLY on an input as it was (no TYPICALLY note)" $ do
+      Output code sout _ <- runL4 bin ["export", "catala", "examples/catala/flat-tax.l4"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` (not . ("carries TYPICALLY" `isInfixOf`))
+
     -- L4 has no way to omit an argument, so every ordinary test scope supplies
     -- the cap and the emitted `definition cap equals 500.0` is dead: change it
     -- and nothing fails. The twin scope omits it, over a directive whose cap
@@ -314,9 +436,31 @@ spec bin = do
     -- nothing re-ran its output through the toolchain. It has one now, and
     -- etc/validate-catala.mjs walks `expected/`, so the flag's output is under
     -- `catala typecheck`, `catala proof` and `clerk test` like everything else.
+    --
+    -- It is written with -o, to a basename of its own, because the module name
+    -- is the output file's basename capitalised (above) and Catala 1.3.0's
+    -- clerk stops with "Conflicting module name" on two modules of one name.
+    -- Written to stdout this golden said `> Module Bands`, like bands.catala_en;
+    -- with -o bands_boolean_only.catala_en it says `> Module Bands_boolean_only`.
+    -- The golden's own file name keeps its dashes: etc/validate-catala.mjs reads
+    -- the module name out of the file.
     it "pins the --boolean-only rendering as a golden the R9 harness checks" $
-      expectGolden bin ["export", "catala", "--boolean-only", "examples/catala/bands.l4"]
-                       "examples/catala/expected/bands-boolean-only.catala_en"
+      withSystemTempDirectory "l4-catala-boolean-only" \dir -> do
+        let out = dir </> "bands_boolean_only.catala_en"
+            goldenPath = "examples/catala/expected/bands-boolean-only.catala_en"
+        Output code _ serr <- runL4 bin
+          ["export", "catala", "--boolean-only", "examples/catala/bands.l4", "-o", out]
+        code `shouldBe` ExitSuccess
+        got <- readUtf8 out
+        golden <- readUtf8 goldenPath
+        unless (got == golden) $
+          expectationFailure $
+            "Generated output does not match golden " ++ goldenPath
+            ++ "\n(to update: l4 export catala --boolean-only examples/catala/bands.l4"
+            ++ " -o bands_boolean_only.catala_en, then copy it over the golden)"
+            ++ "\n--- stderr ---\n" ++ serr
+            ++ "\n--- got ---\n" ++ got
+            ++ "\n--- golden ---\n" ++ golden
 
     -- Catala wants the module name to be the file's basename with its first
     -- letter capitalised, so a basename it cannot spell is rejected here rather

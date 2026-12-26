@@ -35,7 +35,7 @@ import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
 import L4.Export.Document
-import L4.Lexer (LangTag (..))
+import L4.Lexer (LangTag (..), noModalWords)
 import L4.Syntax (defaultModuleLang)
 import qualified L4.Nlg as Nlg
 import qualified L4.Parser as Parser
@@ -155,6 +155,9 @@ renderCmd opts = do
                   , moduleDispositions = hiddenImports showImport rawDeps
                   , mixfixHeadings = mixfixHeadingsFromRegistry tc.mixfixRegistry
                   , mixfixPatterns = mixfixPatternsFromRegistry tc.mixfixRegistry
+                    -- The words THIS file chooses for its modals, read off its own
+                    -- token stream: a module it imports cannot change them.
+                  , modalWords = maybe noModalWords (Parser.declaredModalWords . fst) mToks
                   }
           showImport name =
                opts.renderIncludeUnused

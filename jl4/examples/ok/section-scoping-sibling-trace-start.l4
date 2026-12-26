@@ -1,0 +1,25 @@
+-- legalese/l4-ide#1339: a #TRACE is a number trace when its start checks as a
+-- NUMBER and a dated trace when it checks as a DATE. Part 1's own `start` is a
+-- DATE; Part 2 binds `start` again as a NUMBER, not inferred yet when the trace is
+-- checked, and the start used to check as a NUMBER through it, so that the date of
+-- the event was an error. A success through such a binding does not count (spec
+-- §12, FIX D): the trace is dated, from Part 1's own `start`.
+
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Person IS ONE OF Seller
+DECLARE Action IS ONE OF deliver
+
+§ `Part 1`
+start MEANS YMD 2026 6 1
+
+GIVETH A DEONTIC Person Action
+`the duty` MEANS
+  PARTY Seller MUST deliver WITHIN 10
+
+#TRACE `the duty` AT start WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 5)
+
+§ `Part 2`
+start MEANS 5

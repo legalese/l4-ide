@@ -28,15 +28,12 @@
     "eslint": "^9.17.0",
     "eslint-config-prettier": "^9.1.0",
     "prettier": "3.4.2",
-    "turbo": "^2.3.3",
-    "typescript": "^5.7.3",
-    "typescript-eslint": "^8.16.0"
+    "typescript": "^5.7.3"
   },
   "dependencies": {
     "@repo/viz-expr": "*",
-    "@types/vscode": "^1.99.1",
-    "@typescript-eslint/eslint-plugin": "^8.23.0",
-    "ts-pattern": "^5.6.1",
-    "vscode-jsonrpc": "^8.2.1"
-  }
+    "vscode-jsonrpc": "^8.2.1",
+    "vscode-messenger-common": "^0.5.1"
+  },
+  "sideEffects": false
 }

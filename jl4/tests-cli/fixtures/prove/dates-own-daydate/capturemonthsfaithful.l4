@@ -1,0 +1,10 @@
+-- The faithful twin of capturemonths.l4: every reading of `Months in a year` is the definition's 12,
+-- so the copy is the library's and `Date` is read in closed form, and the claim is proved. (The
+-- section GIVEN `Months in a year` comes after the five definitions, and nothing reads it.)
+IMPORT owncapturemonthsfaithful
+
+§ `Claim`
+    GIVEN yr IS A NUMBER
+          mo IS A NUMBER
+
+#ASSERT (ISINTEGER yr AND ISINTEGER mo AND mo AT LEAST 1) IMPLIES DATE_DAY (Date 1 mo yr) EQUALS 1

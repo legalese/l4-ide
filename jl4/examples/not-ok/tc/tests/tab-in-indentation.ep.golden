@@ -1,0 +1,26 @@
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: tab-in-indentation.l4
+  Hidden: no
+  Range: 13:1-13:2
+  Source: lexer
+  Severity: DiagnosticSeverity_Error
+  Code: parse/tab-character
+  Message:
+    A tab character at line 13, column 1.
+
+    L4 does not accept a tab outside a string, a comment or an annotation, because a tab and spaces can look aligned and not be.
+
+    Replace it with spaces.
+
+File: tab-in-indentation.l4
+  Hidden: no
+  Range: 14:1-14:3
+  Source: lexer
+  Severity: DiagnosticSeverity_Error
+  Code: parse/tab-character
+  Message:
+    2 tab characters at line 14, columns 1 to 2.
+
+    L4 does not accept tabs outside a string, a comment or an annotation, because a tab and spaces can look aligned and not be.
+
+    Replace them with spaces.

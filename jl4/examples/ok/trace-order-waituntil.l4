@@ -1,0 +1,27 @@
+-- A WAITUNTIL stays where it is written in a #TRACE, and the clock stands at the
+-- time of the last event in the order the run takes them, a WAITUNTIL counting as
+-- one. `l4 run` and `l4 lts` say the same time for each of the first two traces
+-- below: 3 for the first, where the WAITUNTIL is written after a later event,
+-- and 3 for the second, whose start is later than its one event. The third is
+-- breached by its WAITUNTIL at 12, and the payment at 5 written after it is
+-- looked at by nothing: `l4 lts` stands at 12, where the contract ended, and not
+-- at the 5 of the last event written (legalese/l4-ide#1348).
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- a WAITUNTIL written after a later event
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES ping AT 5
+  WAITUNTIL 3
+
+-- a start later than the event
+#TRACE `rent` AT 10 WITH
+  PARTY tenant DOES ping AT 3
+
+-- breached by the WAITUNTIL, with an earlier event written after it
+#TRACE `rent` AT 0 WITH
+  WAITUNTIL 12
+  PARTY tenant DOES pay AT 5

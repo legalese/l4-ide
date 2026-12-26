@@ -1,6 +1,7 @@
 {
   "id": "legalese",
   "encoder": "legalese",
+  "target": "unstable",
   "status": "draft",
   "status_checked": "2026-09-23",
   "version": "0.1.0",
@@ -10,13 +11,37 @@
     "github": "legalese"
   },
   "display_name": "Regulation Crowdfunding as one wiki page presents it — eligibility, limits, disclosure, intermediaries, advertising, reporting, resale",
-  "versions_encoded": "Law as in force on 2026-07-23, with a rule-version axis back to commencement: 16 May 2016, 12 April 2017, 15 March 2021 and 20 September 2022 (regcf.l4:114-128). Every constant in a dateable function's read set is dated over the same window, so the module answers under `EVAL UNDER RULES EFFECTIVE AT` for any rule date from commencement.",
+  "versions_encoded": "Law as in force on 2026-07-23, with a rule-version axis back to commencement: 16 May 2016, 12 April 2017, 15 March 2021 and 20 September 2022 (regcf.l4:114-128). Every constant in a dateable function's read set is dated over the same window, so the module answers under `EVAL UNDER RULES EFFECTIVE AT` for any rule date from commencement. regcf-2021.l4 adds the text of Part 227 as the SEC's 2021 release (Rel. 33-10884, 86 FR 3496) changed it, with its two effective dates, 14 January 2021 (temporary-relief provisions) and 15 March 2021 (everything else), and the temporary COVID-19 relief (Rules 201(z)/(aa)/(bb), 100(b)(7), 301(d)/(e)) from 4 May 2020 through 28 February 2023 (the text of the relief provisions is in force as a rule date through that day, and 1 March 2023 is the first day it is not); a rule date before a provision's first effective date gets the old law or a stated refusal.",
   "modules": [
     "regcf.l4",
-    "regcf-wizard.l4"
+    "regcf-wizard.l4",
+    "regcf-2021.l4"
   ],
-  "scope": "The eight requirement groups of 17 CFR Part 227 that one external wiki page presents, in its order, and no more (regcf.l4:14-26): issuer eligibility, the offering limit, investor limits, disclosure, intermediary obligations, advertising, ongoing reporting and resale. NOT a full formalisation of Part 227 — the funding-portal regime (Rules 400-404), the bad-actor detail (Rule 503) and most of the Rule 201 itemisation are out of scope and say so at regcf.l4:28-31. regcf.l4 carries no @export; regcf-wizard.l4 is the founder/investor façade that does. Interpretive forks are in registers/fork-register.json. 112 assertions (regcf.l4 83, regcf-wizard.l4 29), none failing, with four goldens per module.",
-  "assertions": 112,
+  "cases": [
+    "regcf-2021-tests.l4"
+  ],
+  "expected_warnings": {
+    "regcf.l4": {
+      "warnings": 2,
+      "why": "two deliberate stops kept as ASSUME until legalese/l4-ide issue 1286 settles whether a rule that may refuse can stay a business knowledge model in the DMN export"
+    },
+    "regcf-wizard.l4": {
+      "warnings": 5,
+      "why": "five warnings that say its exports reach one of the two stops of regcf.l4; they stay until legalese/l4-ide issue 1286 settles whether a rule that may refuse can stay a business knowledge model in the DMN export"
+    }
+  },
+  "checks": {
+    "command": "check.sh",
+    "release": "l4-ide-build-121",
+    "date": "2026-12-23",
+    "assertions": 0,
+    "result": "0 satisfied, 0 failed, 0 refused; 797 errors, 0 warnings",
+    "note": "This encoding needs a pre-release l4 (its target is unstable), so build 121 does not read all of it."
+  },
+  "scope": "The eight requirement groups of 17 CFR Part 227 that one external wiki page presents, in its order, and no more (regcf.l4:14-26): issuer eligibility, the offering limit, investor limits, disclosure, intermediary obligations, advertising, ongoing reporting and resale. NOT a full formalisation of Part 227 — regcf.l4 leaves out the funding-portal regime (Rules 400-404), the bad-actor detail (Rule 503) and most of the Rule 201 itemisation, and says so at regcf.l4:28-31 (regcf-2021.l4 adds Rule 503(a) and (b), below). regcf.l4 carries no @export; regcf-wizard.l4 is the founder/investor façade that does. Interpretive forks are in registers/fork-register.json. 112 assertions (regcf.l4 83, regcf-wizard.l4 29), none failing, with four goldens per module. regcf-2021.l4 (added 2026-12-22, draft) extends regcf.l4, which it imports and does not change: Rules 206, 201(z), 204(a)(1)/(b)(1)/(d)/(e), 100(d), 100(e), 303(g)(1)(ii) (the 21-day relief), the 201 lead-in and 203(a)(1) co-issuer duties, 17 CFR 270.3a-9, Rule 503(a)/(b) tested at filing and at sale, Rule 504, and the temporary relief for certified financial statements with its dates; regcf-2021-tests.l4 holds 748 dated assertions around both effective dates and the two Rule 301 windows, and a rule date before commencement (16 May 2016) is a refusal in every definition of regcf-2021.l4 but fourteen, which answer: nine constants that read nothing, and five lookups that read only the kind of event, a person's role, or both (three take a bare Rule 503 basis, one a bare role, and one the whole Rule 503 case, of which it reads the basis and, for a conviction under (a)(1), the role; listed in NOTES.md section 5.1). Not encoded: Part 230 integration (Rule 100(e) refuses), the Form C item changes, Parts 229/239/240/249/274, and the intermediary and funding-portal paragraphs beyond 301(d)/(e); see NOTES.md section 5 and registers/2021-amendments-map.md. The 2021 modules have four goldens each, made by l4-ide's test harness on its unstable branch. Their 26 forks are in registers/2021-forks.md. 860 assertions in all (regcf.l4 83, regcf-wizard.l4 29, regcf-2021-tests.l4 748, regcf-2021.l4 none). The law was read through a paraphrasing page reader and no one has compared the quoted words with a page word for word (NOTES.md 5.3).",
+  "seat": "the company raising money through Regulation Crowdfunding",
+  "edition_encoded": "Law as in force on 2026-07-23, with a rule-version axis back to commencement: 16 May 2016, 12 April 2017, 15 March 2021 and 20 September 2022 (regcf.l4:114-128). Every constant in a dateable function's read set is dated over the same window, so the module answers under `EVAL UNDER RULES EFFECTIVE AT` for any rule date from commencement. regcf-2021.l4 adds the text of Part 227 as the SEC's 2021 release (Rel. 33-10884, 86 FR 3496) changed it, with its two effective dates, 14 January 2021 (temporary-relief provisions) and 15 March 2021 (everything else), and the temporary COVID-19 relief (Rules 201(z)/(aa)/(bb), 100(b)(7), 301(d)/(e)) from 4 May 2020 through 28 February 2023 (the text of the relief provisions is in force as a rule date through that day, and 1 March 2023 is the first day it is not); a rule date before a provision's first effective date gets the old law or a stated refusal.",
+  "assertions": 860,
   "not_reviewed": {
     "gate": "HG1",
     "state": "none recorded",

@@ -1,0 +1,299 @@
+- model: blawx.ruledoc
+  pk: 1
+  fields:
+    ruledoc_name: Negated-decision-comparison
+    rule_text: "Negated-decision-comparison\n\n1. Definition of may vote.\n2. Definition of is a minor."
+    scasp_encoding: ''
+    tutorial: ''
+    owner: 1
+    published: true
+- model: blawx.workspace
+  pk: 1
+  fields:
+    ruledoc: 1
+    workspace_name: root_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000001" x="40" y="40"><statement name="statements"><block type="new_category_declaration" id="l4b000002"><field name="category_name">person</field><field name="prefix"></field><field name="first_element">object</field><field name="postfix">is a person</field><next><block type="new_attribute_declaration" id="l4b000003"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="number"></mutation><field name="category_name">person</field><field name="attribute_name">age</field><field name="attribute_type">number</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix">has age of</field><field name="second_element">value</field><field name="postfix"></field><next><block type="new_attribute_declaration" id="l4b000004"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">may_vote</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">may vote</field><next><block type="new_attribute_declaration" id="l4b000005"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">is_a_minor</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">is a minor</field></block></next></block></next></block></next></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      blawx_category(person).
+      blawx_category_nlg(person,"","is a person").
+      :- dynamic person/1.
+      #pred person(X) :: '@(X) is a person'.
+      #pred holds(user,person,X) :: 'it is provided as a fact that @(X) is a person'.
+      #pred holds(user,-person,X) :: 'it is provided as a fact that it is not the case that @(X) is a person'.
+      #pred holds(Z,person,X) :: 'the conclusion in @(Z) that @(X) is a person holds'.
+      #pred holds(Z,-person,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is a person holds'.
+      #pred according_to(Z,person,X) :: 'according to @(Z), @(X) is a person'.
+      #pred according_to(Z,-person,X) :: 'according to @(Z), it is not the case that @(X) is a person'.
+      #pred blawx_defeated(Z,person,X) :: 'the conclusion in @(Z) that @(X) is a person is defeated'.
+      #pred blawx_defeated(Z,-person,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is a person is defeated'.
+      #pred blawx_initially(person(X)) :: 'that @(X) is a person holds initially'.
+      #pred blawx_initially(-person(X)) :: 'that it is not the case that @(X) is a person holds initially'.
+      #pred blawx_ultimately(person(X)) :: 'that @(X) is a person holds ultimately'.
+      #pred blawx_ultimately(-person(X)) :: 'that it is not the case that @(X) is a person holds ultimately'.
+      #pred blawx_as_of(person(X),T) :: 'that @(X) is a person holds at @(T)'.
+      #pred blawx_as_of(-person(X),T) :: 'that it is not the case that @(X) is a person holds at @(T)'.
+      #pred blawx_during(T1,person(X),T2) :: 'that @(X) is a person held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-person(X),T2) :: 'that it is not the case that @(X) is a person held between @(T1) and @(T2)'.
+      #pred blawx_becomes(person(X),T) :: 'that @(X) is a person became true at @(T)'.
+      #pred blawx_becomes(-person(X),T) :: 'that it is not the case that @(X) is a person became true at @(T)'.
+      #pred blawx_not_interrupted(Start,person(X),End) :: '@(X) is a person remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-person(X),End) :: 'it is not the case that @(X) is a person remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),person(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-person(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),person(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-person(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),person(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-person(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),person(X),datetime(eot)) :- blawx_initially(person(X)), blawx_ultimately(person(X)), findall(Time,blawx_becomes(-person(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-person(X),datetime(eot)) :- blawx_initially(-person(X)), blawx_ultimately(-person(X)), findall(Time,blawx_becomes(person(X),datetime(Time)),[]).
+      blawx_as_of(person(X),datetime(Time)) :- blawx_initially(person(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),person(X),datetime(BeforeT)).
+      blawx_as_of(person(X),datetime(Time)) :- blawx_becomes(person(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),person(X),datetime(Time)).
+      blawx_as_of(-person(X),datetime(Time)) :- blawx_initially(-person(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-person(X),datetime(BeforeT)).
+      blawx_as_of(-person(X),datetime(Time)) :- blawx_becomes(-person(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-person(X),datetime(Time)).
+      blawx_during(datetime(Start),person(X),datetime(End)) :- blawx_becomes(person(X),datetime(Start)), blawx_becomes(-person(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),person(X),datetime(End)).
+      blawx_during(datetime(bot),person(X),datetime(End)) :- blawx_initially(person(X)), blawx_becomes(-person(X),datetime(End)), blawx_not_interrupted(datetime(bot),person(X),datetime(End)).
+      blawx_during(datetime(Start),person(X),datetime(eot)) :- blawx_ultimately(person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(Start),person(X),datetime(eot)).
+      blawx_during(datetime(bot),person(X),datetime(eot)) :- blawx_initially(person(X)), blawx_ultimately(person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(bot),person(X),datetime(eot)).
+      blawx_during(datetime(Start),-person(X),datetime(End)) :- blawx_becomes(-person(X),datetime(Start)), blawx_becomes(person(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-person(X),datetime(End)).
+      blawx_during(datetime(bot),-person(X),datetime(End)) :- blawx_initially(-person(X)), blawx_becomes(person(X),datetime(End)), blawx_not_interrupted(datetime(bot),-person(X),datetime(End)).
+      blawx_during(datetime(Start),-person(X),datetime(eot)) :- blawx_ultimately(-person(X)), blawx_becomes(person(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-person(X),datetime(eot)).
+      blawx_during(datetime(bot),-person(X),datetime(eot)) :- blawx_initially(-person(X)), blawx_ultimately(-person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-person(X),datetime(eot)).
+      blawx_attribute(person,age,number).
+      blawx_attribute_nlg(age,ov,"","has age of","").
+      :- dynamic age/2.
+      #pred age(X,Y) :: '@(X) has age of @(Y)'.
+      #pred holds(user,age,X,Y) :: 'it is provided as a fact that @(X) has age of @(Y)'.
+      #pred holds(user,-age,X,Y) :: 'it is provided as a fact that it is not the case that @(X) has age of @(Y)'.
+      #pred holds(Z,age,X,Y) :: 'the conclusion in @(Z) that @(X) has age of @(Y) holds'.
+      #pred holds(Z,-age,X,Y) :: 'the conclusion in @(Z) that it is not the case that @(X) has age of @(Y) holds'.
+      #pred according_to(Z,age,X,Y) :: 'according to @(Z), @(X) has age of @(Y)'.
+      #pred according_to(Z,-age,X,Y) :: 'according to @(Z), it is not the case that @(X) has age of @(Y)'.
+      #pred blawx_defeated(Z,age,X,Y) :: 'the conclusion in @(Z) that @(X) has age of @(Y) is defeated'.
+      #pred blawx_defeated(Z,-age,X,Y) :: 'the conclusion in @(Z) that @(X) has age of @(Y) is defeated'.
+      #pred blawx_initially(age(X,Y)) :: 'that @(X) has age of @(Y) holds initially'.
+      #pred blawx_initially(-age(X,Y)) :: 'that it is not the case that @(X) has age of @(Y) holds initially'.
+      #pred blawx_ultimately(age(X,Y)) :: 'that @(X) has age of @(Y) holds ultimately'.
+      #pred blawx_ultimately(-age(X,Y)) :: 'that it is not the case that @(X) has age of @(Y) holds ultimately'.
+      #pred blawx_as_of(age(X,Y),T) :: 'that @(X) has age of @(Y) holds at @(T)'.
+      #pred blawx_as_of(-age(X,Y),T) :: 'that it is not the case that @(X) has age of @(Y) holds at @(T)'.
+      #pred blawx_during(T1,age(X,Y),T2) :: 'that @(X) has age of @(Y) held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-age(X,Y),T2) :: 'that it is not the case that @(X) has age of @(Y) held between @(T1) and @(T2)'.
+      #pred blawx_becomes(age(X,Y),T) :: 'that @(X) has age of @(Y) became true at @(T)'.
+      #pred blawx_becomes(-age(X,Y),T) :: 'that it is not the case that @(X) has age of @(Y) became true at @(T)'.
+      #pred blawx_not_interrupted(Start,age(X,Y),End) :: '@(X) has age of @(Y) remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-age(X,Y),End) :: 'it is not the case that @(X) has age of @(Y) remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),age(X,Y),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-age(X,Y),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-age(X,Y),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(age(X,Y),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),age(X,Y),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-age(X,Y),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-age(X,Y),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(age(X,Y),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),age(X,Y),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-age(X,Y),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-age(X,Y),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(age(X,Y),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),age(X,Y),datetime(eot)) :- blawx_initially(age(X,Y)), blawx_ultimately(age(X,Y)), findall(Time,blawx_becomes(-age(X,Y),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-age(X,Y),datetime(eot)) :- blawx_initially(-age(X,Y)), blawx_ultimately(-age(X,Y)), findall(Time,blawx_becomes(age(X,Y),datetime(Time)),[]).
+      blawx_as_of(age(X,Y),datetime(Time)) :- blawx_initially(age(X,Y)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),age(X,Y),datetime(BeforeT)).
+      blawx_as_of(age(X,Y),datetime(Time)) :- blawx_becomes(age(X,Y),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),age(X,Y),datetime(Time)).
+      blawx_as_of(-age(X,Y),datetime(Time)) :- blawx_initially(-age(X,Y)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-age(X,Y),datetime(BeforeT)).
+      blawx_as_of(-age(X,Y),datetime(Time)) :- blawx_becomes(-age(X,Y),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-age(X,Y),datetime(Time)).
+      blawx_during(datetime(Start),age(X,Y),datetime(End)) :- blawx_becomes(age(X,Y),datetime(Start)), blawx_becomes(-age(X,Y),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),age(X,Y),datetime(End)).
+      blawx_during(datetime(bot),age(X,Y),datetime(End)) :- blawx_initially(age(X,Y)), blawx_becomes(-age(X,Y),datetime(End)), blawx_not_interrupted(datetime(bot),age(X,Y),datetime(End)).
+      blawx_during(datetime(Start),age(X,Y),datetime(eot)) :- blawx_ultimately(age(X,Y)), blawx_becomes(-age(X,Y),datetime(Start)), blawx_not_interrupted(datetime(Start),age(X,Y),datetime(eot)).
+      blawx_during(datetime(bot),age(X,Y),datetime(eot)) :- blawx_initially(age(X,Y)), blawx_ultimately(age(X,Y)), blawx_becomes(-age(X,Y),datetime(Start)), blawx_not_interrupted(datetime(bot),age(X,Y),datetime(eot)).
+      blawx_during(datetime(Start),-age(X,Y),datetime(End)) :- blawx_becomes(-age(X,Y),datetime(Start)), blawx_becomes(age(X,Y),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-age(X,Y),datetime(End)).
+      blawx_during(datetime(bot),-age(X,Y),datetime(End)) :- blawx_initially(-age(X,Y)), blawx_becomes(age(X,Y),datetime(End)), blawx_not_interrupted(datetime(bot),-age(X,Y),datetime(End)).
+      blawx_during(datetime(Start),-age(X,Y),datetime(eot)) :- blawx_ultimately(-age(X,Y)), blawx_becomes(age(X,Y),datetime(Start)), blawx_not_interrupted(datetime(Start),-age(X,Y),datetime(eot)).
+      blawx_during(datetime(bot),-age(X,Y),datetime(eot)) :- blawx_initially(-age(X,Y)), blawx_ultimately(-age(X,Y)), blawx_becomes(-age(X,Y),datetime(Start)), blawx_not_interrupted(datetime(bot),-age(X,Y),datetime(eot)).
+      blawx_attribute(person,may_vote,boolean).
+      blawx_attribute_nlg(may_vote,not_applicable,"",not_applicable,"may vote").
+      :- dynamic may_vote/1.
+      #pred may_vote(X) :: '@(X) may vote'.
+      #pred holds(user,may_vote,X) :: 'it is provided as a fact that @(X) may vote'.
+      #pred holds(user,-may_vote,X) :: 'it is provided as a fact that it is not the case that @(X) may vote'.
+      #pred holds(Z,may_vote,X) :: 'the conclusion in @(Z) that @(X) may vote holds'.
+      #pred holds(Z,-may_vote,X) :: 'the conclusion in @(Z) that it is not the case that @(X) may vote holds'.
+      #pred according_to(Z,may_vote,X) :: 'according to @(Z), @(X) may vote'.
+      #pred according_to(Z,-may_vote,X) :: 'according to @(Z), it is not the case that @(X) may vote'.
+      #pred blawx_defeated(Z,may_vote,X) :: 'the conclusion in @(Z) that @(X) may vote is defeated'.
+      #pred blawx_defeated(Z,-may_vote,X) :: 'the conclusion in @(Z) that @(X) may vote is defeated'.
+      #pred blawx_initially(may_vote(X)) :: 'that @(X) may vote holds initially'.
+      #pred blawx_initially(-may_vote(X)) :: 'that it is not the case that @(X) may vote holds initially'.
+      #pred blawx_ultimately(may_vote(X)) :: 'that @(X) may vote holds ultimately'.
+      #pred blawx_ultimately(-may_vote(X)) :: 'that it is not the case that @(X) may vote holds ultimately'.
+      #pred blawx_as_of(may_vote(X),T) :: 'that @(X) may vote holds at @(T)'.
+      #pred blawx_as_of(-may_vote(X),T) :: 'that it is not the case that @(X) may vote holds at @(T)'.
+      #pred blawx_during(T1,may_vote(X),T2) :: 'that @(X) may vote held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-may_vote(X),T2) :: 'that it is not the case that @(X) may vote held between @(T1) and @(T2)'.
+      #pred blawx_becomes(may_vote(X),T) :: 'that @(X) may vote became true at @(T)'.
+      #pred blawx_becomes(-may_vote(X),T) :: 'that it is not the case that @(X) may vote became true at @(T)'.
+      #pred blawx_not_interrupted(Start,may_vote(X),End) :: '@(X) may vote remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-may_vote(X),End) :: 'it is not the case that @(X) may vote remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),may_vote(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-may_vote(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-may_vote(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(may_vote(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),may_vote(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-may_vote(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-may_vote(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(may_vote(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),may_vote(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-may_vote(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-may_vote(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(may_vote(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),may_vote(X),datetime(eot)) :- blawx_initially(may_vote(X)), blawx_ultimately(may_vote(X)), findall(Time,blawx_becomes(-may_vote(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-may_vote(X),datetime(eot)) :- blawx_initially(-may_vote(X)), blawx_ultimately(-may_vote(X)), findall(Time,blawx_becomes(may_vote(X),datetime(Time)),[]).
+      blawx_as_of(may_vote(X),datetime(Time)) :- blawx_initially(may_vote(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),may_vote(X),datetime(BeforeT)).
+      blawx_as_of(may_vote(X),datetime(Time)) :- blawx_becomes(may_vote(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),may_vote(X),datetime(Time)).
+      blawx_as_of(-may_vote(X),datetime(Time)) :- blawx_initially(-may_vote(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-may_vote(X),datetime(BeforeT)).
+      blawx_as_of(-may_vote(X),datetime(Time)) :- blawx_becomes(-may_vote(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-may_vote(X),datetime(Time)).
+      blawx_during(datetime(Start),may_vote(X),datetime(End)) :- blawx_becomes(may_vote(X),datetime(Start)), blawx_becomes(-may_vote(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),may_vote(X),datetime(End)).
+      blawx_during(datetime(bot),may_vote(X),datetime(End)) :- blawx_initially(may_vote(X)), blawx_becomes(-may_vote(X),datetime(End)), blawx_not_interrupted(datetime(bot),may_vote(X),datetime(End)).
+      blawx_during(datetime(Start),may_vote(X),datetime(eot)) :- blawx_ultimately(may_vote(X)), blawx_becomes(-may_vote(X),datetime(Start)), blawx_not_interrupted(datetime(Start),may_vote(X),datetime(eot)).
+      blawx_during(datetime(bot),may_vote(X),datetime(eot)) :- blawx_initially(may_vote(X)), blawx_ultimately(may_vote(X)), blawx_becomes(-may_vote(X),datetime(Start)), blawx_not_interrupted(datetime(bot),may_vote(X),datetime(eot)).
+      blawx_during(datetime(Start),-may_vote(X),datetime(End)) :- blawx_becomes(-may_vote(X),datetime(Start)), blawx_becomes(may_vote(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-may_vote(X),datetime(End)).
+      blawx_during(datetime(bot),-may_vote(X),datetime(End)) :- blawx_initially(-may_vote(X)), blawx_becomes(may_vote(X),datetime(End)), blawx_not_interrupted(datetime(bot),-may_vote(X),datetime(End)).
+      blawx_during(datetime(Start),-may_vote(X),datetime(eot)) :- blawx_ultimately(-may_vote(X)), blawx_becomes(may_vote(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-may_vote(X),datetime(eot)).
+      blawx_during(datetime(bot),-may_vote(X),datetime(eot)) :- blawx_initially(-may_vote(X)), blawx_ultimately(-may_vote(X)), blawx_becomes(-may_vote(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-may_vote(X),datetime(eot)).
+      blawx_attribute(person,is_a_minor,boolean).
+      blawx_attribute_nlg(is_a_minor,not_applicable,"",not_applicable,"is a minor").
+      :- dynamic is_a_minor/1.
+      #pred is_a_minor(X) :: '@(X) is a minor'.
+      #pred holds(user,is_a_minor,X) :: 'it is provided as a fact that @(X) is a minor'.
+      #pred holds(user,-is_a_minor,X) :: 'it is provided as a fact that it is not the case that @(X) is a minor'.
+      #pred holds(Z,is_a_minor,X) :: 'the conclusion in @(Z) that @(X) is a minor holds'.
+      #pred holds(Z,-is_a_minor,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is a minor holds'.
+      #pred according_to(Z,is_a_minor,X) :: 'according to @(Z), @(X) is a minor'.
+      #pred according_to(Z,-is_a_minor,X) :: 'according to @(Z), it is not the case that @(X) is a minor'.
+      #pred blawx_defeated(Z,is_a_minor,X) :: 'the conclusion in @(Z) that @(X) is a minor is defeated'.
+      #pred blawx_defeated(Z,-is_a_minor,X) :: 'the conclusion in @(Z) that @(X) is a minor is defeated'.
+      #pred blawx_initially(is_a_minor(X)) :: 'that @(X) is a minor holds initially'.
+      #pred blawx_initially(-is_a_minor(X)) :: 'that it is not the case that @(X) is a minor holds initially'.
+      #pred blawx_ultimately(is_a_minor(X)) :: 'that @(X) is a minor holds ultimately'.
+      #pred blawx_ultimately(-is_a_minor(X)) :: 'that it is not the case that @(X) is a minor holds ultimately'.
+      #pred blawx_as_of(is_a_minor(X),T) :: 'that @(X) is a minor holds at @(T)'.
+      #pred blawx_as_of(-is_a_minor(X),T) :: 'that it is not the case that @(X) is a minor holds at @(T)'.
+      #pred blawx_during(T1,is_a_minor(X),T2) :: 'that @(X) is a minor held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-is_a_minor(X),T2) :: 'that it is not the case that @(X) is a minor held between @(T1) and @(T2)'.
+      #pred blawx_becomes(is_a_minor(X),T) :: 'that @(X) is a minor became true at @(T)'.
+      #pred blawx_becomes(-is_a_minor(X),T) :: 'that it is not the case that @(X) is a minor became true at @(T)'.
+      #pred blawx_not_interrupted(Start,is_a_minor(X),End) :: '@(X) is a minor remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-is_a_minor(X),End) :: 'it is not the case that @(X) is a minor remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),is_a_minor(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-is_a_minor(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-is_a_minor(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(is_a_minor(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),is_a_minor(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-is_a_minor(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-is_a_minor(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(is_a_minor(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),is_a_minor(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-is_a_minor(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-is_a_minor(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(is_a_minor(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),is_a_minor(X),datetime(eot)) :- blawx_initially(is_a_minor(X)), blawx_ultimately(is_a_minor(X)), findall(Time,blawx_becomes(-is_a_minor(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-is_a_minor(X),datetime(eot)) :- blawx_initially(-is_a_minor(X)), blawx_ultimately(-is_a_minor(X)), findall(Time,blawx_becomes(is_a_minor(X),datetime(Time)),[]).
+      blawx_as_of(is_a_minor(X),datetime(Time)) :- blawx_initially(is_a_minor(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),is_a_minor(X),datetime(BeforeT)).
+      blawx_as_of(is_a_minor(X),datetime(Time)) :- blawx_becomes(is_a_minor(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),is_a_minor(X),datetime(Time)).
+      blawx_as_of(-is_a_minor(X),datetime(Time)) :- blawx_initially(-is_a_minor(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-is_a_minor(X),datetime(BeforeT)).
+      blawx_as_of(-is_a_minor(X),datetime(Time)) :- blawx_becomes(-is_a_minor(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-is_a_minor(X),datetime(Time)).
+      blawx_during(datetime(Start),is_a_minor(X),datetime(End)) :- blawx_becomes(is_a_minor(X),datetime(Start)), blawx_becomes(-is_a_minor(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),is_a_minor(X),datetime(End)).
+      blawx_during(datetime(bot),is_a_minor(X),datetime(End)) :- blawx_initially(is_a_minor(X)), blawx_becomes(-is_a_minor(X),datetime(End)), blawx_not_interrupted(datetime(bot),is_a_minor(X),datetime(End)).
+      blawx_during(datetime(Start),is_a_minor(X),datetime(eot)) :- blawx_ultimately(is_a_minor(X)), blawx_becomes(-is_a_minor(X),datetime(Start)), blawx_not_interrupted(datetime(Start),is_a_minor(X),datetime(eot)).
+      blawx_during(datetime(bot),is_a_minor(X),datetime(eot)) :- blawx_initially(is_a_minor(X)), blawx_ultimately(is_a_minor(X)), blawx_becomes(-is_a_minor(X),datetime(Start)), blawx_not_interrupted(datetime(bot),is_a_minor(X),datetime(eot)).
+      blawx_during(datetime(Start),-is_a_minor(X),datetime(End)) :- blawx_becomes(-is_a_minor(X),datetime(Start)), blawx_becomes(is_a_minor(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-is_a_minor(X),datetime(End)).
+      blawx_during(datetime(bot),-is_a_minor(X),datetime(End)) :- blawx_initially(-is_a_minor(X)), blawx_becomes(is_a_minor(X),datetime(End)), blawx_not_interrupted(datetime(bot),-is_a_minor(X),datetime(End)).
+      blawx_during(datetime(Start),-is_a_minor(X),datetime(eot)) :- blawx_ultimately(-is_a_minor(X)), blawx_becomes(is_a_minor(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-is_a_minor(X),datetime(eot)).
+      blawx_during(datetime(bot),-is_a_minor(X),datetime(eot)) :- blawx_initially(-is_a_minor(X)), blawx_ultimately(-is_a_minor(X)), blawx_becomes(-is_a_minor(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-is_a_minor(X),datetime(eot)).
+- model: blawx.workspace
+  pk: 2
+  fields:
+    ruledoc: 1
+    workspace_name: sec_1_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="attributed_rule" id="l4b000006" x="40" y="40"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000007"><value name="object"><block type="variable" id="l4b000008"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000009"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000010"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000011"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_a_minor" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is a minor</field><value name="first_element"><block type="variable" id="l4b000012"><field name="variable_name">P</field></block></value></block></statement></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000013"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_1_section"></mutation><field name="doc_part_name">N 1</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000014"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_vote" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may vote</field><value name="first_element"><block type="variable" id="l4b000015"><field name="variable_name">P</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      according_to(sec_1_section,may_vote,P) :- person(P),
+      -is_a_minor(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_1_section,may_vote,P) :- according_to(sec_1_section,may_vote,P).
+
+      % BLAWX CHECK DUPLICATES
+        may_vote(P) :- holds(sec_1_section,may_vote,P).
+- model: blawx.workspace
+  pk: 3
+  fields:
+    ruledoc: 1
+    workspace_name: sec_2_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="attributed_rule" id="l4b000016" x="40" y="40"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000017"><value name="object"><block type="variable" id="l4b000018"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000019"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="attribute_selector" id="l4b000020"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="age" attributetype="number" attributeorder="ov"></mutation><field name="prefix"></field><field name="infix">has age of</field><field name="postfix"></field><value name="first_element"><block type="variable" id="l4b000021"><field name="variable_name">P</field></block></value><value name="second_element"><block type="variable" id="l4b000022"><field name="variable_name">Age</field></block></value><next><block type="numerical_constraint" id="l4b000023"><field name="operator">lt</field><value name="first_comparator"><block type="variable" id="l4b000024"><field name="variable_name">Age</field></block></value><value name="second_comparator"><block type="number_value" id="l4b000025"><field name="value">18</field></block></value></block></next></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000026"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000027"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_a_minor" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is a minor</field><value name="first_element"><block type="variable" id="l4b000028"><field name="variable_name">P</field></block></value></block></statement></block>
+      <block type="attributed_rule" id="l4b000029" x="40" y="538"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000030"><value name="object"><block type="variable" id="l4b000031"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000032"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="attribute_selector" id="l4b000033"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="age" attributetype="number" attributeorder="ov"></mutation><field name="prefix"></field><field name="infix">has age of</field><field name="postfix"></field><value name="first_element"><block type="variable" id="l4b000034"><field name="variable_name">P</field></block></value><value name="second_element"><block type="variable" id="l4b000035"><field name="variable_name">Age</field></block></value><next><block type="numerical_constraint" id="l4b000036"><field name="operator">gte</field><value name="first_comparator"><block type="variable" id="l4b000037"><field name="variable_name">Age</field></block></value><value name="second_comparator"><block type="number_value" id="l4b000038"><field name="value">18</field></block></value></block></next></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000039"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="logical_negation" id="l4b000040"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000041"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_a_minor" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is a minor</field><value name="first_element"><block type="variable" id="l4b000042"><field name="variable_name">P</field></block></value></block></statement></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      according_to(sec_2_section,is_a_minor,P) :- person(P),
+      age(P,Age),
+      blawx_comparison(Age,lt,18).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,is_a_minor,P) :- according_to(sec_2_section,is_a_minor,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_a_minor(P) :- holds(sec_2_section,is_a_minor,P).
+
+      according_to(sec_2_section,-is_a_minor,P) :- person(P),
+      age(P,Age),
+      blawx_comparison(Age,gte,18).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,-is_a_minor,P) :- according_to(sec_2_section,-is_a_minor,P).
+
+      % BLAWX CHECK DUPLICATES
+        -is_a_minor(P) :- holds(sec_2_section,-is_a_minor,P).
+- model: blawx.blawxtest
+  pk: 1
+  fields:
+    ruledoc: 1
+    test_name: q1
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000043" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000044"><value name="object"><block type="object_selector" id="l4b000045"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="category"><block type="category_selector" id="l4b000046"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="attribute_selector" id="l4b000047"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="age" attributetype="number" attributeorder="ov"></mutation><field name="prefix"></field><field name="infix">has age of</field><field name="postfix"></field><value name="first_element"><block type="object_selector" id="l4b000048"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="second_element"><block type="number_value" id="l4b000049"><field name="value">17</field></block></value></block></next></block></statement></block>
+      <block type="query" id="l4b000050" x="40" y="298"><statement name="query"><block type="unary_attribute_selector" id="l4b000051"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_vote" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may vote</field><value name="first_element"><block type="object_selector" id="l4b000052"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      person(p1).
+      age(p1,17).
+
+      ?- may_vote(p1).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''
+- model: blawx.blawxtest
+  pk: 2
+  fields:
+    ruledoc: 1
+    test_name: q2
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000053" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000054"><value name="object"><block type="object_selector" id="l4b000055"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="category"><block type="category_selector" id="l4b000056"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="attribute_selector" id="l4b000057"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="age" attributetype="number" attributeorder="ov"></mutation><field name="prefix"></field><field name="infix">has age of</field><field name="postfix"></field><value name="first_element"><block type="object_selector" id="l4b000058"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="second_element"><block type="number_value" id="l4b000059"><field name="value">18</field></block></value></block></next></block></statement></block>
+      <block type="query" id="l4b000060" x="40" y="298"><statement name="query"><block type="unary_attribute_selector" id="l4b000061"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_vote" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may vote</field><value name="first_element"><block type="object_selector" id="l4b000062"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      person(p1).
+      age(p1,18).
+
+      ?- may_vote(p1).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''
+- model: blawx.blawxtest
+  pk: 3
+  fields:
+    ruledoc: 1
+    test_name: interview
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="assume" id="l4b000063" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000064"><value name="object"><block type="variable" id="l4b000065"><field name="variable_name">X</field></block></value><value name="category"><block type="category_selector" id="l4b000066"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000067" x="40" y="208"><statement name="statements"><block type="attribute_selector" id="l4b000068"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="age" attributetype="number" attributeorder="ov"></mutation><field name="prefix"></field><field name="infix">has age of</field><field name="postfix"></field><value name="first_element"><block type="variable" id="l4b000069"><field name="variable_name">X</field></block></value><value name="second_element"><block type="variable" id="l4b000070"><field name="variable_name">Y</field></block></value></block></statement></block>
+      <block type="query" id="l4b000071" x="40" y="376"><statement name="query"><block type="unary_attribute_selector" id="l4b000072"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_vote" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may vote</field><value name="first_element"><block type="variable" id="l4b000073"><field name="variable_name">X</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      #abducible person(X).
+
+      #abducible age(X,Y).
+
+      ?- may_vote(X).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''

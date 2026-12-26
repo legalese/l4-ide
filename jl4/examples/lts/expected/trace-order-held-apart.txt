@@ -1,0 +1,50 @@
+(guarded OF alice, 12) ROR (`signs soon` OF bob) — after 2 events, the clock stands at 8 (the #TRACE on line 27)
+    PARTY carol DOES sign AT 5
+    PARTY carol DOES sign AT 8
+  Standing: in progress.
+
+  Owed now:
+    - alice MUST pay OF 7 — due by 10 (2 from now)
+    - no longer available (this alternative was lost; the contract stands): bob is in breach: MUST sign was due by 3; seen at 5, when sign happened instead
+
+  What would discharge it (the contract ends fulfilled):
+    - alice does pay OF 7 now (at 8) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 10 (the clock reaches 11) → alice is in breach
+
+  Next deadline: 10 (alice: pay OF 7)
+
+  Steps, in order:
+    at 5: carol does sign at 5; alice MUST — not this party's event; passed over
+    at 8: carol does sign at 8; alice MUST — not this party's event; passed over
+    at 8: alice MUST — no more events; still waiting
+    at 0: carol does sign at 5; bob MUST — deadline 3 passed without the act; that is a breach
+    at —: either part: still open
+
+(`signs soon` OF alice) ROR (`signs soon` OF bob) — after 2 events, the clock stands at 2 (the #TRACE on line 32)
+    PARTY carol DOES sign AT 2
+    PARTY alice DOES pay OF 1 AT 2
+  Standing: in progress.
+
+  Owed now:
+    - alice MUST sign — due by 3 (1 from now)
+    - bob MUST sign — due by 3 (1 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - alice does sign now (at 2) → fulfilled
+    - bob does sign now (at 2) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 3 (the clock reaches 4) → alice is in breach: MUST sign was due by 3; the clock reached 4 without it; the breach names, in order: alice (MUST sign, due by 3), bob (MUST sign, due by 3)
+
+  Next deadline: 3 (alice: sign; bob: sign)
+
+  Steps, in order:
+    at 2: carol does sign at 2; alice MUST — not this party's event; passed over
+    at 2: carol does sign at 2; bob MUST — not this party's event; passed over
+    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
+    at 2: alice does pay OF … at 2; bob MUST — not this party's event; passed over
+    at 2: alice MUST — no more events; still waiting
+    at 2: bob MUST — no more events; still waiting
+    at —: either part: still open

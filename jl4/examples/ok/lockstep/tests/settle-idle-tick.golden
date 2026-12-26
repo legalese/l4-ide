@@ -1,0 +1,15 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+settle-idle-tick.l4:14:1-15:17:
+  FULFILLED
+  Ledger (p):
+    RECORD `waived` IS TRUE   [party=p, source=RECORD, at=2025-01-31T15:45:30Z]
+settle-idle-tick.l4:17:1-18:17:
+  FULFILLED
+  Ledger (p):
+    RECORD `waived` IS TRUE   [party=p, source=RECORD, at=2025-01-31T15:45:30Z]
+settle-idle-tick.l4:21:1-23:17:
+  FULFILLED
+  Ledger (p):
+    RECORD `waived` IS TRUE   [party=p, source=RECORD, at=2025-01-31T15:45:30Z]

@@ -1,0 +1,13 @@
+-- A single number in a section. A `#TRACE `the duty` AT 0 WITH` before the first section: the language refuses it: a NUMBER is not a contract (check/type-mismatch).
+-- `--contract "the duty"` refuses: the rule is a NUMBER, not a contract (decided by Claude 2026-11-30, pending Meng's review).
+
+DECLARE Actor IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay, ship
+DECLARE Actor2 IS ONE OF Carol
+DECLARE Act2 IS ONE OF deliver
+
+§ `First`
+
+GIVETH A NUMBER
+DECIDE `the duty` IS 7
+

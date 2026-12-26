@@ -1,2 +1,2 @@
 IMPORT prelude
-#ASSERT 2 EXPONENT 10 EQUALS 1024
+#ASSERT 2 EXPONENT 10 EQUALS 1024 -- the shelf refused this when the page measured it and main accepted it; since main's reading of calls by the names in scope was merged into unstable (2026-12-22), unstable reads it too

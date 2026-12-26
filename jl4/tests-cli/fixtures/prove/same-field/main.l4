@@ -1,0 +1,11 @@
+-- Two imported files each declare a type R with a field a. The solver is
+-- given one selector for each, not two of one name.
+IMPORT one
+IMPORT two
+
+§ `same field`
+    GIVEN x IS A NUMBER
+          y IS A NUMBER
+
+-- refuted: x and y need not be equal
+#ASSERT `value1` (`make1` x) EQUALS `value2` (`make2` y)

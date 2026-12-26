@@ -98,7 +98,7 @@ assume-heads-and-roles.l4:35:8-18:
 assume-heads-and-roles.l4:37:8-9:
   I found a problem while checking the assumption of `w`:
     ASSUME is an older way of introducing a name, and it is being retired.
-    Nothing is broken: the file still checks, runs and exports as before.
+    Retiring it breaks nothing, but an @export cannot read this one while it has no type.
     This one leaves
     
       `w`
@@ -150,7 +150,13 @@ assume-heads-and-roles.l4:42:8-20:
     read it (add a § heading if the file has none):
     
       § <heading>
-          GIVEN `filing fee` IS A NUMBER TYPICALLY 100
+          GIVEN `filing fee` IS A NUMBER
+    
+    This one carries TYPICALLY 100. TYPICALLY is deprecated, and is to be
+    removed. As an ASSUME its default is checked and kept, but a run never takes
+    it, so the GIVEN above leaves it off, and the file does what it does now.
+    The manual says how a fact takes a value when a case leaves it out:
+    https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
     
     Keep any @desc or @ref written above it: they go above the GIVEN line
     the same way.
@@ -177,3 +183,22 @@ assume-heads-and-roles.l4:57:1-20:
   NUMBER
 assume-heads-and-roles.l4:58:1-11:
   NUMBER
+assume-heads-and-roles.l4:61:8-14:
+  I found a problem while checking the assumption of `LIST`:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+    
+      `LIST`
+    
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+    
+      § <heading>
+          GIVEN `LIST` IS A NUMBER
+    
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+    
+    The manual explains the move: doc/reference/types/ASSUME.md.

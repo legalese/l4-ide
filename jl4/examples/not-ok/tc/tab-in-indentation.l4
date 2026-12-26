@@ -1,0 +1,14 @@
+-- A tab in indentation is refused: an editor draws a tab as many cells as it is
+-- set to, so a tab and spaces can look aligned and not be. One error for each
+-- run of tabs: the first body line has one tab, the second has two, side by
+-- side.
+--
+-- See doc/reference/errors/README.md, "A tab character".
+
+DECLARE Person
+  HAS age IS A NUMBER
+
+GIVEN p IS A Person
+DECIDE `is adult` IF
+	p's age >= 18
+		AND p's age < 150

@@ -11,14 +11,13 @@ import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
 import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..))
 import L4.Lexer (PosToken, FixityDirection)
-import L4.Lint.NotReach (NotReachSite (..))
-import L4.Lint.SiblingReads (SiblingRead (..))
+import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingRead (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
 import L4.TypeCheck.With
 import qualified L4.Utils.IntervalMap as IV
 import L4.Mixfix (MixfixInfo(..))
-import L4.Names (OpenedBinderDecl (..), OpenedFieldCollision (..), OpenedFieldShadow (..), SectionBinderDecl)
+import L4.Names (OpenedBinderDecl (..), OpenedFieldCollision (..), OpenedFieldShadow (..), PhraseOpening (..), SectionBinderDecl)
 import qualified Base.Set as Set
 
 import Control.Applicative
@@ -71,10 +70,12 @@ data CheckState =
     , scopeMap     :: !ScopeMap
     , nlgMap       :: !NlgMap
     , descMap      :: !DescMap
-    , constBodies  :: !(Map Unique (Expr Resolved))
-      -- ^ Bodies of top-level nullary @DECIDE@/@MEANS@ constants, captured as
-      -- they are checked. Used by the rung-3 value-level actor-agreement check
-      -- to recover an action constant's actor field from its definition.
+    , constBodies  :: !(Map Unique ([Resolved], Expr Resolved))
+      -- ^ Bodies of @DECIDE@/@MEANS@ definitions, with their inputs, captured as
+      -- they are checked: every nullary one (an empty list of inputs), and the
+      -- top-level rules of this file (not those of an import). Used by the
+      -- rung-3 value-level actor-agreement check to recover an action's actor
+      -- field from its definition, and to read through a call to a rule.
     , sectionPaths :: !SectionPaths
     -- ^ For each defined 'Unique', the section stack (path from the module root
     -- down to the innermost enclosing section) at the point it was registered.
@@ -133,6 +134,19 @@ data CheckState =
     -- field selector takes no named inputs and a bare definition takes only
     -- section binders (review silent N2), and whether a rival COULD TAKE the
     -- site depends on the types of the inputs it names.
+    , openedPhraseReads :: !(Set SrcRange)
+    -- ^ Where the names in phrases are that the checker read as an opened
+    -- field ('CheckEnv.openedPhraseItems'), so that the collision or the
+    -- shadowed definition each one means is reported, once the module is
+    -- checked. Every outcome of a search reads a phrase the same way, so
+    -- this is not part of what tells outcomes apart ('stateKey').
+    , deferralMemo :: !(Maybe ((Int, Int), Bool))
+    -- ^ The last answer of 'deferralPossible', with the sizes of
+    -- 'sectionPaths' and of the environment's entity table it was found at
+    -- (neither shrinks, and every name of a module is in both before its first
+    -- rule is checked), so that it is found once and not for each top-level
+    -- declaration. Not part of what tells outcomes apart ('stateKey'): an
+    -- outcome that lacks it finds it again.
     }
   deriving stock (Generic)
 
@@ -158,8 +172,30 @@ data WithalMisuse
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
+-- | The places where a @BUT WITH@ makes brackets compulsory
+-- ('UpdateNeedsBrackets').
+data UnbracketedAt
+  = UpdateListInFieldValue
+    -- ^ A @BUT WITH@ inside the value of a field, whose own list uses commas:
+    -- a comma could be read as ending that list or as continuing it.
+  | RecordListInUpdateValue
+    -- ^ A record's @WITH@ list with commas, inside the value of a field of a
+    -- @BUT WITH@: it takes what may have been meant as a further change, and
+    -- nothing else would report that the change was lost.
+  | UpdateAfterOf
+    -- ^ A @BUT WITH@ written as an input after @OF@: it reads as if it changed
+    -- what the call gives back, and changes only that input.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
 data CheckError =
     OutOfScopeError Name (Type' Resolved)
+  | NameHasNoValueHere Name Resolved HeldBackWhy
+    -- ^ A name read in a @HENCE@ that an action of the same spelling bound
+    -- where the @HENCE@ runs without a value for it: the name as it is read,
+    -- the name the action bound (for its range), and why the @HENCE@ has none
+    -- ('HeldBackWhy'). An unknown identifier of its own kind: it has the code
+    -- of 'OutOfScopeError', and none of an implicit input to an @\@export@.
   | KindError Kind [Type' Name]
   | TypeMismatch ExpectationContext (Type' Resolved) (Type' Resolved) -- expected, given
   | InconsistentNameInSignature Name (Maybe Name)
@@ -174,6 +210,15 @@ data CheckError =
     -- clause or several, with no GIVEN to name its inputs
     -- ('L4.TypeCheck.refuseExportedClausesWithoutGiven'). Carries the range of
     -- the @\@export@ and the definition's name.
+  | DefinitionInMixfixForm (Maybe SrcRange) Text Name
+    -- ^ A definition written the way a mixfix rule in scope is written, with
+    -- a name where the rule has an input that its GIVEN does not name
+    -- ('L4.TypeCheck.refuseDefinitionsInMixfixForm'). Carries the
+    -- definition's range, the rule's form, and the name.
+  | ClauseInMixfixForm (Maybe SrcRange) Text
+    -- ^ A clause written the way a mixfix rule in scope is written
+    -- ('L4.TypeCheck.refuseDefinitionsInMixfixForm'). Carries the clause's
+    -- range and the rule's form.
   | NonDistinctError NonDistinctContext [[Name]]
   | AmbiguousTermError Name [(Resolved, Type' Resolved)]
   | AmbiguousOperatorError Text
@@ -200,8 +245,12 @@ data CheckError =
   | IllegalTypeInKindSignature (Type' Resolved)
   | MissingEntityInfo Resolved
   | DesugarAnnoRewritingError (Expr Name) HoleInfo
-  | MixfixMatchErrorCheck Name MixfixMatchError
-    -- ^ Error in mixfix pattern matching (function name, error details)
+  | AmbiguousPhrase Text Text
+    -- ^ A phrase that reads more than one way ('L4.TypeCheck.Phrase'): two of
+    -- its readings, bracketed.
+  | UnreadablePhrase [RawName] [RawName]
+    -- ^ A phrase that reads no way: the rules in scope that have words in it,
+    -- and the names in it that a nearer binding hides as words of them.
   | CyclicComputedFields Name [Name]
     -- ^ Circular dependency between computed fields (record name, cycle of field names)
   | CyclicTypeSynonyms [Name]
@@ -275,16 +324,36 @@ data CheckError =
     -- Ruled in @IMPLICIT-PROPS-DESIGN.md@ §11.19; the defect record is OF-7.
     -- See 'L4.Export.validateExportImplicitImports'.
   | SuppliedComputedField Name
-    -- ^ Tried to supply a computed field in a record constructor (field name)
-  | ExportFunctionTypeInput Resolved Resolved
-    -- ^ An @export-decorated DECIDE has a function-typed input (GIVEN or
-    -- referenced ASSUME). Arguments: exported-function name, offending
-    -- parameter/assume name.
+    -- ^ Tried to give a computed field a value, in a record constructor or in
+    -- a @BUT WITH@ (RECORD-UPDATE-SPEC R4). Carries the field name.
+  | UpdateHeadNotRecord (Type' Resolved)
+    -- ^ @\<base\> BUT WITH …@ where the base's type is not a record type with
+    -- exactly ONE constructor (RECORD-UPDATE-SPEC R4). Covers an enum value, a
+    -- multi-arm sum, a function and a primitive alike: in every one of them
+    -- there is no single set of fields to carry through. Carries the base's
+    -- type.
+  | UpdateHeadTypeUnknown (Type' Resolved)
+    -- ^ @\<base\> BUT WITH …@ where the base's type is still an inference
+    -- variable at the point of the check, so which constructor to rebuild is
+    -- not yet known (RECORD-UPDATE-SPEC R3.2, the @InfVar@ fail-safe). Reject
+    -- rather than guess: the convention is 'L4.TypeCheck.isPrimitiveType'\'s
+    -- @InfVar{} -> False -- Unknown type, don't skip analysis@.
+  | DuplicateUpdateField Name
+    -- ^ The same field written twice in one @BUT WITH@ list. Construction gets
+    -- this rejection for free from 'L4.TypeCheck.supplyAppNamed' consuming the
+    -- declaration's parameter list as it matches; update does not call that
+    -- machinery, so it makes the rejection itself (R3.1, obligation 2).
+  | UpdateNeedsBrackets UnbracketedAt (Maybe SrcRange)
+    -- ^ Something written without brackets that could be read two ways around
+    -- a @BUT WITH@ (RECORD-UPDATE-SPEC R6), so the author is asked for them.
+    -- Carries which of the places it is, and where the expression that needs
+    -- the brackets is.
   | ExportAssumeArityInput Resolved Resolved Int
     -- ^ An @export-decorated DECIDE reads a module-level ASSUME whose /app
     -- form/ carries arguments — @ASSUME \`is authorised\` p IS A BOOLEAN@,
     -- usually under a @GIVEN p IS A Person@. Its declared type is @BOOLEAN@
-    -- and not an arrow, so 'ExportFunctionTypeInput' cannot see it, but at
+    -- and not an arrow, so the export check ('L4.Export.checkExports') cannot
+    -- see it, but at
     -- run time it is still a rule of one or more inputs: it cannot be
     -- supplied over JSON, and every request that reaches it dies on an
     -- assumed term. Ruled R-X4, 2026-09-07 — the gate is keyed on the
@@ -292,6 +361,15 @@ data CheckError =
     -- refused, and refused at check time rather than at the first request.
     -- Arguments: exported-function name, the assumed rule's name, its total
     -- arity (app-form arguments plus any arrow spine in the declared type).
+  | ExportAssumeUntyped Resolved Name UntypedAssumeSite
+    -- ^ An @export-decorated DECIDE reads an ASSUME with no type written
+    -- (neither @IS A@ on it nor a @GIVETH@ above it), itself, through the
+    -- definitions it calls, or through an @IMPORT@. A request cannot supply
+    -- it: nothing says what kind of value to send, and the type the checker
+    -- infers from its uses is not published in its place
+    -- (smucclaw\/l4-ide#1155). Arguments: exported-function name, the assumed
+    -- name, and which file assumes it. See
+    -- 'L4.Export.validateExportUntypedAssumes'.
   | ExportAssumeNameClash Resolved Resolved
     -- ^ An @export-decorated DECIDE has a GIVEN parameter spelled the same
     -- as a module-level ASSUME it (or a helper it reaches) reads. Both
@@ -321,7 +399,7 @@ data CheckError =
     -- explorer reads it as its clock. Severity 'SInfo'.
     --
     -- Arguments: the stamp, and where it is written.
-  | ActionPatternNotComparable (Expr Name) (Type' Resolved)
+  | ActionPatternNotComparable (Expr Resolved) (Type' Resolved)
     -- ^ An argument slot of a regulative action pins a value of a __function__
     -- type — @MUST apply g@ under @GIVEN g IS A FUNCTION FROM NUMBER TO
     -- NUMBER@, or the same thing written @EXACTLY g@. Matching an event
@@ -335,7 +413,36 @@ data CheckError =
     -- placeholder as a name nothing else uses — are the same two R7 already
     -- offers for a reference that does not fit its slot.
     --
-    -- Arguments: the pinned expression as written, and its type.
+    -- Arguments: the pinned expression, as checked, and its type. A bare name
+    -- is shown with where it is defined, and a function with type variables
+    -- at its declared type, so that those read as written and not as inference
+    -- variables.
+  | ActionPatternNotComparableHolds (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose type is not a function type
+    -- but holds one among the arguments of a type application: a @LIST OF@
+    -- functions. Comparing two lists compares their elements, and no function
+    -- can be compared. The field types of a record are not read.
+    --
+    -- Arguments: the pinned expression, as checked, and its type.
+  | ActionPatternNotComparableSlot (Expr Resolved) (Type' Resolved)
+    -- ^ The same refusal, for a pinned value whose slot holds a function, or a
+    -- type that holds one, where the value's own type is not known to be
+    -- either: a name defined lower in the file than the rule is a lambda with no
+    -- signature, and its type is an unsolved variable when the action is
+    -- checked. Whatever fits the slot is or holds a function, and no function
+    -- can be compared.
+    --
+    -- Arguments: the pinned expression, as checked, and the slot's type.
+  | ActionPatternNotComparableNames Name [(Name, Type' Resolved)]
+    -- ^ The same refusal for a name in an argument slot whose every meaning
+    -- is a function, once field selectors are left out (a field of any record
+    -- is a placeholder there), where more than one function has the name:
+    -- @MUST pay max@ with the prelude's two @max@. The checker could not pick
+    -- one of them, and need not: no function can be compared, so the answer is
+    -- the same for each.
+    --
+    -- Arguments: the name as written, and each function that has it, by its
+    -- defining name and its type. One function is 'ActionPatternNotComparable'.
   | JoinWithoutEvery (Join Name)
     -- ^ An @ONCE …@ join line under a @PARTY@ subject. The join says when a
     -- cast's continuation fires, and a single party is not a cast. Carries
@@ -495,11 +602,6 @@ data CheckError =
     -- Severity 'SInfo': a hint, never blocking (legitimate catch-all names
     -- can trip the distance check). Arguments: the binder, the resembled
     -- constructor.
-  | NotReachesConnective NotReachSite
-    -- ^ A written @NOT@ whose operand contains a bare @AND@\/@OR@\/@IMPLIES@
-    -- on the @NOT@'s own line: @NOT a AND b@, or @NOT (a) AND b@. Both read
-    -- as @NOT (a AND b)@, which is silently not what most readers take them
-    -- to say (SET-OPERATORS-SPEC §18.1, R-NOT-1). See 'L4.Lint.NotReach'.
   | OpenedFieldCollisionAtRead OpenedFieldCollision
     -- ^ R5 (IMPLICIT-PROPS-DESIGN §11.7): a bare read of a field name that
     -- two or more record-typed binders of the same signature open. Anchored
@@ -513,11 +615,6 @@ data CheckError =
     -- stacked on the identical range.
     -- Emitted only alongside an 'OpenedFieldCollisionAtRead' — two binders
     -- that merely share a field name and read it as @r's f@ are fine.
-  | ExportEventType (Maybe SrcRange) Resolved (Maybe Resolved)
-    -- ^ An @export-decorated DECIDE takes or returns an EVENT (see
-    -- 'L4.Export.mentionsEvent'). Arguments: the range of the @\@export@,
-    -- the exported function's name, and the input's name (Nothing when it is
-    -- the result).
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -573,6 +670,11 @@ data CheckWarning
     -- ^ A fixity annotation was attached to a definition that is not a plain
     -- binary infix operator (pattern @_ op _@); the annotation is ignored.
     -- Carries the definition's name and the annotation's source range.
+  | NlgOmitsNoInput Text (Maybe SrcRange)
+    -- ^ A marker @%_name%@ in an @\@nlg@ sentence, which leaves an input out,
+    -- names no input of the rule, so it prints as written
+    -- (smucclaw\/l4-ide#1149; "L4.TypeCheck.Annotation"). Carries @name@ and
+    -- the marker's range.
   | NowInGuard Text (Maybe SrcRange)
     -- ^ @NOW@ inside a @PROVIDED@ guard (NORM-LOG-SPEC N4, P2): it is the
     -- computer's wall clock when the program runs, not the time of the event
@@ -612,6 +714,22 @@ data CheckWarning
     -- the elaborations 'L4.Desugar.desugarSectionGivens' prepends for a
     -- section @GIVEN@ reach the same code and never draw it
     -- ('L4.Names.isSectionBinderElaboration').
+  | DeprecatedTypically DeprecatedTypicallyInfo
+    -- ^ A @TYPICALLY \<default\>@ clause on a rule's or a section's @GIVEN@,
+    -- on a record field or on a payload field of an enum constructor. The
+    -- feature is deprecated and is to be removed; this says so, in four lines, and
+    -- points at the manual page, which says what to write site by site. A warning, never an error, and it changes no answer:
+    -- the default still counts as it did.
+    --
+    -- One warning for each clause, drawn where the clause is written
+    -- ('L4.TypeCheck.warnDeprecatedTypically'). A @TYPICALLY@ on an @ASSUME@
+    -- draws none of its own: the 'DeprecatedAssume' warning already speaks of
+    -- it. A section @GIVEN@'s clause is warned from the section, where its
+    -- concrete syntax is, and not from the @ASSUME@ the checker elaborates it
+    -- into.
+  | DeprecatedWithal DeprecatedWithalInfo
+    -- ^ A @T WITHAL@ expression: the same deprecation, for the spelling that
+    -- fills every field of @T@ that has a @TYPICALLY@ default.
   | CycleAlarm CycleWarning
     -- ^ smucclaw/l4-ide#1075: a rule whose HENCE or LEST leads back to
     -- itself, and that is not shown to come to an end ("could not check"),
@@ -627,6 +745,22 @@ data CheckWarning
     -- ('L4.Lint.SiblingReads'). A warning, as NORM-LOG-SPEC N10 requires of
     -- a static check: the run-time check is the refusal, and a
     -- writer-before-reader order is legitimate.
+  | SameRuleOnBothSides CopiesOfARule
+    -- ^ legalese/l4-ide#1252: the same rule, with the same inputs, appears
+    -- more than once in one chain of @RAND@s and makes a record
+    -- ('L4.Lint.SiblingReads.copiesOfARule'). Each copy takes every event and
+    -- makes its own record, so the ledger holds one for each: ruled by Meng
+    -- 2026-12-24 (NORM-LOG-SPEC N19), a @RECALL ALL@ lists them all. A
+    -- warning: two copies may be meant.
+  | PercentReachChanged PercentReachChange
+    -- ^ A @%@ written after the last input of a call: an application, or a
+    -- call of a rule that starts with a word, at the top of a phrase or as an
+    -- input of an infix call. With calls read from the rules in scope
+    -- ('L4.TypeCheck.phraseOutcome'), a @%@ divides the item written just
+    -- before it, so @inc 50%@ is @inc (50%)@; until this release it divided
+    -- what the call gives, @(inc 50)%@. A transition warning, for one
+    -- release, as 'L4.Parser.ResolveAnnotation.NotReachChanged' is for a
+    -- tight @NOT@.
   | DeprecatedExactly DeprecatedExactlyInfo
     -- ^ An @EXACTLY@ written in a regulative action pattern. Since R1 of
     -- @specs\/todo\/PATTERN-REFERENCE-RULE-SPEC.md@ a bare name there already
@@ -666,6 +800,73 @@ data LestWithoutDeadlineInfo = MkLestWithoutDeadlineInfo
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
+-- | What a transition warning for a @%@ after a call says (see
+-- 'PercentReachChanged'): the call, as written, both ways.
+data PercentReachChange = MkPercentReachChange
+  { range :: Maybe SrcRange
+    -- ^ The call, from its first item to the @%@.
+  , nowReads :: Text
+    -- ^ How it reads: the last input and its @%@ in brackets, @inc (50%)@.
+  , usedToRead :: Text
+    -- ^ How it read until this release: the call in brackets, then the @%@,
+    -- @(inc 50)%@.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | Everything 'DeprecatedTypically' needs to say which use it is.
+data DeprecatedTypicallyInfo = MkDeprecatedTypicallyInfo
+  { range :: Maybe SrcRange
+    -- ^ The @TYPICALLY \<default\>@ text: from the keyword to the end of the
+    -- default. The default alone when the keyword's own token is not there
+    -- (a node the checker built, not one that was parsed).
+  , name :: Name
+    -- ^ The input or field the clause belongs to, as written.
+  , owner :: Maybe Name
+    -- ^ The record, or the enum constructor, that a field or payload field
+    -- belongs to, or the rule that an input of a rule belongs to (read off the
+    -- error context). 'Nothing' for a section input and a function's input.
+  , site :: TypicallySite
+  , value :: Text
+    -- ^ The default, as printed.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | Where a @TYPICALLY@ clause was written, which decides what the advice
+-- can tell the author to write instead.
+data TypicallySite
+  = TypicallyOnInput
+    -- ^ On an input of a rule.
+  | TypicallyOnSectionInput
+    -- ^ On an input of a section's @GIVEN@.
+  | TypicallyOnLambdaInput
+    -- ^ On an input of a function written with @GIVEN … YIELD@.
+  | TypicallyOnRecordField
+  | TypicallyOnPayloadField
+    -- ^ On a field of an enum constructor that carries data.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | Everything 'DeprecatedWithal' needs to phrase its advice.
+data DeprecatedWithalInfo = MkDeprecatedWithalInfo
+  { range :: Maybe SrcRange
+    -- ^ The @T WITHAL@ expression.
+  , name :: Name
+    -- ^ @T@, as written.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | Is this one of the two deprecation warnings about @TYPICALLY@ and @WITHAL@?
+-- The rules that check generated source drop exactly these
+-- ('LSP.L4.Rules', the type-check rule).
+isTypicallyDeprecation :: CheckError -> Bool
+isTypicallyDeprecation = \ case
+  CheckWarning (DeprecatedTypically {}) -> True
+  CheckWarning (DeprecatedWithal {})    -> True
+  _                                     -> False
+
 -- | Everything 'DeprecatedExactly' needs to phrase its advice.
 data DeprecatedExactlyInfo = MkDeprecatedExactlyInfo
   { range :: Maybe SrcRange
@@ -686,7 +887,7 @@ data DeprecatedExactlyInfo = MkDeprecatedExactlyInfo
 -- is — but that error is \"could not find a definition\", and under R1 the
 -- bare name becomes a silently-matching placeholder instead, which is the very
 -- defect (smucclaw\/l4-ide#955) the rule exists to remove. So the advice is
--- conditional, and there are __two__ ways for it to be withheld, not one.
+-- conditional, and there are several ways for it to be withheld, not one.
 data ExactlyAdvice
   = DropTheKeyword Text
     -- ^ The pasteable text that replaces @EXACTLY \<operand\>@: the bare name
@@ -706,6 +907,29 @@ data ExactlyAdvice
     -- readings type-check and they mean different things, so the drop would
     -- silently change the rule (the review of 2026-09-16 found the warning
     -- recommending exactly that edit). Carries the operand as written.
+  | KeepItBracketReadAsPattern Name
+    -- ^ A bracketed operand in which a name that is not read as a reference
+    -- stands where the bracket, without the keyword, is read as a pattern for
+    -- it: a constructor with a word of a rule after it, a name that is a
+    -- constructor and a value, or a name that names nothing in scope, as the
+    -- first name of the bracket or as an argument of a
+    -- constructor that starts it. With the keyword the bracket is an
+    -- expression. Without it, the pattern parser can read the bracket as a
+    -- pattern, which is refused or means something else. Carries the name as
+    -- written.
+  | KeepItField Name
+    -- ^ As 'KeepItBracketReadAsPattern', where the name is a field selector, as
+    -- in @EXACTLY (total order)@. The genitive, @(order's total)@, is read as an
+    -- expression without the keyword. Carries the field as written.
+  | KeepItFollowedByInCall Name
+    -- ^ A bracketed operand that starts with a name that refers to something
+    -- and has an argument that holds a @FOLLOWED BY@, whether the name is
+    -- applied to the argument or starts a call of a rule with words of its own
+    -- that has it for an argument. With the keyword the bracket is an
+    -- expression. Without it, the pattern parser reads the bracket as a
+    -- pattern, and a pattern that applies a name to a @FOLLOWED BY@ has no
+    -- reading as an expression, so the name is refused as a constructor that is
+    -- not there. Carries the first name as written.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -725,6 +949,15 @@ data DeprecatedAssumeInfo = MkDeprecatedAssumeInfo
     -- @AKA@, so the advice names them.
   , annotated :: Bool
     -- ^ A @\@desc@ or @\@ref@ was written above the @ASSUME@; it moves with it.
+  , carriesDefault :: Maybe Text
+    -- ^ The @TYPICALLY@ default, as printed, that the @ASSUME@ carries, when it
+    -- is a term and the default is a literal. TYPICALLY is deprecated, so the
+    -- suggested line never carries it: an @ASSUME@'s default is checked and kept
+    -- but a run never takes it, and the line without it is the one that keeps
+    -- every answer the file gives (TYPICALLY-ONE-BEHAVIOUR-SPEC.md, S2). The
+    -- message says so, and where to read how a fact takes a value when a case
+    -- leaves it out. 'Nothing' when there is none, or when the default is no
+    -- literal.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
@@ -758,6 +991,37 @@ data AssumeRole
 data AssumePlace = AtTopLevel | InWhere
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
+
+-- | Where an @ASSUME@ with no type, which an @\@export@ reads, is written, and
+-- whether it takes inputs. It changes what the author can do about it: a
+-- request can supply an @ASSUME@ of the exporting file once it has a type, but
+-- not one of an imported file, with a type or without, and not a rule with
+-- inputs of its own anywhere.
+data UntypedAssumeSite
+  = AssumedInThisFile
+  | AssumedInImportedFile
+  | AssumedRuleInImportedFile
+    -- ^ In an imported file, and with inputs on its head: a rule, which can
+    -- never be an input of the export, so a type is no help.
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | An @ASSUME@ with no type written, as an importer needs to know it.
+data UntypedAssume = MkUntypedAssume
+  { name :: Name
+  , takesInputs :: Bool
+    -- ^ Inputs on its head (@ASSUME f x@), which make it a rule.
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | For each name that reads an @ASSUME@ with no type written (the assumed
+-- name itself, and every definition that reaches it), those assumed names,
+-- keyed by 'Unique' so that each is listed once. Carried across the import
+-- boundary for 'L4.Export.validateExportUntypedAssumes', because an importer
+-- cannot see in the 'EntityInfo' whether a type was written: it holds the one
+-- the checker inferred.
+type UntypedAssumeReaders = Map Unique (Map Unique UntypedAssume)
 
 -- | When rewriting the 'Anno' of a syntax node, we encountered an internal error.
 -- We expected a certain number of 'AnnoHole's, e.g., in a binary operation we expect 2 'AnnoHole's,
@@ -812,6 +1076,7 @@ data ExpectationContext =
     -- written.
   | ExpectRegulativeDeadlineContext -- within clause of obligation
   | ExpectRegulativeTimestampContext -- timestamp of a regulative event
+  | ExpectDatedTraceStampContext -- a time written in the events of a #TRACE that starts at a DATE (Time Units U4)
   | ExpectRegulativeFollowupContext -- hence clause of regulative rule
   | ExpectRegulativeContractContext -- when invoking a contract directive
   | ExpectRegulativeEventContext -- check an event expr
@@ -834,6 +1099,7 @@ data ExpectationContext =
   | ExpectJoinDeadlineContext -- a join line's WITHIN bounds the joined state
   | ExpectAnchoredDurationContext -- the duration of an anchored WITHIN: everything before OF, where OF is not application
   | ExpectBeforeInstantContext -- the instant after BEFORE, the window's absolute closing edge: a DATE (a duration is WITHIN's)
+  | ExpectUpdateBaseContext -- the base of a BUT WITH must be a value of the record type being rebuilt
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -948,6 +1214,19 @@ data EnclosingObligation =
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
+-- | Why a name that an action's pattern binds has no value in a follow-up
+-- ('CheckEnv.heldBackBinders'). The two places a follow-up runs without the
+-- act having been done by one party: a @HENCE@ of a @SHANT@ runs when nobody
+-- did the act, and the @HENCE@ of a group's @ONCE ALL HAVE@ runs once for the
+-- whole group, each member of which bound a name of its own.
+data HeldBackWhy
+  = HeldBackKept
+    -- ^ the @HENCE@ of a prohibition that was kept
+  | HeldBackGroup
+    -- ^ the @HENCE@ of a group that joins at @ONCE ALL HAVE@
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
 data NonDistinctContext =
     NonDistinctConstructors
   | NonDistinctSelectors
@@ -1003,12 +1282,14 @@ checkDirectiveResults = filter isCheckResult
 -- | Does this diagnostic refuse an @\@export@ for a reason that belongs to the
 -- __JSON publication boundary alone__?
 --
--- Both of these say the same thing: a request carries values, and one of this
--- export's inputs is a /rule/, so no request can ever supply it.
--- 'ExportFunctionTypeInput' catches the arrow spelling
--- (@ASSUME f IS A FUNCTION FROM Person TO BOOLEAN@) and
--- 'ExportAssumeArityInput' the app-form one
--- (@GIVEN p IS A Person@ / @ASSUME f p IS A BOOLEAN@) — R-X4, 2026-09-07.
+-- It says: a request carries values, and one of this export's inputs is a
+-- /rule/, so no request can ever supply it. 'ExportAssumeArityInput' catches
+-- the app-form spelling (@GIVEN p IS A Person@ / @ASSUME f p IS A BOOLEAN@) —
+-- R-X4, 2026-09-07. The arrow spelling
+-- (@ASSUME f IS A FUNCTION FROM Person TO BOOLEAN@) and an @EVENT@, which
+-- were checker diagnostics here too, are refused since legalese/l4-ide#779
+-- by the export check ('L4.Export.checkExports'), a pass of its own and not
+-- a checker diagnostic, so they need no exception here.
 --
 -- __Why anything would want to skip them.__ @\@export@ carries two meanings at
 -- once. To @l4 batch@, @l4 export@ and @jl4-service@ it means "publish this as
@@ -1025,9 +1306,7 @@ checkDirectiveResults = filter isCheckResult
 -- the 'SError's they are. Callers that skip them say so at the call site.
 isExportPublicationRefusal :: CheckError -> Bool
 isExportPublicationRefusal = \ case
-  ExportFunctionTypeInput {}  -> True
   ExportAssumeArityInput {}   -> True
-  ExportEventType {}          -> True
   _                           -> False
 
 -- | The stable diagnostic code of a checker diagnostic.
@@ -1052,12 +1331,15 @@ isExportPublicationRefusal = \ case
 checkErrorCode :: CheckError -> Text
 checkErrorCode = \ case
   OutOfScopeError {}             -> "check/unknown-identifier"
+  NameHasNoValueHere {}          -> "check/unknown-identifier"
   KindError {}                   -> "check/wrong-type-argument-count"
   TypeMismatch {}                -> "check/type-mismatch"
   InconsistentNameInSignature {} -> "check/name-not-in-definition"
   InconsistentNameInAppForm {}   -> "check/name-not-in-signature"
   ClausePatternCountMismatch {}  -> "check/clause-pattern-count"
   ExportedClausesWithoutGiven {} -> "check/export-clauses-without-given"
+  DefinitionInMixfixForm {}      -> "check/definition-in-mixfix-form"
+  ClauseInMixfixForm {}          -> "check/clause-in-mixfix-form"
   NonDistinctError {}            -> "check/duplicate-name"
   AmbiguousTermError {}          -> "check/ambiguous-identifier"
   AmbiguousOperatorError {}      -> "check/ambiguous-operator"
@@ -1072,13 +1354,17 @@ checkErrorCode = \ case
   IllegalTypeInKindSignature {}  -> "check/invalid-type-parameter"
   MissingEntityInfo {}           -> "check/internal-error"
   DesugarAnnoRewritingError {}   -> "check/internal-error"
-  MixfixMatchErrorCheck {}       -> "check/mixfix-mismatch"
+  AmbiguousPhrase {}             -> "check/ambiguous-phrase"
+  UnreadablePhrase {}            -> "check/unreadable-phrase"
   CyclicComputedFields {}        -> "check/cyclic-computed-fields"
   CyclicTypeSynonyms {}          -> "check/cyclic-type-synonyms"
   SynonymExpansionLimit {}       -> "check/type-synonym-chain-too-long"
   SuppliedComputedField {}       -> "check/supplied-computed-field"
-  ExportFunctionTypeInput {}     -> "check/export-function-input"
-  ExportEventType {}             -> "check/export-event-type"
+  -- record update (codes decided by Claude 2026-12-10, pending Meng's review)
+  UpdateHeadNotRecord {}         -> "check/update-base-not-record"
+  UpdateHeadTypeUnknown {}       -> "check/update-base-type-unknown"
+  DuplicateUpdateField {}        -> "check/duplicate-update-field"
+  UpdateNeedsBrackets {}         -> "check/update-needs-brackets"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
   UnreadImplicitSupply {}         -> "check/unread-implicit-supply"
@@ -1088,10 +1374,14 @@ checkErrorCode = \ case
   RestatedSectionBinder {}        -> "check/restated-section-binder"
   ImplicitCrossesImport {}        -> "check/implicit-crosses-import"
   ExportAssumeArityInput {}       -> "check/export-assume-arity-input"
+  ExportAssumeUntyped {}          -> "check/export-assume-untyped-input"
   ExportAssumeNameClash {}        -> "check/export-assume-name-clash"
   ActionPatternReference {}       -> "lint/action-pattern-reference"
   FractionalTraceStamp {}         -> "lint/fractional-trace-stamp"
   ActionPatternNotComparable {}   -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableSlot {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableHolds {} -> "check/action-pattern-not-comparable"
+  ActionPatternNotComparableNames {} -> "check/action-pattern-not-comparable"
   JoinWithoutEvery {}             -> "check/join-without-every"
   EmptyBreachBy {}                -> "check/empty-breach-by"
   BreachByListNeedsPartyType {}   -> "check/breach-by-list-needs-party-type"
@@ -1118,7 +1408,6 @@ checkErrorCode = \ case
   FixityReassociationClash {}     -> "check/fixity-reassociation-clash"
   SuspiciousBinderPattern {}      -> "lint/suspicious-binder-pattern"
   SuspiciousClausePattern {}      -> "lint/suspicious-clause-pattern"
-  NotReachesConnective {}         -> "check/not-reaches-connective"
   OpenedFieldCollisionAtRead {}   -> "check/opened-field-collision-at-read"
   OpenedFieldCollisionAtOpening {}-> "check/opened-field-collision-at-opening"
   -- TYPICALLY wave (codes decided by Claude 2026-11-23, pending Meng's review)
@@ -1147,10 +1436,16 @@ checkWarningCode = \ case
   FixityIgnoredNonBinary {}       -> "lint/fixity-ignored-non-binary"
   LifecycleNounHidesName {}       -> "lint/lifecycle-noun-hides-name"
   NowInGuard {}                   -> "lint/now-in-provided"
+  -- smucclaw/l4-ide#1149 (code decided by Claude 2026-12-16, pending Meng's review)
+  NlgOmitsNoInput {}              -> "lint/nlg-omits-no-input"
   OpenedFieldShadowsDefinition {} -> "lint/opened-field-shadows-definition"
   DeprecatedAssume {}             -> "lint/deprecated-assume"
+  DeprecatedTypically {}          -> "lint/deprecated-typically"
+  DeprecatedWithal {}             -> "lint/deprecated-withal"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
+  SameRuleOnBothSides {}          -> "lint/same-rule-on-both-sides"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
+  PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
   -- codes decided by Claude 2026-11-22, pending Meng's review
   CycleAlarm w                    -> cycleTroubleCode w.trouble
@@ -1167,6 +1462,7 @@ cycleTroubleCode = \ case
   CouldNotCheckThat {} -> "lint/not-shown-to-end"
   GivesNoTime {}       -> "lint/starts-again-with-no-time"
   StartsCopies {}      -> "lint/starts-copies-at-once"
+  StartsBesideOpen {}  -> "lint/starts-again-beside-open-sides"
   NothingToExplain     -> "lint/ends-because-off-cycle"
 
 -- | Is this candidate still viable? Only 'SError'-severity diagnostics fail
@@ -1244,13 +1540,15 @@ instance HasSrcRange CheckErrorContext where
 
 instance HasSrcRange CheckError where
   rangeOf (OutOfScopeError n _)             = rangeOf n
+  rangeOf (NameHasNoValueHere n _ _)        = rangeOf n
   rangeOf (TypicallyOnComputedField n)      = rangeOf n
   rangeOf (MeansOnAlternativeField _ n)     = rangeOf n
   rangeOf (InconsistentNameInSignature n _) = rangeOf n
   rangeOf (InconsistentNameInAppForm n _)   = rangeOf n
   rangeOf (ClausePatternCountMismatch r _ _ _) = r
   rangeOf (ExportedClausesWithoutGiven r _) = r
-  rangeOf (ExportEventType r _ _)           = r
+  rangeOf (DefinitionInMixfixForm r _ _) = r
+  rangeOf (ClauseInMixfixForm r _) = r
   rangeOf (CheckInfo _ mr)                  = mr
   rangeOf (RegulativeActorMismatch p _ _)   = rangeOf p
   rangeOf (JoinWithoutEvery j)              = rangeOf j
@@ -1263,6 +1561,9 @@ instance HasSrcRange CheckError where
   rangeOf (ActionPatternReference n _)      = rangeOf n
   rangeOf (FractionalTraceStamp _ r)        = r
   rangeOf (ActionPatternNotComparable e _)  = rangeOf e
+  rangeOf (ActionPatternNotComparableSlot e _) = rangeOf e
+  rangeOf (ActionPatternNotComparableHolds e _) = rangeOf e
+  rangeOf (ActionPatternNotComparableNames n _) = rangeOf n
   rangeOf (AnchorUnavailable _ a _)         = rangeOf a
   rangeOf (LifecycleUnavailable _ e _)      = rangeOf e
   rangeOf (ReadNormRefused _ e)             = rangeOf e
@@ -1281,6 +1582,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (FixityIgnoredNonBinary _ mr)) = mr
   rangeOf (CheckWarning (LifecycleNounHidesName _ mr _ _)) = mr
   rangeOf (CheckWarning (NowInGuard _ mr)) = mr
+  rangeOf (CheckWarning (NlgOmitsNoInput _ mr)) = mr
   -- The clause-head hull anchors the warning; it wins over the enclosing
   -- WhileCheckingDecide context range via @rangeOf e <|> rangeOf ctx@ above.
   rangeOf (CheckWarning (PatternClausesMissing r _ _ _)) = Just r
@@ -1288,10 +1590,14 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (ClauseAnnotationUnused r _ _ _ _)) = Just r
   rangeOf (CheckWarning (ClauseArityChanged r _ _ _)) = Just r
   rangeOf (CheckWarning (DeprecatedAssume info)) = rangeOf info.name
+  rangeOf (CheckWarning (DeprecatedTypically info)) = info.range <|> rangeOf info.name
+  rangeOf (CheckWarning (DeprecatedWithal info)) = info.range <|> rangeOf info.name
   rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
+  rangeOf (CheckWarning (PercentReachChanged c)) = c.range
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
   rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
+  rangeOf (CheckWarning (SameRuleOnBothSides c)) = c.compound
   rangeOf (CheckWarning (CycleAlarm w)) = w.at
   rangeOf (CheckWarning (OpenedFieldShadowsDefinition s)) = rangeOf s.fieldRead
   rangeOf (SuspiciousBinderPattern b _)     = rangeOf b
@@ -1305,64 +1611,12 @@ instance HasSrcRange CheckError where
   rangeOf (RestatedSectionBinder n)         = rangeOf n
   rangeOf (JsonDecodeAtTypeParameter r _ _) = rangeOf r
   rangeOf (JsonDecodePassedAtTypeParameter r _ _ _) = rangeOf r
-  rangeOf (NotReachesConnective site)       = Just site.range
+  rangeOf (UpdateNeedsBrackets _ mr)        = mr
+  rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
   rangeOf _                                 = Nothing
 
--- | A token in a mixfix pattern, representing either a keyword (part of the function name)
--- or a parameter slot.
--- | Errors that can occur during mixfix pattern matching.
--- These provide detailed information for user-friendly error messages.
-data MixfixMatchError
-  = UnknownMixfixKeyword RawName [RawName]
-    -- ^ Unknown keyword encountered. First is the unknown keyword, second is list of suggestions.
-  | WrongKeyword RawName RawName
-    -- ^ Expected a keyword but found a different one. (expected, actual)
-  | MissingKeyword RawName
-    -- ^ Expected keyword not found in the expression.
-  | ExtraKeyword RawName
-    -- ^ Unexpected keyword appeared in arguments.
-  | ArityMismatch Int Int
-    -- ^ Wrong number of arguments. (expected, actual)
-  deriving stock (Show, Eq, Generic)
-  deriving anyclass (NFData)
-
--- | Result of attempting to match a mixfix pattern.
--- This three-way type allows us to distinguish between:
--- 1. Pattern doesn't match at all (try next pattern or fall back)
--- 2. Pattern matches but with errors (report error to user)
--- 3. Pattern matches successfully
-data MixfixMatchResult a
-  = MixfixNoMatch
-    -- ^ Pattern doesn't match; try other patterns or non-mixfix interpretation
-  | MixfixError MixfixMatchError
-    -- ^ Pattern partially matches but has an error (report to user)
-  | MixfixSuccess a
-    -- ^ Pattern matches successfully
-  deriving stock (Show, Eq, Generic, Functor)
-  deriving anyclass (NFData)
-
--- | Convert MixfixMatchResult to Maybe, discarding error details.
--- Useful for backwards compatibility during transition.
-mixfixResultToMaybe :: MixfixMatchResult a -> Maybe a
-mixfixResultToMaybe MixfixNoMatch = Nothing
-mixfixResultToMaybe (MixfixError _) = Nothing
-mixfixResultToMaybe (MixfixSuccess a) = Just a
-
--- | Result of matching a mixfix argument: either a keyword placeholder that was validated,
--- or a real parameter argument.
-data MixfixArgMatch a
-  = MixfixKeywordArg RawName
-    -- ^ A keyword placeholder that matched. The RawName is the expected keyword.
-  | MixfixParamArg a
-    -- ^ A real parameter argument.
-  deriving stock (Show, Eq, Generic, Functor)
-  deriving anyclass (NFData)
-
--- | Information about a mixfix function pattern.
--- A mixfix function is one where the function name is interspersed with parameters,
--- like @person `is eligible for` program@ instead of @isEligibleFor person program@.
 -- | A checked function signature.
 data FunTypeSig = MkFunTypeSig
   { anno :: Anno
@@ -1551,6 +1805,9 @@ data CheckEnv =
     -- boundary — it is the only thing an importer can know about a dependency's
     -- implicits, and 'L4.Export.validateExportImplicitImports' refuses an
     -- @\@export@ that reaches one (§11.19, defect OF-7).
+    , importedUntypedAssumeReaders :: !UntypedAssumeReaders
+    -- ^ Names in IMPORTED modules that read an @ASSUME@ with no type written.
+    -- See 'L4.Export.validateExportUntypedAssumes'.
     , inNonexhaustiveDecide      :: !Bool
     -- ^ Are we checking the body of a definition its author decorated
     -- @\@nonexhaustive@ (deliberately not defined for all inputs)? If so, the
@@ -1561,6 +1818,14 @@ data CheckEnv =
     -- the lifecycle anchors of an anchored @WITHIN@ refer to (R-Q7B). Set
     -- via 'local' in 'L4.TypeCheck.checkDeontonBody'; @Nothing@ at the top
     -- level and, like 'inNonexhaustiveDecide', never carried across imports.
+    , heldBackBinders      :: ![(Resolved, HeldBackWhy)]
+    -- ^ The names that an action's pattern binds, where the @HENCE@ that is
+    -- being checked runs without a value for them ('HeldBackWhy'), in the
+    -- order they are met, innermost first. They are not in scope there, and a
+    -- name read there that is not found as anything else is reported as one of
+    -- them ('NameHasNoValueHere') where 'outOfScope' would report it unknown.
+    -- Set via 'local' in 'L4.TypeCheck.checkDeontonBody'; empty at the top
+    -- level and never carried across imports.
     , onJoinLine           :: !Bool
     -- ^ Are we checking a join line's own @WITHIN@ (its duration or its
     -- anchor)? There a lifecycle VALUE (@THE JOIN@ \/ @THE DEADLINE@,
@@ -1572,6 +1837,13 @@ data CheckEnv =
     -- There a norm-log read is refused ('ReadInOperand'). Set via 'local' in
     -- 'L4.TypeCheck.checkRegulativeBinOp' and 'L4.TypeCheck.checkDeonton';
     -- never carried across imports.
+    , datedTraceList       :: !Bool
+    -- ^ Are we checking the events written in a @#TRACE@ whose start is a
+    -- @DATE@ (a dated trace, Time Units card U4, accepted 2026-12-02)? There
+    -- each event's @AT@ is a @DATE@ ('L4.TypeCheck.inferEvent') and so is
+    -- the argument of a @WAITUNTIL@ written in the list. Set via 'local' in
+    -- 'L4.TypeCheck.inferDirective'; an event built anywhere else is
+    -- checked with a NUMBER stamp, as before.
     , inGuard              :: !Bool
     -- ^ Are we checking a @PROVIDED@ guard? There @THE INSTANT@ is bound to
     -- the stamp of the event being matched ('L4.EvaluateLazy.Machine'),
@@ -1603,6 +1875,31 @@ data CheckEnv =
     -- (lexical shadowing), so we must track them explicitly: they are absent
     -- from 'sectionPaths', which otherwise conflates them with top-level and
     -- imported bindings.
+    , keptPlaceholders     :: !(Set Unique)
+    -- ^ Uniques, all of them also in 'localBindings', of the names that a
+    -- regulative action's pattern kept as the placeholder of an argument it
+    -- refused as a function ('L4.TypeCheck.inferPatternAt', @keepAsPlaceholder@):
+    -- ``MUST hand count`` with a field @count@ and a function @count@. They are
+    -- lexical locals in every way but one: they do not give locals their
+    -- absolute priority over a section-level, top-level or imported binding of
+    -- the same name. The placeholder stays in the running beside whatever the
+    -- name resolves to without it, and type-direction chooses, so that a later
+    -- use of the name that applies it (@count items@) finds the function, and a
+    -- later use that compares it (@count > 0@) finds the placeholder. Set by
+    -- 'extendKnownBound'.
+    , skipDeferred         :: !Bool
+    -- ^ Run the check without the branches that resolve a name to a binding
+    -- the checker has not inferred yet and that lies off the section ancestry
+    -- ('resolveTermFilteredIn', FIX D), whenever a branch that does not is
+    -- left. Set by 'pruneAvoidingDeferred' for its first try of a top-level
+    -- check, and never anywhere else; a first try that comes out as one
+    -- error-free answer is that answer ('pruneAvoidingDeferred' says why), and
+    -- any other result is thrown away for a run with the flag off.
+    , knownHeads           :: Map CallPlace ArgHeads
+    -- ^ What the calls inside the call that is being checked can come out as,
+    -- as far as the overload pre-filter worked it out
+    -- for that call ('L4.TypeCheck.appCandidateFilter'), so that it does not go
+    -- through a long chain again for each link of it.
     , actionPatternPos     :: !ActionPatternPos
     -- ^ Where in a /regulative action pattern/ the checker currently is, if
     -- anywhere. This is the flag that switches on R1 of
@@ -1621,6 +1918,19 @@ data CheckEnv =
     -- ^ The source range of @r@ while @l UNLESS r@ is checked. The checker
     -- reads it as @l AND (NOT r)@ ('L4.Parser.infixUnless'), so that a type
     -- error in @r@ names UNLESS rather than a NOT the author never wrote.
+    , scopeDepth           :: !Int
+    -- ^ How deep in local scopes the checker is: 0 among the module's own
+    -- and imported definitions, and one more for each scope opened inside a
+    -- body ('extendEnv'). A phrase reads a name as a word of a mixfix rule
+    -- unless a binding deeper than the rule shadows it ('bindingDepths').
+    , bindingDepths        :: !(Map Unique Int)
+    -- ^ The 'scopeDepth' each local binding was made at. A binding not here
+    -- is a definition of the module or of an import: depth 0.
+    , openedPhraseItems    :: !(Map SrcRange PhraseOpening)
+    -- ^ The names in phrases that an opened field has, by where they are
+    -- written ('L4.Desugar.openFields'): each is the field where its phrase
+    -- reads it as a value, and the name in scope where it reads it as a
+    -- function applied or as a word ('L4.TypeCheck.phraseOutcome').
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
@@ -1671,8 +1981,8 @@ data ActionPatternPos
 -- 'RawName' and unioning it across modules could conflate same-named
 -- record types; the cost is error-message quality only (see the notes in
 -- the exhaustiveness design doc).
-unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> InputDefaults -> CheckEnv
-unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders depInputDefaults =
+unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> InputDefaults -> UntypedAssumeReaders -> CheckEnv
+unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders depInputDefaults depUntypedAssumeReaders =
   MkCheckEnv
     { moduleUri = accEnv.moduleUri
     , environment = Map.unionWith List.union accEnv.environment depEnvironment
@@ -1688,17 +1998,27 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , visibleInputDefaults = Map.union accEnv.visibleInputDefaults depInputDefaults
     , importedImplicitReaders =
         Set.union accEnv.importedImplicitReaders depImplicitReaders
+    , importedUntypedAssumeReaders =
+        Map.union accEnv.importedUntypedAssumeReaders depUntypedAssumeReaders
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
+    , heldBackBinders = []
     , onJoinLine = False
+    , datedTraceList = False
     , inGuard = False
     , inOperand = False
     , inOwnSlots = False
     , errorContext = None
     , sectionStack = []
     , localBindings = Set.empty
+    , keptPlaceholders = Set.empty
+    , knownHeads = Map.empty
+    , skipDeferred = False
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
+    , scopeDepth = 0
+    , bindingDepths = Map.empty
+    , openedPhraseItems = Map.empty
     }
 
 newtype SectionNames =
@@ -1711,18 +2031,53 @@ newtype SectionNames =
 data CheckInfo = MkCheckInfo
   { names :: [Resolved]
   , checkEntity :: CheckEntity
+  , isKeptPlaceholder :: !Bool
+  -- ^ Is this the placeholder of an action argument that the pattern refused as
+  -- a function, kept for the rest of the rule? Made by 'makeKeptPlaceholder'
+  -- and read by 'extendKnownBound', which records it in
+  -- 'CheckEnv.keptPlaceholders'.
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
+-- | A call as it is written: the name it calls, if it is known yet, and where its
+-- arguments are. Its own range is no part of it: as an operand of an operator it
+-- gets the operator's keyword too, when that is checked.
+type CallPlace = (Maybe RawName, [SrcRange])
+
+-- | A conservative approximation of the possible result-type heads of an
+-- argument expression ('L4.TypeCheck.appCandidateFilter').
+data ArgHeads
+  = AHUnknown
+    -- ^ no usable bound; never prune based on this argument
+  | AHRigid (Set Unique)
+    -- ^ in every branch of the argument's own inference that can still
+    -- succeed, the argument's type (after synonym expansion) is headed by one
+    -- of these rigid constructors. With none of them, no branch can succeed
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | A search: what it does depends on the path it is on, the environment and the
+-- state, and it answers with every outcome it has.
 newtype Check a =
-  MkCheck (CheckEnv -> CheckState -> [(With CheckErrorWithContext a, CheckState)])
+  MkCheck (CheckPath -> CheckEnv -> CheckState -> [(With CheckErrorWithContext a, CheckState)])
 
+-- | The path that a search is on (Note [A path that has failed]). It is beside the
+-- environment and not in it: every step reads it, and to read it there would work
+-- out, and keep, an environment at every step that changes it.
+data CheckPath
+  = PathGoesOn
+    -- ^ nothing on it has failed, and every outcome is looked at
+  | PathHasFailed
+    -- ^ it carries an error already, and only the last outcome is looked at
+
+-- | Run a search whose outcomes are all looked at, whatever the path it is on.
 runCheck :: Check a -> CheckEnv -> CheckState -> [(With CheckErrorWithContext a, CheckState)]
-runCheck (MkCheck f) = f
+runCheck (MkCheck f) = f PathGoesOn
 
-runCheck' :: CheckEnv -> CheckState -> Check a -> [(With CheckErrorWithContext a, CheckState)]
-runCheck' e s (MkCheck f) = f e s
+-- | Go on along a path.
+runOn :: CheckPath -> CheckEnv -> CheckState -> Check a -> [(With CheckErrorWithContext a, CheckState)]
+runOn path e s (MkCheck f) = f path e s
 
 
 -- NOTES on the Check monad:
@@ -1769,6 +2124,11 @@ data CheckResult =
     -- 'CheckEnv.importedImplicitReaders' and refuses an @\@export@ that
     -- reaches one (§11.19). Carried across the import boundary for that reason
     -- alone; nothing else reads it.
+    , untypedAssumeReaders :: !UntypedAssumeReaders
+    -- ^ The names that read an @ASSUME@ with no type: this module's own, plus
+    -- those it inherited from its dependencies. An importer merges this into
+    -- 'CheckEnv.importedUntypedAssumeReaders' and refuses an @\@export@ that
+    -- reaches one.
     , sectionPaths   :: !SectionPaths
     -- ^ Where every binding this module can see was defined, section-wise: its
     -- own bindings and, transitively, those of everything it imports. Carried
@@ -1787,39 +2147,97 @@ instance Functor Check where
 
 instance Applicative Check where
   pure x =
-    MkCheck $ \_ s -> [(Plain x, s)]
+    MkCheck $ \_ _ s -> [(Plain x, s)]
   (<*>) = ap
 
+-- Note [A path that has failed]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+--
+-- An outcome that carries an error ('viableCandidate') is a failure whatever
+-- comes after it, and nothing that reads a list of outcomes reads a failure in it
+-- except the LAST outcome of the list: 'prune' shows that one when it finds
+-- nothing to choose, 'softprune' keeps it, and the others look at the viable
+-- ones. The check used to go on from a failure as it goes on from a success, and
+-- each use of a name with several meanings multiplied the failures that were on
+-- the way already (legalese/l4-ide#1254, #1250).
+--
+-- So a failure goes on as ONE outcome, the last of those it would have gone on
+-- as, and lazily: the errors it has so far are there at once, which is all that
+-- the counting of outcomes looks at, and the rest of the check is run only if the
+-- outcome is the one that is shown. While it runs ('PathHasFailed'), each step goes on
+-- from the last outcome of the step before it. What counts the outcomes of a
+-- search of its own ('prune', 'softprune', 'forkWithLazyFallback', 'orElse' and
+-- the like) looks at all of them ('runCheck'), because what it answers with
+-- depends on them all.
+--
+-- The errors shown, and their order, are what they were: the last outcome of a
+-- list of failures is the last outcome of the last of them.
+
+-- This is small so that it is inlined where it is used, which a deep check needs:
+-- what is not the common case, an outcome with nothing reported on a path that goes
+-- on, is in functions of its own.
 instance Monad Check where
   (>>=) :: forall a b. Check a -> (a -> Check b) -> Check b
   m >>= f =
-    MkCheck $ \e s ->
-      let
-        results = runCheck m e s
-      in
-        concatMap (\ (wea, s') -> distributeWith (fmap (runCheck' e s' . f) wea)) results
+    MkCheck $ \ path e s ->
+      case path of
+        PathGoesOn -> concatMap
+          (\ (w, s') -> case w of
+            Plain a -> runOn PathGoesOn e s' (f a)
+            With {} -> goOnReported e f w s')
+          (runOn PathGoesOn e s m)
+        PathHasFailed -> goOnFromLast e f (runOn PathHasFailed e s m)
+
+-- | Go on from an outcome that has reported something: along every path, if it was
+-- no error.
+goOnReported
+  :: CheckEnv -> (a -> Check b) -> With CheckErrorWithContext a -> CheckState
+  -> [(With CheckErrorWithContext b, CheckState)]
+goOnReported e f w s
+  | viableCandidate w = distributeWith (fmap (runOn PathGoesOn e s . f) w)
+  | otherwise         = [goOnFailed e f w s]
+{-# NOINLINE goOnReported #-}
+
+-- | On a path that has failed: go on from the last outcome alone.
+goOnFromLast
+  :: CheckEnv -> (a -> Check b) -> [(With CheckErrorWithContext a, CheckState)]
+  -> [(With CheckErrorWithContext b, CheckState)]
+goOnFromLast e f = \ case
+  []     -> []
+  o : os -> let (w, s) = List.last (o : os) in [goOnFailed e f w s]
+{-# NOINLINE goOnFromLast #-}
+
+-- | Go on from a failure, as the last of the outcomes there are.
+goOnFailed
+  :: CheckEnv -> (a -> Check b) -> With CheckErrorWithContext a -> CheckState
+  -> (With CheckErrorWithContext b, CheckState)
+goOnFailed e f w s = case w of
+  With x w' -> let r = goOnFailed e f w' s in (With x (fst r), snd r)
+  Plain a   -> case runOn PathHasFailed e s (f a) of
+    []     -> error "internal error: a check that had failed went on to no outcome at all"
+    o : os -> List.last (o : os)
 
 instance MonadState CheckState Check where
   get :: Check CheckState
-  get = MkCheck $ \_ s -> [(Plain s, s)]
+  get = MkCheck $ \_ _ s -> [(Plain s, s)]
 
   put :: CheckState -> Check ()
-  put s = MkCheck $ \_ _ -> [(Plain (), s)]
+  put s = MkCheck $ \_ _ _ -> [(Plain (), s)]
 
 instance MonadReader CheckEnv Check where
-  ask = MkCheck \e s -> [(Plain e, s)]
-  local f c = MkCheck $ runCheck c . f
+  ask = MkCheck \_ e s -> [(Plain e, s)]
+  local f c = MkCheck \path e s -> runOn path (f e) s c
 
 instance MonadWith CheckErrorWithContext Check where
   with :: CheckErrorWithContext -> Check ()
-  with e = MkCheck $ \_ s -> [(With e (Plain ()), s)]
+  with e = MkCheck $ \_ _ s -> [(With e (Plain ()), s)]
 
 instance Alternative Check where
   empty :: Check a
-  empty = MkCheck $ \_ _ -> []
+  empty = MkCheck $ \_ _ _ -> []
 
   (<|>) :: Check a -> Check a -> Check a
-  (<|>) m1 m2 = MkCheck $ \e s -> runCheck m1 e s ++ runCheck m2 e s
+  (<|>) m1 m2 = MkCheck $ \path e s -> runOn path e s m1 ++ runOn path e s m2
 
 -- ----------------------------------------------------------------------------
 -- Primitives for Uniques, Errors and similar.
@@ -1869,6 +2287,20 @@ outOfScope n t = do
   addError (OutOfScopeError n t)
   u <- newUnique
   pure (OutOfScope u n)
+
+-- | 'outOfScope' for a name read as a value ('resolveTermFilteredIn'): where
+-- it is spelled like a name that an action binds and this follow-up has no
+-- value for ('CheckEnv.heldBackBinders'), it is reported as that. Not for a
+-- type or a field label, which are other things of the same spelling.
+outOfScopeTerm :: Name -> Type' Resolved -> Check Resolved
+outOfScopeTerm n t = do
+  held <- asks (.heldBackBinders)
+  case [ (b, why) | (b, why) <- held, rawName (getOriginal b) == rawName n ] of
+    (b, why) : _ -> do
+      addError (NameHasNoValueHere n b why)
+      u <- newUnique
+      pure (OutOfScope u n)
+    []           -> outOfScope n t
 
 ambiguousTerm :: Name -> [(Resolved, Type' Resolved)] -> Check Resolved
 ambiguousTerm n xs = do
@@ -2211,7 +2643,7 @@ isTopLevelBindingInSection u (MkSection _a  _mn _maka _ decls) = any (elem u . m
     Section _ (MkSection _ mr maka _ decls') -> toResolved mr <> toResolved maka <> foldMap relevantResolveds decls'
 
 resolveTerm' :: (TermKind -> Bool) -> Name -> Check (Resolved, Type' Resolved)
-resolveTerm' p n = resolveTermFiltered False p (const True) n pure
+resolveTerm' p n = resolveTermFiltered p (const True) n pure
 
 -- | Does an in-scope lexical local take absolute priority over a same-named
 -- record selector \/ data constructor at this occurrence?
@@ -2255,7 +2687,7 @@ data LocalShadowing
 -- @specs\/done\/SECTION-LEXICAL-SCOPING-SPEC.md@ §12 FIX A′.
 resolveProjectionLabel :: Name -> Check (Resolved, Type' Resolved)
 resolveProjectionLabel n =
-  resolveTermFilteredIn LocalsSpareSelectors False (const True) (const True) n pure
+  resolveTermFilteredIn LocalsSpareSelectors (const True) (const True) n pure
 
 -- | Continuation-passing overload resolution with a candidate pre-filter
 -- (smucclaw\/l4-ide#929).
@@ -2286,15 +2718,8 @@ resolveProjectionLabel n =
 -- The single-candidate and out-of-scope arms are untouched (in particular, a
 -- single candidate is never filtered: its failures must surface exactly as
 -- today).
---
--- The leading 'Bool' says whether an Error-severity diagnostic was already
--- emitted for this application node BEFORE resolution (e.g. 'FixityConflict'
--- or 'MixfixMatchErrorCheck' in the App preamble). When set, the ambiguity
--- fallback is appended unconditionally — see 'forkWithLazyFallback' for why
--- the one-success skip is unsound in that case.
 resolveTermFiltered
-  :: Bool
-  -> (TermKind -> Bool)
+  :: (TermKind -> Bool)
   -> (Type' Resolved -> Bool)
   -> Name
   -> ((Resolved, Type' Resolved) -> Check r)
@@ -2305,13 +2730,12 @@ resolveTermFiltered = resolveTermFilteredIn LocalsShadowAll
 -- 'LocalShadowing' and 'resolveProjectionLabel'.
 resolveTermFilteredIn
   :: LocalShadowing
-  -> Bool
   -> (TermKind -> Bool)
   -> (Type' Resolved -> Bool)
   -> Name
   -> ((Resolved, Type' Resolved) -> Check r)
   -> Check r
-resolveTermFilteredIn shadowing preambleErr p viab n kont = do
+resolveTermFilteredIn shadowing p viab n kont = do
   options <- lookupRawNameInEnvironment (rawName n)
   -- Lexical scoping: among the viable candidates, prefer those defined in the
   -- nearest enclosing section (see 'selectByProximity'). Only fall through to
@@ -2319,6 +2743,7 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
   current <- asks (.sectionStack)
   curUri  <- asks (.moduleUri)
   locals  <- asks (.localBindings)
+  placeholders <- asks (.keptPlaceholders)
   paths <- use #sectionPaths
   viable <- catMaybes <$> traverse proc options
   -- In-scope lexical LOCAL bindings (function parameters, WHERE\/LET bindings,
@@ -2336,7 +2761,13 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
   -- parameter and report \"trying to apply amount ... of type Money to 1
   -- argument\". See 'resolveProjectionLabel' for why this is NOT done at
   -- ordinary occurrences.
-  let localCandidates = [ c | c@(_, _, u, _) <- viable, u `Set.member` locals ]
+  --
+  -- A name that an action's pattern kept as the placeholder of a refused
+  -- argument ('keptPlaceholders') is not counted among the locals that start
+  -- this restriction, but it stays among the candidates when the restriction
+  -- applies: it competes, by type, with whatever the name resolves to without
+  -- it, and so does not shadow a function that the rule applies.
+  let localCandidates = [ c | c@(_, _, u, _) <- viable, u `Set.member` locals, not (u `Set.member` placeholders) ]
       isKept (_, isVal, u, _) = u `Set.member` locals || case shadowing of
         LocalsShadowAll      -> False
         LocalsSpareSelectors -> not isVal
@@ -2417,18 +2848,22 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
       markDeferred (t', act)
         = (t', modifying #deferredChoices (+ 1) >> act)
       candidates =
-        [ (k, u, if isDeferred (k, isVal, u) then markDeferred a else a)
-        | (k, isVal, u, a) <- filter keepCand candidates0 ]
+        [ (k, u, (deferred, if deferred then markDeferred a else a))
+        | (k, isVal, u, a) <- filter keepCand candidates0
+        , let deferred = isDeferred (k, isVal, u) ]
+  skipD <- asks (.skipDeferred)
   case selectByProximityPerType curUri current paths candidates of
     [] -> do
       v <- fresh (rawName n)
       n' <- setAnnResolvedType v Nothing n
-      rn <- outOfScope n' v
+      rn <- outOfScopeTerm n' v
       kont (rn, v)
-    [(_t, x)] -> x >>= kont
-    xs ->
+    [(_deferred, (_t, x))] -> x >>= kont
+    flagged ->
       let
-        keptT = [ (t', x) | (t', x) <- xs, viab t' ]
+        xs = map snd flagged
+        keptF = [ (d, (t', x)) | (d, (t', x)) <- flagged, viab t' ]
+        keptT = map snd keptF
         kept0 = map snd keptT
         -- Several candidates remain in the running: remember, on each branch,
         -- which one it chose and what the others were, so that a named site can
@@ -2438,6 +2873,17 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
         kept
           | length kept0 > 1 = zipWith markOverloaded [0 :: Int ..] keptT
           | otherwise        = kept0
+        -- The branches that run. In the first try of 'pruneAvoidingDeferred'
+        -- the branches that took a binding not yet inferred, off the
+        -- ancestry, are left out as long as another branch is left: every
+        -- one of them runs the rest of the check, and a name that a dozen
+        -- later sections bind again made that a dozen runs for each use of
+        -- the name, to the power of the uses. They are left out only here,
+        -- after 'kept' has been made from all of them, so that the others
+        -- are marked as overloads as before.
+        runs
+          | skipD, any (not . fst) keptF = [ k | (k, (d, _)) <- zip kept keptF, not d ]
+          | otherwise                    = kept
         markOverloaded i (_, cand) = do
           chosen@(rn, _) <- cand
           modifying #overloadedCallees
@@ -2450,7 +2896,7 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
           rn <- ambiguousTerm n' xs'
           pure (rn, v)
       in
-        forkWithLazyFallback preambleErr kept fallback kont
+        forkWithLazyFallback runs fallback kont
   where
     -- Group by the declared type (via its annotation-insensitive 'typeKey') so
     -- that same-typed bindings shadow lexically while distinct overloads remain
@@ -2494,24 +2940,35 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
 -- candidate branches, the fallback's expensive argument re-checking is never
 -- forced on the happy path.
 --
--- CAVEAT (the @preambleErr@ flag): the skip is byte-invisible ONLY when no
--- Error-severity diagnostic was emitted for this node before the fork. This
--- function counts successes on its LOCAL outcomes — @runCheck@ from the
--- state at the fork — but a diagnostic emitted in the caller's preamble
--- (e.g. 'FixityConflict' before falling through to flat application
--- inference, or a partial-mixfix 'MixfixMatchErrorCheck') is prefixed onto
--- EVERY branch by the enclosing bind, outside this function's view, and
--- 'softprune'\/'prune' classify successes WITH that prefix. A locally-Plain
--- outcome is then a failure upstream: with zero upstream successes the old
--- shape surfaced the LAST outcome, the fallback's curated ambiguity error —
--- so skipping the fallback would silently swap that error for the
--- erstwhile-success candidate. Callers must pass @preambleErr = True@
--- whenever such a diagnostic preceded the fork; the fallback is then
--- appended unconditionally, restoring the pre-skip behaviour byte-for-byte.
+-- Viable means 'viableCandidate', the test every consumer above applies: a
+-- success that carries only a warning counts. Counting only outcomes that
+-- carry no diagnostic at all (as legalese\/l4-ide#169 first did, before its
+-- consumers judged by severity) would see one success where 'prune' sees
+-- two, skip the fallback, and turn its 'AmbiguousTermError' into an
+-- 'InternalAmbiguityError'.
+--
+-- And the count is of the viable outcomes each one STANDS FOR
+-- ('outcomeWeight'): a plural outcome ('CheckState.plural', 'mergeAlike') is
+-- two viable outcomes run as one, and counts as two, as 'prune' and
+-- 'softprune' count it. Counting it as one makes the same mistake: one
+-- success where 'prune' sees two, and the fallback skipped. A function with
+-- two meanings called on a CONSIDER over a name with two meanings then lost
+-- the report that names the function ("multiple definitions for the
+-- identifier f"; @WarningViableForkSpec@). legalese/l4-ide#683 on unstable
+-- counts the same way.
+--
+-- The count is of the outcomes here, from the state at the fork. An error
+-- reported before the fork is carried by every branch, so the one viable
+-- outcome here is a failure for the 'softprune' of 'L4.TypeCheck.inferExpr',
+-- which surfaces it with that error. The fallback would surface instead an
+-- ambiguity of the name that is not there, so it is rightly skipped then too.
 --
 -- The one-success test must run AFTER the caller's continuation (the
 -- candidate branches can still fail inside 'matchFunTy'), which is why this
--- takes the continuation explicitly rather than composing with '>>='.
+-- takes the continuation explicitly rather than composing with '>>='. It is
+-- also only sound because nothing that can fail runs between the end of the
+-- continuation and the 'softprune' of 'L4.TypeCheck.inferExpr', the one
+-- place the continuation-taking caller is reached from.
 --
 -- A success is a VIABLE candidate ('viableCandidate'): one that carries only
 -- warnings or hints is a success, as it is for 'prune', 'softprune' and
@@ -2521,16 +2978,16 @@ resolveTermFilteredIn shadowing preambleErr p viab n kont = do
 -- that misses a constructor or repeats one, and the fallback re-checks the
 -- arguments against fresh variables, each of which can fork again: a chain of
 -- n operands one of which carried a warning cost 2^n.
-forkWithLazyFallback :: forall a r. Bool -> [Check a] -> Check a -> (a -> Check r) -> Check r
-forkWithLazyFallback preambleErr cands fallback kont =
-  MkCheck $ \ e s ->
+forkWithLazyFallback :: forall a r. [Check a] -> Check a -> (a -> Check r) -> Check r
+forkWithLazyFallback cands fallback kont =
+  MkCheck $ \ path e s ->
     let
       -- Counted relative to the state at the fork ('fromEntry').
       ks = runCheck (choose cands >>= kont) e (fromEntry s)
     in
       backToEntry s $ case sum (map outcomeWeight ks) of
-        1 | not preambleErr -> ks
-        _                   -> ks ++ runCheck (fallback >>= kont) e (fromEntry s)
+        1 -> ks
+        _ -> ks ++ runOn path e (fromEntry s) (fallback >>= kont)
 
 -- | Whether a 'TermKind' names a value in the ordinary term namespace (as
 -- opposed to a record selector or data constructor, which are reached through
@@ -2789,17 +3246,64 @@ ensureSameRef r1 r2 =
 optionallyNamedTypeType :: OptionallyNamedType n -> Type' n
 optionallyNamedTypeType (MkOptionallyNamedType _ _ t) = t
 
--- | Biased choice. Only takes the second option if the first fails.
+-- | Run a sub-search that decides from the whole set of its outcomes
+-- ('orElse', 'orElseKeepAll', 'speculate', 'L4.TypeCheck.quietly',
+-- 'L4.TypeCheck.speculatively') as the whole search, with the branches that
+-- 'pruneAvoidingDeferred' leaves out of its first try. 'orElse',
+-- 'orElseKeepAll' and 'speculate' ask first whether the sub-search has a success
+-- without them ('firstTry'), which settles it. What these read of
+-- their outcomes is not only the outcomes without a marked choice: a first
+-- alternative that succeeds only through a binding not yet inferred is
+-- still a success, and an answer that is a boolean or a diagnostic is not
+-- one of the 'deferredChoices' the first try counts.
+fullSearch :: Check a -> Check a
+fullSearch = local \ env -> env { skipDeferred = False }
+
+-- | Did this outcome choose a binding that is not yet inferred and lies off
+-- the ancestry, since the search started from @s0@ (spec §12, FIX D;
+-- 'resolveTermFilteredIn')?
+markedSince :: CheckState -> (With CheckErrorWithContext a, CheckState) -> Bool
+markedSince s0 (_, st) = st.deferredChoices > s0.deferredChoices
+
+-- | A success that took no such choice.
+unmarkedSuccess :: CheckState -> (With CheckErrorWithContext a, CheckState) -> Bool
+unmarkedSuccess s0 c = viableCandidate (fst c) && not (markedSince s0 c)
+
+-- | The outcomes of a sub-search that is asked first for a success that took no
+-- binding not yet inferred. In the first try of 'pruneAvoidingDeferred' the
+-- branches that take one are left out here too: every other outcome is in the
+-- whole search as it is here, so if there is such a success among them the answer
+-- is the same, and what the left-out branches would have added is a success that
+-- loses to it. Only without one is the whole search run.
+firstTry
+  :: CheckState -> [(With CheckErrorWithContext a, CheckState)] -> CheckEnv
+  -> [(With CheckErrorWithContext a, CheckState)] -> [(With CheckErrorWithContext a, CheckState)]
+firstTry s quick e whole
+  | e.skipDeferred, any (unmarkedSuccess s) quick = quick
+  | otherwise = whole
+
+-- | Biased choice. Only takes the second option if the first fails, or
+-- succeeds only through a binding not yet inferred and the second does
+-- not.
 --
 orElse :: Check a -> Check a -> Check a
 orElse m1 m2 = do
-  MkCheck $ \ e s ->
+  MkCheck $ \ path e s ->
     let
-      candidates = runCheck m1 e s
+      candidates = firstTry s (runCheck m1 e s) e (runCheck (fullSearch m1) e s)
     in
       case filter (viableCandidate . fst) candidates of
-        [] -> runCheck m2 e s
-        xs -> xs
+        [] -> runOn path e s m2
+        xs
+          | any (not . markedSince s) xs -> xs
+          -- The first computation succeeds only through a binding not yet
+          -- inferred, off the ancestry ('deferredChoices'), which loses to a
+          -- success that took none (spec §12, FIX D: it never out-competes an
+          -- ancestor whose own branch type-checks). The second computation is
+          -- such a success if it has one; if not, the first stands.
+          | otherwise ->
+              let other = runCheck m2 e s
+              in if any (unmarkedSuccess s) other then other else xs
 
 -- | Like 'orElse', but when the first computation has at least one success,
 -- return its ENTIRE candidate set — successes and error candidates alike —
@@ -2816,13 +3320,20 @@ orElse m1 m2 = do
 -- for the second.
 orElseKeepAll :: Check a -> Check a -> Check a
 orElseKeepAll m1 m2 = do
-  MkCheck $ \ e s ->
+  MkCheck $ \ _ e s ->
     let
-      candidates = runCheck m1 e s
+      candidates = firstTry s (runCheck m1 e s) e (runCheck (fullSearch m1) e s)
     in
-      if any (viableCandidate . fst) candidates
+      if any (unmarkedSuccess s) candidates
         then candidates
-        else runCheck m2 e s
+        else
+          let other = runCheck m2 e s
+          in if any (viableCandidate . fst) candidates
+               -- successes of the first computation that all took a binding
+               -- not yet inferred lose to one of the second that took none
+               -- (see 'orElse')
+               then (if any (unmarkedSuccess s) other then other else candidates)
+               else other
 
 -- | Would the computation come out 'True' on some branch that reports no error?
 --
@@ -2831,12 +3342,64 @@ orElseKeepAll m1 m2 = do
 -- one outcome comes back, in the state the caller had. This is for asking
 -- whether something WOULD fit. 'orElse' is for keeping the first computation
 -- that does.
+--
+-- A success through a binding of a later section that is not inferred yet counts
+-- here, as it does for 'prune' when it is the only success: the section's own
+-- binding may fit nothing (the flat fallback of spec §12, FIX D). Counting it
+-- where an unmarked success is also asked about is 'speculateOwn''s.
 speculate :: Check Bool -> Check Bool
-speculate m = MkCheck $ \ e s ->
-  [ ( Plain (or [ b | (w, _) <- runCheck m e s, viableCandidate w, let (_, b) = runWith w ])
+speculate m = MkCheck $ \ _ e s ->
+  let says = or . map fits
+      fits (w, _) = viableCandidate w && snd (runWith w)
+  in [ ( Plain ((e.skipDeferred && says (runCheck m e s)) || says (runCheck (fullSearch m) e s)) , s) ]
+
+-- | 'speculate', but counting only a success that took no binding not yet
+-- inferred, off the ancestry ('markedSince'): would it fit through what the
+-- site's own section binds? For a choice between readings of one site where
+-- one reading fits so and another only through a later section's binding, the
+-- first is the one (legalese/l4-ide#1339; spec §12, FIX D: it never
+-- out-competes an ancestor). Where no reading fits so, ask again with
+-- 'speculate'.
+speculateOwn :: Check Bool -> Check Bool
+speculateOwn m = MkCheck $ \ _ e s ->
+  [ ( Plain (or [ b | c@(w, _) <- runCheck m e s, unmarkedSuccess s c, let (_, b) = runWith w ])
     , s
     )
   ]
+
+-- | Run the computation, then the follow-up on its result, but along an
+-- outcome of the computation only if that outcome reports no error
+-- ('viableCandidate'). Along an outcome that does, the follow-up does not run,
+-- so a note that describes the computation as a success is not written beside
+-- the error that says it was not.
+--
+-- The test sees what the computation itself reports. An error reported before
+-- it started is not in view, and does not stop the follow-up.
+afterIfClean :: Check a -> (a -> Check ()) -> Check a
+afterIfClean m k =
+  MkCheck $ \ path e s ->
+    concatMap
+      (\ (w, s') ->
+        if viableCandidate w
+          then distributeWith (fmap (\ a -> runOn path e s' (k a *> pure a)) w)
+          else [(w, s')])
+      (runOn path e s m)
+
+-- | Run the computation, then, along each outcome of it that reports a
+-- diagnostic the predicate picks out, replace that outcome's result with what
+-- the follow-up makes of it. The diagnostics stay: the follow-up changes what
+-- the outcome says to the code that reads it, never whether it reports them.
+--
+-- Like 'afterIfClean', the test sees what the computation itself reports.
+afterIfReported :: (CheckError -> Bool) -> Check a -> (a -> Check a) -> Check a
+afterIfReported picks m k =
+  MkCheck $ \ path e s ->
+    concatMap
+      (\ (w, s') ->
+        if any (\ (MkCheckErrorWithContext x _) -> picks x) (fst (runWith w))
+          then distributeWith (fmap (\ a -> runOn path e s' (k a)) w)
+          else [(w, s')])
+      (runOn path e s m)
 
 -- | Allow the subcomputation to have at most one result.
 --
@@ -2849,7 +3412,7 @@ speculate m = MkCheck $ \ e s ->
 prune :: forall a. Check a -> Check a
 prune m = do
   ctx <- asks (.errorContext)
-  MkCheck $ \ env s0 ->
+  MkCheck $ \ _ env s0 ->
     let
       -- A plural outcome ('mergeAlike') is read as the two it stands for,
       -- counted relative to the state the prune was entered with
@@ -2915,6 +3478,98 @@ prune m = do
           Just c  -> [c]
           Nothing -> proc candidates
 
+-- | 'prune' for the check of one top-level declaration or directive, which
+-- tries it first without the branches that resolve a name to a binding the
+-- checker has not inferred yet ('resolveTermFilteredIn', FIX D), and runs it
+-- again with them only if that try does not come out as one answer without an
+-- error.
+--
+-- What FIX D leaves in the running is, for each use of a name, one branch per
+-- same-named binding in a later section (a section's @GIVEN@ is elaborated to
+-- a 0-ary @ASSUME@ whose type is not known until that @ASSUME@ is inferred,
+-- which is after every use above it). Every branch runs the rest of the
+-- check, and each of them binds a variable of its own, so the outcomes are
+-- told apart and none is merged ('mergeAlike'): with five sections that bind
+-- @a@ and @b@, an assertion of four conditions was 22 GB of allocation, and
+-- each further condition ten times that (legalese/l4-ide#1335). With the
+-- later bindings in a section ABOVE the use, the same check is 13 MB.
+--
+-- The answer of the first try is the answer 'prune' would have given. A
+-- path that took one of the left-out branches has made at least one
+-- 'deferredChoices' more than a path that made none, and 'prune' chooses by
+-- the fewest of them when exactly one path has the fewest ('leastDeferred');
+-- the first try keeps every path that made none, in the states it has in the
+-- whole search, because the branches start from the state at the fork and do
+-- not see each other. So where the first try has one answer without an error,
+-- and that answer made no such choice, that path is the only one without one,
+-- and it is the one 'prune' picks from the whole search. Where there is no
+-- such answer (the ancestor does not fit the use: the case that FIX D exists
+-- for; or two answers that cannot be told apart, an ambiguity, whose report
+-- names the last outcome of the whole search; or an answer that took a
+-- left-out branch because no other was left at some use), the whole search is
+-- run.
+--
+-- That is so for the paths of a fork. A sub-search that decides from the whole
+-- set of its outcomes does not keep to it: 'orElse' and 'orElseKeepAll' take
+-- the second alternative if the first has no success, and a first alternative
+-- that succeeds only through a binding not yet inferred is a success;
+-- 'speculate', 'L4.TypeCheck.speculatively' and 'L4.TypeCheck.quietly' hand on
+-- a boolean, a diagnostic or a value of the whole set, and restore the state
+-- they counted 'deferredChoices' in. They run the sub-search as the whole
+-- search ('fullSearch'), or as it is where that has a success that made no such
+-- choice already, which the whole search would pick too ('firstTry'), so that
+-- what they hand on is not decided by the first try. What 'orElse', 'orElseKeepAll' and 'L4.TypeCheck.speculatively'
+-- hand on takes the mark of a marked choice into account (legalese/l4-ide#1339):
+-- a success of the second alternative that took no such choice beats a
+-- success of the first that took one, and each outcome of a speculation keeps
+-- its count. 'speculate' still counts a success through a marked choice, which
+-- is the only one when the section's own binding fits nothing; the trace start
+-- asks 'speculateOwn' first. 'L4.TypeCheck.quietly' reads patterns, whose
+-- names are constructors, which are never marked.
+--
+-- Only where there is something to leave out: a module in which no name
+-- bound in a section has another binding of the same spelling in the module
+-- is checked by 'prune' alone, as before.
+pruneAvoidingDeferred :: forall a. Check a -> Check a
+pruneAvoidingDeferred m = do
+  possible <- deferralPossible
+  if not possible
+    then prune m
+    else MkCheck $ \ _ env s0 ->
+      case runCheck (prune m) env { skipDeferred = True } s0 of
+        r@[(w, st)] | viableCandidate w, st.deferredChoices == s0.deferredChoices -> r
+        _ -> runCheck (prune m) env s0
+
+-- | Does the module have a name bound in a section, and bound again anywhere
+-- else in the module? Only then can 'resolveTermFilteredIn' have a branch to
+-- leave out, so only then does 'pruneAvoidingDeferred' try twice. Looks at the
+-- names bound in the module's sections, not at everything in scope.
+deferralPossible :: Check Bool
+deferralPossible = do
+  env   <- asks (.environment)
+  info  <- asks (.entityInfo)
+  uri   <- asks (.moduleUri)
+  paths <- use #sectionPaths
+  memo  <- use #deferralMemo
+  let here u = u.moduleUri == uri
+      -- an entity is registered under its unqualified spelling and under each
+      -- section-qualified one, and its entry in 'entityInfo' is the last of them
+      plain = \ case
+        QualifiedName _ t -> NormalName t
+        other             -> other
+      repeated u = case Map.lookup u info of
+        Just (o, _) -> length (filter here (Map.findWithDefault [] (plain (rawName o)) env)) >= 2
+        Nothing     -> False
+      key = (Map.size paths, Map.size info)
+  case memo of
+    Just (k, answer) | k == key -> pure answer
+    _ -> do
+      -- every name of the module is registered before its first rule is
+      -- checked, so this runs once; it looks at each name bound in a section
+      let answer = any repeated (filter here (Map.keys paths))
+      modifying' #deferralMemo (const (Just (key, answer)))
+      pure answer
+
 -- | Prune to one result if there's a clearly best one at this point,
 -- but don't force it.
 --
@@ -2929,21 +3584,28 @@ softprune = softpruneWith (\ _ os -> os)
 --
 -- The viable outcomes of a name with two meanings that both check are all kept
 -- by 'softprune', so that something later can decide between them, and each
--- of them runs the rest of the enclosing expression. So do the failures that
--- come with them (the name's fallback, and the candidates that did not fit),
--- since a check cannot see that the path it is on has already failed. A chain
--- of n such names cost the number of outcomes of one use, to the power n; and
--- all but one of those paths is thrown away at the end, where 'prune' reads
--- two or more viable outcomes as an ambiguity and shows the LAST outcome,
--- which none of them is.
+-- of them runs the rest of the enclosing expression. A chain of n such names
+-- cost two, or as many as the name has meanings that check, to the power n; and
+-- all of those paths are thrown away at the end, where 'prune' reads two or more
+-- viable outcomes as an ambiguity and shows the LAST outcome, which none of them
+-- is.
 softpruneAlike :: forall a k. Ord k => (a -> k) -> Check a -> Check a
-softpruneAlike key = softpruneWith (mergeAlike key)
+softpruneAlike key = softpruneWith (mergeAlike (Just . key))
+
+-- | Run as one the outcomes that nothing after this can tell apart
+-- ('mergeAlike'), given the key of a value, if it has one, and drop no other
+-- outcome than the spent failures ('withoutSpent'): for a part of a rule that is
+-- not an expression and had no 'softprune' around it.
+alikeAsOne :: forall a k. Ord k => (a -> Maybe k) -> Check a -> Check a
+alikeAsOne key m =
+  MkCheck $ \ _ env st ->
+    backToEntry st (mergeAlike key st (withoutSpent (runCheck m env (fromEntry st))))
 
 softpruneWith
   :: forall a. (CheckState -> [(With CheckErrorWithContext a, CheckState)] -> [(With CheckErrorWithContext a, CheckState)])
   -> Check a -> Check a
 softpruneWith merge m =
-  MkCheck $ \ env st ->
+  MkCheck $ \ _ env st ->
     let
       -- Counted relative to the state the softprune was entered with
       -- ('fromEntry').
@@ -2952,14 +3614,22 @@ softpruneWith merge m =
     in
       -- The failures before the first viable outcome are dropped, as is every
       -- failure when exactly one viable outcome (counting a plural one as
-      -- two) follows; with none, the last failure is kept.
+      -- two) follows; with none, the last failure is kept. With several, so
+      -- is every failure but the one that ends the list, if one does.
       backToEntry st $ case dropWhile ((== 0) . outcomeWeight) candidates of
         [] -> case candidates of
                 [] -> []
                 _  -> [last candidates]
         a : rest
-          | outcomeWeight a >= 2 || any ((> 0) . outcomeWeight) rest -> merge st candidates
+          | outcomeWeight a >= 2 || any ((> 0) . outcomeWeight) rest -> merge st (withoutSpent candidates)
           | otherwise -> [a]
+
+-- | Without the failures that are followed by a failure at the end of the list:
+-- nothing shows them (Note [A path that has failed]).
+withoutSpent :: [(With CheckErrorWithContext a, CheckState)] -> [(With CheckErrorWithContext a, CheckState)]
+withoutSpent outcomes = case reverse outcomes of
+  final : before | not (viableCandidate (fst final)) -> reverse (final : filter (viableCandidate . fst) before)
+  _ -> outcomes
 
 -- | Run each group of outcomes that nothing after the 'softprune' can tell
 -- apart as one.
@@ -2977,16 +3647,16 @@ softpruneWith merge m =
 --
 -- * The value is not only embedded in a larger expression. The body of a
 --   nullary @DECIDE@ is recorded in 'CheckState.constBodies', and
---   'L4.TypeCheck.subjectOfActionExpr' reads it back, by name, to find the
+--   'L4.TypeCheck.performerOfExpr' reads it back, by name, to find the
 --   actor of an action. A @WHERE@ local is checked while the rest of its
 --   definition, which reads it, is still part of the search, so two readings
 --   of an overloaded name that look alike must not be merged if that reader
---   would tell them apart. It reads the body through 'L4.TypeCheck.bodyRead'
---   and nothing else, and the key of a value ('L4.TypeCheck.headKey') is made
---   of what 'L4.TypeCheck.bodyRead' reads, down to the 'Unique's of a bare
---   name and of the arguments of an application. An outcome that recorded a
---   body since the check began is never merged ('stateKey'), whatever the
---   body is.
+--   would tell them apart. The key of a value ('L4.TypeCheck.headKey') is made
+--   of what that reader looks at of a body, down to the 'Unique's of a bare
+--   name and of the arguments of an application; the callee of a call is not
+--   in it, so two overloads that agree on every argument are merged. An outcome
+--   that recorded a body since the check began is never merged ('stateKey'),
+--   whatever the body is.
 --
 -- * The callers that read the head of the value call 'L4.TypeCheck.checkExprExact',
 --   which never merges.
@@ -2996,21 +3666,16 @@ softpruneWith merge m =
 --   Both go on to succeed or both go on to fail, and a name with two meanings
 --   that both check is ambiguous, in one way, however many of its uses follow.
 --
--- * Failures alike are replaced by the last of them. A failure is counted by
---   nothing; the one outcome of a search 'prune' shows when it finds nothing
---   to choose is the last, and nothing that follows a failure can make it
---   succeed. A check does not see the failure that came before it, so each
---   failure of an early use of a name was running the later uses all over
---   again.
+-- * The failures but the last are gone before this ('withoutSpent').
 --
 -- Classes are made by what the outcomes DO, never by what they say: an
 -- outcome that carries a warning and one that carries none are alike if they
--- leave the same substitution, and a viable outcome is never alike a failure.
+-- leave the same substitution.
 --
--- Nothing is merged unless the LAST outcome is a failure, and it is then the
--- last of its class. A fork with two or more viable outcomes always ends with
--- its fallback, a failure, and then what 'prune' shows for an ambiguity is the
--- last outcome of the whole search, which merging leaves where it was. A list
+-- Nothing is merged unless the LAST outcome is a failure. A fork with two or
+-- more viable outcomes always ends with its fallback, a failure, and then what
+-- 'prune' shows for an ambiguity is the last outcome of the whole search, which
+-- merging leaves where it was. A list
 -- that ends in a viable outcome ('orElse' and 'quietly' make such lists) would
 -- show a different outcome if the viable ones were merged, so it is left as it
 -- is.
@@ -3021,49 +3686,40 @@ softpruneWith merge m =
 -- more than the search itself.
 mergeAlike
   :: forall a k. Ord k
-  => (a -> k)
+  => (a -> Maybe k)
   -> CheckState
   -> [(With CheckErrorWithContext a, CheckState)]
   -> [(With CheckErrorWithContext a, CheckState)]
-mergeAlike valueKey s0 outcomes
-  | null outcomes || viableCandidate (fst (last outcomes)) = outcomes
-  | all ((== 1) . length) classes = outcomes
-  | otherwise =
-      [ (w, if plural' then st { plural = True } else st)
-      | (i, (w, st)) <- indexed
-      , Just plural' <- [Map.lookup i kept]
-      ]
+mergeAlike valueKey s0 outcomes = case reverse outcomes of
+  final : before
+    | viableCandidate (fst final) || all ((== 1) . length) classes -> outcomes
+    | otherwise ->
+        [ (w, if plural' then st { plural = True } else st)
+        | (i, (w, st)) <- indexed
+        , Just plural' <- [Map.lookup i kept]
+        ] <> [final]
+    where
+      -- the final failure is not looked into: it may be the rest of the check
+      indexed = zip [0 :: Int ..] (reverse before)
+
+      -- The members of each class, the latest first. An outcome with no key is in
+      -- a class of its own.
+      classes :: Map (Either Int (k, StateKey)) [Int]
+      classes = foldl' classify Map.empty indexed
+
+      -- The outcome that stands for each class, the first of it, and whether it
+      -- is plural.
+      kept :: Map Int Bool
+      kept = Map.fromList [ (List.last (m : ms), not (null ms)) | m : ms <- Map.elems classes ]
+  [] -> []
   where
-    indexed = zip [0 :: Int ..] outcomes
-
-    valueOf = snd . runWith
-
-    -- The members of each class, the latest first. An outcome with no state
-    -- key is in a class of its own.
-    classes :: Map (Either Int (Bool, k, StateKey)) [Int]
-    classes = foldl' classify Map.empty indexed
-
     classify acc (i, (w, st)) =
-      let key = case stateKey s0 st of
-            Nothing -> Left i
-            Just sk -> Right (viableCandidate w, valueKey (valueOf w), sk)
+      let key = maybe (Left i) Right ((,) <$> valueKey (snd (runWith w)) <*> stateKey s0 st)
       in Map.insertWith (<>) key [i] acc
 
-    -- The outcome that stands for each class, and whether it is plural: the
-    -- first of a class of viable outcomes, the last of a class of failures.
-    kept :: Map Int Bool
-    kept = Map.fromList
-      [ if viableAt earliest then (earliest, length members > 1) else (latest, False)
-      | members@(latest : _) <- Map.elems classes
-      , let earliest = last members
-      ]
-
-    viableAt i = maybe False (viableCandidate . fst) (Map.lookup i byIndex)
-    byIndex = Map.fromList indexed
-
 -- | What the check passes on to what follows it, as a key: two outcomes of one
--- search that started from the state @s0@ and have the same key, both viable or
--- both failures, leave it alike in everything the check passes on
+-- search that started from the state @s0@ and have the same key, both viable,
+-- leave it alike in everything the check passes on
 -- ('mergeAlike'): the counters, and the substitution on the inference
 -- variables that existed in @s0@. The latter is the types the substitution
 -- makes of the variables the outcome bound, and an outcome that bound one to a
@@ -3143,6 +3799,17 @@ extendKnownGlobalMany :: [CheckInfo] -> Check a -> Check a
 extendKnownGlobalMany cis = do
   local (extendEnv cis)
 
+-- | 'extendKnownMany' for the names that a regulative action's pattern binds,
+-- which the rest of the rule reads. A name that the pattern kept as the
+-- placeholder of an argument it refused as a function ('makeKeptPlaceholder')
+-- is also recorded in 'keptPlaceholders': see there for what that changes.
+extendKnownBound :: [CheckInfo] -> Check a -> Check a
+extendKnownBound cis act =
+  extendKnownMany cis (local markKept act)
+  where
+    kept = [ getUnique r | ci <- cis, ci.isKeptPlaceholder, r <- ci.names ]
+    markKept env = env { keptPlaceholders = foldl' (flip Set.insert) env.keptPlaceholders kept }
+
 -- | Record the 'Unique's of the given 'CheckInfo's as in-scope lexical locals.
 markLocalBindings :: [CheckInfo] -> CheckEnv -> CheckEnv
 markLocalBindings cis env =
@@ -3152,10 +3819,17 @@ markLocalBindings cis env =
     insertCi acc ci = foldl' (\s r -> Set.insert (getUnique r) s) acc ci.names
 
 -- | Extend the scope of the 'CheckEnv' with all '[CheckInfo]'.
+--
+-- Inside a body ('scopeDepth' above 0) the new bindings are one scope deeper
+-- than those before them, and their depth is recorded ('bindingDepths').
 extendEnv :: [CheckInfo] -> CheckEnv -> CheckEnv
-extendEnv cis env =
+extendEnv cis env0 =
   foldl' goCheckInfo env cis
  where
+  env
+    | env0.scopeDepth > 0 = env0 { scopeDepth = env0.scopeDepth + 1 }
+    | otherwise = env0
+
   goCheckInfo :: CheckEnv -> CheckInfo -> CheckEnv
   goCheckInfo e ci =
     foldl' (goResolved ci.checkEntity) e ci.names
@@ -3176,16 +3850,26 @@ extendEnv cis env =
     , sectionBinderDecls = e.sectionBinderDecls
     , visibleInputDefaults = e.visibleInputDefaults
     , importedImplicitReaders = e.importedImplicitReaders
+    , importedUntypedAssumeReaders = e.importedUntypedAssumeReaders
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
+    , heldBackBinders = e.heldBackBinders
     , onJoinLine = e.onJoinLine
+    , datedTraceList = e.datedTraceList
     , inGuard = e.inGuard
     , inOperand = e.inOperand
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings
+    , keptPlaceholders = e.keptPlaceholders
+    , knownHeads = e.knownHeads
+    , skipDeferred = e.skipDeferred
     , actionPatternPos = e.actionPatternPos
     , unlessOperand = e.unlessOperand
+    , scopeDepth = e.scopeDepth
+    , bindingDepths =
+        if e.scopeDepth > 0 then Map.insert u e.scopeDepth e.bindingDepths else e.bindingDepths
+    , openedPhraseItems = e.openedPhraseItems
     }
     where
       u :: Unique
@@ -3205,7 +3889,14 @@ makeKnownMany rs ce =
   MkCheckInfo
     { names = rs
     , checkEntity = ce
+    , isKeptPlaceholder = False
     }
+
+-- | The placeholder that an action's pattern keeps, for the rest of the rule,
+-- for an argument it refused as a function ('extendKnownBound').
+makeKeptPlaceholder :: Resolved -> CheckEntity -> CheckInfo
+makeKeptPlaceholder r ce =
+  (makeKnown r ce) { isKeptPlaceholder = True }
 
 -- -------------------------------------
 -- Smart constructors for Resolved names

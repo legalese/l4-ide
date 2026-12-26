@@ -12,6 +12,7 @@ module L4.Cli.Common
   , EvalLimits(..)
   , evalLimitsParser
   , evalLimitsParserNoting
+  , evalLimitsParserStepsDefault
   , withEvalLimits
   , guardRunStop
   , langTagReader
@@ -20,6 +21,7 @@ module L4.Cli.Common
     -- * Evaluation config
   , makeEvalConfig
   , makeRunEvalConfig
+  , traceOnlyFor
   , makeTracePolicyForEval
   , makeTracePolicyForRun
   , makeTracePolicyForTrace
@@ -29,6 +31,16 @@ module L4.Cli.Common
   , runOneshotWithDiagnostics
   , runOneshotVerbose
   , hasBlockingError
+  , refuseUnlessClosureChecks
+
+    -- * Several files in one run
+  , filesParser
+  , FileRun
+  , overSeveralFiles
+  , LoadedModule(..)
+  , Rules.TypeCheckResult(..)
+  , loadChecked
+  , loadCheckedEvaluated
   , transitiveDeps
   , dedupModules
 
@@ -46,37 +58,52 @@ module L4.Cli.Common
   , graphVizFormatExt
   , graphVizFormatToTraceFormat
 
-    -- * Diagnostics output
+    -- * Writing text
   , putDiagnostics
+  , hPutLines
+  , encodeLines
   , diagnosticsToJson
   ) where
 
 import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
-import Data.Maybe (catMaybes)
-import Data.IORef (readIORef)
+import qualified Data.ByteString as BS
+import qualified Data.Text.Encoding as TextEncoding
+import Data.Maybe (catMaybes, isNothing)
+import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
+import Data.Bifunctor (first)
+import Data.List.NonEmpty (NonEmpty)
+import qualified Data.List.NonEmpty as NonEmpty
+import qualified Data.Map.Strict as Map
 import Data.Time (UTCTime)
+import Data.Traversable (for)
 import Options.Applicative (ReadM, eitherReader, long, metavar, help, option, optional)
 import qualified Options.Applicative as Options
-import System.IO (hPutStrLn, stderr)
-import Control.Exception (throwIO, try)
-import System.Exit (ExitCode, exitFailure)
+import System.FilePath (takeDirectory)
+import System.IO (BufferMode (..), Handle, Newline (..), hPutStrLn, hSetBuffering, nativeNewline, stderr, stdout)
+import Control.Exception (IOException, SomeAsyncException, SomeException, displayException, fromException, throwIO, try)
+import System.Exit (ExitCode (..), exitFailure, exitSuccess, exitWith)
 import Control.Applicative ((<|>))
+import Control.Monad (unless, when)
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
-import LSP.L4.BlockingErrors (hasBlockingError)
+import LSP.Core.Types.Location (normalizeFilePath)
+import LSP.L4.BlockingErrors (hasBlockingError, isBlockingDiagnostic)
 import LSP.L4.Oneshot (oneshotL4Action)
 import qualified LSP.L4.Oneshot as Oneshot
+import qualified LSP.L4.SharedSession as SharedSession
 import LSP.Logger
   ( Priority(..)
   , Recorder
   , WithPriority(..)
   , cfilter
+  , logWith
   , makeKeyedRefRecorder
   , pretty
   )
-import Language.LSP.Protocol.Types (NormalizedFilePath)
+import qualified LSP.Core.Shake as Shake
+import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri, normalizedFilePathToUri)
 import Development.IDE.Graph (Action)
 
 import L4.Lexer (LangTag(..), isLangTagChar)
@@ -87,8 +114,10 @@ import L4.EvaluateLazy
   ( EvalConfig(..)
   , EvalDirectiveResult(..)
   , EvalDirectiveValue(..)
+  , datedOr
   , AssertionOutcome(..)
   , ReductionOutcome(..)
+  , defaultNotes
   , parseFixedNow
   , prettyAssertionOutcome
   , prettyReductionOutcome
@@ -159,7 +188,16 @@ evalLimitsParser = evalLimitsParserNoting ""
 -- command with another flag that a reader could take for it (@l4 lts
 -- --steps@, the step log).
 evalLimitsParserNoting :: String -> Options.Parser EvalLimits
-evalLimitsParserNoting stepsNote = EvalLimits
+evalLimitsParserNoting = evalLimitsParserWith Nothing
+
+-- | 'evalLimitsParserNoting' for a command whose own default for @--max-steps@
+-- is this number (@l4 coverage@): the help says that one, and not the evaluator's.
+-- The flag is read the same way, and @none@ still removes the limit.
+evalLimitsParserStepsDefault :: Int -> String -> Options.Parser EvalLimits
+evalLimitsParserStepsDefault = evalLimitsParserWith . Just
+
+evalLimitsParserWith :: Maybe Int -> String -> Options.Parser EvalLimits
+evalLimitsParserWith stepsDefault stepsNote = EvalLimits
   <$> optional (option countReader
         ( long "max-open"
         <> metavar "N|none"
@@ -169,8 +207,10 @@ evalLimitsParserNoting stepsNote = EvalLimits
   <*> optional (option countReader
         ( long "max-steps"
         <> metavar "N|none"
-        <> help ("Stop any one evaluation that takes more than N steps, counting each function applied and each contract handed the events, as an error on that one" <> stepsNote <> " (default "
-                 <> show maximumClosureApplications <> ", and " <> show maximumTracedClosureApplications <> " for one that collects a trace, such as an #EVALTRACE, which keeps a record of every step; this sets both, and none removes both)")
+        <> help ("Stop any one evaluation that takes more than N steps, counting each function applied and each contract handed the events, as an error on that one" <> stepsNote <> case stepsDefault of
+                   Just d -> " (default " <> show d <> "; none: no limit)"
+                   Nothing -> " (default "
+                     <> show maximumClosureApplications <> ", and " <> show maximumTracedClosureApplications <> " for one that collects a trace, such as an #EVALTRACE, which keeps a record of every step; this sets both, and none removes both)")
         ))
   <*> optional (option positiveIntReader
         ( long "eval-timeout"
@@ -282,7 +322,7 @@ langOption what = optional $
 ----------------------------------------------------------------------------
 
 -- | Build an `EvalConfig` honoring either the `--fixed-now` flag or the
--- `L4_NOW` environment variable. Use this for the verbs that never print a
+-- `JL4_FIXED_NOW` environment variable. Use this for the verbs that never print a
 -- trace (`check`, `batch`, the exporters); `l4 run` uses 'makeRunEvalConfig'.
 makeEvalConfig :: FixedNowOpt -> IO EvalConfig
 makeEvalConfig (FixedNowOpt mClock) = do
@@ -291,10 +331,26 @@ makeEvalConfig (FixedNowOpt mClock) = do
 
 -- | The `EvalConfig` for `l4 run`. Same clock handling as 'makeEvalConfig';
 -- the trace policy follows the @--trace@ mode, see 'makeTracePolicyForRun'.
+-- @l4 run@ prints each trace under @Trace:@, so the directives' diagnostics
+-- leave it out ('traceInDiagnostic'), and it is printed once.
 makeRunEvalConfig :: TraceTextMode -> FixedNowOpt -> IO EvalConfig
 makeRunEvalConfig traceMode (FixedNowOpt mClock) = do
   envFixed <- readFixedNowEnv
-  resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
+  cfg <- resolveEvalConfig (mClock <|> envFixed) (makeTracePolicyForRun traceMode)
+  pure cfg { traceInDiagnostic = False }
+
+-- | The trace policy for @file@ alone: a module @file@ imports is evaluated
+-- with no trace ('traceOnlyIn'), because @l4 run FILE@ prints the results of
+-- @FILE@ and of no other module. The entry module is named the way
+-- 'oneshotL4ActionWithDiags' names it to the rules: 'normalizeFilePath' of the
+-- path as given. On main, @RunConfigSpec@ in @l4-cli-test@ runs the rules
+-- under this config; this tree has no such spec (the sync of 2026-12-19 left
+-- it out), and @l4-cli-test@'s examples of @l4 run@ on a bare file name, an
+-- absolute path and an importing file pin what the binary shows. (A review
+-- addition of the port of this to main, legalese/l4-ide#850.)
+traceOnlyFor :: FilePath -> EvalConfig -> EvalConfig
+traceOnlyFor file cfg =
+  cfg { traceOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath file)) }
 
 -- | No trace for anything: the policy of every verb that prints only results.
 makeTracePolicyForEval :: TracePolicy
@@ -309,13 +365,16 @@ makeTracePolicyForEval =
 -- @full@. A plain @#EVAL@ (or @#ASSERT@) never collects one, whatever the mode,
 -- and keeps its "no trace captured" line.
 --
--- The policy is global, not per module. 'LSP.L4.Rules' evaluates every module
--- in the import closure with the one 'EvalConfig', and @l4 run@ prints only the
--- entry module's results, so an @#EVALTRACE@ inside an IMPORTed module is
--- collected and then discarded: its cost is paid and its trace shown nowhere.
--- (Measured on a 100000-step @#EVALTRACE@ in a library: 0.57 s and 205 MB
--- before this policy, 2.59 s and 1.4 GB after.) A policy that depends on the
--- module is the real fix; it is not built.
+-- The policy is for the entry module alone when @l4 run@ is given one file
+-- ('traceOnlyFor' sets 'traceOnlyIn'). @l4 run@ prints only the entry module's
+-- results, so an @#EVALTRACE@ inside an IMPORTed module is evaluated, as an
+-- @#EVAL@ is, and collects no trace. Before that, 'LSP.L4.Rules' evaluated
+-- every module in the import closure under the one policy, and the trace was
+-- collected and then discarded. (Measured 2026-12-03 on nye for the review of
+-- legalese/l4-ide#850, on a 100000-step @#EVALTRACE@ in an imported module:
+-- 1.7 s and 1.0 GB with the trace collected, 0.25 s and 0.2 GB with it not.)
+-- Given several files, @l4 run@ evaluates them in shared sessions
+-- ('overSeveralFiles'), and every module keeps the policy.
 makeTracePolicyForRun :: TraceTextMode -> TracePolicy
 makeTracePolicyForRun = \case
   TraceTextNone -> makeTracePolicyForEval
@@ -470,6 +529,167 @@ runOneshotVerbose recorder evalConfig fp act =
   oneshotL4Action recorder evalConfig fp act
 
 ----------------------------------------------------------------------------
+-- Several files in one run
+----------------------------------------------------------------------------
+
+-- | The files of a command that takes one or several.
+filesParser :: String -> Options.Parser (NonEmpty FilePath)
+filesParser what =
+  NonEmpty.fromList <$> Options.some (Options.strArgument (metavar "FILE..." <> help what))
+
+-- | What the pipeline made of one file: the lines to print as its diagnostics,
+-- the diagnostics themselves, and the result of the command's own action.
+-- 'runOneshotWithDiagnostics' gives it for a file that is alone.
+type FileRun a = ([Text], [FileDiagnostic], a)
+
+-- | @l4 check@ and @l4 run@ over several files: do each in turn, in the order
+-- given, print it as soon as it is done, and exit with success only if every
+-- one passed.
+--
+-- Files of one directory share a session, so a module that several of them
+-- import is checked once and evaluated once. What each file is told is what it
+-- would be told alone; "LSP.L4.SharedSession" is how.
+--
+-- With @--json@, one object a line, each the object the command prints for that
+-- file alone; as text, a line @== FILE@ before each file's output, and at the
+-- end, on the error output, how many files failed and which. A file that cannot
+-- be read fails, and the others are still done. (The layout, and what is said of
+-- an unreadable file: decided by Claude 2026-12-11, pending Meng's review.)
+overSeveralFiles
+  :: String
+     -- ^ the command, for the closing line
+  -> Bool
+     -- ^ @--json@
+  -> EvalConfig
+  -> NonEmpty FilePath
+  -> (NormalizedFilePath -> Action a)
+  -> (FilePath -> FileRun a -> IO Bool)
+     -- ^ print a file's outcome as for a file alone, and say whether it passed
+  -> (FilePath -> Text -> IO ())
+     -- ^ print the outcome of a file that could not be done, given why
+  -> IO b
+overSeveralFiles command json evalConfig files act printRun printUndone = do
+  -- so that each file's output is out when the file is done, and, as text, in
+  -- step with what goes to the error output
+  hSetBuffering stdout LineBuffering
+  passed <- runSharingSessions evalConfig (NonEmpty.toList files) act \ file outcome -> do
+    unless json $ putStrLn ("== " <> file)
+    ok <- case outcome of
+      Right run -> printRun file run
+      Left why -> False <$ printUndone file why
+    pure (file, ok)
+  let failed = [ file | (file, False) <- passed ]
+  unless json $ hPutStrLn stderr $
+    command <> ": " <> show (length failed) <> " of " <> show (length passed) <> " files failed"
+      <> (if null failed then "" else ": " <> List.intercalate ", " failed)
+  if null failed then exitSuccess else exitFailure
+
+-- | Run an action on each file in turn, handing each outcome on before the next
+-- file is started. 'Left' says why a file could not be done.
+--
+-- A session is shared by the files whose names have the same directory part,
+-- because a session looks @IMPORT@s up from one root directory, which for a
+-- file alone is its own directory.
+runSharingSessions
+  :: EvalConfig
+  -> [FilePath]
+  -> (NormalizedFilePath -> Action a)
+  -> (FilePath -> Either Text (FileRun a) -> IO r)
+  -> IO [r]
+runSharingSessions evalConfig files act next = do
+  -- 'Left' a directory, whose files share; 'Right' the place in the list of a
+  -- file that must have a session of its own
+  homes <- for (zip [0 :: Int ..] files) \ (i, file) ->
+    SharedSession.needsOwnSession file >>= \ own ->
+      pure (if own then Right i else Left (takeDirectory file))
+  let lastUse = Map.fromList (zip homes [0 :: Int ..])
+  open <- newIORef Map.empty
+  for (zip3 [0 :: Int ..] homes files) \ (i, home, file) -> do
+    sessions <- readIORef open
+    session <- maybe (openSession evalConfig (takeDirectory file)) pure (Map.lookup home sessions)
+    writeIORef open (Map.insert home session sessions)
+    outcome <- tryOneFile (runInSession session file act)
+    -- A session that no later file needs is let go, to give its memory back. A
+    -- file that cannot be read leaves its session as it was; anything else that
+    -- stops one may have left the session half done, so that is let go too.
+    let broken = either (isNothing . fromException @IOException) (const False) outcome
+    when (broken || Map.lookup home lastUse == Just i) $
+      modifyIORef' open (Map.delete home)
+    next file (first explain outcome)
+  where
+    explain e = "l4: " <> Text.pack (maybe (displayException e) show (fromException @IOException e))
+
+-- | A shared session, with a way to take what it has logged since the last
+-- time, other than diagnostics: an import that resolves to nothing, for one,
+-- which a session says once.
+data OpenSession = OpenSession
+  { session :: SharedSession.Session
+  , takeNotices :: IO [Text]
+  }
+
+openSession :: EvalConfig -> FilePath -> IO OpenSession
+openSession evalConfig rootDirectory = do
+  (getLog, recorder) <- makeKeyedRefRecorder Oneshot.diagnosticsOf pretty
+  -- the log's lists of diagnostics are not wanted: 'runInSession'
+  let keep wp = wp.priority /= Debug && isNothing (Oneshot.diagnosticsOf wp.payload)
+  new <- SharedSession.newSession (cfilter keep recorder) evalConfig rootDirectory
+  taken <- newIORef 0
+  pure OpenSession
+    { session = new
+    , takeNotices = do
+        entries <- getLog
+        n <- readIORef taken
+        writeIORef taken (length entries)
+        pure (filter (not . isProgressChatter) (map snd (drop n entries)))
+    }
+
+-- | One file's run in a shared session. Its diagnostics come from the session's
+-- store and not from the log, because the log gives a module's diagnostics only
+-- when they are first found, and a later file that imports the module needs
+-- them too.
+runInSession :: OpenSession -> FilePath -> (NormalizedFilePath -> Action a) -> IO (FileRun a)
+runInSession open file act = do
+  let nfp = normalizeFilePath file
+  (byModule, result) <- SharedSession.askSession open.session do
+    result <- act nfp
+    byModule <- SharedSession.diagnosticsAsAlone (normalizedFilePathToUri nfp)
+    pure (byModule, result)
+  notices <- open.takeNotices
+  listed <- traverse (uncurry renderDiagnostics) byModule
+  pure (notices <> listed, concatMap snd byModule, result)
+
+-- | Stop a command that analyses a file (@l4 prove@, @l4 verify@,
+-- @l4 coverage@) with exit 1 when the file does not pass @l4 check@: its own
+-- type check can succeed while an @IMPORT@ resolves to no module, or names a
+-- file that does not parse ('hasBlockingError'), and the command would then
+-- report on the file as if the import were not there (@l4 verify@ and
+-- @l4 coverage@ exited 0). Only the blocking errors are printed, without the
+-- evaluator's own lines. From main's #938 review (713546ab2), whose tests
+-- pin exit 1 for both cases in each command.
+refuseUnlessClosureChecks :: Text -> [FileDiagnostic] -> IO ()
+refuseUnlessClosureChecks cmd diags = when (hasBlockingError diags) do
+  rendered <- traverse (uncurry renderDiagnostics) (Map.toList byModule)
+  putDiagnostics (rendered <> [cmd <> ": the file, or a file it imports, does not check"])
+  exitWith (ExitFailure 1)
+  where
+    byModule = Map.fromListWith (flip (<>)) [ (fd.fdFilePath, [fd]) | fd <- diags, isBlockingDiagnostic fd ]
+
+-- | A module's diagnostics in the words a run of one file prints them in.
+renderDiagnostics :: NormalizedUri -> [FileDiagnostic] -> IO Text
+renderDiagnostics uri diagnostics = do
+  (getLog, recorder) <- makeKeyedRefRecorder Oneshot.diagnosticsOf pretty
+  logWith recorder Info (Oneshot.ShakeLog (Shake.LogDiagsDiffButNoLspEnv uri diagnostics))
+  Text.concat . map snd <$> getLog
+
+-- | Catch what stops the work on one file, a file that does not exist for one,
+-- so that the other files are still done. An interrupt, or running out of
+-- memory, still stops the command.
+tryOneFile :: IO a -> IO (Either SomeException a)
+tryOneFile work = try work >>= \ case
+  Left e | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
+  outcome -> pure outcome
+
+----------------------------------------------------------------------------
 -- Trace text rendering
 ----------------------------------------------------------------------------
 
@@ -494,17 +714,22 @@ traceTextModeReader = eitherReader \input ->
     other -> Left $ "Invalid trace MODE: " <> Text.unpack other <> " (expected none|full)"
 
 renderEvalOutput :: TraceTextMode -> Int -> EvalDirectiveResult -> Text
-renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, ledger = led, notes = ns} =
+renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, shownLedger = led, notes = ns0, presumed, dated} =
   Text.intercalate "\n\n" $ catMaybes
     [ Just headerLine
-    , Just ("Result:\n" <> indentBlockText (renderEvalValue result))
+    -- a dated trace's residual and breach print their instants as dates
+    -- (Time Units U4, 'datedOr'); a declared breach says when it took effect
+    -- (smucclaw/l4-ide#1167); every other value as before
+    , Just ("Result:\n" <> indentBlockText (datedOr renderEvalValue dated result))
     , notesSection
     , ledgerSection
     , traceSection
     ]
   where
     -- what the run reported without failing (an early act, R-X6; an empty
-    -- window): dropped when there is nothing, like the ledger
+    -- window), and each TYPICALLY default it took (W11): dropped when there
+    -- is nothing, like the ledger
+    ns = ns0 <> defaultNotes mTrace presumed
     notesSection = case ns of
       [] -> Nothing
       _  -> Just ("Notes:\n" <> indentBlockText (Text.intercalate "\n" ns))
@@ -516,7 +741,7 @@ renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, tra
     -- RECORD/COMMIT/ATTEST writes). 'prettyLedger' returns empty for a directive
     -- that wrote nothing, so we drop the section in that case.
     ledgerSection =
-      let body = prettyLedger led
+      let body = foldMap prettyLedger led
       in if Text.null body then Nothing else Just (Text.dropWhile (== '\n') body)
     traceSection = case traceMode of
       TraceTextNone -> Nothing
@@ -576,15 +801,88 @@ graphVizFormatToTraceFormat = \case
 -- Diagnostic dump helpers
 ----------------------------------------------------------------------------
 
--- | Write collected diagnostic lines to stderr, one per line.
+-- | Write collected diagnostic lines to stderr, one per line ('hPutLines').
 putDiagnostics :: [Text] -> IO ()
-putDiagnostics = mapM_ (hPutStrLn stderr . Text.unpack)
+putDiagnostics = hPutLines stderr
+
+-- | Write lines to a handle, each followed by a newline, as the handle's own
+-- text output would write them (UTF-8, which @Main@ sets on all three standard
+-- handles, and the platform's newline), but as bytes, in one write.
+--
+-- Not through the handle's text output, for two reasons. stderr is unbuffered,
+-- and base writes text to an unbuffered handle one character at a time, a
+-- system call for each: a diagnostic can be long (@l4 trace@ puts a directive's
+-- trace in it). And on Windows, where each newline is written as CR LF, the
+-- block-buffered text output of the text library we build with drops the CR of
+-- a newline that falls on the last free place of its buffer: a long trace lost
+-- it from a few of its lines, on stdout too.
+hPutLines :: Handle -> [Text] -> IO ()
+hPutLines h = BS.hPut h . encodeLines nativeNewline
+
+-- | The bytes 'hPutLines' writes: each line in UTF-8, followed by a newline, and
+-- each newline, inside a line or after it, written as @nl@ says.
+encodeLines :: Newline -> [Text] -> BS.ByteString
+encodeLines nl = TextEncoding.encodeUtf8 . Text.concat . map withEnd
+ where
+  withEnd l = case nl of
+    LF   -> l <> "\n"
+    CRLF -> Text.replace "\n" "\r\n" l <> "\r\n"
 
 -- | Convert a list of rendered diagnostic lines to a JSON array of strings.
 -- A richer structured-diagnostics shape is a future upgrade; for now the
 -- JSON envelope quotes the already-prettified LSP log text.
 diagnosticsToJson :: [Text] -> Aeson.Value
 diagnosticsToJson = Aeson.toJSON
+
+-- | A file that type-checked, with the modules it imports. ('Rules.TypeCheckResult'
+-- is exported from here, so that a package that only reads it need not depend
+-- on @jl4-lsp@; its fields have types of @jl4-core@.)
+data LoadedModule = MkLoadedModule
+  { lmCheck   :: Rules.TypeCheckResult
+    -- ^ the result of checking the file; its @module'@ is the module itself
+  , lmImports :: [Module Resolved]
+    -- ^ every module it imports, transitively, once each ('transitiveDeps')
+  }
+
+-- | The loading that @l4 export@ does, for a command that reads a whole
+-- checked module (an export format added through "L4.Cli.Extensions", for
+-- one): run the pipeline on the file, and give back the module with its
+-- imports if it type-checked. The diagnostics come first, warnings among
+-- them; print them as an export does, since the output is handed to someone
+-- else. 'Nothing' means there is no successful type check, and the caller says
+-- so and fails.
+loadChecked :: EvalConfig -> FilePath -> IO ([Text], Maybe LoadedModule)
+loadChecked evalConfig fp = fmap (fmap fst) <$> loadWith (.success) evalConfig fp (\ _ -> pure ())
+
+-- | 'loadChecked', and the results of evaluating the file's directives
+-- (@#EVAL@, @#ASSERT@ and the like), in the order @l4 run@ prints them, for an
+-- export that needs the evaluator's verdicts. It is the same load: the
+-- file is read and checked once, and the evaluation is a rule of the same run
+-- that uses the check. A file with no directives gives an empty list.
+-- 'Nothing' means the file was not evaluated: it, or a module it imports, did
+-- not type-check ('Rules.evaluable', the test @l4 explore@ refuses a module
+-- by), or the evaluation produced nothing; the diagnostics say why. Before
+-- this was gated, a module whose import was broken gave an empty list, which
+-- an export could not tell from a file with no directives (decided by Claude
+-- 2026-12-02, pending Meng's review). What is in a result is in
+-- "L4.EvaluateLazy", in @jl4-core@.
+loadCheckedEvaluated :: EvalConfig -> FilePath -> IO ([Text], Maybe (LoadedModule, [EvalDirectiveResult]))
+loadCheckedEvaluated evalConfig fp = do
+  (errs, loaded) <- loadWith Rules.evaluable evalConfig fp \ uri -> Shake.use Rules.EvaluateLazy uri
+  pure (errs, loaded >>= \ (lm, mResults) -> (,) lm <$> mResults)
+
+-- | One run of the pipeline on the file: the type check and, if the caller's
+-- test of it holds, whatever else the caller asks of the same run.
+loadWith :: (Rules.TypeCheckResult -> Bool) -> EvalConfig -> FilePath -> (NormalizedUri -> Action a) -> IO ([Text], Maybe (LoadedModule, a))
+loadWith accept evalConfig fp more = do
+  (errs, loaded) <- runOneshot evalConfig fp \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFileFromFS nfp
+    mTc <- Shake.use Rules.SuccessfulTypeCheck uri
+    case mTc of
+      Just tc | accept tc -> Just . (,) tc <$> more uri
+      _ -> pure Nothing
+  pure (errs, fmap (\ (tc, a) -> (MkLoadedModule {lmCheck = tc, lmImports = transitiveDeps tc}, a)) loaded)
 
 -- | Every module the checked one reaches through @IMPORT@, transitively, once
 -- each, in the order a depth-first walk of the imports first meets it

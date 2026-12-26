@@ -36,9 +36,22 @@ mom and dad `have a baby named` kid MEANS
 - A call uses the same word order as the definition.
 - Inputs can come before, between or after the words, so a function can be infix (``applicant `is entitled to` benefit``) or postfix (`n squared`).
 - A word of the name can be a quoted identifier with spaces, such as `` `is entitled to` ``, so the words can be legal phrases.
-- The words that are not inputs act as keywords of that function. When a call mixes inputs and words, L4 finds the function by those words.
+- The words that are not inputs act as keywords of that function. L4 finds the function by those words.
 
-An infix function can also be a later operand of a built-in operator such as `AND`, `OR`, `PLUS` or `EQUALS`:
+A word can be followed by more than one input, such as ``amount `kept between` minimum maximum``.
+
+**Example file:** [mixfix-inputs-example.l4](mixfix-inputs-example.l4)
+
+How L4 reads a call:
+
+- An input can be a call itself: ``2 `squared` `plus` 1`` is ``(2 `squared`) `plus` 1``, and ``double 3 `plus` 1`` is ``(double 3) `plus` 1``.
+- Inputs in a row, with no word between them, are each a name, a number or text, a field such as `claim's amount`, or something in parentheses. The last input can also be a call, or an expression such as `IF`, `CONSIDER` or `LET`.
+- Postfix calls can follow each other: `3 squared squared` is `81`.
+- Two infix calls in a row, such as ``1 `plus` 2 `plus` 3``, can be read two ways, so L4 asks for parentheses: ``(1 `plus` 2) `plus` 3``.
+- Functions that share a word can take different numbers of inputs after it. L4 uses the one that fits the call.
+- A call can go on to the next lines if they start in line with where the call starts, or further right. So a word can start a line, in line with the input before it.
+
+A call needs no parentheses next to a built-in operator such as `AND`, `OR`, `PLUS` or `EQUALS`, because it binds tighter than the operators in the precedence table. ``1 `plus` 2 TIMES 10`` is ``(1 `plus` 2) TIMES 10``. See [Precedence](../operators/README.md#precedence).
 
 ```l4
 GIVEN a IS A NUMBER
@@ -49,9 +62,9 @@ a `exceeds by at least` b MEANS a AT LEAST b
 #EVAL TRUE AND 5 `exceeds by at least` 3
 ```
 
-- The call needs no parentheses, because it binds tighter than the infix operators in the precedence table. See [Precedence](../operators/README.md#precedence).
-- All the words of the call must be on the operand's own line.
-- To spread a call over several lines, put it in parentheses and start a new line after the opening parenthesis.
+A function's first word is its name. A name defined close by, such as a `GIVEN` input, a `LET` or `WHERE` name, or a name in a `CONSIDER` pattern, hides a function whose first word is spelled the same: there, the name means itself. To call the function there, rename it. A function's later words are not hidden: where the call needs the word, it is the word.
+
+**Example file:** [mixfix-nearer-name-example.l4](mixfix-nearer-name-example.l4)
 
 Inside a rule, a name that is one of the rule's own `GIVEN` inputs is that input, even when it is also a word of a mixfix function in the file.
 In the example below, the rule `twice` has an input called `` `the day` ``, which is also the first word of the function ``the day n `days before` s``; inside `twice`, `` `the day` `` is the input, and `inc` is called with it.

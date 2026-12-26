@@ -1,0 +1,25 @@
+-- legalese/l4-ide#1358: the members of an EVERY have no source text of their own, and
+-- an unread duty of one is named by its place in the roll (`member 1 of 2`), not by
+-- the heap addresses of its fields.
+
+IMPORT prelude
+
+DECLARE Step IS ONE OF go, stop, pay
+DECLARE Person HAS
+  name IS A STRING
+  n IS A NUMBER
+
+team MEANS LIST (Person "Ann" 1), (Person "Bob" 2)
+
+GIVETH A DEONTIC Person Step
+`lost fork` MEANS
+       ((PARTY (Person "Carol" 3) MAY go WITHIN 10 HENCE BREACH BY (Person "Carol" 3))
+         RAND (EVERY p IN team
+                 MUST stop
+                 WITHIN 5
+                 UPON EACH
+                 HENCE COMMIT `stopped` IS TRUE HENCE FULFILLED))
+  ROR  (PARTY (Person "Erin" 5) MAY go WITHIN 10 HENCE BREACH BY (Person "Erin" 5))
+
+#TRACE `lost fork` AT 0 WITH
+  WAITUNTIL 0

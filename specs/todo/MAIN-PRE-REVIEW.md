@@ -69,7 +69,7 @@ Wait on the PID, never `pgrep` by name: the waiting shell matches itself. Run on
 
 **Main is not unstable.** They differ by thousands of commits. Main has no `CLAUDE.md`, no `etc/verify-branch.sh`, no `etc/*.mjs` checkers, no `prettyLayout` round-trip test, no golden path scrubber and no `jl4-lsp` test suite, and `jl4-wasm` is not in its `cabal.project`. Do not run `verify-branch.sh` on `$H`. Main's gate is its CI: `cabal test all` with `JL4_LIBRARY_PATH` pinned; `./doc/test-docs.sh` with `$H`'s `l4` first on `PATH` (the script uses whatever `l4` is on `PATH`); `npx prettier@3.4.2 --check` over changed files. Main's CI runs the Haskell job only when `*.hs`, `*.cabal`, `cabal.project`, `jl4-core/libraries/**` or `doc/**` change, so a PR that touches only `jl4/examples/**` gets no Haskell CI and your run is the only one.
 
-The repo's rulebook is `git show {UNSTABLE}:CLAUDE.md`.
+Read the guide at the revision under review with `git show {UNSTABLE}:AGENTS.md`. For revisions before the guides were combined, the numbered rules are in `git show {UNSTABLE}:CLAUDE.md`.
 
 ## Lenses
 
@@ -82,7 +82,7 @@ Collect every reference in the diff, the PR body and each commit message (`git l
 - **Commit hash:** `git merge-base --is-ancestor <sha> {HEAD}`. Otherwise the text must say where it lives, and `--is-ancestor <sha> {UNSTABLE}` must succeed.
 - **Function, type, constructor, flag, message:** `git grep -n` at `{HEAD}`.
 - **Spec file or §section:** the file exists at `{HEAD}` and has the heading. Main has under half of unstable's specs; most of `specs/todo/`, and `CLAUDE.md`, are unstable-only.
-- **`#N`** is a legalese PR. Read its `baseRefName`: "fixed by #N" where #N merged into `unstable` is no fix on main. Issues live in `smucclaw/l4-ide` and must be written so; a bare `#N` meant as an issue is a finding.
+- **`#N`** means `legalese/l4-ide`, a pull request or an issue. For a pull request, read its `baseRefName`: "fixed by #N" where #N merged into `unstable` is no fix on main. An issue filed before 2026-12-17 is cited as `smucclaw/l4-ide#N`, and a bare `#N` meant as one of those is a finding.
 - **"Tested" and "Independence" claims:** re-run them and compare counts.
 
 ### 2. Silent behaviour change
@@ -115,7 +115,7 @@ A user-facing change (syntax, verb, flag, diagnostic, output field) needs a page
 
 ### 7. Repo rules main does not carry
 
-From unstable's `CLAUDE.md`:
+From the numbered sections of unstable's contributor guide:
 
 - **Unstable first** (§1; D9.1 in `specs/todo/RELEASE-MODEL-SPEC.md`): main takes topic PRs carved from unstable. Mark each hunk carried, adapted or main-only against `{UNSTABLE}`; a main-only hunk needs a stated reason. Test every defect you find on `{UNSTABLE}` too, because the prerelease shelf ships from unstable.
 - **Goldens** (§3.1): a new `.l4` under main's globs (`jl4/tests/Main.hs`) ships its goldens; read them. `grep -l /Users/` over added goldens: main has no path scrubber, so an absolute path passes locally and fails in CI forever (§3.1.1).

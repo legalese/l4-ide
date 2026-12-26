@@ -1,0 +1,12 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/own-local-operators.l4
+
+Decision `a local sum over a year`  (own-local-operators.l4:9:1-18:36)
+  NOT COVERED: out of fragment: the local definition `__PLUS__` takes parameters.
+
+Decision `a let conjunction`  (own-local-operators.l4:20:1-24:52)
+  NOT COVERED: out of fragment: a call to `__AND__`.
+
+Decision `a let negation`  (own-local-operators.l4:26:1-30:58)
+  NOT COVERED: out of fragment: a call to `__NOT__`.
+
+Coverage: NOTHING COVERED; NOT COVERED: `a local sum over a year`, `a let conjunction`, `a let negation`.

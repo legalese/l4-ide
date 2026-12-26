@@ -1,0 +1,41 @@
+-- Probe for source-patterns entry 5.12. The wording is invented for this probe (an equipment-hire agreement):
+--   "The Hirer will name an operator for the machine. The name is due 3 days after the booking date."
+-- The duty exists whether or not a booking date is known, and the booking date, when there is one, times it.
+-- Run it with `l4 run`: it uses DATE timestamps and `WITHIN … OF`, which `unstable` reads and `main` 1.7.116 does not.
+IMPORT daydate
+
+DECLARE Role IS ONE OF Hirer, Owner
+DECLARE Act IS ONE OF `name an operator`, `confirm the booking`, `inspect the depot`
+
+-- (D) the duty to name an operator is outright; a booking date, when there is one, times it
+GIVEN `booking date` IS A MAYBE DATE
+GIVETH A DEONTIC Role Act
+`The Hirer names an operator` MEANS
+  CONSIDER `booking date`
+    WHEN JUST d THEN PARTY Hirer MUST `name an operator` WITHIN 3 OF d
+    WHEN NOTHING THEN PARTY Hirer MUST `name an operator`
+
+-- (C) the chain, for comparison: the duty arises only when the Owner confirms a booking
+GIVETH A DEONTIC Role Act
+`The chain` MEANS
+  PARTY Owner MAY `confirm the booking`
+  HENCE PARTY Hirer MUST `name an operator` WITHIN 3
+
+-- (D), booked 10 May: the name is given on 13 May: FULFILLED
+#TRACE `The Hirer names an operator` (JUST (Date 10 5 2026)) AT (Date 10 5 2026) WITH
+  PARTY Hirer DOES `name an operator` AT (Date 13 5 2026)
+-- (D), booked 10 May: the name is given on 14 May: DEONTIC BREACHED
+#TRACE `The Hirer names an operator` (JUST (Date 10 5 2026)) AT (Date 10 5 2026) WITH
+  PARTY Hirer DOES `name an operator` AT (Date 14 5 2026)
+-- (D), no booking date, and the Owner inspects the depot on 20 June: the duty is still owed, not late
+#TRACE `The Hirer names an operator` NOTHING AT (Date 10 5 2026) WITH
+  PARTY Owner DOES `inspect the depot` AT (Date 20 6 2026)
+-- (D), no booking date, the Hirer names an operator on 1 September: FULFILLED
+#TRACE `The Hirer names an operator` NOTHING AT (Date 10 5 2026) WITH
+  PARTY Hirer DOES `name an operator` AT (Date 1 9 2026)
+-- (C), no booking is confirmed, the Hirer names an operator on 1 September: what does the chain say?
+#TRACE `The chain` AT (Date 10 5 2026) WITH
+  PARTY Hirer DOES `name an operator` AT (Date 1 9 2026)
+-- (C), no booking is confirmed and time passes: is the Hirer ever bound?
+#TRACE `The chain` AT (Date 10 5 2026) WITH
+  (WAITUNTIL (Date 20 6 2026))

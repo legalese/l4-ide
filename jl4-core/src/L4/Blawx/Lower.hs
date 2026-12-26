@@ -13,7 +13,8 @@
 --   → 'rfSort', 'RCall' → callee 'rpResult', 'REval'\/aggregate → number,
 --   'RFindAll' → list), driving @REq@\/@RNeq@ dispatch and declaration typing;
 -- * negation dispatch by callee kind (R5): 'RInput' → classical @-p@,
---   'RComputed'\/'RAuxiliary' → NAF @not p@;
+--   'RComputed'\/'RAuxiliary' → the classical dual @-p@ built from the
+--   decision's own rules ('dualise'), never NAF;
 -- * skolemisation of query subjects (one constant per @(rqId, rvId)@);
 -- * Blawx-specific rejections, each a named diagnostic: relationship arity
 --   above 10, 'RUnstratified', 'RMod', non-integral literals while the R7
@@ -220,8 +221,16 @@ lowerBlawx prog0 = do
   -- synthesised generator predicates go through the same mangling and
   -- collision check as everything else.
   env0 <- buildEnv prog0
-  let prog = factorFindAlls env0 prog0
-  env1 <- buildEnv prog
+  let prog1 = factorFindAlls env0 prog0
+  -- A rule that negates a computed decision gets that decision's classical
+  -- dual (see 'dualise'); the auxiliary predicates it mints join the program
+  -- here, so they go through the same mangling and collision check as
+  -- everything else. A program that negates no decision passes through
+  -- untouched.
+  env1a <- buildEnv prog1
+  (prog, duals, dualAux) <- dualise env1a prog1
+  env1b <- buildEnv prog
+  let env1 = env1b { envDualised = Map.keysSet duals, envDualAux = dualAux }
   -- String-literal atoms are collected program-wide BEFORE any conversion:
   -- the mangling ("foo bar" → foo_bar) is not injective, so two distinct
   -- spellings landing on one atom must be a named rejection, not a silent
@@ -241,7 +250,16 @@ lowerBlawx prog0 = do
                  | p <- exported
                  ]
       numbered = sectionNumbers secTexts
-      secOf    = sectionAssignment prog [ (a.saPred, a.saNumber) | a <- numbered ]
+      secOf0   = sectionAssignment prog [ (a.saPred, a.saNumber) | a <- numbered ]
+      -- A helper 'dualise' minted completes one decision's complement, so it is
+      -- filed with that decision and not with whichever export reached the
+      -- decision first: its justification cites the provision that defines the
+      -- decision.
+      secOf    = foldl' (\m e -> case Map.lookup e.redFrom.rnUnique m of
+                          Just n | e.redTo.rnUnique `Set.member` dualAux ->
+                            Map.insert e.redTo.rnUnique n m
+                          _ -> m)
+                        secOf0 prog.rpgDeps
   -- one BSection per DISTINCT number, ascending, its text the remainders of the
   -- decisions that pinned it joined in export order (see 'sectionNumbers'), and
   -- guarded so it cannot extend the index we write in front of it
@@ -250,7 +268,7 @@ lowerBlawx prog0 = do
   secList <- sectionTexts numbered
   let firstSec = case secList of (n, _) : _ -> n; [] -> 1
   declBlocks <- declarations env prog
-  ruleBySec  <- ruleBlocks env prog secOf firstSec
+  ruleBySec  <- ruleBlocks env duals prog secOf firstSec
   qtests     <- collectE [ convertQuery env q | q <- prog.rpgQueries ]
   interview  <- interviewTest env prog exported
   let tests = qtests <> maybeToList interview
@@ -425,6 +443,14 @@ data Env = MkEnv
     -- so a consumer that needs to tell a record from an abstract category looks
     -- the name up here — which is what 'recordInSort' does, and the reason
     -- 'recordIdentity' refuses the first and admits the second.
+  , envDualised :: !(Set Unique)
+    -- ^ the decisions whose classical dual @-p@ the lowering writes ('dualise'),
+    -- empty until 'lowerBlawx' fills it. A negated decision outside this set has
+    -- no lowering at all, and 'convertGoals' says so rather than writing @not p@.
+  , envDualAux :: !(Set Unique)
+    -- ^ the auxiliary predicates 'dualise' minted. Rules only, no declaration
+    -- block: they are the lowering's own scaffolding, not something an author
+    -- states a fact about, so they stay out of the ontology.
   }
 
 buildEnv :: RelProgram -> Either [LowerError] Env
@@ -441,6 +467,8 @@ buildEnv prog = do
     , envFieldCat  = Map.fromList
         [ (f.rfName.rnUnique, r.rrName) | r <- prog.rpgRecords, f <- r.rrFields ]
     , envDeclRecords = Set.fromList [ r.rrName.rnUnique | r <- prog.rpgRecords ]
+    , envDualised  = Set.empty   -- filled by 'dualise' in 'lowerBlawx'
+    , envDualAux   = Set.empty
     }
  where
   entities =
@@ -722,6 +750,460 @@ factorFindAlls env prog =
     pure nm
 
 -- ---------------------------------------------------------------------------
+-- Negated decisions: the classical dual (R5, #1177)
+-- ---------------------------------------------------------------------------
+
+-- | Give every computed decision that some rule negates a classical dual, so
+-- that @NOT d(…)@ lowers to @-d(…)@ and never to @not d(…)@.
+--
+-- __Why not @not d@.__ Negation as failure succeeds whenever @d@ cannot be
+-- shown, and one reason it cannot be shown is that an input @d@ reads was never
+-- answered. The export then says \"yes\" where L4's own evaluator stops with
+-- \"I needed to know the value of …\", and the header of every s(CASP) dump
+-- promises the opposite (R5: an input that is neither asserted, denied nor abducible
+-- yields no model). Negating an input is already classical, @-p@, which needs a
+-- stated \"no\"; negating a decision now needs a /proved/ \"no\" in the same way.
+--
+-- __The dual.__ A decision is a disjunction of clauses, so @-d@ holds when every
+-- clause fails, and a clause (a conjunction) fails at its first goal that fails
+-- with everything before it holding. For each /test/ goal of a clause the dual
+-- has one rule: the goals before it, unchanged and positive, then the
+-- complement of the test —
+--
+-- * @p@ gives @-p@, and @-p@ gives @p@;
+-- * a comparison gives the complementary operator (@=@ gives @blawx_diseq@);
+-- * @not c@ gives @c@, and @c@ gives @-c@, recursively for a computed @c@;
+-- * a boolean field gives the field's other sign.
+--
+-- A /producer/ is never complemented: a projection of a field, a call that returns
+-- a value, an arithmetic goal, a collected list. It is functional, so it stays
+-- positive in the prefix, and an unanswered field therefore still gives no
+-- model. The prefix keeps the tests before the failing one as well, in the
+-- clause's own order, and that is what stops the dual from answering where L4
+-- is stuck on a guard: @IF a THEN b ELSE c@ is stuck on an unanswered @a@ even
+-- when @b@ and @c@ are both false, and its two clauses are refuted by
+-- @-a@ or @a, -b@, and by @a@ or @-a, -c@, none of which holds while @a@ is
+-- unanswered.
+--
+-- __Size.__ One rule per test, so linear in the decision. A decision with one
+-- clause writes those rules as the rules of @-d@. With several clauses each is
+-- inlined into the single rule of @-d@ when it has one test, and otherwise
+-- becomes an auxiliary predicate (@\<d\> clause 2 fails@) that holds when that
+-- clause fails; @-d@ is then their conjunction. No conversion to conjunctive
+-- normal form happens, so nothing is exponential.
+--
+-- __Where the export may say less than L4, and never more.__ L4 decides a
+-- conjunction or a disjunction from either side (measured: @NOT (a AND FALSE)@
+-- is TRUE with @a@ unanswered, and @NOT (a AND TRUE)@ is stuck on @a@), and the
+-- export reads a clause in order, so for @NOT (a AND b)@ with @a@ unanswered
+-- and @b@ denied L4 answers and the export has no model. An answer where L4
+-- is stuck is what this pass exists to prevent: a model for @-d@ means every
+-- clause was refuted, from answered inputs only, by a test that comes before
+-- any test left unanswered. The shapes tried are in
+-- @jl4\/examples\/blawx\/negated-decision*.l4@.
+--
+-- __What is refused, by name__, because the export does not build a complement
+-- for it (for some of these a sound one exists):
+--
+-- * a recursive decision, or a head that is not distinct variables;
+-- * a goal over a variable that no field or call of the clause fixes (an
+--   existential choice: its complement is \"for every\");
+-- * a collected list (@findall@) built from fields that are inputs, which is
+--   silently short when an input is unanswered — the failure this pass exists
+--   to remove;
+-- * a boolean field that is not tested for TRUE or FALSE, or a bare boolean.
+--
+-- Nothing falls back to @not p@.
+--
+-- Decided by Claude 2026-12-25, accepted by Meng 2026-12-26. The ruled R5 (2026-08-18)
+-- said NOT over a computed decision is @not p@ and left classical complements
+-- for later \"driven by a corpus need\"; issue #1177 is that need, because the
+-- ruled behaviour breaks the ruled header.
+--
+-- Returns the program with the auxiliary predicates appended (and a dependency
+-- edge from each decision to its auxiliaries; 'lowerBlawx' files each auxiliary
+-- in its decision's section, R4), the classical-negative rules per decision,
+-- and the auxiliaries' identities.
+dualise :: Env -> RelProgram -> Either [LowerError] (RelProgram, Map Unique [RClause], Set Unique)
+dualise env prog
+  | Map.null negators = Right (prog, Map.empty, Set.empty)
+  | not (null final.dsErrs) = Left (reverse final.dsErrs)
+  | otherwise =
+      Right ( prog { rpgPreds = prog.rpgPreds <> reverse final.dsAux
+                   , rpgDeps  = prog.rpgDeps <> reverse final.dsDeps
+                   }
+            , final.dsRules
+            , Set.fromList [ p.rpName.rnUnique | p <- final.dsAux ]
+            )
+ where
+  preds = Map.fromList [ (p.rpName.rnUnique, p) | p <- prog.rpgPreds ]
+
+  isDecision n = case Map.lookup n.rnUnique env.envPredKind of
+    Just RInput -> False
+    Just _      -> True
+    Nothing     -> False
+
+  -- the decisions some clause negates, and the predicates that do it
+  negators :: Map Unique [Text]
+  negators = Map.fromListWith (flip (<>))
+    [ (n.rnUnique, [p.rpName.rnBase])
+    | p <- prog.rpgPreds
+    , cl <- p.rpClauses
+    , n <- notCalled cl.rcBody
+    , isDecision n
+    ]
+
+  readers = inputReaders env prog
+  collectors = openCollectors env prog readers
+
+  -- fresh variables start above every id the middle-end minted
+  firstFree = 1 + maximum
+    ( 0 : [ v.rvId
+          | p <- prog.rpgPreds
+          , cl <- p.rpClauses
+          , v <- concatMap termVars cl.rcHead <> concatMap goalVars cl.rcBody
+          ] )
+
+  final = execState (work (Map.keys negators)) MkDualSt
+    { dsNext = firstFree, dsFresh = 1, dsDone = Set.empty
+    , dsAux = [], dsDeps = [], dsRules = Map.empty, dsErrs = [], dsCalledBy = Map.empty }
+
+  work [] = pure ()
+  work (u : us) = do
+    st <- get
+    if u `Set.member` st.dsDone
+      then work us
+      else do
+        put st { dsDone = Set.insert u st.dsDone }
+        needs <- planDecision u
+        modify' $ \st' -> st'
+          { dsCalledBy = foldl' (\m n -> Map.insertWith (flip (<>)) n [u] m) st'.dsCalledBy needs }
+        work (needs <> us)
+
+  -- Plan one decision. Returns the decisions whose own negation the plan now
+  -- needs (the complement of a call to @c@ is a negated call to @c@).
+  planDecision u = case Map.lookup u preds of
+    Nothing -> pure []
+    Just d -> case shapeProblem d of
+      Just why -> [] <$ refuse d why
+      Nothing ->
+        let perClause = [ (i, dualBodies env readers collectors cl) | (i, cl) <- zip [1 :: Int ..] d.rpClauses ]
+            problems = [ "in its clause " <> Text.textShow i <> " " <> why | (i, Left why) <- perClause ]
+            plans = [ r | (_, Right r) <- perClause ]
+        in case problems of
+             why : _ -> [] <$ refuse d why
+             []      -> build d plans
+
+  shapeProblem d
+    | d.rpRecursion /= RNonRecursive = Just "it is recursive"
+    | isJust d.rpResult = Just "it returns a value and not a truth value"
+    | null d.rpClauses = Just "it has no rules"
+    | not (all plainHead d.rpClauses) =
+        Just "a rule of it has something other than distinct variables as its arguments"
+    | otherwise = Nothing
+  plainHead cl =
+    let ids = [ v.rvId | RTVar v <- cl.rcHead ]
+    in length ids == length cl.rcHead && length (nubOrd ids) == length ids
+
+  -- A refusal says how the decision came to need a complement: a rule negates
+  -- it, or a decision whose complement is needed calls it. It names the rule
+  -- that negates, so the author knows which one to restate.
+  refuse d why = do
+    st <- get
+    let nameOf n = maybe "?" (.rpName.rnBase) (Map.lookup n preds)
+        quoted ts = Text.intercalate ", " [ "`" <> t <> "`" | t <- nubOrd ts ]
+        -- (how the decision is reached, the decision some rule negates, the rules that negate it)
+        reached seen n = case Map.findWithDefault [] n negators of
+          cs@(_ : _) -> ("is negated (in " <> quoted cs <> ")", n, cs)
+          [] -> case [ c | c <- Map.findWithDefault [] n st.dsCalledBy, not (c `Set.member` seen) ] of
+            c : _ ->
+              let (how, root, cs) = reached (Set.insert n seen) c
+              in ("is called by `" <> nameOf c <> "`, which " <> how, root, cs)
+            [] -> ("is negated", n, [])
+        (how0, root0, callers0) = reached Set.empty d.rpName.rnUnique
+        base = d.rpName.rnBase
+        advice
+          | collectedInputsFragment `Text.isInfixOf` why =
+              "Writing the condition another way does not remove this: a total over a list \
+              \collected from input fields is short without saying so whether or not a NOT \
+              \is in front of it, and the export does not yet refuse the form without one"
+          | otherwise =
+              "Restate " <> quoted callers0 <> " so that it does not negate `" <> nameOf root0
+                <> "`, or write the negated condition out in the rule that needs it"
+        err = blawxErr base d.rpProv.rpvRange
+          (LEUnsupported "negated decision with no complement built (Blawx)")
+          ( "`" <> base <> "` " <> how0
+              <> ". The export writes a negated decision as its classical complement, worked \
+                 \out from the decision's own rules so that an unanswered input gives no \
+                 \model, and it does not build one for `" <> base <> "`, because "
+              <> why <> ". It does not write negation as failure instead. " <> advice )
+    put st { dsErrs = err : st.dsErrs }
+
+  -- Write the rules of -d, given for each clause its dual bodies and the
+  -- decisions those bodies need negated in turn. Returns the decisions that
+  -- are still needed once the rules are written.
+  build d plans
+    | any null bodies = [] <$ record d []   -- some clause cannot fail: -d never holds
+    | otherwise = case (d.rpClauses, bodies) of
+        ([cl], [bs]) -> needs <$ record d [ ruleOf cl b | b <- bs ]
+        (cl1 : _, _) -> do
+          let heads1 = cl1.rcHead
+          parts <- forM (zip3 [1 :: Int ..] d.rpClauses bodies) $ \(i, cl, bs) ->
+            case bs of
+              [b] -> inlineBody i cl heads1 b
+              _   -> (: []) <$> auxCall d i cl heads1 bs
+          needs <$ record d [ ruleOf cl1 (concat parts) ]
+        ([], _) -> pure []
+   where
+    bodies = map fst plans
+    needs = concatMap snd plans
+  ruleOf cl b = MkRClause
+    { rcHead = cl.rcHead, rcBody = b, rcGuardPrefix = 0, rcProv = cl.rcProv }
+  record d rs = modify' $ \st -> st { dsRules = Map.insert d.rpName.rnUnique rs st.dsRules }
+
+  -- Clause 1 keeps its own variables; a later clause is renamed onto clause
+  -- 1's head variables, with fresh names for its own, so that the conjunction
+  -- of several clauses in one rule cannot share a variable by accident.
+  inlineBody i cl heads1 b
+    | i == 1 = pure b
+    | otherwise = do
+        let headMap = [ (hv.rvId, h1) | (RTVar hv, RTVar h1) <- zip cl.rcHead heads1 ]
+            headIds = map fst headMap
+            locals = nubOrdOn (.rvId)
+              [ v | v <- concatMap goalVars b, v.rvId `notElem` headIds ]
+        fresh <- forM locals $ \v -> do
+          st <- get
+          put st { dsNext = st.dsNext + 1 }
+          pure (v.rvId, MkRVar { rvId = st.dsNext, rvHint = v.rvHint })
+        let m = Map.fromList (headMap <> fresh)
+        pure (map (substGoal m) b)
+
+  -- A clause that fails in more than one way becomes a predicate of its own:
+  -- one rule per way, over the clause's own head, called with the head of -d.
+  auxCall d i cl heads1 bs = do
+    st <- get
+    let u = MkUnique
+              { sort = 'd'   -- 'd' for dual; 'b' is the findall generators', 'x' the middle-end's
+              , unique = st.dsFresh
+              , moduleUri = d.rpProv.rpvUnique.moduleUri
+              }
+        base = d.rpName.rnBase <> " clause " <> Text.textShow i <> " fails"
+        nm = MkRName { rnText = base, rnBase = base, rnUnique = u }
+        aux = MkRPred
+          { rpName      = nm
+          , rpKind      = RAuxiliary
+          , rpParams    = d.rpParams
+          , rpResult    = Nothing
+          , rpRecursion = RNonRecursive
+          , rpClauses   = [ ruleOf cl b | b <- bs ]
+          , rpExported  = False
+          , rpDesc      = Nothing
+          , rpNlg       = Nothing
+          , rpRef       = Nothing
+          , rpProv      = MkRProv { rpvUnique = u, rpvRange = cl.rcProv.rpvRange }
+          }
+    put st
+      { dsFresh = st.dsFresh + 1
+      , dsAux   = aux : st.dsAux
+      , dsDeps  = MkRDepEdge { redFrom = d.rpName, redTo = nm, redSign = RPositive } : st.dsDeps
+      }
+    pure (RCall nm heads1)
+
+data DualSt = MkDualSt
+  { dsNext  :: !Int                       -- ^ next fresh variable id
+  , dsFresh :: !Int                       -- ^ next ordinal for a minted predicate
+  , dsDone  :: !(Set Unique)
+  , dsAux   :: ![RPred]                   -- ^ minted predicates, newest first
+  , dsDeps  :: ![RDepEdge]                -- ^ newest first
+  , dsRules :: !(Map Unique [RClause])    -- ^ the rules of -d, per decision
+  , dsErrs  :: ![LowerError]              -- ^ newest first
+  , dsCalledBy :: !(Map Unique [Unique])
+    -- ^ for a decision whose complement a plan needed, the decisions whose
+    -- plans needed it, in the order they did; 'refuse' follows it up to a rule
+    -- that negates something, so the message can name one
+  }
+
+-- | The predicates a goal list negates, looking inside collected searches.
+notCalled :: [RGoal] -> [RName]
+notCalled = concatMap $ \case
+  RNotCall n _      -> [n]
+  RFindAll _ body _ -> notCalled body
+  _                 -> []
+
+-- | Does a goal read a stored field or an assumed input, directly or through a
+-- predicate known to ('acc')?
+readsInputGoal :: Env -> Set Unique -> RGoal -> Bool
+readsInputGoal env acc = \case
+  RProj {}          -> True
+  RCall n _         -> readsPred n
+  RNotCall n _      -> readsPred n
+  RFindAll _ body _ -> any (readsInputGoal env acc) body
+  _                 -> False
+ where
+  readsPred n =
+    Map.lookup n.rnUnique env.envPredKind == Just RInput || n.rnUnique `Set.member` acc
+
+-- | The predicates whose answer depends, directly or through the predicates
+-- they call, on a stored field or an assumed input.
+inputReaders :: Env -> RelProgram -> Set Unique
+inputReaders env prog = grow Set.empty
+ where
+  grow acc =
+    let acc' = Set.union acc $ Set.fromList
+          [ p.rpName.rnUnique
+          | p <- prog.rpgPreds
+          , any (any (readsInputGoal env acc) . (.rcBody)) p.rpClauses
+          ]
+    in if acc' == acc then acc else grow acc'
+
+-- | The predicates that collect a list ('RFindAll') out of goals that read an
+-- input, directly or through the predicates they call. A list built from
+-- partial answers is short without saying so, which is the failure the dual is
+-- there to remove, so a decision that depends on one has no complement.
+openCollectors :: Env -> RelProgram -> Set Unique -> Set Unique
+openCollectors env prog readers = grow Set.empty
+ where
+  grow acc =
+    let acc' = Set.union acc $ Set.fromList
+          [ p.rpName.rnUnique
+          | p <- prog.rpgPreds
+          , any (any (collects acc) . (.rcBody)) p.rpClauses
+          ]
+    in if acc' == acc then acc else grow acc'
+  collects acc = \case
+    RFindAll _ body _ -> any (readsInputGoal env readers) body || any (collects acc) body
+    RCall n _         -> n.rnUnique `Set.member` acc
+    RNotCall n _      -> n.rnUnique `Set.member` acc
+    _                 -> False
+
+-- | The ways one clause of a decision can fail, as rule bodies: for each test
+-- goal, the goals before it followed by its complement. Also the decisions
+-- whose own negation those bodies call for. 'Left' names, in the author's
+-- terms, the goal that has no complement.
+--
+-- Bound-before-use is the middle-end's invariant, so a variable is bound when a
+-- head parameter or an earlier goal gave it a value; a test over a variable that
+-- is not bound would be an existential choice, and its complement would be
+-- \"for every\".
+dualBodies :: Env -> Set Unique -> Set Unique -> RClause -> Either Text ([[RGoal]], [Unique])
+dualBodies env readers collectors cl = walk headIds [] cl.rcBody
+ where
+  headIds = Set.fromList [ v.rvId | RTVar v <- cl.rcHead ]
+
+  boolPred n = Map.lookup n.rnUnique env.envPredResult == Just Nothing
+  valuePred n = case Map.lookup n.rnUnique env.envPredResult of
+    Just (Just _) -> True
+    _             -> False
+  isInput n = Map.lookup n.rnUnique env.envPredKind == Just RInput
+
+  stranded bound ts = [ v | t <- ts, v <- termVars t, not (v.rvId `Set.member` bound) ]
+
+  strandedMsg :: Text -> [RVar] -> Either Text a
+  strandedMsg what (v : _) =
+    Left ( "it " <> what <> " over `" <> v.rvHint <> "`, which no field or call of the \
+           \rule fixes (an existential choice, whose complement would be \"for every\")" )
+  strandedMsg _ [] = Left "internal: no stranded variable"
+
+  -- a test goal: its complement closes one body, the goal itself joins the prefix
+  test bound prefix g dual needs rest = do
+    (more, ns) <- walk bound (prefix <> [g]) rest
+    pure ((prefix <> [dual]) : more, needs <> ns)
+
+  -- a producer: positive, in the prefix, makes its output variable available
+  producer bound' prefix g rest = walk bound' (prefix <> [g]) rest
+
+  walk _ _ [] = Right ([], [])
+  walk bound prefix (g : rest) = case g of
+    RProj subj f v
+      | Just RSBool <- Map.lookup f.rnUnique env.envFieldSort -> case (stranded bound [subj], rest) of
+          ([], u@(RUnify v' (RTBool b)) : rest') | v' == v -> do
+            (more, ns) <- walk (Set.insert v.rvId bound) (prefix <> [g, u]) rest'
+            pure ((prefix <> [g, RUnify v (RTBool (not b))]) : more, ns)
+          (vs@(_ : _), _) -> strandedMsg "reads a field" vs
+          _ -> Left ( "it reads the boolean field `" <> f.rnBase
+                        <> "` without testing it for TRUE or FALSE" )
+      | otherwise -> case stranded bound [subj] of
+          [] -> producer (Set.insert v.rvId bound) prefix g rest
+          vs -> strandedMsg "reads a field" vs
+    RCall n _
+      | n.rnUnique `Set.member` collectors -> Left (collectorMsg n)
+    RNotCall n _
+      | n.rnUnique `Set.member` collectors -> Left (collectorMsg n)
+    RCall n args
+      | boolPred n -> case stranded bound args of
+          [] -> test bound prefix g (RNotCall n args) [ n.rnUnique | not (isInput n) ] rest
+          vs -> strandedMsg ("calls `" <> n.rnBase <> "`") vs
+      | valuePred n, Just (ins, RTVar out) <- unsnoc args ->
+          case stranded bound ins of
+            [] | not (out.rvId `Set.member` bound) ->
+                   producer (Set.insert out.rvId bound) prefix g rest
+               | otherwise ->
+                   Left ( "it checks the value of `" <> n.rnBase
+                            <> "` against something already known" )
+            vs -> strandedMsg ("calls `" <> n.rnBase <> "`") vs
+      | otherwise -> Left ("it calls `" <> n.rnBase <> "`, which the export cannot place")
+    RNotCall n args -> case stranded bound args of
+      [] -> test bound prefix g (RCall n args) [] rest
+      vs -> strandedMsg ("negates `" <> n.rnBase <> "`") vs
+    RUnify v t -> case t of
+      RTBool _ -> Left "it tests a bare BOOLEAN value"
+      _ | v.rvId `Set.member` bound -> case stranded bound [t] of
+            [] -> test bound prefix g (RCmp RNeq (RTVar v) t) [] rest
+            vs -> strandedMsg "compares" vs
+        | otherwise -> case stranded bound [t] of
+            [] -> producer (Set.insert v.rvId bound) prefix g rest
+            vs -> strandedMsg "binds" vs
+    RMatch v c
+      | v.rvId `Set.member` bound -> test bound prefix g (RCmp RNeq (RTVar v) (RTAtom c)) [] rest
+      | otherwise -> strandedMsg "matches" [v]
+    RCmp op x y -> case stranded bound [x, y] of
+      [] -> test bound prefix g (RCmp (complementCmp op) x y) [] rest
+      vs -> strandedMsg "compares" vs
+    REval v _
+      | v.rvId `Set.member` bound -> Left "it checks an arithmetic result against something already known"
+      | otherwise -> producer (Set.insert v.rvId bound) prefix g rest
+    RFindAll _ body out
+      | any (readsInputGoal env readers) body ->
+          Left ( "it " <> collectedInputsFragment <> ", and a list built \
+                 \from partial answers is short without saying so" )
+      | otherwise -> producer (Set.insert out.rvId bound) prefix g rest
+    RAggregate _ _ out -> producer (Set.insert out.rvId bound) prefix g rest
+
+  collectorMsg n =
+    "it depends on `" <> n.rnBase <> "`, which " <> collectedInputsFragment
+      <> ", and a list built from partial answers is short without saying so"
+
+-- | What a refusal says of a list collected from input fields; 'dualise' tells
+-- this refusal from the others by it, because the usual advice (write the
+-- condition another way) does not help here.
+collectedInputsFragment :: Text
+collectedInputsFragment = "collects a list from fields that are inputs"
+
+-- | Rename the variables of a goal. Variables not in the map are kept.
+substGoal :: Map Int RVar -> RGoal -> RGoal
+substGoal m = \case
+  RCall n ts        -> RCall n (map st ts)
+  RNotCall n ts     -> RNotCall n (map st ts)
+  RProj s f v       -> RProj (st s) f (sv v)
+  RUnify v t        -> RUnify (sv v) (st t)
+  RMatch v c        -> RMatch (sv v) c
+  RCmp op x y       -> RCmp op (st x) (st y)
+  REval v e         -> REval (sv v) (sa e)
+  RFindAll t body o -> RFindAll (sv t) (map (substGoal m) body) (sv o)
+  RAggregate op l o -> RAggregate op (sv l) (sv o)
+ where
+  sv v = Map.findWithDefault v v.rvId m
+  st = \case
+    RTVar v    -> RTVar (sv v)
+    RTCons h t -> RTCons (st h) (st t)
+    t          -> t
+  sa = \case
+    RANum q     -> RANum q
+    RAVar v     -> RAVar (sv v)
+    RANeg e     -> RANeg (sa e)
+    RABin o l r -> RABin o (sa l) (sa r)
+
+-- ---------------------------------------------------------------------------
 -- Classification and declarations
 -- ---------------------------------------------------------------------------
 
@@ -868,7 +1350,11 @@ declarations env prog = do
   fieldAttrs <- collectE
     [ fieldAttribute r f | r <- prog.rpgRecords, f <- r.rrFields ]
   classified <- collectE
-    [ (p,) <$> classifyPred env p | p <- prog.rpgPreds, not (isFieldInput env p) ]
+    [ (p,) <$> classifyPred env p
+    | p <- prog.rpgPreds
+    , not (isFieldInput env p)
+    , not (p.rpName.rnUnique `Set.member` env.envDualAux)
+    ]
   let (inputCls, computedCls) = partition (\(p, _) -> p.rpKind == RInput) classified
   -- An input that 'classifyPred' cannot place has no Blawx image at all: no
   -- declaration block, no attribute selector, and no block in
@@ -1499,23 +1985,33 @@ sectionAssignment prog exported =
 -- section the module actually has, for a rule-bearing predicate no export
 -- reaches; before section numbers could be pinned it was the constant @1@,
 -- which a pinned module need not own.
-ruleBlocks :: Env -> RelProgram -> Map Unique Int -> Int -> Either [LowerError] (Map Int [BBlock])
-ruleBlocks env prog secOf dflt = do
-  rules <- collectE
-    [ fmap (sec,) (convertClause env p (bSec sec) cl)
+--
+-- A decision some rule negates also carries its classical-negative rules
+-- (@duals@, from 'dualise'); they follow its positive clauses and are filed
+-- under the same section, so the justification a reader opens for @-p@ cites
+-- the provision that defines @p@.
+ruleBlocks
+  :: Env -> Map Unique [RClause] -> RelProgram -> Map Unique Int -> Int
+  -> Either [LowerError] (Map Int [BBlock])
+ruleBlocks env duals prog secOf dflt = do
+  rules <- collectE $ concat
+    [ [ fmap (sec,) (convertClause True env p (bSec sec) cl) | cl <- p.rpClauses ]
+        <> [ fmap (sec,) (convertClause False env p (bSec sec) cl)
+           | cl <- Map.findWithDefault [] p.rpName.rnUnique duals ]
     | p <- prog.rpgPreds
     , not (null p.rpClauses)
     , let sec = Map.findWithDefault dflt p.rpName.rnUnique secOf
-    , cl <- p.rpClauses
     ]
   pure (Map.fromListWith (flip (<>)) [ (sec, [b]) | (sec, b) <- rules ])
 
 -- | Per-clause conversion: name the variables, recover their sorts, prepend
--- the category guards, then map the goals. A clause with no conditions at
+-- the category guards, then map the goals. @sign@ is the sign of the conclusion:
+-- 'True' for a decision's own clause, 'False' for one of the classical-negative
+-- rules 'dualise' wrote for it. A clause with no conditions at
 -- all lowers to a fact block rather than the generator's degenerate
 -- @\") :- .\"@ rule — see the module header (stage-C decisions).
-convertClause :: Env -> RPred -> BSectionRef -> RClause -> Either [LowerError] BBlock
-convertClause env p sec cl = do
+convertClause :: Bool -> Env -> RPred -> BSectionRef -> RClause -> Either [LowerError] BBlock
+convertClause sign env p sec cl = do
   headAtom <- atomOf env p.rpName
   let names = nameVars (concatMap termVars cl.rcHead <> concatMap goalVars cl.rcBody)
       sorts = varSorts env p cl
@@ -1524,10 +2020,10 @@ convertClause env p sec cl = do
   guards    <- categoryGuards env cctx p cl
   body      <- convertGoals env cctx cl.rcBody
   pure $ case guards <> body of
-    [] -> BFact True headAtom headTerms
+    [] -> BFact sign headAtom headTerms
     conds -> BAttributedRule MkBRule
       { brSection    = sec
-      , brConclusion = MkBConclusion { bcSign = True, bcPred = headAtom, bcArgs = headTerms }
+      , brConclusion = MkBConclusion { bcSign = sign, bcPred = headAtom, bcArgs = headTerms }
       , brConditions = conds
       , brDefeasible = False
         -- Mode A has no applicability layer; see IR.brInapplicable
@@ -1583,11 +2079,23 @@ convertGoals env cctx = go
     RNotCall n args -> do
       a  <- atomOf env n
       ts <- collectE (map (convertTerm env cctx) args)
-      -- R5: an input predicate's absence must fail loudly (classical -p);
-      -- a computed/auxiliary decision is a total definition (NAF not p)
-      pure $ case Map.lookup n.rnUnique env.envPredKind of
-        Just RInput -> [BGCall False a ts]
-        _           -> [BGNaf a ts]
+      -- R5: an input predicate's absence must fail loudly, so NOT over an input
+      -- is classical -p. NOT over a computed or auxiliary decision is -p too,
+      -- through the dual 'dualise' wrote from that decision's own rules, which
+      -- holds only when the decision is provably false; negation as failure
+      -- would also hold when an input it reads is merely unanswered (#1177).
+      --
+      -- Decided by Claude 2026-12-25, accepted by Meng 2026-12-26: there is no
+      -- fallback to @not p@. A decision with no dual is refused by 'dualise'
+      -- before this runs, so the last arm is unreachable.
+      case Map.lookup n.rnUnique env.envPredKind of
+        Just RInput -> pure [BGCall False a ts]
+        _ | n.rnUnique `Set.member` env.envDualised -> pure [BGCall False a ts]
+          | otherwise ->
+              Left [ blawxErr cctx.ccFn Nothing
+                       (LEUnsupported "internal: negated decision without a dual")
+                       ( "`" <> n.rnBase <> "` is negated here and 'dualise' wrote no \
+                         \classical complement for it" ) ]
     RProj _ f _ ->
       -- unreachable: 'go' consumes every RProj before delegating to 'one'
       Left [ blawxErr cctx.ccFn Nothing
@@ -2023,18 +2531,35 @@ convertQuery env q = do
 -- * the test is named @interview@ and rides last, after the per-directive
 --   tests; the tier-1 harness skips it when pairing tests with oracles (it
 --   has no L4 oracle — abduction is not evaluation).
+--
+-- * a boolean input is declared abducible in both signs (@#abducible p(X).@ and
+--   @#abducible -p(X).@). With only the positive one, a decision reached
+--   through a classical negation (@-p@, of an input or, since #1177, of a
+--   decision) had no answer in this test: run under s(CASP) 1.1.4, the
+--   interview of rodents.l4 had one before #1177 and none after it, and
+--   alcohol.l4's never had one; with both, each has one (measured). The
+--   negative abducible is an @assume@ block holding a @logical_negation@, and
+--   the headless fixpoint harness regenerates it byte for byte. A value-typed
+--   input is never negated, so it keeps its one declaration. Decided by Claude
+--   2026-12-25, accepted by Meng 2026-12-26.
 interviewTest :: Env -> RelProgram -> [RPred] -> Either [LowerError] (Maybe BTest)
 interviewTest env prog exported = case (inputs, exported) of
   ([], _)         -> Right Nothing
   (_, [])         -> Right Nothing  -- unreachable: lowerBlawx rejects no-export
   (_, first0 : _) -> do
     catAbds <- collectE
-      [ (\a -> BAbducible a [BTVar (MkBVar "X")]) <$> atomOf env cat
+      [ (\a -> BAbducible True a [BTVar (MkBVar "X")]) <$> atomOf env cat
       | cat <- cats
       ]
-    inpAbds <- collectE
-      [ (\a -> BAbducible a (map (BTVar . MkBVar) (declVars (inputArity p))))
-          <$> atomOf env p.rpName
+    -- A boolean input is declared abducible in both signs, the positive one
+    -- first: a rule that negates it (@-p@, which is what @NOT@ over an input or
+    -- a decision becomes) can only be satisfied in the interview by assuming
+    -- the negative.
+    inpAbds <- collectE $ concat
+      [ [ (\a -> BAbducible sgn a (map (BTVar . MkBVar) (declVars (inputArity p))))
+            <$> atomOf env p.rpName
+        | sgn <- True : [ False | isBooleanInput p ]
+        ]
       | p <- inputs
       ]
     qAtom <- atomOf env first0.rpName
@@ -2069,6 +2594,11 @@ interviewTest env prog exported = case (inputs, exported) of
       Just RSBool -> 0
       Just _      -> 1
       Nothing     -> 0
+  -- Truth rides the sign of a boolean input, so only it has a negative.
+  isBooleanInput p = case p.rpResult of
+    Nothing       -> True
+    Just RSBool   -> True
+    Just _        -> False
   declVars n
     | n <= 2    = take n ["X", "Y"]
     | otherwise = take n ["A","B","C","D","E","F","G","H","I","J"]

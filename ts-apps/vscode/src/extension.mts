@@ -16,7 +16,17 @@ import { PanelManager } from './webview-panel.js'
 import { VSCodeL4LanguageClient } from './vscode-l4-language-client.js'
 import { McpProxy, registerL4McpServerDefinitionProvider } from './mcp-proxy.js'
 import { registerLanguageModelTools } from './lm-tools.js'
-import { installL4Cli, maybeOfferInstallL4Cli } from './install-cli.js'
+import {
+  findBundledCli,
+  installL4Cli,
+  maybeOfferInstallL4Cli,
+} from './install-cli.js'
+import {
+  serverCommand,
+  serverOnPath,
+  usersServerPath,
+  type ServerCommand,
+} from './server-command.js'
 
 import { RenderAsLadderInfo, VersionedDocId } from '@repo/viz-expr'
 import { Schema } from 'effect'
@@ -24,7 +34,10 @@ import type { WebviewTypeMessageParticipant } from 'vscode-messenger-common'
 import { Messenger } from 'vscode-messenger'
 import {
   RenderAsLadder,
+  ApplyLadderAnswers,
+  OpenCallInTab,
   WebviewFrontendIsReadyNotification,
+  RequestRevealLocation,
   AddInspectorResult,
   SyncInspectorResults,
   ToggleSimplify,
@@ -40,12 +53,15 @@ import {
   type StateGraphResponse,
 } from 'jl4-client-rpc'
 import { cmdRenderResult, cmdStateGraph } from './commands.js'
+import { AskMePanel, cmdAskMe } from './ask-panel.js'
+import { RuleTabs } from './rule-tabs.js'
 import {
   EMBEDDED_LIBRARY_SCHEME,
   embeddedLibraryProvider,
   l4DocumentSelector,
 } from './embedded-library.js'
 import { StateGraphPanel } from './state-graph-panel.js'
+import { settingsForServer } from './prove-setting.js'
 import {
   SidebarProvider,
   SIDEBAR_WEBVIEW_TYPE,
@@ -57,6 +73,7 @@ import { ServiceClient } from './service-client.js'
 import {
   AiClient,
   BuiltinTools,
+  WorkerDocxEngine,
   ChatService,
   FileConversationStore,
   McpToolClient,
@@ -66,6 +83,10 @@ import { AiLogger } from './ai/logger.js'
 import { vscodeAiEndpoint } from './ai/ai-endpoint.js'
 import { registerChatParticipant } from './chat-participant.js'
 import { registerAiChatHandlers } from './ai/register.js'
+import {
+  SESSION_HISTORY_VIEW_TYPE,
+  SessionHistoryProvider,
+} from './ai/session-history.js'
 import { commandRenameIdentifier } from './ai/rename-command.js'
 import { VsCodeMcpTools } from './ai/vscode-mcp.js'
 import { WebFetchTools } from './ai/web-fetch-tool.js'
@@ -79,8 +100,16 @@ import {
 import { VsCodeEditorContext } from './ai/editor-context.js'
 import { SettingsPermissionPolicy } from './ai/vscode-permissions.js'
 import { WebviewUserInteraction } from './ai/vscode-user-interaction.js'
-import { createCloudSessions } from './cloud/vscode-cloud.js'
+import {
+  cloudSessionsApiUrl,
+  createCloudSessions,
+} from './cloud/vscode-cloud.js'
+import { colorSettings } from './theme-colors.js'
+import { revealLocation } from './reveal-location.js'
 import { registerCloudHandlers } from './cloud/register-cloud.js'
+import { CLONE_LINK_PATH } from './clone/clone-link.js'
+import { openCloneLink } from './clone/open-clone-link.js'
+import { sessionIdFromGitUrl } from './cloud/git-sync.js'
 
 /***********************************************
      decode for RenderAsLadderInfo
@@ -102,7 +131,7 @@ const code2ProtocolConverter = createCodeConverter()
 
 const PANEL_CONFIG: PanelConfig = {
   viewType: 'l4Viz',
-  title: 'L4 Decision Graph',
+  title: 'Decision Graph',
   position: 'below',
 }
 
@@ -144,6 +173,18 @@ const ExecuteStateGraphRequest = makeL4RpcRequestType<
   StateGraphResponse
 >('workspace/executeCommand')
 
+/** The decision graph's panel the messenger listens to. Each registration of a panel adds a
+ *  listener: registering it on every drawing would have each message handled once more per
+ *  drawing, and each Simplified click (handled once per listener, each drawing again)
+ *  doubling them. */
+let registeredVizPanel: vscode.WebviewPanel | undefined
+
+/** The file of the rule the decision graph's panel draws; the sidebar stays on it while the
+ *  panel is the active tab. */
+let vizFile: vscode.Uri | undefined
+/** Called with that file when the panel becomes the active tab. */
+let onDecisionGraphActive: ((file: vscode.Uri) => void) | undefined
+
 function initializeWebviewMessenger(
   outputChannel: vscode.OutputChannel,
   panelManager: PanelManager
@@ -157,6 +198,11 @@ function initializeWebviewMessenger(
     panelManager.markFrontendAsReady()
     outputChannel.appendLine(`Ext: got frontend is ready notification!`)
   })
+
+  // -- A Cmd/Ctrl-click on the decision graph's head: show the rule in its file
+  webviewMessenger.onNotification(RequestRevealLocation, (params) =>
+    revealLocation(params.uri, params.line)
+  )
 
   // -- Listen for LSP client relay requests from webview
   // This generic relay handles all custom LSP requests from the webview,
@@ -195,94 +241,46 @@ function initializeWebviewMessenger(
   return webviewMessenger
 }
 
+/** The document a server command's arguments name: a versioned id, or a URI string. */
+function docUriOfArgs(args: unknown[]): vscode.Uri | undefined {
+  const a = args[0]
+  if (typeof a === 'string') return vscode.Uri.parse(a)
+  if (
+    a &&
+    typeof a === 'object' &&
+    typeof (a as { uri?: unknown }).uri === 'string'
+  )
+    return vscode.Uri.parse((a as { uri: string }).uri)
+  return undefined
+}
+
 /***************************************
-      Find bundled binary
+      Find the language server
 ****************************************/
 
 /**
- * Finds the jl4-lsp executable to use.
- * Priority:
- * 1. User-configured path via jl4.serverExecutablePath setting
- * 2. Bundled binary in the extension (platform-specific)
- * 3. Fall back to 'jl4-lsp' on PATH
+ * How to start the language server: with the program `jl4.serverExecutablePath`
+ * names in the user's own settings, else the `l4` this extension ships, else what
+ * is on the PATH.
  */
-function findServerExecutable(
+function findServer(
   context: ExtensionContext,
   outputChannel: vscode.OutputChannel
-): string {
-  // Check user configuration first
-  const configuredPath: string | undefined = workspace
-    .getConfiguration('jl4')
-    .get('serverExecutablePath')
-
-  if (configuredPath && configuredPath.trim() !== '') {
+): ServerCommand {
+  const configuredPath = usersServerPath(workspace.getConfiguration('jl4'))
+  if (configuredPath) {
     outputChannel.appendLine(
       `[client] Using configured server path: ${configuredPath}`
     )
-    return configuredPath
+    return serverCommand(configuredPath)
   }
 
-  // Try to find bundled binary
-  const bundledPath = findBundledBinary(context, outputChannel)
-  if (bundledPath) {
-    outputChannel.appendLine(
-      `[client] Using bundled server binary: ${bundledPath}`
-    )
-    return bundledPath
-  }
+  const bundled = findBundledCli(context.extensionPath, outputChannel)
+  if (bundled) return serverCommand(bundled)
 
-  // Fall back to PATH
-  outputChannel.appendLine(
-    '[client] No bundled binary found, falling back to jl4-lsp on PATH'
-  )
-  return 'jl4-lsp'
-}
-
-/**
- * Looks for a bundled jl4-lsp binary in the extension directory.
- * The binary should be in: <extension>/bin/<platform>-<arch>/jl4-lsp[.exe]
- *
- * Supported platforms:
- * - darwin-arm64 (macOS Apple Silicon - also works on Intel Macs via Rosetta 2)
- * - win32-x64 (Windows x64)
- * - linux-x64 (Linux x64)
- * - linux-arm64 (Linux ARM64)
- */
-function findBundledBinary(
-  context: ExtensionContext,
-  outputChannel: vscode.OutputChannel
-): string | undefined {
-  const platform = process.platform
-  const arch = process.arch
-
-  // Map Node.js platform/arch to our naming convention
-  const platformArch = `${platform}-${arch}`
-  const exeName = platform === 'win32' ? 'jl4-lsp.exe' : 'jl4-lsp'
-
-  // Look in the extension's bin directory
-  const binPath = path.join(context.extensionPath, 'bin', platformArch, exeName)
-
-  outputChannel.appendLine(`[client] Looking for bundled binary at: ${binPath}`)
-
-  if (fs.existsSync(binPath)) {
-    // Ensure the binary is executable (on Unix-like systems)
-    if (platform !== 'win32') {
-      try {
-        fs.accessSync(binPath, fs.constants.X_OK)
-      } catch {
-        outputChannel.appendLine(
-          `[client] Binary found but not executable: ${binPath}`
-        )
-        return undefined
-      }
-    }
-    return binPath
-  }
-
-  outputChannel.appendLine(
-    `[client] No bundled binary found for platform: ${platformArch}`
-  )
-  return undefined
+  // The PATH is the user's own at run time, not an input of the build.
+  // eslint-disable-next-line turbo/no-undeclared-env-vars
+  return serverOnPath(process.env.PATH ?? '')
 }
 
 /***************************************
@@ -297,14 +295,12 @@ export async function activate(context: ExtensionContext) {
     langId
   )
 
-  const serverCmd = findServerExecutable(context, outputChannel)
+  const server = findServer(context, outputChannel)
   // If the extension is launched in debug mode then the debug server options are used
   // Otherwise the run options are used
   const serverOptions: ServerOptions = {
-    run: { command: serverCmd },
-    debug: {
-      command: serverCmd,
-    },
+    run: server,
+    debug: server,
   }
 
   // Initialize panelManager and webviewMessenger (for ladder visualization)
@@ -314,6 +310,63 @@ export async function activate(context: ExtensionContext) {
   const webviewMessenger = initializeWebviewMessenger(
     outputChannel,
     panelManager
+  )
+
+  // A call drawn open in a decision graph: the rule it calls, in a tab of its own
+  const ruleTabs = new RuleTabs(
+    context,
+    () => client,
+    outputChannel,
+    () => panelManager.getPanel()?.viewColumn
+  )
+  webviewMessenger.onNotification(OpenCallInTab, (msg) => ruleTabs.open(msg))
+
+  // The Interview tab ("Interview" lens). "Decision graph" draws the rule, then hands the ladder
+  // the answers.
+  const askMePanel = new AskMePanel(
+    context,
+    () => client,
+    outputChannel,
+    async (verDocId, srcPos, answers) => {
+      const doc = vscode.workspace.textDocuments.find(
+        (d) => d.uri.toString() === verDocId.uri
+      )
+      const current = doc
+        ? code2ProtocolConverter.asVersionedTextDocumentIdentifier(doc)
+        : verDocId
+      await vscode.commands.executeCommand(
+        'l4.visualize',
+        current,
+        srcPos,
+        false
+      )
+      if (!panelManager.getPanel()) return
+      await webviewMessenger.sendRequest(
+        ApplyLadderAnswers,
+        vizWebviewFrontend,
+        {
+          answers,
+        }
+      )
+    }
+  )
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      cmdAskMe,
+      async (
+        verDocId: { uri: string; version: number },
+        srcPos: { line: number; column: number },
+        fnName: string
+      ) => {
+        try {
+          await askMePanel.open(verDocId, srcPos, fnName)
+        } catch (e) {
+          outputChannel.appendLine(
+            `[interview] Could not open the Interview: ${e instanceof Error ? e.message : String(e)}`
+          )
+        }
+      }
+    )
   )
 
   // Track open inspector sections so we can push live updates when the file changes.
@@ -350,15 +403,21 @@ export async function activate(context: ExtensionContext) {
     outputChannel,
     outputChannelName: langName,
     middleware: {
+      // The server gets the settings only this way: the user's own choice of
+      // solver for proofs is put in here.
+      workspace: settingsForServer(() => workspace.getConfiguration('jl4')),
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
-        if (editor) {
+        // From a webview (the Interview's "Decision graph") no text editor is active: the
+        // document is the one the arguments name.
+        const docUri = editor?.document.uri ?? docUriOfArgs(args)
+        if (docUri) {
           // why do we copy the args via .slice(0)?
           // No clue, the sample does it.
           // Maybe to avoid accidental mutation?
           if (args.length === 0) {
             args = args.slice(0)
-            args.push(editor.document.uri.toString())
+            args.push(docUri.toString())
           }
 
           outputChannel.appendLine('')
@@ -407,9 +466,17 @@ export async function activate(context: ExtensionContext) {
 
           const ladderInfo: RenderAsLadderInfo = decode(responseFromLangServer)
           lastVizArgs = args
+          vizFile = vscode.Uri.parse(ladderInfo.verDocId.uri)
 
-          await panelManager.render(context, editor.document.uri)
-          webviewMessenger.registerWebviewPanel(panelManager.getPanel())
+          await panelManager.render(context, docUri)
+          const panel = panelManager.getPanel()
+          if (panel && panel !== registeredVizPanel) {
+            webviewMessenger.registerWebviewPanel(panel)
+            registeredVizPanel = panel
+            panel.onDidChangeViewState(() => {
+              if (panel.active && vizFile) onDecisionGraphActive?.(vizFile)
+            })
+          }
           await panelManager.getWebviewFrontendIsReadyPromise()
 
           const response = await webviewMessenger.sendRequest(
@@ -441,6 +508,8 @@ export async function activate(context: ExtensionContext) {
           code2ProtocolConverter.asVersionedTextDocumentIdentifier(
             event.document
           )
+        askMePanel.documentChanged(verDocId)
+        ruleTabs.documentChanged(verDocId)
         await vscode.commands.executeCommand('l4.visualize', verDocId)
 
         // The state-graph pane redraws too, from the same edit. Its target is
@@ -503,7 +572,7 @@ export async function activate(context: ExtensionContext) {
   }
 
   outputChannel.appendLine(
-    `[client] Starting server from the client: ${serverCmd}`
+    `[client] Starting server from the client: ${[server.command, ...server.args].join(' ')}`
   )
 
   // Create the language client and start the client.
@@ -530,6 +599,12 @@ export async function activate(context: ExtensionContext) {
   // BuiltinTools instance on top of these, so their directive
   // snapshots stay independent.
   const aiWorkspace = new VsCodeWorkspace()
+  // Word files are read and reviewed in a worker thread, started the
+  // first time a Word tool runs and stopped after a minute without one.
+  const docxEngine = new WorkerDocxEngine(
+    path.join(context.extensionPath, 'out', 'docx-worker.js')
+  )
+  context.subscriptions.push({ dispose: () => void docxEngine.close() })
   const aiL4Language = new VsCodeL4Language(client)
   const aiPermissions = new SettingsPermissionPolicy()
 
@@ -609,10 +684,18 @@ export async function activate(context: ExtensionContext) {
     )
   )
 
-  // Refresh token colors in webviews when the user changes their color theme
+  // Refresh token colors in webviews when the user changes their color theme,
+  // or their own token colors
   context.subscriptions.push(
     vscode.window.onDidChangeActiveColorTheme(() => {
       panelManager.refreshTokenColors()
+      ruleTabs.refreshTokenColors()
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (colorSettings.some((s) => e.affectsConfiguration(s))) {
+        panelManager.refreshTokenColors()
+        ruleTabs.refreshTokenColors()
+      }
     })
   )
 
@@ -654,17 +737,28 @@ export async function activate(context: ExtensionContext) {
   context.subscriptions.push(
     registerLanguageModelTools(
       outputChannel,
-      new BuiltinTools(aiWorkspace, aiL4Language)
+      new BuiltinTools(aiWorkspace, aiL4Language, { docx: docxEngine })
     )
   )
 
   // Register the extension's single URI handler. `/mcp-oauth` goes to
   // the MCP OAuth client (created further down — late-bound ref), and
   // only there: it carries a `code` the legalese.cloud login would take
-  // for its own. Everything else is the legalese.cloud login callback.
+  // for its own. `/cloud-session` is a link to a cloud session (e.g. a
+  // "clone" button on a web page), handled by the cloud handlers, also
+  // registered further down. `/clone` clones a git repository, or one
+  // folder of it; a cloud session's git URL clones as `/cloud-session`
+  // does. Everything else is the legalese.cloud login callback.
   const mcpOAuthRef: {
     handleCallback: (uri: vscode.Uri) => Promise<McpOAuthCallbackResult>
   } = { handleCallback: async () => 'unknown' }
+  // A link that arrives before the cloud handlers exist waits for them.
+  const earlyCloudLinks: vscode.Uri[] = []
+  const cloudLinkRef: { open: (uri: vscode.Uri) => Promise<void> } = {
+    open: async (uri) => {
+      earlyCloudLinks.push(uri)
+    },
+  }
   context.subscriptions.push(
     vscode.window.registerUriHandler({
       handleUri: (uri: vscode.Uri) => {
@@ -676,6 +770,25 @@ export async function activate(context: ExtensionContext) {
               )
             }
           })
+          return
+        }
+        if (uri.path === '/cloud-session') {
+          void cloudLinkRef.open(uri)
+          return
+        }
+        if (uri.path === CLONE_LINK_PATH) {
+          const sid = sessionIdFromGitUrl(
+            new URLSearchParams(uri.query).get('url') ?? undefined,
+            cloudSessionsApiUrl()
+          )
+          void (sid
+            ? cloudLinkRef.open(
+                uri.with({
+                  path: '/cloud-session',
+                  query: `sid=${sid}&action=clone`,
+                })
+              )
+            : openCloneLink(uri, (line) => outputChannel.appendLine(line)))
           return
         }
         void auth.handleAuthCallback(uri)
@@ -698,7 +811,9 @@ export async function activate(context: ExtensionContext) {
   // for L4 files — see package.json `commands` / `menus` entries.
   context.subscriptions.push(
     vscode.commands.registerCommand('l4.renameIdentifier', async () => {
-      await commandRenameIdentifier(new BuiltinTools(aiWorkspace, aiL4Language))
+      await commandRenameIdentifier(
+        new BuiltinTools(aiWorkspace, aiL4Language, { docx: docxEngine })
+      )
     })
   )
 
@@ -744,10 +859,37 @@ export async function activate(context: ExtensionContext) {
     vscode.commands.registerCommand('l4.login', () => auth.login())
   )
 
+  // The session history (primary sidebar). Built before the
+  // conversation store, which tells it when a conversation changes; it
+  // opens conversations in the L4 sidebar's chat.
+  const sessionHistory = new SessionHistoryProvider(context, sidebarMessenger, {
+    frontend: sidebarWebviewFrontend,
+    open: async () => {
+      await sidebarProvider.revealSidebar()
+      await sidebarProvider.waitUntilReady()
+      sidebarProvider.switchToTab('ai-chat')
+    },
+  })
+  context.subscriptions.push(sessionHistory)
+
   const aiStore = new FileConversationStore(
     path.join(context.globalStorageUri.fsPath, 'ai', 'conversations'),
     aiLogger,
-    () => auth.getUserStorageKey()
+    () => auth.getUserStorageKey(),
+    () => sessionHistory.changed({ local: true })
+  )
+  // Saved sessions are per user, and the list is empty until the user is
+  // known. The history view can open (and start the extension) before
+  // sign-in is restored: list again once it is, or when the key changes.
+  context.subscriptions.push(
+    auth.onDidChange(() =>
+      sessionHistory.changed({ local: true, cloud: true, fresh: true })
+    ),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('legaleseAi.apiKey')) {
+        sessionHistory.changed({ local: true })
+      }
+    })
   )
   // UserInteraction port for the sidebar chat. The chat service and
   // dispatcher are built before the sidebar messenger, so its outbound
@@ -801,14 +943,20 @@ export async function activate(context: ExtensionContext) {
       auth,
       aiClient,
       logger: aiLogger,
-      tools: new BuiltinTools(aiWorkspace, aiL4Language),
+      tools: new BuiltinTools(aiWorkspace, aiL4Language, {
+        docx: docxEngine,
+        auth,
+      }),
       permissions: aiPermissions,
       iconPath: vscode.Uri.joinPath(context.extensionUri, 'static', 'icon.png'),
     })
   )
   const dispatcher = new ToolDispatcher({
     logger: aiLogger,
-    tools: new BuiltinTools(aiWorkspace, aiL4Language),
+    tools: new BuiltinTools(aiWorkspace, aiL4Language, {
+      docx: docxEngine,
+      auth,
+    }),
     permissions: aiPermissions,
     interaction: aiInteraction,
     // Deployed rules (l4-rules__*), the user's MCP servers (vsmcp__*),
@@ -865,6 +1013,18 @@ export async function activate(context: ExtensionContext) {
     outputChannel
   )
 
+  // The "Show deploy preview" lens: the sidebar's Deploy tab, on that rule's card.
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      'l4.showDeployPreview',
+      async (_verDocId: unknown, exportName: string) => {
+        await sidebarProvider.revealSidebar()
+        await sidebarProvider.waitUntilReady()
+        sidebarProvider.showDeployPreview(exportName)
+      }
+    )
+  )
+
   context.subscriptions.push(
     registerAiChatHandlers({
       messenger: sidebarMessenger,
@@ -882,34 +1042,42 @@ export async function activate(context: ExtensionContext) {
       vsMcp: vsMcpTools,
       serviceClient,
       extensionPath: context.extensionPath,
+      history: sessionHistory,
     })
   )
 
-  context.subscriptions.push(
-    registerCloudHandlers({
-      messenger: sidebarMessenger,
-      frontend: sidebarWebviewFrontend,
-      cloud: cloudSessions,
-      logger: aiLogger,
-      storage: context.globalState,
-      account: () => {
-        const user = auth.getUserId()
-        const org = auth.getCloudOrgSlug()
-        return user && org ? `${user}:${org}` : undefined
-      },
-      visibility: sidebarProvider,
-      reveal: async () => {
-        await sidebarProvider.revealSidebar()
-        await sidebarProvider.waitUntilReady()
-        sidebarProvider.switchToTab('ai-chat')
-      },
-    })
-  )
+  const cloudHandlers = registerCloudHandlers({
+    messenger: sidebarMessenger,
+    frontend: sidebarWebviewFrontend,
+    cloud: cloudSessions,
+    logger: aiLogger,
+    storage: context.globalState,
+    account: () => {
+      const user = auth.getUserId()
+      const org = auth.getCloudOrgSlug()
+      return user && org ? `${user}:${org}` : undefined
+    },
+    visibility: sidebarProvider,
+    reveal: async () => {
+      await sidebarProvider.revealSidebar()
+      await sidebarProvider.waitUntilReady()
+      sidebarProvider.switchToTab('ai-chat')
+    },
+    history: sessionHistory,
+  })
+  context.subscriptions.push(cloudHandlers)
+  cloudLinkRef.open = (uri) => cloudHandlers.openLink(uri)
+  for (const uri of earlyCloudLinks.splice(0)) void cloudHandlers.openLink(uri)
 
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(
       SIDEBAR_WEBVIEW_TYPE,
       sidebarProvider,
+      { webviewOptions: { retainContextWhenHidden: true } }
+    ),
+    vscode.window.registerWebviewViewProvider(
+      SESSION_HISTORY_VIEW_TYPE,
+      sessionHistory,
       { webviewOptions: { retainContextWhenHidden: true } }
     )
   )
@@ -942,6 +1110,22 @@ export async function activate(context: ExtensionContext) {
       vscode.commands.executeCommand(`${SIDEBAR_WEBVIEW_TYPE}.focus`)
     })
   )
+
+  // "L4 Tools" in the status bar opens the same sidebar. The lowest
+  // priority puts it last on the right, just left of the notification bell.
+  const statusBarButton = vscode.window.createStatusBarItem(
+    'l4.tools',
+    vscode.StatusBarAlignment.Right,
+    Number.MIN_SAFE_INTEGER
+  )
+  statusBarButton.name = 'L4 Tools'
+  statusBarButton.text = '$(l4-logo) L4 Tools'
+  statusBarButton.tooltip = 'Open L4 Tools'
+  // Without it, screen readers also read out the icon's name.
+  statusBarButton.accessibilityInformation = { label: 'L4 Tools' }
+  statusBarButton.command = 'l4.openSidebar'
+  statusBarButton.show()
+  context.subscriptions.push(statusBarButton)
 
   // Gear icon in the L4 sidebar title bar → this extension's settings.
   context.subscriptions.push(
@@ -992,10 +1176,15 @@ export async function activate(context: ExtensionContext) {
     )
   )
 
-  // Refresh sidebar token colors on theme change (alongside panels)
+  // Refresh sidebar token colors on theme change (alongside panels), and when
+  // the user changes their own token colors
   context.subscriptions.push(
     vscode.window.onDidChangeActiveColorTheme(() => {
       sidebarProvider.refreshTokenColors()
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (colorSettings.some((s) => e.affectsConfiguration(s)))
+        sidebarProvider.refreshTokenColors()
     })
   )
 
@@ -1005,13 +1194,43 @@ export async function activate(context: ExtensionContext) {
   // sibling — this keeps the Render tab usable while the user is
   // looking at the generated document, and keeps `activeFileUri` an L4
   // uri for every other consumer (deploy, exported functions, …).
+  // The Interview's tab and a decision graph's, which have no text, keep the sidebar on the
+  // file of their rule.
   const RENDER_OUTPUT_EXTS = new Set(['.html', '.htm', '.xml', '.json', '.txt'])
+  // VS Code may say that no text editor is active just before it says that the Interview's
+  // tab is: the sidebar is cleared only if no file has been named a moment later, so that
+  // it does not drop the file and take it up again.
+  let clearSoon: ReturnType<typeof setTimeout> | undefined
+  function showInSidebar(uri: string, version: number) {
+    if (clearSoon) clearTimeout(clearSoon)
+    clearSoon = undefined
+    sidebarProvider.notifyActiveFile(uri, version)
+  }
+  function clearSidebar() {
+    if (clearSoon) clearTimeout(clearSoon)
+    clearSoon = setTimeout(() => {
+      clearSoon = undefined
+      sidebarProvider.clearActiveFile()
+    }, 100)
+  }
+  async function showFileInSidebar(file: vscode.Uri) {
+    try {
+      const doc = await vscode.workspace.openTextDocument(file)
+      showInSidebar(doc.uri.toString(), doc.version)
+    } catch {
+      clearSidebar()
+    }
+  }
+  askMePanel.onDidBecomeActive((file) => void showFileInSidebar(file))
+  onDecisionGraphActive = (file) => void showFileInSidebar(file)
+  ruleTabs.onDidBecomeActive((file) => void showFileInSidebar(file))
+
   async function notifySidebarActiveFile(
     editor: vscode.TextEditor | undefined
   ) {
     const doc = editor?.document
     if (doc && doc.languageId === 'l4') {
-      sidebarProvider.notifyActiveFile(doc.uri.toString(), doc.version)
+      showInSidebar(doc.uri.toString(), doc.version)
       return
     }
     if (doc && doc.uri.scheme === 'file') {
@@ -1024,10 +1243,7 @@ export async function activate(context: ExtensionContext) {
         if (fs.existsSync(sibling.fsPath)) {
           try {
             const sibDoc = await vscode.workspace.openTextDocument(sibling)
-            sidebarProvider.notifyActiveFile(
-              sibDoc.uri.toString(),
-              sibDoc.version
-            )
+            showInSidebar(sibDoc.uri.toString(), sibDoc.version)
             return
           } catch {
             // Fall through to clear on any open failure.
@@ -1035,7 +1251,16 @@ export async function activate(context: ExtensionContext) {
         }
       }
     }
-    sidebarProvider.clearActiveFile()
+    const ruleFile = doc
+      ? undefined
+      : (askMePanel.activeFile() ??
+        (panelManager.getPanel()?.active ? vizFile : undefined) ??
+        ruleTabs.activeFile())
+    if (ruleFile) {
+      await showFileInSidebar(ruleFile)
+      return
+    }
+    clearSidebar()
   }
 
   // When the sidebar webview first loads, send the current active file
@@ -1067,9 +1292,11 @@ export async function activate(context: ExtensionContext) {
     await client.start()
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    outputChannel.appendLine(`[client] Couldn't connect to jl4-lsp: ${msg}`)
+    outputChannel.appendLine(
+      `[client] Couldn't connect to the language server: ${msg}`
+    )
     showTimedWarningMessage(
-      `Couldn't connect to jl4-lsp. L4 language features are unavailable. Set jl4.serverExecutablePath in settings or install jl4-lsp on your PATH.`
+      `Couldn't connect to the L4 language server. L4 language features are unavailable. Install l4 on your PATH, or set jl4.serverExecutablePath in settings.`
     )
     return
   }

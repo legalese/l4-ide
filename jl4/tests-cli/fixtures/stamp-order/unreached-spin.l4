@@ -1,0 +1,24 @@
+-- The time of an event is worked out before the events of its trace run, so that
+-- the events can be put in time order. This one never ends, and the payment at 1
+-- ends the contract, so the run never reaches the event it belongs to
+-- (legalese/l4-ide#1325): the first trace is FULFILLED, as it is when the event
+-- is not given a time that is a name, and the unrelated trace after it is
+-- unaffected.
+DECLARE Actor IS ONE OF tenant
+DECLARE Act IS ONE OF pay, ping
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n + 1)
+
+GIVETH A DEONTIC Actor Act
+`rent` MEANS PARTY tenant MUST pay WITHIN 10
+
+-- the payment at 1 ends the contract; the event after it is never reached
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 1
+  PARTY tenant DOES ping AT `spin` 0
+
+-- an unrelated trace after it
+#TRACE `rent` AT 0 WITH
+  PARTY tenant DOES pay AT 2

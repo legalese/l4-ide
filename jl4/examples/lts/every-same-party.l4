@@ -1,0 +1,31 @@
+-- One rule with an EVERY, used twice for the same party.
+-- Both uses write their member at one place, with one party, so the steps of the contract do not say which use passed an act over.
+-- Bob's act meets two obligations: one passes it over because its condition does not hold, the other because its window has not opened.
+-- The list says that it cannot tell the act's obligation from the other, and gives no reason, where one reason would be the other obligation's.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+    Landlord HAS name IS A STRING
+    Tenant   HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+    Sign HAS signer IS AN Actor
+
+bob MEANS Tenant OF "Bob"
+
+GIVEN roll IS A LIST OF Actor
+      least IS A NUMBER
+      open IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`all sign` roll least open MEANS
+    EVERY Tenant t IN roll
+        MUST   Sign t
+        PROVIDED least > 9
+        AFTER open
+        WITHIN 10
+        UPON   EACH
+        HENCE  FULFILLED
+
+-- the same party in both uses: once its condition fails, once its window is not open yet
+#TRACE (`all sign` (LIST bob) 3 0 RAND `all sign` (LIST bob) 12 5) AT 0 WITH

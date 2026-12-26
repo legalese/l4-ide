@@ -1,0 +1,87 @@
+-- The zone of a DATETIME read from text, in a document that declares no TIMEZONE.
+-- The zone is then Etc/UTC, as TODATETIME, JSONDECODE and NOW spell it, and text with
+-- no zone and no offset is a clock reading in UTC. See datetime-read-zone-singapore.l4
+-- for the rule; this file is the same rows in a document with none.
+-- (decided by Claude 2026-12-05, pending Meng's review)
+IMPORT prelude
+
+GIVEN s IS A STRING
+GIVETH A MAYBE DATETIME
+`read` s MEANS TODATETIME s
+
+-- JSONDECODE reads the JSON text of a string, so the text is first written as one
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING DATETIME
+`decode` s MEANS JSONDECODE (JSONENCODE s)
+
+GIVEN d IS A NUMBER
+      m IS A NUMBER
+      y IS A NUMBER
+      h IS A NUMBER
+      mi IS A NUMBER
+      sec IS A NUMBER
+GIVETH A DATETIME
+`UTC at` d m y h mi sec MEANS
+  DATETIME_FROM_DTZ (DATE_FROM_DMY d m y) (TIME_FROM_HMS h mi sec) "Etc/UTC"
+
+-- TODATETIME gave this instant, this zone and this local hour
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`read matches` s instant zone hour MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone AND TIME_HOUR (DATETIME_TIME d) EQUALS hour
+  WHEN NOTHING THEN FALSE
+
+-- JSONDECODE gave the same
+GIVEN s IS A STRING
+      instant IS A DATETIME
+      zone IS A STRING
+      hour IS A NUMBER
+GIVETH A BOOLEAN
+`decode matches` s instant zone hour MEANS
+  CONSIDER `decode` s
+  WHEN RIGHT d THEN d EQUALS instant AND DATETIME_TZ d EQUALS zone AND TIME_HOUR (DATETIME_TIME d) EQUALS hour
+  WHEN LEFT e THEN FALSE
+
+GIVEN s IS A STRING
+GIVETH A BOOLEAN
+`read refuses` s MEANS
+  CONSIDER TODATETIME s
+  WHEN JUST d THEN FALSE
+  WHEN NOTHING THEN TRUE
+
+-- A document with no TIMEZONE has the zone Etc/UTC, as NOW and TODATETIME have always spelt it (D3)
+#ASSERT `read matches` "2026-01-31T10:30:00Z" (`UTC at` 31 1 2026 10 30 0) "Etc/UTC" 10
+#ASSERT `decode matches` "2026-01-31T10:30:00Z" (`UTC at` 31 1 2026 10 30 0) "Etc/UTC" 10
+#ASSERT `read matches` "2026-01-31T10:30:00+08:00" (`UTC at` 31 1 2026 2 30 0) "Etc/UTC" 2
+#ASSERT `decode matches` "2026-01-31T10:30:00+08:00" (`UTC at` 31 1 2026 2 30 0) "Etc/UTC" 2
+#ASSERT `read matches` "2026-01-31 10:30:00 UTC" (`UTC at` 31 1 2026 10 30 0) "Etc/UTC" 10
+#ASSERT `decode matches` "2026-01-31 10:30:00 UTC" (`UTC at` 31 1 2026 10 30 0) "Etc/UTC" 10
+
+-- No zone and no offset is a clock reading in UTC
+#ASSERT `read matches` "2026-01-31T10:30:00" (`UTC at` 31 1 2026 10 30 0) "Etc/UTC" 10
+#ASSERT `decode matches` "2026-01-31T10:30:00" (`UTC at` 31 1 2026 10 30 0) "Etc/UTC" 10
+#ASSERT `read matches` "2026-01-31 10:30" (`UTC at` 31 1 2026 10 30 0) "Etc/UTC" 10
+#ASSERT `decode matches` "2026-01-31 10:30" (`UTC at` 31 1 2026 10 30 0) "Etc/UTC" 10
+-- UTC does not change its clocks, so a time after 2037 and a time that a zone with DST would skip are read
+#ASSERT `read matches` "2040-07-01T23:00:00" (`UTC at` 1 7 2040 23 0 0) "Etc/UTC" 23
+#ASSERT `decode matches` "2040-07-01T23:00:00" (`UTC at` 1 7 2040 23 0 0) "Etc/UTC" 23
+#ASSERT `read matches` "2026-03-08T02:30:00" (`UTC at` 8 3 2026 2 30 0) "Etc/UTC" 2
+#ASSERT `decode matches` "2026-03-08T02:30:00" (`UTC at` 8 3 2026 2 30 0) "Etc/UTC" 2
+
+-- A name keeps its zone, as in a document with a TIMEZONE
+#ASSERT `read matches` "2026-01-31 10:30:00 Asia/Tokyo" (`UTC at` 31 1 2026 1 30 0) "Asia/Tokyo" 10
+#ASSERT `decode matches` "2026-01-31 10:30:00 Asia/Tokyo" (`UTC at` 31 1 2026 1 30 0) "Asia/Tokyo" 10
+#ASSERT `read matches` "2026-07-01T04:00:00Z[America/Chicago]" (`UTC at` 1 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `decode matches` "2026-07-01T04:00:00Z[America/Chicago]" (`UTC at` 1 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `read matches` "2026-07-01T23:00:00[America/Chicago]" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+#ASSERT `decode matches` "2026-07-01T23:00:00[America/Chicago]" (`UTC at` 2 7 2026 4 0 0) "America/Chicago" 23
+
+-- Refused as in any document
+#ASSERT `read refuses` "2026-03-08T02:30:00[America/Chicago]"
+#EVAL `decode` "2026-03-08T02:30:00[America/Chicago]"
+#ASSERT `read refuses` "2026-01-31T10:30:00CST"
+#EVAL `decode` "2026-01-31T10:30:00CST"

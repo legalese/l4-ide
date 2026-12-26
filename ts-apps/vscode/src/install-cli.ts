@@ -14,8 +14,9 @@
 //    export to their shell rc file (e.g. `~/.zshrc`). If no rc file
 //    exists we fall back to a copy-pasteable snippet.
 //
-//  - Windows: copy the exe into `%LOCALAPPDATA%\Programs\l4\l4.exe` and
-//    append that directory to the user-level PATH via `setx PATH`.
+//  - Windows: copy the exe, and the z3 shipped beside it, into
+//    `%LOCALAPPDATA%\Programs\l4\` and append that directory to the
+//    user-level PATH via `setx PATH`.
 //    setx requires the user to restart terminals for the change to
 //    take effect; we warn them explicitly.
 //
@@ -38,7 +39,8 @@ const CLI_INSTALL_DISMISSED_KEY = 'l4.installCliDismissed'
  *
  * Looks for `<extensionPath>/bin/<platform>-<arch>/l4[.exe]`. Returns
  * undefined when the extension was packaged without the bundled binary
- * (the universal build) or when the platform isn't one we ship.
+ * (the universal build) or when the platform isn't one we ship. The
+ * extension runs it as its language server too.
  */
 export function findBundledCli(
   extensionPath: string,
@@ -48,13 +50,11 @@ export function findBundledCli(
   const exeName = process.platform === 'win32' ? 'l4.exe' : 'l4'
   const binPath = path.join(extensionPath, 'bin', platformArch, exeName)
 
-  outputChannel.appendLine(
-    `[install-cli] Looking for bundled l4 at: ${binPath}`
-  )
+  outputChannel.appendLine(`[l4] Looking for bundled l4 at: ${binPath}`)
 
   if (!fs.existsSync(binPath)) {
     outputChannel.appendLine(
-      `[install-cli] No bundled l4 found for platform: ${platformArch}`
+      `[l4] No bundled l4 found for platform: ${platformArch}`
     )
     return undefined
   }
@@ -63,9 +63,7 @@ export function findBundledCli(
     try {
       fs.accessSync(binPath, fs.constants.X_OK)
     } catch {
-      outputChannel.appendLine(
-        `[install-cli] Bundled l4 is not executable: ${binPath}`
-      )
+      outputChannel.appendLine(`[l4] Bundled l4 is not executable: ${binPath}`)
       return undefined
     }
   }
@@ -294,6 +292,25 @@ async function installWindows(
   fs.mkdirSync(installDir, { recursive: true })
   fs.copyFileSync(src, target)
   outputChannel.appendLine(`[install-cli] Copied exe to ${target}`)
+
+  // The z3 the extension ships beside l4.exe goes with it: `l4 prove` and
+  // `l4 coverage` look for z3 in the folder that holds l4 before PATH. So do
+  // the DLLs beside it (etc/z3.pin): the Visual C++ runtime z3.exe needs.
+  const shipped = fs
+    .readdirSync(path.dirname(src))
+    .filter(
+      (name) =>
+        name === 'z3.exe' ||
+        name === 'z3-LICENSE.txt' ||
+        name.toLowerCase().endsWith('.dll')
+    )
+  for (const name of shipped) {
+    fs.copyFileSync(
+      path.join(path.dirname(src), name),
+      path.join(installDir, name)
+    )
+    outputChannel.appendLine(`[install-cli] Copied ${name} to ${installDir}`)
+  }
 
   // Add the install directory to user PATH if it's not already there.
   // We read the current user PATH from the registry via `reg query`, not

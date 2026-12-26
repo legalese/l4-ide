@@ -1,0 +1,78 @@
+IMPORT daydate
+
+-- Calendar periods, for a deadline written as a period rather than as a
+-- number of the trace's units (Time Units card U1, option B, accepted by
+-- Meng 2026-12-02):
+--
+--     PARTY Buyer MUST pay 100 WITHIN 2 months
+--
+-- A period resolves only on a #TRACE that starts at a DATE. On a trace that
+-- starts at a number it is refused when the rule runs.
+--
+-- Every period here counts the way B6 says (EVERY-EACH-QUANTIFIER-SPEC):
+-- the day it is counted from is not counted, and its last day is. So two
+-- days from Monday ends on Wednesday, and one month from 15 January ends on
+-- 15 February. A month from the 31st ends on the last day of a shorter
+-- month (`add months` in daydate). The language itself counts nothing: the
+-- function a period is built from does all of it.
+--
+-- The words are Meng's choice of 2026-12-04 (card PW, option D). Each has a
+-- singular, an alias of its plural, and either goes with any count, so
+-- `1 month`, `1 months`, `3 month` and `3 months` all count months; nothing
+-- checks that the word agrees with the count.
+--
+-- `calendar days` and its singular `calendar day` are aliases of `days`
+-- (card PW2, option A, Meng 2026-12-04), written in backticks because L4
+-- reads two bare words after a number as two names, so WITHIN 3 `calendar
+-- days` and WITHIN 3 days are the same deadline. Their sentences say
+-- "days", which means the same and reads "1 day" for a count of one.
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% days
+n `days` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD d PLUS n)
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% days
+n `day` MEANS n `days`
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% days
+n `calendar days` MEANS n `days`
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% days
+n `calendar day` MEANS n `days`
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% weeks
+n `weeks` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD d PLUS (7 TIMES n))
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% weeks
+n `week` MEANS n `weeks`
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% months
+n `months` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD `add months` d n)
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% months
+n `month` MEANS n `months`
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% years
+n `years` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD `add years` d n)
+
+GIVEN n IS A NUMBER
+GIVETH A PERIOD
+@nlg a period of %n% years
+n `year` MEANS n `years`

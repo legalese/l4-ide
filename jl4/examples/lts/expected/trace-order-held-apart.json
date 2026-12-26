@@ -1,0 +1,385 @@
+[
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "alice"
+            }
+          ],
+          "party": "alice"
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay 7",
+              "modal": "MUST",
+              "party": "alice"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 8,
+    "contract": "(guarded OF alice, 12) ROR (`signs soon` OF bob)",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF 7",
+        "at": 8,
+        "kind": "act",
+        "party": "alice"
+      }
+    ],
+    "events": [
+      "PARTY carol DOES sign AT 5",
+      "PARTY carol DOES sign AT 8"
+    ],
+    "format": 1,
+    "line": 27,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "pay OF 7",
+          "modal": "MUST",
+          "party": "alice"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 7",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 2
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 3,
+          "missed": "MUST sign",
+          "names": [
+            {
+              "due": 3,
+              "missed": "MUST sign",
+              "party": "bob"
+            }
+          ],
+          "party": "bob",
+          "reason": "revealed by carol doing sign",
+          "seenAt": 5
+        },
+        "kind": "lapsed"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 5,
+        "event": {
+          "action": "sign",
+          "at": 5,
+          "kind": "act",
+          "party": "carol"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "action": "sign",
+          "at": 8,
+          "kind": "act",
+          "party": "carol"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "action": "sign",
+          "at": 5,
+          "kind": "act",
+          "party": "carol"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "deadline": 3,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 3,
+          "missed": "MUST sign",
+          "names": [
+            {
+              "due": 3,
+              "missed": "MUST sign",
+              "party": "alice"
+            },
+            {
+              "due": 3,
+              "missed": "MUST sign",
+              "party": "bob"
+            }
+          ],
+          "party": "alice",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 4
+        },
+        "event": {
+          "at": 4,
+          "deadline": 3,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "sign",
+              "modal": "MUST",
+              "party": "alice"
+            },
+            {
+              "action": "sign",
+              "modal": "MUST",
+              "party": "bob"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 2,
+    "contract": "(`signs soon` OF alice) ROR (`signs soon` OF bob)",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "sign",
+        "at": 2,
+        "kind": "act",
+        "party": "alice"
+      },
+      {
+        "action": "sign",
+        "at": 2,
+        "kind": "act",
+        "party": "bob"
+      }
+    ],
+    "events": [
+      "PARTY carol DOES sign AT 2",
+      "PARTY alice DOES pay OF 1 AT 2"
+    ],
+    "format": 1,
+    "line": 32,
+    "nextDeadline": {
+      "at": 3,
+      "whose": [
+        {
+          "action": "sign",
+          "modal": "MUST",
+          "party": "alice"
+        },
+        {
+          "action": "sign",
+          "modal": "MUST",
+          "party": "bob"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "sign",
+        "dueBy": 3,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "alice",
+        "remaining": 1
+      },
+      {
+        "action": "sign",
+        "dueBy": 3,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "bob",
+        "remaining": 1
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 2,
+        "event": {
+          "action": "sign",
+          "at": 2,
+          "kind": "act",
+          "party": "carol"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "event": {
+          "action": "sign",
+          "at": 2,
+          "kind": "act",
+          "party": "carol"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "event": {
+          "action": "pay OF …",
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "event": {
+          "action": "pay OF …",
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "bob"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  }
+]

@@ -33,7 +33,7 @@ entry :: Fate -> Int -> NormEntry
 entry f n = MkNormEntry
   { neFate = f, neNorm = Just (ref n), neModal = Just DMust, neBearer = KnownBearer "Alice"
   , neAction = Just "pay 5", neActionHead = Just "pay", neEnclosing = []
-  , neOrigin = Nothing, neMember = Nothing, neEffective = Nothing, neObserved = Nothing }
+  , neOrigin = Nothing, neMember = Nothing, neOperand = [], neEffective = Nothing, neObserved = Nothing }
 
 at :: Rational -> NormEntry -> NormEntry
 at t e = e {neObserved = Just t, neEffective = Just t}
@@ -78,7 +78,7 @@ compound :: Fate -> Int -> NormEntry
 compound f c = MkNormEntry
   { neFate = f, neNorm = Just (ref c), neModal = Nothing, neBearer = NobodyBearer
   , neAction = Nothing, neActionHead = Nothing, neEnclosing = []
-  , neOrigin = Nothing, neMember = Nothing, neEffective = Nothing, neObserved = Nothing }
+  , neOrigin = Nothing, neMember = Nothing, neOperand = [], neEffective = Nothing, neObserved = Nothing }
 
 -- | An @EVERY ... ONCE@ barrier's own outcome: its join failed, with its instants.
 barrierFailed :: Int -> Rational -> NormEntry

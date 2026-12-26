@@ -1,0 +1,18 @@
+IMPORT prelude
+IMPORT daydate
+
+-- l4 explore --from-trace on a dated trace: the history's stamps are dates,
+-- read as the day numbers DATE_SERIAL counts in, as the trace's start is.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
+                         deliver
+
+GIVETH A DEONTIC Person Action
+`pay after delivery` MEANS
+  PARTY Seller MUST deliver WITHIN 30
+  HENCE (PARTY Buyer MUST pay 100 WITHIN 14)
+  LEST  BREACH BY Seller
+
+#TRACE `pay after delivery` AT (YMD 2026 6 1) WITH
+  PARTY Seller DOES deliver AT (YMD 2026 6 10)

@@ -1,0 +1,87 @@
+-- A run that another run needs has a clock of its own (legalese/l4-ide#1314).
+-- `sub is met` runs `sub` to day 7. l4 lts then said that the clock of
+-- `guarded` stood at 7 after an act on day 1, and l4 explore counted Q's two
+-- days from there, never tried Q's act in time, and said that `never in time`
+-- holds, which the first #TRACE breaks.
+IMPORT prelude
+
+DECLARE Actor IS ONE OF P, Q
+DECLARE Act   IS ONE OF x, y
+
+GIVETH A DEONTIC Actor Act
+sub MEANS
+    (PARTY P MUST y WITHIN 9)
+    RAND
+    (PARTY Q MUST x WITHIN 9)
+
+GIVETH A BOOLEAN
+`sub is met` MEANS
+    CONSIDER EVALTRACE sub 0 (LIST (EVENT P y 7), (EVENT Q x 7))
+    WHEN FULFILLED THEN TRUE
+    OTHERWISE           FALSE
+
+GIVETH A DEONTIC Actor Act
+guarded MEANS
+    PARTY P
+    MAY    x
+    PROVIDED `sub is met`
+    WITHIN 5
+    HENCE  PARTY Q
+           MUST   x
+           WITHIN 2
+           HENCE  COMMIT `in time` IS TRUE
+           HENCE  FULFILLED
+
+GIVEN `in time` IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never in time` MEANS null `in time`
+
+-- the next step goes on from what a run of its own left: Q's duty, with two of
+-- its nine days to go, which begin again on the day of P's act
+GIVETH A DEONTIC Actor Act
+`goes on` MEANS
+    PARTY P
+    MAY    x
+    WITHIN 5
+    HENCE  (EVALTRACE sub 0 (LIST (EVENT P y 7)))
+
+#TRACE guarded AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES x AT 2
+
+#TRACE guarded AT 0 WITH
+    PARTY P DOES x AT 1
+
+#TRACE `goes on` AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- a rule's own BREACH, after a record and reached by name, is not another run's
+GIVETH A DEONTIC Actor Act
+penalty MEANS
+    COMMIT `late` IS TRUE
+    HENCE  BREACH BY P
+
+GIVETH A DEONTIC Actor Act
+named MEANS
+    PARTY P
+    MUST   x
+    WITHIN 5
+    LEST   penalty
+
+-- the act of day 3 shows P's breach, and holds what another run left on day 7,
+-- which is worked out only when the answer is printed
+DECLARE Deed IS ONE OF
+    work
+    assign HAS what IS A DEONTIC Actor Act
+
+GIVETH A DEONTIC Actor Deed
+carried MEANS
+    (PARTY P MUST work WITHIN 2)
+    RAND
+    (PARTY Q MUST work WITHIN 20)
+
+#TRACE named AT 0 WITH
+    WAITUNTIL 6
+
+#TRACE carried AT 0 WITH
+    PARTY Q DOES assign (EVALTRACE sub 0 (LIST (EVENT P y 7))) AT 3

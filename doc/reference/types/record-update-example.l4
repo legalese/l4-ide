@@ -1,0 +1,52 @@
+-- BUT WITH: a copy of a record with something changed
+-- Reference: doc/reference/types/record-update.md
+
+DECLARE Applicant
+  HAS `full name`  IS A STRING
+      `birth year` IS A NUMBER
+      `as at year` IS A NUMBER
+      `lives in the United Kingdom` IS A BOOLEAN
+      age          IS A NUMBER
+        MEANS `as at year` MINUS `birth year`
+      `is an adult` IS A BOOLEAN
+        MEANS age AT LEAST 18
+
+-- Written out in full, once.
+`the applicant` MEANS Applicant WITH
+  `full name`  IS "Peter"
+  `birth year` IS 2015
+  `as at year` IS 2026
+  `lives in the United Kingdom` IS TRUE
+
+-- The same applicant, fifteen years later.
+-- Everything not mentioned is copied from `the applicant`.
+`the applicant, later` MEANS `the applicant` BUT WITH `as at year` IS 2041
+
+#EVAL `the applicant`'s age                     -- 11
+#EVAL `the applicant`'s `is an adult`           -- FALSE
+#EVAL `the applicant, later`'s age              -- 26
+#EVAL `the applicant, later`'s `is an adult`    -- TRUE
+#EVAL `the applicant, later`'s `full name`      -- "Peter"
+
+-- More than one field at a time: separate them with commas, or put each on its
+-- own line.
+`a different applicant` MEANS `the applicant` BUT WITH
+  `full name` IS "Petra"
+  `lives in the United Kingdom` IS FALSE
+
+#EVAL `a different applicant`'s `full name`                     -- "Petra"
+#EVAL `a different applicant`'s `lives in the United Kingdom`   -- FALSE
+#EVAL `a different applicant`'s `birth year`                    -- 2015
+
+-- The original is unchanged.
+#EVAL `the applicant`'s `full name`             -- "Peter"
+
+-- A base that is not just a name goes in brackets.
+GIVEN a IS AN Applicant
+GIVETH AN Applicant
+`a year on` a MEANS a BUT WITH `as at year` IS a's `as at year` PLUS 1
+
+`the applicant in two years` MEANS
+  (`a year on` `the applicant`) BUT WITH `as at year` IS 2028
+
+#EVAL `the applicant in two years`'s age        -- 13

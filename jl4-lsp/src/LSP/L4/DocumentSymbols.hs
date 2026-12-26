@@ -15,7 +15,6 @@ module LSP.L4.DocumentSymbols
 import Base
 
 import qualified Data.Map as Map
-import qualified Base.Text as Text
 import Language.LSP.Protocol.Types (DocumentSymbol (..), SymbolKind (..))
 import qualified Language.LSP.Protocol.Types as LSP
 
@@ -77,7 +76,7 @@ topDeclToSymbol moduleNuri subst entInfo = \case
           -- An opaque type has no body to describe, so no detail.
           -- 'SymbolKind_TypeParameter' is what the @ASSUME T IS A
           -- TYPE@ spelling of the same declaration already yields
-          -- ('typeToSymbolKind' falls through on @"TYPE"@), and is
+          -- ('typeToSymbolKind' gives it no icon of its own), and is
           -- what a record yields; a migration between the two
           -- spellings leaves the outline unchanged.
           OpaqueDecl _ ->
@@ -106,7 +105,7 @@ topDeclToSymbol moduleNuri subst entInfo = \case
               Nothing -> (Nothing, SymbolKind_Variable)
               Just ty ->
                 let tyText = prettyLayout ty
-                in (Just tyText, typeToSymbolKind tyText)
+                in (Just tyText, typeToSymbolKind ty)
         in [ mkSymbol (nameToText (getOriginal n)) detail kind lspRange selRange ]
       Nothing -> []
 
@@ -200,19 +199,24 @@ givenParamToSymbol parentRange (MkOptionallyTypedName _ n mTy _) =
         Nothing -> (Nothing, SymbolKind_Variable)
         Just ty ->
           let tyText = prettyLayout ty
-          in (Just tyText, typeToSymbolKind tyText)
+          in (Just tyText, typeToSymbolKind ty)
   in mkSymbol paramName detail kind parentRange selRange
 
-typeToSymbolKind :: Text -> SymbolKind
-typeToSymbolKind tyText
-  | tyText == "BOOLEAN"                       = SymbolKind_Boolean
-  | tyText `elem` ["NUMBER", "INTEGER"]       = SymbolKind_Number
-  | tyText `elem` ["STRING", "TEXT"]           = SymbolKind_String
-  | "LIST" `Text.isPrefixOf` tyText           = SymbolKind_Array
-  | Just inner <- Text.stripPrefix "MAYBE OF " tyText = typeToSymbolKind inner
-  | Just inner <- Text.stripPrefix "MAYBE " tyText = typeToSymbolKind inner
-  | "FUNCTION" `Text.isPrefixOf` tyText        = SymbolKind_Field
-  | otherwise                                 = SymbolKind_TypeParameter
+-- | The outline's icon for an input or an assumed term, from its type:
+-- a MAYBE has the icon of what it holds, so @MAYBE (LIST OF NUMBER)@
+-- has the icon of the list.
+typeToSymbolKind :: Type' Resolved -> SymbolKind
+typeToSymbolKind = \case
+  TyApp _ n []
+    | getUnique n == booleanUnique -> SymbolKind_Boolean
+    | getUnique n == numberUnique  -> SymbolKind_Number
+    | getUnique n == stringUnique  -> SymbolKind_String
+  TyApp _ n _
+    | getUnique n == listUnique    -> SymbolKind_Array
+  TyApp _ n [inner]
+    | getUnique n == maybeUnique   -> typeToSymbolKind inner
+  Fun {}                           -> SymbolKind_Field
+  _                                -> SymbolKind_TypeParameter
 
 localDeclToSymbol :: NormalizedUri -> Substitution -> EntityInfo -> LSP.Range -> LocalDecl Resolved -> [DocumentSymbol]
 localDeclToSymbol moduleNuri subst entInfo parentRange = \case

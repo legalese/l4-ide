@@ -9,6 +9,8 @@ module McpServer (
   supportedProtocolVersions,
   defaultProtocolVersion,
   tasksExtensionKey,
+  -- * Tool names (exported for tests)
+  buildToolNames,
 ) where
 
 import qualified BundleStore
@@ -18,8 +20,7 @@ import FileBrowser (searchIdentifier, searchTextWith, SearchMatch (..))
 import SearchPattern (compilePatterns, identifierSyntax, invalidPatternNote, noMatchHint, patternSyntax)
 import Logging (logInfo, logWarn)
 import L4.FunctionSchema (Parameters (..))
-import DeonticTrace (isDeonticFunction, isStrayTraceField, noTraceForOtherFunctions, runDeonticLimited, traceFromJSON)
-import Shared (collectMetadataEntries, collectDeploymentMetadata, jsonError, sanitizeParameters, presumptionKey, presumptionSchema, presumptionCollision, inputSanitizedTo, buildPropertyReverseMap, remapFnLiteralKeys, remapTraceKeys, sanitizeFieldNamesInText)
+import Shared (asciiName, nameCode, collectMetadataEntries, collectDeploymentMetadata, collectRefusedExports, findRefused, refusedExportReason, jsonError, sanitizeParameters, presumptionKey, presumptionSchema, presumptionCollision, inputSanitizedTo, buildPropertyReverseMap, remapFnLiteralKeys, sanitizeFieldNamesInText)
 import Types
 
 import Control.Monad (forM)
@@ -34,7 +35,7 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as Aeson.Types
 import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
-import Data.Char (isAlphaNum)
+import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Map.Strict (Map)
 import Data.Text (Text)
@@ -49,7 +50,7 @@ import qualified Data.UUID as UUID
 import qualified Data.UUID.V4 as UUID
 import Control.Exception (SomeException, catch)
 
-import Backend.Api (EvalBackend (..), EvaluatorError, FnLiteral (..), LimitHit, Presumption (..), ResponseWithReason, RunFunction (..), TraceLevel (..))
+import Backend.Api (EvalBackend (..), EvaluatorError (EvaluatorRefused), FnLiteral (..), LimitHit, Presumption (..), ResponseWithReason, RunFunction (..), TraceLevel (..))
 import Options (Options (..))
 
 -- ----------------------------------------------------------------------------
@@ -148,8 +149,28 @@ handleMethod _vis _mScope reqId "notifications/initialized" _params =
 
 handleMethod vis mScope reqId "tools/list" _params = do
   tools <- buildToolList vis mScope
-  pure $ jsonRpcResult reqId $ Aeson.object
+  -- The exports the deploy left out are not tools. They are named, with why,
+  -- under the result's @_meta@, which MCP leaves to the server; a client that
+  -- does not read it sees the same list as before. They follow the
+  -- visibility headers as the deployment status does ('visibleRefused').
+  refused <- collectRefusedExports vis mScope
+  pure $ jsonRpcResult reqId $ Aeson.object $
     [ "tools" .= tools ]
+    <> [ "_meta" .= Aeson.object
+           [ "l4/refusedExports" .=
+               [ Aeson.object
+                   ( [ "deployment" .= did
+                     , "name" .= r.reName
+                     ]
+                     <> [ "file" .= r.reFile | not (Text.null r.reFile) ]
+                     <> [ "reasons" .= r.reReasons ]
+                     <> [ "nameServed" .= True | r.reNameServed ]
+                   )
+               | (did, r) <- refused
+               ]
+           ]
+       | not (null refused)
+       ]
 
 handleMethod vis mScope reqId "tools/call" params = do
   case params of
@@ -276,7 +297,7 @@ buildToolList vis mScope = do
       env <- ask
       listable <- fmap concat $ forM toolNames \t@(tn, deployId, fn) ->
         case presumptionCollision fn.fsParameters of
-          Just input | not fn.fsIsDeontic -> do
+          Just input -> do
             liftIO $ logWarn env.logger "MCP tool not listed: an input is named like the reserved presumption key"
               [ ("toolName", Aeson.toJSON tn)
               , ("deploymentId", Aeson.toJSON deployId)
@@ -313,26 +334,7 @@ addPresumption = \case
   v -> v
 
 mcpToolSchema :: FunctionSummary -> Aeson.Value
-mcpToolSchema fn
-  | fn.fsIsDeontic =
-      Aeson.object
-        [ "type" .= ("object" :: Text)
-        , "properties" .= Aeson.object
-            [ "arguments" .= sanitizeParameters fn.fsParameters
-            , Aeson.Key.fromText presumptionKey .= presumptionSchema
-            , "startTime" .= Aeson.object
-                [ "type" .= ("number" :: Text)
-                , "description" .= ("Start time for contract simulation" :: Text)
-                ]
-            , "events" .= Aeson.object
-                [ "type" .= ("array" :: Text)
-                , "description" .= ("Events for contract simulation (each: {party, action, at})" :: Text)
-                , "items" .= Aeson.object ["type" .= ("object" :: Text)]
-                ]
-            ]
-        , "required" .= (["arguments", "startTime", "events"] :: [Text])
-        ]
-  | otherwise = addPresumption (sanitizeParameters fn.fsParameters)
+mcpToolSchema fn = addPresumption (sanitizeParameters fn.fsParameters)
 
 fileToolDefinitions :: [Aeson.Value]
 fileToolDefinitions =
@@ -416,46 +418,71 @@ fileToolDefinitions =
     ]
   ]
 
--- | Sanitize a name for use as a tool name. Allowed chars are what
--- 'isAlphaNum' allows (any Unicode letter or number), @_@ and @-@, which is
--- wider than Anthropic's tool-name regex `^[a-zA-Z0-9_-]{1,64}$` for a name with
--- a non-ASCII letter — no dots, even though MCP spec is more permissive. Dots in
--- the source name are remapped to hyphens. A name may start with a digit here;
--- the WebMCP script gives such a name a leading @_@.
+-- | Sanitize a name for use as a tool name.
 sanitizeName :: Int -> Text -> Text
-sanitizeName maxLen name =
-  let s = Text.map (\c -> if isAlphaNum c || c == '_' || c == '-' then c else '-') name
-      s' = collapseHyphens $ Text.dropWhile (== '-') $ Text.dropWhileEnd (== '-') s
-      s'' = if Text.null s' || not (isAlphaStart (Text.head s'))
-            then "_" <> s' else s'
-  in Text.take maxLen s''
- where
-  isAlphaStart c = isAlphaNum c || c == '_'
-  collapseHyphens t =
-    let collapsed = Text.replace "--" "-" t
-    in if collapsed == t then t else collapseHyphens collapsed
+sanitizeName = asciiName "rule"
 
+-- | The tool name of every function, at most 'maxToolNameLength' long. A name
+-- that functions of several deployments share ends in as much of the
+-- deployment id as tells them apart ('deploymentPart').
+-- One that several functions of the same deployment share (@section 33D(1)@
+-- and @section 33D-1@, or two names that differ only past the cut) ends in a
+-- code made from the L4 name, or a call to one would run the other.
+--
+-- Two files of a deployment may export the same name. That is one tool, for
+-- the later of the two, which is the one that a call runs.
 buildToolNames :: [(Text, FunctionSummary)] -> [(Text, Text, FunctionSummary)]
 buildToolNames entries =
-  let maxLen = 60
-      groups :: Map Text [(Text, FunctionSummary)]
-      groups = Map.fromListWith (++)
-        [ (sanitizeName maxLen fn.fsName, [(deployId, fn)])
+  let maxLen = maxToolNameLength
+      groups :: Map Text (Map (Text, Text) FunctionSummary)
+      groups = Map.fromListWith Map.union
+        [ (sanitizeName maxLen fn.fsName, Map.singleton (deployId, fn.fsName) fn)
         | (deployId, fn) <- entries
         ]
   in concatMap (\(key, grp) ->
-    case grp of
+    case [(deployId, fn) | ((deployId, _), fn) <- Map.toList grp] of
       [(deployId, fn)] -> [(key, deployId, fn)]
-      _ ->
-        let deps = [(sanitizeName maxLen deployId, deployId, fn) | (deployId, fn) <- grp]
-        in [ let suffix = "-" <> Text.take prefixLen sanitizedDep
-                 baseName = sanitizeName (maxLen - Text.length suffix) fn.fsName
-                 prefixLen = findUniquePrefix sanitizedDep
-                   [sd | (sd, _, _) <- deps, sd /= sanitizedDep]
-             in (baseName <> suffix, deployId, fn)
-           | (sanitizedDep, deployId, fn) <- deps
-           ]
+      fns ->
+        [ let (own, others) = List.partition (== deployId) (map fst fns)
+              depSuffix = if null others then ""
+                else "-" <> deploymentPart deployId (map (sanitizeName maxLen) others)
+              nameSuffix = if length own > 1 then "-" <> nameCode 6 fn.fsName else ""
+              suffix = depSuffix <> nameSuffix
+          in (sanitizeName (maxLen - Text.length suffix) fn.fsName <> suffix, deployId, fn)
+        | (deployId, fn) <- fns
+        ]
     ) (Map.toList groups)
+
+-- | How long 'buildToolNames' lets a tool name be: four short of the 64 that
+-- Anthropic's rule (@^[a-zA-Z0-9_-]{1,64}$@) allows. It cuts the function's own
+-- name so that what follows fits: a hyphen and at most 'maxDeploymentPart' for
+-- the deployment, and a hyphen and 6 for the code of a name that several
+-- functions of the deployment share, which leaves 20 for the function.
+maxToolNameLength :: Int
+maxToolNameLength = 60
+
+-- | The most that a tool name takes of a deployment id, not counting the
+-- hyphen before it. A deployment id may be 128 characters long
+-- (@ControlPlane.maxDeploymentIdLength@).
+maxDeploymentPart :: Int
+maxDeploymentPart = 32
+
+-- | What a tool name says of its deployment: the shortest start of the
+-- deployment id, as 'sanitizeName' writes it, that no other deployment's has,
+-- if that is at most 'maxDeploymentPart' long. Where it is longer, or where
+-- another deployment's id is the same once sanitized (@Gebühr-1@ and
+-- @Gebuhr-1@, or two ids that agree in their first 60 characters), what tells
+-- them apart is a code made from the whole id, after as much of its start as
+-- is left of 'maxDeploymentPart'.
+deploymentPart :: Text -> [Text] -> Text
+deploymentPart deployId others
+  | sanitizedDep `elem` others || n > maxDeploymentPart =
+      let stem = Text.dropWhileEnd (== '-') (Text.take (maxDeploymentPart - 7) sanitizedDep)
+      in (if Text.null stem then "" else stem <> "-") <> nameCode 6 deployId
+  | otherwise = Text.take n sanitizedDep
+ where
+  sanitizedDep = sanitizeName maxToolNameLength deployId
+  n = findUniquePrefix sanitizedDep others
 
 findUniquePrefix :: Text -> [Text] -> Int
 findUniquePrefix dep others = go 1
@@ -484,20 +511,31 @@ callTool vis mScope reqId toolName tasksRequested presumptionBesideArguments arg
 -- in the background. Otherwise we fall back to the legacy synchronous
 -- "{status:'compiling'}" text payload that 2025-era clients understand.
 callFunctionTool :: Visibility -> Maybe Text -> Maybe Aeson.Value -> Text -> Bool -> Bool -> Aeson.Value -> AppM Aeson.Value
-callFunctionTool _vis mScope reqId toolName tasksRequested presumptionBesideArguments arguments = do
+callFunctionTool vis mScope reqId toolName tasksRequested presumptionBesideArguments arguments = do
   env <- ask
   entries <- collectMetadataEntries mScope
   let toolMap = Map.fromList
-        [ (tn, (deployId, fn.fsName, fn.fsParameters, fn.fsIsDeontic))
+        [ (tn, (deployId, fn.fsName, fn.fsParameters))
         | (tn, deployId, fn) <- buildToolNames entries
         ]
 
   case Map.lookup toolName toolMap of
     Nothing -> do
-      liftIO $ logWarn env.logger "MCP tool not found"
-        [("toolName", Aeson.toJSON toolName)]
-      pure $ jsonRpcError reqId (-32602) ("Unknown tool: " <> toolName)
-    Just (deployId, fnName, params, isDeontic) -> do
+      -- A tool that would have been an export the deploy left out is
+      -- answered with why, as the REST 404 is, when the caller may see
+      -- functions; any other name is unknown.
+      refused <- collectRefusedExports vis mScope
+      let wouldBe r = toolName == r.reName || toolName == sanitizeName 60 r.reName
+      case [r | (_, r) <- refused, wouldBe r] of
+        (r : _) -> do
+          liftIO $ logWarn env.logger "MCP tool call to a refused export"
+            [("toolName", Aeson.toJSON toolName)]
+          pure $ jsonRpcError reqId (-32602) ("Unknown tool: " <> toolName <> ": " <> refusedExportReason r)
+        [] -> do
+          liftIO $ logWarn env.logger "MCP tool not found"
+            [("toolName", Aeson.toJSON toolName)]
+          pure $ jsonRpcError reqId (-32602) ("Unknown tool: " <> toolName)
+    Just (deployId, fnName, params) -> do
       liftIO $ logInfo env.logger "MCP tool called"
         [ ("toolName", Aeson.toJSON toolName)
         , ("deploymentId", Aeson.toJSON deployId)
@@ -505,35 +543,58 @@ callFunctionTool _vis mScope reqId toolName tasksRequested presumptionBesideArgu
         , ("tasksRequested", Aeson.toJSON tasksRequested)
         ]
       let reverseMap = buildPropertyReverseMap params
-      -- A refusal is an error RESULT (isError), as every other refusal of a
-      -- call is, and is decided before the deployment is compiled or waited
-      -- for: a call that cannot be honoured is not queued as a task.
+      -- A call that cannot be honoured is an error RESULT (isError), and is
+      -- never queued as a task. (That is the server's refusal of the call, and
+      -- not a rule's REFUSE: a rule that refuses is answered, without isError.)
+      -- It is decided without waiting for a deployment that is compiling, but
+      -- see below for one that failed or has not been compiled.
       --
       -- The message is the server's own and is sent as written: it names the
       -- rule's inputs as the rule spells them, which the reverse map would
       -- rewrite to the names the tool lists them under (an input called
       -- `presumption?` would be reported as 'presumption').
-      let refuse msg = pure $ evalResultToToolResponse reqId Map.empty
-            (Left (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError msg))))
-      case (presumptionCollision params, buildMcpCall reverseMap params isDeontic arguments) of
-        _ | presumptionBesideArguments -> refuse (presumptionBesideArgumentsMessage isDeontic)
-        (Just input, _) | not isDeontic || not (hasArgumentsObject arguments) ->
-          refuse (presumptionCollisionMessage input)
+      --
+      -- A deployment that failed to compile is answered with its failure
+      -- instead, as a call it would have honoured is: the tool, and the inputs
+      -- the refusal reads, come from what it listed before it failed, which may
+      -- be a cache from before a restart, so "`arguments` is not an input of
+      -- this rule" misled a caller about a deployment that serves nothing. One
+      -- not compiled since a restart (--lazy-load) is compiled first to find
+      -- out, so such a refusal starts the compile and may wait for it for up
+      -- to two seconds, as a call it would honour does; one still compiling
+      -- then, or before, is refused as before (decided by Claude 2026-12-05,
+      -- pending Meng's review; review of the sync of main).
+      let refuseNow msg = pure $ evalResultToToolResponse reqId Map.empty
+            (ToolFailed (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError msg))))
+          failed err = pure $ jsonRpcError reqId (-32000) ("Deployment failed: " <> err)
+          refuse msg = do
+            registry <- liftIO $ readTVarIO env.deploymentRegistry
+            case Map.lookup (DeploymentId deployId) registry of
+              Just (DeploymentFailed err) -> failed err
+              Just (DeploymentPending _) -> do
+                compiled <- tryCompileWithTimeout (DeploymentId deployId) 2_000_000
+                case compiled of
+                  CompilationError err -> failed err
+                  _ -> refuseNow msg
+              _ -> refuseNow msg
+      case (presumptionCollision params, buildMcpCall reverseMap params arguments) of
+        _ | presumptionBesideArguments -> refuse presumptionBesideArgumentsMessage
+        (Just input, _) -> refuse (presumptionCollisionMessage input)
         (_, Left msg) -> refuse msg
         (_, Right call) -> do
           let did = DeploymentId deployId
           compResult <- tryCompileWithTimeout did 2_000_000
           case compResult of
-            CompilationReady fns _meta ->
+            CompilationReady fns meta ->
               case Map.lookup fnName fns of
                 Just vf -> do
                   evalResult <- runMcpEvaluation vf call
                   pure $ evalResultToToolResponse reqId reverseMap evalResult
                 Nothing ->
-                  pure $ jsonRpcError reqId (-32602) ("Function not found: " <> fnName)
+                  pure $ jsonRpcError reqId (-32602) (functionNotFound vis meta fnName)
             CompilationInProgress
               | tasksRequested ->
-                  spawnEvaluationTask reqId did fnName reverseMap call
+                  spawnEvaluationTask vis reqId did fnName reverseMap call
               | otherwise ->
                   pure $ mcpTextResult reqId
                     "{\"status\":\"compiling\",\"retryAfterMs\":2000}" False
@@ -557,36 +618,19 @@ misplacedPresumption obj =
 -- | Why a call whose params carry a @presumption@ beside @arguments@ is
 -- refused, and where the key goes. A request that asked for @"hard"@ and had the
 -- key dropped would be answered soft with a success.
-presumptionBesideArgumentsMessage :: Bool -> Text
-presumptionBesideArgumentsMessage isDeontic =
+presumptionBesideArgumentsMessage :: Text
+presumptionBesideArgumentsMessage =
   "presumption was sent beside `arguments` in the request's params, where it is not read. "
-    <> "It is an argument of the tool: put it inside the call's `arguments`"
-    <> if isDeontic
-         then ", beside the rule's own `arguments`: {\"arguments\": {\"arguments\": {...}, \"presumption\": \"hard\"}}."
-         else ", with the rule's inputs: {\"arguments\": {\"presumption\": \"hard\", ...}}."
+    <> "It is an argument of the tool: put it inside the call's `arguments`, "
+    <> "with the rule's inputs: {\"arguments\": {\"presumption\": \"hard\", ...}}."
 
--- | Why a call to a flat tool with an @arguments@ wrapper is refused, and where
--- the inputs go. A flat tool's schema lists the rule's inputs at the top level.
+-- | Why a call with an @arguments@ wrapper is refused, and where the inputs go.
+-- A tool's schema lists the rule's inputs at the top level.
 strayArgumentsMessage :: Text
 strayArgumentsMessage =
   "`arguments` is not an input of this rule, so this call is refused: put the rule's inputs, "
-    <> "and `presumption` if you send it, at the top level of the call, not inside an `arguments` object "
-    <> "(that nesting is for a rule that returns a contract): {\"some input\": ..., \"presumption\": \"hard\"}."
-
--- | Why a DEONTIC call that has @presumption@ inside its @arguments@, which the
--- rule has no input of that name for, is refused: the key would be read as an
--- input the rule does not have and the request answered soft.
-presumptionInsideArgumentsMessage :: Text
-presumptionInsideArgumentsMessage =
-  "presumption is not an input of this rule, so it cannot go inside `arguments`: "
-    <> "put it beside `arguments`, among the tool's own arguments: {\"arguments\": {...}, \"presumption\": \"hard\"}."
-
--- | Whether a call carries an @arguments@ object, the shape in which a DEONTIC
--- tool reads its inputs and 'presumptionKey' is a sibling of them.
-hasArgumentsObject :: Aeson.Value -> Bool
-hasArgumentsObject = \case
-  Aeson.Object obj | Just (Aeson.Object _) <- Aeson.KeyMap.lookup "arguments" obj -> True
-  _ -> False
+    <> "and `presumption` if you send it, at the top level of the call, not inside an `arguments` object: "
+    <> "{\"some input\": ..., \"presumption\": \"hard\"}."
 
 -- | Why a call to a rule with an input named like the reserved key is refused.
 -- Where the key would be read as the switch, the input of that name could
@@ -600,108 +644,49 @@ presumptionCollisionMessage input =
     <> "Rename the input in the rule, or call the rule over HTTP, where the inputs are nested under \"arguments\"."
 
 -- | What a @tools/call@ carries once its arguments are split: the function's
--- inputs, and the trace fields a DEONTIC export is replayed against.
---
--- The trace fields are kept as the client sent them. Whether they are read
--- depends on the function ('isDeonticFunction'), which a call to a deployment
--- that is still compiling does not have yet. A call to a function that is not
--- DEONTIC carries a trace only by mistake, and is refused when it is evaluated
--- ('runMcpEvaluationIO'), with the message @/evaluation@ gives.
+-- inputs, and the presumption switch.
 data McpCall = McpCall
   { inputs    :: [(Text, Maybe FnLiteral)]
-  , startTime :: Maybe Aeson.Value
-  , events    :: Maybe Aeson.Value
   , presumption :: Presumption
   -- ^ The call's reserved @presumption@ argument ('presumptionKey'); soft when
   -- the call does not send one, as @/evaluation@ reads it.
   }
 
--- | Split a tools/call invocation into a 'McpCall'.
--- Splits deontic vs non-deontic arg layout and applies the reverse-mapping
--- from sanitized JSON keys to original L4 identifiers. The flag and the
+-- | Split a tools/call invocation into a 'McpCall', applying the
+-- reverse-mapping from sanitized JSON keys to original L4 identifiers. The
 -- function's parameters are the ones its tool was listed with
--- ('FunctionSummary.fsIsDeontic', 'FunctionSummary.fsParameters').
+-- ('FunctionSummary.fsParameters').
 --
--- For a DEONTIC tool, @tools/list@ advertises @startTime@ and @events@ twice:
--- beside @arguments@, and inside it (the function's parameters, which carry
--- them). Both places are read. When both are given the TOP-LEVEL one wins, the
--- shape the README documents and @/evaluation@ takes, where @startTime@ and
--- @events@ are siblings of @arguments@; a @null@ is a field left out, so it
--- does not shadow the other place. Whichever place they came from, they are
--- not inputs, and are not passed on as such. A DEONTIC call with no
--- @arguments@ object at all is read flat, the inputs and the trace side by
--- side, which is how a call written for a flat tool arrives.
---
--- The trace is mapped through the reverse map, as the inputs are: the schema
--- @tools/list@ gives for @events@ is the function's own, so the record fields
--- of a party or an action are advertised under their sanitized names, and the
--- call is read back under the names the rule has ('remapTraceKeys'). A name
--- that is not a sanitized one is left as it was sent, so a client that sends
--- the rule's own names is read as well. @/evaluation@ and a batch read the
--- names as sent.
---
--- A tool that is not DEONTIC is flat, and a @startTime@ or @events@ on it is
--- a trace unless the function declares an input of that name ('isStrayTraceField'),
--- in which case it is an input as any other. A stray one is not an input and is
--- kept in the 'McpCall' so that the call can be refused. An @arguments@ on it is
--- refused ('strayArgumentsMessage') unless the function declares an input of
--- that name, as the tool lists it ('inputSanitizedTo'), in which case it is an input as any other.
+-- A tool is flat: the rule's inputs are the call's arguments. An @arguments@ on
+-- it is refused ('strayArgumentsMessage') unless the function declares an input
+-- of that name, as the tool lists it ('inputSanitizedTo'), in which case it is
+-- an input as any other. Every other key is an input, @startTime@ and @events@
+-- included; they have no meaning of their own.
 --
 -- The reserved @presumption@ argument ('presumptionKey') is read on every
--- function tool and is never an input: beside @arguments@ on a DEONTIC tool, as
--- in HTTP, and among the arguments on a flat tool, where a rule with an input of
--- that name is refused before this is called ('presumptionCollision'). It is
--- @"soft"@ or @"hard"@ and anything else is refused ('Left'), naming what was
--- sent, rather than read as soft; a @null@ is a key left out, as in HTTP.
-buildMcpCall :: Map Text Text -> Parameters -> Bool -> Aeson.Value -> Either Text McpCall
-buildMcpCall reverseMap params isDeontic arguments = case arguments of
+-- function tool and is never an input; a rule with an input of that name is
+-- refused before this is called ('presumptionCollision'). It is @"soft"@ or
+-- @"hard"@ and anything else is refused ('Left'), naming what was sent, rather
+-- than read as soft; a @null@ is a key left out, as in HTTP.
+buildMcpCall :: Map Text Text -> Parameters -> Aeson.Value -> Either Text McpCall
+buildMcpCall reverseMap params arguments = case arguments of
   Aeson.Object obj -> do
-    presumption <- readPresumption (present (Aeson.Key.fromText presumptionKey) obj Aeson.KeyMap.empty)
-    -- Inside a DEONTIC tool's `arguments` the key is an input, and a rule that
-    -- has no input of that name has none to read: a hard request put there is
-    -- not read, so it is refused instead of answered soft. A null is a key left
-    -- out, here as everywhere else.
+    presumption <- readPresumption (present (Aeson.Key.fromText presumptionKey) obj)
+    -- A key called `arguments` that is not one of the rule's inputs is a
+    -- wrapper put around the inputs. It used to be dropped and the call
+    -- answered from what was left: a MAYBE read as NOTHING, a defaulted input
+    -- taking its default, with a success. It is refused, saying where the
+    -- inputs go. A null is a key left out, and a rule that has an input of that
+    -- name reads it as that input.
     case Aeson.KeyMap.lookup "arguments" obj of
-      Just (Aeson.Object argsObj)
-        | isDeontic
-        , Just notNull <- Aeson.KeyMap.lookup (Aeson.Key.fromText presumptionKey) argsObj
-        , notNull /= Aeson.Null
-        , Maybe.isNothing (presumptionCollision params) -> Left presumptionInsideArgumentsMessage
-      -- On a flat tool a key called `arguments` that is not one of the rule's
-      -- inputs is a wrapper put around the inputs, as a DEONTIC tool takes
-      -- them. It used to be dropped and the call answered from what was left:
-      -- a MAYBE read as NOTHING, a defaulted input taking its default, with a
-      -- success. It is refused, saying where the inputs go. A null is a key left
-      -- out, and a rule that has an input of that name reads it as that input.
-      Just v | not isDeontic, v /= Aeson.Null, Maybe.isNothing (inputSanitizedTo "arguments" params) -> Left strayArgumentsMessage
+      Just v | v /= Aeson.Null, Maybe.isNothing (inputSanitizedTo "arguments" params) -> Left strayArgumentsMessage
       _ -> Right ()
-    pure $ case () of
-      _ | isDeontic
-        , Just (Aeson.Object argsObj) <- Aeson.KeyMap.lookup "arguments" obj ->
-            McpCall
-              { inputs = pairs (without (traceKeys <> [ presumptionKey | Maybe.isNothing (presumptionCollision params) ]) argsObj)
-              , startTime = present "startTime" obj argsObj
-              , events = remapTraceKeys reverseMap <$> present "events" obj argsObj
-              , presumption
-              }
-        | isDeontic ->
-            McpCall
-              { inputs = pairs (without ("arguments" : presumptionKey : traceKeys) obj)
-              , startTime = present "startTime" obj Aeson.KeyMap.empty
-              , events = remapTraceKeys reverseMap <$> present "events" obj Aeson.KeyMap.empty
-              , presumption
-              }
-        | otherwise ->
-            let strays = filter (isStrayTraceField params) traceKeys
-            in McpCall
-              { inputs = pairs (without (presumptionKey : strays) obj)
-              , startTime = if "startTime" `elem` strays then present "startTime" obj Aeson.KeyMap.empty else Nothing
-              , events = if "events" `elem` strays then present "events" obj Aeson.KeyMap.empty else Nothing
-              , presumption
-              }
-  _ -> Right McpCall { inputs = [], startTime = Nothing, events = Nothing, presumption = PresumeSoft }
+    pure McpCall
+      { inputs = pairs (without [presumptionKey] obj)
+      , presumption
+      }
+  _ -> Right McpCall { inputs = [], presumption = PresumeSoft }
  where
-  traceKeys = ["startTime", "events"]
   readPresumption = \case
     Nothing -> Right PresumeSoft
     Just v -> case Aeson.Types.parseEither Aeson.parseJSON v of
@@ -714,60 +699,52 @@ buildMcpCall reverseMap params isDeontic arguments = case arguments of
     [ (Map.findWithDefault k k reverseMap, remapFnLiteralKeys reverseMap <$> parseFnLiteral v)
     | (k, v) <- kvs
     ]
-  -- the first of the two places that holds the field, with a null as absent
-  present key outer inner =
-    case [ v | Just v <- [Aeson.KeyMap.lookup key outer, Aeson.KeyMap.lookup key inner], v /= Aeson.Null ] of
-      v : _ -> Just v
-      []    -> Nothing
+  -- the field, with a null as absent
+  present key o =
+    case Aeson.KeyMap.lookup key o of
+      Just v | v /= Aeson.Null -> Just v
+      _ -> Nothing
 
--- | Convert the synchronous evaluation result (Left err | Right resultText)
--- into the MCP @tools/call@ JSON-RPC response shape.
-evalResultToToolResponse :: Maybe Aeson.Value -> Map Text Text -> Either Text Text -> Aeson.Value
-evalResultToToolResponse reqId reverseMap = \case
-  Left errMsg ->
-    let sanitizedErr = sanitizeFieldNamesInText reverseMap errMsg
-    in jsonRpcResult reqId $ Aeson.object
-        [ "content" .= [ Aeson.object
-            [ "type" .= ("text" :: Text)
-            , "text" .= sanitizedErr
-            ]
-          ]
-        , "isError" .= True
-        ]
-  Right resultVal ->
-    jsonRpcResult reqId $ Aeson.object
-      [ "content" .= [ Aeson.object
-          [ "type" .= ("text" :: Text)
-          , "text" .= resultVal
-          ]
-        ]
-      ]
+-- | How an MCP evaluation came out: the encoded answer; the encoded
+-- refusal, the same JSON an evaluation request's 200 carries for it; or the
+-- message of an error.
+data ToolOutcome
+  = ToolAnswered Text
+  | ToolRefused Text
+  | ToolFailed Text
+  deriving stock (Eq, Show)
+
+-- | Convert the synchronous evaluation result into the MCP @tools/call@
+-- JSON-RPC response shape.
+evalResultToToolResponse :: Maybe Aeson.Value -> Map Text Text -> ToolOutcome -> Aeson.Value
+evalResultToToolResponse reqId reverseMap = jsonRpcResult reqId . evalResultToToolPayload reverseMap
 
 -- | Like 'evalResultToToolResponse' but produces ONLY the result body
 -- (omitting JSON-RPC envelope). Used to store completed-task payloads.
-evalResultToToolPayload :: Map Text Text -> Either Text Text -> Aeson.Value
+--
+-- A refusal is a result without @isError@, as an answer is: the rules
+-- declined to answer, which is not a failure of the tool, so a client relays
+-- it rather than retrying or counting a failed call (ruled 2026-11-02, on
+-- #762). Its text is the refusal as the service writes it everywhere (tagged
+-- Refused). An error is a result with @isError@. The text of either has the
+-- request's field names put back in it, as the text of a refusal did when it
+-- was an error result.
+evalResultToToolPayload :: Map Text Text -> ToolOutcome -> Aeson.Value
 evalResultToToolPayload reverseMap = \case
-  Left errMsg ->
-    let sanitizedErr = sanitizeFieldNamesInText reverseMap errMsg
-    in Aeson.object
-        [ "content" .= [ Aeson.object
-            [ "type" .= ("text" :: Text)
-            , "text" .= sanitizedErr
-            ]
-          ]
-        , "isError" .= True
-        ]
-  Right resultVal ->
-    Aeson.object
-      [ "content" .= [ Aeson.object
-          [ "type" .= ("text" :: Text)
-          , "text" .= resultVal
-          ]
+  ToolFailed errMsg -> toolBody (sanitizeFieldNamesInText reverseMap errMsg) True
+  ToolRefused refusal -> toolBody (sanitizeFieldNamesInText reverseMap refusal) False
+  ToolAnswered resultVal -> toolBody resultVal False
+ where
+  toolBody content flagged = Aeson.object $
+    [ "content" .= [ Aeson.object
+        [ "type" .= ("text" :: Text)
+        , "text" .= content
         ]
       ]
+    ] <> [ "isError" .= True | flagged ]
 
 -- | Run evaluation for an MCP tool call.
-runMcpEvaluation :: ValidatedFunction -> McpCall -> AppM (Either Text Text)
+runMcpEvaluation :: ValidatedFunction -> McpCall -> AppM ToolOutcome
 runMcpEvaluation vf call = do
   cfg <- asks (.options)
   liftIO $ runMcpEvaluationIO cfg vf call
@@ -775,41 +752,30 @@ runMcpEvaluation vf call = do
 -- | Run an MCP call's evaluation. The tasks worker calls it too, so it takes
 -- the options and not the request's environment.
 --
--- A DEONTIC export is replayed against the call's trace ('runDeonticLimited',
--- the path @/evaluation@ takes), and a call that carries no trace is refused as
--- @/evaluation@ refuses it, with the body of its 400, as an error result.
--- A call to any other function that carries a trace is refused the same way,
--- with @/evaluation@'s message for that. Otherwise the function is called as it
--- always was.
-runMcpEvaluationIO :: Options -> ValidatedFunction -> McpCall -> IO (Either Text Text)
-runMcpEvaluationIO cfg vf call
-  | isDeonticFunction vf =
-      case traceFromJSON call.startTime call.events of
-        Left refusal -> pure $ Left (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError refusal)))
-        Right (startTime, events) ->
-          mcpOutcome <$> runDeonticLimited cfg vf call.inputs startTime events TraceNone False call.presumption True
-  | Maybe.isJust call.startTime || Maybe.isJust call.events =
-      pure $ Left (Text.Encoding.decodeUtf8 (LBS.toStrict (jsonError noTraceForOtherFunctions)))
-  | otherwise =
+runMcpEvaluationIO :: Options -> ValidatedFunction -> McpCall -> IO ToolOutcome
+runMcpEvaluationIO cfg vf call =
       case Map.lookup JL4 vf.fnEvaluator of
-        Nothing -> pure $ Left "No evaluator available"
+        Nothing -> pure $ ToolFailed "No evaluator available"
         Just runFn ->
           fmap mcpOutcome $ withEvalLimits cfg $
             runExceptT (runFn.runFunction call.inputs Nothing TraceNone False call.presumption)
 
--- | An evaluation's outcome as the (error, result) text of an MCP result.
-mcpOutcome :: Either (LimitHit, Int64) (Either EvaluatorError ResponseWithReason, Int64) -> Either Text Text
+-- | An evaluation's outcome as an MCP result: the answer, the refusal or the
+-- error, each as the text the evaluation request answers it with.
+mcpOutcome :: Either (LimitHit, Int64) (Either EvaluatorError ResponseWithReason, Int64) -> ToolOutcome
 mcpOutcome = \case
-  Left _ -> Left "Evaluation resource limit exceeded"
+  Left _ -> ToolFailed "Evaluation resource limit exceeded"
   -- An evaluation's answer and its error are both the body the HTTP
   -- route returns, so each states its report (UNKNOWN-EVALUATION-SPEC
-  -- U7b), an undetermined result's 422 among the errors.
+  -- U7b), an undetermined result's 422 among the errors. A refusal's body
+  -- is the one the evaluation request answers it with, a 200 tagged Refused.
   Right (Left err, _) ->
-    let encoded = Aeson.encode (SimpleError err)
-    in Left (Text.Encoding.decodeUtf8 (LBS.toStrict encoded))
+    let encoded = Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode (SimpleError err)))
+    in case err of
+         EvaluatorRefused _ _ -> ToolRefused encoded
+         _ -> ToolFailed encoded
   Right (Right rwr, _) ->
-    let encoded = Aeson.encode (SimpleResponse rwr)
-    in Right (Text.Encoding.decodeUtf8 (LBS.toStrict encoded))
+    ToolAnswered (Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode (SimpleResponse rwr))))
 
 -- ----------------------------------------------------------------------------
 -- Tasks extension (2026-07-28)
@@ -828,20 +794,21 @@ defaultTaskPollIntervalMs = 1000
 -- the evaluation, and stores the result. Returns the JSON-RPC response
 -- carrying the task handle so the client can begin polling immediately.
 spawnEvaluationTask
-  :: Maybe Aeson.Value
+  :: Visibility
+  -> Maybe Aeson.Value
   -> DeploymentId
   -> Text
   -> Map Text Text
   -> McpCall
   -> AppM Aeson.Value
-spawnEvaluationTask reqId did fnName reverseMap call = do
+spawnEvaluationTask vis reqId did fnName reverseMap call = do
   env <- ask
   taskIdRaw <- liftIO UUID.nextRandom
   now <- liftIO getCurrentTime
   let taskId = TaskId (UUID.toText taskIdRaw)
   let cfg = env.options
   -- Spawn the worker first so we can store its Async handle in the task.
-  workerAsync <- liftIO $ async $ runEvalWorker env cfg taskId did fnName reverseMap call
+  workerAsync <- liftIO $ async $ runEvalWorker vis env cfg taskId did fnName reverseMap call
   let initial = TaskState
         { tsStatus = TaskPending
         , tsResult = Nothing
@@ -862,7 +829,8 @@ spawnEvaluationTask reqId did fnName reverseMap call = do
 -- finishes (or fails), then run the evaluation and store the outcome on
 -- the task. Cancelled mid-flight via @tasks/cancel@.
 runEvalWorker
-  :: AppEnv
+  :: Visibility
+  -> AppEnv
   -> Options
   -> TaskId
   -> DeploymentId
@@ -870,7 +838,7 @@ runEvalWorker
   -> Map Text Text
   -> McpCall
   -> IO ()
-runEvalWorker env cfg taskId did fnName reverseMap call = do
+runEvalWorker vis env cfg taskId did fnName reverseMap call = do
   outcome <- catchSomeException $ waitForCompileAndEval
   finaliseTask env taskId outcome
  where
@@ -879,16 +847,16 @@ runEvalWorker env cfg taskId did fnName reverseMap call = do
     let deadlineMicros = cfg.compileTimeout * 1_000_000
     mFns <- pollForReady env did deadlineMicros
     case mFns of
-      Left err -> pure (Left err)
-      Right fns -> do
+      Left err -> pure (ToolFailed err)
+      Right (fns, meta) -> do
         atomically $ modifyTVar' env.mcpTasks $ Map.adjust
           (\t -> t { tsStatus = TaskWorking }) taskId
         case Map.lookup fnName fns of
-          Nothing -> pure $ Left ("Function not found: " <> fnName)
+          Nothing -> pure $ ToolFailed (functionNotFound vis meta fnName)
           Just vf -> runMcpEvaluationIO cfg vf call
 
   catchSomeException io = io `catch` \(e :: SomeException) ->
-    pure $ Left ("Task crashed: " <> Text.pack (show e))
+    pure $ ToolFailed ("Task crashed: " <> Text.pack (show e))
 
   finaliseTask appEnv tid result = do
     let payload = evalResultToToolPayload reverseMap result
@@ -910,7 +878,7 @@ pollForReady
   :: AppEnv
   -> DeploymentId
   -> Int
-  -> IO (Either Text (Map Text ValidatedFunction))
+  -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata))
 pollForReady env did deadlineMicros = go 0
  where
   tickMicros = 250_000 :: Int
@@ -920,11 +888,23 @@ pollForReady env did deadlineMicros = go 0
     | otherwise = do
         registry <- readTVarIO env.deploymentRegistry
         case Map.lookup did registry of
-          Just (DeploymentReady fns _meta) -> pure $ Right fns
+          Just (DeploymentReady fns meta) -> pure $ Right (fns, meta)
           Just (DeploymentFailed err) -> pure $ Left ("Deployment failed: " <> err)
           _ -> do
             threadDelay tickMicros
             go (elapsed + tickMicros)
+
+-- | What a call is told when the tool it named is not a function of the
+-- compiled deployment. The tool list can be older than the deployment: under
+-- @--lazy-load@ it is read from the metadata cache that the service which
+-- last compiled it wrote, and a cache written before the export check can
+-- list an export that this build refuses. The call compiles the deployment
+-- first, so its fresh metadata names the refusal, and the call says why, as
+-- a call to a name the tool list leaves out does ('findRefused').
+functionNotFound :: Visibility -> DeploymentMetadata -> Text -> Text
+functionNotFound vis meta fnName = case findRefused vis meta fnName of
+  Just r -> "Function not found: " <> refusedExportReason r
+  Nothing -> "Function not found: " <> fnName
 
 -- | The standard JSON shape for a task handle returned from @tools/call@
 -- and @tasks/get@.

@@ -1,0 +1,46 @@
+-- The input after a word of a mixfix rule may start on the next line, right of
+-- where the call starts, also when the word ends its line
+-- (smucclaw/l4-ide#1127). The word was read as a postfix operator, and the
+-- input left over. A word that ends some rule, such as `squared` below, still
+-- needs its input on its own line, since it may be that rule's last word.
+§ `Inputs after a line break`
+
+GIVEN n IS A NUMBER, d IS A NUMBER
+GIVETH A NUMBER
+n `years after` d MEANS n PLUS d
+
+GIVEN a IS A NUMBER, b IS A NUMBER, c IS A NUMBER
+GIVETH A NUMBER
+a `between` b `and also` c MEANS a PLUS b PLUS c
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+n `squared` MEANS n TIMES n
+
+three MEANS 3
+
+-- The input in brackets.
+GIVEN q IS A NUMBER
+GIVETH A NUMBER
+`in brackets` q MEANS
+    three `years after`
+        (q PLUS 1)
+
+-- The input a name.
+GIVEN q IS A NUMBER
+GIVETH A NUMBER
+`by name` q MEANS
+    three `years after`
+        q
+
+-- The input of a later word.
+GIVEN q IS A NUMBER
+GIVETH A NUMBER
+`later word` q MEANS
+    1 `between` q `and also`
+        (q TIMES 2)
+
+#EVAL `in brackets` 4    -- 8
+#EVAL `by name` 4        -- 7
+#EVAL `later word` 5     -- 16
+#EVAL 4 `squared`        -- 16

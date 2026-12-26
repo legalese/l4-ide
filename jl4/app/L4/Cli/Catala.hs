@@ -55,7 +55,7 @@ import qualified L4.TypeCheck.Environment as TC
 
 import L4.Cli.CatalaWitness (witnessGates)
 import L4.Cli.Common
-import L4.Cli.Prove (findZ3)
+import L4.Cli.Prove (z3IfAny)
 
 data CatalaOptions = CatalaOptions
   { catFile        :: FilePath
@@ -105,15 +105,15 @@ catalaCmd opts = do
       -- §8.4's witness gate (R-V10). The candidates and the evaluator decide
       -- the witnesses; the solver only proves the remaining combinations
       -- impossible, so without one a ladder that has any keeps the grid.
-      (gates, gateNotes) <-
+      (gates, vetoes, gateNotes) <-
         if opts.catBooleanOnly
-          then pure (Map.empty, [])
+          then pure (Map.empty, Map.empty, [])
           else do
-            msolver <- either (const Nothing) Just <$> findZ3
+            msolver <- z3IfAny "l4 export catala"
             witnessGates evalConfig tc importEnv msolver 10
               (catalaJson fields) (Text.strip . prettyLayoutNF fields)
       mapM_ (\w -> hPutStrLn stderr ("l4 export catala: " <> Text.unpack w)) gateNotes
-      let lowerOpts = LowerOptions { loBooleanOnly = opts.catBooleanOnly, loWitnessGates = gates }
+      let lowerOpts = LowerOptions { loBooleanOnly = opts.catBooleanOnly, loWitnessGates = gates, loLadderVetoes = vetoes }
       case lowerModuleWith lowerOpts (importClosure tc) tc.module' of
         Left lerrs -> do
           putDiagnostics
@@ -266,14 +266,16 @@ fillTests fields oracle m =
 -- | Render an L4 normal form the way @catala interpret -F json@ prints the
 -- corresponding Catala value.
 --
--- The shapes were read off the real toolchain (catala 1.2.1): numbers are exact
--- rationals rendered as strings (@\"1000\"@, @\"5/2\"@, @\"1/3\"@), booleans are
--- JSON booleans, dates are @\"YYYY-MM-DD\"@, a payload-free constructor is its
--- own name, a constructor with a payload is a one-key object, a record is an
--- object keyed by its (mangled) field names, and a list is an array. Using JSON
--- rather than the human renderer is R7's amendment: the pretty printer writes
--- @1,000.0@ where L4 writes @1000@, and there is no reason to solve a
--- canonicalisation problem we can decline to have.
+-- The shapes were read off the real toolchain, Catala built from upstream commit
+-- fdf4ccd5 (it reports 1.2.1, but it is not the 1.2.1 release, which prints
+-- numbers as decimals and fails these tests; see the Catala page under doc):
+-- numbers are exact rationals rendered as strings (@\"1000\"@, @\"5/2\"@,
+-- @\"1/3\"@), booleans are JSON booleans, dates are @\"YYYY-MM-DD\"@, a
+-- payload-free constructor is its own name, a constructor with a payload is a
+-- one-key object, a record is an object keyed by its (mangled) field names, and
+-- a list is an array. Using JSON rather than the human renderer is R7's
+-- amendment: the pretty printer writes @1,000.0@ where L4 writes @1000@, and
+-- there is no reason to solve a canonicalisation problem we can decline to have.
 catalaJson :: ConstructorFieldNames -> NF -> Maybe Text
 catalaJson fields = goNF
  where

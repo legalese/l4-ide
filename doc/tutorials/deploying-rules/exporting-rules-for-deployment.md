@@ -52,7 +52,15 @@ An `@export` anywhere else, such as between `GIVETH` and `DECIDE`, is not picked
 
 ## Step 2: Check what will be published
 
-In VS Code, open the file, open the **L4** sidebar and select the **Deploy** tab. It lists every exported rule in the file, with its description, inputs and result type. If the list is empty, the file has no `@export` or does not type-check. The badge **ENTRY POINT** marks the rule `l4 batch` runs when you name none: the one marked `@export default`, or the first exported rule. The service has no such rule: a caller always names the rule. The badge does not mean the rule has a default value.
+In VS Code, open the file, open the **L4** sidebar and select the **Deploy** tab. It lists the exported rules that can be published, with their descriptions, inputs and result types. The badge **ENTRY POINT** marks the rule `l4 batch` runs when you name none: the one marked `@export default`, or the first exported rule. The service has no such rule: a caller always names the rule. The badge does not mean the rule has a default value.
+
+A rule cannot be published if its input or result has a type that cannot be sent as JSON yet, such as a function.
+It cannot be published either if it reads an `ASSUME` that an imported file declares, itself or through a rule of that file: see [When an ASSUME keeps a rule from deploying](../../reference/types/ASSUME.md#when-an-assume-keeps-a-rule-from-deploying).
+An `ASSUME` of its own file is one of its inputs, but one with no written type is an error, and then nothing in the file is deployed ([An @export that reads an ASSUME with no type](../../reference/errors/README.md#an-export-that-reads-an-assume-with-no-type)).
+It is left out of the list and is not deployed, and VS Code underlines its `@export` line as a warning, with the reason in the **Problems** panel ([An @export with an input or result that cannot be sent yet](../../reference/errors/README.md#an-export-with-an-input-or-result-that-cannot-be-sent-yet), [An @export that reaches an ASSUME it cannot be given](../../reference/errors/README.md#an-export-that-reaches-an-assume-it-cannot-be-given)).
+While the file has such a rule, the sidebar says how many errors block deploying it, and **Deploy** stays off, as it does for any other error.
+
+If the list is empty, the file has no `@export`, or it does not type-check, or every rule it exports is one that cannot be published; the red underlines and the **Problems** panel say which.
 
 ### Defaults
 
@@ -60,12 +68,13 @@ Some inputs have a **default**: a value the rule uses when a caller leaves that 
 A caller is an application or an AI agent that runs your rule.
 Below, "the service" is the decision service that runs your published rules, either on Legalese Cloud or on a `jl4-service` you run yourself.
 L4 writes a default with [`TYPICALLY`](../../reference/types/TYPICALLY.md), so the Deploy tab says "typically".
+`TYPICALLY` is deprecated, to be removed.
+An input that is a `MAYBE`, with the usual value written in the rule, shows as `optional` below and publishes no value; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md).
 A default is not a suggestion: it is applied, and the answer says so.
 
 Every answer from a published rule carries a list called **`presumed`**: the inputs the caller left out and the rule filled in for itself.
 It lets whoever reads the answer see which facts were supplied and which were assumed.
 It lists a default only when the answer relied on it.
-The one exception is an event's party or action record in a request to the decision service for a rule that describes obligations: every field of it must be written, and a request that leaves one out is answered with an error (see [An event's party and action record](../../reference/types/TYPICALLY.md#an-events-party-and-action-record)).
 
 Each input on a rule's card reads one of these:
 
@@ -89,7 +98,6 @@ Under the inputs, **What callers see** is collapsed.
 Open it to read the schema of the rule's inputs as the service describes them to callers, with each default written as `"default": 0` and the inputs a caller must supply listed under `"required"`.
 The service publishes that schema in its **OpenAPI** document (OpenAPI is the standard format for describing a web interface; see [Call rules over REST](../legalese-cloud/openapi-spec.md)) and in its MCP tool list.
 Without VS Code, read it from the OpenAPI document (`.../openapi.json`), from the MCP tool list, or from the function's own document, which the service returns for one rule at `GET .../functions/{fn}` with the rule's description, its inputs and its result.
-The typed schema of an event, for a rule that describes obligations, is published in the function document and in `openapi.json` under each batch case's `events`.
 The card shows the same schema that callers get, and does not write one of its own.
 MCP and WebMCP spell input names without spaces: `start year` becomes `start-year`.
 One thing differs: the OpenAPI document leaves out an input whose name is one of four reserved names (`alias`, `propertyOrder`, `x-l4-type` and `x-sanitized-name`) while still listing it as required, so for an input with one of those names, do not rely on the OpenAPI document.
@@ -119,6 +127,8 @@ An input with no `typically` beside it can therefore still carry a default in th
 5. Click **Deploy Now**.
 
 **Deploy** stays off while the file, or a file it imports, has an error. VS Code underlines errors in red. Warnings and failing `#ASSERT`s don't stop a deploy.
+
+Before you deploy, [run the checks](../getting-started/running-checks.md): a gap or a contradiction is cheaper to fix before an app relies on the rule.
 
 The extension uploads the file and the service compiles it, and its status goes through **Pending** (uploaded), **Compiling**, then **Ready** (live) or **Failed** (with the compiler's error message).
 
@@ -161,7 +171,7 @@ What the check compares:
 
 ### From the command line
 
-The `l4` command deploys the same way. Sign in once with the `legalese` command (`l4 install legalese`, then `legalese login`), then run `l4 deploy insurance-premium.l4` to create the deployment and `l4 redeploy insurance-premium.l4` to update it; `redeploy` refuses breaking changes unless you add `--force`. `l4 deployments` lists your deployments and `l4 undeploy NAME` removes one. With `--server`, the same commands deploy to a jl4-service you run yourself. See [Using the l4 CLI](../getting-started/l4-cli.md).
+The `l4` command deploys the same way. Sign in once with the `legalese` command (`l4 install legalese`, then `legalese login`), then run `l4 deploy insurance-premium.l4` to create the deployment and `l4 redeploy insurance-premium.l4` to update it; `redeploy` refuses breaking changes unless you add `--force`. Unlike the sidebar, `l4 deploy` uploads a file that has a rule that cannot be published, whether its input or result cannot be sent or it reaches an `ASSUME` it cannot be given: the service deploys the other rules, and `l4 deploy` lists the one it left out, with the reason. `l4 deployments` lists your deployments and `l4 undeploy NAME` removes one. With `--server`, the same commands deploy to a jl4-service you run yourself. See [Using the l4 CLI](../getting-started/l4-cli.md).
 
 A changed default is not a breaking change. If an update changes the default of an input, the value a rule uses when a caller leaves that input out, the service applies the update and reports each such change (the rule, the input, the old value and the new one) in the result of the deploy, and `l4 deploy` and `l4 redeploy` print it. The report sees only a default that is a plain value on both versions; a rate written in the body of a rule is not a default, and a change to one is not reported. An input whose type changed is reported as a breaking change and its defaults are not compared, so a rejection for a retyped input lists no changed default for it.
 

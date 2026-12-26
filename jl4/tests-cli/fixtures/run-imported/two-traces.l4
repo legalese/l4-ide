@@ -1,9 +1,11 @@
 -- smucclaw/l4-ide#1116. Two traces of one contract whose `buy` is allowed only
 -- while `taken now`, a rule of taken.l4 with no inputs that reads the ledger,
 -- is false. The first trace (peek) reads `taken now` before `taken` is
--- committed. The second (skip) commits `taken` at once, so its `buy` is passed
--- over, as it is when that trace is run alone (one COMMIT, WITHIN 9). Each
--- #TRACE has a ledger of its own, and each must read an imported rule afresh.
+-- committed. The second (skip) commits `taken` at once. Each #TRACE has a ledger
+-- of its own, and each must read an imported rule afresh. Both passed over
+-- their `buy` (one COMMIT, WITHIN 9), as the second does when run alone; until
+-- legalese/l4-ide#1237 the first took its buy (two COMMITs, WITHIN 10), because
+-- the evaluator kept the answer it read before `taken` was committed.
 
 IMPORT prelude
 IMPORT taken

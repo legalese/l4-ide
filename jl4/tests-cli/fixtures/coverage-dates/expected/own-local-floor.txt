@@ -1,0 +1,12 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/own-local-floor.l4
+
+Decision `a local quotient in a floor`  (own-local-floor.l4:8:1-17:37)
+  NOT COVERED: out of fragment: the local definition `__DIVIDE__` takes parameters.
+
+Decision `a let quotient in a floor`  (own-local-floor.l4:19:1-24:36)
+  NOT COVERED: out of fragment: a call to `__DIVIDE__`.
+
+Decision `a local quotient by a name in a floor`  (own-local-floor.l4:29:1-38:37)
+  NOT COVERED: out of fragment: the local definition `__DIVIDE__` takes parameters.
+
+Coverage: NOTHING COVERED; NOT COVERED: `a local quotient in a floor`, `a let quotient in a floor`, `a local quotient by a name in a floor`.

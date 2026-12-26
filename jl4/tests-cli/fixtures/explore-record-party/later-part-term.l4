@@ -1,0 +1,45 @@
+-- legalese/l4-ide#1376: the same placeholder read by `readRefTerm`, which reads a term for an
+-- equality on an unknown. `score` is assumed; `score n` for the recorded names of Bob and
+-- Carol, both placeholders, were the same term, and `score of bob EQUALS score of carol`
+-- was TRUE (FULFILLED, exit 0) with no input supplied. The run says now that it needs `score`.
+
+-- readRefTerm at a recorded value's placeholder: an assumed function applied
+-- to a field bound by a pattern. Bob's and Carol's names are placeholders.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF go, check
+
+DECLARE Who HAS
+  heavy IS A NUMBER
+  name IS A STRING
+
+ASSUME score IS A FUNCTION FROM STRING TO NUMBER
+
+gone MEANS Who 0 "gone"
+bob MEANS Who (sum (range 1 3000)) "Bob"
+carol MEANS Who (sum (range 1 3000)) "Carol"
+
+GIVEN w IS A Who
+GIVETH A NUMBER
+`score of` w MEANS
+  CONSIDER w
+  WHEN Who h n THEN score n
+
+GIVETH A DEONTIC Who Act
+c MEANS
+  PARTY gone MUST go PROVIDED (bob's name) EQUALS "Bob" AND (carol's name) EQUALS "Carol" WITHIN 5
+  HENCE (RECORD `rb` IS bob HENCE (RECORD `rc` IS carol HENCE `then check`))
+
+GIVETH A DEONTIC Who Act
+`then check` MEANS
+  PARTY gone MUST check
+          PROVIDED `score of` (fromMaybe gone (RECALL `rb`)) EQUALS `score of` (fromMaybe gone (RECALL `rc`))
+          WITHIN 5
+  HENCE FULFILLED
+
+#TRACE c AT 0 WITH
+  PARTY gone DOES go AT 0
+  PARTY gone DOES check AT 1
+  WAITUNTIL 2
+

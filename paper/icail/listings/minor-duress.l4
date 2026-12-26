@@ -1,0 +1,41 @@
+GIVEN buyer       IS A Person
+      seller      IS A Person
+      contract    IS A ContractId
+      tContract   IS A NUMBER
+      tRescission IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `rescission by minor buyer` buyer seller contract tContract tRescission IF
+        `is a minor` buyer
+    AND `manifestation` (Rescission contract) buyer seller tRescission
+    AND tContract LESS THAN tRescission
+
+GIVEN action     IS AN Action
+      manifester IS A Person
+      manifestee IS A Person
+      tAction    IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `manifestation` action manifester manifestee tAction IF
+        `manifestation fact` action manifester manifestee tAction
+    AND NOT `manifestation by duress` manifester action tAction   -- duress defeats it
+
+-- SCAFFOLD (not printed in the paper)
+DECLARE Person IS ONE OF alice, bob
+DECLARE ContractId IS ONE OF contract0
+DECLARE Action IS ONE OF
+    Rescission HAS contract IS A ContractId
+-- factbase of jl4-proleg/examples/minor-duress.pl, dates as day numbers
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+`is a minor` p MEANS p EQUALS alice
+GIVEN action IS AN Action, manifester IS A Person, manifestee IS A Person, t IS A NUMBER
+GIVETH A BOOLEAN
+`manifestation fact` action manifester manifestee t MEANS
+    action EQUALS Rescission contract0 AND manifester EQUALS alice AND manifestee EQUALS bob AND t EQUALS 60
+GIVEN manifester IS A Person, action IS AN Action, tAction IS A NUMBER
+GIVETH A BOOLEAN
+`manifestation by duress` manifester action tAction MEANS
+    manifester EQUALS alice AND action EQUALS Rescission contract0 AND 32 LESS THAN tAction
+-- alice is a minor and did manifest rescission, but under duress: the rescission fails
+#ASSERT `manifestation fact` (Rescission contract0) alice bob 60
+#ASSERT NOT `manifestation` (Rescission contract0) alice bob 60
+#ASSERT NOT `rescission by minor buyer` alice bob contract0 1 60

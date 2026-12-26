@@ -1,0 +1,168 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/inert-text-context.l4
+
+Decision `__OR__`  (inert-text-context.l4:14:1-17:41)
+  Inputs: a, b
+  Cover points (2):
+    c0  a GREATER THAN 0  inert-text-context.l4:17:20-39
+    c1  b                 inert-text-context.l4:17:40-41
+
+  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 2 inputs; L4 answers FALSE
+          a = 0, b = FALSE gives FALSE
+          a = -1, b = FALSE gives FALSE
+    F  T    witnessed by 2 inputs; L4 answers TRUE
+          a = 0, b = TRUE gives TRUE
+          a = -1, b = TRUE gives TRUE
+    T  F    witnessed by 1 input; L4 answers TRUE
+          a = 1, b = FALSE gives TRUE
+    T  T    witnessed by 1 input; L4 answers TRUE
+          a = 1, b = TRUE gives TRUE
+
+Decision `own or with text`  (inert-text-context.l4:19:1-23:40)
+  Inputs: n, c
+  Cover points (2):
+    c0  c                              inert-text-context.l4:23:3-8
+    c1  n OR "the amount is positive"  inert-text-context.l4:23:9-40
+
+  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 2 inputs; L4 answers FALSE
+          n = 0, c = FALSE gives FALSE
+          n = -1, c = FALSE gives FALSE
+    F  T    witnessed by 1 input; L4 answers FALSE
+          n = 1, c = FALSE gives FALSE
+    T  F    witnessed by 2 inputs; L4 answers FALSE
+          n = 0, c = TRUE gives FALSE
+          n = -1, c = TRUE gives FALSE
+    T  T    witnessed by 1 input; L4 answers TRUE
+          n = 1, c = TRUE gives TRUE
+
+Decision `own or alone`  (inert-text-context.l4:25:1-28:32)
+  Inputs: n
+  Cover points (1):
+    c0  n OR "the amount is positive"  inert-text-context.l4:28:3-32
+
+  Buckets (2 combinations: 2 witnessed, 0 proved impossible, none undecided):
+    c0   status
+    F    witnessed by 2 inputs; L4 answers FALSE
+          n = 0 gives FALSE
+          n = -1 gives FALSE
+    T    witnessed by 1 input; L4 answers TRUE
+          n = 1 gives TRUE
+
+Decision `__OR__`  (inert-text-context.l4:30:1-33:48)
+  Inputs: a, b
+  Cover points (2):
+    c0  (DATE_YEAR OF a) EQUALS 2000  inert-text-context.l4:33:20-46
+    c1  b                             inert-text-context.l4:33:47-48
+
+  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers FALSE
+          a = DATE_FROM_DMY OF 1, 1, 0, b = FALSE gives FALSE
+          a = DATE_FROM_DMY OF 28, 2, 2024, b = FALSE gives FALSE
+          a = DATE_FROM_DMY OF 29, 2, 2024, b = FALSE gives FALSE
+          a = DATE_FROM_DMY OF 1, 3, 2024, b = FALSE gives FALSE
+          a = DATE_FROM_DMY OF 28, 2, 2023, b = FALSE gives FALSE
+          a = DATE_FROM_DMY OF 1, 3, 2023, b = FALSE gives FALSE
+          a = DATE_FROM_DMY OF 31, 12, 2023, b = FALSE gives FALSE
+          a = DATE_FROM_DMY OF 1, 1, 2024, b = FALSE gives FALSE
+    F  T    witnessed by 8 inputs; L4 answers TRUE
+          a = DATE_FROM_DMY OF 1, 1, 0, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 28, 2, 2024, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 29, 2, 2024, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 1, 3, 2024, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 28, 2, 2023, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 1, 3, 2023, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 31, 12, 2023, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 1, 1, 2024, b = TRUE gives TRUE
+    T  F    witnessed by 3 inputs; L4 answers TRUE
+          a = DATE_FROM_DMY OF 29, 2, 2000, b = FALSE gives TRUE
+          a = DATE_FROM_DMY OF 28, 2, 2000, b = FALSE gives TRUE
+          a = DATE_FROM_DMY OF 1, 3, 2000, b = FALSE gives TRUE
+    T  T    witnessed by 3 inputs; L4 answers TRUE
+          a = DATE_FROM_DMY OF 29, 2, 2000, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 28, 2, 2000, b = TRUE gives TRUE
+          a = DATE_FROM_DMY OF 1, 3, 2000, b = TRUE gives TRUE
+
+Decision `own or of a date with text`  (inert-text-context.l4:35:1-39:34)
+  Inputs: d, c
+  Cover points (2):
+    c0  c                        inert-text-context.l4:39:3-8
+    c1  d OR "the year is 2000"  inert-text-context.l4:39:9-34
+
+  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, c = FALSE gives FALSE
+    F  T    witnessed by 3 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2000, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2000, c = FALSE gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2000, c = FALSE gives FALSE
+    T  F    witnessed by 8 inputs; L4 answers FALSE
+          d = DATE_FROM_DMY OF 1, 1, 0, c = TRUE gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2024, c = TRUE gives FALSE
+          d = DATE_FROM_DMY OF 29, 2, 2024, c = TRUE gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2024, c = TRUE gives FALSE
+          d = DATE_FROM_DMY OF 28, 2, 2023, c = TRUE gives FALSE
+          d = DATE_FROM_DMY OF 1, 3, 2023, c = TRUE gives FALSE
+          d = DATE_FROM_DMY OF 31, 12, 2023, c = TRUE gives FALSE
+          d = DATE_FROM_DMY OF 1, 1, 2024, c = TRUE gives FALSE
+    T  T    witnessed by 3 inputs; L4 answers TRUE
+          d = DATE_FROM_DMY OF 29, 2, 2000, c = TRUE gives TRUE
+          d = DATE_FROM_DMY OF 28, 2, 2000, c = TRUE gives TRUE
+          d = DATE_FROM_DMY OF 1, 3, 2000, c = TRUE gives TRUE
+
+Decision `if text in a leaf`  (inert-text-context.l4:41:1-45:22)
+  Inputs: n
+  Cover points (2):
+    c0  n EQUALS (IF ("the default applies") THEN 1 ELSE 2)  inert-text-context.l4:44:6-45:5
+    c1  n GREATER THAN 1                                     inert-text-context.l4:45:6-22
+
+  Buckets (4 combinations: 3 witnessed, 1 proved impossible, none undecided):
+    c0 c1   status
+    F  F    witnessed by 2 inputs; L4 answers FALSE
+          n = 0 gives FALSE
+          n = 1 gives FALSE
+    F  T    witnessed by 1 input; L4 answers TRUE
+          n = 3 gives TRUE
+    T  F    proved impossible: no input makes these conditions hold together
+    T  T    witnessed by 1 input; L4 answers TRUE
+          n = 2 gives TRUE
+
+Decision `holds`  (inert-text-context.l4:47:1-49:18)
+  Inputs: b
+  Cover points (1):
+    c0  b  inert-text-context.l4:49:17-18
+
+  Buckets (2 combinations: 2 witnessed, 0 proved impossible, none undecided):
+    c0   status
+    F    witnessed by 1 input; L4 answers FALSE
+          b = FALSE gives FALSE
+    T    witnessed by 1 input; L4 answers TRUE
+          b = TRUE gives TRUE
+
+Decision `call of not text`  (inert-text-context.l4:51:1-55:41)
+  Inputs: c
+  Cover points (2):
+    c0  c                                     inert-text-context.l4:54:6-55:5
+    c1  holds OF (NOT "the default applies")  inert-text-context.l4:55:6-41
+
+  Buckets (4 combinations: 2 witnessed, 2 proved impossible, none undecided):
+    c0 c1   status
+    F  F    proved impossible: no input makes these conditions hold together
+    F  T    witnessed by 1 input; L4 answers TRUE
+          c = FALSE gives TRUE
+    T  F    proved impossible: no input makes these conditions hold together
+    T  T    witnessed by 1 input; L4 answers TRUE
+          c = TRUE gives TRUE
+
+Coverage: 8 decisions covered (14 cover points, 28 buckets); 25 witnessed by 67 inputs, at most 8 per bucket; 3 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; every decision at leaf level; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

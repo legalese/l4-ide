@@ -3,62 +3,65 @@
         "Shape": {
             "oneOf": [
                 {
+                    "enum": [
+                        "Dot"
+                    ],
+                    "type": "string"
+                },
+                {
                     "properties": {
-                        "radius": {
-                            "default": 1,
-                            "type": "number"
-                        },
-                        "tag": {
-                            "const": "Circle"
+                        "Circle": {
+                            "properties": {
+                                "radius": {
+                                    "default": 1,
+                                    "type": "number"
+                                }
+                            },
+                            "type": "object"
                         }
                     },
                     "required": [
-                        "tag"
+                        "Circle"
                     ],
                     "type": "object"
                 },
                 {
                     "properties": {
-                        "height": {
-                            "type": "number"
-                        },
-                        "tag": {
-                            "const": "Rect"
-                        },
-                        "width": {
-                            "default": 2,
-                            "type": "number"
+                        "Rect": {
+                            "properties": {
+                                "height": {
+                                    "type": "number"
+                                },
+                                "width": {
+                                    "default": 2,
+                                    "type": "number"
+                                }
+                            },
+                            "required": [
+                                "height"
+                            ],
+                            "type": "object"
                         }
                     },
                     "required": [
-                        "tag",
-                        "height"
+                        "Rect"
                     ],
                     "type": "object"
                 },
                 {
                     "properties": {
-                        "side": {
-                            "default": 3,
-                            "type": "number"
-                        },
-                        "tag": {
-                            "const": "Square"
+                        "Square": {
+                            "properties": {
+                                "side": {
+                                    "default": 3,
+                                    "type": "number"
+                                }
+                            },
+                            "type": "object"
                         }
                     },
                     "required": [
-                        "tag"
-                    ],
-                    "type": "object"
-                },
-                {
-                    "properties": {
-                        "tag": {
-                            "const": "Dot"
-                        }
-                    },
-                    "required": [
-                        "tag"
+                        "Square"
                     ],
                     "type": "object"
                 }

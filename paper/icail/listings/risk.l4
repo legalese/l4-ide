@@ -1,0 +1,27 @@
+DECLARE RiskCategory IS ONE OF
+    LowRisk
+    MediumRisk
+    HighRisk
+    Uninsurable
+
+DECLARE Driver HAS
+    name           IS A STRING
+    age            IS A NUMBER
+    accidentCount  IS A NUMBER
+    hasTickets     IS A BOOLEAN
+
+GIVEN driver IS A Driver
+GIVETH A RiskCategory
+`assess risk` driver MEANS
+    CONSIDER driver's accidentCount
+    WHEN 0 THEN IF driver's hasTickets
+                THEN MediumRisk
+                ELSE LowRisk
+    WHEN 1 THEN MediumRisk
+    WHEN 2 THEN HighRisk
+    OTHERWISE   Uninsurable
+
+-- SCAFFOLD (not printed in the paper)
+#ASSERT `assess risk` (Driver WITH name IS "Ann", age IS 40, accidentCount IS 0, hasTickets IS FALSE) EQUALS LowRisk
+#ASSERT `assess risk` (Driver WITH name IS "Bob", age IS 40, accidentCount IS 0, hasTickets IS TRUE) EQUALS MediumRisk
+#ASSERT `assess risk` (Driver WITH name IS "Cy", age IS 40, accidentCount IS 7, hasTickets IS FALSE) EQUALS Uninsurable

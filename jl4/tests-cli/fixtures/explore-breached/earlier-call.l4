@@ -1,0 +1,45 @@
+-- Exploring what an earlier call returned (legalese/l4-ide#1260). The answer
+-- of a first EVALTRACE can be a breach, or the one side of a choice that is
+-- still open, while other duties of the contract run on behind it. The answer
+-- does not say what they are, so the explorer can build no act or tick for
+-- them. It names them, and does not call the position finished.
+IMPORT prelude
+
+DECLARE Who IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+-- 1. P's breach is reported at 2 and Q's duty runs on: missed, it writes the
+-- flag, which a tick at 6 shows.
+GIVETH A DEONTIC Who Act
+two MEANS (PARTY P MUST x WITHIN 1) RAND (PARTY Q MUST y WITHIN 5 LEST COMMIT `flag` IS TRUE HENCE FULFILLED)
+
+GIVETH A DEONTIC Who Act
+rest MEANS EVALTRACE two 0 (LIST (WAITUNTIL 2))
+
+GIVEN flag IS A LIST OF BOOLEAN
+GIVETH A BOOLEAN
+`never flagged` MEANS null flag
+
+-- 2. The choice's left side is lost at 5, and Q's duty is the answer. R's
+-- duty, due at that same instant, is on the lost side: missed, it is blamed
+-- with the others.
+GIVETH A DEONTIC Who Act
+choice MEANS ((PARTY P SHANT x WITHIN 10) RAND (PARTY R MUST z WITHIN 5)) ROR (PARTY Q MUST y WITHIN 5)
+
+GIVETH A DEONTIC Who Act
+`rest of choice` MEANS EVALTRACE choice 0 (LIST (EVENT P x 5))
+
+-- 3. No earlier call: a contract that is in breach from the start, with a
+-- duty beside the breach.
+GIVETH A DEONTIC Who Act
+`born in breach` MEANS (BREACH BY P) RAND (PARTY Q MUST y WITHIN 5)
+
+-- 4. An earlier call that left nothing behind its answer.
+GIVETH A DEONTIC Who Act
+`rest, all open` MEANS EVALTRACE two 0 (LIST (WAITUNTIL 1))
+
+#TRACE rest AT 2 WITH
+    WAITUNTIL 6
+
+#TRACE rest AT 2 WITH
+    PARTY Q DOES y AT 3

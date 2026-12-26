@@ -1,0 +1,57 @@
+IMPORT prelude
+
+DECLARE Party IS ONE OF Lessee, Lessor
+DECLARE Act IS ONE OF repair, `grant access`, lock, `pay fine`
+DECLARE Access IS ONE OF granted, locked
+DECLARE Repair IS ONE OF repaired
+DECLARE Fine IS ONE OF finepaid
+
+GIVEN `access record` IS A LIST OF Access
+GIVETH A BOOLEAN
+`access was granted` MEANS elem granted `access record`
+
+GIVEN `access record` IS A LIST OF Access
+GIVETH A BOOLEAN
+`not locked` MEANS NOT (elem locked `access record`)
+
+GIVEN `repair record` IS A LIST OF Repair
+GIVETH A BOOLEAN
+`the repair was made` MEANS elem repaired `repair record`
+
+GIVEN `fine record` IS A LIST OF Fine
+GIVETH A BOOLEAN
+`the fine was paid` MEANS elem finepaid `fine record`
+
+GIVETH A DEONTIC Party Act
+deal MEANS `the repair` RAND `the no-lock`
+
+GIVETH A DEONTIC Party Act
+`the repair` MEANS
+    PARTY Lessee
+    MUST  repair PROVIDED `not locked` (RECALL ALL OFFICIAL's `access record`)
+    AFTER 3
+    WITHIN 30
+    HENCE COMMIT `repair record` IS repaired
+          HENCE FULFILLED
+    LEST  BREACH BY Lessee
+
+GIVETH A DEONTIC Party Act
+`the no-lock` MEANS
+    PARTY Lessor
+    SHANT lock
+    WITHIN 20
+    HENCE FULFILLED
+    LEST  COMMIT `access record` IS locked
+          HENCE `the fine`
+
+GIVETH A DEONTIC Party Act
+`the fine` MEANS
+    PARTY Lessor
+    MUST  `pay fine`
+    WITHIN 10
+    HENCE COMMIT `fine record` IS finepaid
+          HENCE FULFILLED
+    LEST  BREACH BY Lessor
+
+#TRACE deal AT 0 WITH
+  PARTY Lessee DOES repair AT 10

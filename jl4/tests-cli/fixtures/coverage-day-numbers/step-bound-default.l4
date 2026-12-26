@@ -1,0 +1,11 @@
+-- The bound that `l4 coverage` has when `--max-steps` is not given. A month of 100000 takes about 210000 steps in the library's
+-- Date, over the default bound of 100000, and `m` is tried at 99999, 100000 and 100001 (from `x AT LEAST 100000`): those values are
+-- heavy, and the candidates that hold one are not tried. Every combination of the two conditions is still realised.
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+GIVETH A BOOLEAN
+`month and large amount` m x MEANS
+      Date 1 m 1 AT LEAST Date 1 13 1
+  AND x AT LEAST 100000

@@ -1,0 +1,12 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/own-local-equality.l4
+
+Decision `a local equality of dates`  (own-local-equality.l4:9:1-19:58)
+  NOT COVERED: out of fragment: the local definition `__EQUALS__` takes parameters.
+
+Decision `a let equality of dates`  (own-local-equality.l4:21:1-27:45)
+  NOT COVERED: out of fragment: a call to `__EQUALS__`.
+
+Decision `serials, a local equality of numbers`  (own-local-equality.l4:29:1-39:39)
+  NOT COVERED: out of fragment: the local definition `__EQUALS__` takes parameters.
+
+Coverage: NOTHING COVERED; NOT COVERED: `a local equality of dates`, `a let equality of dates`, `serials, a local equality of numbers`.

@@ -3,13 +3,13 @@ fidelity report — BPMN 2.0
       A permission is drawn as a task, so the diagram reads as an instruction to perform it.
       lost: the difference between what a party may do and what it must do; BPMN cannot mark an activity optional
   [P-DEADLINE-UNIT] advisory — Boundary_0
-      Deadline ‘30’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P30D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘30’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P30D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [F1] blocking — Task_1
       MUST, MAY and SHANT all draw as a task, so nothing here makes skipping this one a breach and skipping another one fine.
       lost: the deontic modality, which survives in the label and the <documentation> but has no notational force
   [P-DEADLINE-UNIT] advisory — Boundary_1
-      Deadline ‘14’ carries no unit, because nothing in L4 fixes one — WITHIN is typed as a bare NUMBER (TypeCheck.hs) and the evaluator only ever adds it to an event timestamp. It is read here as days (P14D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
+      Deadline ‘14’ names no unit: a bare number after WITHIN counts days on a #TRACE that starts at a date, and on one that starts at a number it counts whatever that clock counts. It is read here as days (P14D), following the commonest convention in the corpus, where event clocks are day counts (libraries/daydate.l4, `Day` AKA `Date to days`). A model stamping events in abstract ticks will need this edited.
       lost: certainty about the unit — if this model's clock is not days, the duration needs editing
   [F2] lossy — Process_the_option
       A lane says who performs the work, where L4's PARTY says who owes the obligation, and this diagram can only show the first (lanes here: theBuyer, theSeller).

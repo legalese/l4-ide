@@ -1,0 +1,85 @@
+-- The name an action binds is read in its HENCE only where the HENCE runs after
+-- somebody did the act (legalese/l4-ide#1362, #1306).
+--
+-- The HENCE of a SHANT runs when nobody did the act, and the HENCE of a group's
+-- ONCE ALL HAVE runs once for all of its members, each of which bound a name of
+-- its own. Neither has a value for the name `n` that the action `pay n` bound,
+-- so `n` is not in scope there; an action that writes `n` again in one of them
+-- binds a new name, as it does wherever nothing called `n` is in scope.
+-- Until then it read the SHANT's `n`, which was never bound, and a run that
+-- reached the HENCE stopped with "Internal error: n is not in scope".
+--
+-- What does not change, and is here so that it stays: a MAY, a MUST or a DO
+-- passes its `n` on to its HENCE, where `MUST pay n` is an equality with it.
+-- So does the HENCE of an UPON EACH, where each member has its own; that is
+-- pinned in `every/fork.l4`.
+
+DECLARE Actor IS ONE OF P, Q, R
+
+DECLARE Act IS ONE OF
+  x
+  pay HAS n IS A NUMBER
+
+-- A SHANT that is kept, and a duty after it written with the same name.
+-- The second `n` is a new name: any payment fulfils it.
+GIVETH A DEONTIC Actor Act
+kept MEANS PARTY P SHANT pay n WITHIN 5 HENCE (PARTY P MUST pay n WITHIN 9)
+
+-- kept to day 5, paid 2 at 7: fulfilled
+#TRACE kept AT 0 WITH
+  PARTY P DOES pay 2 AT 7
+
+-- not kept: P pays at 3, which breaks the prohibition
+#TRACE kept AT 0 WITH
+  PARTY P DOES pay 2 AT 3
+
+-- kept to day 5, and then nothing is paid within 9 days of it
+#TRACE kept AT 0 WITH
+  WAITUNTIL 20
+
+-- the same, with another name in the second duty, as before
+GIVETH A DEONTIC Actor Act
+`kept, another name` MEANS PARTY P SHANT pay n WITHIN 5 HENCE (PARTY P MUST pay k WITHIN 9)
+
+#TRACE `kept, another name` AT 0 WITH
+  PARTY P DOES pay 2 AT 7
+
+-- a different party takes the second duty
+GIVETH A DEONTIC Actor Act
+`kept, then another party` MEANS PARTY P SHANT pay n WITHIN 2 HENCE (PARTY R MUST pay n WITHIN 5)
+
+#TRACE `kept, then another party` AT 0 WITH
+  PARTY R DOES pay 7 AT 3
+
+-- A group's HENCE, written with the same name: the same.
+GIVETH A DEONTIC Actor Act
+`group, then one duty` MEANS
+  EVERY p IN (LIST P, Q)
+    MUST pay n
+    WITHIN 2
+    ONCE ALL HAVE
+    HENCE (PARTY R MUST pay n WITHIN 5)
+
+#TRACE `group, then one duty` AT 0 WITH
+  PARTY P DOES pay 7 AT 1
+  PARTY Q DOES pay 8 AT 1
+  PARTY R DOES pay 7 AT 3
+
+#TRACE `group, then one duty` AT 0 WITH
+  PARTY P DOES pay 7 AT 1
+  PARTY Q DOES pay 8 AT 1
+  WAITUNTIL 9
+
+-- A MAY passes `n` on: the second `n` is the first, so only the same amount
+-- fulfils it.
+GIVETH A DEONTIC Actor Act
+`may, then the same amount` MEANS PARTY P MAY pay n WITHIN 2 HENCE (PARTY R MUST pay n WITHIN 5)
+
+#TRACE `may, then the same amount` AT 0 WITH
+  PARTY P DOES pay 7 AT 1
+  PARTY R DOES pay 7 AT 3
+
+#TRACE `may, then the same amount` AT 0 WITH
+  PARTY P DOES pay 7 AT 1
+  PARTY R DOES pay 8 AT 3
+  WAITUNTIL 9

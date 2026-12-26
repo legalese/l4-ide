@@ -1,0 +1,19 @@
+-- legalese/l4-ide#1377: a rule that holds the BREACH, local to the contract (WHERE) and called from two sides: one site that runs twice, so the
+-- lines of the failures read alike whichever side was lost (6 of 120 histories differ from `l4 run`, exit 0). Named now (exit 2).
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF go, stop, halt
+
+GIVETH A DEONTIC Person Step
+`four` MEANS
+       (`may then breach` carol go)
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (`may then breach` carol halt)
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+  WHERE
+    GIVEN p IS A Person
+          a IS A Step
+    GIVETH A DEONTIC Person Step
+    `may then breach` MEANS PARTY p MAY a WITHIN 10 HENCE BREACH BY p BECAUSE "x"

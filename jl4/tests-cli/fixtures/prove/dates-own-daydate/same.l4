@@ -1,0 +1,9 @@
+-- `Date` from a copy of the library's definitions is proved as the library's is.
+IMPORT owndays
+
+§ `Own copy`
+    GIVEN y IS A NUMBER
+
+#ASSERT ISINTEGER y IMPLIES DATE_YEAR (Date 1 1 y) EQUALS y
+
+#ASSERT ISINTEGER y IMPLIES DATE_YEAR (Date 1 1 y) EQUALS y PLUS 1

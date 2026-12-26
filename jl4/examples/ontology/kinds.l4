@@ -1,0 +1,32 @@
+-- The Ontology view's test of the other kinds of type: a synonym, a type with
+-- a parameter, lists and optional fields, a library's types (prelude's PAIR),
+-- and a party written as a GIVEN rather than as a case of a ONE OF type.
+
+IMPORT prelude
+
+DECLARE Age IS NUMBER
+
+DECLARE Box OF a
+    HAS `the contents` IS AN a
+
+DECLARE Tenant
+    HAS `the name` IS A STRING
+        `the age` IS AN Age
+        `the payment dates` IS A LIST OF NUMBER
+        `the guarantor` IS A MAYBE Tenant
+        `the deposit` IS A PAIR OF NUMBER, STRING
+
+DECLARE `Tenancy Action` IS ONE OF
+    `pay rent`
+    `return the keys`
+
+GIVEN tenant IS A Tenant
+GIVETH A DEONTIC Tenant `Tenancy Action`
+`rent is paid` MEANS
+    PARTY tenant
+    MAY `pay rent`
+    WITHIN 30
+    HENCE
+        PARTY tenant
+        SHANT `return the keys`
+        WITHIN 5

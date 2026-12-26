@@ -11,6 +11,7 @@ lest-without-deadline.l4:31:5-9:
     To say by when the action is due, add a WITHIN (or a BEFORE). Otherwise, remove the LEST.
 lest-without-deadline.l4:33:1-34:22:
   PARTY Tenant OF "Alice" MUST payRent HENCE FULFILLED LEST (PARTY Landlord MUST refund WITHIN 10)
+  NOTE: the clock stands at 1000000
 lest-without-deadline.l4:40:5-9:
   I found a problem while checking the definition of `DO, no deadline`:
     This LEST can never be reached, because the rule has no deadline.
@@ -20,7 +21,8 @@ lest-without-deadline.l4:40:5-9:
     
     To say by when the action is due, add a WITHIN (or a BEFORE). Otherwise, remove the LEST.
 lest-without-deadline.l4:42:1-43:22:
-  PARTY Tenant OF "Alice" DO payRent HENCE FULFILLED LEST BREACH
+  PARTY Tenant OF "Alice" DO payRent HENCE FULFILLED
+  NOTE: the clock stands at 1000000
 lest-without-deadline.l4:50:5-9:
   I found a problem while checking the definition of `MAY, no deadline`:
     This LEST can never be reached, because the rule has no deadline.
@@ -31,6 +33,7 @@ lest-without-deadline.l4:50:5-9:
     To say when the permission ends, add a WITHIN (or a BEFORE). Otherwise, remove the LEST.
 lest-without-deadline.l4:52:1-53:22:
   PARTY Tenant OF "Alice" MAY payRent HENCE FULFILLED LEST BREACH
+  NOTE: the clock stands at 1000000
 lest-without-deadline.l4:61:5-9:
   I found a problem while checking the definition of `AFTER alone`:
     This LEST can never be reached, because the rule has no deadline.
@@ -40,7 +43,8 @@ lest-without-deadline.l4:61:5-9:
     
     To say by when the action is due, add a WITHIN (or a BEFORE). Otherwise, remove the LEST.
 lest-without-deadline.l4:63:1-64:22:
-  PARTY Tenant OF "Alice" MUST payRent HENCE FULFILLED LEST BREACH
+  PARTY Tenant OF "Alice" MUST payRent HENCE FULFILLED
+  NOTE: the clock stands at 1000000
 lest-without-deadline.l4:71:9-13:
   I found a problem while checking the definition of `everyone, no deadline`:
     This LEST can never be reached, because the rule has no deadline.
@@ -51,6 +55,7 @@ lest-without-deadline.l4:71:9-13:
     To say by when the action is due, add a WITHIN (or a BEFORE) to the action, or a WITHIN to the ONCE or UPON EACH line. Otherwise, remove the LEST.
 lest-without-deadline.l4:73:1-74:22:
   PARTY Tenant OF "Alice" MUST payRent HENCE `the join` LEST `the join fails`
+  NOTE: the clock stands at 1000000
 lest-without-deadline.l4:85:9-13:
   I found a problem while checking the definition of `nested, inner has none`:
     This LEST can never be reached, because the rule has no deadline.
@@ -60,7 +65,8 @@ lest-without-deadline.l4:85:9-13:
     
     To say by when the action is due, add a WITHIN (or a BEFORE). Otherwise, remove the LEST.
 lest-without-deadline.l4:87:1-88:22:
-  PARTY Tenant OF "Alice" MUST refund HENCE FULFILLED LEST BREACH
+  PARTY Tenant OF "Alice" MUST refund HENCE FULFILLED
+  NOTE: the clock stands at 1000000
 lest-without-deadline.l4:99:1-100:22:
   DEONTIC BREACHED:
     party
@@ -77,11 +83,24 @@ lest-without-deadline.l4:99:1-100:22:
       40
 lest-without-deadline.l4:109:1-110:43:
   DEONTIC BREACHED:
-    BREACH
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740346
+    surpassed the deadline of party
+      Tenant OF "Alice"
+    who had to do obligatory action
+      MUST payRent
+    before their deadline, which was at
+      740161
 lest-without-deadline.l4:120:1-121:22:
   DEONTIC BREACHED:
     BREACH
+    AT 30
 lest-without-deadline.l4:130:1-131:30:
   PARTY Landlord MUST refund WITHIN 10 HENCE FULFILLED
+  NOTE: the clock stands at 5
 lest-without-deadline.l4:140:1-141:32:
   FULFILLED

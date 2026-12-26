@@ -1,0 +1,66 @@
+-- A bracket in an action argument whose head is a function typed through a
+-- type synonym is the application it looks like when it is written without OF:
+-- `g five` is `g` applied to `five`, as `g OF five` is, and as `g five` is
+-- outside an action (issue #1148, the same text in an expression). Written
+-- without OF, the head used to be read as an argument of what follows it.
+--
+-- The first rule is the case in which the wrong reading changes the amount that
+-- discharges the obligation without a diagnostic. The other two used to be
+-- refused with `check/not-a-function`: an input typed through a synonym, and a
+-- rule whose GIVETH is a synonym.
+--
+-- Every trace comes in pairs, the wrong amount first and then the right one.
+
+DECLARE Actor IS ONE OF
+    Buyer
+
+DECLARE Action IS ONE OF
+    pay HAS amount IS A NUMBER
+
+price MEANS 100
+
+DECLARE Applier IS A FUNCTION FROM (FUNCTION FROM NUMBER TO NUMBER) TO NUMBER
+
+DECLARE Pricer IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN t IS A TYPE, v IS A t
+GIVETH A NUMBER
+five v MEANS 5
+
+-- (1) an input typed through a synonym, applied to a rule that is polymorphic:
+-- `h 3 PLUS 1` with `five` for `h` is 6
+GIVEN g IS AN Applier
+GIVETH A DEONTIC Actor Action
+`applier` g MEANS
+    PARTY Buyer MUST pay (g five) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `applier` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 5 AT 10
+#TRACE `applier` (GIVEN h IS A FUNCTION FROM NUMBER TO NUMBER YIELD h 3 PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 6 AT 10
+
+-- (2) an input typed through a synonym, applied to a value whose type is not
+-- written: `f price` is 101
+GIVEN f IS A Pricer
+GIVETH A DEONTIC Actor Action
+`pricer` f MEANS
+    PARTY Buyer MUST pay (f price) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `pricer` (GIVEN x IS A NUMBER YIELD x PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `pricer` (GIVEN x IS A NUMBER YIELD x PLUS 1) AT 0 WITH
+    PARTY Buyer DOES pay 101 AT 10
+
+-- (3) a rule whose GIVETH is a synonym, applied to the same value:
+-- `markup price` is 101
+GIVETH A Pricer
+markup MEANS GIVEN x IS A NUMBER YIELD x PLUS 1
+
+GIVETH A DEONTIC Actor Action
+`top-level` MEANS
+    PARTY Buyer MUST pay (markup price) WITHIN 30 HENCE FULFILLED LEST BREACH
+
+#TRACE `top-level` AT 0 WITH
+    PARTY Buyer DOES pay 100 AT 10
+#TRACE `top-level` AT 0 WITH
+    PARTY Buyer DOES pay 101 AT 10

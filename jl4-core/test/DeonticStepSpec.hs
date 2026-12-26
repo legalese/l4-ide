@@ -24,7 +24,8 @@
 --   7. a fork where each member's continuation runs on its own;
 --   8. a barrier whose last completion comes after the ONCE … WITHIN, and
 --      whose LEST is an explicit BREACH;
---   9. an OR whose LEFT side fulfils — the RBinOp1 short-circuit;
+--   9. an OR whose LEFT side fulfils — both sides take the event (N17), then
+--      the OR is Joined;
 --  10. an obligation still pending when the events run out — Waiting;
 --  11. a barrier with one member still pending when the events run out —
 --      the member logs Waiting, the join logs nothing;
@@ -350,8 +351,10 @@ joinDeadlineSrc = Text.unlines $ everyPrologue <>
   , "  PARTY bob   DOES Sign bob   AT 9"
   ]
 
--- 9. an OR whose LEFT side fulfils: the RBinOp1 short-circuit, the right
---    side never runs
+-- 9. an OR whose LEFT side fulfils: both alternatives take the event in
+--    step (NORM-LOG-SPEC N17), then the OR is Joined, won on the left;
+--    before N17 this was the RBinOp1 short-circuit, and the right side never
+--    ran
 orLeftSrc :: Text.Text
 orLeftSrc = Text.unlines $ prologue <>
   [ "GIVETH DEONTIC Person Action"
@@ -363,6 +366,20 @@ orLeftSrc = Text.unlines $ prologue <>
   , "  PARTY Alice DOES deliver AT 1"
   ]
 
+-- 9b. an OR whose left side is lost at 3 and dropped at 4, while the right
+--     is live, and whose right side is lost at 10, revealed at 11
+orBothLostSrc :: Text.Text
+orBothLostSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  (PARTY Alice MUST deliver WITHIN 3)"
+  , "  ROR (PARTY Bob MUST pay 50 WITHIN 10)"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES pay 1 AT 4"
+  , "  PARTY Alice DOES pay 1 AT 11"
+  ]
+
 -- 10. the events run out with the obligation still pending
 waitingSrc :: Text.Text
 waitingSrc = Text.unlines $ prologue <>
@@ -372,6 +389,16 @@ waitingSrc = Text.unlines $ prologue <>
   , ""
   , "#TRACE c AT 0 WITH"
   , "  PARTY Bob DOES deliver AT 1"
+  ]
+
+-- 22. a party written as a constructor that takes nothing, with no event yet
+constantPartyWaitingSrc :: Text.Text
+constantPartyWaitingSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "  PARTY Alice MUST deliver WITHIN 10"
+  , ""
+  , "#TRACE c AT 0 WITH"
   ]
 
 -- 11. a barrier with one member still pending when the events run out
@@ -508,25 +535,29 @@ joinLestSrc = Text.unlines $ everyPrologue <>
   , "  PARTY theLandlord DOES Deliver theLandlord AT 12"
   ]
 
--- 18b. as 18, but the landlord's Deliver lands AT the last completion's
---      stamp, after it in the trace: no member reached it, so the LEST's
---      look at it is a first look. This is the corner a stamp watermark
---      ("re-offered up to the last completion") would get wrong, and why the
---      mark is by the cell the member looked at rather than by stamp.
+-- 18b. a member looks at the event that ends its own window, and the LEST
+--      looks at it again; the landlord's Deliver, at the same stamp but after
+--      it in the trace, no member reached, so the LEST's look at it is a first
+--      look. This is the corner a stamp watermark ("re-offered up to the last
+--      completion") would get wrong, and why the mark is by the cell the
+--      member looked at rather than by stamp.
 joinLestTieSrc :: Text.Text
 joinLestTieSrc = Text.unlines $ everyPrologue <>
-  [ "GIVETH A DEONTIC Actor Action"
+  [ "GIVEN t IS AN Actor"
+  , "GIVETH A NUMBER"
+  , "`quiet until` t MEANS IF t EQUALS alice THEN 3 ELSE 14"
+  , ""
+  , "GIVETH A DEONTIC Actor Action"
   , "`sign by day 5` MEANS"
   , "    EVERY Tenant t IN tenants"
-  , "        MUST   Sign t"
-  , "        WITHIN 14"
+  , "        SHANT  Sign t"
+  , "        WITHIN (`quiet until` t)"
   , "        ONCE   ALL HAVE WITHIN 5"
   , "        HENCE  FULFILLED"
   , "        LEST   (PARTY theLandlord MUST Deliver theLandlord WITHIN 10)"
   , ""
   , "#TRACE `sign by day 5` AT 0 WITH"
-  , "  PARTY alice DOES Sign alice AT 1"
-  , "  PARTY bob   DOES Sign bob   AT 9"
+  , "  PARTY bob   DOES Deliver bob AT 9"
   , "  PARTY theLandlord DOES Deliver theLandlord AT 9"
   ]
 
@@ -583,7 +614,7 @@ allSrcs =
   , ("barrier-fail", barrierFailSrc), ("barrier-stall", barrierStallSrc), ("barrier-breach", barrierBreachSrc)
   , ("join-lest", joinLestSrc), ("early-act", earlyActSrc)
   , ("barrier-fresh", barrierFreshSrc), ("fork-breach", forkBreachSrc)
-  , ("computed-party-breach", computedPartyBreachSrc) ]
+  , ("computed-party-breach", computedPartyBreachSrc), ("constant-party-waiting", constantPartyWaitingSrc) ]
 
 -- | The 'Breached' step an explicit @BREACH@ with no @BY@ logs.
 bareBreach :: Row
@@ -591,7 +622,7 @@ bareBreach = Row Nothing 0 Nothing
   (Breached MkBreachSummary
     { bsBlame = Nothing, bsBlameName = Nothing, bsStamp = Nothing, bsDeadline = Nothing
     -- R-T3: one declared failure, naming nobody, its own anchor
-    , bsFailures = [DeclaredSummary NobodyNamed Nothing], bsAnchor = 0 })
+    , bsFailures = [DeclaredSummary NobodyNamed Nothing False], bsAnchor = 0 })
   NoEvent Nothing Nothing Nothing
 
 spec :: Spec
@@ -700,27 +731,34 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
     -- a fork has no join step: nothing carries the join's site
     [ s | s <- ss, s.dsOutcome `elem` [JoinReleased, JoinFailed ToLest, JoinStalled] ] `shouldBe` []
 
-  it "8. a join-line deadline: every arm satisfied, the last too late; JoinExpired to LEST, whose BREACH is logged" $ do
+  it "8. a join-line deadline that passes before every arm is satisfied; JoinExpired to LEST, whose BREACH is logged" $ do
     rs <- runLogged joinDeadlineSrc
     let ss = stepsOf 0 rs
-    -- Bob's step says MemberSatisfied 2 2 and NOT released: the release is
-    -- the join's decision, and here the join decides the other way. The
+    -- Bob signs at 9, after the group's deadline at 5: his member does not
+    -- look at it (legalese/l4-ide#1274), and the join decides. The
     -- LEST is an explicit BREACH, and the log says so: without the last
     -- row, "JoinExpired ToLest" could as well have been a reparation.
     map row ss `shouldBe`
       [ Row (Just "Tenant OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 1) (Just 1) (Just (MemberSatisfied 1 2))
       , Row (Just "Tenant OF ") 2 (Just DMust) PartyMismatch WitnessedOnly (Just 1) (Just 1) Nothing
-      , Row (Just "Tenant OF ") 2 (Just DMust) (Matched ToHence) Consumed (Just 9) (Just 9) (Just (MemberSatisfied 2 2))
       , Row Nothing 1 (Just DMust) (JoinExpired ToLest 5) NoEvent Nothing (Just 9) Nothing
       , bareBreach
       ]
 
-  it "9. an OR whose LEFT side fulfils is Joined at the RBinOp1 short-circuit; the right side never runs" $ do
+  it "9. an OR whose LEFT side fulfils: both sides take the event (N17), then it is Joined, won on the left" $ do
     rs <- runLogged orLeftSrc
     map row (stepsOf 0 rs) `shouldBe`
       [ Row (Just "Alice") 1 (Just DMust) (Matched ToHence) Consumed (Just 1) (Just 1) Nothing
+      , Row (Just "Bob") 1 (Just DMust) PartyMismatch WitnessedOnly (Just 1) (Just 1) Nothing
       , Row Nothing 0 Nothing (Joined ValROr MkJoinNote {jnResult = JoinFulfilled, jnWinner = Just LeftSide, jnTieBreak = False, jnRef = Nothing, jnOrigin = Nothing, jnEnclosing = [], jnEffective = Nothing, jnObserved = Nothing}) NoEvent Nothing Nothing Nothing
       ]
+
+  -- NORM-LOG-SPEC N17 (S2 build PR 3a, 2026-12-15)
+  it "9b. an OR whose left side is lost and dropped, and whose right side is then lost too, is Joined breached, decided by the right" $ do
+    rs <- runLogged orBothLostSrc
+    [ (op, n.jnWinner, n.jnEffective)
+      | s <- stepsOf 0 rs, Joined op n <- [s.dsOutcome], JoinBreached _ <- [n.jnResult] ]
+      `shouldBe` [(ValROr, Just RightSide, Nothing)]
 
   it "10. the events run out with the obligation pending: Waiting, at the clock the last event advanced it to" $ do
     rs <- runLogged waitingSrc
@@ -808,46 +846,34 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
       , Row Nothing 1 (Just DMust) (JoinFailed ToBreach) NoEvent Nothing (Just 20) Nothing
       ]
 
-  it "18. a join-line deadline whose LEST is an obligation: the LEST looks at the last completion again, marked Reoffered (the state layer's mark, R6/S3), then takes its own event" $ do
+  it "18. a join-line deadline whose LEST is an obligation: the LEST is the first to look at the event that showed it, and then takes its own" $ do
     rs <- runLogged joinLestSrc
     let ss = stepsOf 0 rs
-    -- Bob's Sign at 9 is Consumed by member 2 and then, being the first
-    -- event past the state deadline 5, is the head of the stream the LEST
-    -- is handed (BarrierTrim): the landlord's obligation logs its look at
-    -- it as a PartyMismatch, and since 2026-09-19 (R6/S3) as Reoffered —
-    -- the same cell a member had looked at, seen again under the barrier's
-    -- state-layer LEST. Two rows for one event, the second marked, as the
-    -- act layer's re-offer is. The landlord's own Deliver at 12 no member
-    -- reached, and it is a fresh Consumed. Row 5 re-pinned from the
-    -- runtime on 2026-09-19; it read WitnessedOnly from 2026-09-17 (S3),
-    -- when the pairing was a consumer contract rather than a mark.
+    -- Bob's Sign at 9 is the first event past the state deadline 5, so it
+    -- is the head of the stream the LEST is handed. His member does not
+    -- look at it (legalese/l4-ide#1274; until then he was the second to
+    -- sign, and this was a second look at one event).
     map row ss `shouldBe`
       [ Row (Just "Tenant OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 1) (Just 1) (Just (MemberSatisfied 1 2))
       , Row (Just "Tenant OF ") 2 (Just DMust) PartyMismatch WitnessedOnly (Just 1) (Just 1) Nothing
-      , Row (Just "Tenant OF ") 2 (Just DMust) (Matched ToHence) Consumed (Just 9) (Just 9) (Just (MemberSatisfied 2 2))
       , Row Nothing 1 (Just DMust) (JoinExpired ToLest 5) NoEvent Nothing (Just 9) Nothing
-      , Row (Just "Landlord OF ") 1 (Just DMust) PartyMismatch Reoffered (Just 9) (Just 9) Nothing
+      , Row (Just "Landlord OF ") 1 (Just DMust) PartyMismatch WitnessedOnly (Just 9) (Just 9) Nothing
       , Row (Just "Landlord OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 12) (Just 12) Nothing
       ]
-    -- the same event, twice, and exactly the second look carries the mark
-    length [ s | s <- ss, Just e <- [s.dsEvent], e.ekStamp == 9 ] `shouldBe` 2
-    [ (.ekStamp) <$> s.dsEvent | s <- ss, s.dsScrutiny == Reoffered ] `shouldBe` [Just 9]
 
-  it "18b. a fresh event at the last completion's own stamp, after it in the trace, is not marked: the mark is the cell a member looked at, not the stamp" $ do
+  it "18b. an event a member did look at, because it ends that member's own window, is looked at again by the LEST, marked Reoffered (the state layer's mark, R6/S3); a fresh one at the same stamp is not: the mark is the cell, not the stamp" $ do
     rs <- runLogged joinLestTieSrc
     let ss = stepsOf 0 rs
-    -- Bob's Sign at 9 is looked at again under the LEST (Reoffered); the
-    -- landlord's Deliver, also at 9 but after it, no member reached, and
-    -- the LEST's look at it is its first: Consumed, unmarked.
+    -- Alice was not to sign before day 3 was over, nor Bob before day 14,
+    -- and the group's deadline is 5. The event at 9 ends Alice's window and
+    -- shows that day 5 has passed. The landlord's Deliver, also at 9 but
+    -- after it, no member reached: a first look.
     map row ss `shouldBe`
-      [ Row (Just "Tenant OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 1) (Just 1) (Just (MemberSatisfied 1 2))
-      , Row (Just "Tenant OF ") 2 (Just DMust) PartyMismatch WitnessedOnly (Just 1) (Just 1) Nothing
-      , Row (Just "Tenant OF ") 2 (Just DMust) (Matched ToHence) Consumed (Just 9) (Just 9) (Just (MemberSatisfied 2 2))
-      , Row Nothing 1 (Just DMust) (JoinExpired ToLest 5) NoEvent Nothing (Just 9) Nothing
+      [ Row (Just "Tenant OF ") 1 (Just DMustNot) (Expired ToHence 3) WitnessedOnly (Just 9) (Just 0) (Just (MemberSatisfied 1 2))
+      , Row Nothing 1 (Just DMustNot) (JoinExpired ToLest 5) NoEvent Nothing (Just 9) Nothing
       , Row (Just "Landlord OF ") 1 (Just DMust) PartyMismatch Reoffered (Just 9) (Just 9) Nothing
       , Row (Just "Landlord OF ") 1 (Just DMust) (Matched ToHence) Consumed (Just 9) (Just 9) Nothing
       ]
-    [ keyPrefix <$> ((.ekParty) =<< s.dsEvent) | s <- ss, s.dsScrutiny == Reoffered ] `shouldBe` [Just "Tenant OF "]
 
   it "19. an act before the window opens is EarlyAct, WitnessedOnly, carrying the opening; the obligation stands, and the act in the window matches" $ do
     rs <- runLogged earlyActSrc
@@ -920,10 +946,11 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
       [(Waiting, Nothing, Nothing, Just "theLandlord")]
     map renderStep (stepsOf 1 rs) `shouldBe`
       ["at —: theLandlord (as written; not yet resolved) MUST — no more events; still waiting"]
-    -- A literal party is written as its literal; an EVERY member arrives
-    -- as a value and has no written form, its bearer being known already.
+    -- A party written as a constructor that takes nothing is a value from the
+    -- start, and an EVERY member arrives as a value: neither has a written
+    -- form, its bearer being known already.
     rs1 <- runLogged matchSrc
-    map bearerSource (stepsOf 0 rs1) `shouldBe` [Just "Alice", Just "Bob"]
+    map bearerSource (stepsOf 0 rs1) `shouldBe` [Nothing, Nothing]
     fresh <- runLogged barrierFreshSrc
     map bearerSource (stepsOf 0 fresh) `shouldBe` [Nothing, Nothing]
     -- The written form is not a resolved party: where the machine did
@@ -934,6 +961,21 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
       [(Just "theLandlord", Just "Landlord OF \"Ms Ng\"")]
     map renderStep (drop 4 (stepsOf 0 rs6)) `shouldBe`
       ["at 6: Landlord OF \"Ms Ng\" does Deliver OF … at 6; Landlord OF \"Ms Ng\" MUST — done; on to what follows"]
+
+  it "22. a party written as a constructor that takes nothing is known from the start, and keeps no written form" $ do
+    -- before any event has looked at it: the environment holds the constructor
+    -- evaluated, so arming reads its key off and the step names it. The name
+    -- the party comparison records is still learned there, and the written form
+    -- has no use once the key is known
+    rs <- runLogged constantPartyWaitingSrc
+    map (\ s -> (s.dsOutcome, rawBearer s, bearerName s, bearerSource s)) (stepsOf 0 rs) `shouldBe`
+      [(Waiting, Just "Alice", Nothing, Nothing)]
+    map renderStep (stepsOf 0 rs) `shouldBe`
+      ["at —: Alice MUST — no more events; still waiting"]
+    -- a party that is a name stays unknown until the machine looks at it
+    rs' <- runLogged computedPartyBreachSrc
+    map (\ s -> (rawBearer s, bearerSource s)) (stepsOf 1 rs') `shouldBe`
+      [(Nothing, Just "theLandlord")]
 
   it "the log-off path is unchanged: every fixture renders the same result both ways" $
     for_ allSrcs \(name, src) -> do

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { Messenger } from 'vscode-messenger-webview'
   import { HOST_EXTENSION } from 'vscode-messenger-common'
   import {
@@ -32,8 +32,12 @@
     GetSidebarImportedFiles,
     AiChatPickAttachment,
     RequestRevealLocation,
+    RequestRunRuleLens,
+    RequestOntology,
+    type Ontology,
     type WebviewFrontendIsReadyMessage,
     type ExportedFunctionInfo,
+    type RuleLens,
     type BlockingErrorInfo,
     type GetSidebarConnectionStatusResponse,
     type SidebarDeploymentInfo,
@@ -43,6 +47,8 @@
     type Harness,
   } from 'jl4-client-rpc'
   import type { WebviewApi } from 'vscode-webview'
+  // The Data Model tab's view is loaded when the tab is first shown (Svelte Flow and all).
+  import type { OntologyView as OntologyViewComponent } from 'l4-ladder-visualizer/ontology'
   import HarnessInstallMenu from '$lib/components/harness-install-menu.svelte'
   import ToolCard from '$lib/components/tool-card.svelte'
   import DefaultNotices from '$lib/components/default-notices.svelte'
@@ -63,6 +69,8 @@
   import CloudUpsell from '$lib/components/cloud-upsell.svelte'
 
   let functions: ExportedFunctionInfo[] = $state([])
+  /** The code lenses of each of `functions`, for its card. */
+  let functionLenses: RuleLens[][] = $state([])
   // Errors in the active file or a module it imports. Non-empty means the
   // file must not be deployed, so every Deploy button is disabled.
   let blockingErrors: BlockingErrorInfo[] = $state([])
@@ -82,8 +90,11 @@
     | 'docs'
     | 'inspector'
     | 'render'
+    | 'ontology'
     | 'preview'
     | 'deployments' = $state('docs')
+  /** Whether VS Code shows the sidebar; the extension says when it changes. */
+  let sidebarVisible: boolean = $state(true)
   let menuOpen: boolean = $state(false)
 
   // Render tab state
@@ -200,8 +211,9 @@
   let importsTrayOpen: boolean = $state(false)
   let langMenuOpen: boolean = $state(false)
   // Light/dark theme for the rendered iframe. The generated HTML is
-  // hardcoded light, so dark mode injects an override stylesheet. Defaults
-  // to VSCode's current theme (resolved in onMount), then user-overridable.
+  // hardcoded light, so dark mode injects an override stylesheet. Follows
+  // VS Code's theme (see `themeIsDark`), again whenever the theme changes; the
+  // toggle overrides it until the next change.
   let renderDark: boolean = $state(false)
 
   const RENDER_HELP_URL =
@@ -243,15 +255,42 @@
   `
   }
 
-  // True when VSCode is using a dark (or high-contrast dark) theme. In a
-  // webview, `prefers-color-scheme` tracks the editor theme.
-  function prefersDark(): boolean {
+  // True when VS Code's theme is dark (or high-contrast dark). VS Code names
+  // the theme's kind on the webview's body. `prefers-color-scheme` is not it:
+  // by default it follows the operating system, not VS Code's theme
+  // (`window.systemColorTheme`), so it serves only outside VS Code.
+  function themeIsDark(): boolean {
+    const body = document.body
+    const kind = body.dataset.vscodeThemeKind
+    if (kind) return kind === 'vscode-dark' || kind === 'vscode-high-contrast'
+    if (body.classList.contains('vscode-dark')) return true
+    if (body.classList.contains('vscode-light')) return false
+    if (body.classList.contains('vscode-high-contrast'))
+      return !body.classList.contains('vscode-high-contrast-light')
     try {
       return window.matchMedia('(prefers-color-scheme: dark)').matches
     } catch {
       return false
     }
   }
+
+  // The rendered document is light or dark as VS Code's theme is, and changes
+  // with it. A click on the toggle holds until the theme next changes.
+  onMount(() => {
+    let dark = themeIsDark()
+    renderDark = dark
+    const watch = new MutationObserver(() => {
+      const now = themeIsDark()
+      if (now === dark) return
+      dark = now
+      renderDark = now
+    })
+    watch.observe(document.body, {
+      attributes: true,
+      attributeFilter: ['class', 'data-vscode-theme-kind'],
+    })
+    return () => watch.disconnect()
+  })
 
   // Splice the dark override into the rendered HTML's <head> (falling back
   // to a prefix when there's no head).
@@ -398,7 +437,7 @@
     }
   })
 
-  // Pick a drafting-policy document (text or PDF) via the extension's
+  // Pick a drafting-policy document (text, PDF or Word) via the extension's
   // native file picker, reusing the AI chat attachment flow.
   async function pickDraftingPolicy() {
     if (!messenger) return
@@ -542,6 +581,89 @@
       scheduleInlineRender()
     }
   })
+
+  // Data Model tab: the types and actors of the active file and its imports,
+  // fetched again as the file changes while the tab is open.
+  // An Easter egg: Alt-click (Option-click on a Mac) the tab and it takes the
+  // name the code uses, Ontology. Alt-click again for Data Model.
+  let sayOntology = $state(false)
+  let OntologyView: typeof OntologyViewComponent | undefined = $state()
+  let ontology: Ontology | undefined = $state()
+  let ontologyUri: string | undefined = $state()
+  let ontologyNote: string | undefined = $state()
+  let ontologyMessage: string = $state('Loading…')
+  let ontologyTimer: ReturnType<typeof setTimeout> | null = null
+  let ontologySeq = 0
+
+  // Only while the tab is on screen: a hidden sidebar asks nothing, and asks once when shown.
+  // What the last answer was, and the view's loading, are read untracked: an answer must not
+  // ask again.
+  $effect(() => {
+    const _deps = [activeTab, activeFileUri, activeFileVersion, sidebarVisible]
+    void _deps
+    if (activeTab !== 'ontology' || !sidebarVisible) return
+    const uri = activeFileUri
+    const m = messenger
+    untrack(() => {
+      if (!OntologyView)
+        void import('l4-ladder-visualizer/ontology').then(
+          (mod) => (OntologyView = mod.OntologyView)
+        )
+      if (!uri || !m) return
+      if (ontologyTimer) clearTimeout(ontologyTimer)
+      ontologyTimer = setTimeout(fetchOntology, uri === ontologyUri ? 250 : 0)
+    })
+  })
+
+  // A tab scrolled out of a narrow tab bar comes back into view when chosen.
+  $effect(() => {
+    void activeTab
+    void tick().then(() =>
+      document
+        .querySelector('.tab-bar .tab.active')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    )
+  })
+
+  async function fetchOntology() {
+    if (!messenger) return
+    const seq = ++ontologySeq
+    try {
+      const res = await messenger.sendRequest(
+        RequestOntology,
+        HOST_EXTENSION,
+        undefined
+      )
+      if (seq !== ontologySeq) return
+      if (!res.success || !res.uri) {
+        ontology = undefined
+        ontologyUri = undefined
+        ontologyNote = undefined
+        ontologyMessage =
+          res.error ?? 'Open an L4 file to see its types and actors.'
+        return
+      }
+      const same = res.uri === ontologyUri
+      ontologyUri = res.uri
+      if (res.ok && res.ontology) {
+        ontology = res.ontology
+        ontologyNote = undefined
+      } else if (same && ontology) {
+        // Keep what the file looked like when it last checked.
+        ontologyNote = 'The file has errors: this is how it last checked.'
+      } else if (res.ontology) {
+        ontology = res.ontology
+        ontologyNote = 'The file has errors: this shows what checks.'
+      } else {
+        ontology = undefined
+        ontologyNote = undefined
+        ontologyMessage = 'This file does not check yet.'
+      }
+    } catch (e) {
+      if (seq !== ontologySeq) return
+      ontologyMessage = e instanceof Error ? e.message : String(e)
+    }
+  }
 
   // Save the rendered document in the chosen format. The extension renders
   // and shows a native Save dialog for the location.
@@ -803,6 +925,23 @@
   // Key format: "deploymentId/functionName" for deploy tab, "preview/functionName" for preview tab
   let expandedCards: Set<string> = $state(new Set())
 
+  // The "Show deploy preview" lens names a rule: open its card once the Deploy tab lists it.
+  let deployPreviewFor: string | null = $state(null)
+  $effect(() => {
+    const name = deployPreviewFor
+    if (name === null || activeTab !== 'preview') return
+    if (!functions.some((f) => f.name === name)) return
+    deployPreviewFor = null
+    const next = new Set(expandedCards)
+    next.add('.local/' + name)
+    expandedCards = next
+    void tick().then(() =>
+      document
+        .querySelector(`.tool-card[data-export="${CSS.escape(name)}"]`)
+        ?.scrollIntoView({ block: 'nearest' })
+    )
+  })
+
   function isCardExpanded(key: string): boolean {
     return expandedCards.has(key)
   }
@@ -957,6 +1096,7 @@
         activeTab === 'ai-chat' ||
         activeTab === 'docs' ||
         activeTab === 'inspector' ||
+        activeTab === 'ontology' ||
         activeTab === 'deployments'
       ) {
         return 'Deploy preview'
@@ -989,6 +1129,7 @@
     // just show the empty "Open an L4 file containing valid rules" hint.
     if (
       activeTab === 'inspector' ||
+      activeTab === 'ontology' ||
       activeTab === 'docs' ||
       activeTab === 'ai-chat' ||
       activeTab === 'deployments'
@@ -1017,6 +1158,7 @@
         // The user has moved to another file since: this reply is stale.
         if (uri !== activeFileUri) return
         functions = response.functions
+        functionLenses = response.lenses ?? []
         blockingErrors = response.blockingErrors ?? []
       })
       .catch(() => {
@@ -1300,6 +1442,7 @@
         activeTab === 'ai-chat' ||
         activeTab === 'docs' ||
         activeTab === 'inspector' ||
+        activeTab === 'ontology' ||
         activeTab === 'deployments'
       ) {
         // "Preview" click jumps to the Deploy tab so the cards the
@@ -1433,8 +1576,6 @@
 
   onMount(() => {
     loadAiPrefs()
-    // Default the rendered-document theme to VSCode's current theme.
-    renderDark = prefersDark()
     // eslint-disable-next-line no-undef
     const vsCodeApi: WebviewApi<null> = acquireVsCodeApi()
     messenger = new Messenger(vsCodeApi, { debugLog: true })
@@ -1471,6 +1612,16 @@
 
       if (msg?.type === 'l4-sidebar-switch-tab') {
         activeTab = msg.tab as typeof activeTab
+      }
+
+      if (msg?.type === 'l4-sidebar-show-deploy-preview') {
+        activeTab = 'preview'
+        deployView = 'preview'
+        deployPreviewFor = String(msg.name)
+      }
+
+      if (msg?.type === 'l4-sidebar-visibility') {
+        sidebarVisible = msg.visible === true
       }
 
       if (msg?.type === 'l4-sidebar-clear-file') {
@@ -1610,10 +1761,20 @@
     </button>
     <button
       class="tab"
+      class:active={activeTab === 'ontology'}
+      onclick={(e) => {
+        if (e.altKey) sayOntology = !sayOntology
+        activeTab = 'ontology'
+      }}
+    >
+      {sayOntology ? 'Ontology' : 'Data Model'}
+    </button>
+    <button
+      class="tab"
       class:active={activeTab === 'preview'}
       onclick={() => (activeTab = 'preview')}
     >
-      Deploy
+      Exports
     </button>
     <button
       class="tab"
@@ -1642,7 +1803,31 @@
         <DocsPanel {messenger} navTarget={docNav} />
       </div>
       <div class="tab-pane" hidden={activeTab !== 'inspector'}>
-        <InspectorPanel {messenger} {onLearnMore} />
+        <InspectorPanel
+          {messenger}
+          {onLearnMore}
+          active={activeTab === 'inspector' && sidebarVisible}
+        />
+      </div>
+      <div class="tab-pane ontology-pane" hidden={activeTab !== 'ontology'}>
+        {#if OntologyView}
+          <!-- No file active (another kind of file, or none): nothing drawn, as the Render
+               tab draws nothing. -->
+          <OntologyView
+            ontology={activeFileUri ? ontology : undefined}
+            uri={ontologyUri}
+            note={ontologyNote}
+            placeholder={activeFileUri
+              ? ontologyMessage
+              : 'Open an L4 file to see its types and actors.'}
+            onopen={(at) =>
+              messenger?.sendNotification(
+                RequestRevealLocation,
+                HOST_EXTENSION,
+                at
+              )}
+          />
+        {/if}
       </div>
       <div class="tab-pane render-pane" hidden={activeTab !== 'render'}>
         <div class="render-stage">
@@ -2227,7 +2412,7 @@
                      share a name, and a keyed each throws on duplicate keys.
                      The list is replaced wholesale on each LSP response, so
                      there is no cross-update identity to preserve. -->
-                {#each functions as func}
+                {#each functions as func, i}
                   <ToolCard
                     {func}
                     expanded={isCardExpanded('.local/' + func.name)}
@@ -2240,6 +2425,17 @@
                             { uri: activeFileUri, line: func.srcLine! }
                           )
                       : undefined}
+                    lenses={functionLenses[i]}
+                    onLens={(lens) =>
+                      messenger?.sendNotification(
+                        RequestRunRuleLens,
+                        HOST_EXTENSION,
+                        {
+                          uri: activeFileUri,
+                          line: func.srcLine ?? 1,
+                          lens: $state.snapshot(lens),
+                        }
+                      )}
                   />
                 {/each}
                 {#if anyDefaultInsideLists(functions)}
@@ -2747,8 +2943,11 @@
     display: flex;
     border-bottom: 1px solid var(--vscode-panel-border, #444);
     flex-shrink: 0;
-    padding: 0 18px;
+    padding: 2px 18px 0;
     gap: 14px;
+    /* Seven tabs: a narrow sidebar scrolls them sideways. */
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .tab {
@@ -2764,6 +2963,7 @@
     /* Keep multi-word labels (e.g. "Legalese AI") on a single line
        when the sidebar narrows, rather than wrapping to two rows. */
     white-space: nowrap;
+    flex: none;
   }
 
   .tab:hover {
@@ -3037,6 +3237,14 @@
      doesn't get squeezed as the existing-deployments list grows. */
   .deploy-form .form-group + .form-group {
     margin-top: 16px;
+  }
+
+  /* The Data Model tab is a full-bleed graph, as the decision graph is. */
+  .ontology-pane {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
   }
 
   /* The Render tab is a full-bleed preview surface: no padding, the
@@ -3322,7 +3530,7 @@
   }
   .render-tray-format:focus {
     outline: none;
-    border-color: #c8376a;
+    border-color: var(--vscode-foreground);
   }
   /* Matches the deployment Integrate popover's install buttons. */
   .render-tray-cta {
@@ -3402,7 +3610,7 @@
     opacity: 1;
   }
   .render-check:focus-within .toggle {
-    outline: 1px solid #c8376a;
+    outline: 1px solid var(--vscode-foreground);
     outline-offset: 1px;
   }
   .visually-hidden {
@@ -3444,7 +3652,7 @@
   }
   .ai-prefs-input:focus {
     outline: none;
-    border-color: #c8376a;
+    border-color: var(--vscode-foreground);
   }
   .ai-policy-row {
     display: flex;

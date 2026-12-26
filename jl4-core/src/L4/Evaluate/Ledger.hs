@@ -22,11 +22,20 @@
 -- the value the evaluator actually produces, with no lossy wrapper. This
 -- does not create an import cycle: 'L4.Evaluate.ValueLazy' does not depend
 -- on this module (and 'Data.Time' is an external package).
+--
+-- The event, ledger and store types are parametrised over the value they
+-- hold ('LedgerEvent'', 'Ledger'', 'LedgerStore''), with the machine's own
+-- 'WHNF' instantiation under the plain names. The machine only ever uses the
+-- plain names; the parameter exists so that a directive can hand its event
+-- store to a printer with every value forced to normal form ('traverse'),
+-- since a 'WHNF' constructor's fields are heap references and print as such.
 module L4.Evaluate.Ledger
   ( Path
   , Provenance (..)
   , effectiveVt
-  , LedgerEvent (..)
+  , LedgerEvent' (..)
+  , LedgerEvent
+  , Ledger'
   , Ledger
   , emptyLedger
   , snapshot
@@ -36,24 +45,43 @@ module L4.Evaluate.Ledger
   , readCellBitemporal
   , readCellAllBitemporal
     -- * Per-party store (M4)
-  , LedgerStore (..)
+  , LedgerStore' (..)
+  , LedgerStore
   , emptyStore
   , anonymousParty
   , EventRoute (..)
   , storeAppendOwn
   , storeAppendOfficial
   , storeAppendNorm
+  , storeTakeSerial
+  , storeVersion
+  , storeReach
+  , storeDrop
+  , skipped
+  , skippedAt
+  , pathsOf
+  , plainView
+  , plainViewStore
+  , droppedMark
+  , passesThrough
+  , storeEntries
+  , Settle (..)
   , storeOwnLedger
   ) where
 
 import Base
 import qualified Base.DList as DList
 import qualified Base.Map as Map
+import qualified Data.IntMap.Strict as IntMap
+import qualified Data.IntSet as IntSet
+import Data.IntMap.Strict (IntMap)
+import Data.IntSet (IntSet)
 
 import Data.Time (Day, UTCTime, utctDay)
 
 import L4.Evaluate.NormLog (NormEntry)
 import L4.Evaluate.ValueLazy (WHNF)
+import L4.TemporalContext (TemporalContext)
 
 -- | The address of a cell in the ledger. A list of path segments, e.g.
 -- @["account", "balance"]@. Kept structural (rather than a single 'Text')
@@ -67,7 +95,7 @@ type Path = [Text]
 data Provenance =
   MkProvenance
     { party  :: !Text  -- ^ the acting party that caused the write
-    , source :: !Text  -- ^ where the write originated (e.g. RECORD\/COMMIT\/NOTIFY)
+    , source :: !Text  -- ^ where the write originated (e.g. RECORD\/COMMIT\/ADVISE)
     , txTime :: !UTCTime
       -- ^ /transaction time/: when this entry was appended. Stamped from the
       -- ROOT eval clock ('getEvalTime'), which @EVAL AS OF SYSTEM TIME@
@@ -81,6 +109,25 @@ data Provenance =
       -- @EVAL UNDER VALID TIME@) — a backdated\/dated assertion; 'Nothing'
       -- for a contemporaneous write, whose effective valid-from defaults to
       -- the 'txTime' day (see 'effectiveVt').
+    , writeCtx :: !TemporalContext
+      -- ^ the whole temporal context in force at the write: every axis an
+      -- enclosing @EVAL UNDER \/ AS OF@ clause had pinned, 'vtFrom' among
+      -- them. A stored value is a 'WHNF' whose parts were worked out at the
+      -- write or are worked out later as of then
+      -- ('L4.EvaluateLazy.Machine.wholeRecord'); the body of a function is not.
+      -- It must be forced under the context the write was made in to mean what
+      -- the writer's @#EVAL@ meant; the display pass in
+      -- 'L4.EvaluateLazy.nfDirectiveWith' forces each row under this.
+    , operand :: ![(Int, Int)]
+      -- ^ NORM-LOG-SPEC N18: the operand path of the write, a list of
+      -- (compound scope, operand index), innermost first; empty outside
+      -- every compound. A @RECORD@ reached through a shared name is written
+      -- once, by whichever operand reaches it first, so this names that one;
+      -- for a write inside an @ROR@'s alternative, the store's 'reachedBy'
+      -- names the paths it was later served to
+    , serial :: !Int
+      -- ^ which write of the directive this is, from 0 in the order they
+      -- were made; -1 for the test writer's ('tellFate')
     }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -93,16 +140,21 @@ effectiveVt prov = fromMaybe (utctDay prov.txTime) prov.vtFrom
 
 -- | A single entry in the event log.
 --
--- 'Assign' is the drafter's: a @RECORD@, @COMMIT@, @ATTEST@ or @NOTIFY@. The
+-- 'Assign' is the drafter's: a @RECORD@, @COMMIT@, @ATTEST@ or @ADVISE@. The
 -- type is intentionally a sum so that later milestones can add @Obliged@,
 -- @Breach@, etc. without disturbing callers; 'Fate' is the first (NORM-LOG-SPEC
 -- N5): a fate the MACHINE decided, kept apart from what a party asserted. A
 -- 'Fate' lives only in 'normLedger', which no read of a cell ever consults.
-data LedgerEvent =
-    Assign !Path !WHNF !Provenance
+-- A 'Fate' holds no recorded value, so it is the same at every @v@.
+data LedgerEvent' v =
+    Assign !Path !v !Provenance
   | Fate !NormEntry
-  deriving stock (Show, Generic)
-  deriving anyclass NFData
+  deriving stock (Show, Generic, Functor, Foldable, Traversable)
+
+deriving anyclass instance NFData v => NFData (LedgerEvent' v)
+
+-- | The event log's own entries: the value as the machine stored it.
+type LedgerEvent = LedgerEvent' WHNF
 
 -- | The event log itself.
 --
@@ -110,7 +162,9 @@ data LedgerEvent =
 -- 'DList' appended to with 'snoc' so that the log is /newest-last/. 'DList'
 -- gives O(1) append, which matters because every ledger write happens on the
 -- hot evaluation path; reconstructing a snapshot is comparatively rare.
-type Ledger = DList LedgerEvent
+type Ledger' v = DList (LedgerEvent' v)
+
+type Ledger = Ledger' WHNF
 
 -- | The empty ledger.
 emptyLedger :: Ledger
@@ -147,9 +201,12 @@ readCell = readCellBitemporal Nothing Nothing
 -- is a pure read-time projection over the same 'Ledger'.
 --
 -- Order: append/evaluation order ('toList' on a 'DList' yields oldest-first).
--- This equals @AT@ order ONLY for literal-AT @#TRACE@ events (those are stably
--- sorted by 'sortByStablePinned'/'eventAtKey' at build time); runtime-AT events
--- such as @WAITUNTIL@ stay pinned in authored order.
+-- This equals @AT@ order for the events a @#TRACE@ writes with @AT@, whether a
+-- time is a literal or a name (they are stably sorted, a literal by
+-- 'sortByStablePinned'/'eventAtKey' at build time and a name by what it is when
+-- the directive runs, 'L4.EvaluateLazy.inTimeOrder'); a @WAITUNTIL@ stays
+-- pinned in authored order, and so does an event whose time does not come to a
+-- number.
 readCellAll :: Path -> Ledger -> [WHNF]
 readCellAll = readCellAllBitemporal Nothing
 
@@ -237,25 +294,170 @@ readCellAllBitemporal txBound p l =
 --
 -- A @RECORD@ fired with no enclosing party (a top-level @#EVAL RECORD@) routes
 -- to the own ledger keyed by 'anonymousParty' (the empty string).
-data LedgerStore =
+data LedgerStore' v =
   MkLedgerStore
-    { ownLedgers     :: !(Map Text Ledger)
+    { ownLedgers     :: !(Map Text (Ledger' v))
       -- ^ per-party private ledgers, keyed by the rendered acting party
-    , officialLedger :: !Ledger
+    , officialLedger :: !(Ledger' v)
       -- ^ the single shared record (COMMIT/ATTEST target)
-    , normLedger     :: !Ledger
+    , normLedger     :: !(Ledger' v)
       -- ^ the machine's own record of each norm's fates (NORM-LOG-SPEC N5):
       -- neither a party's nor the official record. 'Fate' entries only, and
       -- empty unless the norm log writer is on. @RECALL@ reads the two
       -- ledgers above and never this one.
+    , nextSerial     :: !Int
+      -- ^ the serial the next write takes
+    , reachedBy      :: !(IntMap (Map [(Int, Int)] Int))
+      -- ^ NORM-LOG-SPEC N18: for a write made inside an @ROR@'s alternative and
+      -- later served to another evaluation through a shared name, the operand
+      -- paths that evaluation was on, by the write's serial, each with the
+      -- log position at which it first did: the number of writes made by
+      -- then. A shared name writes once, so these are the only record that
+      -- others reached it
+    , dropped        :: !(Map (Int, Int) Settle)
+      -- ^ N18: the @ROR@ alternatives, as (scope, operand index), that a
+      -- settled choice dropped, and when. An @ROR@ run one side after the
+      -- other records none
+    , hidden         :: !(IntMap (Maybe Text, Path))
+      -- ^ N18: the writes a plain @RECALL@ skips now ('skipped'), by serial,
+      -- each with its cell: a party's ledger, or ('Nothing') the official
+      -- record, and the path. Kept so that a use of a shared name finds the
+      -- records it brings back without a pass over the ledgers
     }
-  deriving stock (Show, Generic)
-  deriving anyclass NFData
+  deriving stock (Show, Generic, Functor, Foldable, Traversable)
+
+deriving anyclass instance NFData v => NFData (LedgerStore' v)
+
+-- | The store as the machine keeps it: every value a 'WHNF'.
+type LedgerStore = LedgerStore' WHNF
 
 -- | The empty store: no party has recorded anything, and the official record
 -- is empty.
 emptyStore :: LedgerStore
-emptyStore = MkLedgerStore Map.empty emptyLedger emptyLedger
+emptyStore = MkLedgerStore Map.empty emptyLedger emptyLedger 0 IntMap.empty Map.empty IntMap.empty
+
+-- | When a choice dropped an alternative (N18).
+data Settle = MkSettle
+  { stPosition :: !Int
+    -- ^ the log position: the number of write serials taken by then
+  , stStamp    :: !(Maybe Rational)
+    -- ^ when it settled: the deadline that lapsed, if one settled it, or the
+    -- stamp of the act, if that is a number already; 'Nothing' at the end of a
+    -- stream, before the first event, and for an act on a dated trace
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass NFData
+
+-- | Take the next write serial.
+storeTakeSerial :: LedgerStore' v -> (LedgerStore' v, Int)
+storeTakeSerial store = (store {nextSerial = store.nextSerial + 1}, store.nextSerial)
+
+-- | A number that changes whenever what a @RECALL@ can see changes (NORM-LOG-SPEC
+-- N12, option D: a ledger read's cache entry is keyed on the ledger's version).
+-- It is the sum of three counts that only ever grow: the writes made, the
+-- @ROR@ alternatives a settle dropped, and the (write, operand path) pairs
+-- that a shared name served (a plain @RECALL@ sees those change, 'storeReach'
+-- and 'storeDrop'). A change to any of the three raises the sum, so equal
+-- numbers mean an unchanged ledger as every read sees it.
+storeVersion :: LedgerStore' v -> Int
+storeVersion store =
+  store.nextSerial + Map.size store.dropped + sum (map Map.size (IntMap.elems store.reachedBy))
+
+-- | Note that an evaluation on this operand path was served these writes
+-- through a shared name (N18). The first time a path reaches a write is the
+-- one kept.
+storeReach :: [(Int, Int)] -> IntSet -> LedgerStore' v -> LedgerStore' v
+storeReach path writes store =
+  store {reachedBy = IntSet.foldl' add store.reachedBy writes, hidden = stillHidden}
+  where
+    -- a reach from a path no settle has dropped brings a record back
+    stillHidden
+      | IntMap.null store.hidden || any (`Map.member` store.dropped) path = store.hidden
+      | otherwise = IntMap.withoutKeys store.hidden writes
+    add m n = IntMap.insertWith (\ _ old -> Map.insertWith (\ _ kept -> kept) path store.nextSerial old) n (Map.singleton path store.nextSerial) m
+
+-- | Note the @ROR@ alternatives a settled choice dropped (N18), and when.
+storeDrop :: Maybe Rational -> [(Int, Int)] -> LedgerStore' v -> LedgerStore' v
+storeDrop stamp alternatives store =
+  settled {hidden = IntMap.union settled.hidden newlyHidden}
+  where
+    here = MkSettle {stPosition = store.nextSerial, stStamp = stamp}
+    settled = store {dropped = foldr (\ a -> Map.insertWith (\ _ kept -> kept) a here) store.dropped alternatives}
+    -- only a write that goes through one of these alternatives can be skipped
+    -- now and not before
+    newlyHidden = IntMap.fromList
+      [ (prov.serial, (party, path))
+      | (party, path, prov) <- storeEntries store
+      , any (passesThrough alternatives) (pathsOf store prov)
+      , skipped settled prov ]
+
+-- | Does an operand path go through one of these (scope, operand) pairs? A
+-- compound opened inside another has the higher scope number, so a path's
+-- numbers fall from the innermost out, and the walk stops at the pair's own.
+passesThrough :: [(Int, Int)] -> [(Int, Int)] -> Bool
+passesThrough pairs path = any through pairs
+  where
+    through (scope, side) = case dropWhile ((> scope) . fst) path of
+      (s, i) : _ -> s == scope && i == side
+      []         -> False
+
+-- | Does a plain @RECALL@ skip this entry, given every settle so far (N18
+-- follow-up, TIMESHARE)? Only when every operand that reached the write lost:
+-- the path it was made on and each path it was served to passes through a
+-- dropped alternative. A write made outside every @ROR@ passes through none.
+-- So a path from outside every @ROR@ keeps an entry which every alternative
+-- lost (ruled, CURTAINCALL, NORM-LOG-SPEC §6.1).
+skipped :: LedgerStore' v -> Provenance -> Bool
+skipped store prov = skippedAt store prov.serial prov.operand
+
+-- | 'skipped', for a write known by its serial and the path it was made on.
+skippedAt :: LedgerStore' v -> Int -> [(Int, Int)] -> Bool
+skippedAt store serial operand =
+  not (Map.null store.dropped)
+    && all lost (operand : reachPaths store serial)
+  where
+    lost = any (`Map.member` store.dropped)
+
+reachPaths :: LedgerStore' v -> Int -> [[(Int, Int)]]
+reachPaths store serial = Map.keys (IntMap.findWithDefault Map.empty serial store.reachedBy)
+
+-- | The operand paths that hold a write: the one it was made on, and each it
+-- was served to through a shared name.
+pathsOf :: LedgerStore' v -> Provenance -> [[(Int, Int)]]
+pathsOf store prov = prov.operand : reachPaths store prov.serial
+
+-- | A ledger as a plain @RECALL@ sees it (N18): without the entries
+-- 'skipped'. A run that has dropped nothing gets its ledger back untouched.
+-- @RECALL ALL@ does not use this: it shows every entry.
+plainView :: LedgerStore' v -> Ledger' v -> Ledger' v
+plainView store led
+  | Map.null store.dropped = led
+  | otherwise = DList.fromList (filter visible (DList.toList led))
+  where
+    visible = \ case
+      Assign _ _ prov -> not (skipped store prov)
+      Fate _          -> True
+
+-- | The whole store as a plain @RECALL@ sees it ('plainView').
+plainViewStore :: LedgerStore' v -> LedgerStore' v
+plainViewStore store =
+  store
+    { ownLedgers     = Map.map (plainView store) store.ownLedgers
+    , officialLedger = plainView store store.officialLedger
+    }
+
+-- | What a listing of the ledgers puts after an entry that a plain @RECALL@
+-- skips (N18).
+droppedMark :: Text
+droppedMark = "   (its ROR side was dropped, so RECALL skips it)"
+
+-- | Every write in the store, with the ledger it is in: a party's own, or
+-- ('Nothing') the official record.
+storeEntries :: LedgerStore' v -> [(Maybe Text, Path, Provenance)]
+storeEntries store =
+  [ (Just party, path, prov)
+  | (party, led) <- Map.toList store.ownLedgers, Assign path _ prov <- DList.toList led ]
+  <> [ (Nothing, path, prov) | Assign path _ prov <- DList.toList store.officialLedger ]
 
 -- | The key used for an own write that has no enclosing acting party (a
 -- top-level @#EVAL RECORD@). Kept as the empty string so it is visually
@@ -265,10 +467,10 @@ anonymousParty = ""
 
 -- | M4: how a ledger write is routed. 'RouteOwn' appends to the acting party's
 -- own ledger (a bare @RECORD@); 'RouteOfficial' appends to the shared official
--- record (a @COMMIT@/@ATTEST@); 'RouteNotify' (NOTIFY v1) appends to a NAMED
+-- record (a @COMMIT@/@ATTEST@); 'RouteNotify' (an @ADVISE@, first called NOTIFY v1) appends to a NAMED
 -- /recipient/ party's own ledger — the acting party performs the write but it
 -- lands in @ownLedgers[recipientKey]@, the exact map @RECALL <party>'s@ reads.
--- The 'Text' is the recipient key, computed via the SAME @partyKeyWHNF@ that a
+-- The 'Text' is the recipient key, computed via the SAME @keyParty@ that a
 -- cross-party @RECALL@ uses, so write-key ≡ read-key by construction.
 data EventRoute = RouteOwn | RouteOfficial | RouteNotify !Text
   deriving stock (Eq, Show, Generic)

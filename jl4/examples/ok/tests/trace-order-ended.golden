@@ -1,0 +1,47 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+trace-order-ended.l4:14:1-17:29:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      tenant
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      10
+trace-order-ended.l4:20:1-22:29:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      tenant
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      10
+trace-order-ended.l4:26:1-30:14:
+  FULFILLED
+trace-order-ended.l4:33:1-36:30:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      tenant
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      10

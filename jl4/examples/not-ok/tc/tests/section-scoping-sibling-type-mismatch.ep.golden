@@ -1,0 +1,20 @@
+-- legalese/l4-ide#1335, the case the speed-up must leave as it was: a use in
+-- one section that does not fit the type of that section's own binding, while
+-- a later section binds the name again.
+--
+-- The use of `a` in Part 1 is a NUMBER where a BOOLEAN is wanted. `a` of Part 2
+-- is not inferred yet (its type is a variable), so the checker takes it for the
+-- one the use means (FIX D, spec §12) and the error is reported at Part 2's
+-- `a`, "the type of this assumption must be BOOLEAN", where with Part 2 above
+-- Part 1 it is at the use. The check runs the rule first without the later
+-- sections' bindings (it is quicker), finds that this does not check, and
+-- runs it again with them, so that this message stays as it was.
+
+§ `Part 1`
+    GIVEN a IS A NUMBER
+
+GIVETH A BOOLEAN
+`a as a condition` MEANS a AND TRUE
+
+§ `Part 2`
+    GIVEN a IS A NUMBER

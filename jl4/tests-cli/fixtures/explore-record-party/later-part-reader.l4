@@ -1,0 +1,44 @@
+-- legalese/l4-ide#1376: a recorded value that ran out of its recording steps (`heavy` is
+-- `sum (range 1 3000)`) holds a placeholder for a part that was already evaluated (`name`),
+-- a text written as an ellipsis. `knownClash`, which answers a pattern match on a record
+-- whose first field is unknown (`a` is ASSUMEd), read it as the text it looks like, found it
+-- different from "Bob", and answered FALSE: the trace was FULFILLED. The placeholder is no
+-- text, the answer is not known, and the run says that it needs the value of `a`.
+
+IMPORT prelude
+
+DECLARE Act IS ONE OF go, check
+
+DECLARE Who HAS
+  u IS A NUMBER
+  heavy IS A NUMBER
+  name IS A STRING
+
+ASSUME a IS A NUMBER
+
+gone MEANS Who 0 0 "gone"
+bob MEANS Who a (sum (range 1 3000)) "Bob"
+
+GIVEN w IS A Who
+GIVETH A BOOLEAN
+`is bob` w MEANS
+  CONSIDER w
+  WHEN Who 5 h "Bob" THEN TRUE
+  OTHERWISE FALSE
+
+GIVETH A DEONTIC Who Act
+c MEANS
+  PARTY gone MUST go PROVIDED (bob's name) EQUALS "Bob" WITHIN 5
+  HENCE (RECORD `rb` IS bob HENCE `then check`)
+
+GIVETH A DEONTIC Who Act
+`then check` MEANS
+  PARTY gone MUST check
+          PROVIDED NOT (`is bob` (fromMaybe gone (RECALL `rb`)))
+          WITHIN 5
+  HENCE FULFILLED
+
+#TRACE c AT 0 WITH
+  PARTY gone DOES go AT 0
+  PARTY gone DOES check AT 1
+  WAITUNTIL 2

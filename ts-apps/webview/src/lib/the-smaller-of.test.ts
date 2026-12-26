@@ -28,7 +28,6 @@ type Fixture = {
     name: string
     description: string
     returnType: string
-    isDeontic: boolean
     parameters: FunctionParameters
   }
   openApiArguments: unknown
@@ -55,7 +54,6 @@ const card = (): ExportedFunctionInfo => ({
   description: fixture.functionEndpoint.description,
   isDefault: true,
   returnType: fixture.functionEndpoint.returnType,
-  isDeontic: fixture.functionEndpoint.isDeontic,
   parameters: fixture.functionEndpoint.parameters,
 })
 
@@ -156,7 +154,6 @@ describe('the smaller of: a redeploy that changes the default from 0 to 1', () =
     const deployed: RemoteFunctionSchema = {
       name: 'the smaller of',
       returnType: 'NUMBER',
-      isDeontic: false,
       parameters: rule(0).parameters,
     }
     const review = reviewDeploy([local], [deployed])
