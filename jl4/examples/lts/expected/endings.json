@@ -1608,18 +1608,6 @@
       {
         "clock": 40,
         "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "Provider"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
-        "clock": 40,
-        "norm": {
           "activation": 2,
           "modal": "MUST",
           "party": "Provider"
@@ -1637,6 +1625,223 @@
           "tieBreak": false,
           "what": "joined",
           "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST pay",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST pay",
+              "party": "Customer"
+            }
+          ],
+          "party": "Customer",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`another notice`",
+              "modal": "MAY",
+              "party": "nobody"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 1,
+    "contract": "`a deposit by the end`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay",
+        "at": 1,
+        "kind": "act",
+        "party": "Customer"
+      },
+      {
+        "action": "terminate",
+        "at": 1,
+        "kind": "act",
+        "party": "any party"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 1"
+    ],
+    "format": 1,
+    "line": 59,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "`another notice`",
+          "modal": "MAY",
+          "party": "nobody"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Customer"
+      },
+      {
+        "action": "terminate",
+        "ending": "endsThePart",
+        "kind": "owed",
+        "modal": "MAY",
+        "party": "any party"
+      },
+      {
+        "dueBy": 30,
+        "kind": "lastDay",
+        "remaining": 29
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "at": 1,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MAY",
+          "party": "`ANY PARTY`"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "at": 1,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Customer"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Customer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 1,
+          "modal": "MAY",
+          "party": "`ANY PARTY`"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "kind": "noTick",
+          "whose": [
+            {
+              "action": "pay",
+              "modal": "MUST",
+              "party": "Customer"
+            }
+          ]
+        },
+        "why": "no WITHIN of its own: it is due on the last day, whose passing is tried for itself"
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 40,
+    "contract": "`a deposit by the end`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Provider DOES terminate AT 5",
+      "WAITUNTIL OF 40"
+    ],
+    "format": 1,
+    "line": 63,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 5,
+        "event": {
+          "action": "terminate",
+          "at": 5,
+          "kind": "act",
+          "party": "Provider"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MAY",
+          "party": "`ANY PARTY`"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 5,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Customer"
+        },
+        "outcome": {
+          "what": "dropped"
         },
         "scrutiny": "noEvent"
       }

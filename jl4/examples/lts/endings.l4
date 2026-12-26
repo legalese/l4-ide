@@ -48,3 +48,18 @@ GIVETH A DEONTIC Party Act
 -- ended after a failure: what is kept, and what follows
 #TRACE `the agreement` AT 0 WITH
   PARTY Customer DOES terminate AT 40
+
+GIVETH A DEONTIC Party Act
+`a deposit by the end` MEANS
+  UNTIL ANY PARTY DOES terminate
+  EXPIRES ON 30
+    PARTY Customer MUST pay
+
+-- a duty with no date is due on the last day
+#TRACE `a deposit by the end` AT 0 WITH
+  WAITUNTIL 1
+
+-- and is dropped if somebody ends it before
+#TRACE `a deposit by the end` AT 0 WITH
+  PARTY Provider DOES terminate AT 5
+  WAITUNTIL 40

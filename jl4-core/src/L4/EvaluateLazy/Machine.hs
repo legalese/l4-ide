@@ -546,6 +546,9 @@ data Closing = MkClosing
   , how      :: HowEnded
   , asked    :: Bool
     -- ^ what has no date has been told of the last day
+  , dayAhead :: Bool
+    -- ^ a last day that something follows was still to come, so the part was not over
+    -- even if all in it was done
   }
   deriving stock Show
 
@@ -4535,7 +4538,7 @@ followedDay lest = isJust (somethingOf =<< snd =<< countKind =<< lest)
 -- does not start: say so.
 noteOwnEnd :: LockstepFrame -> [OperandSlot] -> Machine ()
 noteOwnEnd _ closings = when (or [ any leadsOn po.poFrames | SlotPaused po <- closings ]) do
-  tellNote "All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start."
+  tellNote doneBefore
   where
     leadsOn = \ case
       ContractFrame (Contract1 f)  -> led f.followup || isNotice f.followup
@@ -4543,6 +4546,9 @@ noteOwnEnd _ closings = when (or [ any leadsOn po.poFrames | SlotPaused po <- cl
       ContractFrame (Contract5b f) -> led f.followup || isNotice f.followup
       _ -> False
     led = isJust . (somethingOf =<<) . join . endsPart
+
+doneBefore :: Text
+doneBefore = "All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start."
 
 -- | What follows an ending, unless that is nothing.
 somethingOf :: RExpr -> Maybe RExpr
@@ -4577,7 +4583,7 @@ closePart closeEnv follows at after how = do
           updateThunkToWHNF cell (ValCons tickR gate)
         _ -> pure ()
       let slots = Seq.mapWithIndex (\ j sl -> if j > 0 then SlotDone ValFulfilled else sl) ls.lsSlots
-      lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ])}}
+      lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ]), dayAhead = or [ countsDown po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ]}}
     _ -> internalException $ RuntimeTypeError "a closing line outside its UNTIL"
   where
     -- the second side of an ROR that runs one after the other, begun because the first
@@ -4615,6 +4621,14 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
     -- a side that starts only now has been asked nothing yet
     lockstepNext ls {lsRound = [0], lsTelling = Nothing, lsCell = Just Nothing, lsClosing = Just closing {asked = False}}
   _ | NeverBegan _ <- closing.how -> do
+    setDyn ls.lsBase
+    continueBackward ValFulfilled
+  -- the second side of an ROR that runs one after the other was done before the act,
+  -- which is known only now
+  Just (SlotDone part) | ByAct <- closing.how, ValFulfilled <- shownValue part, not closing.dayAhead -> do
+    whenDeonticLog \ l -> liftIO (writeIORef l.dlEnding Nothing)
+    linkGate closing.after ls.lsStream
+    when (isJust (somethingOf =<< closing.follows)) (tellNote doneBefore)
     setDyn ls.lsBase
     continueBackward ValFulfilled
   Just (SlotDone part) -> do
@@ -6689,7 +6703,9 @@ backwardContractFrame val = \ case
         _           -> pure Nothing
       else Just <$> lowerInstant "The last day of an EXPIRES" time val
     case counted of
-     Nothing -> armObligation time time events (ValObligation env party act (Left Nothing) (Right val) fulfilExpr (Just lest))
+     Nothing -> do
+       pushFrame (ContractFrame (CountFrom MkCountFrom {from = Just clock, isLength = False, ..}))
+       countPeriodFrom val (Time.utctDay (serialToUTCTime clock))
      Just lastDay -> if lastDay < clock
       then do
         inst <- instantRenderer

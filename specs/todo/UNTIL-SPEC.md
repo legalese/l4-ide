@@ -519,3 +519,7 @@ Open:
 2. `l4 export bpmn` refuses such a contract by name. The other exports that carry no contracts refuse it as they refuse any other.
 3. The word for what is kept (OWED, condition 5), and the words `WHEN` and `UNLESS` in the heading.
 4. A notice that puts the end off (§6.6).
+5. An `ROR` runs its sides one after the other when one of them could read an input that nobody supplied.
+   Then L4 looks at the second side only when the first is over.
+   If the second side was done before a notice came, and the first was still open, the part was over and the notice should end nothing (§1.7); the run counts the notice, and says nothing.
+   Supplying the input mends it.

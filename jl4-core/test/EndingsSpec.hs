@@ -204,7 +204,7 @@ spec = do
       results <- ran src
       let wanted = expectations (T.lines src)
       length results `shouldBe` length wanted
-      length wanted `shouldSatisfy` (> 250)
+      length wanted `shouldSatisfy` (> 480)
       [ (n, want, text) | (n, want, text) <- zip3 [1 :: Int ..] wanted (map fst results), not (agrees want text) ] `shouldBe` []
     it "is over when the act comes, and what follows starts then" $
       answers ["UNTIL PARTY Buyer DOES terminate", "  sale", "HENCE deposit"] ["PARTY Buyer DOES terminate AT 4"]
@@ -330,6 +330,18 @@ spec = do
       for_ [" WITHIN 7", " WITHIN 9", " WITHIN 5", ""] \ due -> do
         alike "EXPIRES ON 7" due [["(WAITUNTIL 60)"], ["(WAITUNTIL 8)", "PARTY R DOES fix AT 9"], ["(WAITUNTIL 7)", "(WAITUNTIL 60)"]]
         alike "UNTIL PARTY Q DOES stop" due [["PARTY Q DOES stop AT 7", "(WAITUNTIL 60)"], ["PARTY Q DOES stop AT 5", "PARTY R DOES fix AT 9"]]
+    it "is over when the second side of an ROR was done before the act, also when that side runs second" $ do
+      let later = ["  EXPIRES ON 20 HENCE (PARTY Q MUST pay WITHIN 5)"]
+      results <- ran $ T.unlines $
+        [ "DECLARE Party IS ONE OF P, Q, R", "DECLARE Act IS ONE OF go, pay, fix, stop", "ASSUME unsupplied IS A NUMBER" ]
+        <> concat
+          [ [ "GIVETH A DEONTIC Party Act", name <> " MEANS", "  UNTIL PARTY Q DOES stop HENCE (PARTY Q MUST fix WITHIN 5)" ] <> day
+            <> [ "    (PARTY P MUST go WITHIN 20 HENCE PARTY P MAY pay WITHIN " <> x <> ") ROR (PARTY R MAY pay WITHIN 4)" ]
+          | (name, day, x) <- [("a", [], "5"), ("b", [], "unsupplied"), ("c", later, "5"), ("d", later, "unsupplied")] ]
+        <> concat [ ["#TRACE " <> name <> " AT 0 WITH", "  PARTY Q DOES stop AT 6"] | name <- ["a", "b", "c", "d"] ]
+      let overBefore = ("FULFILLED", ["All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start."])
+      -- a last day that something follows is still to come, so there the act ends it
+      results `shouldBe` [overBefore, overBefore, ("PARTY Q MUST fix WITHIN 5 HENCE FULFILLED", []), ("PARTY Q MUST fix WITHIN 5 HENCE FULFILLED", [])]
     it "does not take a number of seconds for a day, as the service's clock would give it" $ do
       let stops at' body wanted = do
             r <- checkedText (source (body <> ["", "#TRACE c AT " <> at' <> " WITH"]))
@@ -337,7 +349,6 @@ spec = do
             (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
             T.concat (map (T.unwords . T.words . T.pack . show . prettyEvalDirectiveResult) results) `shouldSatisfy` (wanted `T.isInfixOf`)
       stops "1766700000" ["EXPIRES ON (DATE_FROM_DMY 31 12 2026)", "  sale"] "L4 does not say yet which day a second is on for a contract"
-      stops "0" ["EXPIRES AFTER 1 months", "  sale"] "EXPIRES AFTER takes a calendar period here"
 
     it "leaves no duty open behind it, however often the part begins again" $ do
       let rounds = T.unlines (map ("  " <>) [ "PARTY Buyer DOES terminate AT " <> T.pack (show n) | n <- [1 .. 200 :: Int] ])
