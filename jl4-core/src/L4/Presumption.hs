@@ -16,8 +16,11 @@ module L4.Presumption
   , fillDecision
   , withheldText
   , nullRefusalText
+  , UnknownName (..)
+  , unknownNamesText
   , unrecognisedMessage
   , nearestName
+  , nearbyName
   , editDistance
   , requestRecordName
   , couldNotDecodeText
@@ -25,6 +28,7 @@ module L4.Presumption
   , choiceNameMiss
   ) where
 
+import Control.Monad (guard)
 import Data.List (sortOn)
 import Data.Maybe (isJust, listToMaybe)
 import Data.Text (Text)
@@ -112,32 +116,83 @@ nullRefusalText spelling hasDefault =
          LeavingOutTakesIt    -> ", and that never takes the TYPICALLY default: supply a value, or leave it out to use the default"
          LeavingOutRefusedToo -> ", and that never takes the TYPICALLY default: supply a value (leaving it out is refused too, because presumption is hard)"
 
--- | The refusal of names that match nothing a request may supply, in an
--- object where something left out took its default (review M1, decided
--- overnight 2026-10-02, pending Meng's review: spec §4.1). A misspelled key
--- used to be loud, because the input it misspelled was then missing; once
--- that input has a default, ignoring the key makes the misspelling take the
--- default with status success. So where a default is filled, a name that
--- matches nothing is refused, naming it and the nearest declared name; where
--- none is, an unknown name is ignored as before (Postel).
+-- | Why a name that matches no input is being reported: what the report
+-- adds after the names, which is the reason this request is refused or
+-- warned of, and that depends on the situation.
 --
--- Each name comes with the nearest declared one ('nearestName'), both as the
--- message should show them (a path, for a field).
-unrecognisedMessage :: Text -> [(Text, Maybe Text)] -> Text
-unrecognisedMessage noun names =
+-- The first is the old refusal, where an input left out takes its default;
+-- the second and third are from legalese\/l4-ide#1390: with presumption hard, a
+-- name that matches no input is refused wherever it is; with it soft, where
+-- nothing takes a default, the answer is the one it always was and the name
+-- is warned of. The second and third are assumed, not ruled, 2026-12-26 (GM,
+-- for Meng; decided by Claude, pending Meng's review): specs\/todo\/TYPICALLY-ONE-BEHAVIOUR-SPEC.md §4.1.
+data UnknownName
+  = UnknownRefusedForDefault
+    -- ^ soft, and something left out beside it takes its @TYPICALLY@ default:
+    -- refused, in case it misspells the one left out (review M1)
+  | UnknownRefusedHard
+    -- ^ hard: refused, wherever it is
+  | UnknownIgnored
+    -- ^ soft, and nothing takes a default: ignored, and this is the warning
+  deriving stock (Eq, Show)
+
+-- | The report of names that match no input, one wording for every surface
+-- that reports them (@l4 batch@, @l4 batch --validate-only@, the decision
+-- service's two evaluation paths, and the JSON decoder's record fields). The
+-- @noun@ is what the surface calls one (@field@, @parameter@).
+--
+-- Each name comes with the declared one it may misspell ('nearestName' or
+-- 'nearbyName'), both as the message should show them (a path, for a field).
+-- The wording of 'UnknownRefusedForDefault' is the refusal of review M1
+-- (decided overnight 2026-10-02, pending Meng's review: spec §4.1): a
+-- misspelled key used to be loud, because the input it misspelled was then
+-- missing; once that input has a default, ignoring the key makes the
+-- misspelling take the default with status success. So where a default is
+-- filled, a name that matches nothing is refused, naming it and the nearest
+-- declared name.
+unknownNamesText :: UnknownName -> Text -> [(Text, Maybe Text)] -> Text
+unknownNamesText reason noun names =
   "Unknown " <> noun <> (case names of [_] -> ""; _ -> "s") <> " "
     <> Text.intercalate ", " (map one names)
-    <> ". Something left out beside it takes its TYPICALLY default, so a name"
-    <> " that matches nothing is refused rather than ignored, in case it misspells"
-    <> " the one left out"
+    <> ". " <> case reason of
+         UnknownRefusedForDefault ->
+           "Something left out beside it takes its TYPICALLY default, so a name"
+             <> " that matches nothing is refused rather than ignored, in case it misspells"
+             <> " the one left out"
+         UnknownRefusedHard ->
+           "Presumption is hard, so a name that matches no input is refused rather than ignored"
+         UnknownIgnored ->
+           "A name that matches no input is ignored, and the answer does not use it."
+             <> " Presumption hard refuses such a name"
   where
     one (k, near) = "'" <> k <> "'" <> maybe "" (\ n -> " (did you mean '" <> n <> "'?)") near
+
+-- | The refusal of names that match nothing a request may supply, in an
+-- object where something left out took its default (review M1): 'unknownNamesText'
+-- with 'UnknownRefusedForDefault'. Where none is left out and presumption is
+-- soft, an unknown name is ignored, as before (Postel), and warned of.
+unrecognisedMessage :: Text -> [(Text, Maybe Text)] -> Text
+unrecognisedMessage = unknownNamesText UnknownRefusedForDefault
 
 -- | The declared name nearest to an unknown one, by edit distance ignoring
 -- case; the earlier-declared on a tie. 'Nothing' only when nothing is declared.
 nearestName :: Text -> [Text] -> Maybe Text
 nearestName k candidates =
   fst <$> listToMaybe (sortOn snd [ (c, editDistance (Text.toLower k) (Text.toLower c)) | c <- candidates ])
+
+-- | 'nearestName', when it is close: within two edits, or a third of the
+-- unknown name's length if that is more. The refusal of review M1 names the
+-- nearest declared name whatever its distance, because it is made only where
+-- an input was left out, and that input is then very likely what the name
+-- misspells. A name that matches no input at all is as often a label the
+-- case carries (an @id@ column) or an input the rule no longer has, and
+-- "did you mean" for it is noise (decided by Claude 2026-12-26, pending
+-- Meng's review: the report of legalese\/l4-ide#1390 uses this one).
+nearbyName :: Text -> [Text] -> Maybe Text
+nearbyName k candidates = do
+  n <- nearestName k candidates
+  guard (editDistance (Text.toLower k) (Text.toLower n) <= max 2 (Text.length k `div` 3))
+  pure n
 
 editDistance :: Text -> Text -> Int
 editDistance a b = last (foldl' step [0 .. length bs] (Text.unpack a))
