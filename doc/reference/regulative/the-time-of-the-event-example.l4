@@ -1,0 +1,38 @@
+IMPORT daydate
+
+-- THE TIME OF THE EVENT: the time of the event a PROVIDED condition is checked against.
+-- See consequences.md, under PROVIDED.
+
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
+
+-- The discounted price of 80 counts only if it arrives by day 10;
+-- after that the full 100 is due.
+GIVETH A DEONTIC Party Action
+`discounted payment` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE TIME OF THE EVENT <= 10 THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+
+-- The same rule on a contract that starts on 1 January 2026.
+-- The time of the event is then a day number, 740 000 or more, so the comparison
+-- with 10 never holds: the payment of 80 on 7 January does not count,
+-- and nothing says so. The first trace below is left owing; this is the trap.
+#TRACE `discounted payment` AT (YMD 2026 1 1) WITH
+  PARTY Buyer DOES `pay invoice` 80 AT (YMD 2026 1 7)
+
+-- Write the day as a date, counted the way the clock counts: DATE_SERIAL.
+GIVETH A DEONTIC Party Action
+`discounted payment by date` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE TIME OF THE EVENT <= DATE_SERIAL (YMD 2026 1 10) THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment by date` AT (YMD 2026 1 1) WITH
+  PARTY Buyer DOES `pay invoice` 80 AT (YMD 2026 1 7)

@@ -577,9 +577,9 @@ GIVETH A DEONTIC Party Action
 
 The payment of 50 does not count; the payment of 150 fulfils the rule. Without `PROVIDED`, the condition is TRUE.
 
-### The time of the event: THE INSTANT
+### THE TIME OF THE EVENT
 
-Inside a `PROVIDED`, `THE INSTANT` is the time of the event being checked, a `NUMBER` on the same clock as the times in a `#TRACE`.
+Inside a `PROVIDED`, `THE TIME OF THE EVENT` is the time of the event being checked, a `NUMBER` on the same clock as the times in a `#TRACE`.
 It lets a condition depend on _when_ the act happened, not only on what it was.
 
 ```l4
@@ -590,7 +590,7 @@ GIVETH A DEONTIC Party Action
 `discounted payment` MEANS
   PARTY Buyer
   MUST `pay invoice` amount
-  PROVIDED IF THE INSTANT <= 10 THEN amount >= 80 ELSE amount >= 100
+  PROVIDED IF THE TIME OF THE EVENT <= 10 THEN amount >= 80 ELSE amount >= 100
   WITHIN 30
 
 #TRACE `discounted payment` AT 0 WITH
@@ -600,13 +600,46 @@ GIVETH A DEONTIC Party Action
 
 The discounted 80 counts only if it arrives by day 10.
 At day 12 it does not, so the payment of 80 is skipped, and the payment of 100 at day 13 fulfils the rule.
-**Example file:** [the-instant-example.l4](the-instant-example.l4)
+**Example file:** [the-time-of-the-event-example.l4](the-time-of-the-event-example.l4)
+
+Until 2026-12-26 the three words were written `THE INSTANT`.
+The old words are still read, and mean the same, for one more prerelease: the checker warns, names the new words, and the file runs as before.
+Documentation elsewhere still says "an instant" for any point in time; `THE TIME OF THE EVENT` is the time of one event.
 
 What to know about it:
 
-- **It is the event's time, not the obligation's.** The obligation above was entered at 0, and the event came at 12; `THE INSTANT` is 12. For the time the obligation was entered, use `THE ARMING` (see [The anchor words as values](#the-anchor-words-as-values) above).
-- **It is only available inside a `PROVIDED`.** Written anywhere else, at the top level, in a `WHERE` of the rule (a `WHERE` inside the condition itself is part of it, and is fine), in a `HENCE` or `LEST`, as an anchor after `OF`, or in the body of a function, it is a check error that says so, because there is no event there for it to be the time of. To use it in a function, pass it in: `PROVIDED late THE INSTANT`, where `late` takes a number.
-- **It is not `NOW`.** `NOW` is the computer's own clock at the moment the program runs, and so are `TODAY` and `CURRENTTIME`; a `PROVIDED` that reads any of them gets a warning. `THE INSTANT` is a time in the contract's own timeline, so the same trace gives the same answer however and whenever it is run.
+- **It is the event's time, not the obligation's.** The obligation above was entered at 0, and the event came at 12; `THE TIME OF THE EVENT` is 12. For the time the obligation was entered, use `THE ARMING` (see [The anchor words as values](#the-anchor-words-as-values) above).
+- **It is only available inside a `PROVIDED`.** Written anywhere else, at the top level, in a `WHERE` of the rule (a `WHERE` inside the condition itself is part of it, and is fine), in a `HENCE` or `LEST`, as an anchor after `OF`, or in the body of a function, it is a check error that says so, because there is no event there for it to be the time of. To use it in a function, pass it in: `PROVIDED late THE TIME OF THE EVENT`, where `late` takes a number.
+- **It is not `NOW`.** `NOW` is the computer's own clock at the moment the program runs, and so are `TODAY` and `CURRENTTIME`; a `PROVIDED` that reads any of them gets a warning. `THE TIME OF THE EVENT` is a time in the contract's own timeline, so the same trace gives the same answer however and whenever it is run.
+- **On a contract that starts on a date, it is a day number.** See below.
+
+#### On a contract that starts on a date
+
+On a [dated trace](dated-traces.md) the clock counts days, as `DATE_SERIAL` counts them: 1 January 2026 is day 739981, not day 0.
+`THE TIME OF THE EVENT` is that day number, a `NUMBER`, even though the events are written as dates.
+So the rule above, run on a contract that starts on 1 January 2026, compares a number of about 740 000 with 10.
+The comparison never holds, the payment of 80 on 7 January does not count, and the checker says nothing.
+The run reports no breach and no error; the obligation is left owing.
+
+```l4
+IMPORT daydate
+
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Party Action
+`discounted payment by date` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE TIME OF THE EVENT <= DATE_SERIAL (YMD 2026 1 10) THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment by date` AT (YMD 2026 1 1) WITH
+  PARTY Buyer DOES `pay invoice` 80 AT (YMD 2026 1 7)
+```
+
+Write the day as a date and turn it into a day number with `DATE_SERIAL`, as the second rule of the example file does, and the payment on 7 January counts: the result is `FULFILLED`.
+The first rule of the example file, run at `AT (YMD 2026 1 1)`, shows the trap.
 
 ## Action patterns: reference or wildcard
 
