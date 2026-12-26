@@ -1,0 +1,82 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ror-held-refusal.l4:80:1-81:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:82:1-83:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:84:1-85:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:86:1-87:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:88:1-89:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:90:1-91:24:
+  Division by zero in the operation:
+  DIVIDED BY
+ror-held-refusal.l4:103:1-104:24:
+  FULFILLED
+ror-held-refusal.l4:106:1-107:24:
+  FULFILLED
+ror-held-refusal.l4:114:1-116:24:
+  FULFILLED
+ror-held-refusal.l4:122:1-123:24:
+  FULFILLED
+ror-held-refusal.l4:130:1-131:24:
+  FULFILLED
+ror-held-refusal.l4:147:1-148:24:
+  The model refuses to answer:
+    not modelled
+ror-held-refusal.l4:150:1-151:24:
+  The model refuses to answer:
+    not modelled
+ror-held-refusal.l4:153:1-154:24:
+  The model refuses to answer:
+    not modelled
+ror-held-refusal.l4:163:1-165:24:
+  FULFILLED
+ror-held-refusal.l4:170:1-171:24:
+  FULFILLED
+ror-held-refusal.l4:195:22-56:
+  The two sides of this ROR may read each other's records:
+  
+    `reader` reads OFFICIAL's `c` (RECALL, line 187),
+    and `writes then refuses` makes that record (COMMIT, line 183).
+  
+  A side of this ROR can refuse or uses an assumed name: the side that refuses makes no more records, and the one that uses an assumed name is run over the whole trace before the other starts,
+  so such a read can see a record from its future, or miss one from its past.
+  If that happens when the rule runs, evaluation stops with an error.
+  A record made before the ROR starts, or read only on the side that makes it, is safe.
+ror-held-refusal.l4:198:23-57:
+  The two sides of this ROR may read each other's records:
+  
+    `reader` reads OFFICIAL's `c` (RECALL, line 187),
+    and `writes then refuses` makes that record (COMMIT, line 183).
+  
+  A side of this ROR can refuse or uses an assumed name: the side that refuses makes no more records, and the one that uses an assumed name is run over the whole trace before the other starts,
+  so such a read can see a record from its future, or miss one from its past.
+  If that happens when the rule runs, evaluation stops with an error.
+  A record made before the ROR starts, or read only on the side that makes it, is safe.
+ror-held-refusal.l4:207:1-209:24:
+  The sides of an ROR read each other's records, so what the read saw depends on how the alternatives of an ROR are written, not on when records are made, and evaluation stops here. `reader` read OFFICIAL's `c` at 3 (RECALL, line 187), but `writes then refuses`, an alternative of an ROR, can make that record (COMMIT, line 183), and it refused, so L4 cannot tell what it would have recorded after that: an alternative that refuses is held, and does no more once another, `reader`, is fulfilled. Had it not refused, it could have made the record at any instant from 0, when the ROR started. Rewrite the rule so that the side that reads the record also makes it, or make the record before the ROR starts. (smucclaw/l4-ide#1069.)
+  
+  Official record:
+    COMMIT `c` IS TRUE   [party=P, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-held-refusal.l4:210:1-212:24:
+  The sides of an ROR read each other's records, so what the read saw depends on how the alternatives of an ROR are written, not on when records are made, and evaluation stops here. `reader` read OFFICIAL's `c` at 3 (RECALL, line 187), but `writes then refuses`, an alternative of an ROR, can make that record (COMMIT, line 183), and it refused, so L4 cannot tell what it would have recorded after that: an alternative that refuses is held, and does no more once another, `reader`, is fulfilled. Had it not refused, it could have made the record at any instant from 0, when the ROR started. Rewrite the rule so that the side that reads the record also makes it, or make the record before the ROR starts. (smucclaw/l4-ide#1069.)
+  
+  Official record:
+    COMMIT `c` IS TRUE   [party=P, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-held-refusal.l4:214:1-216:24:
+  FULFILLED
+  Official record:
+    COMMIT `c` IS TRUE   [party=P, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-held-refusal.l4:217:1-219:24:
+  FULFILLED
+  Official record:
+    COMMIT `c` IS TRUE   [party=P, source=COMMIT, at=2025-01-31T15:45:30Z]

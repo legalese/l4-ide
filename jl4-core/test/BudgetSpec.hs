@@ -353,6 +353,23 @@ spec = describe "the machine's budgets (smucclaw/l4-ide#1075)" $ do
         (ticking "x MEANS (PARTY Carol MUST tick WITHIN 1 LEST x) ROR ((PARTY Bob MUST never) RAND (PARTY Alice MUST never WITHIN 1))")
         `shouldReturn` [Answered]
 
+    -- card S1 (step A, review of 2026-12-26): an ROR run in step holds the
+    -- refusal of an alternative, whose obligation was armed and being looked
+    -- at, with its PROVIDED worked out when the refusal came, and not waiting
+    -- for an event. It is closed with the rest, or one more stays open per
+    -- round and 200 rounds go over a limit of 100.
+    it "closes the obligation of an ROR alternative whose refusal is held, when it is in its PROVIDED" $ do
+      let src = Text.unlines $
+            [ "DECLARE Person IS ONE OF Alice, Bob"
+            , "DECLARE Action IS ONE OF go, stop"
+            , ""
+            , "x MEANS (PARTY Alice MUST go WITHIN 100000 HENCE x) ROR (PARTY Bob MUST stop PROVIDED (REFUSE \"r\") WITHIN 100000)"
+            , ""
+            , "#TRACE x AT 0 WITH"
+            ] <> concat [ [ "  PARTY Bob DOES stop AT " <> tshow (2 * k), "  PARTY Alice DOES go AT " <> tshow (2 * k + 1) ] | k <- [1 .. 200 :: Int] ]
+      rs <- runWith (limits (Just 100) Nothing) src
+      rs `shouldSatisfy` all (\ case { Over {} -> False; _ -> True })
+
     it "closes the members still waiting when a barrier fails and goes to its LEST" $
       runWith (limits (Just 10) Nothing)
         (tenants "r MEANS EVERY Tenant t IN pair MUST Sign t WITHIN allowed t ONCE ALL HAVE HENCE FULFILLED LEST r"

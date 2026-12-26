@@ -148,12 +148,14 @@ shouldMention o ws = case o of
   Stopped msg -> for_ ws \ w -> (w, w `Text.isInfixOf` msg, msg) `shouldBe` (w, True, msg)
   Ran v _     -> expectationFailure ("expected a refusal, but it ran: " <> Text.unpack v)
 
--- | The same fixture with a @REFUSE@ that is never reached in each
--- @LEST FULFILLED@, which keeps an @ROR@ with such a side off the in-step
--- path (NORM-LOG-SPEC N17, card S1's held refusal not being built), so that
--- it runs one operand after the other.
+-- | The same fixture with an input that is not known, named and never read,
+-- in each @LEST FULFILLED@, which keeps an @ROR@ with such a side off the
+-- in-step path (NORM-LOG-SPEC N17; the order an undetermined alternative
+-- takes, card S1 and U14, not being built), so that it runs one operand after
+-- the other. A @REFUSE@ does not, since card S1's held refusal was built.
 heldBack :: Text.Text -> Text.Text
-heldBack = Text.replace "LEST FULFILLED" "LEST (IF FALSE THEN REFUSE \"never\" ELSE FULFILLED)"
+heldBack = (<> "ASSUME unknown IS A BOOLEAN\n")
+  . Text.replace "LEST FULFILLED" "LEST (IF FALSE AND unknown THEN FULFILLED ELSE FULFILLED)"
 
 -- ---------------------------------------------------------------------------
 -- Alice and Bob, the issue's own file

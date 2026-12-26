@@ -2,7 +2,8 @@
 -- and not as moving things along, under an ROR that the machine runs apart
 -- from its other alternative.
 --
--- A LEST that can REFUSE holds the two alternatives of an ROR apart: the
+-- A LEST that reads an input that is not known holds the two alternatives of an
+-- ROR apart (a REFUSE does not, since card S1's held refusal was built): the
 -- machine offers every event to the first alternative and only then to the
 -- second, and not event by event to both. The list decides whether an act was
 -- taken from the steps its replay logs that the position's own log does not
@@ -10,6 +11,8 @@
 -- alternative's earlier looks at events, which the position's log already has;
 -- counting them as the act's would read an earlier event's step as the act
 -- being taken (legalese/l4-ide#1324).
+ASSUME unknown IS A BOOLEAN
+
 DECLARE Actor IS ONE OF alice, bob, carol
 DECLARE Act IS ONE OF
   pay HAS amount IS A NUMBER
@@ -20,7 +23,7 @@ GIVEN who IS AN Actor
 GIVETH A DEONTIC Actor Act
 `guarded` who least MEANS
   PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
-  LEST (IF FALSE THEN REFUSE "never" ELSE BREACH BY who)
+  LEST (IF FALSE AND unknown THEN FULFILLED ELSE BREACH BY who)
 
 GIVEN who IS AN Actor
 GIVETH A DEONTIC Actor Act

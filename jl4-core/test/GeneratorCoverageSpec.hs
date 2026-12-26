@@ -2215,7 +2215,7 @@ c2ClassNote = \ case
 -- 'LedgerDiffers' from #1342, on 2026-12-25.
 c2Pins :: Scope -> [(C2Class, Int)]
 c2Pins = \ case
-  Ci   -> zip [minBound .. maxBound] [953, 0, 0, 27, 0, 0, 0, 0, 0]
+  Ci   -> zip [minBound .. maxBound] [953, 0, 0, 45, 0, 0, 0, 0, 0]
   Full -> zip [minBound .. maxBound] [6100, 0, 0, 67, 0, 0, 0, 0, 0]
 
 -- | The golden file of C2's cases at the @ci@ scope: one case a line, sorted,

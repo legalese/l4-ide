@@ -12,6 +12,8 @@
 -- (alice first, bob first, both at once) are three states, not one.
 -- jl4-core/test/LtsExploreSpec.hs, block 14.
 
+ASSUME unknown IS A BOOLEAN
+
 DECLARE Person IS ONE OF alice, bob, carol, dave, erin, fay, gus
 DECLARE Step IS ONE OF go, stop, pay
 
@@ -121,14 +123,14 @@ GIVETH A DEONTIC Person Step
                  HENCE COMMIT `paid` IS TRUE HENCE FULFILLED))
   ROR  (PARTY erin MUST go WITHIN 30)
 
--- #1225 (review): no failure at all. The left side is fulfilled, and a refusal in it makes L4 run the sides one after
+-- #1225 (review): no failure at all. The left side is fulfilled, and an input that is not known in it makes L4 run the sides one after
 -- the other, so the right side, a fork that bob's act armed, keeps running after alice's act and `l4 run` records
 -- `stopped` when dave stops on day 1
 GIVETH A DEONTIC Person Step
 `sibling fork` MEANS
        ((PARTY bob MAY go WITHIN 100
            HENCE (EVERY p IN team MUST stop WITHIN 100 UPON EACH HENCE COMMIT `stopped` IS TRUE HENCE FULFILLED)
-           LEST (IF FALSE THEN REFUSE "never" ELSE FULFILLED))
+           LEST (IF FALSE AND unknown THEN FULFILLED ELSE FULFILLED))
          ROR (PARTY alice MUST go WITHIN 100 HENCE FULFILLED))
   RAND (PARTY carol MUST pay WITHIN 400)
 

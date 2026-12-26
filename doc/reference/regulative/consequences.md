@@ -789,7 +789,16 @@ So which failures the breach names depends on when the failures took effect, not
 Two sides that are the same obligation are not merged, so a rule that starts itself again on both sides of an `ROR` doubles what it waits on each time.
 Where the rule starts itself again under a `HENCE` as well as a `LEST`, the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)); with an `ROR` under the `LEST` alone and one event very many windows past, the limit on steps stops it, as it does a `RAND` (see [WITHIN](#within)).
 
-An `ROR` with a side that can refuse or read an input that is not known still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains; its breach names the same sides as one run in step.
+A side of an `ROR` that refuses does not end the run when it is reached (card S1 of the Semantics Rulings bench, NORM-LOG-SPEC §6.1).
+The side that refused takes no more events, and the others go on.
+A side that is fulfilled outweighs the refusal, at any event and whichever side is written first: ``(REFUSE "not modelled") ROR `pay` `` is fulfilled when `pay` is, and so is `` `pay` ROR (REFUSE "not modelled") ``, where the first used to refuse and the second was fulfilled.
+The refusal is the answer when no side is fulfilled and none is waiting, and the first refusal written is the one reported when two sides refuse.
+An error or a loop in any side is reported at once, at the event where it happens, in every side whichever is written first, so how a chain is bracketed does not change the answer: with `a` fulfilled by an act at 1, `b` dividing by zero when it starts and `c` refusing, `(a ROR b) ROR c`, `a ROR (b ROR c)`, `a ROR (c ROR b)` and `c ROR (a ROR b)` all report the division.
+Not built: when the events end with a refusal held and another side still owed, the answer is the refusal, as it was, and the card asks for the answer to keep that side beside the refusal.
+So a run in calls, as `l4 explore` and the what-if make one, can show the refusal at a point from which one run goes on to be fulfilled; `l4 explore` lists such a move as untried, with the refusal as the reason, which makes its exit status 2 where nothing is violated, and a contract that refuses at its outset is one it could not run.
+
+An `ROR` with a side that reads an input that is not known still runs as every `ROR` ran before N17 was built: its left side over the whole trace, then its right side only if the left was not fulfilled, with a lost side kept in what remains; its breach names the same sides as one run in step.
+The order an undetermined side takes in step (UNKNOWN-EVALUATION-SPEC U14, proposed, not landed) is not built.
 This rule for an `ROR` is NORM-LOG-SPEC's N17 (ruled 2026-10-26); merging two sides that are the same obligation is not built.
 Which failures a lost `ROR` names is card S4 of the Semantics Rulings bench (option C, CSL's answer, 2026-12-16), recorded in NORM-LOG-SPEC §6.1; before it, the breach named every side's failures, left first, as a `RAND`'s does.
 

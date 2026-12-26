@@ -2,6 +2,8 @@
 -- first alternative going on to the last event: the clock is the one the live
 -- obligation ends at, 8, in `l4 run`, `l4 lts` and `l4 explore --from-trace`, and
 -- not the 6 at which the log of the second alternative ends (legalese/l4-ide#1348).
+ASSUME unknown IS A BOOLEAN
+
 DECLARE Actor IS ONE OF alice, bob, carol
 DECLARE Act IS ONE OF
   pay HAS amount IS A NUMBER
@@ -13,7 +15,7 @@ GIVETH A DEONTIC Actor Act
 `guarded` who least MEANS
   PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
   HENCE (PARTY who MUST sign WITHIN 10)
-  LEST (IF FALSE THEN REFUSE "never" ELSE BREACH BY who)
+  LEST (IF FALSE AND unknown THEN FULFILLED ELSE BREACH BY who)
 
 GIVETH A DEONTIC Actor Act
 `late signer` MEANS

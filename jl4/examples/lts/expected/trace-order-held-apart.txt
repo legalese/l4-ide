@@ -1,4 +1,4 @@
-(guarded OF alice, 12) ROR (`signs soon` OF bob) — after 2 events, the clock stands at 8 (the #TRACE on line 27)
+(guarded OF alice, 12) ROR (`signs soon` OF bob) — after 2 events, the clock stands at 8 (the #TRACE on line 29)
     PARTY carol DOES sign AT 5
     PARTY carol DOES sign AT 8
   Standing: in progress.
@@ -22,7 +22,7 @@
     at 0: carol does sign at 5; bob MUST — deadline 3 passed without the act; that is a breach
     at —: either part: still open
 
-(`signs soon` OF alice) ROR (`signs soon` OF bob) — after 2 events, the clock stands at 2 (the #TRACE on line 32)
+(`signs soon` OF alice) ROR (`signs soon` OF bob) — after 2 events, the clock stands at 2 (the #TRACE on line 34)
     PARTY carol DOES sign AT 2
     PARTY alice DOES pay OF 1 AT 2
   Standing: in progress.

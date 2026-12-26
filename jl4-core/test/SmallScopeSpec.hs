@@ -1130,9 +1130,9 @@ pinsFor :: Scope -> Maybe [Int]
 pinsFor = \ case
   Ci      -> Just
     -- law 1, AtLastEvent: Agree, SameWaiting, Loud, LostSide, RefuseInOr, SilentNoRor, SilentWithRor, LedgerDiffers, NoteOnly, Unexplained
-    [ 26441, 9417, 0, 0, 210, 0, 0, 0, 0, 0
+    [ 26273, 9417, 0, 0, 378, 0, 0, 0, 0, 0
     -- law 1, AtNextEvent, in the same order
-    , 15282, 8419, 0, 0, 192, 0, 0, 0, 0, 0
+    , 15132, 8419, 0, 0, 342, 0, 0, 0, 0, 0
     -- a cut that answers FULFILLED where the one run does not, in each pass
     , 0, 0
     -- law 2, RollReversed then SidesSwapped: agree, known1181, other

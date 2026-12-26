@@ -37,11 +37,22 @@ GIVETH A DEONTIC Person Action
 `stuck leg` MEANS
     IF gate THEN PARTY Alice MUST pay 1 WITHIN 5 ELSE FULFILLED
 
+-- Since card S1's held refusal was built (NORM-LOG-SPEC §6.1) an ROR with an
+-- alternative that refuses holds the refusal, and a fulfilled alternative
+-- outweighs it: the next two answer FULFILLED, as does `nested`, with no
+-- exception in the trace. The refusal is still the answer when nothing is
+-- fulfilled (`refuse then del`, `del then refuse`), and a trace shows it.
 GIVETH A DEONTIC Person Action
 `refuse then fulfilled` MEANS `refuse leg` ROR FULFILLED
 
 GIVETH A DEONTIC Person Action
 `fulfilled then refuse` MEANS FULFILLED ROR `refuse leg`
+
+GIVETH A DEONTIC Person Action
+`refuse then del` MEANS `refuse leg` ROR `plain del`
+
+GIVETH A DEONTIC Person Action
+`del then refuse` MEANS `plain del` ROR `refuse leg`
 
 GIVETH A DEONTIC Person Action
 `refuse and del` MEANS `refuse leg` RAND `plain del`
@@ -66,6 +77,8 @@ GIVETH A DEONTIC Person Action
 
 #EVALTRACE EVALTRACE `refuse then fulfilled` 0 (LIST EVENT Bob deliver 9)
 #EVALTRACE EVALTRACE `fulfilled then refuse` 0 (LIST EVENT Bob deliver 9)
+#EVALTRACE EVALTRACE `refuse then del` 0 (LIST EVENT Bob deliver 9)
+#EVALTRACE EVALTRACE `del then refuse` 0 (LIST EVENT Bob deliver 9)
 #EVALTRACE EVALTRACE `refuse and del` 0 (LIST EVENT Bob deliver 9)
 #EVALTRACE EVALTRACE `del and refuse` 0 (LIST EVENT Bob deliver 9)
 #EVALTRACE EVALTRACE `div then fulfilled` 0 (LIST EVENT Bob deliver 9)
