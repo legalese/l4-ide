@@ -196,7 +196,7 @@ reportFrom tr es =
         _          -> []
     , rpDeadlines = [ (ix, d) | (d, _, ixs) <- confirmedTicks, ix <- ixs ]
     , rpActions  = [ (ix, prettyLayout a) | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind], Just ix <- [o.ocCandidate.cdObligation], Just a <- [o.ocCandidate.cdShape] ]
-    , rpSteps    = pos.posAllSteps
+    , rpSteps    = [ s | s <- pos.posAllSteps, not (maybe False (.nkAside) s.dsNorm) ]
     }
   where
     pos = es.esPosition

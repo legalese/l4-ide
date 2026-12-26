@@ -1,5 +1,5 @@
 -- Ending a contract that is running: UNTIL and EXPIRES.
--- The page is until.md beside this file.
+-- The page is UNTIL.md beside this file.
 
 DECLARE Party IS ONE OF Customer, Provider
 DECLARE Act IS ONE OF

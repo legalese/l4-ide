@@ -73,7 +73,7 @@ When a part ends, what is still pending in it is sorted by one question: is it t
 So damages for late work are still owed after the customer terminates, and a repair that is done after the end does not bring the contract back.
 If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.
 
-The answer carries a note that says what was dropped and what is still owed, by whom and by when.
+The answer carries a note that says which duties ended unfinished and what is kept, by whom and by when.
 
 What follows the ending does not run if all that was in the part had been done before the act came: there was nothing left to end.
 A note says so.
@@ -160,4 +160,5 @@ L4 warns of this when the file is checked.
 ## What this does not do yet
 
 - A notice cannot put the last day off. An agreement that can be extended by notice has to be written another way.
+- [`l4 explore`](explore.md) does not follow a contract with an ending in it, and says so. [`l4 lts`](lts-list.md) lists what is owed at the end of a trace, the ending lines and the last day included.
 - `l4 export bpmn` refuses a contract with an ending in it.

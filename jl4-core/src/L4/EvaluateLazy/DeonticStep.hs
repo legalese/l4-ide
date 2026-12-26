@@ -248,6 +248,10 @@ data NormKey = MkNormKey
     -- earlier @EVALTRACE@ returned) and this one applies to more events. That
     -- entry's 'Waiting' step then says where the earlier run ended, and not
     -- where the contract stands
+  , nkAside :: !Bool
+    -- ^ no norm of anybody's, but the count of a last day, or a withdrawal that
+    -- is waited for only to say that it came too late ("L4.EvaluateLazy.Endings"):
+    -- the norm log and the list of steps leave it out
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData

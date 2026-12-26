@@ -1396,7 +1396,7 @@ inOwnRun outcome = do
 -- the norm, when one did (N3, review of P1 W2): the norm took effect at the
 -- hand-off clock and was seen on that event, which for a @LEST@ is later.
 tellArmed :: DeonticLog -> NormKey -> Reference -> Maybe Rational -> Eval ()
-tellArmed l norm time handoff = do
+tellArmed l norm time handoff = unless norm.nkAside do
   at <- peekClock time
   -- N18: the path is taken where the norm is armed, not where a waiting row
   -- is written, which may be while another operand runs
@@ -1842,7 +1842,7 @@ armObligation time clock events = \ case
         armed = Map.findWithDefault time lifecycleArmedUnique env0
     -- P2b: this is the ENTRY into the obligation's site — the activation
     -- the step log's key counts. Lazy when the log is off.
-    norm <- armNormKey env0 party act
+    norm <- armNormKey (isCount lest || isLate followup) env0 party act
     fixed <- fixedLeft env0
     noteHandoff (rangeOf act)
     noteArming act
@@ -2108,8 +2108,8 @@ leaveRelookScope = whenDeonticLog \ l -> liftIO (modifyIORef' l.dlRelookScope (d
 -- @App1@ arm below). With the log off this is a lazy record that nothing
 -- forces; with it on, the site's activation counter is bumped and the cast
 -- register consulted for §4.9's per-member identity.
-armNormKey :: Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
-armNormKey env party act = do
+armNormKey :: Bool -> Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
+armNormKey aside env party act = do
   mlog <- asks (.deonticLog)
   let site   = rangeOf act
       arrived = either (const Nothing) (Just . partyKeyWHNF) party
@@ -2158,7 +2158,7 @@ armNormKey env party act = do
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
     , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
-    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes }
+    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes, nkAside = aside }
 
 -- | The value of a party written as a constructor that takes nothing, when the
 -- environment already holds it evaluated. Peeked, never forced. A name that is
@@ -2288,7 +2288,7 @@ armJoinKey env d = do
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
     , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
-    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing }
+    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing, nkAside = False }
 
 -- | Register an @EVERY@'s cast, so each member's obligation can find its
 -- membership when it is armed ('armNormKey'). A barrier's arm count starts
@@ -4473,7 +4473,7 @@ untilSettle ls = case slotsOf ls of
             continueBackward (if waits then whole else heldBeside part whole)
   _ -> lockstepGoOn ls
 
--- The instant of the closing edge, forced. A NUMBER is a duration: unanchored and with
+-- | The instant of the closing edge, forced. A NUMBER is a duration: unanchored and with
 -- no AFTER, it counts from the obligation's clock — its arming, on this
 -- first evaluation — and after that evaluation it is the REMAINING due
 -- relative to the clock, so the same sum holds. Anchored (@WITHIN d OF
@@ -4498,14 +4498,14 @@ closingInstant CheckTiming {time, origin, armed} = \ case
   v -> typeMismatch [v] "the deadline" $
     "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
 
--- | The last days on this side that are over at this instant .
+-- | The last days on this side that are over at this instant.
 countsDue :: Rational -> PausedOperand -> [CheckTiming]
 countsDue now po = case (po.poFor, po.poFrames) of
   (ItsTurn (Lapse d) _ _, ContractFrame (Contract5b f) : _) -> [ f | d <= now, isCount f.lest ]
   (ItsTurn {}, frames) -> concat [ countsDue now p | Lockstep ls <- frames, SlotPaused p <- slotsOf ls ]
   _ -> []
 
--- | Is a last day running here ? The frames are those of a closing line.
+-- | Is a last day running here? The frames are those of a closing line.
 countsDown :: [Frame] -> Bool
 countsDown = any \ case
   Lockstep ls -> or [ countsDown po.poFrames | SlotPaused po <- slotsOf ls ] || or [ hasCount v | SlotDone v <- slotsOf ls ]
@@ -4591,6 +4591,8 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
     continueBackward ValFulfilled
   Just (SlotDone part) -> do
     setDyn ls.lsBase
+    -- what is kept is armed again below, for the events after this one
+    noteDropped [part]
     if isNothing (lastDayOf closing.how)
       then linkGate closing.after ls.lsStream
       else peekWHNF closing.after >>= \ case
@@ -4628,20 +4630,25 @@ keptFrom c ref = \ case
   ValROp env ValRUntil part closings -> case side part of
     Just v | owed env -> Just (ValROp (ended env) ValRUntil (Right v) (either Left (Right . afterTheEnd ref) closings))
     kept -> kept
-  ValROp env ValRAnd l r -> case (side l, side r) of
-    (Just a, Just b) -> Just (ValROp (ended env) ValRAnd (Right a) (Right b))
-    (a, b)           -> a <|> b
-  ValROp env ValROr l r -> case (open l, open r) of
-    (Nothing, Nothing) -> Nothing
-    (Just a, Just b)   -> Just (ValROp (ended env) ValROr (Right a) (Right b))
-    (a, b)             -> a <|> b
+  ValROp env ValRAnd l r -> joined env ValRAnd (side' env l) (side' env r)
+  -- a side of an ROR that is lost while the other is open is no breach
+  ValROp env ValROr l r -> joined env ValROr (open env l) (open env r)
   _ -> Nothing
   where
     owed = Map.member (endingUnique 'o' c)
     ended = Map.insert lifecycleEndedUnique ref
     side = either (const Nothing) (keptFrom c ref)
-    -- a side of an ROR that is lost while the other is open is no breach
-    open s = if either (const False) (not . stillOpen) s then Nothing else side s
+    -- a side that has not begun, or that has refused, goes with its compound
+    side' env = either (\ e -> if owed env then Just (Left e) else Nothing) (fmap Right . keptFrom c ref)
+    open env s = if either (const False) (not . stillOpen) s then Nothing else side' env s
+    joined env op l r = case (l, r) of
+      (Just a, Just b)          -> Just (ValROp (ended env) op a b)
+      (Just (Right v), Nothing) -> Just v
+      (Nothing, Just (Right v)) -> Just v
+      -- an expression is no value: beside FULFILLED it is all that is left
+      (Just a, Nothing)         -> Just (ValROp (ended env) ValRAnd a (Right ValFulfilled))
+      (Nothing, Just b)         -> Just (ValROp (ended env) ValRAnd (Right ValFulfilled) b)
+      (Nothing, Nothing)        -> Nothing
 
 -- | The ending lines of a remedy that is kept go on after the end.
 afterTheEnd :: Reference -> WHNF -> WHNF
@@ -8889,7 +8896,10 @@ marksOf kind env = Map.fromList
   [ (u.unique, r) | (u, r) <- Map.toAscList (Map.takeWhileAntitone ((== kind) . (.sort)) (Map.dropWhileAntitone ((< kind) . (.sort)) env)) ]
 
 withMarks :: Char -> Map Int Reference -> Environment -> Environment
-withMarks kind marks env = Map.fromList [ (endingUnique kind n, r) | (n, r) <- Map.toList marks ] `Map.union` before `Map.union` later
+withMarks kind marks env
+  -- a contract without an ending has none, at every step of it
+  | Map.null marks, Map.null (marksOf kind env) = env
+  | otherwise = Map.fromList [ (endingUnique kind n, r) | (n, r) <- Map.toList marks ] `Map.union` before `Map.union` later
   where
     (before, rest) = Map.spanAntitone ((< kind) . (.sort)) env
     later = Map.dropWhileAntitone ((== kind) . (.sort)) rest

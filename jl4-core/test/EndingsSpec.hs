@@ -15,7 +15,7 @@ import qualified Data.Text as T
 import Data.Text.Encoding (decodeUtf8)
 import Data.Time (UTCTime (..), fromGregorian)
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
-import L4.EvaluateLazy (EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalModuleWithEnv, prettyEvalDirectiveResult, resolveEvalConfig)
+import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalModuleWithEnv, prettyEvalDirectiveResult, resolveEvalConfig)
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.ExactPrint (exactprint)
 import L4.Export.Document (buildDocument, defaultExportConfig)
@@ -196,6 +196,13 @@ spec = do
           , "  WHEN PARTY Buyer DOES `give notice` end"
           , "  UNLESS PARTY Buyer DOES withdraw end WITHIN 5"
           , "    PARTY Seller MUST deliver HENCE FULFILLED LEST (BREACH BY Seller)) RAND PARTY Seller MUST NOT leak WITHIN 78 HENCE FULFILLED" ]
+
+    it "leaves no duty open behind it, however often the part begins again" $ do
+      let rounds = T.unlines (map ("  " <>) [ "PARTY Buyer DOES terminate AT " <> T.pack (show n) | n <- [1 .. 200 :: Int] ])
+      r <- checkedText (source ["UNTIL PARTY Buyer DOES terminate", "  sale", "HENCE c", "", "#TRACE c AT 0 WITH"] <> rounds)
+      cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 31) 0)) apiDefaultPolicy
+      (_, results) <- execEvalModuleWithEnv cfg {maxOpenObligations = Just 10} r.tcdEntityInfo emptyEnvironment r.tcdModule
+      [ () | res <- results, Reduction (Reduced _) <- [res.result] ] `shouldBe` [()]
 
   describe "what the other tools make of it" $ do
     it "is drawn with a way out of the part for each act or day, to what follows it" $ do
