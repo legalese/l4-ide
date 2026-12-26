@@ -23,6 +23,7 @@ spec = do
   considerSpec
   plainConsiderSpec
   redundantCatchAllSpec
+  waitUntilSpec
 
 clauseSpec :: Spec
 clauseSpec = describe "Multi-clause DECIDE: missing-case warning" $ do
@@ -1771,6 +1772,186 @@ redundantCatchAllSpec = describe "CONSIDER: a branch that matches anything after
       , "DECIDE inBody n t IS n"
       ]
     redundantArms ws `shouldBe` ["OTHERWISE 2"]
+
+-- | A WAITUNTIL is an event whose party and action are none of the values of
+-- the event's types, so branches for all of those values leave it out
+-- ('L4.TypeCheck.missingWaitUntils').
+waitUntilSpec :: Spec
+waitUntilSpec = describe "An event that is a WAITUNTIL" $ do
+  it "is missing after a branch for every party, and the warning says why" $ do
+    ws <- considerWarnings $ events
+      [ "GIVEN e IS AN EVENT Person Action"
+      , "f e MEANS"
+      , "  CONSIDER e"
+      , "  WHEN EVENT Seller a t THEN 1"
+      , "  WHEN EVENT Buyer a t THEN 2"
+      ]
+    map (map Text.strip . snd) ws `shouldBe`
+      [ [ "I found a problem while checking the definition of `f`:"
+        , "The following branches still need to be considered:"
+        , ""
+        , "WHEN EVENT `_` `_` `_` THEN"
+        , ""
+        , "A WAITUNTIL is an event too. Nobody acted in it, so a branch that names a party or an action does not match it."
+        ]
+      ]
+
+  it "is missing after a branch for every action" $
+    [ "GIVEN e IS AN EVENT Person Action"
+    , "f e MEANS"
+    , "  CONSIDER e"
+    , "  WHEN EVENT p delivery t THEN 1"
+    , "  WHEN EVENT p (payment n) t THEN 2"
+    ] `asksFor` ["WHEN EVENT `_` `_` `_` THEN"]
+
+  it "is listed after the parties that are missing too" $
+    [ "GIVEN e IS AN EVENT Person Action"
+    , "f e MEANS"
+    , "  CONSIDER e"
+    , "  WHEN EVENT Seller a t THEN 1"
+    ] `asksFor` ["WHEN EVENT Buyer `_` `_` THEN", "WHEN EVENT `_` `_` `_` THEN"]
+
+  it "is missing after parties written with EXACTLY, where the values cannot be listed" $
+    [ "alice MEANS Tenant 1"
+    , "bob MEANS Tenant 2"
+    , "GIVEN e IS AN EVENT Tenant Action"
+    , "f e MEANS"
+    , "  CONSIDER e"
+    , "  WHEN EVENT (EXACTLY alice) a t THEN 1"
+    , "  WHEN EVENT (EXACTLY bob) a t THEN 2"
+    ] `asksFor` ["WHEN EVENT `_` `_` `_` THEN"]
+
+  it "is missing inside a list, a MAYBE and a record" $
+    [ "DECLARE Entry HAS"
+    , "  what IS AN EVENT Person Action"
+    , "  page IS A NUMBER"
+    , "GIVEN es IS A LIST OF EVENT Person Action"
+    , "f es MEANS"
+    , "  CONSIDER es"
+    , "  WHEN EMPTY THEN 0"
+    , "  WHEN (EVENT Seller a t) FOLLOWED BY rest THEN 1"
+    , "  WHEN (EVENT Buyer a t) FOLLOWED BY rest THEN 2"
+    , "GIVEN e IS A MAYBE (EVENT Person Action)"
+    , "g e MEANS"
+    , "  CONSIDER e"
+    , "  WHEN NOTHING THEN 0"
+    , "  WHEN JUST (EVENT Seller a t) THEN 1"
+    , "  WHEN JUST (EVENT Buyer a t) THEN 2"
+    , "GIVEN e IS AN Entry"
+    , "h e MEANS"
+    , "  CONSIDER e"
+    , "  WHEN Entry (EVENT Seller a t) n THEN 1"
+    , "  WHEN Entry (EVENT Buyer a t) n THEN 2"
+    ] `asksFor`
+      [ "WHEN (EVENT `_` `_` `_`) FOLLOWED BY `_` THEN"
+      , "WHEN JUST (EVENT `_` `_` `_`) THEN"
+      , "WHEN Entry (EVENT `_` `_` `_`) `_` THEN"
+      ]
+
+  it "is missing from a rule written as clauses" $ do
+    ws <- clauseWarnings $ events
+      [ "GIVEN e IS AN EVENT Person Action"
+      , "f (EVENT Seller a t) MEANS 1"
+      , "f (EVENT Buyer a t) MEANS 2"
+      ]
+    missingClauses ws `shouldBe` ["DECIDE `f` (EVENT `_` `_` `_`) IS"]
+    ws `shouldSatisfy` all (mentions "so a clause that names a party or an action does not match it.")
+
+  it "is missing when the branch that names both parts goes on to list every party or action" $
+    [ "GIVEN e IS AN EVENT Person Action"
+    , "f e MEANS"
+    , "  CONSIDER e"
+    , "  WHEN EVENT p a t THEN"
+    , "    CONSIDER p"
+    , "    WHEN Seller THEN 1"
+    , "    WHEN Buyer THEN 2"
+    , "GIVEN e IS AN EVENT Person Action"
+    , "g (EVENT p a t) MEANS"
+    , "  CONSIDER a"
+    , "  WHEN delivery THEN 1"
+    , "  WHEN payment n THEN 2"
+    ] `asksFor` ["OTHERWISE", "OTHERWISE"]
+
+  it "gets no warning where a branch takes it, or where it cannot be" $ do
+    ws <- warnings $ events
+      [ "GIVEN e IS AN EVENT Person Action"
+      , "otherwise e MEANS"
+      , "  CONSIDER e"
+      , "  WHEN EVENT Seller a t THEN 1"
+      , "  OTHERWISE 2"
+      , "GIVEN e IS AN EVENT Person Action"
+      , "names e MEANS"
+      , "  CONSIDER e"
+      , "  WHEN EVENT Seller a t THEN 1"
+      , "  WHEN EVENT Buyer a t THEN 2"
+      , "  WHEN EVENT p a t THEN 3"
+      , "GIVEN e IS AN EVENT Person Action"
+      , "clauses (EVENT Seller a t) MEANS 1"
+      , "clauses e MEANS 2"
+      -- the party has been found to be Seller, so somebody acted
+      , "GIVEN e IS AN EVENT Person Action"
+      , "nested e MEANS"
+      , "  CONSIDER e"
+      , "  WHEN EVENT p a t THEN"
+      , "    CONSIDER p"
+      , "    WHEN Seller THEN"
+      , "      CONSIDER a"
+      , "      WHEN delivery THEN 1"
+      , "      WHEN payment n THEN 2"
+      , "    OTHERWISE 3"
+      , "GIVEN e IS AN EVENT Person Action"
+      , "tested e MEANS"
+      , "  CONSIDER e"
+      , "  WHEN EVENT p a t THEN"
+      , "    IF p EQUALS Seller"
+      , "    THEN"
+      , "      CONSIDER a"
+      , "      WHEN delivery THEN 1"
+      , "      WHEN payment n THEN 2"
+      , "    ELSE 3"
+      -- the branch names the action, so its party is somebody
+      , "GIVEN e IS AN EVENT Person Action"
+      , "delivered e MEANS"
+      , "  CONSIDER e"
+      , "  WHEN EVENT p delivery t THEN"
+      , "    CONSIDER p"
+      , "    WHEN Seller THEN 1"
+      , "    WHEN Buyer THEN 2"
+      , "  OTHERWISE 3"
+      , "GIVEN p IS A Person"
+      , "person p MEANS"
+      , "  CONSIDER p"
+      , "  WHEN Seller THEN 1"
+      , "  WHEN Buyer THEN 2"
+      ]
+    map snd ws `shouldBe` []
+
+  it "keeps a branch that only it reaches from being called redundant" $ do
+    ws <- considerWarnings $ events
+      [ "GIVEN e IS AN EVENT Person Action"
+      , "f e MEANS"
+      , "  CONSIDER e"
+      , "  WHEN EVENT Seller a t THEN 1"
+      , "  WHEN EVENT Buyer a t THEN 2"
+      , "  WHEN EVENT p a 5 THEN 3"
+      , "  WHEN EVENT p a 5 THEN 4"
+      , "  WHEN EVENT p a t THEN 5"
+      , "  WHEN EVENT p a 6 THEN 6"
+      ]
+    -- the second at 5, and the one at 6 after every time has been taken
+    redundantArms ws `shouldBe` ["WHEN EVENT p a 5 THEN 4", "WHEN EVENT p a 6 THEN 6"]
+  where
+    asksFor ls arms = do
+      ws <- considerWarnings (events ls)
+      missingArms ws `shouldBe` arms
+    events ls = Text.unlines $
+      [ "DECLARE Person IS ONE OF Seller, Buyer"
+      , "DECLARE Action IS ONE OF"
+      , "  delivery"
+      , "  payment HAS amt IS A NUMBER"
+      , "DECLARE Tenant HAS"
+      , "  `unit number` IS A NUMBER"
+      ] <> ls
 
 -- ----------------------------------------------------------------------------
 

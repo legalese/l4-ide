@@ -1117,6 +1117,7 @@ What the check covers:
 - A NUMBER, a STRING or a DATE has no end of values, so a CONSIDER over one is complete only with an OTHERWISE, and the warning suggests it. A WHEN with a number or a piece of text, and an `EXACTLY` of one or of a value of an enumeration, matches that value, as in a [rule written as clauses](#multi-clause-decide-does-not-cover-all-cases).
 - The contents of MAYBE, EITHER and LIST values are checked: `WHEN JUST Red` over a `MAYBE Colour` asks for `WHEN JUST Green` and `WHEN JUST Blue`. A missing `NOTHING` or `EMPTY` branch is not reported, so a CONSIDER with only `WHEN JUST x` gets no warning.
 - A CONSIDER over an enumeration declared in an imported file gives no missing-case warning at all.
+- Branches for every party, or for every action, of an EVENT leave out a `WAITUNTIL`, which nobody acted in. The warning then asks for ``WHEN EVENT `_` `_` `_` THEN``; an OTHERWISE does as well. See [EVENT](../regulative/EVENT.md#event-as-a-type).
 
 [CONSIDER](../control-flow/CONSIDER.md#missing-and-redundant-branches) gives the full rules, and [Exhaustiveness](../../concepts/type-system/exhaustiveness.md) explains why the check works this way.
 
@@ -1162,7 +1163,7 @@ The typechecker's exhaustiveness warning lists all missing branches.
 
 **What went wrong:** Evaluation reached a CONSIDER whose branches do not cover the actual value of the scrutinee (shown in the message). Either the [warning](#non-exhaustive-pattern-match) was ignored, or the check could not see the gap: a missing `NOTHING` or `EMPTY` branch, or a missing value of an enumeration declared in another file, gets no warning. A directive that stops this way makes `l4 run` exit with an error.
 
-A `WAITUNTIL` matches no branch that names a party or an action, and gets no warning either. The message then says that the event is a `WAITUNTIL`; see [EVENT](../regulative/EVENT.md#event-as-a-type).
+When the event is a `WAITUNTIL`, which matches no branch that names a party or an action, the message says so; see [EVENT](../regulative/EVENT.md#event-as-a-type).
 
 **How to fix it:** Add branches for the missing cases, or an OTHERWISE branch for everything else. A CONSIDER over a NUMBER, a STRING or a DATE always needs an OTHERWISE.
 

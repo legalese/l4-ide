@@ -1,12 +1,40 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+waituntil-consider-without-otherwise.l4:30:3-32:34:
+  I found a problem while checking the definition of `by the seller`:
+    The following branches still need to be considered:
+    
+      WHEN EVENT `_` `_` `_` THEN
+    
+    A WAITUNTIL is an event too. Nobody acted in it, so a branch that names a party or an action does not match it.
+waituntil-consider-without-otherwise.l4:37:3-39:40:
+  I found a problem while checking the definition of `a delivery`:
+    The following branches still need to be considered:
+    
+      WHEN EVENT `_` `_` `_` THEN
+    
+    A WAITUNTIL is an event too. Nobody acted in it, so a branch that names a party or an action does not match it.
+waituntil-consider-without-otherwise.l4:59:5-61:22:
+  I found a problem while checking the definition of `the party, then every party`:
+    The following branches still need to be considered:
+    
+      OTHERWISE
+    
+    The event may be a WAITUNTIL, which nobody acted in: its party is none that a branch can name.
 waituntil-consider-without-otherwise.l4:66:3-68:26:
   I found a problem while checking the definition of `at a time`:
     The following branches still need to be considered:
     
       OTHERWISE
     
+waituntil-consider-without-otherwise.l4:88:1-89:28:
+  I found a problem while checking the definition of `by the seller, in clauses`:
+    This multi-clause definition does not cover all cases. The following clauses are still needed:
+    
+      DECIDE `by the seller, in clauses` (EVENT `_` `_` `_`) IS
+    
+    A WAITUNTIL is an event too. Nobody acted in it, so a clause that names a party or an action does not match it.
 waituntil-consider-without-otherwise.l4:91:1-48:
   TRUE
 waituntil-consider-without-otherwise.l4:92:1-47:

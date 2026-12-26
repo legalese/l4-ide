@@ -108,7 +108,7 @@ A rule that reads events can test an event's party or action for equality with y
 A `WAITUNTIL` matches a `WHEN EVENT` branch only if the branch gives the party and the action new names, such as `party` and `action` in `WHEN EVENT party action time`, instead of naming a value such as `Seller` or `delivery`.
 A `CONSIDER` of an event gives it to the first branch it matches, or else to the `OTHERWISE`.
 If there is neither, the `WAITUNTIL` stops the rule with an error.
-`l4 check` gives no warning of this when the branches cover every value of the party's or the action's type, for example by naming every party, such as `Seller` and `Buyer`, or every action, such as `delivery` and `payment`.
+`l4 check` warns when a `CONSIDER` leaves out a `WAITUNTIL`, even if its branches name every party, such as `Seller` and `Buyer`, or every action, such as `delivery` and `payment`.
 
 This rule gives `FALSE` for a `WAITUNTIL`, because its `OTHERWISE` takes it:
 
@@ -129,13 +129,14 @@ GIVETH A BOOLEAN
 ```
 
 Inside a branch that gives them new names, the party and action may be those of a `WAITUNTIL`.
-Uses such as these then stop the rule with an error, again with no warning from `l4 check`:
+Uses such as these then stop the rule, with an error that says the event is a `WAITUNTIL`:
 
 - arithmetic, an ordering or a text function, such as `party AT LEAST 100` for a number party, or `STARTSWITH` on a text party;
 - `IF` or `NOT` on a `BOOLEAN` party;
 - reading a field of a record party or action;
 - a `CONSIDER` of the party or action itself that names every value and has no `OTHERWISE`.
 
+`l4 check` warns only about the last one, and only where that `CONSIDER` is all the branch does.
 Use the party or action in such ways only where a test such as `IF party EQUALS Seller THEN` has come out `TRUE`.
 
 A type of your own that is also called `EVENT` and takes two parameters is ambiguous with the built-in one wherever it is named; see [Several definitions with the same name](../errors/README.md#several-definitions-with-the-same-name).
