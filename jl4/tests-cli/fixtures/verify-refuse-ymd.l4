@@ -1,0 +1,19 @@
+-- A rule that writes a date with YMD may refuse, even where the date is valid,
+-- as YMD 2026 5 1 is: daydate's YMD refuses an out-of-range month or day, and
+-- `l4 verify` reads what is written, not what the inputs are. The rule is still
+-- analysed (its contradiction is reported), and it is marked. `without a date`
+-- is the control: it writes no date, and is not marked.
+
+IMPORT daydate
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `dated` y IF y AND DATE_YEAR (YMD 2026 5 1) EQUALS 2026
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `dated and contradictory` y IF y AND NOT y AND DATE_YEAR (YMD 2026 5 1) EQUALS 2026
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `without a date` y IF y

@@ -501,6 +501,10 @@ data OutputCase = OutputCase
   , graphviz :: Maybe GraphVizResponse
   , presumed :: [Text]
     -- ^ the case's @presumed@ list ('Backend.Api.ResponseWithReason'), as @\@presumed@
+  , warnings :: [Text]
+    -- ^ the case's @warnings@ list ('Backend.Api.ResponseWithReason'), as
+    -- @\@warnings@, left out of the JSON when empty (legalese\/l4-ide#1390).
+    -- A refused or errored case has none.
   , outcome :: CaseOutcome
     -- ^ whether the case was answered; a refusal as @\@refused@, an error as
     -- @\@error@, and an error that is a limit hit as @\@error@ and @\@limit@
@@ -611,6 +615,7 @@ instance FromJSON OutputCase where
     caseId <- o .: "@id"
     graphvizVal <- o .:? "@graphviz"
     presumedVal <- o .:? "@presumed" .!= []
+    warningsVal <- o .:? "@warnings" .!= []
     refusedVal <- o .:? "@refused"
     errorVal <- o .:? "@error"
     limitVal <- o .:? "@limit"
@@ -618,6 +623,7 @@ instance FromJSON OutputCase where
           Aeson.KeyMap.delete "@limit" $
           Aeson.KeyMap.delete "@error" $
           Aeson.KeyMap.delete "@refused" $
+          Aeson.KeyMap.delete "@warnings" $
           Aeson.KeyMap.delete "@presumed" $
           Aeson.KeyMap.delete "@graphviz" $
           Aeson.KeyMap.delete "@id" (Aeson.KeyMap.map id o)
@@ -627,7 +633,7 @@ instance FromJSON OutputCase where
           (Nothing, Just e, Nothing) -> CaseErrored e
           _                          -> CaseAnswered
     parsedAttrs <- traverse parseJSON attrs
-    pure $ OutputCase caseId parsedAttrs graphvizVal presumedVal outcomeVal
+    pure $ OutputCase caseId parsedAttrs graphvizVal presumedVal warningsVal outcomeVal
 
 instance ToJSON OutputCase where
   toJSON oc =
@@ -635,6 +641,7 @@ instance ToJSON OutputCase where
       [ "@id" .= oc.id
       , "@presumed" .= oc.presumed
       ] <> maybe [] (\gv -> ["@graphviz" .= gv]) oc.graphviz
+        <> (if null oc.warnings then [] else ["@warnings" .= oc.warnings])
         <> case oc.outcome of
              CaseAnswered  -> []
              CaseRefused r -> ["@refused" .= r]

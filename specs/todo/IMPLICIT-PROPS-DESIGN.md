@@ -1449,6 +1449,7 @@ apply / is not in force" is a value or gate that savings and transitional provis
 
 Ruled by Meng 2026-12-19: the prelude's `TBD` is to be a `REFUSE` on `main` as it is here (`68ef0193b8`); legalese/l4-ide#783, against `main` and not landed when this was written, carries that prelude change to `main`, and the export check it adds has no exemption for `TBD`.
 This section's separate warning for a `TBD` that a rule reaches, and its exclusion of `TBD` from the analyses that decline a rule that may refuse, stay deferred.
+`l4 verify` does not decline such a rule: it marks it, and it warns of `TBD` separately and does not mark a rule for it (§11.9.5).
 Until the exclusion is built, a WASM bundle marks a rule that reaches `TBD` unsupported (`jl4-mlir`, `refusalReasons`).
 This branch's query planners draw `TBD`, a definition that always refuses, as a refusing leaf (`L4.Refusal.alwaysRefusing`).
 On `main`, every query planner declines such a rule (`planDecline`).
@@ -1714,6 +1715,37 @@ Not covered, and stated on `doc/reference/control-flow/REFUSE.md`: a definition 
 only some paths; a refusal behind a leaf the plan holds as one question (a comparison reading a
 refusing rule, a call with inputs to one); a refusal reached only through an import; and, in the
 editor with simplification on, the simplified order.
+
+### 11.9.5 `l4 verify` and a rule that may refuse. RULED by Meng 2026-12-26 (REFUSES, option D, accepted with its conditions).
+
+REFUSES, option D, accepted by Meng 2026-12-26: "Check it, report what is found, and mark it as one that may refuse. Never call it clean. A switch lets an automated check fail on 'may refuse'." Meng's note: "Mechanism not policy, eh?" Open Rulings, collection gm-openrulings-1226.
+
+Its five conditions:
+
+1. The report gives each reason the rule may refuse. By default the check passes when nothing else is wrong; a new switch makes "may refuse" fail.
+2. For such a rule, "this condition adds nothing" is worded "where the rule answers", because removing a condition can change when it refuses.
+3. The command line and the editor use one copy of the analysis, with one test for both.
+4. The placeholder for unwritten rules, `TBD`, goes on being named separately (§11.9: refusals are "reported per reason string with the prelude's `TBD` excluded and warned separately").
+5. Date rules stay checked.
+
+Built on unstable (branch `fix/verify-may-refuse`):
+
+- **Whether a rule may refuse** is `L4.Refusal.refusalReasonsApart` (`refusalReasons` with `TBD` set apart) over the module and every module it imports, directly or not: the reader main's query planners use (`planDecline`), not narrowed. A `REFUSE` on one path only, or one no input reaches, still counts. A rule that writes `YMD` from the `daydate` library may refuse, valid date or not, and is analysed (condition 5).
+- **A rule that may refuse is analysed exactly as before**, and its findings are reported. It is marked: its line says `MAY REFUSE` and lists each reason, "no propositional findings" becomes "no propositional findings where it answers", its JSON entry has `mayRefuse` and `refusals`, and `summary.mayRefuse` counts such rules (condition 1).
+- **A rule that may refuse and is not analysed is marked too**: one that does not return a boolean, or is over `--max-nodes`, or is written as clauses the ladder cannot break down. It keeps the reason it was not analysed, and also lists each reason it may refuse, and is counted in `summary.mayRefuse`.
+- **The switch** is `l4 verify --fail-on-may-refuse`, and `failOnMayRefuse` in the `l4/verify` request: a marked rule, analysed or not, then fails the run, with exit status 1 and `ok` false, as a finding does. Without it the exit status is as before.
+- **The wording** of a finding that says a condition adds nothing is prefixed "where the rule answers, " for a marked rule: the redundant condition and the covered alternative, the dead limb ("reads identically with it deleted"), the requirement the scope already entails, and the decision that is true for every assignment (condition 2). So are two findings that say what the rule evaluates to, which a refusal makes false: "still evaluates TRUE", of a scope nobody is in, and "necessarily in breach".
+- **`TBD`** is recognised by name and library (`placeholderDefinitions`, `L4.Cycles.libraryFile`): a rule whose only refusal in reach is `TBD` is not marked, and every decision that reaches it is warned of. A `TBD` of a file's own, or a prelude from a directory `libraryFile` does not know, is an ordinary refusal (condition 4).
+- **One analysis for the command and the request** (condition 3): `LSP.L4.Analysis.Verify`, with one test in `l4-lsp-test` that holds the request's report to `l4 verify --format json` on every `verify-*.l4` file in `jl4/tests-cli/fixtures` and every file in `jl4/tests-cli/fixtures/verify` (main's folder of fixtures) except `wide-alternatives.l4`, which this tree's analysis cannot answer. It does not run the other inputs of the command's tests (a file with an error, the Reg CF source, and sources written to temporary files).
+
+Decided by Claude 2026-12-26, pending Meng's review:
+
+- the switch's name, `--fail-on-may-refuse`, and the request's `failOnMayRefuse`;
+- the JSON names `mayRefuse`, `refusals`, `placeholders`, `summary.mayRefuse`, `summary.placeholders` and `failOnMayRefuse`, and the text of the mark, the reasons, the warning and the summary sentences;
+- a rule that may refuse is marked, counted and failed on by the switch whether or not `l4 verify` analyses it (the wide reading of the ruling: the switch is about whether a rule may refuse, which is read off what is written, and not about whether this command could analyse it);
+- `ok` in the JSON report follows the exit status, so it is true for a marked rule unless the switch is given; the mark and `summary.mayRefuse` are what say it may refuse;
+- the warning for `TBD` goes on every decision that reaches it, analysed or not;
+- the wording "where the rule answers" is given to the seven findings above and to no other.
 
 ### 11.10 R10 — Backends. RULED 2026-09-04 (marked accept).
 

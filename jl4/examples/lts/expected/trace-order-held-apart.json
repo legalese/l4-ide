@@ -42,7 +42,7 @@
       "PARTY carol DOES sign AT 8"
     ],
     "format": 1,
-    "line": 27,
+    "line": 29,
     "nextDeadline": {
       "at": 10,
       "whose": [
@@ -233,7 +233,7 @@
       "PARTY alice DOES pay OF 1 AT 2"
     ],
     "format": 1,
-    "line": 32,
+    "line": 34,
     "nextDeadline": {
       "at": 3,
       "whose": [

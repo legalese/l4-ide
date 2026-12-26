@@ -243,9 +243,10 @@ Do not put the fallback in a helper rule that takes an input as its argument: `l
 On this shape `l4 export dmn`, `l4 export docassemble` and `l4 export catala` each exit 0 with no blocking note, and the DMN decision reads `days_of_notice_given >= (if days_of_notice_the_contract_requires != null then days_of_notice_the_contract_requires else the_usual_notice_in_days)`.
 In a file, a call has to say `NOTHING` or `JUST 60` for the input: a positional call that writes `60` is a type error, and a `WITH` call that leaves the input out is a check error.
 The input's published type is now `MAYBE NUMBER`, and a schema that used to show `"default": 28` shows no value.
-Two more changes are silent.
+Two more changes raise no error.
 A case that says `null` (or `{}`) for the input is `NOTHING`: it takes the fallback, is not listed under `presumed`, and `--presumption hard` accepts it, where `TYPICALLY` refused it.
 A misspelt name for the input is ignored and leaves the input out (listed under `presumed`), where `TYPICALLY` refused it.
+`l4 batch` warns of the name on standard error, and `--presumption hard` refuses the case, naming it.
 
 Where the usual value depends on other facts, put the other facts in the fallback; the fallback is worked out where it is read, which a `TYPICALLY` value could not do.
 Write it as an `IF` or an expression, not as a second `CONSIDER` inside the first: for a nested `CONSIDER`, `l4 export dmn` wrote L4 text where the model's expression should be (`1 blocking`), and an `IF` gives every case you did not name the `ELSE` value with no warning.

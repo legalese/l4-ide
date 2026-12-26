@@ -1,4 +1,4 @@
-(guarded OF alice, 12) ROR `late signer` — after 3 events, the clock stands at 8 (the #TRACE on line 25)
+(guarded OF alice, 12) ROR `late signer` — after 3 events, the clock stands at 8 (the #TRACE on line 27)
     PARTY alice DOES sign AT 2
     PARTY carol DOES sign AT 6
     PARTY carol DOES sign AT 8

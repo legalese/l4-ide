@@ -694,8 +694,22 @@ What counts as leaving a fact out:
   A `MAYBE` fact given `null`, or `{}`, is `NOTHING`: the rule falls back to its usual value, the line does not list the fact under `presumed`, and `--presumption hard` accepts it.
   The decision service reads a `{}` differently only for a `BOOLEAN` fact at the top level of the request: [When a fact is given as an empty object](../../reference/types/TYPICALLY.md#when-a-fact-is-given-as-an-empty-object) sets the two side by side.
   A whole case `{}` supplies nothing, so every usual value applies. There is not yet a way to say "this record, with every field at its usual value"; leave out each field you mean to leave to its usual value.
-- **For a fact written with `TYPICALLY`, a misspelled name is an error where a usual value is taken.** In a case that leaves out a fact with a usual value, a name that matches no fact (a JSON key, or a CSV column) is an error that names it and the nearest fact, `Unknown field 'has capasity' (did you mean 'has capacity'?)`, because it may be the fact that was left out. The same holds inside a record. In a case where nothing takes a usual value, an extra name is ignored, as it always was. `--validate-only` reports it the same way.
-  A left-out `MAYBE` fact does not trigger it: in the example above, `{"is adult": true, "has capasity": false}` ignores the unknown name and lists `has capacity` under `presumed`, and `--presumption hard` refuses it as missing.
+- **For a fact written with `TYPICALLY`, a misspelled name is an error where a usual value is taken.** In a case that leaves out a fact with a usual value, a name that matches no fact (a JSON key, or a CSV column) is an error that names it and the nearest fact, `Unknown field 'has capasity' (did you mean 'has capacity'?)`, because it may be the fact that was left out. The same holds inside a record. `--validate-only` reports it the same way.
+- **Anywhere else, a name that matches no fact is warned of, and `--presumption hard` refuses it.**
+  In a case where nothing takes a usual value, the answer is the one it always was: the name is ignored, and the line is the same.
+  `l4 batch` now says so on standard error, once for the whole run and not once for each case.
+  It prints one line for each such name, after the cases are written, with the number of cases that sent it and the first of them, and the nearest fact when one is close.
+  For `{"is adult": true, "has capasity": false}` against the rule above it prints `l4 batch: warning: Unknown field 'has capasity' (did you mean 'has capacity'?). A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name (in row 1)`.
+  The line is not part of the output, so a file or a pipe receives exactly what it did before.
+  A CSV column that only labels the cases, `id` say, gets one line and not one for every row, and the line calls it a column: `Unknown column 'id'. ...`.
+  A JSON or YAML file's names are fields.
+  With `--presumption hard` the case is refused instead, because of the name alone, and its diagnostics name it, with any fact the case also leaves out.
+  Every row of a CSV with a label column is then refused: without `--continue-on-error` the run stops at the first row, and with it every row is answered with its refusal.
+  So drop the column, or run without `hard`.
+  The warning is given whatever a row's status, so a row that fails for another reason still has its unknown names reported.
+  `--validate-only` says the same: a warning, with the row still valid, and under `hard` an invalid row.
+  Only a name at the top of the case is looked at: a misspelled field of a record fact is not reported, unless a field left out of that record takes a usual value.
+  A left-out `MAYBE` fact does not make a name an error: `{"is adult": true, "has capasity": false}` is answered, with the warning, and lists `has capacity` under `presumed`, and `--presumption hard` refuses it, naming `has capasity` and the missing `has capacity`.
 - **A `MAYBE` fact with no `TYPICALLY`**, left out, is `NOTHING`, as before, and that is listed under `presumed` too: it is a presumption that the case is silent because there is nothing to say.
 - **A `TYPICALLY` on an `ASSUME` is not used**, here or by `l4 run`, and the fact stays required; write the section `GIVEN` that replaces the `ASSUME` without the `TYPICALLY`, and make the fact a `MAYBE` if it is to have a usual value ([Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md#5-an-assume-with-a-typically)).
 - **For facts written with `TYPICALLY`, a call inside the file may leave out the same things.**
@@ -807,7 +821,7 @@ A cases file or a rules file that does not exist ends the command with the opera
 
 ### `l4 verify`, `l4 coverage` and `l4 prove` — check every case
 
-- `l4 verify myfile.l4` finds conditions that can never matter in a yes-or-no rule.
+- `l4 verify myfile.l4` finds conditions that can never matter in a yes-or-no rule, and marks a rule that may refuse.
 - `l4 coverage myfile.l4` lists every combination of a rule's conditions, with an input that reaches it and the rule's answer there.
 - `l4 prove myfile.l4` proves or refutes each `#ASSERT` the evaluator cannot decide because it reads a section `GIVEN` or an `ASSUME`, with the z3 solver (and cvc5 where z3 gives no answer, if you have it).
 

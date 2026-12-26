@@ -177,14 +177,14 @@ deadlock` holds — "no action is possible when the notification deadline of 3 d
   response was about the liability an ambiguous consumer term carries, not about which reading
   to pay in future; the fix was to the wording, at the level of the logic, not to the payout
   algorithm. The CJEU citation checks out (searched 2026-09-14; EUR-Lex CELEX 62022CJ0263,
-  summary at CELEX 62022CJ0263*SUM): Judgment of the Court (Ninth Chamber), 20 April 2023, on a
+  summary at CELEX `62022CJ0263_SUM`): Judgment of the Court (Ninth Chamber), 20 April 2023, on a
   reference from Portugal's Supremo Tribunal de Justiça — Directive 93/13/EEC on unfair terms in
   consumer contracts, Articles 3–6; the transparency requirement; a group payment-protection
   insurance contract; a term limiting or excluding cover that the consumer had not been informed
   of. It is a transparency-and-disclosure case about a limiting term, not a case about an
   ambiguous formula, so the post reports management's remark as their reading of their exposure
   and describes the judgment as what it is. Open the judgment before quoting it.
-  \*\*A second case, from Meng (2026-09-14): \_Tay Eng Chuan v Ace Insurance Ltd* [2008] SGCA 26**
+  **A second case, from Meng (2026-09-14): _Tay Eng Chuan v Ace Insurance Ltd_ [2008] SGCA 26**
   (Singapore Court of Appeal, CA 95/2007, decided 27 June 2008; read on eLitigation 2026-09-14).
   This one is on point for the sentence the post already carries — "an ambiguity in a policy the
   insurer wrote is, by the usual rule of construction, read against the insurer" — and can be its
@@ -216,7 +216,7 @@ deadlock` holds — "no action is possible when the notification deadline of 3 d
   insurance paper — "Deontics and time in contracts: An executable semantics for the L4 DSL"
   (Watt, Goodenough, Wong, JURIX 2023) is about the Flood & Goodenough loan agreement. The
   insurance pilot's public reference, if any, is still to be supplied.) **The year, found in the
-  tree 2026-09-14: 2023.\*\* `smucclaw/usecases` (private working repo; cite only as "the
+  tree 2026-09-14: 2023.** `smucclaw/usecases` (private working repo; cite only as "the
   project's working repository") carries the insurance work: 752 commits in 2023, from an
   insurance lexicon (2023-03-31) through Maude and s(CASP) experiments (April–July), a DMN
   representation (2023-07-23), the `insurance_wiki` (Aug–Oct), `joe/insurance` (506 commits from

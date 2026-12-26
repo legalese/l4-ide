@@ -52,6 +52,9 @@ spec = describe "the analysis requests' parameters" do
       fmap (\c -> (c.decisions, c.maxNodes, c.coalesceAtoms))
         (verifyWith ["decisions" .= ["eligible" :: Text], "maxNodes" .= (10 :: Int), "coalesceAtoms" .= False])
         `shouldBe` Right (["eligible"], 10, False)
+    it "does not fail a rule that may refuse unless asked to" do
+      fmap (.failOnMayRefuse) (verifyWith []) `shouldBe` Right False
+      fmap (.failOnMayRefuse) (verifyWith ["failOnMayRefuse" .= True]) `shouldBe` Right True
     it "refuses a maxNodes below 1" do
       refusal (verifyWith ["maxNodes" .= (0 :: Int)])
         `shouldBe` Just "maxNodes must be a positive whole number, not 0"

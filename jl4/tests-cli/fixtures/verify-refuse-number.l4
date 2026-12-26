@@ -1,0 +1,15 @@
+-- A rule that does not return a BOOLEAN is not analysed, and keeps that reason;
+-- it is marked all the same if it may refuse, and the switch fails on it.
+-- `a number that may refuse` is marked. `a number` is the control: it refuses
+-- nowhere, and is not marked. The file has no finding, so its exit status is 0
+-- until the switch is given.
+
+GIVEN y IS A BOOLEAN
+GIVETH A NUMBER
+DECIDE `a number that may refuse` y IS
+  IF y THEN 1 ELSE REFUSE "there is no number then"
+
+GIVEN y IS A BOOLEAN
+GIVETH A NUMBER
+DECIDE `a number` y IS
+  IF y THEN 1 ELSE 2

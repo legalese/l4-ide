@@ -37,6 +37,25 @@ spec = do
               >>= at "schemas" >>= at "BatchResponse" >>= at "properties" >>= at "report"
         (report >>= at "enum") `shouldBe` Just (Aeson.toJSON ["default" :: Text.Text])
 
+    -- legalese/l4-ide#1390: an answer says what it was given despite, and a
+    -- response with nothing to say is the bytes it was before there was a field.
+    describe "ResponseWithReason warnings" do
+      let answer ws = ResponseWithReason
+            { fnResult = Map.fromList [("value", FnLitInt 6)], reasoning = emptyTree
+            , graphviz = Nothing, presumed = [], warnings = ws }
+          said = "Unknown parameter 'factro' (did you mean 'factor'?). A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name" :: Text.Text
+          bare = [ "result" Aeson..= Aeson.object ["value" Aeson..= (6 :: Int)], "presumed" Aeson..= ([] :: [Text.Text]) ]
+      it "has no warnings key at all when there are none, as before" do
+        Aeson.toJSON (answer []) `shouldBe` Aeson.object bare
+        Aeson.toJSON (SimpleResponse (answer [])) `shouldBe` Aeson.object
+          [ "tag" Aeson..= ("SimpleResponse" :: Text.Text), "contents" Aeson..= Aeson.object bare, "report" Aeson..= ("default" :: Text.Text) ]
+        show (Aeson.encode (answer [])) `shouldNotContain` "warnings"
+      it "writes the warnings when there are some, and reads them back" do
+        Aeson.toJSON (answer [said]) `shouldBe` Aeson.object (bare <> ["warnings" Aeson..= [said]])
+        Aeson.fromJSON (Aeson.toJSON (answer [said])) `shouldBe` Aeson.Success (answer [said])
+      it "reads a response written before the field, as one with none" do
+        Aeson.fromJSON (Aeson.object bare) `shouldBe` Aeson.Success (answer [])
+
     describe "Param Schema" do
       describe "FnLiteral" do
         Hspec.prop "Int" $ \(n :: Integer) ->
@@ -101,10 +120,10 @@ spec = do
     -- back as failed rather than as an answer whose result is named "@error".
     describe "OutputCase" do
       let errored = OutputCase
-            { id = 1, attributes = Map.empty, graphviz = Nothing, presumed = []
+            { id = 1, attributes = Map.empty, graphviz = Nothing, presumed = [], warnings = []
             , outcome = CaseErrored "Parameter 'n': missing required parameter" }
           answered = OutputCase
-            { id = 2, attributes = Map.singleton "value" (FnLitInt 8), graphviz = Nothing, presumed = []
+            { id = 2, attributes = Map.singleton "value" (FnLitInt 8), graphviz = Nothing, presumed = [], warnings = []
             , outcome = CaseAnswered }
       it "writes an errored case as @id and @error" do
         Aeson.toJSON errored `shouldBe` Aeson.object
@@ -121,13 +140,24 @@ spec = do
       -- error.
       it "writes a refused case as @id and @refused, and reads it back as a refusal" do
         let refused = OutputCase
-              { id = 3, attributes = Map.empty, graphviz = Nothing, presumed = ["is resident"]
+              { id = 3, attributes = Map.empty, graphviz = Nothing, presumed = ["is resident"], warnings = []
               , outcome = CaseRefused "cannot decide for a non-resident" }
         Aeson.toJSON refused `shouldBe` Aeson.object
           [ "@id" Aeson..= (3 :: Int)
           , "@presumed" Aeson..= (["is resident"] :: [Text.Text])
           , "@refused" Aeson..= ("cannot decide for a non-resident" :: Text.Text) ]
         Aeson.fromJSON (Aeson.toJSON [refused, errored, answered]) `shouldBe` Aeson.Success [refused, errored, answered]
+      -- legalese/l4-ide#1390: a case that was answered despite a name that matches
+      -- no input says so beside @presumed; one with nothing to say is as it was
+      it "writes @warnings only when the case has some, and reads them back" do
+        let said = "Unknown parameter 'factro' (did you mean 'factor'?). A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name" :: Text.Text
+            warned = OutputCase
+              { id = 4, attributes = Map.singleton "value" (FnLitInt 30), graphviz = Nothing, presumed = []
+              , warnings = [said], outcome = CaseAnswered }
+        Aeson.toJSON warned `shouldBe` Aeson.object
+          [ "@id" Aeson..= (4 :: Int), "@presumed" Aeson..= ([] :: [Text.Text]), "@warnings" Aeson..= [said], "value" Aeson..= (30 :: Int) ]
+        Aeson.fromJSON (Aeson.toJSON [warned, answered]) `shouldBe` Aeson.Success [warned, answered]
+        show (Aeson.encode answered) `shouldNotContain` "warnings"
 
     -- A refusal is held in the slot of an error, and written as the refusal and
     -- its reason: in the contents of a response tagged Refused, as here, in a
@@ -205,7 +235,7 @@ instance Arbitrary Reasoning where
         Q.shuffle (first : rest)
 
 instance Arbitrary ResponseWithReason where
-  arbitrary = ResponseWithReason <$> arbitrary <*> pure emptyTree <*> pure Nothing <*> arbitrary
+  arbitrary = ResponseWithReason <$> arbitrary <*> pure emptyTree <*> pure Nothing <*> arbitrary <*> arbitrary
 
 instance Arbitrary EvaluatorError where
   arbitrary = Q.oneof
@@ -296,6 +326,7 @@ instance Arbitrary OutputCase where
       <$> arbitrary
       <*> arbitrary
       <*> pure Nothing  -- Exclude GraphViz from QuickCheck
+      <*> arbitrary
       <*> arbitrary
       <*> Q.oneof
             [ pure CaseAnswered, CaseRefused <$> arbitrary, CaseErrored <$> arbitrary

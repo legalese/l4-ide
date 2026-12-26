@@ -496,7 +496,15 @@ runConfigStep :: Config -> Eval WHNF
 runConfigStep = \ case
   ForwardMachine env expr -> do
     traceEval (Enter expr)
-    next <- forwardExpr env expr
+    -- A REFUSE is looked at here, and not in 'forwardExpr': an @ROR@ run in
+    -- step may hold the refusal (card S1, 'raiseOrHold'), and a call in
+    -- 'forwardExpr' that can return, where the one it had cannot, makes
+    -- every evaluation allocate 7 percent more (measured on a program with no
+    -- compound at all: GHC's demand analysis reads a branch that cannot
+    -- return as using everything).
+    next <- case expr of
+      Refuse _ (Lit _ (StringLit _ txt)) -> raiseOrHold (RefusalException (MkRefusal txt))
+      _                                  -> forwardExpr env expr
     runConfig next
   MatchBranchesMachine clauses scrutinee env branches -> do
     next <- matchBranches clauses scrutinee env branches

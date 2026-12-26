@@ -63,6 +63,7 @@ rules :: [(Text.Text, Text.Text)] -> [Text.Text]
 rules named =
   [ "DECLARE Party IS ONE OF P, Q, R, S"
   , "DECLARE Act IS ONE OF x, y, z, go"
+  , "ASSUME unknown IS A BOOLEAN"
   ]
   <> concatMap rule named
   where
@@ -297,7 +298,7 @@ spec = describe "a plain RECALL skips what a dropped ROR side wrote (N18)" $ do
   -- one side after the other), a read and a settle are told apart by their
   -- instants alone, and at one instant cannot be
   it "orders a read with no count of events against a settle by their instants, and stops when they are at one" $ do
-    let stopper = ("stopper", "PARTY S MUST go WITHIN 4 HENCE FULFILLED LEST (IF FALSE THEN REFUSE \"never\" ELSE (PARTY S MUST go WITHIN 0))")
+    let stopper = ("stopper", "PARTY S MUST go WITHIN 4 HENCE FULFILLED LEST (IF FALSE AND unknown THEN FULFILLED ELSE (PARTY S MUST go WITHIN 0))")
         held = ("held", "`stopper` ROR `reader`")
     for_ (both "RAND" "`held`" "(`writer` ROR `winner`)") \ compound -> do
       o <- run (program [writer "30", ("winner", "PARTY Q MUST y WITHIN 30"), stopper

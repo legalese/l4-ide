@@ -221,9 +221,30 @@ data ResponseWithReason = ResponseWithReason
   -- @JSONDECODE T: path@, in either presumption mode, so an entry with such a
   -- prefix is not an input of the request. Always present, and empty when the
   -- answer rests on no default.
+  , warnings :: [Text]
+  -- ^ What the answer was given despite, one entry for each name of the
+  -- request's @arguments@ that matches no input of the rule, as
+  -- 'L4.Presumption.unknownNamesText' words it (@Unknown parameter 'factro'
+  -- (did you mean 'factor'?). A name that matches no input is ignored, ...@):
+  -- the answer does not use it. Only an answer has it, and only when there is
+  -- something to say: it is left out of the JSON when empty, so that every
+  -- response without one is byte-for-byte what it was (legalese\/l4-ide#1390;
+  -- the name, and 'warnings' beside @presumed@ and not in a case's
+  -- @diagnostics@, are assumed, not ruled, 2026-12-26: decided by Claude,
+  -- pending Meng's review). A refusal does not carry it (decided by Claude
+  -- 2026-12-26, pending Meng's review: 'EvaluatorRefused' has no slot for it,
+  -- and @presumed@ still lists the input a misspelt name left out). The batch
+  -- endpoint reports it for each answered case as @\@warnings@, beside
+  -- @\@presumed@.
   }
   deriving (Show, Read, Ord, Eq, Generic)
   deriving anyclass (NFData)
+
+-- | The same response with its warnings changed. A function of its own, because
+-- a record update of @warnings@ is ambiguous where "Types" is imported too:
+-- 'Types.OutputCase' has a field of that name.
+mapWarnings :: ([Text] -> [Text]) -> ResponseWithReason -> ResponseWithReason
+mapWarnings f rwr = rwr { warnings = f rwr.warnings }
 
 -- | Derive the response tag based on content present.
 responseTag :: ResponseWithReason -> Text
@@ -239,6 +260,7 @@ instance ToJSON ResponseWithReason where
     ]
     <> (if isEmptyReasoning rwr.reasoning then [] else ["reasoning" .= rwr.reasoning])
     <> maybe [] (\g -> ["graphviz" .= g]) rwr.graphviz
+    <> (if null rwr.warnings then [] else ["warnings" .= rwr.warnings])
 
 instance FromJSON ResponseWithReason where
   parseJSON = Aeson.withObject "ResponseWithReason" $ \o ->
@@ -247,6 +269,7 @@ instance FromJSON ResponseWithReason where
       <*> (o .:? "reasoning" .!= emptyReasoning)
       <*> o .:? "graphviz"
       <*> (o .:? "presumed" .!= [])
+      <*> (o .:? "warnings" .!= [])
 
 -- | A reasoning tree node with optional children.
 -- Flattened for clean JSON: { exampleCode, explanation, children }

@@ -704,6 +704,10 @@ export interface VerifyParams {
   maxNodes?: number
   /** `false` makes every occurrence of a condition its own atom. Default `true`. */
   coalesceAtoms?: boolean
+  /** `true` makes the report's `ok` false where a rule may refuse, as
+   *  `l4 verify --fail-on-may-refuse` exits 1. Default `false`: such a rule is
+   *  marked in the report and `ok` is as the findings leave it. */
+  failOnMayRefuse?: boolean
 }
 
 /** `l4/coverage`: every combination of the conditions each decision branches
@@ -732,7 +736,8 @@ export interface ProveParams {
  *  one) with RequestFailed. A cancelled request answers RequestCancelled. */
 export interface AnalysisResult {
   /** The report, as main's `l4 <analysis> --json` prints it; on unstable the
-   *  command's JSON has a shape of its own (D1 of legalese/l4-ide#1121). */
+   *  command's JSON has a shape of its own (D1 of legalese/l4-ide#1121), except
+   *  for `l4/verify`, which reports what `l4 verify --format json` prints. */
   report: unknown
   /** The same report as plain text. */
   text: string

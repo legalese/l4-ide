@@ -7,18 +7,15 @@ trace-exception-in-operand.l4:29:5-31:26:
     
       OTHERWISE
     
-trace-exception-in-operand.l4:67:1-74:
-  The model refuses to answer:
-    not modelled
-  
+trace-exception-in-operand.l4:78:1-74:
+  FULFILLED
   ─────
   ┌ EVALTRACE OF `refuse then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
   │└ `refuse leg` ROR FULFILLED
-  │• ↯ refused: not modelled
-  └ ↯ refused: not modelled
-trace-exception-in-operand.l4:68:1-74:
+  └ FULFILLED
+trace-exception-in-operand.l4:79:1-74:
   FULFILLED
   ─────
   ┌ EVALTRACE OF `fulfilled then refuse`, 0, (LIST (EVENT OF Bob, deliver, 9))
@@ -26,7 +23,37 @@ trace-exception-in-operand.l4:68:1-74:
   │┌ a
   │└ FULFILLED ROR `refuse leg`
   └ FULFILLED
-trace-exception-in-operand.l4:69:1-67:
+trace-exception-in-operand.l4:80:1-68:
+  The model refuses to answer:
+    not modelled
+  
+  ─────
+  ┌ EVALTRACE OF `refuse then del`, 0, (LIST (EVENT OF Bob, deliver, 9))
+  │┌ LIST (EVENT OF Bob, deliver, 9)
+  │├ (EVENT OF Bob, deliver, 9) FOLLOWED BY (LIST )
+  ││┌ EVENT OF Bob, deliver, 9
+  ││└ EVENT OF (...), (...), (...)
+  │└ LIST EVENT OF (...), (...), (...), ...
+  ├ a OF b, c
+  │┌ a
+  │└ `refuse leg` ROR `plain del`
+  └ ↯ refused: not modelled
+trace-exception-in-operand.l4:81:1-68:
+  The model refuses to answer:
+    not modelled
+  
+  ─────
+  ┌ EVALTRACE OF `del then refuse`, 0, (LIST (EVENT OF Bob, deliver, 9))
+  │┌ LIST (EVENT OF Bob, deliver, 9)
+  │├ (EVENT OF Bob, deliver, 9) FOLLOWED BY (LIST )
+  ││┌ EVENT OF Bob, deliver, 9
+  ││└ EVENT OF (...), (...), (...)
+  │└ LIST EVENT OF (...), (...), (...), ...
+  ├ a OF b, c
+  │┌ a
+  │└ `plain del` ROR `refuse leg`
+  └ ↯ refused: not modelled
+trace-exception-in-operand.l4:82:1-67:
   The model refuses to answer:
     not modelled
   
@@ -37,7 +64,7 @@ trace-exception-in-operand.l4:69:1-67:
   │└ `refuse leg` RAND `plain del`
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled
-trace-exception-in-operand.l4:70:1-67:
+trace-exception-in-operand.l4:83:1-67:
   The model refuses to answer:
     not modelled
   
@@ -48,7 +75,7 @@ trace-exception-in-operand.l4:70:1-67:
   │└ `plain del` RAND `refuse leg`
   │• ↯ refused: not modelled
   └ ↯ refused: not modelled
-trace-exception-in-operand.l4:71:1-71:
+trace-exception-in-operand.l4:84:1-71:
   FULFILLED
   ─────
   ┌ EVALTRACE OF `div then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))
@@ -56,7 +83,7 @@ trace-exception-in-operand.l4:71:1-71:
   │┌ a
   │└ `div leg` ROR FULFILLED
   └ FULFILLED
-trace-exception-in-operand.l4:72:1-73:
+trace-exception-in-operand.l4:85:1-73:
   The value
     3
   reached a CONSIDER that has no branch for it.
@@ -70,7 +97,7 @@ trace-exception-in-operand.l4:72:1-73:
   │└ (`nonex leg` OF 3) ROR FULFILLED
   │• ↯ non-exhaustive patterns
   └ ↯ non-exhaustive patterns
-trace-exception-in-operand.l4:73:1-73:
+trace-exception-in-operand.l4:86:1-73:
   I could not continue evaluating, because I needed to know the value of
     gate
   but it is an assumed term.
@@ -87,14 +114,11 @@ trace-exception-in-operand.l4:73:1-73:
   │└ (`stuck leg` OF gate) ROR FULFILLED
   │• ↯ stuck
   └ ↯ stuck
-trace-exception-in-operand.l4:74:1-59:
-  The model refuses to answer:
-    not modelled
-  
+trace-exception-in-operand.l4:87:1-59:
+  FULFILLED
   ─────
   ┌ EVALTRACE OF nested, 0, (LIST (EVENT OF Bob, deliver, 9))
   ├ a OF b, c
   │┌ a
   │└ (`refuse leg` RAND `plain del`) ROR FULFILLED
-  │• ↯ refused: not modelled
-  └ ↯ refused: not modelled
+  └ FULFILLED

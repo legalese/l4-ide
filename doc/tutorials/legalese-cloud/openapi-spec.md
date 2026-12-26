@@ -50,6 +50,29 @@ The answer is in `value`, under `result`. With the same applicant, `calculate-pr
 
 `presumed` lists the inputs the call left out that took a default (a `TYPICALLY` value, or `NOTHING` for a `MAYBE`) and that the answer used; here there are none. `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md). `report` says which report the answer carries; the default report is the only one so far.
 
+`contents` has one more list, `warnings`, only when `arguments` held a name that matches no input of the rule, such as a misspelt input or one the rule no longer has.
+The answer is the one it would be without the name.
+Each entry says which name was ignored and, when one is close, the input it may misspell:
+
+```json
+{
+  "contents": {
+    "presumed": ["factor"],
+    "result": { "value": 30 },
+    "warnings": [
+      "Unknown parameter 'factro' (did you mean 'factor'?). A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name"
+    ]
+  },
+  "report": "default",
+  "tag": "SimpleResponse"
+}
+```
+
+A response with nothing to warn of has no `warnings` key at all.
+A refusal has none either, because it has no place for one: `presumed` still lists the input that a misspelt name left out.
+A case of the batch endpoint has `@warnings` instead.
+Only a name at the top of `arguments` is looked at, not a misspelt field inside a record input.
+
 ## Read the answer
 
 What `value` holds depends on what the rule gives back:
@@ -141,6 +164,7 @@ What else a case can carry:
 - **`@limit`**, beside `@error`: the service stopped the case because it took longer than the service allows (`"time"`) or used more memory than it allows (`"memory"`). Sending it again may give an answer, for a `"time"` case especially when the service is less busy. A `"memory"` stop does not depend on what earlier cases worked out, so the same case sent again under the same limit is stopped again; a `"time"` stop can differ from one try to the next, because the time limit is measured on the clock and depends on how busy the service is. <!-- ruled by Meng 2026-11-26 (CLEANSLATE), smucclaw/l4-ide#1116 -->
 - **`@refused`**: the rule itself declined to answer this case, and says why. A case turned away before the rules ran is an `@error`, not `@refused`.
 - **`@presumed`**: the usual values the case's answer rests on, as [What `presumed` lists](../../reference/types/TYPICALLY.md#what-presumed-lists) describes them. An empty list means the answer rests only on what the case supplied.
+- **`@warnings`**: one entry for each name in an answered case that matches no input of the rule, as the `warnings` of an `/evaluation` answer lists them. A case with none has no `@warnings` at all, and a refused or errored case has none.
 
 For every detail of the request and the response, see the [decision service's own documentation](../../../jl4-service/README.md#batch-evaluation).
 
@@ -152,6 +176,12 @@ The input the request leaves out is then missing, as it would be if it had no de
 That holds whether or not the rules would have read it.
 A request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Parameter 'c': missing required parameter (it has a TYPICALLY default, but presumption is hard, so the default is not used)`.
 The value `"soft"` is the default: it uses the defaults, as a request without the field does.
+
+`"hard"` also refuses a name in `arguments` that matches no input of the rule, wherever it is.
+The message names it, and the nearest input when one is close: `Unknown parameter 'factro' (did you mean 'factor'?). Presumption is hard, so a name that matches no input is refused rather than ignored`.
+A batch case that has one is an `@error` in the same words.
+Without `"hard"` the name is ignored and the answer lists it under `warnings`, except where the request leaves out an input that has a default: the request is refused then too, in case the name misspells the input left out.
+A name sent with the value `null` counts as sent.
 
 In a request to `/evaluation`, `presumption` sits beside `arguments`, not inside it:
 

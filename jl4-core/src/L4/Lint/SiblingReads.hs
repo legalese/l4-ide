@@ -5,9 +5,13 @@
 -- The machine runs some @ROR@s one operand at a time, each over the whole
 -- @#TRACE@, against one shared ledger, and it never runs the right operand
 -- of one of those once the left one is fulfilled: an @ROR@ with an operand
--- that could refuse, reads an assumed name or holds an @EVERY … ONCE@ barrier
--- ('L4.EvaluateLazy.Machine.heldBackFromStep'). Every other @ROR@ runs in
--- step, like a @RAND@, and is not compared here. So an operand that @RECALL@s a cell its
+-- that reads an assumed name ('L4.EvaluateLazy.Machine.heldBackFromStep').
+-- An @ROR@ with an operand that could refuse runs in step since card S1's held
+-- refusal was built, but it is compared here all the same: the side that
+-- refuses makes no more records, and what it could still have made is held to
+-- the run-time check as an alternative not run ('registerUnrun'), which can
+-- stop the run. Every other @ROR@ runs in step, like a @RAND@, and is not
+-- compared here. So an operand that @RECALL@s a cell its
 -- sibling @RECORD@s or @COMMIT@s can see a record from its future, or miss one
 -- from its past, or miss one the unrun alternative would have made. The
 -- run-time check ('L4.EvaluateLazy.SiblingReads') stops evaluation when one
@@ -394,9 +398,9 @@ writeSitesIn e =
           Lit _ (StringLit _ c) -> Just c
           _                     -> Nothing ]
 
--- | Does the expression hold a @REFUSE@ anywhere inside it? For the walk
--- that keeps an @ROR@ whose alternatives could refuse off the in-step path
--- (NORM-LOG-SPEC N17; card S1's held refusal is not built yet).
+-- | Does the expression hold a @REFUSE@ anywhere inside it? For the lint's
+-- pairs, and no longer for the machine: since card S1's held refusal was built
+-- an @ROR@ with an alternative that could refuse runs in step.
 refusesIn :: Expr Resolved -> Bool
 refusesIn e = not (null [ () | Refuse {} <- Optics.toListOf cosmosExpr e ])
 

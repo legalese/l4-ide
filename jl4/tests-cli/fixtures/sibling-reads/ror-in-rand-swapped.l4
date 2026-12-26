@@ -1,12 +1,14 @@
 -- ror-in-rand.l4 with the ROR's alternatives the other way round. L4 runs
 -- `b` first: it records `x` at 10, and the ROR is fulfilled when `a` is, at
 -- 20. `c` reads `x` at 30 and sees it, so the whole is FULFILLED.
--- That is what an ROR run one side after the other does (`b` holds a refusal
--- it never reaches, which keeps it there), and it is not what NORM-LOG-SPEC
+-- That is what an ROR run one side after the other does (`b` holds an input
+-- that is not known, which it never reads, and that keeps it there), and it is not what NORM-LOG-SPEC
 -- N18 rules: `b` lost, so a RECALL should not see its record. Such an ROR
--- records no dropped side (§6.1, not built). Without the planted refusal the
+-- records no dropped side (§6.1, not built). Without the planted unknown input the
 -- ROR runs in step, `c` does not see `x`, and the whole is breached.
 -- (smucclaw/l4-ide#1069)
+
+ASSUME unknown IS A BOOLEAN
 
 DECLARE Party IS ONE OF P, Q, R
 DECLARE Act IS ONE OF actA, actB, actZ, actR
@@ -24,7 +26,7 @@ GIVETH A DEONTIC Party Act
     WITHIN 100
     HENCE COMMIT `x` IS TRUE
           HENCE `z`
-    LEST (IF FALSE THEN REFUSE "never" ELSE FULFILLED)
+    LEST (IF FALSE AND unknown THEN FULFILLED ELSE FULFILLED)
 
 GIVETH A DEONTIC Party Act
 `z` MEANS

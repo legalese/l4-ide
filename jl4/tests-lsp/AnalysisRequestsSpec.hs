@@ -7,9 +7,16 @@
 -- an example needs; it is a program, not a shell script, so these examples run
 -- on Windows too.
 -- On main, l4-agreement-test holds the reports to the @l4@ commands'; this
--- tree has no such suite, and its commands are a separate implementation (D1
--- of the sync of 2026-12-19), so the last examples run the library's own
--- verdicts with a real z3 instead.
+-- tree has no such suite. For @l4/verify@ the command and the request are one
+-- analysis (@LSP.L4.Analysis.Verify@, decided by Claude 2026-12-26, pending
+-- Meng's review), and the last examples of the suite hold the request's report
+-- to the command's, on every @verify-*.l4@ file of @tests-cli/fixtures@ and
+-- every file of @tests-cli/fixtures/verify@ but one ('verifyFixtures'); the
+-- other inputs of the command's tests (a file with an error, the Reg CF source,
+-- sources written to temporary files) are not run here. @l4 coverage@
+-- and @l4 prove@ are still a separate implementation from their requests (D1
+-- of the sync of 2026-12-19), so those examples run the library's own verdicts
+-- with a real z3 instead.
 -- A hover on an @#ASSERT@ over an ASSUME is proved the same way, and stops the
 -- same way, and so is the Inspector's @l4/proveAssertion@, which gives a
 -- verdict again without a solver when an edit leaves the assertion as it was.
@@ -18,21 +25,27 @@ module AnalysisRequestsSpec (spec) where
 import Control.Concurrent (threadDelay)
 import Control.Concurrent.Chan (readChan)
 import Control.Exception (IOException, evaluate, try)
-import Control.Monad (when)
+import Control.Monad (forM_, when)
 import Data.Aeson (Value (..), object, (.:), (.:?), (.=))
 import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Aeson.Types (Parser, parseMaybe)
+import Data.List (isPrefixOf, isSuffixOf, sort)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import qualified Data.Text.Encoding as Text
+import qualified Data.Text.IO as Text
 import GHC.Clock (getMonotonicTime)
-import System.Directory (copyFile, createDirectoryIfMissing, doesFileExist, exeExtension, findExecutable, removeFile)
+import System.Directory (copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, exeExtension, findExecutable, listDirectory, makeAbsolute, removeFile)
 import System.Environment (lookupEnv)
-import System.FilePath ((<.>), (</>))
+import System.FilePath (takeFileName, (<.>), (</>))
 import System.IO (hClose)
 import qualified System.Info as Info
-import System.Process (callProcess, getPid, getProcessExitCode)
+import System.Process (callProcess, getPid, getProcessExitCode, readProcessWithExitCode)
 import System.Timeout (timeout)
+
+import Language.LSP.Protocol.Types (Uri, filePathToUri)
 
 import FileCheckedSpec (Server (..), awaitChecked, change, docUri, notify, ofVersion, open, send, withClientUsing, withPageUsing)
 import HangupHeard (withHangupHeard)
@@ -360,6 +373,85 @@ reportText = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "
 
 requestCancelled :: Int
 requestCancelled = -32800
+
+-- | The files the agreement examples run, as paths from this package's
+-- directory: every file in @tests-cli/fixtures/verify@ (main's folder of
+-- fixtures, which no test of l4-cli-test runs here) but 'tooWide', and every
+-- @verify-*.l4@ file in @tests-cli/fixtures@ (the ones l4-cli-test's @l4 verify@
+-- examples run, and the files they import). Not the other inputs of those
+-- examples: a file with an error, the Reg CF source, and sources written to
+-- temporary files. A file that another imports is among them too, which is
+-- fine: the command and the request must agree on it as well.
+verifyFixtures :: IO [FilePath]
+verifyFixtures = do
+  let fixtures = "tests-cli" </> "fixtures"
+      folder = fixtures </> "verify"
+  inFolder <- do
+    there <- doesDirectoryExist folder
+    if there then map (folder </>) . filter (".l4" `isSuffixOf`) <$> listDirectory folder else pure []
+  beside <- map (fixtures </>) . filter (\f -> "verify-" `isPrefixOf` f && ".l4" `isSuffixOf` f) <$> listDirectory fixtures
+  pure (sort [f | f <- inFolder <> beside, takeFileName f `notElem` tooWide])
+ where
+  -- main's @wide-alternatives.l4@, an OR of 22 ANDs: main skips it before the
+  -- normal form is built, which is 2^22 clauses. This tree's analysis builds
+  -- that form first, so neither the command nor the request answers it in
+  -- reasonable time or memory (stopped after ten minutes, 2026-12-26).
+  tooWide = ["wide-alternatives.l4"]
+
+-- | Ask @l4/verify@ for a file that is open under its own path, so that what it
+-- imports is found where the command finds it.
+verifyAt :: Server -> Uri -> Int -> [(Aeson.Key, Value)] -> IO ()
+verifyAt server uri n params = send server $ object
+  [ "jsonrpc" .= ("2.0" :: Text)
+  , "id" .= n
+  , "method" .= ("l4/verify" :: Text)
+  , "params" .= object (("textDocument" .= object ["uri" .= uri]) : params)
+  ]
+
+openAt :: Server -> Uri -> Text -> IO ()
+openAt server uri text = notify server "textDocument/didOpen" $ object
+  [ "textDocument" .= object
+      [ "uri" .= uri
+      , "languageId" .= ("l4" :: Text)
+      , "version" .= (1 :: Int)
+      , "text" .= text
+      ]
+  ]
+
+-- | The request's report, put as the command puts it where the two differ by
+-- design: the file is named by its URI and not by its path (so it is left out),
+-- and an option by its parameter (@maxNodes=@) and not its flag
+-- (@--max-nodes=@). Only the request's report is put so, and the command's is
+-- read as it is, so that an option spelt the other way in either report fails
+-- the comparison ('stringsOf' checks the request's own spelling).
+asCommandSays :: Value -> Value
+asCommandSays = \case
+  Object o -> Object (KeyMap.map optionNames (KeyMap.delete "file" o))
+  v -> v
+ where
+  optionNames = \case
+    String t -> String (Text.replace "maxNodes=" "--max-nodes=" t)
+    Object o -> Object (KeyMap.map optionNames o)
+    Array a -> Array (fmap optionNames a)
+    v -> v
+
+-- | The command's report as it is, but for the file, which it names by its path.
+withoutFile :: Value -> Value
+withoutFile = \case
+  Object o -> Object (KeyMap.delete "file" o)
+  v -> v
+
+-- | Every string value in a report.
+stringsOf :: Value -> [Text]
+stringsOf = \case
+  String t -> [t]
+  Object o -> concatMap stringsOf (KeyMap.elems o)
+  Array a -> concatMap stringsOf a
+  _ -> []
+
+-- | The report of an analysis request's answer, if it gave one.
+reportOf :: Value -> Maybe Value
+reportOf = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "report"))
 
 spec :: Spec
 spec = describe "the analysis requests" do
@@ -798,3 +890,55 @@ spec = describe "the analysis requests" do
         proveAssertion server 4 3 1
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 4) `shouldReturn` Just ("proved", 3)
         wasAsked server `shouldReturn` True
+
+  -- The command and the request are one analysis, so neither can grow a check,
+  -- a default or a field that the other lacks. Where they differ by design the
+  -- difference is read past ('asCommandSays': the file's name, and an option's
+  -- spelling in the request's report only), and nothing else is.
+  describe "l4/verify reports what l4 verify reports with --format json" do
+    fixtures <- runIO verifyFixtures
+    it "has fixtures to compare" do
+      fixtures `shouldSatisfy` (not . null)
+    forM_ fixtures \fixture -> it fixture do
+      l4 <- findExecutable "l4" >>= maybe (fail "l4 is not on the PATH: run this with cabal test") pure
+      path <- makeAbsolute fixture
+      (_, out, _) <- readProcessWithExitCode l4 ["verify", "--format", "json", path] ""
+      source <- Text.readFile path
+      withClientUsing (\_ -> pure ([], [])) (object []) \server -> do
+        let uri = filePathToUri path
+        openAt server uri source
+        verifyAt server uri 2 []
+        answer <- maybe (fail "no answer to l4/verify within 120 s") (pure . snd) =<< nextAnswer server 120
+        case Aeson.decodeStrict (Text.encodeUtf8 (Text.pack out)) of
+          Just cli -> do
+            -- the request spells an option as a parameter, the command as a flag
+            fmap stringsOf (reportOf answer) `shouldSatisfy` maybe False (not . any ("--max-nodes" `Text.isInfixOf`))
+            stringsOf cli `shouldSatisfy` (not . any ("maxNodes=" `Text.isInfixOf`))
+            fmap asCommandSays (reportOf answer) `shouldBe` Just (withoutFile cli)
+          -- the command printed no report: it will not analyse the file, and
+          -- the request refuses it as well
+          Nothing -> errorCode answer `shouldSatisfy` (/= Nothing)
+
+  -- A rule that may refuse is marked in the report, and fails the run only where
+  -- the request asks it to, as the command does with --fail-on-may-refuse
+  -- (decided by Claude 2026-12-26, pending Meng's review: the parameter's name).
+  describe "l4/verify, for a rule that may refuse" do
+    let reportAfter extra = do
+          path <- makeAbsolute ("tests-cli" </> "fixtures" </> "verify-refuse.l4")
+          source <- Text.readFile path
+          withClientUsing (\_ -> pure ([], [])) (object []) \server -> do
+            let uri = filePathToUri path
+            openAt server uri source
+            verifyAt server uri 2 extra
+            maybe (fail "no answer to l4/verify within 120 s") (pure . snd) =<< nextAnswer server 120
+        field name = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "report") >>= (.: name)) :: Value -> Maybe Value
+    it "marks it, and leaves the report as passing" do
+      answer <- reportAfter []
+      field "ok" answer `shouldBe` Just (Bool True)
+      (field "summary" answer >>= parseMaybe (Aeson.withObject "summary" (.: "mayRefuse"))) `shouldBe` Just (Number 1)
+      reportText answer `shouldSatisfy` maybe False ("MAY REFUSE; no propositional findings where it answers" `Text.isInfixOf`)
+    it "fails it, with failOnMayRefuse" do
+      answer <- reportAfter ["failOnMayRefuse" .= True]
+      field "ok" answer `shouldBe` Just (Bool False)
+      field "failOnMayRefuse" answer `shouldBe` Just (Bool True)
+      reportText answer `shouldSatisfy` maybe False ("failOnMayRefuse: true is set, so the run fails." `Text.isInfixOf`)

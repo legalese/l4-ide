@@ -145,7 +145,7 @@ Two things change loudly: L4 refuses the old call, and says what to change.
   Only a case sent to `l4 batch` or to the **decision service**, the program that publishes rules for applications and AI agents to call, treats a fact it leaves out as `NOTHING` (for the service, as [the `TYPICALLY` page](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) describes).
   The older file accepted that `WITH` call, and its `#EVAL` printed `NOTE: grace period in the lease took its default 5`.
 
-These change silently, because the file still checks and still answers:
+These change without an error, because the file still checks and still answers:
 
 - **The published schema no longer carries the usual value.**
   The schema is the list of facts a rule asks for, with the kind of each and whether it is required; `jl4-schema` writes it in JSON Schema, a standard way of describing the shape of JSON, and the decision service publishes it (see [the OpenAPI page](../../tutorials/legalese-cloud/openapi-spec.md)).
@@ -161,10 +161,12 @@ These change silently, because the file still checks and still answers:
   With a `MAYBE` input, `null` is `NOTHING`: the rule falls back to 5, `presumed` is `[]`, and `--presumption hard` accepts the case.
   The answer rests on a usual value that nothing records.
   `l4 batch --validate-only` still calls a top-level `{}` for the input a type mismatch, `expected NUMBER, got object`, although the run accepts it as `NOTHING`.
-- **A misspelt name is no longer refused.**
+- **A misspelt name is no longer refused, but it is warned of.**
   A case with `"grace period in the leas"` leaves the input out, so it is `NOTHING` and listed under `presumed`, and the unknown name is ignored.
+  `l4 batch` says so on standard error, once for the run: `Unknown field 'grace period in the leas' (did you mean 'grace period in the lease'?). A name that matches no input is ignored, ...`.
+  The decision service lists the same sentence under `warnings` in its answer.
   With a `TYPICALLY` the same case was refused, `Unknown field ... (did you mean ...?)`, in case the name misspelt the fact that was left out.
-  `--presumption hard` still refuses it, as a missing input.
+  `--presumption hard` refuses it, naming the unknown name and the input it leaves out.
 - **`presumed` no longer lists a usual value taken at a `WITH` call inside your rules.**
   Suppose a rule calls another rule by name and leaves out an input that has a `TYPICALLY`, as `scaled WITH base IS b` leaves out `rate`.
   `l4 batch` then listed `"presumed":["WITH scaled: rate"]`, an entry for a usual value that no case could have supplied.
@@ -259,10 +261,12 @@ The older form was an input, `` `days allowed` IS A NUMBER TYPICALLY 14 ``.
 - **Take the input out of everything that names it.**
   Out of the `GIVEN`, out of the rule's head if the head names it (`scaled rate x MEANS ...` becomes `scaled x MEANS ...`), and out of every call, by position or with `WITH`.
   With only the `GIVEN` line gone, the call `scaled 5 2` is refused, `check/wrong-argument-count`.
-- **A case that still sends the input is ignored, without a word.**
+- **A case that still sends the input is ignored, with a warning.**
   Take `days allowed` as an input with `TYPICALLY 14`, and a rule that asks whether 15 days is more than it.
   The case with `"days allowed": 20` gave `false`; after the move it gives `true`, because the 14 now belongs to the rule.
-  A case that sends `null` for it, or misspells its name (`"days alowed": 20`), was refused, and now gets `true` too, with no diagnostic.
+  A case that sends `null` for it, or misspells its name (`"days alowed": 20`), was refused, and now gets `true` too.
+  The answer carries no diagnostic, but `l4 batch` prints `Unknown field 'days allowed'. A name that matches no input is ignored, ...` on standard error, once for the run, and the decision service lists it under `warnings`.
+  Under `--presumption hard` the case that sends the name is now refused, because the rule has no input of that name.
   Under `--presumption hard`, the case that leaves it out was refused (`Missing required field 'days allowed' in JSON object`), and is now answered.
   `presumed` no longer lists it, as the last bullet says.
 - **Keep the `GIVETH` line, and expect OpenFisca to refuse the rule.**

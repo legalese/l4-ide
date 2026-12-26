@@ -1,11 +1,13 @@
--- An ROR held apart from its other alternative (the first has a LEST that can
--- REFUSE) is run over every event for the first alternative, and then for the
+-- An ROR held apart from its other alternative (the first has a LEST that reads an
+-- input that is not known) is run over every event for the first alternative, and then for the
 -- second, so the last step in the log can belong to an alternative that was lost
 -- at an early event. The clock is the one the live obligations end at, where the
 -- log says "no more events; still waiting", and `l4 run`, `l4 lts` and
 -- `l4 explore --from-trace` say it: 8 for the first trace, where alice's duty
 -- goes on to the last event and bob's was lost at 5, and 2 for the second, the
 -- same contract in step (legalese/l4-ide#1348).
+ASSUME unknown IS A BOOLEAN
+
 DECLARE Actor IS ONE OF alice, bob, carol
 DECLARE Act IS ONE OF
   pay HAS amount IS A NUMBER
@@ -16,7 +18,7 @@ GIVEN who IS AN Actor
 GIVETH A DEONTIC Actor Act
 `guarded` who least MEANS
   PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
-  LEST (IF FALSE THEN REFUSE "never" ELSE BREACH BY who)
+  LEST (IF FALSE AND unknown THEN FULFILLED ELSE BREACH BY who)
 
 GIVEN who IS AN Actor
 GIVETH A DEONTIC Actor Act

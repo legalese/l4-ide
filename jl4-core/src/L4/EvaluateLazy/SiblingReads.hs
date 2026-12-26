@@ -15,10 +15,11 @@
 -- either. An @EVERY … UPON EACH@ and the distributive @EVERY@ fold their
 -- members into the same right-nested @RAND@, so their members run in step
 -- too, with or without an evaluation trace (@#EVALTRACE@, the REPL). An
--- @ROR@ runs in step too (NORM-LOG-SPEC N17), except one with an alternative
--- that could refuse, read an unknown input or hold a barrier
--- ('L4.EvaluateLazy.Machine.heldBackFromStep'), which still runs
--- operand-major, the left operand over the whole trace and then the right.
+-- @ROR@ runs in step too (NORM-LOG-SPEC N17), an alternative that refuses
+-- included (card S1's held refusal), except one with an alternative that
+-- reads an unknown input ('L4.EvaluateLazy.Machine.heldBackFromStep'), which
+-- still runs operand-major, the left operand over the whole trace and then
+-- the right.
 -- All operands share one ledger, whose entries carry no contract instant.
 --
 -- In Hvitved's contract specification language, which L4's contract evaluator
@@ -323,11 +324,17 @@ data PossibleWrite = MkPossibleWrite
   }
   deriving stock (Eq, Ord, Show)
 
--- | The right alternative of an @ROR@ whose left one was fulfilled, so that
--- the machine never ran it.
+-- | An alternative of an @ROR@ that settled without it, so that the machine
+-- never ran it, or ran it only until it refused (card S1).
 data Unrun = MkUnrun
   { unScope  :: !Int
-    -- ^ the @ROR@'s scope; the alternative is its side 1
+    -- ^ the @ROR@'s scope
+  , unSide   :: !Int
+    -- ^ which alternative it is: 1, the right one, for an alternative never
+    -- run because the left was fulfilled; 0 or 1 for one that refused
+  , unRefused :: !Bool
+    -- ^ it ran, and refused: the records it made before are in the ledger, and
+    -- what it could still have made is what this holds
   , unPath   :: !OperandPath
     -- ^ the path the alternative would have run on
   , unClock  :: !Clock
@@ -601,18 +608,19 @@ beforeStart st r un = case (r.acInstant, instantOf st un.unClock) of
   (Just x, Just y) -> x < y
   _                -> False
 
--- | The right alternative of the @ROR@ with this scope was not run, because
--- its left alternative was fulfilled, and it can make these records: refuse
--- if a read already made on another side could have seen one of them, and
--- otherwise remember them for the reads still to come ('unrunMissed').
-registerUnrun :: Int -> OperandPath -> Clock -> [PossibleWrite] -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-registerUnrun scope outer clock writes inst st
+-- | An alternative (@side@, 0 or 1) of the @ROR@ with this scope was not run,
+-- because the other was fulfilled first, or refused (@refused@) and was held,
+-- and it can make these records: refuse if a read already made on another side
+-- could have seen one of them, and otherwise remember them for the reads still
+-- to come ('unrunMissed').
+registerUnrun :: Int -> Int -> Bool -> OperandPath -> Clock -> [PossibleWrite] -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+registerUnrun scope side refused outer clock writes inst st
   | null writes = Right st
   | otherwise = case listToMaybe missed of
       Just msg -> Left msg
       Nothing  -> Right st {ssUnrun = un : st.ssUnrun}
   where
-    un = MkUnrun scope ((scope, 1) : outer) clock writes st.ssHosts
+    un = MkUnrun scope side refused ((scope, side) : outer) clock writes st.ssHosts
     missed =
       [ msg
       | ((key, cell), cl0) <- Map.toList st.ssCells
@@ -1061,8 +1069,12 @@ unrunRefusal inst st key cell r un pw s = Text.unwords
   , "and evaluation stops here."
   , readerName <> " read " <> record <> maybe "" (\ t -> " at " <> inst t) r.acInstant <> siteOf r.acVerb r.acSite <> ","
   , "but " <> unrunName <> ", an alternative of an ROR, can make that record" <> siteOf pw.pwVerb pw.pwSite <> ","
-  , "and L4 never ran it: it runs no more of an ROR once an earlier alternative, " <> winnerName <> ", is fulfilled."
-  , "Written the other way round, " <> unrunName <> " would have run first and could have made the record" <> start <> "."
+  , if un.unRefused
+      then "and it refused, so L4 cannot tell what it would have recorded after that: an alternative that refuses is held, and does no more once another, " <> winnerName <> ", is fulfilled."
+      else "and L4 never ran it: it runs no more of an ROR once an earlier alternative, " <> winnerName <> ", is fulfilled."
+  , if un.unRefused
+      then "Had it not refused, it could have made the record" <> start <> "."
+      else "Written the other way round, " <> unrunName <> " would have run first and could have made the record" <> start <> "."
   , "Rewrite the rule so that the side that reads the record also makes it, or make the record before the ROR starts."
   , "(smucclaw/l4-ide#1069.)"
   ]
@@ -1071,8 +1083,12 @@ unrunRefusal inst st key cell r un pw s = Text.unwords
     op = maybe "RAND" (.scOp) sc
     opName = (if op == "ROR" then "an " else "a ") <> op
     ror = IntMap.lookup un.unScope st.ssScopes
-    unrunName = maybe "the second alternative" (.scRight) ror
-    winnerName = maybe "the first" (.scLeft) ror
+    unrunName
+      | un.unSide == 0 = maybe "the first alternative" (.scLeft) ror
+      | otherwise      = maybe "the second alternative" (.scRight) ror
+    winnerName
+      | un.unSide == 0 = maybe "the second" (.scRight) ror
+      | otherwise      = maybe "the first" (.scLeft) ror
     -- the reader: the operand closest to the read
     readerName = case r.acPath of
       (s', side) : _ | Just sc' <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc'.scLeft else sc'.scRight

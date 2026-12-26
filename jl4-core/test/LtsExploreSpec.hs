@@ -3533,8 +3533,8 @@ spec = describe "l4 explore" do
       end `shouldSatisfy` isJust
       concat unread `shouldBe` []
       coverageComplete g.gCoverage `shouldBe` True
-      -- a side that could refuse keeps the ROR off the in-step path (NORM-LOG-SPEC N17)
-      let held = Text.replace "ONCE ALL HAVE WITHIN 5 HENCE FULFILLED)" "ONCE ALL HAVE WITHIN 5 HENCE (IF FALSE THEN REFUSE \"never\" ELSE FULFILLED))" src
+      -- a side that could read an input that is not known (`unknown`, which the file assumes for `sibling fork`) keeps the ROR off the in-step path (NORM-LOG-SPEC N17)
+      let held = Text.replace "ONCE ALL HAVE WITHIN 5 HENCE FULFILLED)" "ONCE ALL HAVE WITHIN 5 HENCE (IF FALSE AND unknown THEN FULFILLED ELSE FULFILLED))" src
       held `shouldSatisfy` (/= src)
       heldGraph <- exploreSrc held "lost by join" defaultExploreOptions []
       rig <- rigOfSource held
