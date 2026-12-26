@@ -155,13 +155,16 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
   The `LEST` is armed by the barrier's join and not by the member, so the member has nothing armed after it.
   `EVERY p IN (LIST Bob, Alice) DO a1 WITHIN 2 ONCE ALL HAVE HENCE FULFILLED LEST (PARTY Bob MUST a2 WITHIN 5)`, with Bob doing `a1` at 1, Alice missing hers and Bob doing `a2` at 4: `UNCURED (PARTY _ MUST a1)` is true and `REPAIRED` is false (run 2026-12-27).
   Assumed, not ruled.
-- **A reparation that is a `SHANT`, once it is broken, is `UNCURED`, whoever broke it, even when its own `LEST` is the literal `FULFILLED`.**
+- **A reparation that is a `SHANT`, once it is broken with nothing armed after it, is `UNCURED`, whoever broke it, even when its own `LEST` is the literal `FULFILLED`.**
   `PARTY Bob MUST a0 WITHIN 1 LEST FULFILLED` is `REPAIRED`, but `PARTY Bob MUST a0 WITHIN 1 LEST (PARTY Bob SHANT a1 LEST FULFILLED)` with Bob doing `a1` is not, and the same with Alice doing it.
   A violated `SHANT` with nothing armed after it reads as a breach, and the log does not say whether that is because it had no `LEST` or because its `LEST` was `FULFILLED`.
   Assumed, not ruled, and asked of Meng: the two should answer alike, and which way is open.
   Before 2026-12-26 a lapse counted as a cure, because a `MAY` that is not exercised is not a breach (decided by Claude 2026-11-24).
   A `SHANT` reparation that was kept still counts, which is assumed, not ruled.
-- **Not covered by the two words about a failure**: a waiver by the other party, a payment by a guarantor (the reparation must be fulfilled by the party that failed), and a failure that went straight to a breach, which has nothing to repair it with and so is `UNCURED`.
+  When the breach armed something and the party that failed performed it, the failure is `REPAIRED`, whoever broke the ban: `PARTY Bob MUST a0 WITHIN 1 LEST (PARTY Alice SHANT a1 LEST (PARTY Bob MUST a2 WITHIN 9))`, with Alice doing `a1` at 4 and Bob `a2` at 5, reads `REPAIRED` at 6 (run 2026-12-27).
+  The party that failed is checked only for an act: a duty performed or a permission exercised by someone else in the reparation leaves the failure `UNCURED`, and a failure or a kept ban by someone else does not (a skeptic's runs).
+  Assumed, not ruled, and asked of Meng.
+- **Not covered by the two words about a failure**: a waiver by the other party, a payment by a guarantor (an act by someone else in the reparation leaves the failure `UNCURED`, as the bullet above says; the other steps are not checked), and a failure that went straight to a breach, which has nothing to repair it with and so is `UNCURED`.
 - **`EVER FAILED` counts a failure that was later repaired**; ask `UNCURED` for the ones still standing.
 - **From inside a reparation's own continuation, a failure is not yet cured**, because the continuation is part of what has to be fulfilled.
   `REPAIRED` asked there is false, and `UNCURED` is true.
