@@ -674,7 +674,7 @@ data CheckWarning
   | NowInGuard Text (Maybe SrcRange)
     -- ^ @NOW@ inside a @PROVIDED@ guard (NORM-LOG-SPEC N4, P2): it is the
     -- computer's wall clock when the program runs, not the time of the event
-    -- the guard is checked against, which is @THE INSTANT@. @TODAY@ and
+    -- the guard is checked against, which is @THE TIME OF THE EVENT@. @TODAY@ and
     -- @CURRENTTIME@ read the same clock and draw the same warning (decided
     -- by Claude 2026-11-24, pending Meng's review: N4 names only @NOW@).
     -- Carries the word and its source range. Only a warning: the wall clock
@@ -772,6 +772,12 @@ data CheckWarning
     -- spelling and the new one (@`WAIT UNTIL`@ is now @WAITUNTIL@). The old
     -- spelling still resolves to the same built-in, so nothing changes but
     -- the warning (Note [Renamed built-ins] in "L4.TypeCheck.Environment").
+  | RenamedLifecycleNoun (Maybe SrcRange) Text Text
+    -- ^ A lifecycle noun written with its old words: the range written, the
+    -- old words and the new ones (@THE INSTANT@ is now @THE TIME OF THE
+    -- EVENT@, ruled 2026-12-26, card STAMP). The old words still read as the
+    -- same lifecycle point, so nothing changes but the warning, for one more
+    -- prerelease ('L4.TypeCheck.checkLifecycle').
   | LestWithoutDeadline LestWithoutDeadlineInfo
     -- ^ smucclaw/l4-ide#1097: a @LEST@ that nothing can ever reach, because
     -- the rule's modal reaches its @LEST@ only when its deadline passes and
@@ -1130,7 +1136,7 @@ data AnchorRefusal
     -- is read. Only @THE ARMING@ (the EVERY's own arming) and an expression
     -- make sense there.
   | InstantOutsideGuard
-    -- ^ @THE INSTANT@ written where no @PROVIDED@ guard is being checked: the
+    -- ^ @THE TIME OF THE EVENT@ written where no @PROVIDED@ guard is being checked: the
     -- contract clock it names is the stamp of the event a guard is matched
     -- against, and there is none at the top level, in a @WHERE@, in a
     -- continuation or in the body of a function (NORM-LOG-SPEC N4, P2)
@@ -1420,6 +1426,7 @@ checkWarningCode = \ case
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
+  RenamedLifecycleNoun {}         -> "lint/renamed-lifecycle-noun"
   -- codes decided by Claude 2026-11-22, pending Meng's review
   CycleAlarm w                    -> cycleTroubleCode w.trouble
   -- smucclaw/l4-ide#1097 (code decided by Claude 2026-11-25, pending Meng's review)
@@ -1567,6 +1574,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
   rangeOf (CheckWarning (PercentReachChanged c)) = c.range
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
+  rangeOf (CheckWarning (RenamedLifecycleNoun r _ _)) = r
   rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
   rangeOf (CheckWarning (SameRuleOnBothSides c)) = c.compound
@@ -1812,7 +1820,7 @@ data CheckEnv =
     -- 'L4.TypeCheck.inferDirective'; an event built anywhere else is
     -- checked with a NUMBER stamp, as before.
     , inGuard              :: !Bool
-    -- ^ Are we checking a @PROVIDED@ guard? There @THE INSTANT@ is bound to
+    -- ^ Are we checking a @PROVIDED@ guard? There @THE TIME OF THE EVENT@ is bound to
     -- the stamp of the event being matched ('L4.EvaluateLazy.Machine'),
     -- and nowhere else is it ('L4.TypeCheck.checkLifecycle'). Set via
     -- 'local' in 'L4.TypeCheck.checkAction'; never carried across imports.

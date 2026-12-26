@@ -2346,13 +2346,15 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           -- retired: ASSUME, TYPICALLY and WITHAL, EXACTLY in a regulative action (R3 of
           -- specs/todo/PATTERN-REFERENCE-RULE-SPEC.md), and the old names of
           -- two built-ins, `IS INTEGER` and `WAIT UNTIL` (Note [Renamed
-          -- built-ins] in L4.TypeCheck.Environment).
+          -- built-ins] in L4.TypeCheck.Environment), and THE INSTANT, now
+          -- THE TIME OF THE EVENT.
         , _tags = case checkError.kind of
             TypeCheck.CheckWarning (TypeCheck.DeprecatedAssume {}) -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.DeprecatedExactly {}) -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.DeprecatedTypically {}) -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.DeprecatedWithal {})  -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.RenamedBuiltin {})    -> Just [LSP.DiagnosticTag_Deprecated]
+            TypeCheck.CheckWarning (TypeCheck.RenamedLifecycleNoun {}) -> Just [LSP.DiagnosticTag_Deprecated]
             _                                                      -> Nothing
         , _relatedInformation = Nothing
         , _data_ = Nothing

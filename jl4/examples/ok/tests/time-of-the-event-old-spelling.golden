@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+time-of-the-event-old-spelling.l4:12:15-29:
+  I found a problem while checking the definition of `discounted payment`:
+    THE INSTANT has been renamed THE TIME OF THE EVENT.
+    Nothing is broken: the old words still mean the same thing, so this file
+    checks and runs as before. A later release will stop reading THE INSTANT,
+    so write THE TIME OF THE EVENT.
+time-of-the-event-old-spelling.l4:15:1-17:43:
+  FULFILLED

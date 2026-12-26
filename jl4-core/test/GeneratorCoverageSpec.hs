@@ -244,7 +244,7 @@ coverLifecycle = \ case
   LifecycleJoin     -> writes "OF (THE JOIN)" ["LifecycleJoin"]
   LifecycleDeadline -> writes "OF (THE DEADLINE)" ["LifecycleDeadline"]
   LifecycleArming   -> writes "OF (THE ARMING)" ["LifecycleArming"]
-  LifecycleInstant  -> writes "PROVIDED THE INSTANT GREATER THAN 2 (a guard; it is no anchor)" ["LifecycleInstant"]
+  LifecycleInstant  -> writes "PROVIDED THE TIME OF THE EVENT GREATER THAN 2 (a guard; it is no anchor)" ["LifecycleInstant"]
 
 coverFilter :: Filter n -> Cover
 coverFilter = \ case
@@ -301,7 +301,7 @@ coverRecordHence = \ case
 coverProvided :: Maybe (Expr n) -> Cover
 coverProvided = \ case
   Nothing -> writesText "no PROVIDED" ["MUST a"]
-  Just _  -> writesText "PROVIDED THE INSTANT GREATER THAN 2, and PROVIDED (RECALL OFFICIAL's `r<i>`) EQUALS JUST <i>, which reads what a COMMIT wrote" ["PROVIDED THE INSTANT", "RECALL OFFICIAL's `r"]
+  Just _  -> writesText "PROVIDED THE TIME OF THE EVENT GREATER THAN 2, and PROVIDED (RECALL OFFICIAL's `r<i>`) EQUALS JUST <i>, which reads what a COMMIT wrote" ["PROVIDED THE TIME OF THE EVENT", "RECALL OFFICIAL's `r"]
 
 -- | The action of a duty: a constructor of the @Action@ type with no arguments.
 coverPattern :: Pattern n -> Cover
@@ -575,7 +575,7 @@ data Win
   | AfterWithin Anch Anch
   deriving stock (Eq, Show)
 
--- | A duty's @PROVIDED@: none, a guard on the clock (@THE INSTANT@), or one that
+-- | A duty's @PROVIDED@: none, a guard on the clock (@THE TIME OF THE EVENT@), or one that
 -- reads the cell its parent @COMMIT@ or @ATTEST@ wrote (@RECALL OFFICIAL's@; the
 -- parent is numbered just before it).
 data Guard = NoGuard | InstantGuard | RecallGuard
@@ -828,7 +828,7 @@ modalText = \ case
 guardText :: Int -> Guard -> Text
 guardText i = \ case
   NoGuard      -> ""
-  InstantGuard -> " PROVIDED THE INSTANT GREATER THAN 2"
+  InstantGuard -> " PROVIDED THE TIME OF THE EVENT GREATER THAN 2"
   RecallGuard  -> " PROVIDED (RECALL OFFICIAL's `r" <> tshow (i - 1) <> "`) EQUALS JUST " <> tshow (i - 1)
 
 anchorText :: Int -> Anch -> Text
@@ -902,7 +902,7 @@ baseKinds =
   , ("MUST AFTER..WITHIN", duty Must (AfterWithin Plain Plain))
   , ("MUST AFTER (no closing edge)", duty Must (After Plain))
   , ("MUST (no window)", duty Must NoWin)
-  , ("MUST PROVIDED THE INSTANT", mk (FDuty Must w InstantGuard Nothing Nothing))
+  , ("MUST PROVIDED THE TIME OF THE EVENT", mk (FDuty Must w InstantGuard Nothing Nothing))
   , ("MUST HENCE FULFILLED", dutyWith Must w (Just (term Fulfilled)) Nothing)
   , ("MUST LEST BREACH BY", dutyWith Must w Nothing (Just (term BreachBy)))
   , ("MUST HENCE REFUSE", dutyWith Must w (Just (term RefuseT)) Nothing)
@@ -1076,7 +1076,7 @@ nestKinds =
 pairKindNames :: [Text]
 pairKindNames =
   [ "FULFILLED", "BREACH BY", "REFUSE"
-  , "MUST", "MAY", "SHANT", "DO", "MUST AFTER..WITHIN", "MUST PROVIDED THE INSTANT"
+  , "MUST", "MAY", "SHANT", "DO", "MUST AFTER..WITHIN", "MUST PROVIDED THE TIME OF THE EVENT"
   , "MUST HENCE FULFILLED", "MUST LEST BREACH BY", "MUST HENCE MUST", "MUST LEST MUST"
   , "MUST HENCE MUST OF THE ARMING", "MUST HENCE MUST OF THE JOIN", "MUST LEST MUST OF THE DEADLINE"
   , "SHANT HENCE MUST (kept)", "MAY HENCE MUST", "DO HENCE MUST LEST MUST"

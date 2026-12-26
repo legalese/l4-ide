@@ -4372,6 +4372,10 @@ checkAnchor edge pos a = case a of
 -- The checker refuses by where the noun is WRITTEN either way.
 checkLifecycle :: LifecyclePoint -> Expr Name -> Check ()
 checkLifecycle p e = do
+  -- THE INSTANT, the spelling until 2026-12-26: still read, and said so
+  -- where it is written ('RenamedLifecycleNoun').
+  when (p == LifecycleInstant && writtenAsTheInstant e) $
+    addWarning $ RenamedLifecycleNoun (rangeOf e) "THE INSTANT" (lifecyclePointWords p)
   -- A value of the program's own spelled like the noun is no longer what
   -- @THE <noun>@ reaches (LifecycleNounHidesName): say so where it is written.
   -- Which of those this module defines decides the remedy the warning
@@ -4409,6 +4413,17 @@ checkLifecycle p e = do
       Just enc
         | enc.hasDeadline -> pure ()
         | otherwise -> refuse EnclosingHasNoDeadline
+
+-- | Was this lifecycle value written @THE INSTANT@, the old spelling of
+-- @THE TIME OF THE EVENT@? Read off the node's own concrete syntax, where the
+-- parser put the noun's token: both spellings are the one 'LifecycleInstant'.
+writtenAsTheInstant :: Expr Name -> Bool
+writtenAsTheInstant e =
+  or
+    [ t.payload == Lexer.TIdentifiers (Lexer.TIdentifier "INSTANT")
+    | AnnoCsn _ cluster <- (getAnno e).payload
+    , t <- allClusterTokens cluster
+    ]
 
 -- | The part of a deonton after its subject: the action (with its PROVIDED
 -- guard), the deadline, and the two continuations. Shared by both subjects.
@@ -4622,7 +4637,7 @@ checkAction MkAction {anno, modal, action, provided = mprovided} actionT given =
   provided <- forM mprovided \provided -> do
     providedR <- extendKnownBound bounds $ local (\ env -> env {inGuard = True}) do
       checkExpr ExpectRegulativeProvidedContext provided boolean
-    -- N4 (P2): NOW here is the wall clock; the time of the event is THE INSTANT.
+    -- N4 (P2): NOW here is the wall clock; the time of the event is THE TIME OF THE EVENT.
     -- Only this guard is walked, never the module.
     for_ (wallClockReads providedR) \ (word, e) -> addWarning (NowInGuard word (rangeOf e))
     pure providedR
@@ -11342,12 +11357,12 @@ prettyCheckError (AnchorUnavailable edge a reason) =
       , "instant, a NUMBER or DATE expression."
       ]
     InstantOutsideGuard ->
-      [ "THE INSTANT cannot anchor " <> article <> " " <> kw <> "."
+      [ "THE TIME OF THE EVENT cannot anchor " <> article <> " " <> kw <> "."
       , ""
-      , "THE INSTANT is the contract clock inside a PROVIDED guard, not a"
-      , "position in the life of an obligation, so nothing can be counted from it"
-      , "with OF. Anchor to THE JOIN, THE DEADLINE or THE ARMING, or to an instant"
-      , "you compute."
+      , "THE TIME OF THE EVENT is the contract clock inside a PROVIDED guard, not"
+      , "a position in the life of an obligation, so nothing can be counted from"
+      , "it with OF. Anchor to THE JOIN, THE DEADLINE or THE ARMING, or to an"
+      , "instant you compute."
       ]
     JoinUnderLest ->
       [ "OF THE JOIN cannot anchor " <> article <> " " <> kw <> " under LEST."
@@ -11399,7 +11414,7 @@ prettyCheckError (LifecycleUnavailable p _ reason) =
       , "used there."
       ]
     InstantOutsideGuard ->
-      [ "THE INSTANT can only be read inside a PROVIDED guard."
+      [ "THE TIME OF THE EVENT can only be read inside a PROVIDED guard."
       , ""
       , "It is the contract clock at the point the guard is evaluated: the stamp"
       , "of the event the guard is matched against. Elsewhere there is no such"
@@ -11408,7 +11423,7 @@ prettyCheckError (LifecycleUnavailable p _ reason) =
       , ""
       , "Write it in the PROVIDED of the action it is about. To use it in a"
       , "function or a rule defined elsewhere, pass it as an argument from there:"
-      , "PROVIDED f THE INSTANT."
+      , "PROVIDED f THE TIME OF THE EVENT."
       ]
     JoinUnderLest ->
       [ "THE JOIN cannot be read under LEST."
@@ -11433,7 +11448,7 @@ prettyCheckError (LifecycleUnavailable p _ reason) =
       LifecycleJoin     -> "join"
       LifecycleDeadline -> "deadline"
       LifecycleArming   -> "arming"
-      LifecycleInstant  -> "instant"
+      LifecycleInstant  -> "time of the event"
 prettyCheckError (ArmingUnavailable _) =
   [ "THE ARMING cannot be read here: no obligation has been entered where this"
   , "is written."
@@ -11599,7 +11614,8 @@ prettyCheckWarning = \ case
     , "runs, not the time of the event the condition is checked against."
     , ""
     , "So the same trace can give different answers on different days. To test"
-    , "the time of the event, in the contract's own timeline, write THE INSTANT."
+    , "the time of the event, in the contract's own timeline, write THE TIME OF"
+    , "THE EVENT."
     , "If the wall clock is what you mean, this warning can be ignored."
     ]
   LifecycleNounHidesName p _ defined imported ->
@@ -11706,6 +11722,12 @@ prettyCheckWarning = \ case
     , ""
     , "Write " <> new <> ", in one word and without backquotes, as every other"
     , "built-in is written. Some versions of L4 no longer accept the old spelling."
+    ]
+  RenamedLifecycleNoun _ old new ->
+    [ old <> " has been renamed " <> new <> "."
+    , "Nothing is broken: the old words still mean the same thing, so this file"
+    , "checks and runs as before. A later release will stop reading " <> old <> ","
+    , "so write " <> new <> "."
     ]
   CycleAlarm w -> cycleWarningText w
   LestWithoutDeadline info ->
