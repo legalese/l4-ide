@@ -1,0 +1,35 @@
+-- legalese/l4-ide#1377: one BREACH site reached from two sides. `may then breach` is called
+-- for carol's `go` and for her `halt`, so the lines of the failures read alike whichever
+-- side was lost, and a run lists them in the order of the sides where the graph printed
+-- them in another order (6 of 120 histories), with exit 0. The contract reaches the site
+-- by two ways, and the graph says so (exit 2).
+
+-- one BREACH site, in a rule called from two sides: the order hazard of lost-alike-order.l4
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF go, stop, halt
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`may then breach` MEANS PARTY p MAY a WITHIN 10 HENCE BREACH BY p BECAUSE "x"
+
+GIVETH A DEONTIC Person Step
+`four` MEANS
+       (`may then breach` carol go)
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (`may then breach` carol halt)
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+
+#TRACE `four` AT 0 WITH
+  PARTY carol DOES go AT 0
+  PARTY dave DOES stop AT 1
+  PARTY carol DOES halt AT 1
+  PARTY gus DOES go AT 1
+
+#TRACE `four` AT 0 WITH
+  PARTY carol DOES halt AT 0
+  PARTY carol DOES go AT 1
+  PARTY dave DOES stop AT 1
+  PARTY gus DOES go AT 1

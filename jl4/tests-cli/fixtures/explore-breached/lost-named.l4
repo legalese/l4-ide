@@ -1,0 +1,33 @@
+-- legalese/l4-ide#1377: the contract of lost-alike.l4 with the breach written once and named,
+-- `carol in breach of clause 3`, and used after both of carol's acts. One site, reached by two
+-- ways: the graph named the wrong parties (5 of the histories differ from `l4 run`), with exit
+-- 0, and says now that the site is reached twice (exit 2).
+
+-- one BREACH, named once and used after two of carol's acts: the wrong-parties hazard of
+-- lost-alike.l4 with a single BREACH site
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, erin
+DECLARE Step IS ONE OF go, stop
+
+GIVETH A DEONTIC Person Step
+`carol in breach of clause 3` MEANS BREACH BY carol BECAUSE "clause 3"
+
+GIVETH A DEONTIC Person Step
+`nested` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE `carol in breach of clause 3`)
+         RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave BECAUSE "clause 4"))
+  ROR  (PARTY carol MAY stop WITHIN 10 HENCE `carol in breach of clause 3`)
+  ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)
+
+#TRACE `nested` AT 0 WITH
+  PARTY carol DOES stop AT 0
+  PARTY carol DOES go AT 1
+  PARTY dave DOES go AT 1
+  PARTY erin DOES go AT 1
+
+#TRACE `nested` AT 0 WITH
+  PARTY carol DOES go AT 0
+  PARTY carol DOES stop AT 1
+  PARTY dave DOES go AT 1
+  PARTY erin DOES go AT 1

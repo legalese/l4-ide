@@ -3467,7 +3467,11 @@ spec = describe "l4 explore" do
                   , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents] ]
       [ ev | (l, ev) <- from1, "dave" `Text.isInfixOf` l ] `shouldBe` [act "dave" "stop" "0"]
       [ l | (l, _) <- from1, "deadline 5" `Text.isInfixOf` l ] `shouldBe` []
-      coverageComplete g.gCoverage `shouldBe` True
+      -- the contract calls a rule with an input party beside breaches by constructors, and the
+      -- note on breach sites that print alike (legalese/l4-ide#1377) names that, though a run does
+      -- not confuse them: it is the only thing left untried
+      [ u.unWhat | u <- g.gCoverage.cvUntried ] `shouldSatisfy` all ("lost-side failures whose BREACH sites print alike" ==)
+      (null g.gCoverage.cvRefused && null g.gCoverage.cvStops) `shouldBe` True
     it "one party who breaks one promise or two is named once or twice, as the evaluator names her" do
       -- carol's act at 0 breaks both promises (the second is still open); after time passes day 2 her act breaks only the first
       (g1, e1, s1) <- walk "twice" [go "carol" "0", go "erin" "0"]

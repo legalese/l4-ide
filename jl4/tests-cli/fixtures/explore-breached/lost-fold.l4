@@ -1,0 +1,27 @@
+-- legalese/l4-ide#1377: a rule that holds the BREACH, called in a lambda that a fold applies to each side: one site that runs more than once
+-- (6 of 120 histories differ from `l4 run`, exit 0). Named now (exit 2).
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF go, stop, halt
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`may then breach` MEANS PARTY p MAY a WITHIN 10 HENCE BREACH BY p BECAUSE "x"
+
+GIVEN m IS A PAIR OF Person, Step
+GIVETH A DEONTIC Person Step
+`side` MEANS
+  CONSIDER m
+  WHEN PAIR OF who, what THEN
+    IF who EQUALS dave
+    THEN PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y"
+    ELSE `may then breach` who what
+
+GIVETH A DEONTIC Person Step
+`four` MEANS
+  foldr (GIVEN m, rest YIELD (`side` m) ROR rest)
+        (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+        (LIST (PAIR OF carol, go), (PAIR OF dave, stop), (PAIR OF carol, halt))

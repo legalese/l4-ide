@@ -1,0 +1,24 @@
+-- legalese/l4-ide#1377: the three BREACH sites of this contract must print differently (two
+-- different constructors with one text, and a site with no BECAUSE), so the lines of the
+-- failures of the lost sides tell the histories apart, and nothing is untried (exit 0).
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF go, stop
+
+GIVETH A DEONTIC Person Step
+`distinct` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "x")
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+
+-- `other` holds two BREACH sites that print alike, and `distinct` does not reach it: only the sites
+-- the contract reaches count.
+GIVETH A DEONTIC Person Step
+`other` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+  ROR  (PARTY carol MAY stop WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+
+#TRACE `distinct` AT 0 WITH
+  WAITUNTIL 0

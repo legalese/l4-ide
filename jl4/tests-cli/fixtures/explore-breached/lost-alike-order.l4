@@ -1,0 +1,29 @@
+-- legalese/l4-ide#1377: the same hazard as the order of the failures. `carol "x"` is declared
+-- by two sites (the `go` side and the `halt` side), so carol halt AT 0, carol go AT 1 and
+-- carol go AT 0, carol halt AT 1 are one state, and a run lists the failures in the order of
+-- the sides, `carol "x", dave "y", gus` for the first, where the graph printed `dave "y",
+-- carol "x", gus`. The graph says now that the sites print alike (exit 2).
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF go, stop, halt
+
+GIVETH A DEONTIC Person Step
+`four` MEANS
+       (PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (PARTY carol MAY halt WITHIN 10 HENCE BREACH BY carol BECAUSE "x")
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+
+#TRACE `four` AT 0 WITH
+  PARTY carol DOES go AT 0
+  PARTY dave DOES stop AT 1
+  PARTY carol DOES halt AT 1
+  PARTY gus DOES go AT 1
+
+#TRACE `four` AT 0 WITH
+  PARTY carol DOES halt AT 0
+  PARTY carol DOES go AT 1
+  PARTY dave DOES stop AT 1
+  PARTY gus DOES go AT 1
