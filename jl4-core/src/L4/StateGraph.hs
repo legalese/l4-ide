@@ -1312,8 +1312,8 @@ endingLabels = \ case
       { labelAction = actText a, labelGuard = guardOf a
       , labelOpening = edgeText <$> a.opens, labelDeadline = windowText <$> a.due }
     guardOf a = prettyLayout <$> a.action.provided
-    -- two acts on one edge, so each with its own condition and times
-    whole a = Text.unwords ([actText a] <> [ "IF " <> g | Just g <- [guardOf a] ] <> [ edgeText o | Just o <- [a.opens] ] <> [ windowText t | Just t <- [a.due] ])
+    -- two acts on one edge, so each with its own condition and times, as written
+    whole a = let t = Text.unwords (Text.words (prettyLayout a)) in fromMaybe t (Text.stripPrefix "PARTY " t)
     actText a = who a.actor <> " DOES " <> prettyPattern a.action.action
     who = \ case
       OneParty _ p -> edgeText p

@@ -151,6 +151,9 @@ GIVETH A DEONTIC Party Act
   HENCE PARTY Provider MUST `cut off access` WITHIN 1
 ```
 
+The 45 days are those of a real clause.
+In a transition services agreement between Modine and Platinum SpinCo (1 October 2026, section 5.02), the recipient may end a service "upon the giving of at least forty-five (45) days' prior written notice".
+
 The notice names the last day, and from then on the rules above apply to it.
 Until then, in the notice period, the contract goes on as it was: the services are still owed.
 

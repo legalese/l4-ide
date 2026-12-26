@@ -279,6 +279,10 @@ spec = do
     it "is drawn with the last day as the deadline of a duty that has none" $ do
       timeouts <$> graphOf ["EXPIRES ON 90", "  undated"] `shouldReturn` [Just "the last day"]
       timeouts <$> graphOf ["UNTIL PARTY Buyer DOES terminate", "  undated"] `shouldReturn` []
+    it "is drawn with the condition and the times of a notice and of its withdrawal, each beside its act" $ do
+      g <- graphOf ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end PROVIDED end AT LEAST 10 AFTER 3 WITHIN 20", "  UNLESS PARTY Buyer DOES `withdraw` d PROVIDED d EQUALS end WITHIN 5", "    deposit"]
+      T.concat (map (T.unwords . T.words . T.pack . show) g.sgTransitions) `shouldSatisfy`
+        ("when Buyer DOES `give notice` end PROVIDED (end AT LEAST 10) AFTER 3 WITHIN 20, unless Buyer DOES withdraw d PROVIDED (d EQUALS end) WITHIN 5" `T.isInfixOf`)
     it "is drawn for a ban's own line too" $ do
       g <- graphOf ["PARTY Seller SHANT leak UNTIL PARTY Buyer DOES terminate"]
       [ t.transLabel.labelAction | t <- g.sgTransitions, t.transFrom == g.sgInitialState ] `shouldBe` ["", "Buyer DOES terminate"]
