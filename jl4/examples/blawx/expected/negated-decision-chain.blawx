@@ -1,0 +1,372 @@
+- model: blawx.ruledoc
+  pk: 1
+  fields:
+    ruledoc_name: Negated-decision-chain
+    rule_text: "Negated-decision-chain\n\n1. Definition of may enter.\n2. Definition of is blocked.\n3. Definition of is vouched for."
+    scasp_encoding: ''
+    tutorial: ''
+    owner: 1
+    published: true
+- model: blawx.workspace
+  pk: 1
+  fields:
+    ruledoc: 1
+    workspace_name: root_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000001" x="40" y="40"><statement name="statements"><block type="new_category_declaration" id="l4b000002"><field name="category_name">person</field><field name="prefix"></field><field name="first_element">object</field><field name="postfix">is a person</field><next><block type="new_attribute_declaration" id="l4b000003"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">has_a_voucher</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">has a voucher</field><next><block type="new_attribute_declaration" id="l4b000004"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">may_enter</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">may enter</field><next><block type="new_attribute_declaration" id="l4b000005"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">is_blocked</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">is blocked</field><next><block type="new_attribute_declaration" id="l4b000006"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person" attribute_type="boolean"></mutation><field name="category_name">person</field><field name="attribute_name">is_vouched_for</field><field name="attribute_type">boolean</field><field name="order">ov</field><field name="prefix"></field><field name="first_element">object</field><field name="infix"></field><field name="second_element">value</field><field name="postfix">is vouched for</field></block></next></block></next></block></next></block></next></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      blawx_category(person).
+      blawx_category_nlg(person,"","is a person").
+      :- dynamic person/1.
+      #pred person(X) :: '@(X) is a person'.
+      #pred holds(user,person,X) :: 'it is provided as a fact that @(X) is a person'.
+      #pred holds(user,-person,X) :: 'it is provided as a fact that it is not the case that @(X) is a person'.
+      #pred holds(Z,person,X) :: 'the conclusion in @(Z) that @(X) is a person holds'.
+      #pred holds(Z,-person,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is a person holds'.
+      #pred according_to(Z,person,X) :: 'according to @(Z), @(X) is a person'.
+      #pred according_to(Z,-person,X) :: 'according to @(Z), it is not the case that @(X) is a person'.
+      #pred blawx_defeated(Z,person,X) :: 'the conclusion in @(Z) that @(X) is a person is defeated'.
+      #pred blawx_defeated(Z,-person,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is a person is defeated'.
+      #pred blawx_initially(person(X)) :: 'that @(X) is a person holds initially'.
+      #pred blawx_initially(-person(X)) :: 'that it is not the case that @(X) is a person holds initially'.
+      #pred blawx_ultimately(person(X)) :: 'that @(X) is a person holds ultimately'.
+      #pred blawx_ultimately(-person(X)) :: 'that it is not the case that @(X) is a person holds ultimately'.
+      #pred blawx_as_of(person(X),T) :: 'that @(X) is a person holds at @(T)'.
+      #pred blawx_as_of(-person(X),T) :: 'that it is not the case that @(X) is a person holds at @(T)'.
+      #pred blawx_during(T1,person(X),T2) :: 'that @(X) is a person held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-person(X),T2) :: 'that it is not the case that @(X) is a person held between @(T1) and @(T2)'.
+      #pred blawx_becomes(person(X),T) :: 'that @(X) is a person became true at @(T)'.
+      #pred blawx_becomes(-person(X),T) :: 'that it is not the case that @(X) is a person became true at @(T)'.
+      #pred blawx_not_interrupted(Start,person(X),End) :: '@(X) is a person remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-person(X),End) :: 'it is not the case that @(X) is a person remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),person(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-person(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),person(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-person(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),person(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-person(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-person(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(person(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),person(X),datetime(eot)) :- blawx_initially(person(X)), blawx_ultimately(person(X)), findall(Time,blawx_becomes(-person(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-person(X),datetime(eot)) :- blawx_initially(-person(X)), blawx_ultimately(-person(X)), findall(Time,blawx_becomes(person(X),datetime(Time)),[]).
+      blawx_as_of(person(X),datetime(Time)) :- blawx_initially(person(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),person(X),datetime(BeforeT)).
+      blawx_as_of(person(X),datetime(Time)) :- blawx_becomes(person(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),person(X),datetime(Time)).
+      blawx_as_of(-person(X),datetime(Time)) :- blawx_initially(-person(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-person(X),datetime(BeforeT)).
+      blawx_as_of(-person(X),datetime(Time)) :- blawx_becomes(-person(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-person(X),datetime(Time)).
+      blawx_during(datetime(Start),person(X),datetime(End)) :- blawx_becomes(person(X),datetime(Start)), blawx_becomes(-person(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),person(X),datetime(End)).
+      blawx_during(datetime(bot),person(X),datetime(End)) :- blawx_initially(person(X)), blawx_becomes(-person(X),datetime(End)), blawx_not_interrupted(datetime(bot),person(X),datetime(End)).
+      blawx_during(datetime(Start),person(X),datetime(eot)) :- blawx_ultimately(person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(Start),person(X),datetime(eot)).
+      blawx_during(datetime(bot),person(X),datetime(eot)) :- blawx_initially(person(X)), blawx_ultimately(person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(bot),person(X),datetime(eot)).
+      blawx_during(datetime(Start),-person(X),datetime(End)) :- blawx_becomes(-person(X),datetime(Start)), blawx_becomes(person(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-person(X),datetime(End)).
+      blawx_during(datetime(bot),-person(X),datetime(End)) :- blawx_initially(-person(X)), blawx_becomes(person(X),datetime(End)), blawx_not_interrupted(datetime(bot),-person(X),datetime(End)).
+      blawx_during(datetime(Start),-person(X),datetime(eot)) :- blawx_ultimately(-person(X)), blawx_becomes(person(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-person(X),datetime(eot)).
+      blawx_during(datetime(bot),-person(X),datetime(eot)) :- blawx_initially(-person(X)), blawx_ultimately(-person(X)), blawx_becomes(-person(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-person(X),datetime(eot)).
+      blawx_attribute(person,has_a_voucher,boolean).
+      blawx_attribute_nlg(has_a_voucher,not_applicable,"",not_applicable,"has a voucher").
+      :- dynamic has_a_voucher/1.
+      #pred has_a_voucher(X) :: '@(X) has a voucher'.
+      #pred holds(user,has_a_voucher,X) :: 'it is provided as a fact that @(X) has a voucher'.
+      #pred holds(user,-has_a_voucher,X) :: 'it is provided as a fact that it is not the case that @(X) has a voucher'.
+      #pred holds(Z,has_a_voucher,X) :: 'the conclusion in @(Z) that @(X) has a voucher holds'.
+      #pred holds(Z,-has_a_voucher,X) :: 'the conclusion in @(Z) that it is not the case that @(X) has a voucher holds'.
+      #pred according_to(Z,has_a_voucher,X) :: 'according to @(Z), @(X) has a voucher'.
+      #pred according_to(Z,-has_a_voucher,X) :: 'according to @(Z), it is not the case that @(X) has a voucher'.
+      #pred blawx_defeated(Z,has_a_voucher,X) :: 'the conclusion in @(Z) that @(X) has a voucher is defeated'.
+      #pred blawx_defeated(Z,-has_a_voucher,X) :: 'the conclusion in @(Z) that @(X) has a voucher is defeated'.
+      #pred blawx_initially(has_a_voucher(X)) :: 'that @(X) has a voucher holds initially'.
+      #pred blawx_initially(-has_a_voucher(X)) :: 'that it is not the case that @(X) has a voucher holds initially'.
+      #pred blawx_ultimately(has_a_voucher(X)) :: 'that @(X) has a voucher holds ultimately'.
+      #pred blawx_ultimately(-has_a_voucher(X)) :: 'that it is not the case that @(X) has a voucher holds ultimately'.
+      #pred blawx_as_of(has_a_voucher(X),T) :: 'that @(X) has a voucher holds at @(T)'.
+      #pred blawx_as_of(-has_a_voucher(X),T) :: 'that it is not the case that @(X) has a voucher holds at @(T)'.
+      #pred blawx_during(T1,has_a_voucher(X),T2) :: 'that @(X) has a voucher held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-has_a_voucher(X),T2) :: 'that it is not the case that @(X) has a voucher held between @(T1) and @(T2)'.
+      #pred blawx_becomes(has_a_voucher(X),T) :: 'that @(X) has a voucher became true at @(T)'.
+      #pred blawx_becomes(-has_a_voucher(X),T) :: 'that it is not the case that @(X) has a voucher became true at @(T)'.
+      #pred blawx_not_interrupted(Start,has_a_voucher(X),End) :: '@(X) has a voucher remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-has_a_voucher(X),End) :: 'it is not the case that @(X) has a voucher remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),has_a_voucher(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-has_a_voucher(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-has_a_voucher(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(has_a_voucher(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),has_a_voucher(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-has_a_voucher(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-has_a_voucher(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(has_a_voucher(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),has_a_voucher(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-has_a_voucher(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-has_a_voucher(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(has_a_voucher(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),has_a_voucher(X),datetime(eot)) :- blawx_initially(has_a_voucher(X)), blawx_ultimately(has_a_voucher(X)), findall(Time,blawx_becomes(-has_a_voucher(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-has_a_voucher(X),datetime(eot)) :- blawx_initially(-has_a_voucher(X)), blawx_ultimately(-has_a_voucher(X)), findall(Time,blawx_becomes(has_a_voucher(X),datetime(Time)),[]).
+      blawx_as_of(has_a_voucher(X),datetime(Time)) :- blawx_initially(has_a_voucher(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),has_a_voucher(X),datetime(BeforeT)).
+      blawx_as_of(has_a_voucher(X),datetime(Time)) :- blawx_becomes(has_a_voucher(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),has_a_voucher(X),datetime(Time)).
+      blawx_as_of(-has_a_voucher(X),datetime(Time)) :- blawx_initially(-has_a_voucher(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-has_a_voucher(X),datetime(BeforeT)).
+      blawx_as_of(-has_a_voucher(X),datetime(Time)) :- blawx_becomes(-has_a_voucher(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-has_a_voucher(X),datetime(Time)).
+      blawx_during(datetime(Start),has_a_voucher(X),datetime(End)) :- blawx_becomes(has_a_voucher(X),datetime(Start)), blawx_becomes(-has_a_voucher(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),has_a_voucher(X),datetime(End)).
+      blawx_during(datetime(bot),has_a_voucher(X),datetime(End)) :- blawx_initially(has_a_voucher(X)), blawx_becomes(-has_a_voucher(X),datetime(End)), blawx_not_interrupted(datetime(bot),has_a_voucher(X),datetime(End)).
+      blawx_during(datetime(Start),has_a_voucher(X),datetime(eot)) :- blawx_ultimately(has_a_voucher(X)), blawx_becomes(-has_a_voucher(X),datetime(Start)), blawx_not_interrupted(datetime(Start),has_a_voucher(X),datetime(eot)).
+      blawx_during(datetime(bot),has_a_voucher(X),datetime(eot)) :- blawx_initially(has_a_voucher(X)), blawx_ultimately(has_a_voucher(X)), blawx_becomes(-has_a_voucher(X),datetime(Start)), blawx_not_interrupted(datetime(bot),has_a_voucher(X),datetime(eot)).
+      blawx_during(datetime(Start),-has_a_voucher(X),datetime(End)) :- blawx_becomes(-has_a_voucher(X),datetime(Start)), blawx_becomes(has_a_voucher(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-has_a_voucher(X),datetime(End)).
+      blawx_during(datetime(bot),-has_a_voucher(X),datetime(End)) :- blawx_initially(-has_a_voucher(X)), blawx_becomes(has_a_voucher(X),datetime(End)), blawx_not_interrupted(datetime(bot),-has_a_voucher(X),datetime(End)).
+      blawx_during(datetime(Start),-has_a_voucher(X),datetime(eot)) :- blawx_ultimately(-has_a_voucher(X)), blawx_becomes(has_a_voucher(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-has_a_voucher(X),datetime(eot)).
+      blawx_during(datetime(bot),-has_a_voucher(X),datetime(eot)) :- blawx_initially(-has_a_voucher(X)), blawx_ultimately(-has_a_voucher(X)), blawx_becomes(-has_a_voucher(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-has_a_voucher(X),datetime(eot)).
+      blawx_attribute(person,may_enter,boolean).
+      blawx_attribute_nlg(may_enter,not_applicable,"",not_applicable,"may enter").
+      :- dynamic may_enter/1.
+      #pred may_enter(X) :: '@(X) may enter'.
+      #pred holds(user,may_enter,X) :: 'it is provided as a fact that @(X) may enter'.
+      #pred holds(user,-may_enter,X) :: 'it is provided as a fact that it is not the case that @(X) may enter'.
+      #pred holds(Z,may_enter,X) :: 'the conclusion in @(Z) that @(X) may enter holds'.
+      #pred holds(Z,-may_enter,X) :: 'the conclusion in @(Z) that it is not the case that @(X) may enter holds'.
+      #pred according_to(Z,may_enter,X) :: 'according to @(Z), @(X) may enter'.
+      #pred according_to(Z,-may_enter,X) :: 'according to @(Z), it is not the case that @(X) may enter'.
+      #pred blawx_defeated(Z,may_enter,X) :: 'the conclusion in @(Z) that @(X) may enter is defeated'.
+      #pred blawx_defeated(Z,-may_enter,X) :: 'the conclusion in @(Z) that @(X) may enter is defeated'.
+      #pred blawx_initially(may_enter(X)) :: 'that @(X) may enter holds initially'.
+      #pred blawx_initially(-may_enter(X)) :: 'that it is not the case that @(X) may enter holds initially'.
+      #pred blawx_ultimately(may_enter(X)) :: 'that @(X) may enter holds ultimately'.
+      #pred blawx_ultimately(-may_enter(X)) :: 'that it is not the case that @(X) may enter holds ultimately'.
+      #pred blawx_as_of(may_enter(X),T) :: 'that @(X) may enter holds at @(T)'.
+      #pred blawx_as_of(-may_enter(X),T) :: 'that it is not the case that @(X) may enter holds at @(T)'.
+      #pred blawx_during(T1,may_enter(X),T2) :: 'that @(X) may enter held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-may_enter(X),T2) :: 'that it is not the case that @(X) may enter held between @(T1) and @(T2)'.
+      #pred blawx_becomes(may_enter(X),T) :: 'that @(X) may enter became true at @(T)'.
+      #pred blawx_becomes(-may_enter(X),T) :: 'that it is not the case that @(X) may enter became true at @(T)'.
+      #pred blawx_not_interrupted(Start,may_enter(X),End) :: '@(X) may enter remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-may_enter(X),End) :: 'it is not the case that @(X) may enter remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),may_enter(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-may_enter(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-may_enter(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(may_enter(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),may_enter(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-may_enter(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(may_enter(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),may_enter(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-may_enter(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-may_enter(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(may_enter(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),may_enter(X),datetime(eot)) :- blawx_initially(may_enter(X)), blawx_ultimately(may_enter(X)), findall(Time,blawx_becomes(-may_enter(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(eot)) :- blawx_initially(-may_enter(X)), blawx_ultimately(-may_enter(X)), findall(Time,blawx_becomes(may_enter(X),datetime(Time)),[]).
+      blawx_as_of(may_enter(X),datetime(Time)) :- blawx_initially(may_enter(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),may_enter(X),datetime(BeforeT)).
+      blawx_as_of(may_enter(X),datetime(Time)) :- blawx_becomes(may_enter(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),may_enter(X),datetime(Time)).
+      blawx_as_of(-may_enter(X),datetime(Time)) :- blawx_initially(-may_enter(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(BeforeT)).
+      blawx_as_of(-may_enter(X),datetime(Time)) :- blawx_becomes(-may_enter(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-may_enter(X),datetime(Time)).
+      blawx_during(datetime(Start),may_enter(X),datetime(End)) :- blawx_becomes(may_enter(X),datetime(Start)), blawx_becomes(-may_enter(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),may_enter(X),datetime(End)).
+      blawx_during(datetime(bot),may_enter(X),datetime(End)) :- blawx_initially(may_enter(X)), blawx_becomes(-may_enter(X),datetime(End)), blawx_not_interrupted(datetime(bot),may_enter(X),datetime(End)).
+      blawx_during(datetime(Start),may_enter(X),datetime(eot)) :- blawx_ultimately(may_enter(X)), blawx_becomes(-may_enter(X),datetime(Start)), blawx_not_interrupted(datetime(Start),may_enter(X),datetime(eot)).
+      blawx_during(datetime(bot),may_enter(X),datetime(eot)) :- blawx_initially(may_enter(X)), blawx_ultimately(may_enter(X)), blawx_becomes(-may_enter(X),datetime(Start)), blawx_not_interrupted(datetime(bot),may_enter(X),datetime(eot)).
+      blawx_during(datetime(Start),-may_enter(X),datetime(End)) :- blawx_becomes(-may_enter(X),datetime(Start)), blawx_becomes(may_enter(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-may_enter(X),datetime(End)).
+      blawx_during(datetime(bot),-may_enter(X),datetime(End)) :- blawx_initially(-may_enter(X)), blawx_becomes(may_enter(X),datetime(End)), blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(End)).
+      blawx_during(datetime(Start),-may_enter(X),datetime(eot)) :- blawx_ultimately(-may_enter(X)), blawx_becomes(may_enter(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-may_enter(X),datetime(eot)).
+      blawx_during(datetime(bot),-may_enter(X),datetime(eot)) :- blawx_initially(-may_enter(X)), blawx_ultimately(-may_enter(X)), blawx_becomes(-may_enter(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-may_enter(X),datetime(eot)).
+      blawx_attribute(person,is_blocked,boolean).
+      blawx_attribute_nlg(is_blocked,not_applicable,"",not_applicable,"is blocked").
+      :- dynamic is_blocked/1.
+      #pred is_blocked(X) :: '@(X) is blocked'.
+      #pred holds(user,is_blocked,X) :: 'it is provided as a fact that @(X) is blocked'.
+      #pred holds(user,-is_blocked,X) :: 'it is provided as a fact that it is not the case that @(X) is blocked'.
+      #pred holds(Z,is_blocked,X) :: 'the conclusion in @(Z) that @(X) is blocked holds'.
+      #pred holds(Z,-is_blocked,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is blocked holds'.
+      #pred according_to(Z,is_blocked,X) :: 'according to @(Z), @(X) is blocked'.
+      #pred according_to(Z,-is_blocked,X) :: 'according to @(Z), it is not the case that @(X) is blocked'.
+      #pred blawx_defeated(Z,is_blocked,X) :: 'the conclusion in @(Z) that @(X) is blocked is defeated'.
+      #pred blawx_defeated(Z,-is_blocked,X) :: 'the conclusion in @(Z) that @(X) is blocked is defeated'.
+      #pred blawx_initially(is_blocked(X)) :: 'that @(X) is blocked holds initially'.
+      #pred blawx_initially(-is_blocked(X)) :: 'that it is not the case that @(X) is blocked holds initially'.
+      #pred blawx_ultimately(is_blocked(X)) :: 'that @(X) is blocked holds ultimately'.
+      #pred blawx_ultimately(-is_blocked(X)) :: 'that it is not the case that @(X) is blocked holds ultimately'.
+      #pred blawx_as_of(is_blocked(X),T) :: 'that @(X) is blocked holds at @(T)'.
+      #pred blawx_as_of(-is_blocked(X),T) :: 'that it is not the case that @(X) is blocked holds at @(T)'.
+      #pred blawx_during(T1,is_blocked(X),T2) :: 'that @(X) is blocked held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-is_blocked(X),T2) :: 'that it is not the case that @(X) is blocked held between @(T1) and @(T2)'.
+      #pred blawx_becomes(is_blocked(X),T) :: 'that @(X) is blocked became true at @(T)'.
+      #pred blawx_becomes(-is_blocked(X),T) :: 'that it is not the case that @(X) is blocked became true at @(T)'.
+      #pred blawx_not_interrupted(Start,is_blocked(X),End) :: '@(X) is blocked remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-is_blocked(X),End) :: 'it is not the case that @(X) is blocked remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),is_blocked(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-is_blocked(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-is_blocked(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(is_blocked(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),is_blocked(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-is_blocked(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-is_blocked(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(is_blocked(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),is_blocked(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-is_blocked(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-is_blocked(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(is_blocked(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),is_blocked(X),datetime(eot)) :- blawx_initially(is_blocked(X)), blawx_ultimately(is_blocked(X)), findall(Time,blawx_becomes(-is_blocked(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-is_blocked(X),datetime(eot)) :- blawx_initially(-is_blocked(X)), blawx_ultimately(-is_blocked(X)), findall(Time,blawx_becomes(is_blocked(X),datetime(Time)),[]).
+      blawx_as_of(is_blocked(X),datetime(Time)) :- blawx_initially(is_blocked(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),is_blocked(X),datetime(BeforeT)).
+      blawx_as_of(is_blocked(X),datetime(Time)) :- blawx_becomes(is_blocked(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),is_blocked(X),datetime(Time)).
+      blawx_as_of(-is_blocked(X),datetime(Time)) :- blawx_initially(-is_blocked(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-is_blocked(X),datetime(BeforeT)).
+      blawx_as_of(-is_blocked(X),datetime(Time)) :- blawx_becomes(-is_blocked(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-is_blocked(X),datetime(Time)).
+      blawx_during(datetime(Start),is_blocked(X),datetime(End)) :- blawx_becomes(is_blocked(X),datetime(Start)), blawx_becomes(-is_blocked(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),is_blocked(X),datetime(End)).
+      blawx_during(datetime(bot),is_blocked(X),datetime(End)) :- blawx_initially(is_blocked(X)), blawx_becomes(-is_blocked(X),datetime(End)), blawx_not_interrupted(datetime(bot),is_blocked(X),datetime(End)).
+      blawx_during(datetime(Start),is_blocked(X),datetime(eot)) :- blawx_ultimately(is_blocked(X)), blawx_becomes(-is_blocked(X),datetime(Start)), blawx_not_interrupted(datetime(Start),is_blocked(X),datetime(eot)).
+      blawx_during(datetime(bot),is_blocked(X),datetime(eot)) :- blawx_initially(is_blocked(X)), blawx_ultimately(is_blocked(X)), blawx_becomes(-is_blocked(X),datetime(Start)), blawx_not_interrupted(datetime(bot),is_blocked(X),datetime(eot)).
+      blawx_during(datetime(Start),-is_blocked(X),datetime(End)) :- blawx_becomes(-is_blocked(X),datetime(Start)), blawx_becomes(is_blocked(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-is_blocked(X),datetime(End)).
+      blawx_during(datetime(bot),-is_blocked(X),datetime(End)) :- blawx_initially(-is_blocked(X)), blawx_becomes(is_blocked(X),datetime(End)), blawx_not_interrupted(datetime(bot),-is_blocked(X),datetime(End)).
+      blawx_during(datetime(Start),-is_blocked(X),datetime(eot)) :- blawx_ultimately(-is_blocked(X)), blawx_becomes(is_blocked(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-is_blocked(X),datetime(eot)).
+      blawx_during(datetime(bot),-is_blocked(X),datetime(eot)) :- blawx_initially(-is_blocked(X)), blawx_ultimately(-is_blocked(X)), blawx_becomes(-is_blocked(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-is_blocked(X),datetime(eot)).
+      blawx_attribute(person,is_vouched_for,boolean).
+      blawx_attribute_nlg(is_vouched_for,not_applicable,"",not_applicable,"is vouched for").
+      :- dynamic is_vouched_for/1.
+      #pred is_vouched_for(X) :: '@(X) is vouched for'.
+      #pred holds(user,is_vouched_for,X) :: 'it is provided as a fact that @(X) is vouched for'.
+      #pred holds(user,-is_vouched_for,X) :: 'it is provided as a fact that it is not the case that @(X) is vouched for'.
+      #pred holds(Z,is_vouched_for,X) :: 'the conclusion in @(Z) that @(X) is vouched for holds'.
+      #pred holds(Z,-is_vouched_for,X) :: 'the conclusion in @(Z) that it is not the case that @(X) is vouched for holds'.
+      #pred according_to(Z,is_vouched_for,X) :: 'according to @(Z), @(X) is vouched for'.
+      #pred according_to(Z,-is_vouched_for,X) :: 'according to @(Z), it is not the case that @(X) is vouched for'.
+      #pred blawx_defeated(Z,is_vouched_for,X) :: 'the conclusion in @(Z) that @(X) is vouched for is defeated'.
+      #pred blawx_defeated(Z,-is_vouched_for,X) :: 'the conclusion in @(Z) that @(X) is vouched for is defeated'.
+      #pred blawx_initially(is_vouched_for(X)) :: 'that @(X) is vouched for holds initially'.
+      #pred blawx_initially(-is_vouched_for(X)) :: 'that it is not the case that @(X) is vouched for holds initially'.
+      #pred blawx_ultimately(is_vouched_for(X)) :: 'that @(X) is vouched for holds ultimately'.
+      #pred blawx_ultimately(-is_vouched_for(X)) :: 'that it is not the case that @(X) is vouched for holds ultimately'.
+      #pred blawx_as_of(is_vouched_for(X),T) :: 'that @(X) is vouched for holds at @(T)'.
+      #pred blawx_as_of(-is_vouched_for(X),T) :: 'that it is not the case that @(X) is vouched for holds at @(T)'.
+      #pred blawx_during(T1,is_vouched_for(X),T2) :: 'that @(X) is vouched for held between @(T1) and @(T2)'.
+      #pred blawx_during(T1,-is_vouched_for(X),T2) :: 'that it is not the case that @(X) is vouched for held between @(T1) and @(T2)'.
+      #pred blawx_becomes(is_vouched_for(X),T) :: 'that @(X) is vouched for became true at @(T)'.
+      #pred blawx_becomes(-is_vouched_for(X),T) :: 'that it is not the case that @(X) is vouched for became true at @(T)'.
+      #pred blawx_not_interrupted(Start,is_vouched_for(X),End) :: '@(X) is vouched for remained the case between @(Start) and @(End)'.
+      #pred blawx_not_interrupted(Start,-is_vouched_for(X),End) :: 'it is not the case that @(X) is vouched for remained the case between @(Start) and @(End)'.
+      blawx_not_interrupted(datetime(Start),is_vouched_for(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(-is_vouched_for(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(Start),-is_vouched_for(X),datetime(End)) :- Start \= bot, End \= eot, findall(Time,blawx_becomes(is_vouched_for(X),datetime(Time)),Times),blawx_list_not_between(Times,Start,End).
+      blawx_not_interrupted(datetime(bot),is_vouched_for(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(-is_vouched_for(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(bot),-is_vouched_for(X),datetime(End)) :- End \= eot, findall(Time,blawx_becomes(is_vouched_for(X),datetime(Time)),Times),blawx_list_not_before(Times,End).
+      blawx_not_interrupted(datetime(Start),is_vouched_for(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(-is_vouched_for(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(Start),-is_vouched_for(X),datetime(eot)) :- Start \= bot, findall(Time,blawx_becomes(is_vouched_for(X),datetime(Time)),Times),blawx_list_not_after(Times,Start).
+      blawx_not_interrupted(datetime(bot),is_vouched_for(X),datetime(eot)) :- blawx_initially(is_vouched_for(X)), blawx_ultimately(is_vouched_for(X)), findall(Time,blawx_becomes(-is_vouched_for(X),datetime(Time)),[]).
+      blawx_not_interrupted(datetime(bot),-is_vouched_for(X),datetime(eot)) :- blawx_initially(-is_vouched_for(X)), blawx_ultimately(-is_vouched_for(X)), findall(Time,blawx_becomes(is_vouched_for(X),datetime(Time)),[]).
+      blawx_as_of(is_vouched_for(X),datetime(Time)) :- blawx_initially(is_vouched_for(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),is_vouched_for(X),datetime(BeforeT)).
+      blawx_as_of(is_vouched_for(X),datetime(Time)) :- blawx_becomes(is_vouched_for(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),is_vouched_for(X),datetime(Time)).
+      blawx_as_of(-is_vouched_for(X),datetime(Time)) :- blawx_initially(-is_vouched_for(X)), BeforeT #< Time,blawx_not_interrupted(datetime(bot),-is_vouched_for(X),datetime(BeforeT)).
+      blawx_as_of(-is_vouched_for(X),datetime(Time)) :- blawx_becomes(-is_vouched_for(X),datetime(BeforeT)),BeforeT #< Time,blawx_not_interrupted(datetime(BeforeT),-is_vouched_for(X),datetime(Time)).
+      blawx_during(datetime(Start),is_vouched_for(X),datetime(End)) :- blawx_becomes(is_vouched_for(X),datetime(Start)), blawx_becomes(-is_vouched_for(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),is_vouched_for(X),datetime(End)).
+      blawx_during(datetime(bot),is_vouched_for(X),datetime(End)) :- blawx_initially(is_vouched_for(X)), blawx_becomes(-is_vouched_for(X),datetime(End)), blawx_not_interrupted(datetime(bot),is_vouched_for(X),datetime(End)).
+      blawx_during(datetime(Start),is_vouched_for(X),datetime(eot)) :- blawx_ultimately(is_vouched_for(X)), blawx_becomes(-is_vouched_for(X),datetime(Start)), blawx_not_interrupted(datetime(Start),is_vouched_for(X),datetime(eot)).
+      blawx_during(datetime(bot),is_vouched_for(X),datetime(eot)) :- blawx_initially(is_vouched_for(X)), blawx_ultimately(is_vouched_for(X)), blawx_becomes(-is_vouched_for(X),datetime(Start)), blawx_not_interrupted(datetime(bot),is_vouched_for(X),datetime(eot)).
+      blawx_during(datetime(Start),-is_vouched_for(X),datetime(End)) :- blawx_becomes(-is_vouched_for(X),datetime(Start)), blawx_becomes(is_vouched_for(X),datetime(End)), Start #< End, blawx_not_interrupted(datetime(Start),-is_vouched_for(X),datetime(End)).
+      blawx_during(datetime(bot),-is_vouched_for(X),datetime(End)) :- blawx_initially(-is_vouched_for(X)), blawx_becomes(is_vouched_for(X),datetime(End)), blawx_not_interrupted(datetime(bot),-is_vouched_for(X),datetime(End)).
+      blawx_during(datetime(Start),-is_vouched_for(X),datetime(eot)) :- blawx_ultimately(-is_vouched_for(X)), blawx_becomes(is_vouched_for(X),datetime(Start)), blawx_not_interrupted(datetime(Start),-is_vouched_for(X),datetime(eot)).
+      blawx_during(datetime(bot),-is_vouched_for(X),datetime(eot)) :- blawx_initially(-is_vouched_for(X)), blawx_ultimately(-is_vouched_for(X)), blawx_becomes(-is_vouched_for(X),datetime(Start)), blawx_not_interrupted(datetime(bot),-is_vouched_for(X),datetime(eot)).
+- model: blawx.workspace
+  pk: 2
+  fields:
+    ruledoc: 1
+    workspace_name: sec_1_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="attributed_rule" id="l4b000007" x="40" y="40"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000008"><value name="object"><block type="variable" id="l4b000009"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000010"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000011"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000012"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_blocked" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is blocked</field><value name="first_element"><block type="variable" id="l4b000013"><field name="variable_name">P</field></block></value></block></statement></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000014"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_1_section"></mutation><field name="doc_part_name">N 1</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000015"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000016"><field name="variable_name">P</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      according_to(sec_1_section,may_enter,P) :- person(P),
+      -is_blocked(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_1_section,may_enter,P) :- according_to(sec_1_section,may_enter,P).
+
+      % BLAWX CHECK DUPLICATES
+        may_enter(P) :- holds(sec_1_section,may_enter,P).
+- model: blawx.workspace
+  pk: 3
+  fields:
+    ruledoc: 1
+    workspace_name: sec_2_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="attributed_rule" id="l4b000017" x="40" y="40"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000018"><value name="object"><block type="variable" id="l4b000019"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000020"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000021"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000022"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_vouched_for" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is vouched for</field><value name="first_element"><block type="variable" id="l4b000023"><field name="variable_name">P</field></block></value></block></statement></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000024"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000025"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_blocked" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is blocked</field><value name="first_element"><block type="variable" id="l4b000026"><field name="variable_name">P</field></block></value></block></statement></block>
+      <block type="attributed_rule" id="l4b000027" x="40" y="448"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000028"><value name="object"><block type="variable" id="l4b000029"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000030"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000031"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_vouched_for" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is vouched for</field><value name="first_element"><block type="variable" id="l4b000032"><field name="variable_name">P</field></block></value></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000033"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_2_section"></mutation><field name="doc_part_name">N 2</field></block></value><statement name="conclusion"><block type="logical_negation" id="l4b000034"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000035"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_blocked" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is blocked</field><value name="first_element"><block type="variable" id="l4b000036"><field name="variable_name">P</field></block></value></block></statement></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      according_to(sec_2_section,is_blocked,P) :- person(P),
+      -is_vouched_for(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,is_blocked,P) :- according_to(sec_2_section,is_blocked,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_blocked(P) :- holds(sec_2_section,is_blocked,P).
+
+      according_to(sec_2_section,-is_blocked,P) :- person(P),
+      is_vouched_for(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_2_section,-is_blocked,P) :- according_to(sec_2_section,-is_blocked,P).
+
+      % BLAWX CHECK DUPLICATES
+        -is_blocked(P) :- holds(sec_2_section,-is_blocked,P).
+- model: blawx.workspace
+  pk: 4
+  fields:
+    ruledoc: 1
+    workspace_name: sec_3_section
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="attributed_rule" id="l4b000037" x="40" y="40"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000038"><value name="object"><block type="variable" id="l4b000039"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000040"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000041"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="has_a_voucher" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">has a voucher</field><value name="first_element"><block type="variable" id="l4b000042"><field name="variable_name">P</field></block></value></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000043"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_3_section"></mutation><field name="doc_part_name">N 3</field></block></value><statement name="conclusion"><block type="unary_attribute_selector" id="l4b000044"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_vouched_for" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is vouched for</field><value name="first_element"><block type="variable" id="l4b000045"><field name="variable_name">P</field></block></value></block></statement></block>
+      <block type="attributed_rule" id="l4b000046" x="40" y="418"><field name="defeasible">FALSE</field><field name="inapplicable">FALSE</field><statement name="conditions"><block type="object_category" id="l4b000047"><value name="object"><block type="variable" id="l4b000048"><field name="variable_name">P</field></block></value><value name="category"><block type="category_selector" id="l4b000049"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000050"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000051"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="has_a_voucher" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">has a voucher</field><value name="first_element"><block type="variable" id="l4b000052"><field name="variable_name">P</field></block></value></block></statement></block></next></block></statement><value name="source"><block type="doc_selector" id="l4b000053"><mutation xmlns="http://www.w3.org/1999/xhtml" section_reference="sec_3_section"></mutation><field name="doc_part_name">N 3</field></block></value><statement name="conclusion"><block type="logical_negation" id="l4b000054"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000055"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_vouched_for" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is vouched for</field><value name="first_element"><block type="variable" id="l4b000056"><field name="variable_name">P</field></block></value></block></statement></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      according_to(sec_3_section,is_vouched_for,P) :- person(P),
+      has_a_voucher(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_3_section,is_vouched_for,P) :- according_to(sec_3_section,is_vouched_for,P).
+
+      % BLAWX CHECK DUPLICATES
+        is_vouched_for(P) :- holds(sec_3_section,is_vouched_for,P).
+
+      according_to(sec_3_section,-is_vouched_for,P) :- person(P),
+      -has_a_voucher(P).
+
+      % BLAWX CHECK DUPLICATES
+      holds(sec_3_section,-is_vouched_for,P) :- according_to(sec_3_section,-is_vouched_for,P).
+
+      % BLAWX CHECK DUPLICATES
+        -is_vouched_for(P) :- holds(sec_3_section,-is_vouched_for,P).
+- model: blawx.blawxtest
+  pk: 1
+  fields:
+    ruledoc: 1
+    test_name: q1
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000057" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000058"><value name="object"><block type="object_selector" id="l4b000059"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="category"><block type="category_selector" id="l4b000060"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="unary_attribute_selector" id="l4b000061"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="has_a_voucher" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">has a voucher</field><value name="first_element"><block type="object_selector" id="l4b000062"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></next></block></statement></block>
+      <block type="query" id="l4b000063" x="40" y="268"><statement name="query"><block type="unary_attribute_selector" id="l4b000064"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="object_selector" id="l4b000065"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      person(p1).
+      has_a_voucher(p1).
+
+      ?- may_enter(p1).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''
+- model: blawx.blawxtest
+  pk: 2
+  fields:
+    ruledoc: 1
+    test_name: q2
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="unattributed_fact" id="l4b000066" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000067"><value name="object"><block type="object_selector" id="l4b000068"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value><value name="category"><block type="category_selector" id="l4b000069"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value><next><block type="logical_negation" id="l4b000070"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000071"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="has_a_voucher" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">has a voucher</field><value name="first_element"><block type="object_selector" id="l4b000072"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block></next></block></statement></block>
+      <block type="query" id="l4b000073" x="40" y="298"><statement name="query"><block type="unary_attribute_selector" id="l4b000074"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="object_selector" id="l4b000075"><mutation xmlns="http://www.w3.org/1999/xhtml" objectname="p1"></mutation><field name="object_name">p1</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      person(p1).
+      -has_a_voucher(p1).
+
+      ?- may_enter(p1).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''
+- model: blawx.blawxtest
+  pk: 3
+  fields:
+    ruledoc: 1
+    test_name: interview
+    xml_content: |-
+      <xml xmlns="https://developers.google.com/blockly/xml">
+      <block type="assume" id="l4b000076" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000077"><value name="object"><block type="variable" id="l4b000078"><field name="variable_name">X</field></block></value><value name="category"><block type="category_selector" id="l4b000079"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000080" x="40" y="208"><statement name="statements"><block type="unary_attribute_selector" id="l4b000081"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="has_a_voucher" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">has a voucher</field><value name="first_element"><block type="variable" id="l4b000082"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000083" x="40" y="346"><statement name="statements"><block type="logical_negation" id="l4b000084"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000085"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="has_a_voucher" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">has a voucher</field><value name="first_element"><block type="variable" id="l4b000086"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="query" id="l4b000087" x="40" y="514"><statement name="query"><block type="unary_attribute_selector" id="l4b000088"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="may_enter" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">may enter</field><value name="first_element"><block type="variable" id="l4b000089"><field name="variable_name">X</field></block></value></block></statement></block>
+      </xml>
+    scasp_encoding: |-
+      #abducible person(X).
+
+      #abducible has_a_voucher(X).
+
+      #abducible -has_a_voucher(X).
+
+      ?- may_enter(X).
+    tutorial: ''
+    view: ''
+    fact_scenario: ''

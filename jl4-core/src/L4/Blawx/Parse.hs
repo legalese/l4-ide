@@ -410,9 +410,9 @@ abducible :: BlockTree -> C BBlock
 abducible t = do
   g <- classifyGoal t
   case g of
-    BGCall True p as -> pure (BAbducible p as)
-    BGNewObjectCategory c x -> pure (BAbducible c [x])
-    _ -> shapeErr t "an `assume` statement must be a positive predicate application"
+    BGCall s p as -> pure (BAbducible s p as)
+    BGNewObjectCategory c x -> pure (BAbducible True c [x])
+    _ -> shapeErr t "an `assume` statement must be a predicate application, positive or classically negated"
 
 -- | A statement-position member of an @unattributed_fact@ chain.
 classifyMember :: BlockTree -> C BBlock

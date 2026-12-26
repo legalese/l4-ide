@@ -212,12 +212,15 @@
       <xml xmlns="https://developers.google.com/blockly/xml">
       <block type="assume" id="l4b000033" x="40" y="40"><statement name="statements"><block type="object_category" id="l4b000034"><value name="object"><block type="variable" id="l4b000035"><field name="variable_name">X</field></block></value><value name="category"><block type="category_selector" id="l4b000036"><mutation xmlns="http://www.w3.org/1999/xhtml" category_name="person"></mutation><field name="category_name">person</field></block></value></block></statement></block>
       <block type="assume" id="l4b000037" x="40" y="208"><statement name="statements"><block type="unary_attribute_selector" id="l4b000038"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_human" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is human</field><value name="first_element"><block type="variable" id="l4b000039"><field name="variable_name">X</field></block></value></block></statement></block>
-      <block type="query" id="l4b000040" x="40" y="346"><statement name="query"><block type="unary_attribute_selector" id="l4b000041"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_mortal" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is mortal</field><value name="first_element"><block type="variable" id="l4b000042"><field name="variable_name">X</field></block></value></block></statement></block>
+      <block type="assume" id="l4b000040" x="40" y="346"><statement name="statements"><block type="logical_negation" id="l4b000041"><statement name="negated_statement"><block type="unary_attribute_selector" id="l4b000042"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_human" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is human</field><value name="first_element"><block type="variable" id="l4b000043"><field name="variable_name">X</field></block></value></block></statement></block></statement></block>
+      <block type="query" id="l4b000044" x="40" y="514"><statement name="query"><block type="unary_attribute_selector" id="l4b000045"><mutation xmlns="http://www.w3.org/1999/xhtml" attributename="is_mortal" attributetype="boolean"></mutation><field name="prefix"></field><field name="postfix">is mortal</field><value name="first_element"><block type="variable" id="l4b000046"><field name="variable_name">X</field></block></value></block></statement></block>
       </xml>
     scasp_encoding: |-
       #abducible person(X).
 
       #abducible is_human(X).
+
+      #abducible -is_human(X).
 
       ?- is_mortal(X).
     tutorial: ''

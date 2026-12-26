@@ -82,7 +82,7 @@ spec = do
       textOf d `shouldNotSatisfy` hasDirective
 
     it "drops a test carrying an `assume` (an abducible), by name" $ do
-      let d = docWithTest [BAbducible (bn "penguin") [BTVar (MkBVar "A")], q]
+      let d = docWithTest [BAbducible True (bn "penguin") [BTVar (MkBVar "A")], q]
       warningsOf d `shouldSatisfy` anyMentioning "blawx-lift/test-block"
       textOf d `shouldNotSatisfy` hasDirective
 

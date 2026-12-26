@@ -160,7 +160,7 @@ spec = do
         (\(b, k) -> chainKind b `shouldBe` k)
         [ (BFact True (bn "p") [v "X"], BChainMid)
         , (BConstraint [], BChainNone)
-        , (BAbducible (bn "p") [v "X"], BChainNone)
+        , (BAbducible True (bn "p") [v "X"], BChainNone)
         , (BQuery [], BChainNone)
         ]
     -- overrules declares previousStatement "OUTER" and NO nextStatement
