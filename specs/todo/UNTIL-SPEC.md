@@ -13,7 +13,7 @@ It answers part of issue #1201, and §5 says which part it does not.
 **Words used here.**
 A _part_ is any piece of a contract that stands as a contract by itself: one duty, or several joined.
 `a RAND b` asks for both `a` and `b`, and `a ROR b` for either; `MUST` is a duty, `SHANT` a ban, `MAY` a permission.
-`HENCE` says what follows when a duty is met, and `LEST` what follows when it is not.
+`HENCE` says what follows when a duty is met or a ban is kept, and `LEST` what follows when a duty is not met or a ban is broken.
 A _trace_ is the list of dated events a contract is run on, and `WAITUNTIL 100` in it says that day 100 has come and nobody did anything.
 `COMMIT` writes a fact on the record that the parties share.
 CSL is the contract language that L4 descends from (Tom Hvitved, _Contract Formalisation and Modular Implementation of Domain-Specific Languages_, PhD thesis, University of Copenhagen, 2012).
@@ -34,7 +34,7 @@ The nearest thing that can be written today is "the sale, or else the buyer may 
 - The part runs as it would alone, up to the first act that matches the closing line.
 - A breach dated before that act stands.
 - What is still pending in the part is dropped, except damages already owed for an earlier failure.
-- What follows, the `HENCE`, runs from the closing act, also when the part had already been breached.
+- What follows, the `HENCE`, runs from the closing act, also when the part had already been breached, but not when it had already been fulfilled.
 - A clause that is meant to outlive the contract is written beside the part, joined with `RAND`, and is not touched.
 - If the closing act never happens, the part is judged as if the line were not there.
 
@@ -101,15 +101,17 @@ Where the line is written stays open until Meng has seen the trial.
 Note: _"Ok let’s do a trial!"_
 Written before opening the recommendation: _"What happens if we syntactically put the UNTIL as a keyword alongside the rest of the deontic? So PARTY MUST PROVIDED UNTIL HENCE LEST."_
 
-So the trial is to write one whole contract in four forms:
+So the trial is to write one whole contract in three forms:
 
 - after a part that has a name;
 - as a heading, with the part indented under it;
-- after a part in brackets;
-- as a line inside one duty, which is the form Meng asks about.
+- after a part in brackets.
 
-The last one can end only one duty, and a `HENCE`, a `LEST` or a `WITHIN` after it could belong to the duty or to the ending.
-The trial tries a narrow version of it: allowed on a duty that has no `HENCE` and no `LEST`, and refused with a plain message otherwise.
+The fourth form, a line inside one duty, is the one Meng asks about.
+It can end only that duty, so the trial shows what is left of the same contract when it is written that way, and writes the clauses that it does fit.
+It would be another spelling of the same meaning, which UNTIL's condition 10 leaves open, and not option B of that card.
+After such a line, a `HENCE`, a `LEST` or a `WITHIN` could belong to the duty or to the ending, and Meng's order has a `HENCE` and a `LEST` after it.
+The trial builds only a narrow version, which does not try that: the line is allowed on a duty that has no `HENCE` and no `LEST`, nothing may follow it, and anything else is refused with a plain message.
 
 ## 2. What it is to mean
 
@@ -122,11 +124,11 @@ Let `k` be the first event that matches a closing line; of two events with one d
 2. An event takes effect in the order that #1395 gave: first, every deadline that the event shows to have passed lapses, earliest first; only then is the event looked at as an act.
    So before `k` ends anything, every deadline earlier than `k` has lapsed inside `c`.
    - If `c` has been fulfilled by then, the result is `FULFILLED`: the part ended by itself, and what follows does not run.
-   - If `c` has been breached by then, the breach stands, and what follows runs beside it, as the two sides of a `RAND` do.
-   - Otherwise `k` ends `c`.
+   - If `c` has been breached by then, the breach stands, `k` ends what is still open in `c` by rules 4 and 5, and what follows runs beside the breach, as the two sides of a `RAND` do.
+   - Otherwise `k` ends `c` by rules 4 and 5.
 3. `c` does not see `k`, and nor does what follows. A clause beside the part sees it as it sees every event.
-4. Of what is pending in `c`, a duty that somebody owes because an earlier duty of theirs failed is kept, with the deadline it had, even if that deadline is the day of `k`.
-   What follows a `MAY` that lapsed is not such a duty (OWED, condition 4).
+4. Of what is pending in `c`, whatever is there because an earlier duty was not done or a ban was broken is kept, whoever failed and whoever owes it, with the deadline it had and its own `LEST`, even if that deadline is the day of `k`.
+   What follows a `MAY` that lapsed is not kept (OWED, condition 4).
    When a kept duty is performed, that is the end of it: its own `HENCE` belonged to the contract that is over.
 5. Everything else is dropped. A deadline that falls on the instant of `k` has not passed, so that duty is dropped and not breached (CLOSING, condition 1).
 6. What follows runs from the instant of `k`, beside what was kept.
@@ -144,8 +146,12 @@ CSL has no operator for this: its lease example writes the notice into each mont
 **Taken for the trial, and not ruled:**
 
 - What follows also runs when the part had been breached. Condition 2 of UNTIL makes no exception; the design it was drawn from did ("the verdict is that breach", and nothing follows).
+- What follows does not run when the part had been fulfilled: there was nothing left to end.
 - Damages due on the very day of the cancellation are kept.
+- A right to claim that a failure gave (`LEST PARTY Buyer MAY claim …`) is kept as damages are.
 - A kept duty's own `HENCE` is dropped. Otherwise a cure that leads back into the contract would revive it after it was cancelled.
+  The cost: damages written as two instalments, the second in the `HENCE` of the first, lose the second. Written side by side, with a date each, both are kept.
+- What a closing line may ask of the record (§5): a fact that another clause may record by acting on the same event is refused, which reads condition 4 of UNTIL narrowly.
 - Where one act ends a part and a part inside it, the outer one ends.
 - In an `ROR` inside the part, where one side is damages for its own earlier failure and the other is still open, the open side is dropped and the damages are kept.
 - Kept damages always run on. OWED's conditions 2 and 5 leave open the word for them, and how a drafter lets them go on purpose.
@@ -248,7 +254,8 @@ It is the difference between an act and a state of affairs.
 The loan waits for interest first, so a repayment on day 5 is not the act it is waiting for, but it is the act that the closing line names.
 The drafter can say so: the loan records that the interest was paid (`HENCE COMMIT`), and the closing line asks for it (`PROVIDED`).
 A fact that is not on the record is simply not there, and the closing line does not match.
-What is to be refused (UNTIL, condition 4) is a closing line whose answer turns on the order in which one event is handled: it asks for a fact that a clause of the same contract may record at that very event.
+What is to be refused (UNTIL, condition 4) is a closing line whose answer turns on the order in which one event is handled: it asks for a fact that another clause may record by acting on that same event.
+A fact recorded by a deadline that the event shows to have passed is there already (§2, rule 2), so "the buyer may cancel if the delivery was missed" can be asked, even when the cancellation is the first event.
 
 **What `UNTIL` will not express:**
 
@@ -273,6 +280,7 @@ What the two rulings make different is the fate of a duty that somebody already 
 | a duty whose last day is that day                      | dropped             | breach, if not done by the end of the day                                          |
 | a duty already owed and due later                      | dropped             | stays owed                                                                         |
 | a duty already owed, with no date                      | dropped             | breach on the last day                                                             |
+| damages for an earlier failure, due that day           | stay owed           | breach, if not paid by the end of the day                                          |
 | damages for an earlier failure, due later              | stay owed           | stay owed                                                                          |
 | damages with no date                                   | stay owed           | not decided: condition 2 makes an undated duty a breach, condition 3 keeps damages |
 | bans, permissions, and whatever has not been triggered | end at the act      | end after the last day                                                             |
@@ -280,7 +288,7 @@ What the two rulings make different is the fate of a duty that somebody already 
 ## 7. Order of work
 
 1. This page.
-2. The trial build, not to be merged: the thirteen cases and the one above, alone and beside other duties, on the order of events that #1395 gave; and one whole contract with a cancellation clause in the four forms of §1.5.
+2. The trial build, not to be merged: the thirteen cases and the deposit after a breach (§4), alone and beside other duties, on the order of events that #1395 gave; and one whole contract with a cancellation clause in the forms of §1.5.
    It stops, and goes back to Meng, if `RAND` or `ROR` would have to behave differently.
 3. The surviving clauses of two or three real contracts (OWED, condition 6).
 4. The form of the line (card WHERE), the word for what is kept (OWED, condition 5), and an answer on §6.
