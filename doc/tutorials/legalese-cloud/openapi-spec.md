@@ -50,6 +50,24 @@ The answer is in `value`, under `result`. With the same applicant, `calculate-pr
 
 `presumed` lists the inputs the call left out that took a default (a `TYPICALLY` value, or `NOTHING` for a `MAYBE`) and that the answer used; here there are none. `TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md). `report` says which report the answer carries; the default report is the only one so far.
 
+`contents` has one more list, `warnings`, only when `arguments` held a name that matches no input of the rule, such as a misspelt input or one the rule no longer has. The answer is the one it would be without the name, and each entry says which name was ignored and, when one is close, the input it may misspell:
+
+```json
+{
+  "contents": {
+    "presumed": ["factor"],
+    "result": { "value": 30 },
+    "warnings": [
+      "Unknown parameter 'factro' (did you mean 'factor'?). A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name"
+    ]
+  },
+  "report": "default",
+  "tag": "SimpleResponse"
+}
+```
+
+A response with nothing to warn of has no `warnings` key at all. A refusal has none either, nor does a case of the batch endpoint, which reports only `@presumed`. Only a name at the top of `arguments` is looked at, not a misspelt field inside a record input.
+
 ## Read the answer
 
 What `value` holds depends on what the rule gives back:
@@ -152,6 +170,8 @@ The input the request leaves out is then missing, as it would be if it had no de
 That holds whether or not the rules would have read it.
 A request to `/evaluation` is answered with HTTP status 422 and a message that names the input, such as `Parameter 'c': missing required parameter (it has a TYPICALLY default, but presumption is hard, so the default is not used)`.
 The value `"soft"` is the default: it uses the defaults, as a request without the field does.
+
+`"hard"` also refuses a name in `arguments` that matches no input of the rule, wherever it is, with a message that names it and the nearest input when one is close: `Unknown parameter 'factro' (did you mean 'factor'?). Presumption is hard, so a name that matches no input is refused rather than ignored`. A batch case that has one is an `@error` in the same words. Without `"hard"` the name is ignored and the answer lists it under `warnings`, except where the request leaves out an input that has a default: the request is refused then too, in case the name misspells the input left out.
 
 In a request to `/evaluation`, `presumption` sits beside `arguments`, not inside it:
 
