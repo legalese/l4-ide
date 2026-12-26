@@ -949,6 +949,12 @@ verifyClauseTableFixture = fixtureDir </> "verify-clause-table.l4"
 verifyClauseGroupMaybeFixture = fixtureDir </> "verify-clause-group-maybe.l4"
 verifyClauseTableLargeFixture = fixtureDir </> "verify-clause-table-large.l4"
 
+-- An OR of 22 two-condition ANDs, whose normal form has 2^22 clauses: over
+-- --max-nodes, so it is skipped, and the size is told before that normal form
+-- is drawn.
+verifyWideAlternativesFixture :: FilePath
+verifyWideAlternativesFixture = fixtureDir </> "verify" </> "wide-alternatives.l4"
+
 -- A redundant condition is looked for in the rule as written, not in the
 -- normal form, which manufactures clauses nobody wrote (smucclaw/l4-ide#1093).
 -- The first file is the positive control (nothing redundant, so nothing
@@ -1500,7 +1506,7 @@ coreFixtures =
   , shadowExtraEntry, shadowImporterEntry
   , verifyCleanFixture, verifyUnsatFixture, verifyDeadBranchFixture, verifyClauseGroupFixture
   , verifyClauseGroupCallFixture, verifyClauseGroupWhereFixture, verifyClauseTableFixture, verifyClauseGroupMaybeFixture
-  , verifyClauseTableLargeFixture
+  , verifyClauseTableLargeFixture, verifyWideAlternativesFixture
   , verifyManufacturedClausesFixture, verifyWrittenGuardsFixture
   , verifyCoveredAlternativesFixture, verifyDefinitionUsedTwiceFixture, verifyUnsatRequirementFixture
   , verifyDeadBranchElsewhereFixture
@@ -11187,6 +11193,41 @@ spec bin = do
                     ]
               lookup "analysed" (stats "`table rule`") `shouldBe` Just (Bool True)
               stats "`table rule`" `shouldBe` stats "`table rule by hand`"
+
+    -- A rule over --max-nodes is told so before its ladder is drawn. The ladder
+    -- is the rule's normal form, which has 2^22 clauses here: drawn first, it
+    -- gave no answer in a minute (#1412). The limit is generous; the failure it
+    -- guards against is not slow but unbounded.
+    it "skips an OR of 22 two-condition ANDs at once, with its reason, without drawing its normal form" $ do
+      mOut <- runL4Within 20 bin ["verify", verifyWideAlternativesFixture, "--format", "json"]
+      case mOut of
+        Nothing -> expectationFailure "l4 verify did not finish an OR of 22 two-condition ANDs within 20 s"
+        Just (Output code sout _) -> do
+          code `shouldBe` ExitSuccess
+          case eitherDecode (BSL8.fromStrict (TE.encodeUtf8 (T.pack sout))) of
+            Left err -> expectationFailure ("JSON parse failed: " ++ err)
+            Right env -> do
+              let decisions =
+                    [ d
+                    | Just (Array ds) <- [objField env "decisions"]
+                    , d <- toList ds
+                    ]
+              map (`objField` "name") decisions `shouldBe` [Just (String "`any of the exemptions`")]
+              map (`objField` "analysed") decisions `shouldBe` [Just (Bool False)]
+              [ T.takeWhile (/= ';') why | d <- decisions, Just (String why) <- [objField d "reason"] ]
+                `shouldBe` ["ladder exceeds --max-nodes=4096"]
+              case objField env "summary" of
+                Just summ -> do
+                  objField summ "analysed" `shouldBe` Just (Number 0)
+                  objField summ "skipped" `shouldBe` Just (Number 1)
+                Nothing -> expectationFailure "expected a summary"
+
+    -- A bound below 1 would refuse every rule by its size before any other
+    -- reason could be told, so it is refused, as the editor's request refuses it.
+    it "refuses --max-nodes 0" $ do
+      Output code _ serr <- runL4 bin ["verify", verifyWideAlternativesFixture, "--max-nodes", "0"]
+      code `shouldNotBe` ExitSuccess
+      serr `shouldSatisfy` isInfixOf "expected a whole number above 0"
 
     -- A rule that CALLS a rule written as clauses too long to read through. The
     -- callee is refused on its own line; the call is left as a box with the

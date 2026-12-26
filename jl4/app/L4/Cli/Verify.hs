@@ -111,12 +111,15 @@ verifyOptionsParser = VerifyOptions
         ( long "no-coalesce-atoms"
        <> help "Treat every leaf OCCURRENCE as its own variable instead of merging identical leaves by atomId. Strictly weaker; see the bound printed below"
         )
-  <*> option auto
+  -- A bound below 1 refuses every rule, and the size is told before anything
+  -- else ('analyseDecide'), so it would hide every other reason a rule is not
+  -- analysed. The editor's request refuses it too ('verifyConfigFrom').
+  <*> option maxNodesReader
         ( long "max-nodes"
        <> metavar "N"
        <> value 4096
        <> showDefault
-       <> help "Skip a decision whose ladder exceeds N nodes. The AND/OR normal form is exponential in the width of a disjunction of conjunctions, so this is a refusal, not a tuning knob"
+       <> help "Skip a decision whose ladder exceeds N nodes (N at least 1). The AND/OR normal form is exponential in the width of a disjunction of conjunctions, so this is a refusal, not a tuning knob"
         )
   <*> switch
         ( long "fail-on-may-refuse"
@@ -124,6 +127,10 @@ verifyOptionsParser = VerifyOptions
         )
   <*> fixedNowParser
   <*> evalLimitsParser
+  where
+    maxNodesReader = eitherReader \ input -> case reads input of
+      [(n, "")] | n > (0 :: Int) -> Right n
+      _ -> Left ("expected a whole number above 0, got " <> show input)
 
 
 ----------------------------------------------------------------------------
