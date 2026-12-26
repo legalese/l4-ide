@@ -1,0 +1,58 @@
+-- A duty entered after its own deadline fails when it is entered, whatever
+-- events come first, and of two failures that took effect at that moment the
+-- one that came to light first is named. So the breach does not depend on how
+-- many events a run has seen, or on whether it was stepped on with EVALTRACE.
+--
+-- `move out` is entered at 10 with `days left` of -10. The tenant's deadline is
+-- 0 and the landlord's 8, both before the entry. The event at 5 shows that the
+-- tenant missed; it is not yet past the landlord's deadline. The event at 20
+-- shows that the landlord missed. Both failed at 10, when they were entered,
+-- and the tenant's came to light at 5, the landlord's at 20. In all three runs
+-- the tenant's breach is the one named, whichever operand is written first.
+
+DECLARE Person IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `give notice`, `inspect the flat`
+
+GIVEN `days left` IS A NUMBER
+GIVETH A DEONTIC Person Action
+`move out` `days left` MEANS
+  (PARTY Tenant MUST `give notice` WITHIN `days left`)
+  RAND
+  (PARTY Landlord MUST `inspect the flat` WITHIN `days left` + 8 LEST BREACH BY Landlord BECAUSE "no inspection")
+
+-- one run to day 5
+#TRACE `move out` (0 - 10) AT 10 WITH
+  WAITUNTIL 5
+
+-- one run to day 20
+#TRACE `move out` (0 - 10) AT 10 WITH
+  WAITUNTIL 5
+  WAITUNTIL 20
+
+-- the run to day 5, stepped on to day 20
+GIVETH A DEONTIC Person Action
+`after day 5` MEANS EVALTRACE (`move out` (0 - 10)) 10 (LIST WAITUNTIL 5)
+
+#EVAL `after day 5`
+#EVAL EVALTRACE `after day 5` 5 (LIST WAITUNTIL 20)
+
+-- the same with the landlord's duty written first
+GIVEN `days left` IS A NUMBER
+GIVETH A DEONTIC Person Action
+`move out, landlord first` `days left` MEANS
+  (PARTY Landlord MUST `inspect the flat` WITHIN `days left` + 8 LEST BREACH BY Landlord BECAUSE "no inspection")
+  RAND
+  (PARTY Tenant MUST `give notice` WITHIN `days left`)
+
+#TRACE `move out, landlord first` (0 - 10) AT 10 WITH
+  WAITUNTIL 5
+
+#TRACE `move out, landlord first` (0 - 10) AT 10 WITH
+  WAITUNTIL 5
+  WAITUNTIL 20
+
+GIVETH A DEONTIC Person Action
+`landlord first, after day 5` MEANS EVALTRACE (`move out, landlord first` (0 - 10)) 10 (LIST WAITUNTIL 5)
+
+#EVAL `landlord first, after day 5`
+#EVAL EVALTRACE `landlord first, after day 5` 5 (LIST WAITUNTIL 20)

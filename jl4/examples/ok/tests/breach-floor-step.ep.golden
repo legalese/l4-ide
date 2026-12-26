@@ -1,12 +1,13 @@
--- An obligation entered after its own deadline fails at its entry when its first
--- event shows it missed (see `d` below), and the rule after it counts from
--- there. An event stamped before the entry moves the clock back to its own
--- stamp, and then the rule after it counts from the deadline. Either way, run
--- in one go or stepped on in two calls of EVALTRACE, the breach is the same.
+-- An obligation entered after its own deadline fails at its entry, and the rule
+-- after it counts from there, even when an event stamped before the entry comes
+-- first. Run in one go or stepped on in two calls of EVALTRACE, the breach is
+-- the same, because the residual keeps the moment the obligation was entered.
 --
 -- `c` is entered at 10 with a WITHIN of -10, so its deadline is 0. An event
 -- stamped -5 comes first, and Bob delivers at 12. The cure under its LEST is due
--- 3 after the deadline, at 3, so 12 is late either way.
+-- 3 after the entry, at 13, so 12 is in time and the contract is fulfilled. An
+-- earlier answer, decided on 2026-12-24 and changed on 2026-12-26, counted the
+-- cure from the deadline, at 3, so that 12 was late and `c` was breached.
 
 DECLARE Person IS ONE OF Alice, Bob
 DECLARE Action IS ONE OF pay, deliver

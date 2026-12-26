@@ -1,0 +1,8 @@
+executing contract `move out` with (0 minus 10) at 10 with the following events: `WAITUNTIL` with 5
+executing contract `move out` with (0 minus 10) at 10 with the following events: `WAITUNTIL` with 5 `WAITUNTIL` with 20
+`after day 5`
+`EVALTRACE` with `after day 5`, 5 and list of `WAITUNTIL` with 20
+executing contract `move out, landlord first` with (0 minus 10) at 10 with the following events: `WAITUNTIL` with 5
+executing contract `move out, landlord first` with (0 minus 10) at 10 with the following events: `WAITUNTIL` with 5 `WAITUNTIL` with 20
+`landlord first, after day 5`
+`EVALTRACE` with `landlord first, after day 5`, 5 and list of `WAITUNTIL` with 20

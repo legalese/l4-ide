@@ -1,0 +1,131 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+breach-entry-order.l4:24:1-25:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST `give notice`
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10
+breach-entry-order.l4:28:1-30:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST `give notice`
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10
+breach-entry-order.l4:36:1-20:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST `give notice`
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10
+breach-entry-order.l4:37:1-52:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST `give notice`
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10
+breach-entry-order.l4:47:1-48:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST `give notice`
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10
+breach-entry-order.l4:50:1-52:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST `give notice`
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10
+breach-entry-order.l4:57:1-36:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST `give notice`
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10
+breach-entry-order.l4:58:1-68:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Tenant
+    who had to do obligatory action
+      MUST `give notice`
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10

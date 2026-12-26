@@ -4843,11 +4843,10 @@ spec bin = do
       objField row "status" `shouldBe` Just (String "success")
 
     -- A lost RAND or ROR is the breach of the operand whose failure took
-    -- effect first or last, and on a tie of the left one (RAND) or the right
-    -- one (ROR), so what it names
-    -- does not depend on how a chain is grouped, or on what an earlier
-    -- directive evaluated. `l4 batch` leaves out a #TRACE, so only `l4 run`
-    -- reads these files.
+    -- effect first or last, and on a tie the one shown first, and then the left
+    -- one, so what it names does not depend on how a chain is grouped, or on
+    -- what an earlier directive evaluated. `l4 batch` leaves out a #TRACE, so
+    -- only `l4 run` reads these files.
     describe "l4 run: a breach does not depend on grouping or on what was evaluated first" $ do
       it "names the same breach for a chain grouped to the left and to the right" $ do
         runEnv <- jsonEnvelope bin ["run", fixtureDir </> "run-batch-grouping.l4", "--json"]
@@ -4862,9 +4861,9 @@ spec bin = do
         case runBreaches runEnv of
           [c, cb, eb, c', cb', eb'] -> do
             (c', cb', eb') `shouldBe` (c, cb, eb)
-            -- Alice's rule on both sides; Alice's and Bob's rules due together, where
-            -- a RAND takes the left operand and an ROR the right
-            map missedBy [c, cb, eb] `shouldBe` [("Alice", "5"), ("Alice", "5"), ("Bob", "5")]
+            -- Alice's rule on both sides; Alice's and Bob's rules due together and
+            -- shown together, where a RAND and an ROR take the left operand
+            map missedBy [c, cb, eb] `shouldBe` [("Alice", "5"), ("Alice", "5"), ("Alice", "5")]
           other -> expectationFailure ("expected six breaches, got " <> show (length other))
 
     it "streams one NDJSON row per input (default format)" $ do

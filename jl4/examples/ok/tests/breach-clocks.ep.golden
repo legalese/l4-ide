@@ -1,13 +1,13 @@
 -- When a compound breach happened, and which failure it names.
 --
 -- A breach names one failure, and has two instants: when that failure took
--- EFFECT (a missed deadline, floored at the clock the obligation counts from; a
--- violating act's stamp; a declared BREACH's hand-off clock) and when it was
--- OBSERVED (the stamp of the event that revealed it). A RAND is breached at the
--- earliest effective instant of its operands and an ROR at the latest, worked
--- out along the operand tree, and the breach is that of the operand that fixes
--- that instant. Of two that took effect together, a RAND names the left one and
--- an ROR the right one.
+-- EFFECT (a missed deadline, floored at the obligation's entry; a violating
+-- act's stamp; a declared BREACH's hand-off clock) and when it was OBSERVED (the
+-- stamp of the event that revealed it). A RAND is breached at the earliest
+-- effective instant of its operands and an ROR at the latest, worked out along
+-- the operand tree, and the breach is that of the operand that fixes that
+-- instant. Of two that took effect together, the one observed first is named,
+-- and if they were observed together, the left one, for a RAND and for an ROR.
 -- Most pairs below are written both ways round, so each answer shows the same
 -- instant either way, and a different failure only where two took effect at one
 -- instant.
@@ -185,7 +185,8 @@ GIVETH A DEONTIC Actor Action
 -- What a lost ROR names: the alternative that fixes its instant, the one whose
 -- failure took effect last, judged by when each failure took effect and not by
 -- which event revealed it. P by 5 ROR Q by 10 names Q, both on one tick at 11
--- and on ticks at 6 and 11; P by 5 ROR Q by 5 names the right one, Q.
+-- and on ticks at 6 and 11; P by 5 ROR Q by 5, which one tick shows together, names
+-- the left one, and the right one when the two are written the other way round.
 
 GIVETH A DEONTIC Actor Action
 `p or q later` MEANS (PARTY P MUST x WITHIN 5) ROR (PARTY Q MUST y WITHIN 10)

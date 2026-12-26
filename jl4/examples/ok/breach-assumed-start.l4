@@ -40,7 +40,7 @@ declared MEANS BREACH BY Carol
 #EVAL EVALTRACE (`at 2` ROR (declared ROR `at 1`)) 0 (LIST)
 
 -- only declared breaches, run from an assumed start: the leftmost under a RAND
--- and the rightmost under an ROR, both ways.
+-- and under an ROR, both ways.
 #TRACE ((declared RAND (BREACH BY Alice)) RAND (BREACH BY Bob)) AT start WITH
   WAITUNTIL 10
 

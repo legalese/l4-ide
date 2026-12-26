@@ -790,8 +790,8 @@ spec = describe "a #TRACE whose event is many windows late" $ do
     out `shouldSatisfy` Text.isInfixOf "\"7\""
 
   -- Which copy of a repeated object a residual keeps is part of what a user
-  -- reads: a RAND keeps the first and a ROR the last, so @(a ROR b) ROR (c ROR a)@
-  -- prints Bob, Carol, Alice, and the RAND of the same Alice, Bob, Carol.
+  -- reads: a RAND and an ROR keep the first, so @(a ROR b) ROR (c ROR a)@ and the
+  -- RAND of the same print Alice, Bob, Carol.
   describe "the residual of a compound that names a rule twice" $ do
     let order rule = do
           out <- evalBounded $ Text.unlines
@@ -815,9 +815,9 @@ spec = describe "a #TRACE whose event is many windows late" $ do
             ]
           out `shouldSatisfy` Text.isInfixOf "\"success\":true"
           pure [ Text.length (fst (Text.breakOn ("PARTY " <> p) out)) | p <- ["Alice", "Bob", "Carol"] ]
-    it "keeps the last copy under ROR, so that Alice comes after Bob and Carol" $ do
+    it "keeps the first copy under ROR, so that Alice comes before Bob and Carol" $ do
       [alice, bob, carol] <- order "(a ROR b) ROR (c ROR a)"
-      (bob, carol, alice) `shouldSatisfy` \ (x, y, z) -> x < y && y < z
+      (alice, bob, carol) `shouldSatisfy` \ (x, y, z) -> x < y && y < z
     it "keeps the first copy under RAND, so that Alice comes before Bob and Carol" $ do
       [alice, bob, carol] <- order "(a RAND b) RAND (c RAND a)"
       (alice, bob, carol) `shouldSatisfy` \ (x, y, z) -> x < y && y < z
@@ -827,12 +827,11 @@ spec = describe "a #TRACE whose event is many windows late" $ do
   -- and stepping it on with one call of EVALTRACE gives the same breach as one
   -- run in every contract below. A lost RAND or ROR is the breach of the operand
   -- whose failure took effect first or last and, when they took effect
-  -- together, of the left one for a RAND and the right one for an ROR, as the
-  -- copy that stays is (the first under a RAND, the last under an ROR); a
-  -- declared BREACH reached in a run takes the clock of the hand-off that
-  -- reached it, so it has an instant like a missed deadline. Some contracts
-  -- have failures that tie, with a copy of themselves and with a failure of
-  -- another rule, a missed deadline or a declared BREACH.
+  -- together, of the one shown first, and then the left one; a declared BREACH
+  -- reached in a run takes the clock of the hand-off that reached it, so it has
+  -- an instant like a missed deadline. Some contracts have failures that tie,
+  -- with a copy of themselves and with a failure of another rule, a missed
+  -- deadline or a declared BREACH.
   describe "a residual that has dropped a copy of a rule" $
     for_ steppedAgainstOneRun $ \ (contract, why) ->
       it ("is stepped on to the answer of one run: " <> Text.unpack contract <> ", " <> why) $ do

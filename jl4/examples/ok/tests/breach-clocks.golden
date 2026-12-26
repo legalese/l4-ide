@@ -195,7 +195,7 @@ breach-clocks.l4:182:1-183:18:
       MUST y
     before their deadline, which was at
       7
-breach-clocks.l4:202:1-203:17:
+breach-clocks.l4:203:1-204:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -209,7 +209,7 @@ breach-clocks.l4:202:1-203:17:
       MUST y
     before their deadline, which was at
       10
-breach-clocks.l4:205:1-206:17:
+breach-clocks.l4:206:1-207:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -223,7 +223,7 @@ breach-clocks.l4:205:1-206:17:
       MUST y
     before their deadline, which was at
       10
-breach-clocks.l4:208:1-210:23:
+breach-clocks.l4:209:1-211:23:
   DEONTIC BREACHED:
     party
       R
@@ -237,7 +237,7 @@ breach-clocks.l4:208:1-210:23:
       MUST y
     before their deadline, which was at
       10
-breach-clocks.l4:212:1-214:23:
+breach-clocks.l4:213:1-215:23:
   DEONTIC BREACHED:
     party
       R
@@ -251,21 +251,7 @@ breach-clocks.l4:212:1-214:23:
       MUST y
     before their deadline, which was at
       10
-breach-clocks.l4:216:1-217:17:
-  DEONTIC BREACHED:
-    party
-      NEVERMATCHESPARTY
-    who did action
-      NEVERMATCHESACT
-    at
-      10
-    surpassed the deadline of party
-      Q
-    who had to do obligatory action
-      MUST y
-    before their deadline, which was at
-      5
-breach-clocks.l4:219:1-220:17:
+breach-clocks.l4:217:1-218:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -279,7 +265,21 @@ breach-clocks.l4:219:1-220:17:
       MUST x
     before their deadline, which was at
       5
-breach-clocks.l4:242:1-243:17:
+breach-clocks.l4:220:1-221:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      10
+    surpassed the deadline of party
+      Q
+    who had to do obligatory action
+      MUST y
+    before their deadline, which was at
+      5
+breach-clocks.l4:243:1-244:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -293,7 +293,7 @@ breach-clocks.l4:242:1-243:17:
       MUST x
     before their deadline, which was at
       8
-breach-clocks.l4:245:1-246:17:
+breach-clocks.l4:246:1-247:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -307,20 +307,20 @@ breach-clocks.l4:245:1-246:17:
       MUST x
     before their deadline, which was at
       8
-breach-clocks.l4:248:1-249:17:
+breach-clocks.l4:249:1-250:17:
   DEONTIC BREACHED:
     BREACH
     BY Carol
-breach-clocks.l4:251:1-252:17:
+breach-clocks.l4:252:1-253:17:
   DEONTIC BREACHED:
     BREACH
     BY Carol
-breach-clocks.l4:264:1-265:17:
+breach-clocks.l4:265:1-266:17:
   DEONTIC BREACHED:
     BREACH
     BY Alice
     BECAUSE "top"
-breach-clocks.l4:267:1-268:17:
+breach-clocks.l4:268:1-269:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -334,12 +334,12 @@ breach-clocks.l4:267:1-268:17:
       MUST y
     before their deadline, which was at
       5
-breach-clocks.l4:278:1-280:17:
+breach-clocks.l4:279:1-281:17:
   DEONTIC BREACHED:
     BREACH
     BY Alice
     BECAUSE "did"
-breach-clocks.l4:282:1-284:17:
+breach-clocks.l4:283:1-285:17:
   DEONTIC BREACHED:
     party
       Alice
@@ -353,7 +353,7 @@ breach-clocks.l4:282:1-284:17:
       MUST y
     before their deadline, which was at
       5
-breach-clocks.l4:289:1-290:17:
+breach-clocks.l4:290:1-291:17:
   DEONTIC BREACHED:
     BREACH
     BY Bob

@@ -7,8 +7,9 @@
 -- A breach names one failure, with two instants: when it took effect and when
 -- it came to light. A @RAND@ is lost at the earliest effective instant of its
 -- operands and an @ROR@ at the latest, worked out along the operand tree, and
--- its breach is that of the operand that fixes the instant; of two that fix it
--- together, the left one for a @RAND@ and the right one for an @ROR@.
+-- its breach is that of the operand that fixes the instant. Of two that fix it
+-- together, the one that came to light first is named, and of two that came to
+-- light together too, the left one, for a @RAND@ and for an @ROR@.
 --
 -- Each case is a tree of @RAND@ / @ROR@ over single obligations, every leaf a
 -- different party and action, and a trace of idle @WAITUNTIL@ events and acts.
@@ -17,8 +18,8 @@
 --
 --   * L0 — the instant is the tree's: with nobody acting and the trace past
 --     every deadline, a @RAND@ is lost at the earliest deadline below it and
---     an @ROR@ at the latest, worked out inside out, and the breach names the
---     leftmost leaf that sets it for a @RAND@ and the rightmost for an @ROR@.
+--     an @ROR@ at the latest, worked out inside out, and one event reveals them
+--     all, so the breach names the leftmost leaf that sets the instant.
 --   * L1 — the order of the operands decides only a tie: the tree and its
 --     mirror image (every node's operands swapped) give the same verdict and
 --     the same effective instant. (A compound still waiting prints its
@@ -30,11 +31,17 @@
 --     @HENCE@, where an idle event used to move the clock, is witnessed in
 --     @jl4/examples/ok/breach-clocks.l4@.)
 --   * L3 — a breach stays: a trace that is breached at an instant is still
---     breached at that instant, naming the same failure, when more events
---     follow. (That holds for these traces, which start at 0 and have no event
---     stamped before an obligation was entered. With one, an event can reveal a
---     miss floored to the entry while another operand's deadline lies between
---     the event and the entry, and a later event then names that operand.)
+--     breached at that instant when more events follow, and names the same
+--     failure. The cases start at 0 to 10, write @WITHIN@s from -10 to 12, so
+--     that some deadlines are before the start, and have events from -5 to 20,
+--     so that some are before the start. The failure named is the same except
+--     in one shape: a @RAND@ with an operand that holds an @ROR@. Such an
+--     operand can have lost an alternative and stand open; the @RAND@ is then
+--     reported with the other operand's breach, and when a later event ends the
+--     @ROR@ at the same instant, the alternative that was shown first is named.
+--     @unstable@ marks such a breach provisional and keeps the open operand;
+--     here it is dropped, so for that shape the instant is the same and the
+--     failure may not be.
 --   * L4 — nothing is observed before it took effect. (That holds for these
 --     traces, which start at 0 and have no event stamped earlier. An event
 --     stamped before an obligation was entered can reveal a miss that takes
@@ -51,6 +58,7 @@
 -- records, and an @ROR@'s right operand after the left is fulfilled.
 module BreachClocksSpec (spec) where
 
+import Control.Monad (unless)
 import Data.Foldable (for_)
 import Data.List (nub, sort, sortOn)
 import qualified Data.Text as Text
@@ -89,8 +97,8 @@ leaves = \ case
   Node _ l r  -> leaves l ++ leaves r
 
 -- | L0's oracle: the instant a tree with every leaf missed is lost at, and the
--- leaf that names the breach: of the leaves that set the instant, the leftmost
--- under a @RAND@ and the rightmost under an @ROR@.
+-- leaf that names the breach: of the leaves that set the instant, the leftmost,
+-- since one event shows every miss.
 oracle :: Tree -> (Integer, (Int, Integer))
 oracle = \ case
   Leaf i d -> (d, (i, d))
@@ -99,7 +107,7 @@ oracle = \ case
         (er, nr) = oracle r
         leftSets = case op of
           ValRAnd -> el <= er
-          ValROr  -> el > er
+          ValROr  -> el >= er
     in if leftSets then (el, nl) else (er, nr)
 
 -- | The tree as an L4 expression, every node bracketed.
@@ -131,8 +139,8 @@ traceLines = map \ case
   Act i t -> "  PARTY P" <> Text.pack (show i) <> " DOES a" <> Text.pack (show i) <> " AT " <> Text.pack (show t)
 
 -- | A module with one rule per expression and one #TRACE per (expression,
--- trace) pair.
-moduleFor :: [(Text.Text, [Ev])] -> Text.Text
+-- start, trace) triple.
+moduleFor :: [(Text.Text, Integer, [Ev])] -> Text.Text
 moduleFor cs = Text.unlines $
   [ "DECLARE Actor IS ONE OF P0, P1, P2, P3, P4, P5, P6, P7"
   , "DECLARE Action IS ONE OF a0, a1, a2, a3, a4, a5, a6, a7"
@@ -141,10 +149,10 @@ moduleFor cs = Text.unlines $
     [ [ "GIVETH A DEONTIC Actor Action"
       , "`c" <> Text.pack (show n) <> "` MEANS " <> expr
       , ""
-      , "#TRACE `c" <> Text.pack (show n) <> "` AT 0 WITH" ]
-      <> (if null evs then ["  (WAITUNTIL 0)"] else traceLines evs)
+      , "#TRACE `c" <> Text.pack (show n) <> "` AT " <> tshow start <> " WITH" ]
+      <> (if null evs then ["  (WAITUNTIL " <> tshow start <> ")"] else traceLines evs)
       <> [""]
-    | (n, (expr, evs)) <- zip [0 :: Int ..] cs ]
+    | (n, (expr, start, evs)) <- zip [0 :: Int ..] cs ]
 
 -- | What a run reports, reduced to what the laws compare.
 data Verdict
@@ -178,8 +186,12 @@ verdictOf res = case res.result of
 fixedNow :: UTCTime
 fixedNow = UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0)
 
+-- | Run each expression from time 0.
 runCases :: [(Text.Text, [Ev])] -> IO [Verdict]
-runCases cs = do
+runCases cs = runCasesAt [ (expr, 0, evs) | (expr, evs) <- cs ]
+
+runCasesAt :: [(Text.Text, Integer, [Ev])] -> IO [Verdict]
+runCasesAt cs = do
   cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
   case checkWithImports (vfsFromList []) (moduleFor cs) of
     Left errs -> do
@@ -200,15 +212,18 @@ next (Gen s) = let s' = (s * 6364136223846793005 + 1442695040888963407) `mod` (2
 below :: Integer -> Gen -> (Integer, Gen)
 below n g = let (x, g') = next g in (x `mod` n, g')
 
--- | A tree of 2 to 5 leaves with deadlines in [1, 12]; equal deadlines are
+-- | Where the generated deadlines and event times lie: from @lo@, @span@ values.
+data Range = Range { lo :: Integer, span' :: Integer }
+
+-- | A tree of 2 to 5 leaves with deadlines in the range; equal deadlines are
 -- common on purpose, since ties are where the order of the operands decides.
-genTree :: Gen -> (Tree, Gen)
-genTree g0 =
+genTree :: Range -> Gen -> (Tree, Gen)
+genTree deadlines g0 =
   let (k, g1) = below 4 g0
   in go (fromIntegral k + 2) 0 g1
   where
     go :: Int -> Int -> Gen -> (Tree, Gen)
-    go 1 i g = let (d, g') = below 12 g in (Leaf i (d + 1), g')
+    go 1 i g = let (d, g') = below deadlines.span' g in (Leaf i (d + deadlines.lo), g')
     go n i g =
       let (split, g1) = below (fromIntegral n - 1) g
           nl = fromIntegral split + 1
@@ -218,13 +233,13 @@ genTree g0 =
           (r, g4) = go (n - nl) (i + nl) g3
       in (Node op l r, g4)
 
--- | Up to four events at distinct times in [1, 20]: idle ticks, and acts by
--- leaves of the tree (on time or late).
-genTrace :: Tree -> Gen -> ([Ev], Gen)
-genTrace t g0 =
-  let (n, g1) = below 5 g0
-      (times, g2) = distinctTimes (fromIntegral n) [] g1
-      (evs, g3) = foldl step ([], g2) (sort times)
+-- | Some events at distinct times in the range, @fewest@ to @fewest + spread - 1@
+-- of them: idle ticks, and acts by leaves of the tree (on time or late).
+genTrace :: Range -> Integer -> Integer -> Tree -> Gen -> ([Ev], Gen)
+genTrace times fewest spread t g0 =
+  let (n, g1) = below spread g0
+      (stamps, g2) = distinctTimes (fromIntegral (n + fewest)) [] g1
+      (evs, g3) = foldl step ([], g2) (sort stamps)
   in (reverse evs, g3)
   where
     ls = leaves t
@@ -238,16 +253,42 @@ genTrace t g0 =
     distinctTimes :: Int -> [Integer] -> Gen -> ([Integer], Gen)
     distinctTimes 0 acc g = (acc, g)
     distinctTimes k acc g =
-      let (x, g') = below 20 g
-          v = x + 1
+      let (x, g') = below times.span' g
+          v = x + times.lo
       in if v `elem` acc then distinctTimes k acc g' else distinctTimes (k - 1) (v : acc) g'
 
+-- | Trees with deadlines in [1, 12] and up to four events in [1, 20], all
+-- counted from a start of 0.
 generated :: Int -> [(Tree, [Ev])]
 generated n = take n (go (Gen 20261009))
   where
-    go g = let (t, g1) = genTree g
-               (evs, g2) = genTrace t g1
+    go g = let (t, g1) = genTree (Range 1 12) g
+               (evs, g2) = genTrace (Range 1 20) 0 5 t g1
            in (t, evs) : go g2
+
+-- | Cases that start at 0 to 10, with a @WITHIN@ from -10 to 12, so that some
+-- deadlines are before the start, and one to four events from -5 to 20, so that
+-- some are before the start.
+generatedWide :: Int -> [(Integer, Tree, [Ev])]
+generatedWide n = take n (go (Gen 20261226))
+  where
+    go g = let (start, g1) = below 11 g
+               (t, g2) = genTree (Range (-10) 23) g1
+               (evs, g3) = genTrace (Range (-5) 26) 1 4 t g2
+           in (start, t, evs) : go g3
+
+-- | Whether a @RAND@ has an operand that holds an @ROR@: the shape in which a
+-- breach can be reported while an @ROR@ is still open (see L3).
+openRorShape :: Tree -> Bool
+openRorShape = \ case
+  Leaf {} -> False
+  Node ValRAnd l r -> hasRor l || hasRor r || openRorShape l || openRorShape r
+  Node ValROr l r  -> openRorShape l || openRorShape r
+  where
+    hasRor = \ case
+      Leaf {} -> False
+      Node ValROr _ _ -> True
+      Node ValRAnd l r -> hasRor l || hasRor r
 
 -- | An idle tick halfway between two events of the trace (or before the
 -- first), at a time no event has: L2's stutter.
@@ -303,12 +344,19 @@ spec = describe "a compound breach's report" do
       (n, withoutObservation a) `shouldBe` (n, withoutObservation b)
 
   it "L3: a trace breached at an instant is still breached at that instant, naming the same failure, when more events follow" do
-    let extended = [ (n, t, evs) | (n, (t, evs)) <- zip [0 :: Int ..] cs, not (null evs) ]
+    let ws = generatedWide 2000
         withMore evs = evs <> [Tick 100]
-    vs <- runCases (concat [ [(render t, evs), (render t, withMore evs)] | (_, t, evs) <- extended ])
-    for_ (zip extended (pairs vs)) \ ((n, _, _), (a, b)) -> case a of
-      Breached {} -> (n, withoutObservation b) `shouldBe` (n, withoutObservation a)
-      _           -> pure ()
+    vs <- runCasesAt (concat [ [(render t, start, evs), (render t, start, withMore evs)] | (start, t, evs) <- ws ])
+    let breached = [ (n, t, a, b) | (n, (_, t, _), (a@Breached {}, b)) <- zip3 [0 :: Int ..] ws (pairs vs) ]
+    -- most of the cases are breached as they stand
+    length breached `shouldSatisfy` (>= 1000)
+    for_ breached \ (n, t, a, b) -> do
+      -- still breached at that instant, with the same kind of failure
+      (n, kindAndInstant b) `shouldBe` (n, kindAndInstant a)
+      -- and the same failure, except where an ROR can have been open (see above)
+      unless (openRorShape t) $ (n, named b) `shouldBe` (n, named a)
+    -- the exception is not the rule: the cases outside it are many
+    length [ () | (_, t, _, _) <- breached, not (openRorShape t) ] `shouldSatisfy` (>= 500)
 
   it "L4: nothing is observed before it took effect" do
     vs <- runCases [ (render t, evs) | (t, evs) <- cs ]
@@ -352,13 +400,21 @@ spec = describe "a compound breach's report" do
       for_ (zip [0 :: Int ..] triples) \ (n, ts) -> let (l, r) = bracketings ts in (n, l) `shouldBe` (n, r)
       -- each operand is named by some triple, so the comparison is not of one answer
       length (nub (map (fst . bracketings) triples)) `shouldBe` 3
+    it ("L6: under " <> name <> ", of two that took effect together the one shown first is named, and the left one if they were shown together") do
+      let shown :: Int -> Rational -> Rational -> ReasonForBreach Int
+          shown i at seen = ExplicitBreach (Just i) Nothing (Just Timing {effective = at, observed = seen})
+      partyOf (combineBreach op (shown 0 5 9) (shown 1 5 7)) `shouldBe` Just 1
+      partyOf (combineBreach op (shown 0 5 7) (shown 1 5 9)) `shouldBe` Just 0
+      partyOf (combineBreach op (shown 0 5 7) (shown 1 5 7)) `shouldBe` Just 0
+      -- the instants it took effect decide before the instants it was shown
+      partyOf (combineBreach op (shown 0 5 7) (shown 1 6 3)) `shouldBe` (case op of ValRAnd -> Just 0; ValROr -> Just 1)
     it ("L6: under " <> name <> ", an operand with no instant comes before every instant, and two of them tie") do
       -- a RAND takes the earlier, so the operand with no instant; an ROR takes
-      -- the later, so the dated one; two with no instant tie, left for a RAND
-      -- and right for an ROR
+      -- the later, so the dated one; two with no instant tie, and the left one
+      -- is named, for a RAND and for an ROR
       let (noInstantFirst, noInstantSecond, bothNone) = case op of
             ValRAnd -> (Just 0, Just 1, Just 0)
-            ValROr  -> (Just 1, Just 0, Just 1)
+            ValROr  -> (Just 1, Just 0, Just 0)
       partyOf (combineBreach op (operand 0 Nothing) (operand 1 (Just 1))) `shouldBe` noInstantFirst
       partyOf (combineBreach op (operand 0 (Just 1)) (operand 1 Nothing)) `shouldBe` noInstantSecond
       partyOf (combineBreach op (operand 0 Nothing) (operand 1 Nothing)) `shouldBe` bothNone
@@ -377,6 +433,12 @@ spec = describe "a compound breach's report" do
     settled = \ case
       Other _ -> Other "still waiting"
       v       -> v
+    kindAndInstant = \ case
+      Breached {vKind, vEffective} -> Just (vKind, vEffective)
+      _                            -> Nothing
+    named = \ case
+      Breached {vNamed} -> Just vNamed
+      _                 -> Nothing
     withoutObservation = \ case
       v@Breached {} -> v {vObserved = Nothing}
       v             -> v

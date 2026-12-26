@@ -101,9 +101,9 @@ data ReasonForBreach a
     -- ^ revealing event's party, action and stamp (when the miss came to
     -- light); the party that owed the action, the action, and the deadline
     -- missed (a violated prohibition's own stamp); and when it took effect:
-    -- the deadline, floored at the clock the obligation counts from (one
-    -- entered after its deadline, and shown missed by its first event, fails
-    -- when it is entered), and a violating act's stamp
+    -- the deadline, floored at the obligation's entry (one entered after its
+    -- deadline fails when it is entered, whatever events come first), and a
+    -- violating act's stamp
   | ExplicitBreach (Maybe a) (Maybe a) (Maybe Timing)
     -- ^ optional party, optional reason, and its timing once a run has given
     -- it one
@@ -149,15 +149,19 @@ data Operand = LeftOperand | RightOperand
 -- LATER, because that is when its last alternative missed its chance. The
 -- compound's breach is the breach of the operand that fixes that instant, so
 -- it names one failure and is dated by it. When the two took effect together,
--- the left operand's is a @RAND@'s and the right operand's an @ROR@'s.
+-- the one that came to light first is named (the failure shown first), and if
+-- they came to light together too, the left operand's, for a @RAND@ and for an
+-- @ROR@.
 --
 -- A declared breach whose hand-off clock was not a number has no instant. It
 -- comes before every instant, and ties only with another that has none; as if
 -- it were in effect from the start, as a @BREACH@ at the top of a run is.
 --
--- The instants are totally ordered, so a @RAND@ takes the leftmost operand that
--- took effect earliest and an @ROR@ the rightmost that took effect latest, and
--- a chain of one operator gives the same breach however it is bracketed:
+-- The instants are totally ordered, and so are the pairs of an effective and an
+-- observed instant, so a @RAND@ takes the operand that took effect earliest, an
+-- @ROR@ the one that took effect latest, the one shown first of those that took
+-- effect together, and the leftmost of those, and a chain of one operator gives
+-- the same breach however it is bracketed:
 -- @(a OP b) OP c@ and @a OP (b OP c)@ are the same operand. @BreachClocksSpec@
 -- checks it over both bracketings of three operands, ties included, through
 -- @l4@'s evaluator and with the instants given directly.
@@ -165,11 +169,13 @@ datingOperand :: RBinOp -> ReasonForBreach a -> ReasonForBreach a -> (Operand, B
 datingOperand op l r = case compare (breachEffective l) (breachEffective r) of
   LT -> (whenLeftIsEarlier, False)
   GT -> (whenLeftIsLater, False)
-  EQ -> (tied, True)
+  EQ -> case compare (breachObserved l) (breachObserved r) of
+    LT -> (LeftOperand, True)
+    GT -> (RightOperand, True)
+    EQ -> (LeftOperand, True)
   where
     whenLeftIsEarlier = case op of ValRAnd -> LeftOperand;  ValROr -> RightOperand
     whenLeftIsLater   = case op of ValRAnd -> RightOperand; ValROr -> LeftOperand
-    tied              = case op of ValRAnd -> LeftOperand;  ValROr -> RightOperand
 
 -- | The breach of a compound whose operands are both breached
 -- ('datingOperand').

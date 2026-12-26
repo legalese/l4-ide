@@ -204,7 +204,7 @@ spec = describe "the deontic step log" do
         ]
 
   describe "5. two sides that breach at the same instant" do
-    it "an ROR is decided by the right side, by the tie-break" do
+    it "an ROR is decided by the left side, by the tie-break" do
       steps <- stepsOf 0 <$> runLogged (module'
         [ "c MEANS"
         , "  (PARTY Alice MUST deliver WITHIN 3)"
@@ -216,7 +216,7 @@ spec = describe "the deontic step log" do
         ])
       map (.dsOutcome) steps `shouldSatisfy` \ os -> case os of
         [Expired ToBreach 3, Expired ToBreach 3, Joined ConnOr note] ->
-          note.jnWinner == Just RightSide && note.jnTieBreak && isBreached note.jnResult
+          note.jnWinner == Just LeftSide && note.jnTieBreak && isBreached note.jnResult
         _ -> False
     it "an RAND is decided by the left side, by the tie-break" do
       steps <- stepsOf 0 <$> runLogged (module'

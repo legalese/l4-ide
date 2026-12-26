@@ -2,8 +2,8 @@
 -- them: what an earlier directive evaluated does not change the breach.
 -- `c` puts Alice's rule on both sides, so it names Alice whichever operand is
 -- taken. `cb` and `eb` put Alice's rule and Bob's, both due at 5, on the two
--- sides, so the breach shows which operand a tie takes: a RAND takes the left
--- one, Alice's, and an ROR the right one, Bob's.
+-- sides, so the breach shows which operand a tie takes: both are shown by the
+-- same event, so a RAND and an ROR take the left one, Alice's.
 -- `k` is 5, with thirty `+ 0`, each nested in the last, so that the memo that
 -- applies the operands of a RAND once keys it by where it is until it has been
 -- evaluated, and by its value after.

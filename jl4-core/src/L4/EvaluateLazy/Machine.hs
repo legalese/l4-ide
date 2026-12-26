@@ -408,6 +408,28 @@ peekClock rf = peekWHNF rf >>= pure . \ case
   Just (ValNumber t) -> Just t
   _                  -> Nothing
 
+-- | NOTE [The entry of an obligation]
+--
+-- An obligation is entered at the clock it is applied at. A deadline that has
+-- already passed by then (a negative @WITHIN@) is missed at the entry, not
+-- before the obligation existed, and the failure, and the rule that follows a
+-- @LEST@, count from there: the failure took effect at the later of the
+-- deadline and the entry, whichever events come first. An event stamped before
+-- the entry moves the clock the obligation counts its deadline from back to its
+-- own stamp, but it does not move the entry.
+--
+-- So the entry is kept apart from that clock. The first event an obligation
+-- sees binds it in the obligation's environment under 'entryUnique'. When the
+-- events run out, the residual keeps it there, and a call of EVALTRACE that
+-- goes on with the residual reads it back, so a stepped run counts from the
+-- same entry as one run. An obligation that has seen no event keeps none: it is
+-- entered at the clock of the call that applies it. A continuation after
+-- @HENCE@ or @LEST@ is a new obligation, entered at the clock it is handed, and
+-- ignores the entry of the one before it, which its environment still holds,
+-- because it has no deadline worked out yet.
+entryUnique :: Unique
+entryUnique = MkUnique 'l' 7 (toNormalizedUri (Uri "jl4:entry"))
+
 -- | A forced value read through to normal form WITHOUT forcing anything:
 -- every reference under it is peeked, and the answer is 'Nothing' as soon as
 -- one is still a thunk. This is what lets the log carry a party in the form
@@ -1675,15 +1697,14 @@ eventListKey' memoR reofferedR rf = do
 -- stepped on with one call of EVALTRACE folds its compounds as they are nested,
 -- as one run folds the contract as it was written.
 --
--- Which appearance is cut out ('cutOutRepeats'): that of the right operand
--- for a RAND and of the left for an ROR, so that the first copy stays under a
--- RAND and the last under an ROR, which is also the one the tie-break of a
--- both-breached compound reports when breaches tie (the left operand of a RAND,
--- the right of an ROR); except an object that is the last of the leaves that
--- the left operand still has and the first of those that the right operand
--- still has, once the repeats before it (in the order they come in the left
--- operand) have been cut out, which is cut out of the left for a RAND and of
--- the right for an ROR. LateEventScaleSpec's @z RAND ((z RAND t) RAND (y ROR y))@
+-- Which appearance is cut out ('cutOutRepeats'): that of the right operand, so
+-- that the first copy stays, under a RAND and under an ROR, which is also the
+-- one that a both-breached compound names when breaches tie (the one shown
+-- first, and then the left one); except an object that is the last of the
+-- leaves that the left operand still has and the first of those that the right
+-- operand still has, once the repeats before it (in the order they come in the
+-- left operand) have been cut out, which is cut out of the left. LateEventScaleSpec's
+-- @z RAND ((z RAND t) RAND (y ROR y))@
 -- is a contract of that shape.
 --
 -- What is checked, and what is not. LateEventScaleSpec, under "a residual that
@@ -1747,7 +1768,7 @@ internResidual env op l r = do
               atomicModifyIORef' memoR \ m ->
                 (m { residuals = IntMap.insertWith (<>) h [(key, v)] m.residuals }, ())
               pure v
-        (fromLeft, fromRight) = cutOutRepeats isAnd leavesL leavesR
+        (fromLeft, fromRight) = cutOutRepeats leavesL leavesR
     if null fromLeft && null fromRight
       then compound env l' r'
       else do
@@ -1761,16 +1782,15 @@ internResidual env op l r = do
 
 -- | The leaves of the left operand and of the right that are cut out, so that
 -- an object that is a leaf of both is a leaf of one (NOTE [One residual for the
--- same operand twice]): from the right operand for a RAND, so that the first
--- copy stays, and from the left for an ROR, so that the last stays; except that
--- an object that is the last of the leaves that the left operand still has and
--- the first of those that the right still has, once the repeats before it (in
--- the order they come in the left operand) have been cut out, is cut out of the
--- left for a RAND and of the right for an ROR.
+-- same operand twice]): from the right operand, so that the first copy stays,
+-- for a RAND and for an ROR; except that an object that is the last of the
+-- leaves that the left operand still has and the first of those that the right
+-- still has, once the repeats before it (in the order they come in the left
+-- operand) have been cut out, is cut out of the left.
 cutOutRepeats
-  :: Bool -> [(StableName WHNF, WHNF)] -> [(StableName WHNF, WHNF)]
+  :: [(StableName WHNF, WHNF)] -> [(StableName WHNF, WHNF)]
   -> ([(StableName WHNF, WHNF)], [(StableName WHNF, WHNF)])
-cutOutRepeats isAnd leavesL leavesR = go leavesL leavesR [] [] repeats
+cutOutRepeats leavesL leavesR = go leavesL leavesR [] [] repeats
   where
     -- the leaves of the left operand that the right has too, in the order the
     -- left has them, found with one table of the names of the smaller side by
@@ -1790,7 +1810,7 @@ cutOutRepeats isAnd leavesL leavesR = go leavesL leavesR [] [] repeats
     memberOf sn table = maybe False (sn `elem`) (IntMap.lookup (hashStableName sn) table)
     go _ _ fromLeft fromRight [] = (reverse fromLeft, reverse fromRight)
     go ls rs fromLeft fromRight (leaf@(sn, _) : rest)
-      | adjacent == isAnd = go (filter ((/= sn) . fst) ls) rs (leaf : fromLeft) fromRight rest
+      | adjacent = go (filter ((/= sn) . fst) ls) rs (leaf : fromLeft) fromRight rest
       | otherwise = go ls (filter ((/= sn) . fst) rs) fromLeft (leaf : fromRight) rest
       where
         adjacent = fmap fst (lastOf ls) == Just sn && fmap fst (listToMaybe rs) == Just sn
@@ -2514,6 +2534,14 @@ backwardContractFrame val = \ case
     stamp <- assertTime ev'time
     due' <- assertTime val
     time' <- assertTime time
+    -- NOTE [The entry of an obligation]
+    entry <- case due of
+      -- no event has been seen yet: the clock it was applied at is its entry
+      Left _ -> pure time'
+      -- a deadline already worked out: the entry was bound where the first
+      -- event was seen, and stays in the environment of what is left when the
+      -- events run out
+      Right _ -> fromMaybe time' . join <$> traverse peekClock (Map.lookup entryUnique env)
     let
       deadline = time' + due'
       -- NOTE: the new due is the current due minus the time that has passed
@@ -2548,12 +2576,11 @@ backwardContractFrame val = \ case
       -- discharged at the end of its window. Counting from the event would let
       -- a payment thousands of days late discharge a 14-day grace period.
       --
-      -- The clock is floored at the clock the obligation counts from, 'time'':
-      -- one that was already past its deadline when it was entered (a computed
-      -- negative WITHIN) and is shown missed by its first event fails when it
-      -- is entered, not before it existed, and its breach says so ("but was only
-      -- entered at, and so failed at"). An event stamped before the entry moves
-      -- 'time'' back to its own stamp, and then the floor is idle.
+      -- The clock is floored at the entry of the obligation: one that was
+      -- already past its deadline when it was entered (a computed negative
+      -- WITHIN) fails when it is entered, not before it existed, and its breach
+      -- says so ("but was only entered at, and so failed at"), whatever events
+      -- come first (NOTE [The entry of an obligation]).
       --
       -- Termination. Because a continuation counts from the missed deadline,
       -- its own deadline can lie BEFORE the re-offered event's stamp, so the
@@ -2589,7 +2616,7 @@ backwardContractFrame val = \ case
               ev <- eventKeyAt stamp mParty ev'act
               norm' <- either (const (pure norm)) (`naming` norm) party
               tellDeonticStep (plainStep (Just time') (Just ev) WitnessedOnly norm' (Expired branch deadline))
-        let floored = max deadline time'
+        let floored = max deadline entry
             reoffer followup' = do
               let highWater = maybe time' (.highWater) ev'reoffered
                   stalled = maybe 0 (.stalled) ev'reoffered
@@ -2634,7 +2661,15 @@ backwardContractFrame val = \ case
         -- NOTE: we have observed the event and do not branch, either, the
         -- only thing that may now happen is that we try a new event. Hence we
         -- drop the ev'time, set our time to ev'time and set our due to the new due
-        pushCFrame (Contract6 PartyWHNF {time = ev'time, due = Right $ ValNumber newDue, ..})
+        --
+        -- The first event also binds the entry (NOTE [The entry of an
+        -- obligation]), so that the residual keeps it.
+        env' <- case due of
+          Left _ -> do
+            entryRef <- allocateValue (ValNumber entry)
+            pure (Map.insert entryUnique entryRef env)
+          Right _ -> pure env
+        pushCFrame (Contract6 PartyWHNF {time = ev'time, due = Right $ ValNumber newDue, env = env', ..})
         maybeEvaluate env party
   Contract6 PartyWHNF {..} -> do
     -- the party is forced now; every later frame's key knows the bearer
@@ -2779,14 +2814,13 @@ backwardContractFrame val = \ case
       -- the EARLIER of the two, because the first failure already loses the
       -- conjunction, and an ROR at the LATER, because that is when the last
       -- alternative missed its chance. The breach is that of the operand that
-      -- fixes the instant. If both took effect together we return an
-      -- arbitrary one (consistently with CSL): the left operand for RAND, the
-      -- right for ROR. A breach with no instant (a declared BREACH whose
-      -- hand-off clock was not a number) comes before every instant
-      -- ('datingOperand'), as if it were in effect from the start. Nothing
-      -- else decides it, not even the stamps of the events that revealed the
-      -- failures, so a chain of RANDs or of RORs gives the same breach
-      -- however it is bracketed.
+      -- fixes the instant. If both took effect together, it is the one that
+      -- came to light first (the failure shown first), and if both came to
+      -- light together too, the left operand. A breach with no instant (a
+      -- declared BREACH whose hand-off clock was not a number) comes before
+      -- every instant ('datingOperand'), as if it were in effect from the
+      -- start. Nothing else decides it, so a chain of RANDs or of RORs gives
+      -- the same breach however it is bracketed.
       let (operand, tieBreak) = datingOperand op r1 r2
           (reason, side) = case operand of
             LeftOperand  -> (r1, LeftSide)
@@ -2816,10 +2850,13 @@ backwardContractFrame val = \ case
     -- more specifically, with this assumption, there's no
     -- possibility for future events to advance a possible
     -- remaining obligation while changing the blame assignment
-    -- (the exception is a miss revealed by an event stamped before the
-    -- obligation was entered, whose effective instant is floored to the entry:
-    -- another operand with a deadline between the two is dated earlier when a
-    -- later event reveals it, and is then the blame; see 'datingOperand')
+    -- (the exception is an operand that is an ROR with an alternative already
+    -- lost and another still open: when a later event loses it at this
+    -- breach's instant, the alternative that was shown first, if it was shown
+    -- before this breach, or with it and stands to the left, is named instead,
+    -- as 'datingOperand' orders them. That breach is provisional on
+    -- @unstable@, which keeps the open operand and marks the breach; here the
+    -- operand is dropped, so a stepped run can differ from one run)
     -> do
       whenDeonticLog \ _ -> do
         summary <- breachSummary reason
