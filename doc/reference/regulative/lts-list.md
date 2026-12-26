@@ -117,7 +117,7 @@ Here the tenant had to pay rent by day 7, or the landlord has to repair by day 1
 ```
 
 - When every alternative is missed, the contract is breached, and **Standing** names one of the breaches.
-- With three or more alternatives, missed ones that are bracketed together share one entry.
+- With three or more alternatives, missed ones that are bracketed together share one entry, which names only one of them. Without brackets, the last two count as bracketed together.
 - With `RAND`, every duty counts, so one missed duty breaches the contract.
 
 See [RAND and ROR](consequences.md#rand-and-ror).
@@ -166,7 +166,7 @@ If you write a program that reads it:
 - An entry in `owed` with the kind `lapsed` is a missed alternative. Several can share one entry, so do not count them.
 - The same action can appear as `payment 100` and as `payment OF 100`.
 - A breach lists its failures under `names`, and `anchor` says which of them the other keys describe, counting from 0.
-- A broken prohibition is a breach whose `missed` starts with `MUST NOT`.
+- A broken prohibition has a `missed` that starts with `MUST NOT`. If the rule has its own `LEST BREACH`, there is no `missed`, only the `party` named after `BY` and the `reason` given after `BECAUSE`.
 
 ## Limits
 
