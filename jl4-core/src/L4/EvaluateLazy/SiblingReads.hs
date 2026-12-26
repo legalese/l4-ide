@@ -789,7 +789,7 @@ checkNormRead pat cell d site inst st
     conflict = listToMaybe
       [ normRefusal inst st cell s r w
       | w0 <- toList cl.clWrites <> toList wild.clWrites, Just (s, r, w) <- [apart st theRead w0]
-      , inPast d w, not (precedes s w r) ]
+      , inPast d w, not (precedes s w r), not (asksFirst st s theRead) ]
 
 -- | The cell of a compound's outcome (an @AND@\/@OR@ reduced, an @EVERY@
 -- barrier released or failed): an entry for no action, which any read of the
@@ -830,7 +830,16 @@ checkNormWrite isArming cell seen site inst st
     conflict = listToMaybe
       [ normRefusal inst st c s r w
       | (c, r0) <- readsToCheck, Just (s, r, w) <- [apart st r0 theWrite]
-      , Just d <- [r.acSeen], inPast d w, not (precedes s r w) ]
+      , Just d <- [r.acSeen], inPast d w, not (precedes s r w)
+      -- what the part of an UNTIL does at an event comes after what its ending lines
+      -- have asked there. An entry for an earlier instant would have been missed
+      , not (asksFirst st s r0 && maybe True (>= d) w.acSeen) ]
+
+-- | Was this read made in an ending line of the @UNTIL@ with this scope? Those lines
+-- look at an act before the part does, and after every deadline that the event shows
+-- has passed, whichever way the contract is written (UNTIL-SPEC §2).
+asksFirst :: SiblingState -> Int -> Access -> Bool
+asksFirst st s r = maybe False ((== "UNTIL") . (.scOp)) (IntMap.lookup s st.ssScopes) && maybe False (> 0) (lookup s r.acPath)
 
 -- | Whether the first access was made strictly before the second, where the
 -- compound with scope @s@ parts them. An entry of the log is ordered by its

@@ -249,6 +249,9 @@ data NormKey = MkNormKey
     -- earlier @EVALTRACE@ returned) and this one applies to more events. That
     -- entry's 'Waiting' step then says where the earlier run ended, and not
     -- where the contract stands
+  , nkPower :: !Bool
+    -- ^ a line that ends a part of the contract: it is a power and no norm, so the norm
+    -- log has no entry for it (UNTIL-SPEC §8)
   , nkAside :: !Bool
     -- ^ no norm of anybody's, but the count of a last day, or a withdrawal that
     -- is waited for only to say that it came too late ("L4.EvaluateLazy.Endings"):

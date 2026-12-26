@@ -112,7 +112,7 @@ breachedEntry origin named effective observed = MkNormEntry
 -- | The fates one logged step writes, if any.
 fatesOfStep :: DeonticStep -> [NormEntry]
 fatesOfStep s
-  | Just k <- s.dsNorm, k.nkAside = []
+  | Just k <- s.dsNorm, k.nkAside || k.nkPower = []
   | otherwise = case (s.dsNorm, s.dsOutcome) of
   (Nothing, Joined op note) -> joinedEntry op note
   (Nothing, _)              -> []

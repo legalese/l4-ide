@@ -147,6 +147,7 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **A norm that an ending dropped answers "no" to all nine words.**
   When [`UNTIL` or `EXPIRES`](UNTIL.md) ends a part of a contract, what was pending in it is neither outstanding nor failed, and no word asks about it (assumed, not ruled, 2026-12-27).
   A reparation that the ending keeps is still the same norm, and one whose next step the ending dropped is not a repair.
+  The ending line itself is a power and not a permission, so no question sees it either: ask whether the contract has ended by what follows the ending.
 - **A permission with no `WITHIN` never lapses.**
   An unused right stays `OUTSTANDING`, so "was it not used" is `NOT EXERCISED` as at an instant, and not `LAPSED` (measured 2026-12-26: `LAPSED` on a `MAY` with no deadline stayed false at an event at 50).
 - **Not askable, because the record does not keep it** (Meng, card STATES, condition 3, 2026-12-26): whether a violated prohibition was made good; whether a right was claimed without its conditions being met, which leaves no trace; which emergency or which right it was, because the arguments of an action are not compared (`pay _` asks about every `pay`).

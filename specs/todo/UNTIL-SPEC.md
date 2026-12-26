@@ -511,10 +511,12 @@ Built: the language, with each ending line's own `HENCE` and `EXPIRES AFTER`; th
   A selection of the contracts is `jl4-core/test/golden/endings-cases.l4`, picked so that each of the twelve gets at least four of them wrong; `EndingsSpec` runs it.
 - **What a note says.** Which duties ended unfinished and which are kept, by whom and by when, with values and not the names of variables; what would have come next after a kept remedy, or after an ending inside a part that was ended first; that all was done before the ending came; that a withdrawal came too late; that a notice ends nothing.
 - **What the norm log says of an ending** (`NORM-LOG-SPEC.md`; assumed, not ruled, 2026-12-27).
-  What waits in the part and is not kept gets a fate of its own, `dropped`, and so do the ending lines that did not end it.
+  What waits in the part and is not kept gets a fate of its own, `dropped`.
   No word of a read sees that state, and it repairs nothing.
   What is kept goes on as the norm it was.
-  A drop is written as the act of the whole `UNTIL`, after everything its ending lines have read, so an ending line may read about the part it ends.
+  An ending line is a power and no norm (§2), so it has no entry.
+  Ending lines look at an act before the part does, and after the deadlines that the event shows have passed, so a read in one of them about the part has one answer, and is not refused as a read beside a sibling's entry would be.
+  It is refused where a side of the part has not been run (item 5 below).
 - **An `ROR` with a side that refuses** holds the refusal (card S1 in `NORM-LOG-SPEC.md`), so the order of §2 holds inside it.
   A refusal in a part, outside an `ROR`, is the answer of the whole.
 

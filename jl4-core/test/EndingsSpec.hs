@@ -414,6 +414,35 @@ spec = do
         ] \ (word, part, events, wanted) -> do
           text <- byCause word part events
           (word, events, if wanted then ends text else runsOn text) `shouldBe` (word, events, True)
+      -- an act that came too early ends nothing, and the contract goes on
+      byCause "EVER FAILED" paid [terminates "10", "PARTY Provider DOES pay AT 11", "PARTY Customer DOES inspect AT 12"] `shouldReturn` ["FULFILLED"]
+      late <- byCause "EVER FAILED" paid [terminates "10", "(WAITUNTIL 11)", terminates "12"]
+      late `shouldSatisfy` ends
+    it "is a power and no permission: no read of the norm log sees an ending line" $
+      for_ [("EXERCISED", ["PARTY Q DOES stop AT 5"]), ("OUTSTANDING", ["(WAITUNTIL 5)"])] \ (word, earlier) -> do
+        results <- ran $ T.unlines $
+          [ "DECLARE Party IS ONE OF P, Q, R", "DECLARE Act IS ONE OF go, stop, ask"
+          , "GIVETH A DEONTIC Party Act", "part MEANS", "  UNTIL PARTY Q DOES stop", "    (PARTY P MUST go WITHIN 50) RAND (PARTY Q MAY stop WITHIN 2)"
+          , "GIVETH A DEONTIC Party Act", "c MEANS part RAND (PARTY R MUST ask PROVIDED " <> word <> " (PARTY Q MAY stop) WITHIN 3)", "#TRACE c AT 0 WITH" ]
+          <> map ("  " <>) (["(WAITUNTIL 3)"] <> earlier <> ["PARTY R DOES ask AT 6", "(WAITUNTIL 7)"])
+        map (T.isPrefixOf "DEONTIC BREACHED" . fst) results `shouldBe` [True]
+    it "lets two ending lines ask about one duty, also on the day the contract starts" $ do
+      let contract day =
+            [ "DECLARE Party IS ONE OF P, Q", "DECLARE Act IS ONE OF go, pay, stop", "GIVETH A DEONTIC Party Act", "c MEANS"
+            , "  UNTIL PARTY Q DOES stop PROVIDED EVER FAILED (PARTY P MUST go) HENCE (PARTY P MUST pay WITHIN 5)"
+            , "  UNTIL PARTY Q DOES stop PROVIDED OUTSTANDING (PARTY P MUST go) HENCE (PARTY Q MUST pay WITHIN 5)"
+            , "    PARTY P MUST go WITHIN 10 LEST PARTY P MUST go WITHIN 5", "#TRACE c AT 0 WITH", "  PARTY Q DOES stop AT " <> day ]
+      for_ ["0", "1"] \ day -> do
+        results <- ran (T.unlines (contract day))
+        map fst results `shouldBe` ["PARTY Q MUST pay WITHIN 5 HENCE FULFILLED"]
+    it "does not answer a read in an ending line while a side of the part has not been run" $ do
+      r <- checkedText $ T.unlines
+        [ "DECLARE Party IS ONE OF P, Q, R", "DECLARE Act IS ONE OF go, pay, stop", "ASSUME unsupplied IS A NUMBER", "GIVETH A DEONTIC Party Act", "c MEANS"
+        , "  UNTIL PARTY Q DOES stop PROVIDED OUTSTANDING (PARTY R MUST pay)"
+        , "    (PARTY P MUST go WITHIN 20 HENCE PARTY P MAY pay WITHIN unsupplied) ROR (PARTY R MUST pay WITHIN 30)", "#TRACE c AT 0 WITH", "  PARTY Q DOES stop AT 6" ]
+      cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 31) 0)) apiDefaultPolicy
+      (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+      T.unwords (map prettyEvalDirectiveResult results) `shouldSatisfy` ("the record does not have the second side yet. Supply the input." `T.isInfixOf`)
     it "says that it could not tell, when a notice may have come after all was done" $ do
       let contract x =
             [ "DECLARE Party IS ONE OF P, Q, R", "DECLARE Act IS ONE OF go, pay, fix, stop", "ASSUME unsupplied IS A NUMBER"

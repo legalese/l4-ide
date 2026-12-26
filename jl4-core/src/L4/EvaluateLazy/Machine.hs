@@ -566,8 +566,6 @@ data Closing = MkClosing
     -- ^ what has no date has been told of the last day
   , shownBy  :: Maybe Rational
     -- ^ when the event in hand happened, which is after the last day that it shows is over
-  , others   :: [NormKey]
-    -- ^ the ending lines that did not end it, and can no longer be used
   , dayAhead :: Bool
     -- ^ a last day that something follows was still to come, so the part was not over
     -- even if all in it was done
@@ -1427,7 +1425,7 @@ inOwnRun outcome = do
 -- the norm, when one did (N3, review of P1 W2): the norm took effect at the
 -- hand-off clock and was seen on that event, which for a @LEST@ is later.
 tellArmed :: DeonticLog -> NormKey -> Reference -> Maybe Rational -> Eval ()
-tellArmed l norm time handoff = unless norm.nkAside do
+tellArmed l norm time handoff = unless (norm.nkAside || norm.nkPower) do
   at <- peekClock time
   -- N18: the path is taken where the norm is armed, not where a waiting row
   -- is written, which may be while another operand runs
@@ -1885,7 +1883,7 @@ armObligation time clock events = \ case
         armed = Map.findWithDefault time lifecycleArmedUnique env0
     -- P2b: this is the ENTRY into the obligation's site — the activation
     -- the step log's key counts. Lazy when the log is off.
-    norm <- armNormKey (isCount lest || isLate followup) env0 party act
+    norm <- armNormKey (isJust (endsPart followup) || isNotice followup) (isCount lest || isLate followup) env0 party act
     fixed <- fixedLeft env0
     noteHandoff (rangeOf act)
     noteArming act
@@ -2151,8 +2149,8 @@ leaveRelookScope = whenDeonticLog \ l -> liftIO (modifyIORef' l.dlRelookScope (d
 -- @App1@ arm below). With the log off this is a lazy record that nothing
 -- forces; with it on, the site's activation counter is bumped and the cast
 -- register consulted for §4.9's per-member identity.
-armNormKey :: Bool -> Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
-armNormKey isAside env party act = do
+armNormKey :: Bool -> Bool -> Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
+armNormKey isPower isAside env party act = do
   mlog <- asks (.deonticLog)
   let site   = rangeOf act
       arrived = either (const Nothing) (Just . partyKeyWHNF) party
@@ -2208,7 +2206,7 @@ armNormKey isAside env party act = do
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
     , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
-    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes, nkAside = isAside }
+    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes, nkPower = isPower, nkAside = isAside }
 
 -- | The value of a party written as a constructor that takes nothing, when the
 -- environment already holds it evaluated. Peeked, never forced. A name that is
@@ -2338,7 +2336,7 @@ armJoinKey kept env d = do
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
     , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
-    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing, nkAside = False }
+    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing, nkPower = False, nkAside = False }
 
 -- | Register an @EVERY@'s cast, so each member's obligation can find its
 -- membership when it is armed ('armNormKey'). A barrier's arm count starts
@@ -3632,6 +3630,12 @@ finishNormRead word d who modal con branch site = do
         "a norm-log read (" <> readWordText word <> ") cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds "
         <> Text.pack (show (length before)) <> (if length before == 1 then " entry for `" else " entries for `") <> acts <> "` that the read matches, so what it says could turn on " <> (if length before == 1 then "it. " else "them. ")
         <> "Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter."
+      -- an ending line asks about the part it ends, and a side of that which has not
+      -- started has written nothing
+      unseen <- unseenInPart (const True)
+      when unseen $ userException $ UserError $
+        "a norm-log read (" <> readWordText word <> ") cannot be answered: it is asked in a line that ends a part of the contract, and an AND or OR in that part runs one side after the other,"
+        <> " because a side could read an input that nobody supplied, so the record does not have the second side yet. Supply the input."
       -- filed under each action the answer depends on (review of 2026-12-26, F1)
       for_ (NormRead.readCells word pat entries) \ cell ->
         siblingCheck (checkNormRead acts cell d site)
@@ -4691,10 +4695,6 @@ untilSettle ls = case slotsOf ls of
     | ValFulfilled <- shownValue part, or [ countsDown po.poFrames | SlotPaused po <- closings ] -> lockstepGoOn ls
     | ValFulfilled <- shownValue part, not (or [ hasCount v | SlotDone v <- closings ]) -> do
         noteOwnEnd ls closings
-        setDyn ls.lsBase
-        for_ (join ls.lsCell) \ event -> peekWHNF event >>= traverse_ \ case
-          ValEvent _ _ t -> peekClock t >>= \ now -> tellDropped t now (concat [ waitingNorms po.poFrames | SlotPaused po <- closings ])
-          _              -> pure ()
         for_ closings \ case
           SlotPaused po -> dropPaused po
           SlotDone v    -> noteDropped [v]
@@ -4802,7 +4802,7 @@ closePart closeEnv follows at after how = do
         _                          -> pure ()
       shownBy <- maybe (pure Nothing) peekStamp (join ls.lsCell)
       let slots = Seq.mapWithIndex (\ j sl -> if j > 0 then SlotDone ValFulfilled else sl) ls.lsSlots
-      lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, shownBy, others = concat [ waitingNorms po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ], asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ]), dayAhead = or [ countsDown po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ]}}
+      lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, shownBy, asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ]), dayAhead = or [ countsDown po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ]}}
     _ -> internalException $ RuntimeTypeError "a closing line outside its UNTIL"
   where
     -- the second side of an ROR that runs one after the other, begun because the first
@@ -4847,14 +4847,14 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
   -- which is known only now
   Just (SlotDone part) | ByAct <- closing.how, ValFulfilled <- shownValue part, not closing.dayAhead -> do
     setDyn ls.lsBase
-    tellDropped closing.at closing.shownBy closing.others
+    tellDropped closing.at closing.shownBy
     linkGate closing.after ls.lsStream
     when (isJust (somethingOf =<< closing.follows)) (tellNote doneBefore)
     setDyn ls.lsBase
     continueBackward ValFulfilled
   Just (SlotDone part) -> do
     setDyn ls.lsBase
-    tellDropped closing.at closing.shownBy closing.others
+    tellDropped closing.at closing.shownBy
     -- what is kept is armed again below, for the events after this one
     noteDropped [part]
     if isNothing (lastDayOf closing.how)
@@ -4914,11 +4914,11 @@ lateSides = traverse \ frame -> case frame of
 -- it is written as the act of the whole @UNTIL@ and not of a side of it: a read in an
 -- ending line is no read beside a sibling's write (NORM-LOG-SPEC N19). The dynamic state
 -- is the compound's.
-tellDropped :: Reference -> Maybe Rational -> [NormKey] -> Machine ()
-tellDropped at' shownBy others = whenDeonticLog \ l -> do
+tellDropped :: Reference -> Maybe Rational -> Machine ()
+tellDropped at' shownBy = whenDeonticLog \ l -> do
   inPart <- liftIO (readIORef l.dlEnding)
   liftIO (writeIORef l.dlEnding Nothing)
-  let dropped = reverse (maybe [] snd inPart) <> others
+  let dropped = reverse (maybe [] snd inPart)
   unless (null dropped) do
     noteClock at'
     at <- peekClock at'
@@ -4929,29 +4929,25 @@ tellDropped at' shownBy others = whenDeonticLog \ l -> do
 -- cannot tell, and says so (UNTIL-SPEC §8, item 5).
 noteUnseenSide :: Reference -> Machine ()
 noteUnseenSide time = do
-  stack <- liftIO . readIORef =<< asks (.stack)
-  let part = listToMaybe [ po | Lockstep ls <- stack.frames, ls.lsOp == ValRUntil, maybe False (> 0) ls.lsRunning, SlotPaused po <- take 1 (slotsOf ls) ]
-  when (maybe False (any unseen . (.poFrames)) part) do
+  unseen <- unseenInPart (== ValROr)
+  when unseen do
     at <- peekClock time
     inst <- instantRenderer
     tellNote $ "The notice" <> foldMap (\ t -> " at " <> inst t) at <> " is taken to count, and that may be wrong: an ROR in the part it is to end runs one side after the other,"
       <> " because a side could read an input that nobody supplied, and L4 has not looked at the second side yet."
       <> " If all of that side was done before the notice, the part was over and the notice ends nothing. Supply the input to be sure."
+
+-- | Is an ending line running now, over a part that holds a compound of this kind which
+-- runs one side after the other and has not started the second?
+unseenInPart :: (RBinOp -> Bool) -> Machine Bool
+unseenInPart kind = do
+  stack <- liftIO . readIORef =<< asks (.stack)
+  pure (or [ any unseen po.poFrames | Lockstep ls <- stack.frames, ls.lsOp == ValRUntil, maybe False (> 0) ls.lsRunning, SlotPaused po <- take 1 (slotsOf ls) ])
   where
     unseen = \ case
-      ContractFrame (RBinOp1 MkRBinOp1 {op = ValROr}) -> True
+      ContractFrame (RBinOp1 MkRBinOp1 {op}) -> kind op
       Lockstep ls -> or [ any unseen po.poFrames | SlotPaused po <- slotsOf ls ]
       _ -> False
-
--- | The norms that wait in these frames, in the order of the frames.
-waitingNorms :: [Frame] -> [NormKey]
-waitingNorms frames = concat (take 1 [ [k | not k.nkAside] | ContractFrame f <- frames, Just k <- [ofFrame f] ]) <> concat [ waitingNorms po.poFrames | Lockstep ls <- frames, SlotPaused po <- slotsOf ls ]
-  where
-    ofFrame = \ case
-      Contract1 f  -> Just f.norm
-      Contract5b f -> Just f.norm
-      Contract5c f -> Just f.look.norm
-      _            -> Nothing
 
 -- | What is kept of a part that is ended, given what it still waits for: a breach,
 -- and what is owed for an earlier failure ('Standing').

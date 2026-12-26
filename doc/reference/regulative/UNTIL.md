@@ -82,6 +82,7 @@ On day 30 itself, or before it, nothing has failed yet, so the same act ends not
 - `EVER FAILED` counts a failure that was made good later. `UNCURED` counts only one that was not.
 - The question is asked before the part has seen the act.
 - A contract that asks it has to be run in one go: a run that goes on from an earlier one stops at the question and says so.
+- It also stops, and says so, if an `ROR` in the part could read an input that nobody supplied.
 
 **Example file:** [until-for-cause-example.l4](until-for-cause-example.l4)
 
