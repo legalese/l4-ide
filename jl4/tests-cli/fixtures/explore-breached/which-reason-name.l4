@@ -1,6 +1,7 @@
 -- legalese/l4-ide#1225, case 3, found by its review: a BECAUSE that is a name which holds
 -- a text is read by the log (the name's own cell is handed over), so the two orders of
--- carol's acts are two states, and nothing is untried.
+-- carol's acts are two states. Sites that write names for their reasons are taken for alike
+-- (a name can hold the same text as another), so the graph says so (exit 2).
 
 IMPORT prelude
 

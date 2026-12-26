@@ -1,0 +1,31 @@
+-- legalese/l4-ide#1377: two BREACH sites that print the same party and reason. After
+--   carol stop AT 0, dave go AT 0, carol go AT 1, erin go AT 1   `l4 run` ends in BY erin;
+--   carol stop AT 0, carol go AT 1, dave go AT 1, erin go AT 1   `l4 run` names carol, dave and erin.
+-- The state keys a lost side's failure by the line it prints, so which of the two carol
+-- sites declared it is not in the key, and the graph joined histories that a run tells
+-- apart and named the wrong parties, with exit 0. The graph says now that the sites print
+-- alike (exit 2); the reader can give the breaches different BECAUSE texts.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, erin
+DECLARE Step IS ONE OF go, stop
+
+GIVETH A DEONTIC Person Step
+`nested` MEANS
+       ((PARTY carol MAY go WITHIN 10 HENCE BREACH BY carol BECAUSE "clause 3")
+         RAND (PARTY dave MAY go WITHIN 10 HENCE BREACH BY dave BECAUSE "clause 4"))
+  ROR  (PARTY carol MAY stop WITHIN 10 HENCE BREACH BY carol BECAUSE "clause 3")
+  ROR  (PARTY erin MAY go WITHIN 10 HENCE BREACH BY erin)
+
+#TRACE `nested` AT 0 WITH
+  PARTY carol DOES stop AT 0
+  PARTY carol DOES go AT 1
+  PARTY dave DOES go AT 1
+  PARTY erin DOES go AT 1
+
+#TRACE `nested` AT 0 WITH
+  PARTY carol DOES go AT 0
+  PARTY carol DOES stop AT 1
+  PARTY dave DOES go AT 1
+  PARTY erin DOES go AT 1

@@ -1,0 +1,23 @@
+-- legalese/l4-ide#1377: a rule that holds the BREACH, passed as a value to a rule that calls it on two sides: one site that runs twice
+-- (6 of 120 histories differ from `l4 run`, exit 0). Named now (exit 2).
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF go, stop, halt
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`may then breach` MEANS PARTY p MAY a WITHIN 10 HENCE BREACH BY p BECAUSE "x"
+
+GIVEN f IS A FUNCTION FROM Person AND Step TO DEONTIC Person Step
+GIVETH A DEONTIC Person Step
+`shape` MEANS
+       (f carol go)
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (f carol halt)
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+
+GIVETH A DEONTIC Person Step
+`four` MEANS `shape` `may then breach`
