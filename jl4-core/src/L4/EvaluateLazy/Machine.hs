@@ -1499,9 +1499,9 @@ tellFate e = do
   -- norms inside the compound can depend on, so it is filed under 'joinCell')
   let seen = case catMaybes [e.neEffective, e.neObserved] of { [] -> Nothing; ts -> Just (minimum ts) }
   case e.neActionHead of
-    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) cell seen Nothing)
+    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) False cell seen Nothing)
     Nothing | NormRead.isJoinOutcome e.neFate ->
-      siblingCheck (checkNormWrite False joinCell seen Nothing)
+      siblingCheck (checkNormWrite False (case e.neFate of { FateJoinedBreached _ -> True; _ -> False }) joinCell seen Nothing)
     Nothing -> pure ()
   store <- asks (.envLedger)
   liftIO (modifyIORef' store (storeAppendNorm e))

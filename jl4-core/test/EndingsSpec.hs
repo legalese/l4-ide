@@ -418,6 +418,18 @@ spec = do
       byCause "EVER FAILED" paid [terminates "10", "PARTY Provider DOES pay AT 11", "PARTY Customer DOES inspect AT 12"] `shouldReturn` ["FULFILLED"]
       late <- byCause "EVER FAILED" paid [terminates "10", "(WAITUNTIL 11)", terminates "12"]
       late `shouldSatisfy` ends
+    it "for cause leaves a breach that came before it as it was" $
+      for_
+        [ ("EVER FAILED (PARTY P MUST go)", "(PARTY P MUST go WITHIN 30) RAND (PARTY Q MUST pay WITHIN 60)", ["PARTY Q DOES stop AT 40"])
+        , ("EVER FAILED (PARTY P MUST go)", "(PARTY P MUST go WITHIN 30) RAND (PARTY Q MUST pay WITHIN 60)", ["(WAITUNTIL 31)", "PARTY Q DOES stop AT 40"])
+        , ("OUTSTANDING (PARTY Q MUST pay)", "(PARTY Q MUST pay WITHIN 60) RAND (PARTY P MUST go WITHIN 30)", ["PARTY Q DOES stop AT 40"])
+        , ("EVER FAILED (PARTY P MUST go)", "((PARTY P MUST go WITHIN 20) ROR (PARTY P MUST pay WITHIN 30)) RAND (PARTY Q MUST pay WITHIN 60)", ["PARTY Q DOES stop AT 40"])
+        , ("EVER FAILED (PARTY P MUST go)", "((PARTY P MUST go WITHIN 30) RAND (PARTY Q MUST pay WITHIN 60)) RAND (PARTY Q MUST pay WITHIN 70)", ["PARTY Q DOES stop AT 40"])
+        ] \ (asked, part, events) -> do
+          results <- ran $ T.unlines $
+            [ "DECLARE Party IS ONE OF P, Q", "DECLARE Act IS ONE OF go, pay, stop", "GIVETH A DEONTIC Party Act", "c MEANS"
+            , "  UNTIL PARTY Q DOES stop PROVIDED " <> asked, "    " <> part, "#TRACE c AT 0 WITH" ] <> map ("  " <>) events
+          (part, events, [ (T.isPrefixOf "DEONTIC BREACHED" t, "30" `T.isInfixOf` t) | (t, _) <- results ]) `shouldBe` (part, events, [(True, True)])
     it "is a power and no permission: no read of the norm log sees an ending line" $
       for_ [("EXERCISED", ["PARTY Q DOES stop AT 5"]), ("OUTSTANDING", ["(WAITUNTIL 5)"])] \ (word, earlier) -> do
         results <- ran $ T.unlines $

@@ -816,9 +816,10 @@ normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) 
 -- looked at until event 2), and a read forces it before it answers
 -- ('flushArmed'), so what a read sees does not depend on who writes it. It is
 -- recorded at the instant it holds from, and what is checked is a write at
--- that instant (review of 2026-12-26, F2).
-checkNormWrite :: Bool -> Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormWrite isArming cell seen site inst st
+-- that instant (review of 2026-12-26, F2). The second argument says that the entry is
+-- the breach of a compound.
+checkNormWrite :: Bool -> Bool -> Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormWrite isArming breached cell seen site inst st
   | not (inCompound st) = Right st
   | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now = Right st
   | otherwise = case conflict of
@@ -837,7 +838,12 @@ checkNormWrite isArming cell seen site inst st
       , Just d <- [r.acSeen], inPast d w, not (precedes s r w)
       -- what the part of an UNTIL does at an event comes after what its ending lines
       -- have asked there. An entry for an earlier instant would have been missed
-      , not (asksFirst st s r0 && maybe True (>= d) w.acSeen) ]
+      , not (asksFirst st s r0 && (maybe True (>= d) w.acSeen || breachesPart s w)) ]
+    -- An RAND says that it breached once its other side is done, which can be after an
+    -- ending line has asked. The answer does not matter then: a breach goes up through
+    -- every compound but an ROR, so the part had breached, and that stands
+    breachesPart s w = cell == joinCell && breached && not (any (isRor . fst) (takeWhile ((/= s) . fst) w.acPath))
+    isRor i = maybe True ((== "ROR") . (.scOp)) (IntMap.lookup i st.ssScopes)
 
 -- | Was this read made in an ending line of the @UNTIL@ with this scope? Those lines
 -- look at an act before the part does, and after every deadline that the event shows
