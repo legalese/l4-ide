@@ -178,6 +178,8 @@ The script registers your L4 functions with the browser's `document.modelContext
 }
 ```
 
+Set both in the same place, your user settings or the workspace's. If a workspace sets its own `jl4.serviceUrl`, the key in your user settings isn't sent there, so a repository you open can't collect it. To use your own key with a URL your team shares in workspace settings, set that same URL in your user settings too.
+
 ### L4 CLI
 
 The extension ships with the `l4` command-line tool for running L4 files, checking rules, deploying them (`l4 deploy`), and other workflows outside the editor.
