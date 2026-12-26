@@ -1,0 +1,98 @@
+-- Ending a contract that is running: UNTIL and EXPIRES.
+-- The page is until.md beside this file.
+
+DECLARE Party IS ONE OF Customer, Provider
+DECLARE Act IS ONE OF
+    `do the work`
+    pay
+    terminate
+    `return the deposit`
+    `cut off access`
+    `pay a termination fee`
+    `give notice` HAS `last day` IS A NUMBER
+    `withdraw the notice` HAS `day it named` IS A NUMBER
+
+§ `Ended by an act`
+
+GIVETH A DEONTIC Party Act
+`the services` MEANS
+  PARTY Provider MUST `do the work` WITHIN 30
+    HENCE `the services`
+    LEST PARTY Provider MUST pay WITHIN 14
+           LEST BREACH BY Provider BECAUSE "damages not paid"
+
+GIVETH A DEONTIC Party Act
+`the agreement` MEANS
+  UNTIL PARTY Customer DOES terminate
+    `the services`
+  HENCE PARTY Provider MUST `return the deposit` WITHIN 10
+          LEST BREACH BY Provider BECAUSE "deposit not returned"
+
+-- ended in the second round: the work that was next is dropped
+#TRACE `the agreement` AT 0 WITH
+  PARTY Provider DOES `do the work` AT 20
+  PARTY Customer DOES terminate AT 40
+  PARTY Provider DOES `return the deposit` AT 45
+
+-- ended after a failure: the damages for it are still owed
+#TRACE `the agreement` AT 0 WITH
+  PARTY Customer DOES terminate AT 40
+  PARTY Provider DOES `return the deposit` AT 45
+  WAITUNTIL 60
+
+§ `What is owed for work that was done`
+
+GIVETH A DEONTIC Party Act
+`pay for the work` MEANS
+  PARTY Provider MAY `do the work`
+    HENCE PARTY Customer MUST pay WITHIN 30
+            LEST BREACH BY Customer BECAUSE "price not paid"
+
+GIVETH A DEONTIC Party Act
+`the job` MEANS
+  (UNTIL PARTY Customer DOES terminate
+     PARTY Provider MUST `do the work` WITHIN 30)
+  RAND `pay for the work`
+
+-- the work was done at 20 and the contract ended at 25: the price is still owed
+#TRACE `the job` AT 0 WITH
+  PARTY Provider DOES `do the work` AT 20
+  PARTY Customer DOES terminate AT 25
+  WAITUNTIL 60
+
+§ `Several endings`
+
+GIVETH A DEONTIC Party Act
+`a year of services` MEANS
+  UNTIL PARTY Customer DOES terminate HENCE (PARTY Customer MUST `pay a termination fee` WITHIN 30)
+  UNTIL PARTY Provider DOES terminate HENCE (PARTY Provider MUST `return the deposit` WITHIN 10)
+  EXPIRES AFTER 365
+    `the services`
+
+#TRACE `a year of services` AT 0 WITH
+  PARTY Provider DOES terminate AT 12
+  PARTY Provider DOES `return the deposit` AT 15
+
+§ `Ended by a notice`
+
+GIVETH A DEONTIC Party Act
+`services on notice` MEANS
+  EXPIRES ON end
+    WHEN PARTY Customer DOES `give notice` end PROVIDED end AT LEAST (THE INSTANT PLUS 45)
+    UNLESS PARTY Customer DOES `withdraw the notice` end WITHIN 5
+      `the services`
+  HENCE PARTY Provider MUST `cut off access` WITHIN 1
+
+-- the services go on in the notice period, and end when the last day is over
+#TRACE `services on notice` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Provider DOES `do the work` AT 25
+  PARTY Provider DOES `do the work` AT 50
+  PARTY Provider DOES `cut off access` AT 61
+
+-- withdrawn in time: the services go on
+#TRACE `services on notice` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Customer DOES `withdraw the notice` 60 AT 12
+  PARTY Provider DOES `do the work` AT 25
+  WAITUNTIL 61
