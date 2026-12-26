@@ -43,7 +43,7 @@ import L4.Print (termNeedText)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange, prettySrcRangeM)
 import L4.Evaluate.ValueLazy (NF (..))
 import L4.EvaluateLazy.Machine (pattern ValFulfilled)
-import L4.Lts.Explore (PassedEvent (..), PassedKind (..), Start (..), TraceOrigin (..), defaultExploreOptions, historyPassedOver, keepCells, passedOverText, readSitesOf, startsFromTraces)
+import L4.Lts.Explore (PassedEvent (..), PassedKind (..), ReadSites (..), Start (..), TraceOrigin (..), defaultExploreOptions, historyPassedOver, keepCells, passedOverText, passedOverUncheckedNote, readSitesOf, startsFromTraces)
 import L4.Lts.WhatIf (Rig (..))
 import L4.Syntax (Expr (Event))
 
@@ -174,8 +174,11 @@ runFileWith noteConfig nfp = do
 -- (1.4%).
 --
 -- It is a note: the result, the other notes and the exit status are as they
--- were. A replay that fails or takes over a minute gives no note. Decided by
--- Claude 2026-12-23 (assumed, not ruled), pending Meng's review.
+-- were. A replay that fails or takes over a minute gives no note. A module
+-- that reads the norm log is not replayed (the replay cannot answer a read):
+-- under such a trace with an event the note says that the events passed over
+-- were not checked. Decided by Claude 2026-12-23 (assumed, not ruled),
+-- pending Meng's review.
 withHistoryNotes :: EvalConfig -> NormalizedUri -> [EvalDirectiveResult] -> Action [EvalDirectiveResult]
 withHistoryNotes cfg uri results
   | not (any fulfilled results) = pure results
@@ -197,12 +200,21 @@ withHistoryNotes cfg uri results
                 -- each of its events was read as taken by nobody
                 -- (legalese/l4-ide#1349; decided by Claude 2026-12-25, pending
                 -- Meng's review)
-                replayed <- liftIO (bestEffort (do
-                  fresh <- withRunStop rig.rigConfig
-                  timeout 60000000 (historyPassedOver defaultExploreOptions sites rig {rigConfig = fresh} s)))
-                pure case replayed of
-                  Just (Just (Just passed)) | Just note <- historyNote passed -> r {notes = r.notes <> [note]}
-                  _ -> r
+                --
+                -- A module that reads the norm log is not replayed: the replay
+                -- cannot answer a read, takes nothing, and would name every
+                -- event. The note says the check was not made, so the silence
+                -- of a contract that reads is not taken for a clean history
+                -- (decided by Claude 2026-12-27, pending Meng's review).
+                if sites.rsReadsNormLog
+                  then pure r {notes = r.notes <> [passedOverUncheckedNote]}
+                  else do
+                    replayed <- liftIO (bestEffort (do
+                      fresh <- withRunStop rig.rigConfig
+                      timeout 60000000 (historyPassedOver defaultExploreOptions sites rig {rigConfig = fresh} s)))
+                    pure case replayed of
+                      Just (Just (Just passed)) | Just note <- historyNote passed -> r {notes = r.notes <> [note]}
+                      _ -> r
               _ -> pure r
   where
     lineOf r = (.start.line) <$> r.range
