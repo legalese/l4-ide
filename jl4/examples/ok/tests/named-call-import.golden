@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+named-call-import.l4:6:1-54:
+  assertion satisfied
+named-call-import.l4:7:1-65:
+  assertion satisfied
+named-call-import.l4:8:1-49:
+  assertion satisfied
+named-call-import.l4:9:1-59:
+  assertion satisfied

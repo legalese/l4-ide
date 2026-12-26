@@ -1,18 +1,19 @@
 # Defaults without `TYPICALLY`
 
-**`TYPICALLY` and `WITHAL` are deprecated, to be removed.**
-Files that use them keep working: they still check and run as before.
-No date and no release has been set for the removal.
+**`TYPICALLY` and `WITHAL` have been removed.**
+A file that uses either does not check: the checker reports an error for each use, `check/typically-removed` or `check/withal-removed`, and the error ends with the address of this page.
+The words are still read, so that an old file gets that explanation and not a parse error.
 
-You are here because you want a rule to carry a usual value, such as "unless the lease says otherwise, the grace period is 5 days" or "the standard paint job has two coats", and you want to know what to write today.
-Perhaps you found `TYPICALLY` in an older file or on an older page.
-This page says what to write instead, shows each recipe on a file you can run, and says plainly which uses of `TYPICALLY` have no replacement yet.
+You are here because you want a rule to carry a usual value, such as "unless the lease says otherwise, the grace period is 5 days" or "the standard paint job has two coats", and you want to know what to write.
+Perhaps you found `TYPICALLY` in an older file or on an older page, or the checker sent you here.
+This page says what to write instead, shows each recipe on a file you can run, and says plainly which uses of `TYPICALLY` have no replacement.
 
-Removing `TYPICALLY` was decided on 2026-12-10 and described as a deprecation the next day; no date has been set for the removal itself.
+Meng ruled on 2026-12-26 that `TYPICALLY` and `WITHAL` are removed.
 `WITHAL` builds a record from the usual values that `TYPICALLY` gives its fields, so it goes with `TYPICALLY`.
-The record of the decision is at the head of `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md`.
-It says that what must be replaced is the author's ability to give an input a usual value, not the way `TYPICALLY` behaves.
-The pages [`TYPICALLY`](TYPICALLY.md) and [`WITHAL`](WITHAL.md) still describe how the two behave today, for a reader who has a file that uses them.
+The record of the earlier decision, of 2026-12-10, is at the head of `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md`.
+It says that what must be replaced is the author's ability to give an input a usual value, not the way `TYPICALLY` behaved.
+The pages [`TYPICALLY`](TYPICALLY.md) and [`WITHAL`](WITHAL.md) now say only that the two words are removed.
+Where this page describes the behaviour of a file that used them, it describes what that file did before the removal, and it is kept because it shows what changes when you move to a recipe.
 
 ## What to write instead
 
@@ -26,9 +27,10 @@ The record of the decision names `BUT WITH` (recipe 2) as the first alternative 
 | a record whose fields have usual values                            | a named standard value, and `BUT WITH` for the case that differs | [2](#2-a-record-whose-fields-have-usual-values)       |
 | a record whose field a caller may leave out                        | a `MAYBE` field, and a fallback in the rule                      | [2](#when-a-caller-may-leave-a-field-of-a-record-out) |
 | a fixed value that nobody overrides                                | a plain definition                                               | [3](#3-a-fixed-value-that-nobody-overrides)           |
+| a usual value on a section `GIVEN`                                 | a plain definition, or an input of each rule that needs it       | [3](#a-usual-value-on-a-section-given)                |
 | a usual value on a field of a choice that carries facts            | write every field wherever the choice is built                   | [4](#4-a-field-of-a-choice-that-carries-facts)        |
-| an `ASSUME` with a `TYPICALLY`                                     | move the `ASSUME` first, and drop the `TYPICALLY`                | [5](#5-an-assume-with-a-typically)                    |
-| a usual value on the input of a function written `GIVEN ... YIELD` | take the `TYPICALLY` off                                         | [6](#6-an-input-of-a-function-written-given--yield)   |
+| an `ASSUME` with a `TYPICALLY`                                     | delete the `TYPICALLY`; move the `ASSUME` to a section `GIVEN`   | [5](#5-an-assume-with-a-typically)                    |
+| a usual value on the input of a function written `GIVEN ... YIELD` | delete the `TYPICALLY`                                           | [6](#6-an-input-of-a-function-written-given--yield)   |
 
 ## 1. An input that a caller may leave out
 
@@ -85,7 +87,7 @@ $ l4 batch defaults-without-typically-maybe.l4 --inputs rent-cases.json
 
 A fact that a case leaves out is `NOTHING`, the rule falls back to 5, and the line says so under **`presumed`**: the answer rests on a fact nobody gave.
 The second case gave the fact, so nothing was presumed.
-The same three cases against the older file written with `TYPICALLY 5` give the same three answers and the same `presumed` lists.
+The same three cases against the older file written with `TYPICALLY 5` gave the same three answers and the same `presumed` lists.
 
 `--presumption hard` withdraws the presumption.
 A case that leaves the fact out is then refused, and the line names it:
@@ -142,7 +144,7 @@ Two things change loudly: L4 refuses the old call, and says what to change.
 - **A call in a file that names its inputs with `WITH` can no longer leave the input out.**
   `` `the rent is late` WITH `days since the rent was due` IS 7 `` is refused: ``you have not supplied these inputs: `grace period in the lease` of type MAYBE OF NUMBER``.
   Say `NOTHING`.
-  Only a case sent to `l4 batch` or to the **decision service**, the program that publishes rules for applications and AI agents to call, treats a fact it leaves out as `NOTHING` (for the service, as [the `TYPICALLY` page](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) describes).
+  Only a case sent to `l4 batch` or to the **decision service**, the program that publishes rules for applications and AI agents to call, treats a fact it leaves out as `NOTHING` (for `l4 batch`, see [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out); for the service, see [its documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs)).
   The older file accepted that `WITH` call, and its `#EVAL` printed `NOTE: grace period in the lease took its default 5`.
 
 These change without an error, because the file still checks and still answers:
@@ -278,6 +280,20 @@ The older form was an input, `` `days allowed` IS A NUMBER TYPICALLY 14 ``.
   For the older file, a case that left `days allowed` out came back with `"presumed":["days allowed"]`; for this file, `"presumed":[]`, and `days allowed` is no longer in the published schema.
   The answer is the same.
 
+### A usual value on a section `GIVEN`
+
+A section `GIVEN` is a `GIVEN` indented under a `§` heading, which declares a fact once for every rule in the section; see [The section `GIVEN`](../syntax/section-given.md).
+It used to take a `TYPICALLY`, which a call could override with `WITH`.
+A heading can no longer give a value that a call may override.
+There are two things to write instead:
+
+- **A plain definition**, `` `the rate` MEANS 3 ``, as in the recipe above, which no call can override.
+- **An input of each rule that needs it.**
+  Declare it in that rule's `GIVEN` (a rule written with `DECIDE` also names it in its head), and pass it at each call.
+  To let a caller leave it out, make it a `MAYBE` as in recipe 1.
+
+What each of the two does to a call that wrote `WITH` on the section's value is under [What has no replacement](#what-has-no-replacement-yet).
+
 ## 4. A field of a choice that carries facts
 
 A choice such as `Circle HAS radius IS A NUMBER` carries facts of its own.
@@ -292,13 +308,14 @@ GIVETH A Shape
 The whole file: [defaults-without-typically-enum.l4](defaults-without-typically-enum.l4).
 A construction that leaves a field out is refused, naming it, as in recipe 2.
 Nothing changes for a case sent to `l4 batch`: it always had to give every field of such a choice, and `{"s": {"Circle": {}}}` is refused with `Missing required field 's.Circle.radius' in JSON object` whether the file says `TYPICALLY 1` or not.
-The decision service refuses it too, as [the `TYPICALLY` page](TYPICALLY.md#on-a-field-of-an-alternative-that-carries-data) describes.
+The decision service refuses it too.
 What does change is the schema, which lists the field as `required` once the `TYPICALLY` is gone: for `radius` with `TYPICALLY 1`, `jl4-schema` writes `"radius": {"default": 1, "type": "number"}` and does not require it, and without the `TYPICALLY` it writes `"radius": {"type": "number"}` and requires it.
 
 ## 5. An `ASSUME` with a `TYPICALLY`
 
 On an `ASSUME`, a `TYPICALLY` was checked and recorded, but no run of the rules ever took it as the fact's value, and a case that left the fact out was refused, `Missing required field 'monthly rate' in JSON object`.
-So the first thing to do is what [`ASSUME`](ASSUME.md) says: move the `ASSUME` to a section `GIVEN` under the heading of the section whose rules read it, and write it without the `TYPICALLY`.
+So the checker's error for it says to delete the clause, and no answer changes.
+Then do what [`ASSUME`](ASSUME.md) says: move the `ASSUME` to a section `GIVEN` under the heading of the section whose rules read it, and write it without the `TYPICALLY`.
 A run of the file, and a case sent to `l4 batch`, then do what they did before:
 
 ```l4
@@ -308,31 +325,31 @@ A run of the file, and a case sent to `l4 batch`, then do what they did before:
 
 The whole file: [defaults-without-typically-assume.l4](defaults-without-typically-assume.l4).
 The older file and this one gave the same two lines under `l4 batch --continue-on-error`: the case without the rate was refused, and the case that gave 2 gave 20.
-An export still read the old clause: `l4 export docassemble` of the older file wrote `default: 3` for the question, and of this one it writes no default.
+An export read the old clause: `l4 export docassemble` of the older file wrote `default: 3` for the question, and of this one it wrote no default.
 
 Do not carry the `TYPICALLY` across to the `GIVEN`.
-The checker's warning for an `ASSUME` that carries a `TYPICALLY` shows a `GIVEN` line that leaves it off, and says that the `ASSUME` carries a default and that `TYPICALLY` is deprecated.
-The script `etc/migrate-assume.mjs`, which [`ASSUME`](ASSUME.md) names, does not leave it off: run with `--write --add-heading` on a copy of the older file, it wrote ``GIVEN `monthly rate` IS A NUMBER TYPICALLY 3``.
-Delete the clause from its output.
+The checker's warning for an `ASSUME` shows a `GIVEN` line that leaves the `TYPICALLY` off.
+The script `etc/migrate-assume.mjs`, which [`ASSUME`](ASSUME.md) names, did not leave it off: run with `--write --add-heading` on a copy of the older file, it wrote ``GIVEN `monthly rate` IS A NUMBER TYPICALLY 3``.
+Delete the clause from its output, or the checker reports an error for it.
 If you want a usual value on that fact now, write it with recipe 1.
 
 ## 6. An input of a function written `GIVEN ... YIELD`
 
-A function written inline accepts a `TYPICALLY` on its input and checks it, and no call can use it: a function is called by position, and a call by position gives every input (see [`TYPICALLY`](TYPICALLY.md)).
-So take the `TYPICALLY` off, and nothing else changes.
-`doubler MEANS GIVEN n IS A NUMBER TYPICALLY 2 YIELD n TIMES 2` and the same line without `TYPICALLY 2` give the same answers, `doubler 5` is 10 and `doubler 7` is 14, and `l4 run` exits 0 for both.
+A function written inline accepted a `TYPICALLY` on its input and checked it, and no call could use it: a function is called by position, and a call by position gives every input.
+So delete the `TYPICALLY`, and nothing else changes.
+`doubler MEANS GIVEN n IS A NUMBER TYPICALLY 2 YIELD n TIMES 2` and the same line without `TYPICALLY 2` gave the same answers, `doubler 5` was 10 and `doubler 7` was 14, and `l4 run` exited 0 for both.
 
 ## What has no replacement yet
 
 Some uses of `TYPICALLY` have nothing to take their place.
 They are not softened here.
-If your file depends on one of them, `TYPICALLY` is still the only way to say it.
+`TYPICALLY` has been removed, so no spelling of L4 says any of them now; if your file depends on one, it needs one of the recipes above and loses what is listed here.
 
 - **The usual value shown to a client in the published schema.**
   `"default": 5` is how a client, a form or an AI agent learns what a rule will use.
   A `MAYBE` input is optional in the schema but shows no value.
-- **A usual value on a section `GIVEN` that a `WITH` can still override.**
-  A section `GIVEN` written with a `TYPICALLY` takes it when nothing is supplied, and ``doubled WITH `the rate` IS 5`` overrides it.
+- **A usual value on a section `GIVEN` that a `WITH` can override.**
+  A section `GIVEN` written with a `TYPICALLY` took it when nothing was supplied, and ``doubled WITH `the rate` IS 5`` overrode it.
   A plain definition, `` `the rate` MEANS 3 ``, cannot be overridden: ``doubled WITH `the rate` IS 5`` is refused, `You are giving named inputs to doubled ... but it is not a function`.
   A section `GIVEN` with no usual value is a fact nobody has supplied: `#EVAL doubled` stops, ``I could not continue evaluating, because I needed to know the value of `the rate` but it is an assumed term``.
   A section `GIVEN` that is a `MAYBE` does give `NOTHING` to a case sent to `l4 batch` that leaves it out, and the line lists it under `presumed`.
@@ -346,8 +363,7 @@ If your file depends on one of them, `TYPICALLY` is still the only way to say it
   [`l4 lts`](../regulative/lts-list.md) stops the same way: with ``#TRACE `the refund duty` AT 0 WITH`` and the `TYPICALLY` form it printed `Seller MUST refund — due by 14` and `Next deadline: 14`, and with the `MAYBE` form it listed the deadline under "What could not be tried" and printed `Next deadline: not known here`.
   The position the [instance ledger](../regulative/ledger.md) serves already holds such a `GIVEN` open, with a usual value or without one, so it does not change (as that page describes; not run for this page).
 - **The notes and defaults the exports write.**
-  `l4 export catala` turns an input with a usual value into a Catala `context` variable with a default, `l4 export docassemble` pre-fills the question (`DA-TYPICALLY`), `l4 export openfisca` writes a `default_value`, and `l4 export dmn` and `l4 export blawx` say in their fidelity reports that the usual value is dropped (`D-TYPICALLY`, `R-TYPICALLY`).
-  [Exports](../../exports/README.md#what-each-export-does-with-typically) says what each format does, BPMN included.
+  `l4 export catala` turned an input with a usual value into a Catala `context` variable with a default, `l4 export docassemble` pre-filled the question (`DA-TYPICALLY`), `l4 export openfisca` wrote a `default_value`, and `l4 export dmn` and `l4 export blawx` said in their fidelity reports that the usual value was dropped (`D-TYPICALLY`, `R-TYPICALLY`).
   A file written with a `MAYBE` input gets none of these: no `context` default, no pre-fill, no `default_value`, and no `TYPICALLY` note.
   What each export does with the `MAYBE` shape of recipe 1, run on the example files `-maybe.l4`, `-age.l4` and `-field.l4`:
 
@@ -362,16 +378,16 @@ If your file depends on one of them, `TYPICALLY` is still the only way to say it
   The same rent rule written with `TYPICALLY 5` exported to both.
 
 - **The question order a yes-or-no default gives a wizard.**
-  The planner that orders the questions of the ladder and of the interview drawn from a rule takes a yes-or-no input on a rule's own `GIVEN`, or a yes-or-no `ASSUME`, that has a `TYPICALLY` as likely to have its usual value, which can change the order of the questions; see [Query planning](../query-planning/README.md#what-it-asks-first).
-  A default on a record field does not reach it.
+  The planner that orders the questions of the ladder and of the interview drawn from a rule took a yes-or-no input on a rule's own `GIVEN`, or a yes-or-no `ASSUME`, that had a `TYPICALLY` as likely to have its usual value, which could change the order of the questions; see [Query planning](../query-planning/README.md#what-it-asks-first).
+  A default on a record field did not reach it.
   A `MAYBE` input gives it no such hint.
 - **The note that names the value used.**
-  `#EVAL` prints `NOTE: grace period in the lease took its default 5` for a usual value taken, and a trace says so too ([`TYPICALLY`](TYPICALLY.md#in-a-trace)).
-  With a `MAYBE` input, `#EVAL` prints no `NOTE:` line, and `presumed` names only the input, for a case sent to `l4 batch` (and, as the `TYPICALLY` page describes, to the decision service).
+  `#EVAL` printed `NOTE: grace period in the lease took its default 5` for a usual value taken, and a trace said so too.
+  With a `MAYBE` input, `#EVAL` prints no `NOTE:` line, and `presumed` names only the input, for a case sent to `l4 batch` (and, as [the service documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs) describes, to the decision service).
   An `#EVALTRACE` does show the value the fallback used: for the rent rule the trace has the lines `` `the usual grace period` `` and `5`.
   What no line says any more is that the value is a usual one.
 - **Leaving an input out of a call in a file.**
-  A call that names its inputs with `WITH` could leave out an input that had a usual value.
+  A call that named its inputs with `WITH` could leave out an input that had a usual value.
   With a `MAYBE` input the call has to say `NOTHING` (recipe 1).
 
 ## What does not change
@@ -379,16 +395,16 @@ If your file depends on one of them, `TYPICALLY` is still the only way to say it
 - **`presumed`.**
   An answer from `l4 batch` or the decision service still lists the facts a case left out that the answer used, and a `MAYBE` input that a case left out is listed there already (recipe 1).
   What goes is the `WITH` entry, for a usual value taken at a call inside the rules, `WITH scaled: rate` (see recipe 1); a `JSONDECODE` entry stays.
-- **`--presumption soft` and `--presumption hard`**, and the `presumption` field of a request to the decision service, as [the `TYPICALLY` page](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) describes it for the service.
+- **`--presumption soft` and `--presumption hard`**, and the `presumption` field of a request to the decision service, as [the service documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs) describes it for the service.
   `soft` is the default.
   `hard` refuses a case that leaves a fact out and names it, a `MAYBE` input included (recipe 1).
   At `l4 batch`, it does not refuse `null` or `{}` for a `MAYBE` input (see recipe 1).
-- **A left-out `MAYBE` is `NOTHING`**, at `l4 batch` and at the decision service, as [the `TYPICALLY` page](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service) describes.
+- **A left-out `MAYBE` is `NOTHING`**, at `l4 batch` and at the decision service, as [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out) and [the service documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs) describe.
   That was never a `TYPICALLY`.
 
 ## See also
 
-- [`TYPICALLY`](TYPICALLY.md) and [`WITHAL`](WITHAL.md): what the two do today, for a file that uses them
+- [`TYPICALLY`](TYPICALLY.md) and [`WITHAL`](WITHAL.md): the two removed words, and the code of the error each draws
 - [`BUT WITH`](record-update.md): a copy of a record with some fields changed
 - [Types](README.md#lists-optional-values-and-choices): `MAYBE`
 - [`ASSUME` (deprecated)](ASSUME.md): the older spelling of an input, and where each of its jobs goes now

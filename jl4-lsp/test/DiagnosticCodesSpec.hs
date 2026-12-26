@@ -393,8 +393,8 @@ spec = describe "diagnostic codes" do
 
     -- The program @l4 batch@ and the service check is the author's source, printed
     -- again, with a wrapper written by a tool after it (it declares each input's
-    -- default as a TYPICALLY of its own). The deprecation warnings of TYPICALLY and
-    -- WITHAL belong to the author's file, so a check that carries a request does not
+    -- default as a TYPICALLY of its own). The errors that say TYPICALLY and WITHAL have
+    -- been removed belong to the author's file, so a check that carries a request does not
     -- give them (LSP.L4.Rules, the type-check rule), and every other diagnostic of the
     -- file is the same either way.
     it "of TYPICALLY and WITHAL are given for the author's file, and not for a program that carries a request" do
@@ -411,7 +411,7 @@ spec = describe "diagnostic codes" do
             , "ASSUME age IS A NUMBER"
             ]
       own <- checkCodesOf False [("entry", source)]
-      sort own `shouldBe` sort ["lint/deprecated-typically", "lint/deprecated-typically", "lint/deprecated-withal", "lint/deprecated-assume"]
+      sort own `shouldBe` sort ["check/typically-removed", "check/typically-removed", "check/withal-removed", "lint/deprecated-assume"]
       carried <- checkCodesOf True [("entry", source)]
       carried `shouldBe` ["lint/deprecated-assume"]
 

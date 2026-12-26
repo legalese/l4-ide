@@ -61,6 +61,10 @@ import qualified L4.Yscript.Lower as Yscript
 -- thing under test, so it fails loudly here and not in an assertion further on.
 -- The two export-publication refusals are stepped over for the reason
 -- 'BlawxAssumeSpec' gives: they are about publishing a web API.
+-- The errors that say TYPICALLY and WITHAL have been removed are stepped over
+-- too: the checker goes on as if the default had been kept, and the exporters
+-- under test read those defaults until the change that removes them from the
+-- exporters (a source that carries one is refused before it reaches an exporter).
 checked :: Text -> TypeCheckWithDepsResult
 checked = checkedIn []
 
@@ -71,7 +75,8 @@ checkedIn files src = case checkWithImports (vfsFromList files) src of
   Right r
     | errs@(_ : _) <-
         [ e | e <- r.tcdErrors, TC.severity e == SError
-            , not (TC.isExportPublicationRefusal e.kind) ] ->
+            , not (TC.isExportPublicationRefusal e.kind)
+            , not (TC.isTypicallyRemoval e.kind) ] ->
         error ("source failed to typecheck: "
                  <> Text.unpack (Text.unlines (concatMap TC.prettyCheckErrorWithContext errs)))
     | otherwise -> r

@@ -428,7 +428,7 @@ reading` `` on its own — a `WITH` that names any input must name the rule's ow
 line is a check error reporting `` `the closing date` `` and `` `the offer date` `` unsupplied.
 Name every input, as above.
 **Not** a `TYPICALLY` default to make one reading win.
-`TYPICALLY` is deprecated, to be removed, and its value had to be a literal, so a defined name of record type such as `` `the staff reading` `` was rejected (``The TYPICALLY value for `the reading` must be a literal``).
+`TYPICALLY` has been removed, and before that its value had to be a literal, so a defined name of record type such as `` `the staff reading` `` was rejected (``The TYPICALLY value for `the reading` must be a literal``).
 To let a case leave the reading out, make the input a `MAYBE` and read it with `CONSIDER … WHEN JUST v THEN v WHEN NOTHING THEN <the reading>` ([7.4](07-presumptions-and-defaults.md#e7-4)).
 **Not**, above all, silently picking a reading and presenting it as the text: a fallback to a reading is a choice, so say in a comment that the source text did not make it.
 

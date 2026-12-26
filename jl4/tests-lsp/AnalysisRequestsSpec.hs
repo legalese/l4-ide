@@ -187,17 +187,12 @@ refuseAndMaybe = Text.unlines
   ]
 
 -- | What the hover got wrong while the language server had a prover of its own
--- (legalese/l4-ide#1347): a section GIVEN with a default, which the evaluator
--- decides at that default, and then an #ASSERT whose premises no input meets.
-defaultAndVacuous :: Text
-defaultAndVacuous = Text.unlines
-  [ "\xA7 `Rates`"
-  , "    GIVEN `the rate` IS A NUMBER TYPICALLY 3"
-  , "GIVETH A NUMBER"
-  , "doubled MEANS `the rate` TIMES 2"
-  , "#ASSERT doubled EQUALS 6"
-  , ""
-  , "\xA7 `Claims`"
+-- (legalese/l4-ide#1347): an #ASSERT whose premises no input meets. (The source
+-- also had a section GIVEN with a default, which the evaluator decided at that
+-- default; the default is gone with TYPICALLY, and so is that half.)
+vacuousAssert :: Text
+vacuousAssert = Text.unlines
+  [ "\xA7 `Claims`"
   , "    GIVEN age IS A NUMBER"
   , "#ASSERT (age GREATER THAN 65 AND age LESS THAN 18) IMPLIES age EQUALS 40"
   ]
@@ -610,20 +605,17 @@ spec = describe "the analysis requests" do
         report `shouldSatisfy` maybe False ("the assertion is refused, not decided, at n = " `Text.isInfixOf`)
         report `shouldSatisfy` maybe False (not . ("a bug in l4 prove" `Text.isInfixOf`))
 
-    it "leaves an #ASSERT over a default to the evaluator, and says that one whose premises never hold is vacuous" do
+    it "says that an #ASSERT whose premises never hold is vacuous" do
       withRealSolver \server -> do
-        open server "rules" 1 defaultAndVacuous
+        open server "rules" 1 vacuousAssert
         request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
         report <- reportText <$> answerTo server 2
-        report `shouldSatisfy` maybe False ("1 vacuous, 1 decided by the evaluator" `Text.isInfixOf`)
-        hover server 3 4 10
-        overDefault <- answerTo server 3
-        hoverShows overDefault `shouldSatisfy` maybe True (not . ("assertion is" `Text.isInfixOf`))
-        hover server 4 8 10
+        report `shouldSatisfy` maybe False ("1 vacuous" `Text.isInfixOf`)
+        hover server 4 2 10
         vacuous <- answerTo server 4
         hoverShows vacuous `shouldSatisfy` maybe False ("```text\n\x26A0\xFE0F assertion is proved, but only because its premises never hold" `Text.isPrefixOf`)
-        proveAssertion server 5 9 1
-        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 5) `shouldReturn` Just ("vacuous", 9)
+        proveAssertion server 5 3 1
+        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 5) `shouldReturn` Just ("vacuous", 3)
 
     it "writes a name of several words in backticks, in the report, its JSON and a hover" do
       withRealSolver \server -> do
@@ -714,8 +706,8 @@ spec = describe "the analysis requests" do
     -- a proof stands without it, and says what it does not know
     it "says that there was no time to find whether any input meets the premises" do
       withStubSolver "ByPosition [(\"whether the premises\",Hangs)] (Says \"unsat\" 0)" [] \server -> do
-        open server "rules" 1 defaultAndVacuous
-        hover server 2 8 10
+        open server "rules" 1 vacuousAssert
+        hover server 2 2 10
         shown <- hoverShows <$> answerTo server 2
         shown `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved" `Text.isPrefixOf`)
         shown `shouldSatisfy` maybe False ("not enough of them for finding whether any input meets its premises" `Text.isInfixOf`)

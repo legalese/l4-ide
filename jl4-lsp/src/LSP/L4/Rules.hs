@@ -1943,19 +1943,20 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- path: 'EvaluateLazy.requestRecord') is the author's own source,
         -- printed again, with a wrapper written by a tool after it, and the
         -- wrapper declares its inputs' @TYPICALLY@ defaults in text the author
-        -- never wrote. The deprecation warnings about @TYPICALLY@ and @WITHAL@
-        -- belong to the author's file, which reports them when it is checked on
-        -- its own (@l4 check@, the editor), so they are dropped here: otherwise
-        -- they would reach a row's @diagnostics@ or a service error twice
-        -- over, about text nobody wrote. The author's file is checked with the
-        -- request set too in @l4 batch@, so it reports none there; a file that
-        -- fails to check says its errors, and not the warnings. A filter here,
+        -- never wrote. The errors that say @TYPICALLY@ and @WITHAL@ have been
+        -- removed belong to the author's file, which reports them when it is
+        -- checked on its own (@l4 check@, the editor), so they are dropped
+        -- here: otherwise they would reach a row's @diagnostics@ or a service
+        -- error twice over, about text nobody wrote, and fail a request that
+        -- the author's file did not fail. The author's own file is checked by
+        -- @l4 batch@ with no request set (Step 2 of its command), and by the
+        -- service when a file is deployed, so it reports them there. A filter here,
         -- where the diagnostics are made, and not one in each consumer, so that
         -- no consumer has to know of it. (Decided by Claude 2026-12-26, pending
         -- Meng's review.)
         result
           | Maybe.isJust evalConfig.requestRecord =
-              checked { TypeCheck.errors = filter (not . TypeCheck.isTypicallyDeprecation . (.kind)) checked.errors }
+              checked { TypeCheck.errors = filter (not . TypeCheck.isTypicallyRemoval . (.kind)) checked.errors }
           | otherwise = checked
         -- NOTE: only 'SError' diagnostics count against 'success'; 'SInfo' and
         -- 'SWarn' (e.g. exhaustiveness/redundancy warnings) are non-fatal.
@@ -2343,7 +2344,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           -- A deprecation warning is tagged so that editors render the retired
           -- spelling the way they render any other deprecated one (typically
           -- struck through), on top of the warning squiggle. The spellings being
-          -- retired: ASSUME, TYPICALLY and WITHAL, EXACTLY in a regulative action (R3 of
+          -- retired: ASSUME, EXACTLY in a regulative action (R3 of
           -- specs/todo/PATTERN-REFERENCE-RULE-SPEC.md), and the old names of
           -- two built-ins, `IS INTEGER` and `WAIT UNTIL` (Note [Renamed
           -- built-ins] in L4.TypeCheck.Environment), and THE INSTANT, now
@@ -2351,8 +2352,6 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         , _tags = case checkError.kind of
             TypeCheck.CheckWarning (TypeCheck.DeprecatedAssume {}) -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.DeprecatedExactly {}) -> Just [LSP.DiagnosticTag_Deprecated]
-            TypeCheck.CheckWarning (TypeCheck.DeprecatedTypically {}) -> Just [LSP.DiagnosticTag_Deprecated]
-            TypeCheck.CheckWarning (TypeCheck.DeprecatedWithal {})  -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.RenamedBuiltin {})    -> Just [LSP.DiagnosticTag_Deprecated]
             TypeCheck.CheckWarning (TypeCheck.RenamedLifecycleNoun {}) -> Just [LSP.DiagnosticTag_Deprecated]
             _                                                      -> Nothing

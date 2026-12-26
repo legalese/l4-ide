@@ -437,59 +437,23 @@ correctly, because terminating is a legitimate way to finish. The defect it was 
 unnoticed for four days and was found by a reader, not by the gate. A number reported in a severity
 class nobody triages is not a check.
 
-## `TYPICALLY`: neither carries a default, and both say so
+## A default: neither notation carries one
 
-[`TYPICALLY`](../reference/types/TYPICALLY.md) gives a name a default, the value to use when nothing
-supplies one. Neither notation has anywhere to put it, so each reports every default it could not
-carry, at lossy severity, instead of dropping it without a word.
-`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md).
+`TYPICALLY`, which gave a name a default (the value to use when nothing supplies one), has been removed from L4; see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md).
+Neither DMN nor BPMN has anywhere to put a default, and the two exports used to report each one they could not carry, at lossy severity (`D-TYPICALLY`, `P-TYPICALLY`).
+A usual value is now written in the rule, as a `MAYBE` input with a fallback.
+What the DMN export does with that shape is under [what has no replacement](../reference/types/defaults-without-typically.md#what-has-no-replacement-yet): it writes the fallback into the decision, with a `lossy` note (`D-MAYBE-NULL`).
 
-**DMN** (`D-TYPICALLY`, also in the `dmn-md` report). A DMN `inputData`, a business knowledge model
-parameter and a record's `itemComponent` have no default. What an evaluation that leaves one out gets
-is up to the engine. For a top-level input the two the export is checked against disagree: **Camunda 8
-reads `null`, and KIE reports a model error and skips every decision that needed it.** For a component
-of a record they agree, in the quieter direction: **both read `null`, and neither says a word**. A
-decision that multiplies the missing component answers `null`, and KIE reports that decision as
-succeeded (measured on the `defaults.l4` exhibit with the record's `timeout` left out, Camunda 8.7.6 and
-KIE 8.44.0.Final). Neither reads the default. Worse,
-a decision table over a missing input does not fail on Camunda: `null` matches no condition, so the
-table falls through to its `OTHERWISE` row, and answers confidently with a number the source never
-gave (measured on the `defaults.l4` exhibit: with `income` left out, Camunda answers band 1, where the
-default `TYPICALLY 50000` gives band 2). The export does not rewrite every read as
-`if x = null then d else x`, which would change what each decision says, and for a top-level input would not help KIE at all (it skips the decision before any expression runs).
-It reports one note per default: a rule's own `GIVEN`, a section `GIVEN`, an `ASSUME`, and every record
-field of every `DECLARE` (the model carries all of them whether a decision reads them or not), and the
-field of a sum type's constructor. For a sum type with more than one constructor DMN keeps the
-constructors' names and not their payload (`D-SUMTYPE`, blocking), so the field and its default are both
-gone, and the note says so. A default
-written in a file the module imports is reported too, when an emitted decision reads a field of an
-imported record, and the note says which module it is in. An imported `ASSUME` never gets that far: a
-model that would name one is refused, whether or not it has a default (see "Values from a file you
-import" above). Supply every input the model declares; do not rely on its omission to mean the
-default.
+What an evaluation of a DMN model gets when it leaves an input out is up to the engine, and the two the export is checked against disagree.
+A DMN `inputData`, a business knowledge model parameter and a record's `itemComponent` have no default.
+For a top-level input, **Camunda 8 reads `null`, and KIE reports a model error and skips every decision that needed it.**
+For a component of a record they agree, in the quieter direction: **both read `null`, and neither says a word**.
+A decision that multiplies the missing component answers `null`, and KIE reports that decision as succeeded.
+Worse, a decision table over a missing input does not fail on Camunda: `null` matches no condition, so the table falls through to its `OTHERWISE` row, and answers confidently with a number the source never gave.
+These were measured on Camunda 8.7.6 and KIE 8.44.0.Final, with an exhibit that carried a `TYPICALLY` and has since been deleted.
+So supply every input the model declares, and do not rely on its omission to mean a usual value.
 
-**BPMN** (`P-TYPICALLY`). A process draws no data: a `PROVIDED` condition becomes an opaque
-`conditionExpression` (`F4`), which reads whatever the process instance holds, so an instance that never
-set the variable does not get the default. The note is raised for the drawn rule's own `GIVEN`s (they are
-the process's inputs), for the section `GIVEN`s and `ASSUME`s its body reads, and for every defaulted field
-of a record the process handles. "Reads" follows the call graph through every rule the body reaches, in
-this file or an imported one, and the note names the module when the default is written in an imported
-file. A record is "handled" when it, or the sum type whose constructor holds the field, is named in the
-signature of the drawn rule or of any rule it reaches, or in the type of an `ASSUME` it reads, or is the
-type of a field of one of those. A condition is opaque text, so nothing says that no condition reads a
-field of a record the rule handles, whether it names the field (``PROVIDED s's `in good standing` ``) or a
-helper takes the record apart; the note is raised for each defaulted field, read or not, and says what the
-process lost: an instance that holds an `s` without it does not get the default.
-
-The `GIVEN` of a rule the drawn one reaches, by `HENCE` or from a condition, is reported only when a call
-leaves that input to its default, which a named call may do; BPMN prints a call as it is written, so the
-default would otherwise be gone without a word. A call that supplies the argument does not rely on the
-default. What the process loses there is the argument itself, which BPMN has never drawn, and which has no
-note of its own (it is older than `TYPICALLY`). And a default on an input of an unrelated rule is not this
-process's loss.
-
-Neither note is `blocking` (the notations are not at fault for lacking a default), so
-`--fail-on=lossy` is the setting that makes a default you meant to carry stop a pipeline.
+A BPMN process draws no data: a `PROVIDED` condition becomes an opaque `conditionExpression` (`F4`), which reads whatever the process instance holds, so an instance that never set the variable does not get a usual value either.
 
 ## When a decision can refuse
 

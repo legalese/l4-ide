@@ -67,8 +67,8 @@ If the list is empty, the file has no `@export`, or it does not type-check, or e
 Some inputs have a **default**: a value the rule uses when a caller leaves that input out.
 A caller is an application or an AI agent that runs your rule.
 Below, "the service" is the decision service that runs your published rules, either on Legalese Cloud or on a `jl4-service` you run yourself.
-L4 writes a default with [`TYPICALLY`](../../reference/types/TYPICALLY.md), so the Deploy tab says "typically".
-`TYPICALLY` is deprecated, to be removed.
+L4 wrote a default with [`TYPICALLY`](../../reference/types/TYPICALLY.md), which has been removed: a file that still uses it has an error, and Deploy stays off for it (see [Step 3](#step-3-deploy)).
+The wording below for a default, such as "typically", is kept for a deployment made before the removal, and has not been checked again against the current Deploy tab.
 An input that is a `MAYBE`, with the usual value written in the rule, shows as `optional` below and publishes no value; see [Defaults without `TYPICALLY`](../../reference/types/defaults-without-typically.md).
 A default is not a suggestion: it is applied, and the answer says so.
 
@@ -107,14 +107,9 @@ A rename is a breaking change for callers that send the old name ([Manage rules 
 
 The Deploy tab shows what the service publishes, and it has limits:
 
-- A default on an `ASSUME` (older files) is not published, and the service does not use it.
-  The Deploy tab says `typically (not published)` for that input, and callers must still supply it.
-  The Deployments tab cannot say this, because the service publishes no marker, so such an input reads `required` there.
 - Neither tab lists the fields inside the elements of a list.
   A default on such a field is published, but it is not shown, and each tab says so.
 - A deployment made by an older service publishes no defaults, so none are shown.
-
-An input with no `typically` beside it can therefore still carry a default in the file.
 
 ---
 

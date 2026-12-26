@@ -434,8 +434,8 @@ presumptionSchema = Aeson.object
   [ "type" .= ("string" :: Text)
   , "enum" .= (["soft", "hard"] :: [Text])
   , "description" .= (Text.unwords
-      [ "Optional. What to do with an input you leave out that the rule gives a default (TYPICALLY)."
-      , "\"soft\" (the default): the rule uses its default, and the answer lists it under \"presumed\"."
+      [ "Optional. What to do with an optional (MAYBE) input you leave out."
+      , "\"soft\" (the default): a MAYBE input you leave out is NOTHING, and the answer lists it under \"presumed\"."
       , "\"hard\": nothing is assumed for you, and a call that leaves out an input the rule needs is refused, naming it."
       , "Send \"hard\" when the answer must rest only on what you were told."
       ] :: Text)

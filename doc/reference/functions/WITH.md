@@ -94,7 +94,7 @@ calls.
 
 A `WITH` names only what it is overriding. Every other section `GIVEN` the rule reads
 keeps flowing from wherever it was already coming from — the enclosing rule's
-own supply, a default, or the request at the entry point.
+own supply, or the request at the entry point.
 
 The rule's own inputs are a different matter: because a call is all-named or
 all-positional, a site that names a section `GIVEN` must also name every one of the rule's own
@@ -108,17 +108,9 @@ bump n MEANS n TIMES `the rate`
 #EVAL bump WITH n IS 3, `the rate` IS 5        -- 15
 ```
 
-The exception is an input that has a [`TYPICALLY`](../types/TYPICALLY.md) default (`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md)).
-The call may leave it out, and it then takes its default:
-
-```l4
-GIVEN n IS A NUMBER TYPICALLY 2
-GIVETH A NUMBER
-lift n MEANS n TIMES `the rate`
-
-#EVAL lift WITH `the rate` IS 5               -- 10: `n` is left out and takes its default, 2
-#EVAL lift WITH n IS 3, `the rate` IS 5       -- 15
-```
+There is no exception for an input with a usual value.
+`TYPICALLY`, which let a call leave such an input out, has been removed.
+An input that a caller may leave out is a `MAYBE`, and the call says `NOTHING` for it; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
 
 ## Limits
 
@@ -140,15 +132,12 @@ lift n MEANS n TIMES `the rate`
   to a common heading. This one used to be accepted and then hand the rule a
   value of the wrong type at run time — a rule declared `GIVETH A NUMBER`
   returning a `STRING`, with nothing reported at any stage.
-- **A rule's own defaulted input may be left out, and only here.** A `WITH` call
-  that names its inputs may leave out one that carries a
-  [`TYPICALLY`](../types/TYPICALLY.md) default, and a construction may leave out
-  a field that does; the default is taken. A call that gives its inputs by
-  position still gives them all. An input with no default is still asked for.
-- **A construction that writes no field is `WITHAL`** (deprecated, to be
-  removed). There is no `Paint WITH` followed by nothing; a record built from
-  every field's default is written `Paint WITHAL`. See
-  [`WITHAL`](../types/WITHAL.md).
+- **A call must name every input of the rule.** A call that gives its inputs by
+  position gives them all, and one that names them names them all; a `MAYBE`
+  input is named with `NOTHING` when there is nothing to give.
+- **A construction must write every field.** There is no `Paint WITH` followed by
+  nothing, and `Paint WITHAL`, which built a record from every field's default,
+  has been removed; see [`WITHAL`](../types/WITHAL.md).
 
 ## Example
 
@@ -163,6 +152,6 @@ Every call on this page, in one file you can run:
 - [`GIVEN`](GIVEN.md) — a signature for one definition
 - [`LET`](LET.md) and [`WHERE`](LET.md#where) — local definitions, which do not
   reach into the rules a definition calls
-- [`TYPICALLY`](../types/TYPICALLY.md) — a default for an input nobody supplies
-- [`WITHAL`](../types/WITHAL.md) — a record built from every field's default
+- [Defaults without `TYPICALLY`](../types/defaults-without-typically.md) — what to
+  write for a usual value, now that `TYPICALLY` and `WITHAL` are removed
 - [`BUT WITH`](../types/record-update.md) — a copy of a record with some fields changed

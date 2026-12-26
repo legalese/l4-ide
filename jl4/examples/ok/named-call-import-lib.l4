@@ -1,0 +1,15 @@
+-- The imported half of a pair about calls that name their inputs.
+-- ok/named-call-import.l4 imports it. A rule and a group of clauses are
+-- defined here and called there with `WITH`, by input name.
+DECLARE Colour IS ONE OF Red, Green
+
+GIVEN rate IS A NUMBER
+      base IS A NUMBER
+GIVETH A NUMBER
+scaled MEANS rate TIMES base
+
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A NUMBER
+DECIDE shade Red   n IS n PLUS 1
+DECIDE shade Green n IS n PLUS 2

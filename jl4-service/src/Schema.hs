@@ -287,7 +287,7 @@ instance ToSchema Presumption where
       NamedSchema (Just "Presumption") $
         mempty
           & type_ ?~ OpenApiString
-          & description ?~ "soft (the default): an argument left out takes its TYPICALLY default; hard: it is absent with no default. null never takes a default."
+          & description ?~ "soft (the default): a MAYBE argument left out is NOTHING; hard: it is absent and the request is refused. null never takes a default."
           & enum_ ?~ [Aeson.String "soft", Aeson.String "hard"]
 
 instance ToSchema EvalBackend where

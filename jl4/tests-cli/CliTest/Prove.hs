@@ -2766,7 +2766,7 @@ datesSpec bin = describe "dates" $ do
             ]
           leapNew = T.unlines
             [ "§§ `Leap years`"
-            , "    GIVEN y IS A NUMBER TYPICALLY 1"
+            , "    GIVEN y IS A NUMBER"
             , ""
             , "GIVEN year  IS A NUMBER"
             , "GIVETH A BOOLEAN"
