@@ -89,6 +89,7 @@ import qualified L4.Decision.QueryPlan as QP
 import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
 import qualified L4.Viz.GuardedRows as GR
+import L4.Analysis.Skeleton (normalFormWithin)
 import L4.Annotation (Anno_ (..), getAnno)
 import qualified LSP.L4.Viz.Ladder as LadderViz
 import qualified LSP.L4.Viz.QueryPlan as VizQP
@@ -636,8 +637,21 @@ asConstant a = case a.anConstant of
 -- reaches one ('drPlaceholders').
 analyseDecide
   :: VerifyConfig -> Callees -> LadderViz.VizConfig -> Refusals -> Decide Resolved -> DecisionReport
-analyseDecide opts callees cfg refusals decide0 =
-  case LadderViz.doVisualize decide cfg of
+analyseDecide opts callees cfg refusals decide0
+  -- The size is told before the ladder is drawn. The ladder is the normal form
+  -- of the rule, which grows exponentially with the width of an OR of ANDs, so
+  -- drawing it first spent the time and memory the bound is there to spare: an
+  -- OR of 22 two-condition ANDs has 2^22 clauses. 'normalFormWithin' counts that
+  -- normal form only as far as the bound. It counts the same body, simplified
+  -- the same way, node for node, except that a guarded chain (IF, BRANCH or
+  -- CONSIDER) and a call with BOOLEAN arguments are one node to it, where the
+  -- drawn ladder counts the chain's rows and the call's arguments. So, read
+  -- and not proved, its count is never more than 'ladderNodeCount': a rule it
+  -- skips would have been skipped after drawing too (for a bound of 1 or more,
+  -- which both the command and the request insist on). The count of the drawn
+  -- ladder stays, below, for a rule this lets through.
+  | not (normalFormWithin opts.maxNodes (view decideBody decide)) = tooLarge (decideName decide)
+  | otherwise = case LadderViz.doVisualize decide cfg of
     Left err ->
       DecisionReport
         { drName = decideName decide
@@ -666,18 +680,7 @@ analyseDecide opts callees cfg refusals decide0 =
       let fnName = ladderInfo.funDecl.fnName.label
           nodes = ladderNodeCount opts.maxNodes ladderInfo.funDecl.body
        in if nodes > opts.maxNodes
-            then
-              DecisionReport
-                { drName = fnName
-                , drResult =
-                    Left $
-                      "ladder exceeds " <> opts.surface.option "max-nodes" <> "="
-                        <> Text.pack (show opts.maxNodes)
-                        <> "; the AND/OR normal form is exponential in the width of a disjunction of conjunctions, so this is refused rather than attempted"
-                , drUnfolding = noUnfolding
-                , drMayRefuse = mayRefuse
-                , drPlaceholders = placeholders
-                }
+            then tooLarge fnName
             else
               let (boolExpr, labels, order) = VizQP.vizExprToBoolExpr ladderInfo.funDecl.body
                   atomIds = atomIdsOf fnName ladderInfo vizState
@@ -711,6 +714,20 @@ analyseDecide opts callees cfg refusals decide0 =
   where
     mayRefuse = Set.toList refusals.reasons
     placeholders = Set.toList refusals.apart
+    -- A decision whose ladder is over the bound, said where it is told (before
+    -- the ladder is drawn, or after, by the count of what was drawn).
+    tooLarge name =
+      DecisionReport
+        { drName = name
+        , drResult =
+            Left $
+              "ladder exceeds " <> opts.surface.option "max-nodes" <> "="
+                <> Text.pack (show opts.maxNodes)
+                <> "; the AND/OR normal form is exponential in the width of a disjunction of conjunctions, so this is refused rather than attempted"
+        , drUnfolding = noUnfolding
+        , drMayRefuse = mayRefuse
+        , drPlaceholders = placeholders
+        }
     -- Local bindings put in before analysis, a rule written as clauses read as
     -- its CONSIDER first ('Transform.inlineLocalBindingsForDrawing'). A rule
     -- written as clauses too long to read through is left as written, and the
