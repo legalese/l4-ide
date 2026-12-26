@@ -125,6 +125,7 @@ carameliseExprWithContext nd ctx = nd.readNode >>> \ case
   Post       ann e1 e2 e3 -> Post ann (carameliseExprWithContext nd InertCtxNone e1) (carameliseExprWithContext nd InertCtxNone e2) (carameliseExprWithContext nd InertCtxNone e3)
   Record     ann mParty cell val isOfficial mHence -> Record ann (fmap (carameliseExprWithContext nd InertCtxNone) mParty) (carameliseExprWithContext nd InertCtxNone cell) (carameliseExprWithContext nd InertCtxNone val) isOfficial (fmap (carameliseExprWithContext nd InertCtxNone) mHence)
   ReadCell   ann mParty isOfficial mode cell -> ReadCell ann (fmap (carameliseExprWithContext nd InertCtxNone) mParty) isOfficial mode (carameliseExprWithContext nd InertCtxNone cell)
+  ReadNorm   ann w mk mParty m con n b asOf -> ReadNorm ann w mk (fmap (carameliseExprWithContext nd InertCtxNone) mParty) m con n b (fmap (carameliseExprWithContext nd InertCtxNone) asOf)
   Concat     ann es -> Concat ann (fmap (carameliseExprWithContext nd InertCtxNone) es)
   AsString   ann e -> AsString ann (carameliseExprWithContext nd InertCtxNone e)
   Breach     ann mParty mReason -> Breach ann (fmap (carameliseExprWithContext nd InertCtxNone) mParty) (fmap (carameliseExprWithContext nd InertCtxNone) mReason)
@@ -868,6 +869,8 @@ openFields table shadowed (MkModule mAnn uri sect) =
       Record ann <$> traverse (go frames) mp <*> go frames c <*> go frames v <*> pure off <*> traverse (go frames) mh
     ReadCell ann mp off mode c ->
       (\ mp' c' -> ReadCell ann mp' off mode c') <$> traverse (go frames) mp <*> go frames c
+    ReadNorm ann w mk mp m con n b asOf ->
+      (\ mp' asOf' -> ReadNorm ann w mk mp' m con n b asOf') <$> traverse (go frames) mp <*> traverse (go frames) asOf
     Breach ann mp mr    -> Breach ann <$> traverse (go frames) mp <*> traverse (go frames) mr
     Refuse ann msg      -> Refuse ann <$> go frames msg
     Event {}            -> pure expr  -- regulative events are complex; leave as-is

@@ -77,16 +77,23 @@ module L4.Evaluate.NormLog.Read
   , Refusal (..)
   , prettyRefusal
   , readNorms
+  , readHorizon
+  , answerRead
+  , readPattern
   , isCured
+  , readCells
+  , shapeMatches
+  , isJoinOutcome
   ) where
 
 import Base
 import qualified Data.Map.Strict as Map
+import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import L4.Evaluate.NormLog
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
-import L4.Syntax (DeonticModal (..))
+import L4.Syntax (DeonticModal (..), ReadBranch (..), ReadWord (..))
 
 -- | Whose norm (N2).
 data BearerPattern
@@ -151,6 +158,9 @@ data Refusal
   = BearerNotKnown !NormRef !NormBearer
   | NoInstant !NormRef !Fate
   | CompoundNoInstant !NormRef
+  | FutureInstant !Rational !(Maybe Rational)
+    -- ^ asked as at an instant the contract has not reached: the instant, and
+    -- the latest instant the run has been at ('Nothing': it has not started)
   deriving stock (Eq, Show)
 
 prettyRefusal :: Refusal -> Text
@@ -168,6 +178,16 @@ prettyRefusal = \case
   CompoundNoInstant c ->
     "the compound at " <> siteText c
       <> " was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet"
+  FutureInstant d horizon ->
+    "the read asks as at " <> ratText d <> ", "
+      <> (case horizon of
+            Just h  -> "but the contract has only reached " <> ratText h
+            Nothing -> "but no contract has run yet")
+      <> ": an instant after the clock cannot be answered, because what happens between is not in the log yet"
+  where
+    ratText r
+      | denominator r == 1 = Text.pack (show (numerator r))
+      | otherwise          = Text.pack (show (numerator r) <> "/" <> show (denominator r))
 
 siteText :: NormRef -> Text
 siteText r =
@@ -278,13 +298,21 @@ armedOf g grp = fromMaybe g (find (\ e -> e.neFate == FateArmed) grp)
 
 shapeMatches :: NormPattern -> NormEntry -> Bool
 shapeMatches p e =
-  maybe True (\ m -> e.neModal == Just m) p.npModal
+  maybe True (\ m -> modalMatches m e.neModal) p.npModal
     && maybe True (\ a -> e.neActionHead == Just a) p.npAction
     && case p.npBranch of
          AnyBranch    -> True
          TopLevel     -> isNothing e.neOrigin
          ArmedByHence -> ((.noBranch) <$> e.neOrigin) == Just ViaHence
          ArmedByLest  -> ((.noBranch) <$> e.neOrigin) == Just ViaLest
+
+-- | A pattern's modal against an entry's. A @DO@ norm is an obligation like a
+-- @MUST@ one (it fails on the same terms, 'L4.EvaluateLazy.Fates'), and the
+-- checker already takes a @MUST@ pattern to match its site
+-- ('L4.TypeCheck', @readsMatchingNoSite@); the reader must agree, or a read
+-- the checker passes is false on every trace.
+modalMatches :: DeonticModal -> Maybe DeonticModal -> Bool
+modalMatches m entry = entry == Just m || (m == DMust && entry == Just DDo)
 
 -- | The party of a norm instance, as well as any of its entries knew it: the
 -- machine forces a party when the norm meets an event, so a later entry can
@@ -472,7 +500,7 @@ isCured d es v = case v.nvState of
 
     -- An ROR that was fulfilled was settled by an alternative that was
     -- itself fulfilled, as at the instant: its norm performed (or kept, or
-    -- exercised, or lapsed) and everything its own continuation armed
+    -- exercised; a lapsed permission repairs nothing) and everything its own continuation armed
     -- fulfilled in turn, so an alternative whose @HENCE@ reached a breach is
     -- not the one, and neither is one whose continuation is still owed or
     -- failed. The alternatives are read by their own entries, because the ROR
@@ -526,7 +554,10 @@ isCured d es v = case v.nvState of
             Performed      -> by r `andThenM` childrenFulfilled stateOf by seen' r
             Exercised      -> by r `andThenM` childrenFulfilled stateOf by seen' r
             Kept           -> childrenFulfilled stateOf by seen' r
-            Lapsed         -> childrenFulfilled stateOf by seen' r
+            -- a permission nobody took up is no repair (CURED card, condition 1,
+            -- 2026-12-26: "a permission that merely lapsed is not a repair"); before
+            -- it, a lapse counted as one (decided by Claude 2026-11-24)
+            Lapsed         -> Right False
       where seen' = Set.insert r seen
 
     performedBy r = case (who, instanceBearer (entriesOf r)) of
@@ -542,6 +573,75 @@ isCured d es v = case v.nvState of
       FateBreached         -> True
       FateJoinedBreached _ -> True
       _                    -> False
+
+-- | The actions whose entries the answer to a read depends on: the one the
+-- pattern names and, for the two words about a failure ('ReadUncured',
+-- 'ReadRepaired'), the action of every norm armed, directly or not, by a norm
+-- the pattern matches, because whether a failure is repaired is read from the
+-- fates of what its @LEST@ armed. The sibling-read check files a read under
+-- each of them (review of 2026-12-26, F1: it filed it under the pattern's
+-- action alone, so a sibling that performed the reparation at the reader's own
+-- event was not seen). An over-approximation: the bearer is not compared.
+readCells :: ReadWord -> NormPattern -> [NormEntry] -> [Text]
+readCells word pat es = nubOrd (maybe [] pure pat.npAction <> armedByIt)
+  where
+    armedByIt
+      | word `elem` [ReadUncured, ReadRepaired] =
+          [ h | e <- es, Just n <- [e.neNorm], n `Set.member` descendants, Just h <- [e.neActionHead] ]
+      | otherwise = []
+    matched = Set.fromList [ n | e <- es, shapeMatches pat e, Just n <- [e.neNorm] ]
+    parentOf = [ (o.noParent, n) | e <- es, Just n <- [e.neNorm], Just o <- [e.neOrigin] ]
+    descendants = grow Set.empty matched
+    grow seen frontier
+      | Set.null new = seen
+      | otherwise = grow (seen <> new) new
+      where new = Set.fromList [ n | (p, n) <- parentOf, p `Set.member` frontier, n `Set.notMember` seen ]
+
+-- | The pattern a written read means (NORM-LOG-SPEC N4b): the bearer, the
+-- modal and the action's constructor, and the branch. A bare pattern matches
+-- every branch; @UNDER LEST@ and @UNDER HENCE@ narrow it.
+readPattern :: BearerPattern -> DeonticModal -> Text -> ReadBranch -> NormPattern
+readPattern who modal con branch = MkNormPattern
+  { npBearer = who
+  , npAction = Just con
+  , npModal  = Just modal
+  , npBranch = case branch of
+      ReadAnyBranch  -> AnyBranch
+      ReadUnderLest  -> ArmedByLest
+      ReadUnderHence -> ArmedByHence
+  }
+
+-- | The latest instant the entries show the run to have reached: the greatest
+-- observed instant of any entry. A read asks at an instant no later than this
+-- and the clock the machine adds (the stamp of the event a guard is matched
+-- against, which no entry carries yet); one later is the read of a future the
+-- log has not written, and 'FutureInstant' refuses it.
+readHorizon :: [NormEntry] -> Maybe Rational
+readHorizon es = case mapMaybe (.neObserved) es of
+  [] -> Nothing
+  ts -> Just (maximum ts)
+
+-- | The answer to one of the four phrases (N4b), as at an instant: true when
+-- ANY norm the pattern matches is in the state the phrase names (card
+-- condition 2). @EVER FAILED@ is the spec's FAILED: a @MUST@'s @LEST@ fired
+-- at or before the instant, cured or not; a lapsed @MAY@ and a violated
+-- @SHANT@ are not failures (N13, N1). A refusal of 'readNorms' or 'isCured'
+-- is the answer's refusal: it never turns into @False@.
+answerRead :: ReadWord -> Rational -> NormPattern -> [NormEntry] -> Either Refusal Bool
+answerRead word d pat es = do
+  vs <- readNorms d pat es
+  case word of
+    ReadOutstanding -> Right (any (\ v -> v.nvState == Outstanding) vs)
+    ReadPerformed   -> Right (any (\ v -> v.nvState == Performed) vs)
+    ReadEverFailed  -> Right (any failed vs)
+    ReadUncured     -> anyM (\ v -> if failed v then not <$> isCured d es v else Right False) vs
+    ReadRepaired    -> anyM (\ v -> if failed v then isCured d es v else Right False) vs
+    ReadExercised   -> Right (any (\ v -> v.nvState == Exercised) vs)
+    ReadLapsed      -> Right (any (\ v -> v.nvState == Lapsed) vs)
+    ReadViolated    -> Right (any (\ v -> v.nvState == Violated) vs)
+    ReadKept        -> Right (any (\ v -> v.nvState == Kept) vs)
+  where
+    failed v = case v.nvState of { Failed _ -> True; _ -> False }
 
 -- | Short-circuiting over 'Either', so a refusal in a branch that another
 -- branch has already settled does not stop the read.

@@ -34,6 +34,7 @@
 module NormLogSpec (spec) where
 
 import qualified Data.Text as Text
+import Base (Uri (..), toNormalizedUri)
 
 import L4.API.VirtualFS (VFS, vfsFromList, checkWithImports)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -47,16 +48,20 @@ import L4.EvaluateLazy
   ( EvalConfig (..)
   , EvalDirectiveResult (..)
   , NormLogMutant (..)
+  , evalDirectiveCode
   , execEvalModuleWithEnv
   , prettyEvalDirectiveResult
   , resolveEvalConfig
   )
-import L4.Syntax (DeonticModal (..))
-import L4.TypeCheck.Types (AnchorRefusal (..), CheckResult (..), CheckErrorWithContext (..), CheckError (..), CheckWarning (..))
+import L4.Parser (execProgramParser)
+import L4.Print (prettyLayout)
+import L4.Syntax (DeonticModal (..), RawName (..), ReadWord (..), moduleReadsNormLog, readWordFits, readWordText, readWordsFor)
+import L4.TypeCheck.Types (AnchorRefusal (..), CheckResult (..), CheckErrorWithContext (..), CheckError (..), CheckWarning (..), ReadRefusal (..))
 import L4.TracePolicy (apiDefaultPolicy)
 
 import qualified Data.Text.IO as TextIO
 import Control.Exception (evaluate)
+import Control.DeepSeq (rnf)
 import Control.Monad (forM, when)
 import Data.Foldable (for_, toList)
 import Data.Int (Int32)
@@ -1473,6 +1478,810 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         -- the last of each is the edge of its half
         originCarrierAddress (originCarrierLimit - 1) `shouldBe` Just (-1073741823)
         instantCarrierAddress (instantCarrierLimit - 1) `shouldBe` Just (-2147483647)
+
+    -- NORM-LOG-SPEC N4b: the read as written. Built by Claude 2026-11-24 as the
+    -- fallback of the card's option A, decided pending Meng's review.
+    describe "N4b: the read as written (the fallback spelling)" do
+      let tracePrologue = prologue4 <> ["GIVETH DEONTIC Person Action"]
+          src body = Text.unlines (tracePrologue <> body)
+          errorsOf body = case checkWithImports (vfsFromList []) (src body) of
+            Left _  -> Nothing
+            Right r -> Just r.tcdErrors
+          checked body = fmap null (errorsOf body) == Just True
+          refusals body = case errorsOf body of
+            Just es -> [ r | e <- es, ReadNormRefused r _ <- [e.kind] ]
+            Nothing -> []
+          performed rs i = not (null [ () | e <- fatesOf i rs, e.neFate == FatePerformed, e.neActionHead == Just "pay" ])
+          -- does the guard hold at the event of trace 0?
+          -- and was it answered: a read that is refused (a party never forced,
+          -- a clock not reached) is a directive that came to an error, which
+          -- writes no fate, so without the second assertion every
+          -- `holds ... shouldReturn False` would pass on a refusal (review of
+          -- P2b, second review, finding 4)
+          holds body = do
+            rs <- run False (src body)
+            map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+            pure (performed rs 0)
+          lestPay g =
+            [ "c MEANS"
+            , "  PARTY Alice MUST deliver WITHIN 3"
+            , "  LEST (PARTY Alice MUST pay n PROVIDED " <> g <> " WITHIN 10)"
+            , "#TRACE c AT 0 WITH"
+            , "  PARTY Alice DOES pay 1 AT 5"
+            ]
+
+      it "R1: EVER FAILED, read in a guard, is true once the norm failed, and the guard decides the event" do
+        checked (lestPay "EVER FAILED (PARTY Alice MUST deliver)") `shouldBe` True
+        holds (lestPay "EVER FAILED (PARTY Alice MUST deliver)") `shouldReturn` True
+        holds (lestPay "NOT EVER FAILED (PARTY Alice MUST deliver)") `shouldReturn` False
+
+      it "R2: PARTY _ matches any party, a named party only its own norms, and UNDER LEST narrows to the reparation's branch" do
+        holds (lestPay "EVER FAILED (PARTY _ MUST deliver)") `shouldReturn` True
+        holds (lestPay "EVER FAILED (PARTY Bob MUST deliver)") `shouldReturn` False
+        -- deliver was armed from the top level, so under LEST there is none
+        holds (lestPay "EVER FAILED (PARTY Alice MUST deliver UNDER LEST)") `shouldReturn` False
+        -- a MAY read of a norm that is only ever a MUST is a check error (R9), not a run
+        refusals (lestPay "LAPSED (PARTY Alice MAY deliver)") `shouldBe` [ReadMatchesNoSite (NormalName "deliver")]
+        -- and a word that cannot fit a MAY (a permission does not fail) is refused for that, first
+        refusals (lestPay "EVER FAILED (PARTY Alice MAY deliver)") `shouldSatisfy` (ReadWordNotForModal ReadEverFailed DMay `elem`)
+
+      it "R3: AS OF reads the past: a norm performed at 4 was still outstanding as of 2, and not as of 5" do
+        let asOf t =
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver WITHIN 10"
+              , "  HENCE (PARTY Alice MUST pay n PROVIDED OUTSTANDING (PARTY Alice MUST deliver) AS OF " <> t <> " WITHIN 10)"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES deliver AT 4"
+              , "  PARTY Alice DOES pay 1 AT 6"
+              ]
+        holds (asOf "2") `shouldReturn` True
+        holds (asOf "5") `shouldReturn` False
+
+      it "R4: from inside a reparation's own continuation a failure is not yet cured, because the continuation includes the rule asking" do
+        let inside w =
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver WITHIN 3"
+              , "  LEST (PARTY Alice MUST pay n WITHIN 10"
+              , "        HENCE (PARTY Alice MUST pay m PROVIDED " <> w <> " (PARTY Alice MUST deliver) WITHIN 10))"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES pay 1 AT 5"
+              , "  PARTY Alice DOES pay 2 AT 6"
+              ]
+            both rs = (length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed ])
+        rsA <- run False (src (inside "UNCURED"))
+        rsB <- run False (src (inside "REPAIRED"))
+        -- the first pay is performed in either; the second only where the read holds
+        both rsA `shouldBe` 2
+        both rsB `shouldBe` 1
+
+      it "R5: a read where it has no answer is a check error that says why" do
+        refusals (lestPay "TRUE") `shouldBe` []
+        -- outside a guard, with no AS OF
+        let aSite = "c MEANS PARTY Alice MUST deliver WITHIN 3"
+        refusals [ aSite, "x MEANS OUTSTANDING (PARTY Alice MUST deliver)" ] `shouldBe` [ReadNoInstant]
+        -- with AS OF it has an instant
+        refusals [ aSite, "x MEANS OUTSTANDING (PARTY Alice MUST deliver) AS OF 3" ] `shouldBe` []
+        -- inside a RAND operand it is no longer a check error: the run answers it from the log
+        -- as the operands left it, or refuses by name (STATES, condition 5, 2026-12-26)
+        let inRand =
+              [ "c MEANS"
+              , "  (PARTY Alice MUST deliver WITHIN 3)"
+              , "  RAND (PARTY Bob MUST pay n PROVIDED OUTSTANDING (PARTY Alice MUST deliver) WITHIN 10)"
+              ]
+        checked inRand `shouldBe` True   -- the module checks at all (`refusals` gives [] for one that does not)
+        refusals inRand `shouldBe` []
+        -- the wrong number of _ for the constructor's fields
+        refusals (lestPay "OUTSTANDING (PARTY Alice MUST pay _ _)") `shouldBe` [ReadArity (NormalName "pay") 1 2]
+        refusals (lestPay "OUTSTANDING (PARTY Alice MUST pay)") `shouldBe` [ReadArity (NormalName "pay") 1 0]
+
+      it "R7: a wildcard outside a read is refused by name, not left to a bare 'unexpected'" do
+        let wild = src [ "x MEANS _" ]
+        case checkWithImports (vfsFromList []) wild of
+          Left msgs -> Text.unlines msgs `shouldSatisfy` Text.isInfixOf "wildcard of a norm-log read pattern"
+          Right _   -> expectationFailure "a lone _ was accepted"
+
+      it "R9: a read whose pattern matches no norm of the module is a check error, and one that might match is not" do
+        let site = [ "c MEANS PARTY Alice MUST deliver WITHIN 3"
+                   , "d MEANS PARTY Alice MUST pay n PROVIDED OUTSTANDING (PARTY Alice MAY deliver) AS OF 1 WITHIN 3"
+                   ]
+        -- the modal differs: deliver is only ever MUST
+        refusals site `shouldBe` [ReadMatchesNoSite (NormalName "deliver")]
+        -- the same modal matches
+        refusals [ "c MEANS PARTY Alice MUST deliver WITHIN 3"
+                 , "d MEANS PARTY Alice MUST pay n PROVIDED OUTSTANDING (PARTY Alice MUST deliver) AS OF 1 WITHIN 3" ] `shouldBe` []
+        -- a norm armed in a continuation is a site too
+        refusals [ "c MEANS PARTY Alice MUST pay n WITHIN 3 HENCE (PARTY Bob MAY deliver)"
+                 , "d MEANS PARTY Alice MUST pay n PROVIDED OUTSTANDING (PARTY Bob MAY deliver) AS OF 1 WITHIN 3" ] `shouldBe` []
+        -- a norm whose action is not a constructor is taken to match any pattern
+        refusals [ "GIVEN a IS AN Action"
+                 , "c MEANS PARTY Alice MAY a WITHIN 3"
+                 , "d MEANS PARTY Alice MUST pay n PROVIDED OUTSTANDING (PARTY Alice MAY deliver) AS OF 1 WITHIN 3" ] `shouldBe` []
+
+      it "R10: a read in an imported module does not switch the record on, and stops with a named error, not an answer from an empty log" do
+        let lib = Text.unlines $ prologue4 <>
+              [ "GIVETH DEONTIC Person Action"
+              , "c MEANS PARTY Alice MUST deliver WITHIN 3"
+              , ""
+              , "GIVETH A BOOLEAN"
+              , "failedAlready MEANS EVER FAILED (PARTY Alice MUST deliver) AS OF 10"
+              ]
+            user = Text.unlines
+              [ "IMPORT rlib"
+              , "GIVETH DEONTIC Person Action"
+              , "d MEANS"
+              , "  PARTY Alice MUST deliver WITHIN 3"
+              , "  LEST (PARTY Alice MUST pay n PROVIDED failedAlready WITHIN 10)"
+              , "#TRACE d AT 0 WITH"
+              , "  PARTY Alice DOES pay 1 AT 5"
+              ]
+        rs <- runIn (vfsFromList [("rlib", lib)]) id user
+        Text.pack (show (map (.result) rs)) `shouldSatisfy` Text.isInfixOf "switched off"
+
+      it "R11: a phrase applied to a bracketed event is still an application; applied to a bracketed regulative it is a read" do
+        -- Nothing: the text did not parse; Just b: it parsed, and b says whether it holds a read
+        let isRead body = case execProgramParser uri (Text.unlines body) of
+              Left _ -> Nothing
+              Right (m, _) -> Just ("ReadNorm" `Text.isInfixOf` Text.pack (show m))
+            uri = toNormalizedUri (Uri "file:///norm-log-r11")
+            -- an event has a party and an action, and no modal
+            event w = [ "x MEANS " <> w <> " (PARTY Tenant DOES pay AT 30)" ]
+            -- with a modal in the same place the text is a regulative
+            regulative w = [ "x MEANS " <> w <> " (PARTY Tenant MUST pay)" ]
+        -- each of the nine phrases (the words are readWordText's: none contains a keyword)
+        let phrases = map readWordText [minBound .. maxBound]
+        length phrases `shouldBe` 9
+        for_ phrases \ w ->
+          (w, isRead (event w)) `shouldBe` (w, Just False)
+        -- the control: each is a read of a bracketed regulative
+        for_ phrases \ w ->
+          (w, isRead (regulative w)) `shouldBe` (w, Just True)
+
+      it "R13: an argument other than _ in a read pattern is a parse error (loud, and it does not say why)" do
+        let parses body = case execProgramParser (toNormalizedUri (Uri "file:///norm-log-r13")) (Text.unlines body) of
+              Left _ -> False
+              Right _ -> True
+        -- the control: the same read with _ for the argument parses
+        parses [ "x MEANS OUTSTANDING (PARTY Tenant MUST pay _)" ] `shouldBe` True
+        parses [ "x MEANS OUTSTANDING (PARTY Tenant MUST pay 3)" ] `shouldBe` False
+
+      it "R22: AS after a read, not followed by OF, is not a parse error at OF (review of P2b, N2)" do
+        let parses body = case execProgramParser (toNormalizedUri (Uri "file:///norm-log-r22")) (Text.unlines body) of
+              Left _ -> False
+              Right _ -> True
+        -- the control: the read with its own AS OF parses
+        parses [ "x MEANS OUTSTANDING (PARTY Tenant MUST pay _) AS OF 3" ] `shouldBe` True
+        -- AS STRING is the postfix operator of as-string.l4, applied to the
+        -- read's answer; the AS OF option used to take the AS and fail at STRING
+        parses [ "x MEANS OUTSTANDING (PARTY Tenant MUST pay _) AS STRING" ] `shouldBe` True
+
+      it "R23: a bracketed bearer is printed in brackets, so the printed read parses again and prints the same (review of P2b, N1)" do
+        let parse text = execProgramParser (toNormalizedUri (Uri "file:///norm-log-r23")) text
+        case parse "x MEANS OUTSTANDING (PARTY (a PLUS b) MUST pay _)\n" of
+          Left _ -> expectationFailure "the read with a bracketed bearer did not parse"
+          Right (m1, _) -> do
+            let printed = prettyLayout m1
+            printed `shouldSatisfy` Text.isInfixOf "PARTY ("
+            case parse printed of
+              Left _ -> expectationFailure ("the printed read did not parse again: " <> Text.unpack printed)
+              Right (m2, _) -> prettyLayout m2 `shouldBe` printed
+
+      it "R12: a read named once and used in two guards is read again at the second, not served from the first" do
+        -- the shared-thunk probe (NORM-LOG-SPEC N4): `pending` is one rule
+        -- used in two guards, and its answer at the first, where deliver is
+        -- outstanding, must not be the answer at the second, where it is not
+        -- (Carol's payment arms Alice's delivery, so Alice's norm is armed at a
+        -- forced clock when her own guard reads it; R14 is the root case). The
+        -- rule takes the instant as an input and each guard passes the time of the action:
+        -- a rule cannot reach that time itself, and an AS OF later than the
+        -- clock is refused (R18)
+        let shared =
+              [ "c MEANS"
+              , "  PARTY Carol MUST pay m WITHIN 10"
+              , "  HENCE (PARTY Alice MUST deliver PROVIDED pending (THE TIME OF THE EVENT) WITHIN 10"
+              , "         HENCE (PARTY Bob MUST pay n PROVIDED NOT pending (THE TIME OF THE EVENT) WITHIN 10))"
+              , "GIVEN t IS A NUMBER"
+              , "GIVETH A BOOLEAN"
+              , "pending t MEANS OUTSTANDING (PARTY _ MUST deliver) AS OF t"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Carol DOES pay 1 AT 1"
+              , "  PARTY Alice DOES deliver AT 2"
+              , "  PARTY Bob DOES pay 1 AT 3"
+              ]
+        checked shared `shouldBe` True
+        rs <- run False (src shared)
+        -- Carol's payment and Bob's: Bob's guard is NOT pending, true only if pending was read again
+        length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "pay" ] `shouldBe` 2
+
+      it "R12b: a read in a rule with no input, shared by two guards at two instants, is read again at the second (the shared thunk of N4; review of P2b, second review, finding 3)" do
+        -- R12 now passes the instant in, so no thunk is shared between its two
+        -- guards, and the mutant "the read does not set crNormRead" survived
+        -- it. Here `pending` is one thunk: at Alice's guard, at 2, her
+        -- delivery is outstanding as of 2; at Bob's, at 3, it was performed at
+        -- 2 and is not (the reader compares with <=), so Bob's `NOT pending`
+        -- holds only if the read was made again
+        let shared =
+              [ "c MEANS"
+              , "  PARTY Carol MUST pay m WITHIN 10"
+              , "  HENCE (PARTY Alice MUST deliver PROVIDED pending WITHIN 10"
+              , "         HENCE (PARTY Bob MUST pay n PROVIDED NOT pending WITHIN 10))"
+              , "GIVETH A BOOLEAN"
+              , "pending MEANS OUTSTANDING (PARTY _ MUST deliver) AS OF 2"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Carol DOES pay 1 AT 1"
+              , "  PARTY Alice DOES deliver AT 2"
+              , "  PARTY Bob DOES pay 1 AT 3"
+              ]
+        checked shared `shouldBe` True
+        rs <- run False (src shared)
+        map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+        length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "pay" ] `shouldBe` 2
+
+      it "R14: a norm's own guard can read the norm, as outstanding, at its first event" do
+        -- a root norm's arming clock is not forced until its first event, and the
+        -- writer waits for it (tellArmed); the read must not see the log without it
+        let own =
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver PROVIDED OUTSTANDING (PARTY _ MUST deliver) WITHIN 10"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES deliver AT 2"
+              ]
+        checked own `shouldBe` True
+        rs <- run False (src own)
+        length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "deliver" ] `shouldBe` 1
+
+      it "R16: a read in an event's own time, before the norm's clock has been used, still sees the norm as outstanding" do
+        -- the forcing in 'readNormForcing': a root norm's clock is forced when its
+        -- first event is taken, after the event's own time is evaluated, so a read
+        -- in that time meets the norm's Armed entry while its clock is unevaluated
+        -- (`start` has not been used). R14 does not reach this: a guard comes after
+        -- the clock is forced, and flushing is enough there.
+        let own =
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver WITHIN 10"
+              , "GIVETH A NUMBER"
+              , "start MEANS 1 - 1"
+              , "GIVETH A NUMBER"
+              , "arrival MEANS IF OUTSTANDING (PARTY _ MUST deliver) AS OF 0 THEN 2 ELSE 70"
+              , "#TRACE c AT start WITH"
+              , "  PARTY Alice DOES deliver AT arrival"
+              ]
+        checked own `shouldBe` True
+        rs <- run False (src own)
+        -- seen as outstanding the delivery is at 2 and performed; not seen, it is at 70 and late
+        length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "deliver" ] `shouldBe` 1
+
+      it "R15: the same read with the party named, a constructor written out, is answered: the machine knows it at arming" do
+        -- since the merge of unstable into this branch (2026-12-26) a party written as a
+        -- constructor that takes nothing is a value when the norm is armed ('armNormKey'),
+        -- so the log knows the bearer; a party only known as written still refuses a read
+        -- that filters by bearer (N7 rule 4: NormLogReadSpec)
+        let own =
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver PROVIDED OUTSTANDING (PARTY Alice MUST deliver) WITHIN 10"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES deliver AT 2"
+              ]
+        checked own `shouldBe` True
+        rs <- run False (src own)
+        length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "deliver" ] `shouldBe` 1
+
+      -- STATES B (Meng's instruction of 2026-12-26: build B first, with comprehensive tests of
+      -- every word against every kind of rule; then C; then B again on C's primitives). The
+      -- table is the proof the rebuild on C has to pass: it asks every word that fits a kind of
+      -- rule at every state the rule can be in, with the asker and the rule on the two sides of
+      -- a RAND written both ways round, and every word that does not fit is a check error.
+      describe "STATES B: every word against every kind of rule" do
+        let prologueS =
+              [ "DECLARE Person IS ONE OF Alice, Bob"
+              , "DECLARE Action IS ONE OF deliver, repair, ask"
+              , ""
+              , "GIVETH DEONTIC Person Action"
+              ]
+            srcS body = Text.unlines (prologueS <> body)
+            errorsS body = case checkWithImports (vfsFromList []) (srcS body) of
+              Left _  -> Nothing
+              Right r -> Just r.tcdErrors
+            refusalsS body = case errorsS body of
+              Just es -> [ r | e <- es, ReadNormRefused r _ <- [e.kind] ]
+              Nothing -> []
+            modalText = \ case { DMust -> "MUST"; DMay -> "MAY"; DMustNot -> "SHANT"; DDo -> "DO" }
+            askedOf w m = readWordText w <> " (PARTY Alice " <> modalText m <> " deliver)"
+            -- Bob asks at 20, if the read holds as at 20
+            bobAsks w m = "PARTY Bob MUST ask PROVIDED " <> askedOf w m <> " WITHIN 100"
+            -- a kind of rule in a state: Alice's side, the events before Bob's at 20, and the
+            -- words that are true of it then. An event of Alice's that nothing takes ("ask" at
+            -- 10) lets the deadlines before it settle, so that what they decided is in the log
+            -- at an earlier event than Bob's read (N19: a sibling's entry at the same event is
+            -- not seen).
+            scenarios :: [(String, DeonticModal, Text.Text, [Text.Text], [ReadWord])]
+            scenarios =
+              [ ("a MUST still owed", DMust, "PARTY Alice MUST deliver WITHIN 50", [], [ReadOutstanding])
+              , ("a MUST performed", DMust, "PARTY Alice MUST deliver WITHIN 50", ["PARTY Alice DOES deliver AT 1"], [ReadPerformed])
+              , ("a MUST failed, its reparation still owed", DMust
+                , "PARTY Alice MUST deliver WITHIN 3 LEST (PARTY Alice MUST repair WITHIN 100)"
+                , ["PARTY Alice DOES ask AT 10"], [ReadEverFailed, ReadUncured])
+              , ("a MUST failed, its reparation performed", DMust
+                , "PARTY Alice MUST deliver WITHIN 3 LEST (PARTY Alice MUST repair WITHIN 100)"
+                , ["PARTY Alice DOES ask AT 10", "PARTY Alice DOES repair AT 12"], [ReadEverFailed, ReadRepaired])
+              , ("a MAY still open", DMay, "PARTY Alice MAY deliver WITHIN 50", [], [ReadOutstanding])
+              , ("a MAY exercised", DMay, "PARTY Alice MAY deliver WITHIN 50", ["PARTY Alice DOES deliver AT 1"], [ReadExercised])
+              , ("a MAY lapsed", DMay, "PARTY Alice MAY deliver WITHIN 3", ["PARTY Alice DOES ask AT 10"], [ReadLapsed])
+              , ("a SHANT still binding", DMustNot, "PARTY Alice SHANT deliver WITHIN 50", [], [ReadOutstanding])
+              , ("a SHANT violated", DMustNot
+                , "PARTY Alice SHANT deliver WITHIN 50 LEST (PARTY Alice MUST repair WITHIN 100)"
+                , ["PARTY Alice DOES deliver AT 1"], [ReadViolated])
+              , ("a SHANT kept", DMustNot, "PARTY Alice SHANT deliver WITHIN 3", ["PARTY Alice DOES ask AT 10"], [ReadKept])
+              ]
+        for_ scenarios \ (name, m, aliceSide, prior, truths) ->
+          for_ (readWordsFor m) \ w ->
+            for_ [False, True] \ swapped ->
+              it (name <> ", " <> Text.unpack (readWordText w) <> (if swapped then ", the sides written the other way round" else "")) do
+                let side1 = "(" <> aliceSide <> ")"
+                    side2 = "(" <> bobAsks w m <> ")"
+                    (l, r) = if swapped then (side2, side1) else (side1, side2)
+                    body = [ "c MEANS " <> l <> " RAND " <> r, "#TRACE c AT 0 WITH" ]
+                           <> map ("  " <>) (prior <> ["PARTY Bob DOES ask AT 20"])
+                fmap null (errorsS body) `shouldBe` Just True
+                rs <- run False (srcS body)
+                map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+                let bobAsked = not (null [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "ask" ])
+                bobAsked `shouldBe` (w `elem` truths)
+
+        it "a word that cannot fit the kind of rule it asks about is a check error, for every word and every kind of rule" do
+          for_ [DMust, DMay, DMustNot] \ m ->
+            for_ [minBound .. maxBound :: ReadWord] \ w -> do
+              let body =
+                    [ "c MEANS"
+                    , "  PARTY Alice " <> modalText m <> " deliver WITHIN 3"
+                    , "  HENCE (PARTY Bob MUST ask PROVIDED " <> askedOf w m <> " WITHIN 10)"
+                    ]
+              -- the module checked at all (a parse error would give no refusal and pass for the wrong reason)
+              (m, w, isJust (errorsS body)) `shouldBe` (m, w, True)
+              (m, w, refusalsS body) `shouldBe` (m, w, if readWordFits w m then [] else [ReadWordNotForModal w m])
+              -- a word that fits is a clean check; one that does not is the only error
+              fmap length (errorsS body) `shouldBe` Just (if readWordFits w m then 0 else 1)
+
+        -- a read beside a sibling's write (STATES condition 5; N19, N20): the answer never depends
+        -- on which side is written first, which member is listed first, or which goes first
+        describe "a read beside a sibling's write, the sides in either order" do
+          let prologueE =
+                [ "IMPORT prelude"
+                , "DECLARE Actor IS ONE OF P, Q"
+                , "DECLARE Step IS ONE OF"
+                , "    Go HAS who IS AN Actor"
+                , "    Look"
+                , ""
+                , "GIVETH A DEONTIC Actor Step"
+                ]
+              srcE body = Text.unlines (prologueE <> body)
+              exercised rs h = length [ () | e <- fatesOf 0 rs, e.neFate == FateExercised, e.neActionHead == Just h ]
+              refused rs = "here the norm log" `Text.isInfixOf` Text.pack (show (map (.result) rs))
+              guardNot = "PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100"
+              lookRead = "PARTY P MAY Look PROVIDED EXERCISED (PARTY _ MAY Go _) WITHIN 100"
+          for_ ["P, Q", "Q, P"] \ listing ->
+            for_ [("P", "Q"), ("Q", "P")] \ (first, second) ->
+              it ("EVERY, members listed " <> Text.unpack listing <> ", " <> Text.unpack first <> " goes first: the one that goes second is blocked") do
+                rs <- run False (srcE
+                  [ "c MEANS EVERY a IN LIST " <> listing <> " MAY Go a " <> guardNot
+                  , "#TRACE c AT 0 WITH"
+                  , "  PARTY " <> first <> " DOES Go " <> first <> " AT 1"
+                  , "  PARTY " <> second <> " DOES Go " <> second <> " AT 2" ])
+                refused rs `shouldBe` False
+                exercised rs "Go" `shouldBe` 1
+          it "EVERY, two members for one party at one event: refused by name, whichever it is that reads" do
+            rs <- run False (srcE
+              [ "c MEANS EVERY a IN LIST P, P MAY Go a " <> guardNot
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY P DOES Go P AT 1" ])
+            refused rs `shouldBe` True
+          for_ ["P, Q", "Q, P"] \ listing ->
+            for_ [False, True] \ swapped -> do
+              let members = "(EVERY a IN LIST " <> listing <> " MAY Go a WITHIN 100)"
+                  pair r = if swapped then "(" <> r <> ") RAND " <> members else members <> " RAND (" <> r <> ")"
+                  how = " (listed " <> Text.unpack listing <> ", sides " <> (if swapped then "swapped" else "as written") <> ")"
+              it ("a reader beside EVERY, at a later event than the member's write: answered" <> how) do
+                rs <- run False (srcE
+                  [ "c MEANS " <> pair lookRead
+                  , "#TRACE c AT 0 WITH"
+                  , "  PARTY Q DOES Go Q AT 1"
+                  , "  PARTY P DOES Look AT 2" ])
+                refused rs `shouldBe` False
+                (exercised rs "Go", exercised rs "Look") `shouldBe` (1, 1)
+              it ("a reader beside EVERY, at the same event as the member's write: refused by name" <> how) do
+                rs <- run False (srcE
+                  [ "c MEANS " <> pair ("PARTY P MAY Go P " <> guardNot)
+                  , "#TRACE c AT 0 WITH"
+                  , "  PARTY P DOES Go P AT 1" ])
+                refused rs `shouldBe` True
+
+        -- the review of 2026-12-26 (the head 0ca3df9229): three cases the first matrix did not
+        -- have, and the comparison of the two orders that no test made
+        describe "the sides written either way round, from the review of #893" do
+          let prologueR =
+                [ "DECLARE Actor IS ONE OF P, Q"
+                , "DECLARE Step IS ONE OF go, pay, fee, look"
+                , ""
+                ]
+              srcR body = Text.unlines (prologueR <> body)
+              refusedR rs i = case drop i rs of
+                (r : _) -> "here the norm log" `Text.isInfixOf` Text.pack (show r.result)
+                []      -> False
+              logOf rs i = sort [ (show e.neFate, e.neActionHead) | e <- fatesOf i rs ]
+              decl n body = ["GIVETH A DEONTIC Actor Step", "`" <> n <> "` MEANS " <> body]
+              twoWays name l r trace = decl (name <> "1") (l <> " RAND " <> r) <> decl (name <> "2") (r <> " RAND " <> l)
+                <> ["#TRACE `" <> name <> "1` AT 0 WITH"] <> map ("  " <>) trace
+                <> ["#TRACE `" <> name <> "2` AT 0 WITH"] <> map ("  " <>) trace
+          it "a read of UNCURED beside the performance of the reparation at its own event: refused in both orders (F1)" do
+            -- the failure is of `go`, the reparation is `pay`: the read names `go`
+            for_ ["RAND", "ROR"] \ op -> do
+              let l = "(PARTY P MUST go WITHIN 3 LEST (PARTY P MUST pay WITHIN 10))"
+                  r = "(PARTY P MAY pay PROVIDED UNCURED (PARTY P MUST go) WITHIN 100)"
+                  body = decl "c1" (l <> " " <> op <> " " <> r) <> decl "c2" (r <> " " <> op <> " " <> l)
+                    <> ["#TRACE `c1` AT 0 WITH", "  PARTY P DOES pay AT 5", "#TRACE `c2` AT 0 WITH", "  PARTY P DOES pay AT 5"]
+              rs <- run False (srcR body)
+              (op, refusedR rs 0, refusedR rs 1) `shouldBe` (op, True, True)
+          it "a read beside a compound that decides at its event: refused in both orders (F3)" do
+            let l = "((PARTY P MUST go WITHIN 3 LEST (PARTY P MUST pay WITHIN 10)) ROR (PARTY P MUST fee WITHIN 50))"
+                r = "(PARTY P MAY pay PROVIDED OUTSTANDING (PARTY P MUST go) WITHIN 100)"
+            rs <- run False (srcR (twoWays "j" l r ["PARTY P DOES pay AT 5"]))
+            (refusedR rs 0, refusedR rs 1) `shouldBe` (True, True)
+          it "a norm armed at 0 and written at event 2 is not a write at event 2: the same answer in both orders (F2)" do
+            -- EVER FAILED as at 0 can have nothing to see, so the guard is false either way round
+            let l = "(PARTY P MUST go WITHIN 5)"
+                r = "(PARTY P MAY go PROVIDED EVER FAILED (PARTY P MUST go) AS OF 0 WITHIN 100)"
+            rs <- run False (srcR (twoWays "l" l r ["PARTY P DOES go AT 2"]))
+            (refusedR rs 0, refusedR rs 1) `shouldBe` (False, False)
+            logOf rs 0 `shouldBe` logOf rs 1
+            [ () | e <- fatesOf 0 rs, e.neFate == FateExercised ] `shouldBe` []
+          it "every word that fits, as the asker of a sibling that writes it, on every trace: the two orders answer alike, or both refuse" do
+            let writers = [ (DMay, "PARTY P MAY go WITHIN 100")
+                          , (DMust, "PARTY P MUST go WITHIN 3 LEST (PARTY P MUST pay WITHIN 10)") ]
+                askers = [ \ w -> "PARTY Q MAY look PROVIDED " <> w <> " WITHIN 100"
+                         , \ w -> "PARTY P MAY pay PROVIDED " <> w <> " WITHIN 100" ]
+                traces = [ ["PARTY P DOES go AT 1", "PARTY Q DOES look AT 2"]
+                         , ["PARTY Q DOES look AT 1", "PARTY P DOES go AT 2"]
+                         , ["PARTY P DOES pay AT 5"]
+                         , ["PARTY Q DOES look AT 5", "PARTY P DOES pay AT 6"] ]
+            for_ ["RAND", "ROR"] \ op ->
+              for_ writers \ (m, wr) ->
+                for_ (readWordsFor m) \ w ->
+                  for_ askers \ asker -> do
+                    let l = "(" <> wr <> ")"
+                        r = "(" <> asker (readWordText w <> " (PARTY P " <> modalText m <> " go)") <> ")"
+                        body = decl "c1" (l <> " " <> op <> " " <> r) <> decl "c2" (r <> " " <> op <> " " <> l)
+                          <> concat [ ["#TRACE `c1` AT 0 WITH"] <> map ("  " <>) t <> ["#TRACE `c2` AT 0 WITH"] <> map ("  " <>) t | t <- traces ]
+                    rs <- run False (srcR body)
+                    for_ (zip [0 ..] traces) \ (k, t) -> do
+                      let i = 2 * k; j = 2 * k + 1
+                          what = (op, wr, readWordText w, t)
+                      (what, refusedR rs i) `shouldBe` (what, refusedR rs j)
+                      when (not (refusedR rs i)) $ (what, logOf rs i) `shouldBe` (what, logOf rs j)
+
+        -- the GM session's decision of 2026-12-26, pending Meng's review: a run that goes on from an earlier one (EVALTRACE on what an
+        -- earlier EVALTRACE returned) does not have that run's record. A read whose answer could
+        -- turn on it is refused by name; it is never answered "no" as if the first call had not
+        -- happened. The treaty cut in two calls at each event.
+        describe "a run that goes on from an earlier one" do
+          let prologueT =
+                [ "DECLARE State IS ONE OF Alpha, Beta"
+                , "DECLARE Step IS ONE OF suspend, notify, object"
+                , ""
+                , "GIVETH A DEONTIC State Step"
+                , "alpha MEANS PARTY Alpha MAY suspend WITHIN 100 HENCE (PARTY Alpha MUST notify WITHIN 10) LEST FULFILLED"
+                , "GIVETH A DEONTIC State Step"
+                ]
+              treaty guard =
+                [ "treaty MEANS alpha RAND (PARTY Beta MAY object PROVIDED " <> guard <> " WITHIN 100)" ]
+              events = [ ("Alpha", "suspend", 5 :: Int), ("Alpha", "notify", 6), ("Beta", "object", 7) ]
+              lst es = "(LIST " <> Text.intercalate ", " [ "(EVENT " <> p <> " " <> a <> " " <> Text.pack (show t) <> ")" | (p, a, t) <- es ] <> ")"
+              cutAt k = let (f, r) = splitAt k events
+                            t0 = if null f then 0 else (\ (_, _, t) -> t) (last f)
+                        in "#EVAL EVALTRACE (EVALTRACE treaty 0 " <> lst f <> ") " <> Text.pack (show t0) <> " " <> lst r
+              srcT guard cutK = Text.unlines (prologueT <> treaty guard
+                <> [ "#EVAL EVALTRACE treaty 0 " <> lst events, cutAt cutK ])
+              objected rs i = not (null [ () | e <- fatesOf i rs, e.neFate == FateExercised, e.neActionHead == Just "object" ])
+              goesOn rs i = "goes on from an earlier one" `Text.isInfixOf` Text.pack (show (map (.result) (take 1 (drop i rs))))
+          for_ ["NOT (OUTSTANDING (PARTY Alpha MAY suspend))", "EXERCISED (PARTY Alpha MAY suspend)"] \ guard ->
+            for_ [0, 1, 2, 3 :: Int] \ k ->
+              it ("the treaty, " <> Text.unpack guard <> ", cut after " <> show k <> " events: refused by name, or the whole trace's answer") do
+                rs <- run False (srcT guard k)
+                -- the whole trace answers: Alpha suspended at 5, so Beta may object at 7
+                objected rs 0 `shouldBe` True
+                if k == 3
+                  then (goesOn rs 1, length (fatesOf 1 rs) > 0) `shouldBe` (False, True)  -- no event left for a read to be made at
+                  else do
+                    goesOn rs 1 `shouldBe` True
+                    objected rs 1 `shouldBe` False
+        it "a read of a norm that the earlier call never recorded is answered" do
+          -- `ask` is first armed after the cut: the answer cannot turn on the first call
+          let prologueU =
+                [ "DECLARE Person IS ONE OF Alice, Bob"
+                , "DECLARE Action IS ONE OF deliver, repair, ask, report"
+                , ""
+                , "GIVETH DEONTIC Person Action"
+                , "c MEANS"
+                , "  PARTY Alice MUST deliver WITHIN 100"
+                , "  HENCE (PARTY Alice MUST repair WITHIN 100"
+                , "    HENCE (PARTY Bob MUST ask WITHIN 100"
+                , "      HENCE (PARTY Alice MUST report PROVIDED PERFORMED (PARTY Bob MUST ask) WITHIN 100)))"
+                ]
+              ev p a t = "(EVENT " <> p <> " " <> a <> " " <> t <> ")"
+              all4 = [ev "Alice" "deliver" "1", ev "Alice" "repair" "2", ev "Bob" "ask" "3", ev "Alice" "report" "4"]
+              lstU es = "(LIST " <> Text.intercalate ", " es <> ")"
+              cutU k = let (f, r) = splitAt k all4
+                       in "#EVAL EVALTRACE (EVALTRACE c 0 " <> lstU f <> ") " <> (if k == 0 then "0" else Text.pack (show k)) <> " " <> lstU r
+              reported rs i = not (null [ () | e <- fatesOf i rs, e.neFate == FatePerformed, e.neActionHead == Just "report" ])
+              goesOnU rs i = "goes on from an earlier one" `Text.isInfixOf` Text.pack (show (map (.result) (take 1 (drop i rs))))
+          rs <- run False (Text.unlines (prologueU <> [ "#EVAL EVALTRACE c 0 " <> lstU all4, cutU 1, cutU 2 ]))
+          reported rs 0 `shouldBe` True
+          -- cut after the first event: `ask` is armed only in the second call, so the read answers
+          (goesOnU rs 1, reported rs 1) `shouldBe` (False, True)
+          -- cut after the second: `ask` was armed in the first call, whose record the read lacks
+          goesOnU rs 2 `shouldBe` True
+
+        it "every word fits at least one kind of rule, and OUTSTANDING fits them all" do
+          for_ [minBound .. maxBound :: ReadWord] \ w ->
+            filter (readWordFits w) [DMust, DMay, DMustNot] `shouldNotBe` []
+          filter (readWordFits ReadOutstanding) [DMust, DMay, DMustNot, DDo] `shouldBe` [DMust, DMay, DMustNot, DDo]
+
+      it "R17: a MUST pattern reads a norm written with DO, as the checker already takes it to (review of P2b, B3)" do
+        -- the checker maps DO to MUST when it looks for a site, so a read of
+        -- `MUST deliver` against a DO site passes the check; it must also be
+        -- answered, not false on every trace
+        let doSite g =
+              [ "c MEANS"
+              , "  PARTY Alice DO deliver WITHIN 3"
+              , "  HENCE FULFILLED"
+              , "  LEST (PARTY Alice MUST pay n PROVIDED " <> g <> " WITHIN 10)"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES pay 1 AT 5"
+              ]
+        checked (doSite "EVER FAILED (PARTY _ MUST deliver)") `shouldBe` True
+        holds (doSite "EVER FAILED (PARTY _ MUST deliver)") `shouldReturn` True
+        holds (doSite "NOT EVER FAILED (PARTY _ MUST deliver)") `shouldReturn` False
+
+      it "R18: an AS OF later than the clock is refused by name, not answered from the log written so far (review of P2b, B1; decided by Claude 2026-11-26, pending Meng's review)" do
+        let refusedWith needle body = do
+              rs <- run False (src body)
+              Text.pack (show (map (.result) rs)) `shouldSatisfy` Text.isInfixOf needle
+            -- in the event's own time, before any event: the run is at 0
+            inTime t =
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver WITHIN 10"
+              , "GIVETH A NUMBER"
+              , "start MEANS 1 - 1"
+              , "GIVETH A NUMBER"
+              , "arrival MEANS IF OUTSTANDING (PARTY _ MUST deliver) AS OF " <> t <> " THEN 2 ELSE 70"
+              , "#TRACE c AT start WITH"
+              , "  PARTY Alice DOES deliver AT arrival"
+              ]
+            -- in a guard at the event at 2
+            inGuard t =
+              [ "c MEANS"
+              , "  PARTY Alice MUST deliver PROVIDED OUTSTANDING (PARTY _ MUST deliver) AS OF " <> t <> " WITHIN 10"
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES deliver AT 2"
+              ]
+        refusedWith "has only reached 0" (inTime "5")
+        refusedWith "has only reached 2" (inGuard "10")
+        -- the clock itself and the past are answered
+        checked (inGuard "2") `shouldBe` True
+        rsNow <- run False (src (inGuard "2"))
+        length [ () | e <- fatesOf 0 rsNow, e.neFate == FatePerformed, e.neActionHead == Just "deliver" ] `shouldBe` 1
+        -- with nothing run yet there is no clock: a read outside a contract run is refused,
+        -- not answered "no" from an empty log
+        refusedWith "no contract has run yet"
+          [ "c MEANS PARTY Alice MUST deliver WITHIN 10"
+          , "GIVETH A BOOLEAN"
+          , "x MEANS OUTSTANDING (PARTY _ MUST deliver) AS OF 0"
+          , "#EVAL x"
+          ]
+
+      it "R19: a second contract run in one directive does not read the first's norms (review of P2b, B2)" do
+        -- c's delivery fails in the first run; g's guard asks whether any
+        -- delivery ever failed, and g's own run has none
+        let two =
+              [ "c MEANS PARTY Alice MUST deliver WITHIN 3"
+              , "GIVETH DEONTIC Person Action"
+              , "g MEANS PARTY Bob MUST pay n PROVIDED NOT EVER FAILED (PARTY _ MUST deliver) WITHIN 10"
+              , "#EVAL LIST (EVALTRACE c 0 (LIST EVENT Bob (pay 50) 5)), (EVALTRACE g 0 (LIST EVENT Bob (pay 1) 7))"
+              ]
+        checked two `shouldBe` True
+        rs <- run False (src two)
+        length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "pay" ] `shouldBe` 1
+        length [ () | e <- fatesOf 0 rs, e.neFate == FateArmed, e.neActionHead == Just "deliver" ] `shouldBe` 1
+
+      it "R19b: a run that saw no event leaves nothing for the next run to read (review of P2b, second review, finding 1)" do
+        -- a root norm's arming clock is forced at its first event, so a run
+        -- with no event leaves its root norm waiting for a clock; the next
+        -- run's first read forced and wrote it after that run had begun, and
+        -- g's guard counted c's delivery as outstanding
+        let noEvent =
+              [ "c MEANS PARTY Alice MUST deliver WITHIN 10"
+              , "GIVETH DEONTIC Person Action"
+              , "g MEANS PARTY Bob MUST pay n PROVIDED NOT OUTSTANDING (PARTY _ MUST deliver) WITHIN 10"
+              , "#EVAL LIST (EVALTRACE c 0 (LIST)), (EVALTRACE g 0 (LIST EVENT Bob (pay 1) 5))"
+              ]
+        checked noEvent `shouldBe` True
+        rs <- run False (src noEvent)
+        map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+        -- g alone is fulfilled by Bob's payment; with c before it, so is g
+        length [ () | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neActionHead == Just "pay" ] `shouldBe` 1
+        length [ () | e <- fatesOf 0 rs, e.neFate == FateArmed, e.neActionHead == Just "deliver" ] `shouldBe` 1
+
+      it "R19c: after the last run of a directive, a root norm that saw no event is written by a read outside any run, or by the end of the directive (GM's question on the fix of finding 1)" do
+        -- the fix writes a run's waiting rows at the start of the next run; the
+        -- last run has no next one. A read made after it forces the clock and
+        -- writes the row inside the last run's window, so it answers from it;
+        -- with no read, the end of the directive writes it with no instant.
+        -- The two branches differ, so the answer is seen and not only the row
+        -- (a third review's item A: with equal branches "answered from the
+        -- last run's norms", nit 8, was untested)
+        let lone read' =
+              [ "c MEANS PARTY Alice MUST deliver WITHIN 10"
+              , "GIVETH A BOOLEAN"
+              , "still MEANS OUTSTANDING (PARTY _ MUST deliver) AS OF 0"
+              , "GIVETH DEONTIC Person Action"
+              , "yes MEANS PARTY Bob MUST pay n WITHIN 5"
+              , "GIVETH DEONTIC Person Action"
+              , "no MEANS PARTY Carol MUST pay n WITHIN 5"
+              , "#EVAL LIST (EVALTRACE c 0 (LIST))" <> read'
+              ]
+            observedOfDeliver rs = [ e.neObserved | e <- fatesOf 0 rs, e.neFate == FateArmed, e.neActionHead == Just "deliver" ]
+            shown rs = prettyEvalDirectiveResult (rs !! 0)
+        withRead <- run False (src (lone ", (IF still THEN yes ELSE no)"))
+        map (evalDirectiveCode . (.result)) withRead `shouldBe` ["eval/result"]
+        observedOfDeliver withRead `shouldBe` [Just 0]
+        -- the read saw c's delivery, so it is outstanding and `yes` is chosen
+        shown withRead `shouldSatisfy` Text.isInfixOf "Bob"
+        shown withRead `shouldSatisfy` (not . Text.isInfixOf "Carol")
+        withoutRead <- run False (src (lone ""))
+        map (evalDirectiveCode . (.result)) withoutRead `shouldBe` ["eval/result"]
+        observedOfDeliver withoutRead `shouldBe` [Nothing]
+
+      it "R19d: a read outside any run, after a run in the same directive, is answered from that run's norms and clock (review of P2b, second review, nit 8)" do
+        -- the run's window and clock are kept after it, so the read sees what
+        -- the run wrote: c's delivery was armed at 0 and performed at 2, so it
+        -- was outstanding as at 1. A window that closed with the run would
+        -- answer "no" (the log it reads is empty). This test does not pin
+        -- the clock: with the clock reset at the end of a run it stays green,
+        -- because the latest instant in the norms the run wrote (2) already
+        -- reaches 1; the clock half is pinned by R19e alone
+        let afterRun =
+              [ "c MEANS PARTY Alice MUST deliver WITHIN 10"
+              , "GIVETH A BOOLEAN"
+              , "still MEANS OUTSTANDING (PARTY _ MUST deliver) AS OF 1"
+              , "GIVETH DEONTIC Person Action"
+              , "yes MEANS PARTY Bob MUST pay n WITHIN 5"
+              , "GIVETH DEONTIC Person Action"
+              , "no MEANS PARTY Carol MUST pay n WITHIN 5"
+              , "#EVAL LIST (EVALTRACE c 0 (LIST EVENT Alice deliver 2)), (IF still THEN yes ELSE no)"
+              ]
+        checked afterRun `shouldBe` True
+        rs <- run False (src afterRun)
+        map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+        prettyEvalDirectiveResult (rs !! 0) `shouldSatisfy` Text.isInfixOf "Bob"
+        prettyEvalDirectiveResult (rs !! 0) `shouldSatisfy` (not . Text.isInfixOf "Carol")
+
+      it "R19e: the clock is kept after a run, so a read outside any run may ask as at an event's instant that no norm was recorded at (review of P2b, second review, nit 8)" do
+        -- c's guard is false at the event (Alice's delivery at 8), so the run
+        -- records nothing at 8, and the latest instant in the norms it
+        -- recorded is 0; the event's own stamp is what makes 6 an instant the
+        -- run has been at. A clock that did not last would refuse the read
+        let afterGuard =
+              [ "c MEANS PARTY Alice MUST deliver PROVIDED FALSE WITHIN 20"
+              , "GIVETH A BOOLEAN"
+              , "still MEANS OUTSTANDING (PARTY _ MUST deliver) AS OF 6"
+              , "GIVETH DEONTIC Person Action"
+              , "yes MEANS PARTY Bob MUST pay n WITHIN 5"
+              , "GIVETH DEONTIC Person Action"
+              , "no MEANS PARTY Carol MUST pay n WITHIN 5"
+              , "#EVAL LIST (EVALTRACE c 0 (LIST EVENT Alice deliver 8)), (IF still THEN yes ELSE no)"
+              ]
+        checked afterGuard `shouldBe` True
+        rs <- run False (src afterGuard)
+        map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+        prettyEvalDirectiveResult (rs !! 0) `shouldSatisfy` Text.isInfixOf "Bob"
+        prettyEvalDirectiveResult (rs !! 0) `shouldSatisfy` (not . Text.isInfixOf "Carol")
+
+      it "R20: a run named once and used twice is run once, though it holds a read (review of P2b, S2)" do
+        -- the run's value does not depend on the log it read as it ran; a
+        -- force span marked as a read of the log was never cached, so the
+        -- second use ran the contract again and wrote every fate again
+        let twice =
+              [ "c MEANS PARTY Alice MUST deliver PROVIDED OUTSTANDING (PARTY _ MUST deliver) WITHIN 10"
+              , "GIVETH DEONTIC Person Action"
+              , "r MEANS EVALTRACE c 0 (LIST EVENT Alice deliver 2)"
+              , "#EVAL LIST r, r"
+              ]
+        checked twice `shouldBe` True
+        rs <- run False (src twice)
+        length [ () | e <- fatesOf 0 rs, e.neFate == FateArmed, e.neActionHead == Just "deliver" ] `shouldBe` 1
+
+      it "R24: a limit: a named run that reads, started inside an outer run, is run again by each outer run that uses it (review of P2b, third review, item E)" do
+        -- S2's restore of crNormRead is in endNormRun, and a run started
+        -- inside another pushes no EndNormRun, so the span of the named inner
+        -- run stays marked as a read of the log and is not served again: the
+        -- inner run is run again, and writes its norms again, for each outer
+        -- run that uses it. Pinned as found (probed on lhs 2026-11-27: 1 and
+        -- 2, where a run named once and used twice at the top is run once,
+        -- R20). Not established: that the crNormRead mark is the cause (no
+        -- mutant isolates it; it is inferred from where the restore sits), and
+        -- what two uses inside ONE outer run do (a read in an operand is
+        -- refused, I thought of no other form of two uses in one run, and I
+        -- ran none)
+        let nested =
+              [ "inner MEANS PARTY Alice MUST deliver PROVIDED OUTSTANDING (PARTY _ MUST deliver) WITHIN 10"
+              , "GIVETH DEONTIC Person Action"
+              , "r MEANS EVALTRACE inner 0 (LIST EVENT Alice deliver 2)"
+              , "GIVETH DEONTIC Person Action"
+              , "o MEANS PARTY Bob MUST pay n WITHIN 5 HENCE r"
+              , "#EVAL LIST (EVALTRACE o 0 (LIST EVENT Bob (pay 1) 1))"
+              , "#EVAL LIST (EVALTRACE o 0 (LIST EVENT Bob (pay 1) 1)), (EVALTRACE o 0 (LIST EVENT Bob (pay 1) 1))"
+              ]
+        checked nested `shouldBe` True
+        rs <- run False (src nested)
+        map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result", "eval/result"]
+        let delivers i = length [ () | e <- fatesOf i rs, e.neFate == FateArmed, e.neActionHead == Just "deliver" ]
+        -- one outer run: the inner run's norm is written once; two outer
+        -- runs: once for each, where one run named once would write it once
+        (delivers 0, delivers 1) `shouldBe` (1, 2)
+
+      it "R21: a read behind a rule an operand of RAND uses is answered from the log as the operands left it, in either order (STATES, condition 5)" do
+        -- the read of `a`'s guard is made at Alice's event, at 1, as at 0, behind a called rule.
+        -- With EVER FAILED nothing has failed, so the guard is false and Alice's payment is
+        -- passed over; with OUTSTANDING the delivery Bob owes is armed at 0, so it is true and
+        -- the payment is performed. The two together show the read was answered (a read that
+        -- answered True always, or False always, fails one of them), and the sides written
+        -- either way round agree.
+        let behind w sides =
+              [ "a MEANS PARTY Alice MUST pay n PROVIDED helper WITHIN 10"
+              , "GIVETH A BOOLEAN"
+              , "helper MEANS " <> w <> " (PARTY _ MUST deliver) AS OF 0"
+              , "GIVETH DEONTIC Person Action"
+              , "b MEANS PARTY Bob MUST deliver WITHIN 10"
+              , "GIVETH DEONTIC Person Action"
+              , "c MEANS " <> sides
+              , "#TRACE c AT 0 WITH"
+              , "  PARTY Alice DOES pay 1 AT 1"
+              ]
+        for_ [("EVER FAILED", False), ("OUTSTANDING", True)] \ (w, expectPaid) ->
+          for_ ["a RAND b", "b RAND a"] \ sides -> do
+            checked (behind w sides) `shouldBe` True
+            rs <- run False (src (behind w sides))
+            map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
+            performed rs 0 `shouldBe` expectPaid
+
+      it "R8: a module's reads are found from its names, and the pass costs a fraction of one evaluation" do
+        let readsLog body = case checkWithImports (vfsFromList []) (src body) of
+              Right r -> moduleReadsNormLog r.tcdModule
+              Left es -> error ("the module failed to check: " <> show es)
+        readsLog (lestPay "OUTSTANDING (PARTY Alice MUST deliver)") `shouldBe` True
+        readsLog (lestPay "TRUE") `shouldBe` False
+        -- measured with the module forced: a walk over every expression
+        -- allocated 12.0 MB for the module below and its evaluation 10.7 MB,
+        -- a names walk through gplate 0.6 MB, and this question 24 bytes
+        case checkWithImports (vfsFromList []) (everyEmptySrc 400) of
+          Left es -> expectationFailure ("the module failed to check: " <> show es)
+          Right r -> do
+            (off, _, _) <- evalAllocated (everyEmptySrc 400)
+            -- what the checked module holds lazily is computed once, and not by the question
+            _ <- evaluate (rnf r.tcdModule)
+            a0 <- getAllocationCounter
+            found <- evaluate (moduleReadsNormLog r.tcdModule)
+            a1 <- getAllocationCounter
+            found `shouldBe` False
+            (fromIntegral (a0 - a1) :: Double) `shouldSatisfy` (< off / 20)
+
+      it "R6: the phrases are not reserved: a program may still name a value OUTSTANDING" do
+        -- no prologue: its dangling GIVETH would swallow the first line
+        let named = Text.unlines
+              [ "GIVETH A NUMBER"
+              , "OUTSTANDING MEANS 3"
+              , "#EVAL OUTSTANDING PLUS 1"
+              ]
+        either (const Nothing) (Just . (.tcdErrors)) (checkWithImports (vfsFromList []) named)
+          `shouldSatisfy` maybe False null
 
     describe "the reader on real traces (review of P2, first half)" do
       let tracePrologue = prologue4 <> ["GIVETH DEONTIC Person Action"]

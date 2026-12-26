@@ -105,6 +105,7 @@ module L4.Lts.Explore
     -- * What the modules read
   , ReadSites (..)
   , readSitesOf
+  , readsNormLogRefusal
   , keepCells
     -- * The graph
   , Graph (..)
@@ -357,6 +358,10 @@ defaultExploreOptions = MkExploreOptions
 data ReadSites = MkReadSites
   { rsCells      :: !(Map Text Bool)
     -- ^ every cell some @RECALL@ reads, and whether some @RECALL ALL@ does
+  , rsReadsNormLog :: !Bool
+    -- ^ a rule of the modules reads the norm log (@OUTSTANDING@, @EVER FAILED@, ...): the
+    -- explorer does not support that, and 'explore' says so ('readsNormLogRefusal';
+    -- STATES, condition 4, 2026-12-26, and the review of #893)
   , rsTimeScoped :: !Bool
     -- ^ the modules use @EVAL AS OF SYSTEM TIME@ or @EVAL UNDER VALID
     -- TIME@, through which a read can see past a cell's latest entry
@@ -540,6 +545,7 @@ readSitesOf :: Module Resolved -> [Module Resolved] -> ReadSites
 readSitesOf main imported = MkReadSites
   { rsCells = Map.fromListWith (||)
       [ (s, mode == RecallAll) | ReadCell _ _ _ mode (Lit _ (StringLit _ s)) <- everyExpr ]
+  , rsReadsNormLog = any moduleReadsNormLog (main : imported)
   , rsTimeScoped = any scoped (concatMap (Optics.toListOf (Optics.gplate @Resolved)) (main : imported))
   , rsLedgerCafs = Map.fromList
       [ (u, nameToText n)
@@ -2329,11 +2335,30 @@ newExplorerWith hint opts sites rig0 start = do
 -- stopped at a limit ('LimitStopped'): a graph built without it could be
 -- missing positions and still read as complete.
 explore :: ExploreOptions -> ReadSites -> Rig -> Start -> IO (Either Text Graph)
-explore opts sites rig0 start0 =
+explore opts sites rig0 start0
+  | sites.rsReadsNormLog = pure (Left (readsNormLogRefusal "l4 explore"))
+  | otherwise =
   handle (\ (LimitStopped why) -> pure (Left ("the evaluator stopped at a limit " <> why))) $
     resolveStart rig0 start0 >>= \ case
       Left e      -> pure (Left e)
       Right start -> exploreFrom opts sites rig0 start
+
+-- | Why a module that reads the norm log is not explored (and its what-if,
+-- @l4 lts@, which replays the same way, is not listed). A read is answered
+-- inside a run of the contract, which the explorer's replay does not start, so
+-- each move whose guard reads it was dropped, with a reason that was not the
+-- true one, and the graph looked as complete as one with no read could (review
+-- of 2026-12-26, F4). A state does not keep the log either, so two positions
+-- that differ only in what became of a norm would have been one state.
+readsNormLogRefusal :: Text -> Text
+readsNormLogRefusal command = Text.unwords
+  [ "This module reads the norm log (OUTSTANDING, PERFORMED, EVER FAILED, UNCURED, REPAIRED, EXERCISED, LAPSED, VIOLATED or KEPT),"
+  , "and " <> command <> " does not support that yet:"
+  , "a read is answered inside a run of the contract, which the explorer's replay does not start,"
+  , "so each move whose guard reads it would be dropped and the graph would look more complete than it is,"
+  , "and a state does not keep the log, so two positions that differ only in what became of a norm would be one state."
+  , "Run the contract with l4 run and a #TRACE instead."
+  ]
 
 -- | 'explore' from a start whose clock is read.
 exploreFrom :: ExploreOptions -> ReadSites -> Rig -> Start -> IO (Either Text Graph)

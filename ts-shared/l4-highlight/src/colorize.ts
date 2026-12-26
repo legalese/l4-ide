@@ -10,6 +10,7 @@ import {
   L4_KEYWORDS,
   L4_DIRECTIVES,
   L4_OPERATORS,
+  L4_SYMBOLS,
   type L4TokenType,
 } from './tokens.js'
 
@@ -75,7 +76,9 @@ export function tokenize(text: string): L4Piece[] {
       // Check for operator characters that weren't caught by the regex
       const ch = text[i]!
       out.push(
-        L4_OPERATORS.has(ch) ? { text: ch, type: 'operator' } : { text: ch }
+        L4_OPERATORS.has(ch) || L4_SYMBOLS.has(ch)
+          ? { text: ch, type: 'operator' }
+          : { text: ch }
       )
       i++
     }

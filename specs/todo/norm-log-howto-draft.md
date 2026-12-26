@@ -67,12 +67,18 @@ If your description matches more than one place in the contract, L4 warns you; a
 | -------------------------------------------------------------- | ------------------------------------------------------------- |
 | is it outstanding (armed, neither done nor failed)?            | ``OUTSTANDING (PARTY patron MUST `return` _)``                |
 | has it ever failed?                                            | ``EVER FAILED (PARTY patron MUST `return` _)``                |
-| is a failure still uncured?                                    | ``FAILED AND NOT CURED (PARTY patron MUST `return` _)``       |
-| was a failure put right by its reparation, not by performance? | ``CURED BY REPARATION (PARTY patron MUST `return` _)``        |
+| was it done?                                                   | ``PERFORMED (PARTY patron MUST `return` _)``                  |
+| is a failure still uncured?                                    | ``UNCURED (PARTY patron MUST `return` _)``                    |
+| was a failure put right by its reparation, not by performance? | ``REPAIRED (PARTY patron MUST `return` _)``                   |
+| was a permission used?                                         | ``EXERCISED (PARTY patron MAY `extend` _)``                   |
+| did a permission lapse unused?                                 | ``LAPSED (PARTY patron MAY `extend` _)``                      |
+| was a prohibition broken?                                      | ``VIOLATED (PARTY patron SHANT `remove` _)``                  |
+| did a prohibition's window end with it kept?                   | ``KEPT (PARTY patron SHANT `remove` _)``                      |
 | how many failures in the last year?                            | `THE NUMBER OF FAILURES OF (…) WITHIN 365 BEFORE THE INSTANT` |
 | when did it fail?                                              | `THE INSTANT OF THE LAST FAILURE OF (…)`                      |
 
-"Failed" means the deadline passed without performance; "cured by reparation" means everything its `LEST` required was then done by the same party (ruling N8).
+"Failed" means the deadline passed without performance; "repaired" means everything its `LEST` required was then done by the same party, and a permission that merely lapsed repairs nothing (ruling N8; Meng's ruling of 2026-12-26 on the card CURED, condition 1).
+Each word fits the kind of rule it is asked of, and any other is a check error that names the right one: `EVER FAILED` of a prohibition points to `VIOLATED` (Meng's ruling of 2026-12-26 on the card STATES).
 "Outstanding" means armed and neither performed nor failed, which includes not yet due (ruling N13); "any reparation obligation not satisfied on this date" is `OUTSTANDING … UNDER LEST` read at that date.
 
 `THE INSTANT` is the **contract clock**: the moment in the trace at which your rule is being checked.
@@ -85,7 +91,7 @@ It is **not** `NOW`, which is the computer's wall clock, and using `NOW` in a `P
 GIVETH DEONTIC Person Action
 borrowing MEANS
   PARTY patron MAY borrow b
-  PROVIDED NOT (FAILED AND NOT CURED (PARTY patron MUST `return` _))
+  PROVIDED NOT (UNCURED (PARTY patron MUST `return` _))
   WITHIN 100
 ```
 
@@ -106,7 +112,7 @@ Some rules need both: a waiver is something a party asserts (black), and "contin
 
 ```text
 -- illustrative, not L4
-PROVIDED FAILED AND NOT CURED (PARTY borrower MUST payInterest _)
+PROVIDED UNCURED (PARTY borrower MUST payInterest _)
      AND RECALL OFFICIAL's `default waived` EQUALS NOTHING
 ```
 

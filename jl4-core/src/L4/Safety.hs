@@ -572,6 +572,7 @@ analyzeSafety inp cg decides =
         : concatMap (walkIssues s) [a, b, c]
     Record {}  -> [issue "PURE" e "RECORD/COMMIT/ATTEST writes the ledger"]
     ReadCell {} -> [issue "PURE" e "RECALL reads the ledger"]
+    ReadNorm {} -> [issue "PURE" e "a norm-log read depends on the trace, not on the decision's inputs"]
     _ -> concatMap (walkIssues s) (toListOf (gplate @(Expr Resolved)) e)
 
   builtinAppIssues :: Strictness -> Expr Resolved -> Unique -> [Expr Resolved] -> [SafetyIssue]
