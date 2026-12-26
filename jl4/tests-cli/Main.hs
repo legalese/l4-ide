@@ -11418,10 +11418,14 @@ spec bin = do
       let text = filter (/= '\r') text0
       unless (code == ExitSuccess) $
         expectationFailure ("expected exit 0, got " ++ show code ++ "\n" ++ text ++ serr)
-      text `shouldSatisfy` ("combo  (2 atoms, 4 ladder nodes, 1 call(s) read through) \8212 MAY REFUSE; no propositional findings where it answers\n    may refuse with: \"minors are not modelled\"\n" `isInfixOf`)
+      outLines text0 `shouldSatisfy`
+        ([ "combo  (2 atoms, 4 ladder nodes, 1 call(s) read through) \8212 MAY REFUSE; no propositional findings where it answers"
+         , "    may refuse with: \"minors are not modelled\"" ] `isInfixOf`)
       text `shouldSatisfy` (not . ("combo  (2 atoms, 4 ladder nodes, 1 call(s) read through) \8212 no propositional findings" `isInfixOf`))
-      text `shouldSatisfy` ("eligible  (1 atoms, 1 ladder nodes) \8212 no propositional findings\n" `isInfixOf`)
-      text `shouldSatisfy` ("2 decision(s) analysed, 0 skipped, 0 finding(s).\n  1 of the analysed decision(s) may refuse: each is marked above with its reasons, and none is reported as clean.\n" `isInfixOf`)
+      outLines text0 `shouldSatisfy` ("eligible  (1 atoms, 1 ladder nodes) \8212 no propositional findings" `elem`)
+      outLines text0 `shouldSatisfy`
+        ([ "2 decision(s) analysed, 0 skipped, 0 finding(s)."
+         , "  1 of the analysed decision(s) may refuse: each is marked above with its reasons, and none is reported as clean." ] `isInfixOf`)
       env <- jsonEnvelope bin ["verify", verifyRefuseFixture, "--format", "json"]
       mayRefuseByDecision env `shouldBe` [("combo", ["minors are not modelled"])]
       case [d | (nm, d) <- decisionObjects env, nm == "combo"] of
@@ -11451,8 +11455,8 @@ spec bin = do
     it "fails on a rule that may refuse, with --fail-on-may-refuse, and only then" $ do
       Output code text0 _ <- runL4 bin ["verify", "--fail-on-may-refuse", verifyRefuseFixture]
       code `shouldBe` ExitFailure 1
-      filter (/= '\r') text0 `shouldSatisfy`
-        ("none is reported as clean. --fail-on-may-refuse is set, so the run fails.\n" `isInfixOf`)
+      outLines text0 `shouldSatisfy`
+        any ("none is reported as clean. --fail-on-may-refuse is set, so the run fails." `isSuffixOf`)
       env <- jsonEnvelope bin ["verify", "--fail-on-may-refuse", verifyRefuseFixture, "--format", "json"]
       objField env "ok" `shouldBe` Just (Bool False)
       objField env "failOnMayRefuse" `shouldBe` Just (Bool True)
@@ -11479,8 +11483,9 @@ spec bin = do
         , ("`refuses in a LET`", ["the rest is not modelled, in a LET"])
         ]
       Output _ text0 _ <- runL4 bin ["verify", verifyRefuseOnePathFixture]
-      filter (/= '\r') text0 `shouldSatisfy`
-        ("    may refuse with: \"the first reason\"\n    may refuse with: \"the second reason\"\n" `isInfixOf`)
+      outLines text0 `shouldSatisfy`
+        ([ "    may refuse with: \"the first reason\""
+         , "    may refuse with: \"the second reason\"" ] `isInfixOf`)
       case objField env "summary" of
         Just summ -> do
           objField summ "analysed" `shouldBe` Just (Number 5)
@@ -11529,7 +11534,9 @@ spec bin = do
         `shouldBe` 2
       text `shouldSatisfy`
         ("TBD, the placeholder for a rule not yet written, is reached by 2 of the decision(s) above; each is named there." `isInfixOf`)
-      text `shouldSatisfy` ("`reads TBD`  (2 atoms, 3 ladder nodes) \8212 no propositional findings\n    warning:" `isInfixOf`)
+      outLines text0 `shouldSatisfy`
+        ([ "`reads TBD`  (2 atoms, 3 ladder nodes) \8212 no propositional findings"
+         , "    warning: reaches a placeholder (TBD), which refuses with \"TBD: this rule has not been written yet\"" ] `isInfixOf`)
 
     -- R7 sets apart the prelude's TBD, found by where it is defined: a TBD of the
     -- file's own, and a REFUSE that says what the prelude's TBD says, are
@@ -11644,8 +11651,8 @@ spec bin = do
     -- JSON `refusals` hold it as it is.
     it "shows a refusal message that holds a quote or a line break as a string literal" $ do
       Output _ text0 _ <- runL4 bin ["verify", verifyRefuseQuotedFixture]
-      filter (/= '\r') text0 `shouldSatisfy`
-        ("    may refuse with: \"say \\\"no\\\" to 5\\\\6\\nthen stop\"\n" `isInfixOf`)
+      outLines text0 `shouldSatisfy`
+        ("    may refuse with: \"say \\\"no\\\" to 5\\\\6\\nthen stop\"" `elem`)
       env <- jsonEnvelope bin ["verify", verifyRefuseQuotedFixture, "--format", "json"]
       let message = T.unpack (T.intercalate (T.singleton '\n') [T.pack "say \"no\" to 5\\6", T.pack "then stop"])
       mayRefuseByDecision env `shouldBe` [("`a message with a quote`", [message])]
@@ -11704,9 +11711,13 @@ spec bin = do
     it "reports a finding in a rule that may refuse, and marks the rule" $ do
       Output code text0 _ <- runL4 bin ["verify", verifyRefuseContradictionFixture]
       code `shouldBe` ExitFailure 1
-      let text = filter (/= '\r') text0
-      text `shouldSatisfy` ("`needs y and not y`  (3 atoms, 7 ladder nodes) \8212 MAY REFUSE; 1 finding(s)\n    may refuse with: \"z is not modelled\"\n    [unsat] at body\n" `isInfixOf`)
-      text `shouldSatisfy` ("`needs y and not y, no refusal`  (2 atoms, 5 ladder nodes) \8212 1 finding(s)\n    [unsat] at body\n" `isInfixOf`)
+      outLines text0 `shouldSatisfy`
+        ([ "`needs y and not y`  (3 atoms, 7 ladder nodes) \8212 MAY REFUSE; 1 finding(s)"
+         , "    may refuse with: \"z is not modelled\""
+         , "    [unsat] at body" ] `isInfixOf`)
+      outLines text0 `shouldSatisfy`
+        ([ "`needs y and not y, no refusal`  (2 atoms, 5 ladder nodes) \8212 1 finding(s)"
+         , "    [unsat] at body" ] `isInfixOf`)
       env <- jsonEnvelope bin ["verify", verifyRefuseContradictionFixture, "--format", "json"]
       lookup "`needs y and not y`" (findingsByDecision env) `shouldBe` Just ["unsat"]
       lookup "`needs y and not y, no refusal`" (findingsByDecision env) `shouldBe` Just ["unsat"]
@@ -11845,6 +11856,11 @@ tooLongCalleeSource = unlines $
     <> [ "DECIDE bigrule m k IS FALSE", ""
        , "GIVEN p IS A MAYBE NUMBER", "      q IS A MAYBE NUMBER", "      f IS A BOOLEAN", "GIVETH A BOOLEAN"
        , "DECIDE caller p q f IS bigrule p q OR f" ]
+
+-- | The lines of a process's output, without the carriage returns that
+-- Windows adds.
+outLines :: String -> [String]
+outLines = map (filter (/= '\r')) . lines
 
 -- | The reason of the prelude's @TBD@.
 tbdReason :: String
