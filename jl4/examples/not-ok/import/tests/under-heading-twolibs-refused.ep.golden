@@ -1,0 +1,13 @@
+-- The case that gave a wrong answer with no error: the first IMPORT is at the
+-- top and is read; the second is below a § heading, so it was not, and `twice
+-- of` came from the first module (4 became 8) while the author meant the
+-- second (4 would be 12). Both modules define `twice of`. It is now an error
+-- at the second IMPORT (legalese/l4-ide#1437).
+
+IMPORT `under-heading-helperlib`
+
+§ Rates
+
+IMPORT `under-heading-otherlib`
+
+#EVAL `twice of` 4

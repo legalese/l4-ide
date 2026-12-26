@@ -80,7 +80,7 @@ The same holds for the inputs after `OF`.
 
 ## IMPORT
 
-`IMPORT name` at the top of a file, before the first `§` section, makes the definitions of a library or another L4 file available. An `IMPORT` below a section heading is ignored. See [Standard libraries: IMPORT](../libraries/README.md#import).
+`IMPORT name` at the top of a file, before the first `§` section, makes the definitions of a library or another L4 file available. An `IMPORT` below a section heading is not read, and is an error. See [Standard libraries: IMPORT](../libraries/README.md#import).
 
 ## Annotations
 

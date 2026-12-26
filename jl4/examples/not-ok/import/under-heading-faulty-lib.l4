@@ -1,0 +1,11 @@
+-- A module that has the fault itself: its IMPORT stands below a § heading. It
+-- is imported, correctly, from `under-heading-importer-refused.l4`, whose own
+-- IMPORT is at the top. It is in no golden glob. legalese/l4-ide#1437.
+
+§ Rates
+
+IMPORT `under-heading-helperlib`
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`doubled` n MEANS `twice of` n

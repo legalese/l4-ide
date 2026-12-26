@@ -1,0 +1,14 @@
+-- An IMPORT below the second § heading. The rule is the same at any depth:
+-- an IMPORT counts only above the first heading (legalese/l4-ide#1437).
+
+§ First
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`plain` n MEANS n TIMES 2
+
+§ Second
+
+IMPORT `under-heading-helperlib`
+
+#EVAL `twice of` 4

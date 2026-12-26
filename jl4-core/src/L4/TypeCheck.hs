@@ -698,6 +698,7 @@ checkProgram written = do
   withDeclares rdeclares do
     module' <- separateOverloads written
     warnClauseArityChange module'
+    rejectImportsUnderHeadings module'
     rdecides <- scanFunSigModule module'
     paths <- use #sectionPaths
     withDecides paths rdecides do
@@ -739,6 +740,37 @@ warnClauseArityChange (MkModule _ _ sec) = goSection sec
         _ -> pure ()
       for_ decls \ case
         Section _ sub -> goSection sub
+        _ -> pure ()
+
+-- | An error for each @IMPORT@ that stands below a @§@ heading, at any depth.
+--
+-- The modules a file imports are found from the declarations at the top of its
+-- root section ('L4.Import.Resolution.extractImportNames' reads them with
+-- 'foldTopDecls', which does not go down into a heading), so an @IMPORT@ under
+-- a heading was never read: its module was not looked for, a module that does
+-- not exist checked clean, and a name meant for it could be found in another
+-- import instead (legalese\/l4-ide#1437). The checker does go into headings, so
+-- it is here that the @IMPORT@ is seen. It is still not read, as the
+-- documentation says it is not; it is refused, with the line to move.
+--
+-- An @IMPORT@ lower down with no heading above it is at the top of the root
+-- section, is read, and is not touched. Decided by Claude 2026-12-26, pending
+-- Meng's review.
+rejectImportsUnderHeadings :: Module Name -> Check ()
+rejectImportsUnderHeadings (MkModule _ _ (MkSection _ _ _ _ decls)) =
+  for_ decls \ case
+    Section _ sub -> underHeading sub
+    _ -> pure ()
+  where
+    -- The first heading's range is only for the message: an error is reported
+    -- whether or not a heading has a range.
+    firstHeading = listToMaybe [ r | Section ann _ <- decls, Just r <- [rangeOf ann] ]
+    underHeading (MkSection _ _ _ _ under) =
+      for_ under \ case
+        Import _ (MkImport a n _) ->
+          -- the name as it would be written, with backticks where it needs them
+          addError (ImportUnderHeading (prettyLayout n) (rangeOf a) firstHeading)
+        Section _ sub -> underHeading sub
         _ -> pure ()
 
 -- | One 'RenamedBuiltin' warning for each place a renamed built-in is written
@@ -11002,6 +11034,17 @@ prettyCheckError (EndsBecauseOnNonDefinition what mname _) =
     | what == "an input" = "which is not a definition. A mark speaks for a whole definition, not for one of its inputs: to speak for the definition that reads this input, put the mark on a line of its own above that definition's GIVEN; otherwise remove it."
     | otherwise = "which is not a definition; move it above the definition it is meant for, or remove it."
 prettyCheckError (EndsBecauseNoted n) = cycleNoteText n
+prettyCheckError (ImportUnderHeading modName mimport mheading) =
+  [ "An IMPORT must stand before the first § heading of the file, and this one, IMPORT " <> modName <> ", stands below one, so it is not read."
+  , "The module " <> modName <> " is not looked for, and none of its names come in."
+  , "Move this IMPORT"
+      <> maybe "" (\ l -> " (line " <> Text.textShow l <> ")") (lineOf mimport)
+      <> " to above the first § heading"
+      <> maybe "" (\ l -> ", which is on line " <> Text.textShow l) (lineOf mheading)
+      <> ", or delete it if that module is already imported there."
+  ]
+ where
+  lineOf = fmap (\ r -> r.start.line)
 prettyCheckError (EndsBecauseNeedsReason mname _) =
   [ "@ends-because needs a reason after it, on the same line." <> maybe "" (\ n -> " Here it has none, above `" <> n <> "`.") mname
   , "The reason is what a reader checks: a mark that says the calls end without saying why gives the reader nothing to check, so it is not accepted."

@@ -172,6 +172,7 @@ test-suite jl4-service-test
     DeploymentIdSpec
     DisplayNamesAgreeSpec
     ImportRingSpec
+    ImportUnderHeadingSpec
     IntegrationSpec
     L4Source
     LedgerMcpSpec
