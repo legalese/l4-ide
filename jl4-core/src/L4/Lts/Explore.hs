@@ -185,7 +185,7 @@ import L4.EvaluateLazy
   , prettyEvalException
   , prettyReductionOutcome
   )
-import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), MemberOf (..), NamedParty (..), NormKey (..), StepOutcome (..))
+import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), MemberOf (..), NamedParty (..), NormKey (..), StepOutcome (..), isBarrier)
 import L4.EvaluateLazy.Exceptions (EvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop)
 import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
@@ -382,14 +382,6 @@ data ReadSites = MkReadSites
     -- armed the obligation asking, so the state then says who that was
     -- ('actorLines', legalese/l4-ide#1288). A @RECORD@ in a @HENCE@ or @LEST@ is
     -- made as the party of that hand-off, which the residual does say
-  , rsBreachScan :: !(Map Unique BreachScan)
-    -- ^ what each rule holds for 'alikeBreachesOf': the state's lost-side failures are
-    -- their printed lines, so which of two @BREACH@ sites that print alike declared
-    -- one is not in it (legalese/l4-ide#1377)
-  , rsInputRules :: !(Set Unique)
-    -- ^ the rules that take inputs: one mentioned without its inputs is passed as a value
-  , rsConstructors :: !(Set Unique)
-    -- ^ the constructors the modules declare
   , rsDatedDue   :: !(Set SrcRange)
     -- ^ the obligations (by their action's place in the source) whose deadline
     -- may be fixed in absolute time: @BEFORE date@, or @WITHIN d OF …@
@@ -432,103 +424,6 @@ topTermNames (MkModule _ _ section) = inSection section
       EnumDecl _ cons -> concat [ n : [ f | MkTypedName _ f _ _ _ <- fields ] | MkConDecl _ n fields <- cons ]
       _ -> []
 
--- | The constructors a module declares: those of its enumerations and its records.
-constructorNames :: Module Resolved -> [Resolved]
-constructorNames (MkModule _ _ section) = inSection section
-  where
-    inSection (MkSection _ _ _ _ decls) = concatMap inDecl decls
-    inDecl = \ case
-      Declare _ (MkDeclare _ _ _ typeDecl) -> inType typeDecl
-      Section _ sub -> inSection sub
-      _ -> []
-    inType = \ case
-      RecordDecl _ con _ -> maybeToList con
-      EnumDecl _ cons -> [ n | MkConDecl _ n _ <- cons ]
-      _ -> []
-
--- | What an expression holds that matters to 'alikeBreachesOf'.
-data BreachScan = MkBreachScan
-  { bsSites :: [(Maybe (Expr Resolved), Maybe (Expr Resolved))]
-    -- ^ its @BREACH@ sites: the party and the reason, as written
-  , bsReusable :: Bool
-    -- ^ a @BREACH@ sits in a lambda or a local rule, which can run as often as it is called
-  , bsRefs :: [Unique]
-    -- ^ the names it mentions, once for each mention, and once more for a mention that
-    -- can run more than once (in a lambda or a local rule, or a rule that takes inputs
-    -- passed as a value): such a mention counts as two
-  }
-
-scanBody :: Set Unique -> Expr Resolved -> BreachScan
-scanBody inputRules body = MkBreachScan
-  { bsSites = [ (p, r) | Breach _ p r <- subs ]
-  , bsReusable = or [ True | e <- under, Breach {} <- subExprsOf e ]
-  , bsRefs = map getUnique (namesIn body)
-      <> map getUnique (concatMap namesIn under)
-      <> [ getUnique n | App _ n [] <- subs, Set.member (getUnique n) inputRules ]
-  }
-  where
-    subs = subExprsOf body
-    under = [ b | Lam _ _ b <- subs ]
-      <> [ d | Where _ _ ds <- subs, LocalDecide _ (MkDecide _ _ _ d) <- ds ]
-      <> [ d | LetIn _ ds _ <- subs, LocalDecide _ (MkDecide _ _ _ d) <- ds ]
-
--- | Can the lost-side failures of this contract be confused with one another? The
--- state keys them by the line each prints, sorted, so two @BREACH@ sites that print
--- the same party and reason, or one site that runs twice (a rule called from two
--- places, a lambda or a local rule, a rule passed as a value), are one line whichever of
--- them declared a failure, and two histories that lost different sides can be one state
--- that names the wrong parties or lists them in another order than a run
--- (legalese/l4-ide#1377). Only the sites the contract reaches count, the contract's own
--- among them, and two are taken for alike unless their party or reason must differ: a
--- @BY@ or a @BECAUSE@ that one has and the other has not, two different constructors or
--- two constructor applications with different literals, two different texts written out;
--- a name or a rule input can hold the same party or the same text as another.
--- A rule counts as run twice when a name is mentioned twice on the way to it (counted
--- once for each edge of the graph, and one more for a mention that can run more than
--- once), or when what reaches it does.
-alikeBreachesOf :: ReadSites -> Expr Resolved -> Bool
-alikeBreachesOf sites contract = own.bsReusable || any reused withSites || or [ not (differ x y) | (i, x) <- zip [0 :: Int ..] allSites, (j, y) <- zip [0 ..] allSites, i < j ]
-  where
-    own = scanBody sites.rsInputRules contract
-    scanOf u = Map.lookup u sites.rsBreachScan
-    refsOf u = maybe [] (\ sc -> sc.bsRefs) (scanOf u)
-    reachable = visit Set.empty own.bsRefs
-    visit seen = \ case
-      []                         -> seen
-      u : rest
-        | Set.member u seen -> visit seen rest
-        | otherwise         -> visit (Set.insert u seen) (refsOf u <> rest)
-    withSites = [ u | u <- Set.toList reachable, Just sc <- [scanOf u], not (null sc.bsSites) ]
-    allSites = own.bsSites <> concat [ sc.bsSites | u <- withSites, Just sc <- [scanOf u] ]
-    reused u = Set.member u twice || maybe False (\ sc -> sc.bsReusable) (scanOf u)
-    -- the rules mentioned at least twice, and the rules they reach
-    mentions = Map.fromListWith (+) [ (t, 1 :: Int) | t <- own.bsRefs <> concatMap refsOf (Set.toList reachable) ]
-    twice = grow seed (Set.toList seed)
-      where seed = Set.fromList [ u | (u, n) <- Map.toList mentions, n >= 2 ]
-    grow seen = \ case
-      []       -> seen
-      u : rest ->
-        let new = [ t | t <- refsOf u, not (Set.member t seen) ]
-        in grow (foldr Set.insert seen new) (new <> rest)
-    isCon c = Set.member (getUnique c) sites.rsConstructors
-    presence a b = case (a, b) of
-      (Nothing, Just _) -> True
-      (Just _, Nothing) -> True
-      _                 -> False
-    literalDiffers a b = case (a, b) of
-      (Lit _ (StringLit _ x), Lit _ (StringLit _ y)) -> x /= y
-      (Lit _ (NumericLit _ x), Lit _ (NumericLit _ y)) -> x /= y
-      _ -> False
-    partyDiffers a b = presence a b || case (a, b) of
-      (Just (Lit _ (StringLit _ x)), Just (Lit _ (StringLit _ y))) -> x /= y
-      (Just (App _ c as), Just (App _ d bs))
-        | isCon c, isCon d -> getUnique c /= getUnique d || or (zipWith literalDiffers as bs)
-      _ -> False
-    reasonDiffers a b = presence a b || case (a, b) of
-      (Just (Lit _ (StringLit _ x)), Just (Lit _ (StringLit _ y))) -> x /= y
-      _ -> False
-    differ (p1, r1) (p2, r2) = partyDiffers p1 p2 || reasonDiffers r1 r2
-
 -- | The read sites of the module explored and of the modules it imports.
 -- A constant that reads a ledger and also records is keyed by its kept answer
 -- wherever it is defined: in the module, or in a module it imports and
@@ -551,10 +446,6 @@ readSitesOf main imported = MkReadSites
       | (Def u n, [], _) <- rules
       , Set.member u readers, Set.member u recorders ]
   , rsOwnLedger = not (null [ () | ReadCell _ Nothing False _ _ <- everyExpr ]) || any writesOwn askedOfActs
-  , rsBreachScan = Map.fromListWith (\ a b -> MkBreachScan (a.bsSites <> b.bsSites) (a.bsReusable || b.bsReusable) (a.bsRefs <> b.bsRefs))
-      [ (getUnique name, scanBody inputRules body) | (name, _, body) <- rules ]
-  , rsInputRules = inputRules
-  , rsConstructors = Set.fromList [ getUnique n | m <- main : imported, n <- constructorNames m ]
   , rsDatedDue = Set.fromList
       [ r | Regulative _ d <- everyExpr, any datedDue (maybeToList d.due <> onceDue d.join), Just r <- [rangeOf d.action] ]
   , rsDatedOpen = Set.fromList
@@ -563,7 +454,6 @@ readSitesOf main imported = MkReadSites
   , rsReads = moduleReadsAtDefaults main imported
   }
   where
-    inputRules = Set.fromList [ getUnique n | (n, ps, _) <- rules, not (null ps) ]
     spelt = Map.fromListWith Set.union
       [ (unqualifiedNameToText n, Set.singleton u) | m <- main : imported, Def u n <- topTermNames m ]
     -- a group's own deadline is its members' too ('deadlineOf'). OF THE ARMING
@@ -890,27 +780,44 @@ lostFailures = sort . map fst . lostFailureEntries
 -- breach whose @BECAUSE@ was given and not read by the log: its reason is not in
 -- the line, so two histories that differ only in it are one state
 -- (legalese/l4-ide#1225, case 3).
+--
+-- Each line says where the failure was written, with its module: the @BREACH@
+-- of a declared one ('bsSite'), the action of a missed one ('nkSite'). Two
+-- failures that print alike but were written in two places are two lines, as the
+-- breach printed after them is a different one (legalese/l4-ide#1377). A failure
+-- of a prohibition or an obligation says as well which act revealed it, which
+-- that breach prints: the same action written once and handed two acts is two
+-- failures too.
 lostFailureEntries :: Position -> [(Text, Bool)]
 lostFailureEntries pos = case pos.posResidual of
   Just (ValBreached _) -> []
   Just ValFulfilled    -> []
-  _ -> [ (line, unread) | (line, unread, mInstant) <- go Nothing pos.posSteps, maybe True (== pos.posClock) mInstant ]
+  _ -> [ (line, unread) | (line, unread, mInstant) <- go Nothing Nothing pos.posSteps, maybe True (== pos.posClock) mInstant ]
   where
     -- the instant of a declared breach is the stamp of the event that reached
-    -- it, which is the last step before it that has one
-    go _ [] = []
-    go lastClock (st : rest) =
+    -- it, which is the last step before it that has one. A declared breach is
+    -- reached by the continuation of the obligation whose step routed to it, which
+    -- is the last step before it that routed to a @HENCE@ or a @LEST@
+    go _ _ [] = []
+    go lastClock route (st : rest) =
       let clock' = maybe lastClock Just st.dsClock
+          route' = case (st.dsOutcome, st.dsNorm) of
+            -- a barrier member's step reports to the join, which is not where a breach is
+            -- declared; a breach consumes the step that led to it
+            (Matched b, Just k)   | b /= ToBreach, not (ofBarrier k) -> Just st
+            (Expired b _, Just k) | b /= ToBreach, not (ofBarrier k) -> Just st
+            (Breached _, _)       -> Nothing
+            _ -> route
           here = case (st.dsOutcome, st.dsNorm) of
-            (Breached summary, _)        -> [ (summaryLine f, unreadReason f, lastClock) | f <- summary.bsFailures ]
-            (Matched ToBreach, Just k)   -> [ ("missed by " <> bearer k <> site k, False, st.dsClock) ]
-            (Expired ToBreach d, Just k) -> [ ("missed by " <> bearer k <> site k, False, maybe (Just d) Just st.dsEffective) ]
+            (Breached summary, _)        -> [ (summaryLine summary.bsSite f <> via route, unreadReason f, lastClock) | f <- summary.bsFailures ]
+            (Matched ToBreach, Just k)   -> [ ("missed by " <> bearer k <> place k <> revealed st, False, st.dsClock) ]
+            (Expired ToBreach d, Just k) -> [ ("missed by " <> bearer k <> place k <> revealed st, False, maybe (Just d) Just st.dsEffective) ]
             _ -> []
-      in here <> go clock' rest
-    summaryLine = \ case
+      in here <> go clock' route' rest
+    summaryLine written = \ case
       MissedSummary mParty action _ -> "missed " <> action <> " by " <> fromMaybe "an unforced party" mParty
-      DeclaredSummary NobodyNamed reason unread -> "declared, naming nobody" <> because reason unread
-      DeclaredSummary (PartyNamed mParty) reason unread -> "declared by " <> textShow (fromMaybe "an unforced party" mParty) <> because reason unread
+      DeclaredSummary NobodyNamed reason unread -> "declared, naming nobody" <> because reason unread <> writtenAt written
+      DeclaredSummary (PartyNamed mParty) reason unread -> "declared by " <> textShow (fromMaybe "an unforced party" mParty) <> because reason unread <> writtenAt written
     unreadReason = \ case
       DeclaredSummary _ _ unread -> unread
       MissedSummary{}            -> False
@@ -918,7 +825,24 @@ lostFailureEntries pos = case pos.posResidual of
     -- carol with the reason "went"; a reason that was given and not read is not no reason
     because reason unread = maybe "" ((" because " <>) . textShow) reason <> (if unread then " (reason not read)" else "")
     bearer k = fromMaybe (fromMaybe "an unforced party" k.nkBearer) k.nkBearerName
-    site k = maybe "" (\ r -> " at " <> textShow r.start.line <> ":" <> textShow r.start.column) k.nkSite
+    -- which obligation: its place, with the module. One rule used on two sides of an @ROR@ is
+    -- told apart by the act that reached it, not by the count of entries into its place, which
+    -- a recurring contract makes grow without end
+    place k = writtenAt k.nkSite
+    ofBarrier k = maybe False (isBarrier . (.moJoin)) k.nkMember
+    via = maybe "" \ r -> case r.dsNorm of
+      Just k  -> " after " <> bearer k <> place k <> revealed r
+      Nothing -> ""
+    -- the module as well as the line and column: one in another file is another place
+    writtenAt = maybe "" (\ r -> " at " <> textShow r.moduleUri <> " " <> textShow r.start.line <> ":" <> textShow r.start.column)
+    -- the act that showed the failure, as the breach prints it. An act with a field prints with
+    -- a heap address, which is new in each replay and says nothing across two positions, so it is
+    -- left out, and two failures that only that act tells apart are one line, as they were
+    revealed st = case st.dsEvent of
+      Nothing -> ""
+      Just e ->
+        let said = " revealed by " <> fromMaybe "an unforced party" (maybe e.ekParty Just e.ekPartyName) <> " " <> fromMaybe "an unforced act" e.ekAction
+        in if holdsAddress said then "" else said
 
 -- | One cell of one ledger, as the state keeps it.
 data LedgerCell = MkLedgerCell
@@ -1239,8 +1163,6 @@ data KeyNotes = MkKeyNotes
 data Explorer = MkExplorer
   { exOptions    :: !ExploreOptions
   , exSites      :: !ReadSites
-  , exAlikeBreaches :: Bool
-    -- ^ 'alikeBreachesOf' the contract explored
   , exRig        :: !Rig
     -- ^ the module with every directive taken out; each position puts its
     -- own @#TRACE@ back ('rigFor')
@@ -2316,7 +2238,6 @@ newExplorerWith hint opts sites rig0 start = do
   pure MkExplorer
     { exOptions = opts
     , exSites = sites
-    , exAlikeBreaches = alikeBreachesOf sites start.stContract
     , exRig = rig
     , exStart = start
     , exActionType = contractActionType rig0.rigEntityInfo start.stContract
@@ -3178,7 +3099,7 @@ expand ex node = do
     fmap concat $ for [ (cand, live, raw) | cand@MkCandidate {cdKind = ActBy live, cdObligation = Just ix} <- every, Just raw <- [lookup ix briefAt] ]
       \ (cand, live, raw) -> actsBy cand live raw (pure \ _ probe -> pure <$> probe whole.posClock)
   grid <- offGrid ex pos
-  pure (moves <> atClock <> grid <> unreadTried <> reasonsNotKept <> lostKey)
+  pure (moves <> atClock <> grid <> unreadTried <> reasonsNotKept)
   where
     -- the reason of a declared breach on a lost side is in the key only where the log
     -- read it ('L4.EvaluateLazy.Machine.peekReason'); a lost side that declared a breach
@@ -3188,15 +3109,6 @@ expand ex node = do
       [ TriedUntried "the BECAUSE of a declared breach on a lost side"
           "it has to be worked out and was not read when the breach was logged, so the state does not keep it: two histories that differ only in it are one state, and a breach can show the other's BECAUSE, or name parties that a run does not (legalese/l4-ide#1377)"
       | any snd (lostFailureEntries node.ndPos) ]
-    -- the lost failures are in the key as their printed lines, sorted: two BREACH sites
-    -- that print the same party and reason give one line whichever of them lost its
-    -- side, so two histories that lost different sides can be one state that names the
-    -- wrong parties, or lists them in the wrong order (legalese/l4-ide#1377)
-    lostKey =
-      [ TriedUntried "lost-side failures whose BREACH sites print alike"
-          "the contract reaches two BREACH sites that may print the same party and reason, or one site that runs twice (a rule called from two places, a lambda or a local rule, a rule passed as a value), so the state cannot tell which of them declared a failure of a side that was lost, and two histories that lost different sides can be one state that names the wrong parties or lists them in another order than a run does; write each breach out where it is used, with its own BECAUSE text or its own party (a name or a rule input may hold the same text), to tell them apart (legalese/l4-ide#1377)"
-      | any (\ (l, _) -> "declared" `Text.isPrefixOf` l) (lostFailureEntries node.ndPos)
-      , ex.exAlikeBreaches ]
     -- a norm waiting behind a breach that no obligation held before it
     -- accounts for (usually one armed by the continuation of a sibling that was
     -- taken; an EVERY member whose obligation the parent did not hold is

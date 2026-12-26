@@ -111,7 +111,7 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "lost-shant.l4", "lost-every.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
   <> [ heldApart </> "late-signer.l4" ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
@@ -837,22 +837,53 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitFailure 2
       lastLine sout `shouldSatisfy` ("the BECAUSE of a declared breach on a lost side" `isInfixOf`)
 
-    -- legalese/l4-ide#1377: two BREACH sites that print alike are named, and exit 2
-    forM_ [("lost-alike.l4", "nested"), ("lost-alike-order.l4", "four"), ("lost-twice.l4", "four"), ("lost-named.l4", "nested"), ("lost-where.l4", "four"), ("lost-passed.l4", "four"), ("lost-fold.l4", "four")] \ (file, contract) ->
-      it (file <> ": two BREACH sites that print the same party and reason are named (exit 2), where the graph joined histories that a run tells apart") $ do
+    -- legalese/l4-ide#1377: a failure of a side that was lost is in the key by where it was
+    -- written, and by the obligation whose step reached it, so two histories that lost
+    -- different sides are two states, whatever the failures print
+    let historiesOfFour =
+          [ ["PARTY carol DOES go AT 0", "PARTY dave DOES stop AT 1", "PARTY carol DOES halt AT 1", "PARTY gus DOES go AT 1"]
+          , ["PARTY carol DOES halt AT 0", "PARTY carol DOES go AT 1", "PARTY dave DOES stop AT 1", "PARTY gus DOES go AT 1"] ]
+    forM_ [ ("lost-alike-order.l4", "four", "177 states, 689 transitions", historiesOfFour)
+          , ("lost-twice.l4", "four", "177 states, 689 transitions", historiesOfFour)
+          , ("lost-where.l4", "four", "177 states, 689 transitions", historiesOfFour)
+          , ("lost-passed.l4", "four", "177 states, 689 transitions", historiesOfFour)
+          , ("lost-fold.l4", "four", "177 states, 689 transitions", historiesOfFour)
+          , ("lost-shant.l4", "bans", "212 states, 758 transitions"
+            , [ ["PARTY dave DOES stop AT 0", "PARTY carol DOES halt AT 0", "PARTY carol DOES go AT 1", "PARTY gus DOES go AT 1"]
+              , ["PARTY carol DOES go AT 0", "PARTY dave DOES stop AT 1", "PARTY carol DOES halt AT 1", "PARTY gus DOES go AT 1"] ])
+          ] \ (file, contract, size, histories) ->
+      it (file <> ": the failures of two sides that print alike are two states (" <> size <> "), and each history's state says what l4 run says") $ do
         Output code sout _ <- runL4 bin ["explore", breached </> file, "--contract", contract]
-        code `shouldBe` ExitFailure 2
-        lastLine sout `shouldSatisfy` ("lost-side failures whose BREACH sites print alike" `isInfixOf`)
+        code `shouldBe` ExitSuccess
+        sout `shouldSatisfy` ((contract <> ", explored from its outset at 0: " <> size) `isInfixOf`)
+        lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        forM_ histories \ history -> do
+          run <- reachedBy bin (breached </> file) ("`" <> contract <> "`") history
+          case [ r | (_, rid, _, path) <- statesOf sout, path == history, Just r <- [lookup rid (residualTexts sout)] ] of
+            [r] -> r `shouldBe` run
+            other -> expectationFailure ("expected one state first reached by " <> show history <> ", got " <> show (length other))
 
-    it "lost-inline.l4: the sites of a contract written inline in the #TRACE are counted (exit 2)" $ do
+    forM_ [ ("lost-alike.l4", "nested", "115 states, 397 transitions")
+          , ("lost-named.l4", "nested", "124 states, 424 transitions")
+          , ("lost-distinct.l4", "distinct", "45 states, 141 transitions")
+          , ("which-reason-name.l4", "by name", "45 states, 141 transitions") ] \ (file, contract, size) ->
+      it (file <> ": the graph has " <> size <> " and nothing untried, with no note on sites that print alike") $ do
+        Output code sout _ <- runL4 bin ["explore", breached </> file, "--contract", contract]
+        code `shouldBe` ExitSuccess
+        sout `shouldSatisfy` ((contract <> ", explored from its outset at 0: " <> size) `isInfixOf`)
+        lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        sout `shouldNotSatisfy` ("print alike" `isInfixOf`)
+
+    it "lost-inline.l4: a contract written inline in the #TRACE is explored as the rule is (177 states, nothing untried)" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "lost-inline.l4"]
-      code `shouldBe` ExitFailure 2
-      sout `shouldSatisfy` ("lost-side failures whose BREACH sites print alike" `isInfixOf`)
-
-    it "lost-distinct.l4: three BREACH sites that must print differently are not named, and nothing is untried" $ do
-      Output code sout _ <- runL4 bin ["explore", breached </> "lost-distinct.l4", "--contract", "distinct"]
       code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("177 states, 689 transitions" `isInfixOf`)
       lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    it "lost-every.l4: one BREACH under EVERY ... UPON EACH, declared for each member, is as many failures as members (82 states)" $ do
+      Output _ sout _ <- runL4 bin ["explore", breached </> "lost-every.l4", "--contract", "two"]
+      sout `shouldSatisfy` ("two, explored from its outset at 0: 82 states, 271 transitions" `isInfixOf`)
+      sout `shouldNotSatisfy` ("print alike" `isInfixOf`)
 
     it "which-reason-party.l4: the note does not depend on the words in a party's name" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-party.l4", "--contract", "which reason"]
@@ -863,11 +894,6 @@ spec bin = describe "l4 explore" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-unrelated.l4", "--contract", "which reason"]
       code `shouldBe` ExitSuccess
       lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
-
-    it "which-reason-name.l4: a BECAUSE that is a name holding a text is read, and sites that write names are taken for alike (exit 2)" $ do
-      Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-name.l4", "--contract", "by name"]
-      code `shouldBe` ExitFailure 2
-      lastLine sout `shouldSatisfy` ("UNTRIED 1: lost-side failures whose BREACH sites print alike" `isInfixOf`)
 
     it "which-reason.l4: a reason written out is kept, and nothing is untried" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "which-reason.l4", "--contract", "which reason"]

@@ -70,7 +70,7 @@ import L4.EvaluateLazy.DeonticStep
 import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.Lts.List (renderStep)
 import L4.Evaluate.ValueLazy (RBinOp (..))
-import L4.Parser.SrcSpan (SrcRange)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Syntax (DeonticModal (..))
 import L4.TracePolicy (apiDefaultPolicy)
 
@@ -123,7 +123,10 @@ row s = Row
   { bearer     = keyPrefix <$> ((.nkBearer) =<< s.dsNorm)
   , activation = maybe 0 (.nkActivation) s.dsNorm
   , modal      = (.nkModal) <$> s.dsNorm
-  , outcome    = s.dsOutcome
+  , outcome    = case s.dsOutcome of
+      -- where a BREACH was written is pinned by its own cases
+      Breached b -> Breached b {bsSite = Nothing}
+      o          -> o
   , scrutiny   = s.dsScrutiny
   , stamp      = (.ekStamp) <$> s.dsEvent
   , clock      = s.dsClock
@@ -604,6 +607,48 @@ computedPartyBreachSrc = Text.unlines $ everyPrologue <>
   , "#TRACE `deliver by day 5` AT 0 WITH"
   ]
 
+-- 22. two declared BREACH sites that print alike, on two sides of a RAND
+twoSitesSrc :: Text.Text
+twoSitesSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "       (PARTY Alice MAY deliver WITHIN 10 HENCE BREACH BY Alice BECAUSE \"x\")"
+  , "  RAND (PARTY Bob MAY deliver WITHIN 10 HENCE BREACH BY Bob BECAUSE \"x\")"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Bob DOES deliver AT 2"
+  ]
+
+-- 22''. a bare BREACH, and a BREACH BY a LIST, on two sides of a RAND
+bareAndListSrc :: Text.Text
+bareAndListSrc = Text.unlines $ prologue <>
+  [ "GIVETH DEONTIC Person Action"
+  , "c MEANS"
+  , "       (PARTY Alice MAY deliver WITHIN 10 HENCE BREACH)"
+  , "  RAND (PARTY Bob MAY deliver WITHIN 10 HENCE BREACH BY LIST Alice, Bob BECAUSE \"x\")"
+  , ""
+  , "#TRACE c AT 0 WITH"
+  , "  PARTY Alice DOES deliver AT 1"
+  , "  PARTY Bob DOES deliver AT 2"
+  ]
+
+-- 22'. one declared BREACH site, run for each member of an EVERY ... UPON EACH
+perMemberBreachSrc :: Text.Text
+perMemberBreachSrc = Text.unlines $ everyPrologue <>
+  [ "GIVETH A DEONTIC Actor Action"
+  , "`each` MEANS"
+  , "    EVERY Tenant t IN tenants"
+  , "        MAY    Sign (EXACTLY t)"
+  , "        WITHIN 7"
+  , "        UPON   EACH"
+  , "        HENCE  BREACH BY theLandlord BECAUSE \"late\""
+  , ""
+  , "#TRACE `each` AT 0 WITH"
+  , "  PARTY alice DOES Sign alice AT 1"
+  , "  PARTY bob DOES Sign bob AT 2"
+  ]
+
 -- Off-path proof: every fixture, both ways, same rendered result.
 allSrcs :: [(String, Text.Text)]
 allSrcs =
@@ -622,7 +667,7 @@ bareBreach = Row Nothing 0 Nothing
   (Breached MkBreachSummary
     { bsBlame = Nothing, bsBlameName = Nothing, bsStamp = Nothing, bsDeadline = Nothing
     -- R-T3: one declared failure, naming nobody, its own anchor
-    , bsFailures = [DeclaredSummary NobodyNamed Nothing False], bsAnchor = 0 })
+    , bsFailures = [DeclaredSummary NobodyNamed Nothing False], bsAnchor = 0, bsSite = Nothing })
   NoEvent Nothing Nothing Nothing
 
 spec :: Spec
@@ -677,7 +722,7 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
                 -- first of them (SEESAW: a tie on kind, instant and
                 -- observation falls to order, and decides nothing)
                 , bsFailures = [MissedSummary (Just "Alice") "MUST deliver" 3, MissedSummary (Just "Bob") "MUST pay 50" 3]
-                , bsAnchor = 0 }
+                , bsAnchor = 0, bsSite = Nothing }
             , jnWinner   = Just BothSides
             , jnTieBreak = False
             -- what only the norm log writer fills in
@@ -961,6 +1006,28 @@ spec = describe "the deontic step log (LTS-VISUALISER §4.3, P2b)" $ do
       [(Just "theLandlord", Just "Landlord OF \"Ms Ng\"")]
     map renderStep (drop 4 (stepsOf 0 rs6)) `shouldBe`
       ["at 6: Landlord OF \"Ms Ng\" does Deliver OF … at 6; Landlord OF \"Ms Ng\" MUST — done; on to what follows"]
+
+  it "23. a declared BREACH logs where it was written: two sites that print alike are two sites, and one site run for each member is one" $ do
+    -- the sites of the BREACH expressions in the source, as (line, column)
+    let written src = [ (ln, Text.length (fst (Text.breakOn "BREACH" l)) + 1) | (ln, l) <- zip [1 :: Int ..] (Text.lines src), Text.isInfixOf "BREACH" l ]
+        sitesOf rs = [ (r.start.line, r.start.column) | s <- stepsOf 0 rs, Breached b <- [s.dsOutcome], Just r <- [b.bsSite] ]
+    rs <- runLogged twoSitesSrc
+    sitesOf rs `shouldBe` [ (fromIntegral ln, fromIntegral c) | (ln, c) <- written twoSitesSrc ]
+    length (nubOrd (sitesOf rs)) `shouldBe` 2
+    -- a bare BREACH and a BREACH BY LIST name their own places, the list's two failures one place
+    rb <- runLogged bareAndListSrc
+    sitesOf rb `shouldBe` [ (fromIntegral ln, fromIntegral c) | (ln, c) <- written bareAndListSrc ]
+    length [ () | s <- stepsOf 0 rb, Breached b <- [s.dsOutcome], length b.bsFailures == 2 ] `shouldBe` 1
+    -- one site, the HENCE of each member's obligation: the same place twice, and each member's own step before it
+    rm <- runLogged perMemberBreachSrc
+    let each = sitesOf rm
+    length each `shouldBe` 2
+    length (nubOrd each) `shouldBe` 1
+    -- each declared by its own member's obligation: the step before it is that member's own
+    let routedBy = [ rawBearer prev | (prev, now) <- zip (stepsOf 0 rm) (drop 1 (stepsOf 0 rm)), Breached _ <- [now.dsOutcome] ]
+    length routedBy `shouldBe` 2
+    length (nubOrd routedBy) `shouldBe` 2
+    each `shouldBe` replicate 2 (case written perMemberBreachSrc of [(ln, c)] -> (fromIntegral ln, fromIntegral c); other -> error (show other))
 
   it "22. a party written as a constructor that takes nothing is known from the start, and keeps no written form" $ do
     -- before any event has looked at it: the environment holds the constructor

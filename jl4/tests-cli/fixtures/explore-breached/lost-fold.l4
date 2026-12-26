@@ -1,5 +1,5 @@
 -- legalese/l4-ide#1377: a rule that holds the BREACH, called in a lambda that a fold applies to each side: one site that runs more than once
--- (6 of 120 histories differ from `l4 run`, exit 0). Named now (exit 2).
+-- (6 of 120 histories differed from `l4 run`). Two states now (177 in all).
 
 IMPORT prelude
 

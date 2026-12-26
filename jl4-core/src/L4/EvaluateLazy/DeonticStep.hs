@@ -501,6 +501,13 @@ data BreachSummary = MkBreachSummary
   , bsDeadline  :: !(Maybe Rational) -- ^ the anchor's deadline missed; equal to 'bsStamp' for a violated prohibition
   , bsFailures  :: ![FailureSummary] -- ^ every failure the breach names, in operand \/ roll \/ list order
   , bsAnchor    :: !Int              -- ^ the anchor's index into 'bsFailures' (0-based)
+  , bsSite      :: !(Maybe SrcRange)
+    -- ^ where the @BREACH@ was written, when this summary is of the breach that
+    -- expression constructed (the 'Breached' step), with the module: a failure
+    -- is the same failure to the log only if it was declared in the same place.
+    -- 'Nothing' for the summary of a breach that came of a deadline, or of a
+    -- compound of breaches ('JoinBreached'), which name no one expression
+    -- (legalese/l4-ide#1377)
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData

@@ -2327,6 +2327,7 @@ breachSummary reason = do
     , bsDeadline = deadline
     , bsFailures = failures
     , bsAnchor = anchorIndex blame
+    , bsSite = Nothing
     }
   where
     -- the anchor's key and, if the fields are forced too, the name the list
@@ -2359,14 +2360,16 @@ breachSummary reason = do
 -- | Construct a declared breach (@BREACH [BY …] [BECAUSE …]@) and log it
 -- (P2b): the log's 'Breached' step, with no norm — a terminal is not an
 -- obligation — and no clock, the expression arm having none in hand. The
--- blame is peeked, never forced.
-declareBreach :: ReasonForBreach Reference -> Machine Config
-declareBreach reason = do
+-- blame is peeked, never forced. The step says where the @BREACH@ was written
+-- ('bsSite'), so that two failures declared in two places are two failures to
+-- whoever reads the log, whatever they print (legalese/l4-ide#1377).
+declareBreach :: Maybe SrcRange -> ReasonForBreach Reference -> Machine Config
+declareBreach site reason = do
   whenDeonticLog \ l -> do
     summary <- breachSummary reason
     logStep l MkDeonticStep
       { dsOwn = True, dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
-      , dsOutcome = Breached summary, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
+      , dsOutcome = Breached summary {bsSite = site}, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
   continueBackward (ValBreached reason)
 
 -- | A step with no event and no join progress, for the sites that have
@@ -5566,11 +5569,11 @@ forwardExpr env = \ case
       -- ('declareBreach'). No norm (a terminal is not an obligation), no
       -- clock (the expression arm has none in hand), and the blame is
       -- peeked, never forced.
-      Nothing -> declareBreach (ExplicitBreach (singleBlame (DeclaredBreach Nothing mReasonRef Nothing)))
+      Nothing -> declareBreach (rangeOf ann) (ExplicitBreach (singleBlame (DeclaredBreach Nothing mReasonRef Nothing)))
       Just p  -> do
         partyRef <- allocate_ p env
         pushFrame $ ContractFrame $ BreachBy BreachByFrame
-          { partyRef, acc = [], mReason = mReasonRef, clause = prettySrcRangeM (rangeOf ann) }
+          { partyRef, acc = [], mReason = mReasonRef, clause = prettySrcRangeM (rangeOf ann), site = rangeOf ann }
         continueRef partyRef
   -- REFUSE only ever reaches 'forwardExpr' when the machine actually REDUCES
   -- it, so a refusal inside an unforced thunk is never entered. That is what
@@ -7059,9 +7062,9 @@ backwardContractFrame val = \ case
         continueRef tl
       ValNil -> case reverse acc of
         []       -> userException (UserError (emptyBreachByRefusal clause))
-        (p : ps) -> declareBreach $ ExplicitBreach
+        (p : ps) -> declareBreach site $ ExplicitBreach
           Blame { before = [], anchor = declared p, after = map declared ps, alsoDecisive = [], provisional = False }
-      _ | null acc -> declareBreach (ExplicitBreach (singleBlame (declared partyRef)))
+      _ | null acc -> declareBreach site (ExplicitBreach (singleBlame (declared partyRef)))
         | otherwise -> internalException $ RuntimeTypeError $
             "expected a LIST of parties after BREACH BY but found: " <> prettyLayout val
     where

@@ -1,5 +1,5 @@
 -- legalese/l4-ide#1377: the contract of lost-alike-order.l4 written inline in the #TRACE, so its two alike sites are the contract's own and
--- no rule holds them (6 of 120 histories differ from `l4 run`, exit 0). Named now (exit 2).
+-- no rule holds them: the same 177 states, and nothing untried.
 
 IMPORT prelude
 
