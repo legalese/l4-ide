@@ -6,8 +6,8 @@
 -- should be reported as a bug". With `y IS AN a` written, the same call
 -- answers TRUE.
 --
--- Now the rule is refused where it is written. The two messages after it
--- follow from the missing type, and go once it is written.
+-- Now the rule is refused where it is written. The type mismatch after it
+-- follows from the missing type, and goes once it is written.
 
 GIVEN a IS A TYPE
       x IS AN a

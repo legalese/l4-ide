@@ -809,7 +809,7 @@ DECIDE `the same greeting` IS CONCAT "hello", " world"
 
 ### A rule that works for any type leaves a type out
 
-**Error:** ``The rule `same` (line 5) works for any type, because its GIVEN says IS A TYPE, and a rule that works for any type must write all its types.`` followed by what is missing, `the type of its result` or `the type of the input ...`
+**Error:** ``The rule `same` (line 4) works for any type, because its GIVEN says IS A TYPE, and a rule that works for any type must write all its types.`` followed by what is missing, `the type of its result` or `the type of the input ...`
 
 ```l4
 GIVEN a IS A TYPE
