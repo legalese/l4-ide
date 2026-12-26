@@ -1,9 +1,9 @@
 # Duties about what goes on: must be so, from one day to another
 
-**Status: the way is ruled, the details are assumed, all is tried and nothing is built.**
+**Status: the way is ruled, the details are assumed, all is tried, and the library rule is not in the library yet.**
 §1 gives the rulings, and §2 says of each rule whether it is ruled.
-It rests on `UNTIL-SPEC.md`: the rule below is written with `UNTIL ANY PARTY`, which the language does not have yet.
-What is said here to come out was printed by a trial build that is not to be merged, 26 December 2026, unless a line says otherwise.
+It rests on `UNTIL-SPEC.md`: the rule below is written with `UNTIL ANY PARTY`.
+What is said here to come out was printed by a trial build that was not merged, 26 December 2026, unless a line says otherwise; the rule was then run on the build of `UNTIL`, and gave the same answers on 1,000 random histories as the program that says its meaning.
 This page owns the subject: a later ruling on it is recorded here.
 It answers the rest of issue #1201, with `UNTIL-SPEC.md`.
 Its snippets write `THE INSTANT`, as the trial build printed it: that noun was renamed `THE TIME OF THE ACTION` on 2026-12-26 (`NORM-LOG-SPEC.md`).
@@ -139,7 +139,7 @@ quiet MEANS kept Contractor `starts them` `quiet after` (`in order on` 0 `for go
 - `` `in order on` 0 `for good` `` says how the state stands when the rule begins, and on which day. For "must keep a register" it is `` `out of order on` 0 ``.
 - 10 and 20 are the period, and the last input is whatever is to follow, a penalty as well as a breach.
 
-Until `UNTIL` ships, the rule can be written by hand for one person's acts, in today's language.
+Without `UNTIL`, the rule can be written by hand for one person's acts.
 That is easy to get wrong with no warning: three drafts made for this page were wrong, one of them answering `FULFILLED` for works that stopped on day 7 and started again on day 8.
 
 **What the library rule does not give:**
@@ -150,9 +150,7 @@ That is easy to get wrong with no warning: three drafts made for this page were 
 - **One state for two clauses.** Each clause follows its own copy.
 - **A number**, such as a balance, is handed on from step to step, and that is easy to get wrong: in an account that must hold 100, with five days to bring it back, a payment of 1 starts the five days again, and nothing says so.
 - **Several of a kind.** Two crews start and one stops: are works going on? The rule says no.
-- **How it prints.** An undisturbed duty is printed as the machinery that watches it, `(PARTY Company MAY act PROVIDED FALSE …) UNTIL …`, and nobody can read there that the register is in order.
-  Each change of state also leaves a note, "The contract was ended at 5", although only the rule's own watch was ended.
-  `UNTIL-SPEC.md` §8 asks for an answer that can be read while a part is running, and this rule is its hardest case.
+- **How it prints.** An undisturbed duty is printed as the machinery that watches it, `UNTIL ANY PARTY DOES act PROVIDED …` over `PARTY Company MAY act PROVIDED FALSE …`, and nobody can read there that the register is in order.
 
 ## 5. Three texts
 

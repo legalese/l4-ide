@@ -163,6 +163,14 @@ spec = do
     it "has done nothing if all was done before the act, and says so" $
       answers ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10", "HENCE deposit"] ["PARTY Seller DOES deliver AT 2", "PARTY Buyer DOES terminate AT 12"]
         `shouldReturn` ("FULFILLED", ["All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start."])
+    it "drops what a remedy done after the end would lead back to, and says so" $
+      answers ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10 LEST PARTY Seller MUST pay WITHIN 5 HENCE sale"] ["PARTY Buyer DOES terminate AT 12", "PARTY Seller DOES pay AT 14"]
+        `shouldReturn` ("FULFILLED",
+          [ "The part under UNTIL ended at 12. Kept, for an earlier failure: PARTY Seller MUST pay, due by 15."
+          , "What would come next at 14 does not start, because the part it is in ended at 12: sale" ])
+    it "names the day in a notice, and not the name it has in the rule" $
+      snd <$> answers (notice <> ["RAND PARTY Buyer SHANT leak WITHIN 90"]) ["PARTY Buyer DOES `give notice` 60 AT 10", "PARTY Buyer DOES `withdraw` 60 AT 20"]
+        `shouldReturn` ["The withdrawal at 20 came after the time for it was over, so it does nothing."]
     it "says that a withdrawal came too late" $ do
       (text, notes) <- answers notice ["PARTY Buyer DOES `give notice` 60 AT 10", "PARTY Buyer DOES `withdraw` 60 AT 20"]
       notes `shouldBe` ["The withdrawal at 20 came after the time for it was over, so it does nothing."]

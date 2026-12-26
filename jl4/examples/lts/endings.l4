@@ -1,0 +1,50 @@
+-- What is owed, and what may be done, in a contract with a part that can be ended.
+-- An ending line is listed as an act that somebody may do, and the last day by its
+-- date.
+
+DECLARE Party IS ONE OF Provider, Customer
+DECLARE Act IS ONE OF
+    work
+    pay
+    terminate
+    `return the deposit`
+    `give notice` HAS `last day` IS A NUMBER
+    withdraw HAS `day it named` IS A NUMBER
+
+GIVETH A DEONTIC Party Act
+`the services` MEANS
+  PARTY Provider MUST work WITHIN 30
+    HENCE `the services`
+    LEST PARTY Provider MUST pay WITHIN 14
+
+GIVETH A DEONTIC Party Act
+`the agreement` MEANS
+  UNTIL ANY PARTY DOES terminate HENCE (PARTY Provider MUST `return the deposit` WITHIN 10)
+  EXPIRES ON end
+    WHEN PARTY Customer DOES `give notice` end PROVIDED end AT LEAST 40
+    UNLESS PARTY Customer DOES withdraw end WITHIN 5
+  EXPIRES AFTER 365
+    `the services`
+
+GIVETH A DEONTIC Party Act
+`a trial, then the agreement` MEANS
+  PARTY Customer MAY pay WITHIN 5
+    HENCE `the agreement`
+
+-- one round of work is done
+#TRACE `the agreement` AT 0 WITH
+  PARTY Provider DOES work AT 3
+
+-- a notice has been given, and can still be withdrawn
+#TRACE `the agreement` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Provider DOES work AT 12
+
+-- it can no longer be withdrawn
+#TRACE `the agreement` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Provider DOES work AT 20
+
+-- ended after a failure: what is kept, and what follows
+#TRACE `the agreement` AT 0 WITH
+  PARTY Customer DOES terminate AT 40

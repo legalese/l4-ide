@@ -74,6 +74,7 @@ So damages for late work are still owed after the customer terminates, and a rep
 If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.
 
 The answer carries a note that says which duties ended unfinished and what is kept, by whom and by when.
+A repair that is done after the end leads to nothing more, and a note names what would have come next.
 
 What follows the ending does not run if all that was in the part had been done before the act came: there was nothing left to end.
 A note says so.
@@ -127,7 +128,7 @@ When it is over, the agreement ends as if it were cancelled then.
 - A duty due on or before the last day lapses if it is not done. A duty with no date is due on the last day.
 - A duty due after the last day is dropped, with a note.
 - If the last day was over before the part begins, nothing in it is owed and nothing follows.
-- The last day comes even if all has been done before it, and what follows it runs.
+- If something follows the last day, it runs then, even if all in the part has been done before.
 
 ## Ending on notice
 

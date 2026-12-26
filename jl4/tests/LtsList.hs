@@ -137,6 +137,9 @@ cases =
     -- over for it, and its replay's repeats of the other alternative's earlier
     -- looks at events are not read as the act being taken (legalese/l4-ide#1324)
   , MkCase "guarded-ror" (\ d -> d </> "examples" </> "lts" </> "guarded-ror.l4") []
+    -- a contract with a part that can be ended: its ending lines, the last day
+    -- that is running, and a withdrawal, beside what is owed
+  , MkCase "endings" (\ d -> d </> "examples" </> "lts" </> "endings.l4") []
   ]
 
 -- | The repository root, from the @jl4@ data dir: one level up. `cabal

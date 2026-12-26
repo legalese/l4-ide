@@ -107,9 +107,14 @@ runResults out = [ classify (dropWhile (== ' ') next) | "Result:" : next : _ <- 
       | "PARTY " `isPrefixOf` l || "(PARTY " `isPrefixOf` l = "OPEN"
       | otherwise = "OTHER: " <> take 60 l
 
+-- | Contracts with a part that can be ended.
+endings :: FilePath
+endings = "examples" </> "lts" </> "endings.l4"
+
 fixtures :: [FilePath]
 fixtures =
-  [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
+  [ endings ]
+  <> [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
   <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
   <> [ heldApart </> "late-signer.l4" ]
@@ -383,6 +388,18 @@ spec bin = describe "l4 explore" $ do
 
   -- Three silent failures that the adversarial pass of 2026-10-26 reproduced
   -- (each exited 0 and printed a confident line), now loud or true.
+  describe "a part that UNTIL or EXPIRES can end" $ do
+    it "is not explored, and that is said, when it is there from the start" $ do
+      Output code sout serr <- runL4 bin ["explore", endings, "--contract", "the agreement"]
+      code `shouldBe` ExitFailure 1
+      sout `shouldBe` ""
+      serr `shouldSatisfy` ("l4 explore does not follow that yet" `isInfixOf`)
+    it "is untried, and named, when an act leads to it" $ do
+      Output code sout _ <- runL4 bin ["explore", endings, "--contract", "a trial, then the agreement"]
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("UNTRIED" `isInfixOf`)
+      sout `shouldSatisfy` ("l4 explore does not follow that yet" `isInfixOf`)
+
   describe "what used to pass without a word" $ do
     it "exits 1 on an --until before the outset, instead of holding every property of the one state" $ do
       Output code _ serr <- runL4 bin ["explore", brief </> "d1-naive.l4", "--until", "0", "--always", "every dinner was accepted while open"]

@@ -4505,21 +4505,25 @@ countsDue now po = case (po.poFor, po.poFrames) of
   (ItsTurn {}, frames) -> concat [ countsDue now p | Lockstep ls <- frames, SlotPaused p <- slotsOf ls ]
   _ -> []
 
--- | Is a last day running here? The frames are those of a closing line.
+-- | Is a last day running here that something follows? It comes whether or not all
+-- has been done before it. The frames are those of a closing line.
 countsDown :: [Frame] -> Bool
 countsDown = any \ case
   Lockstep ls -> or [ countsDown po.poFrames | SlotPaused po <- slotsOf ls ] || or [ hasCount v | SlotDone v <- slotsOf ls ]
-  ContractFrame (Contract1 f)  -> isCount f.lest
-  ContractFrame (Contract5b f) -> isCount f.lest
-  ContractFrame (Contract5c f) -> isCount f.look.lest
+  ContractFrame (Contract1 f)  -> followedDay f.lest
+  ContractFrame (Contract5b f) -> followedDay f.lest
+  ContractFrame (Contract5c f) -> followedDay f.look.lest
   _ -> False
 
 hasCount :: WHNF -> Bool
 hasCount = \ case
-  ValObligation _ _ _ _ _ _ lest -> isCount lest
+  ValObligation _ _ _ _ _ _ lest -> followedDay lest
   ValROp _ _ l r -> either (const False) hasCount l || either (const False) hasCount r
   ValHeld _ v -> hasCount v
   _ -> False
+
+followedDay :: Maybe RExpr -> Bool
+followedDay lest = isJust (somethingOf =<< snd =<< countKind =<< lest)
 
 -- | The part has done all that was in it, and what would have followed its ending
 -- does not start: say so.
@@ -4600,8 +4604,10 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
         _                     -> pure ()
     now <- peekClock closing.at
     let left = keptFrom (endingOf ls) closing.at part
-        goesOn = if isDead (standingIn closing.closeEnv) then Nothing else somethingOf =<< closing.follows
+        over = standingIn closing.closeEnv
+        goesOn = if isDead over then Nothing else somethingOf =<< closing.follows
     for_ now (noteEnded closing part left)
+    when (isDead over) $ for_ closing.follows (noteNotStarted over closing.at)
     actingAs closing.closedBy
     noteClock closing.at
     pushFrame (App1 [closing.at, closing.after] Nothing)
@@ -4668,14 +4674,15 @@ noteEnded :: Closing -> WHNF -> Maybe WHNF -> Rational -> Machine ()
 noteEnded closing part left now = do
   inst <- instantRenderer
   let described = \ case
-        ValObligation _ party act _ due followup lest
+        ValObligation env party act _ due followup lest
           | isCount lest || isLate followup -> pure []
           | otherwise -> do
               who <- either (pure . prettyLayout) (fmap prettyLayout . peekNF) party
+              what <- withValues env act
               let by = case due of
                     Right (ValNumber n) -> ", due by " <> inst (now + n)
                     _                   -> ""
-              pure [(act.modal `elem` [DMust, DDo], "PARTY " <> who <> " " <> Text.strip (prettyLayout act) <> by)]
+              pure [(act.modal `elem` [DMust, DDo], "PARTY " <> who <> " " <> Text.strip (prettyLayout what) <> by)]
         ValHeld _ whole   -> described whole
         ValROp _ ValRUntil l _ -> side l
         ValROp _ _ l r    -> (<>) <$> side l <*> side r
@@ -4689,6 +4696,20 @@ noteEnded closing part left now = do
   unless (null dropped && null kept) $ tellNote $ (if isJust (lastDayOf closing.how) then "The last day, " <> inst now <> ", is over." else "The part under UNTIL ended at " <> inst now <> ".")
     <> (if null dropped then "" else " Ended unfinished: " <> Text.intercalate "; " dropped <> ".")
     <> (if null kept then "" else " Kept, for an earlier failure: " <> Text.intercalate "; " (map snd kept) <> ".")
+
+-- | An act with the values in it that its environment already holds, where they are
+-- numbers, strings or plain names: @provide month 3@, and not @provide month n@.
+withValues :: Environment -> RAction Resolved -> Eval (RAction Resolved)
+withValues env act = Optics.traverseOf (Optics.gplate @(Expr Resolved)) (Optics.transformMOf (Optics.gplate @(Expr Resolved)) written) act
+  where
+    binders = [ getUnique r | PatVar _ r <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Pattern Resolved))) act.action ]
+    written = \ case
+      e@(App ann r []) | getUnique r `notElem` binders, Just rf <- lookupTerm env r -> flip fmap (peekWHNF rf) \ case
+        Just (ValNumber n)         -> Lit ann (NumericLit ann n)
+        Just (ValString t)         -> Lit ann (StringLit ann t)
+        Just (ValConstructor c []) -> App ann c []
+        _                          -> e
+      e -> pure e
 
 -- | An in-step compound with a side that waits, and nothing decided: the next
 -- turn, or the next cell of the stream.
@@ -7617,8 +7638,8 @@ backwardContractFrame val = \ case
     continueWithFollowup :: Maybe WHNF -> Lifecycle -> Environment -> RExpr -> Reference -> Reference -> Int -> Machine Config
     continueWithFollowup mParty lifecycle0 env followup0 events time seen = do
       standing <- if isNotice followup0 then pure lifecycle0.standing {stepping = Nothing} else settled (toList mParty) lifecycle0.standing
+      followup <- unlessDead standing time followup0
       let lifecycle = lifecycle0 {standing}
-          followup = unlessDead standing followup0
       -- smucclaw/l4-ide#1075: every hand-off closes the obligation that
       -- makes it; whatever the continuation arms is counted when it arms
       noteClose
@@ -8686,7 +8707,8 @@ fireBarrierHence ctx who deadlineRef timeRef eventsRef = do
   standing <- settled who (standingAfter ctx.env ctx.deonton.action.modal True)
   let lifecycle = MkLifecycle {standing, join = Just timeRef, deadline = deadlineRef, armed = ctx.time, origin}
   pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
-  continueExpr (bindLifecycle lifecycle ctx.env) (unlessDead standing (fromMaybe fulfilExpr ctx.deonton.hence))
+  next <- unlessDead standing timeRef (fromMaybe fulfilExpr ctx.deonton.hence)
+  continueExpr (bindLifecycle lifecycle ctx.env) next
 
 -- | Some member did not complete, so the barrier cannot: run the barrier's
 -- LEST, once, with the anchor and the residual stream the EARLIEST failing
@@ -8948,12 +8970,24 @@ settled who st = case st.stepping of
 isDead :: Standing -> Bool
 isDead st = isJust st.afterEnd && Map.null st.owed
 
--- | What follows a duty, where the contract may have ended before it.
-unlessDead :: Standing -> RExpr -> RExpr
-unlessDead st next = case next of
-  App _ r []  | isSentinel r -> next
-  _ | isDead st, isNothing (endsPart next), isNothing (countKind next), not (isNotice next) -> fulfilExpr
-    | otherwise -> next
+-- | What follows a duty, where the contract may have ended before it. What does not
+-- start for that reason is named in a note, with the time at which it would have.
+unlessDead :: Standing -> Reference -> RExpr -> Eval RExpr
+unlessDead st at next = case next of
+  App _ r []  | isSentinel r -> pure next
+  _ | isDead st, isNothing (endsPart next), isNothing (countKind next), not (isNotice next) -> do
+        noteNotStarted st at next
+        pure fulfilExpr
+    | otherwise -> pure next
+
+noteNotStarted :: Standing -> Reference -> RExpr -> Eval ()
+noteNotStarted st at next = for_ (somethingOf next) \ e -> do
+  inst <- instantRenderer
+  now <- peekClock at
+  ended <- join <$> traverse peekClock st.afterEnd
+  let what = Text.unwords (Text.words (prettyLayout e))
+  tellNote $ "What would come next" <> maybe "" ((" at " <>) . inst) now <> " does not start, because the part it is in ended"
+    <> maybe " before" ((" at " <>) . inst) ended <> (if Text.length what > 160 then "." else ": " <> what)
 
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
