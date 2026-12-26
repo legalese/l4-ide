@@ -1,0 +1,56 @@
+-- "A person who lives in the city may get a library card if they are 16 or older,
+-- or if a parent or guardian consents. No one with overdue books may get a card."
+DECLARE Residence IS ONE OF
+    `in the city`
+    `outside the city`
+
+DECLARE Applicant HAS
+    `age`                      IS A NUMBER
+    `residence`                IS A Residence
+    `a guardian's consent`     IS A BOOLEAN
+    `number of overdue books`  IS A NUMBER
+
+GIVEN applicant IS AN Applicant
+GIVETH A BOOLEAN
+DECIDE applicant `has overdue books` IF
+    applicant's `number of overdue books` GREATER THAN 0
+
+GIVEN applicant IS AN Applicant
+GIVETH A BOOLEAN
+DECIDE applicant `may get a library card` IF
+        applicant's `residence` EQUALS `in the city`
+    AND (    applicant's `age` AT LEAST 16
+          OR applicant's `a guardian's consent`)
+    AND NOT applicant `has overdue books`
+
+-- "A holder aged 16 or older gets an adult card; a younger holder gets a junior card."
+DECLARE Card IS ONE OF
+    `adult card`
+    `junior card`
+    `no card`
+
+GIVEN applicant IS AN Applicant
+GIVETH A Card
+DECIDE `the card for` IS
+    BRANCH
+        IF NOT applicant `may get a library card` THEN `no card`
+        IF applicant's `age` AT LEAST 16          THEN `adult card`
+        OTHERWISE                                      `junior card`
+
+-- Tests
+`a young applicant` MEANS Applicant WITH
+    `age`                      IS 14
+    `residence`                IS `in the city`
+    `a guardian's consent`     IS TRUE
+    `number of overdue books`  IS 0
+
+`an applicant with overdue books` MEANS Applicant WITH
+    `age`                      IS 30
+    `residence`                IS `in the city`
+    `a guardian's consent`     IS FALSE
+    `number of overdue books`  IS 2
+
+#ASSERT `a young applicant` `may get a library card`
+#ASSERT NOT `an applicant with overdue books` `may get a library card`
+#ASSERT `the card for` `a young applicant` EQUALS `junior card`
+#ASSERT `the card for` `an applicant with overdue books` EQUALS `no card`

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>L4 Notebook</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/notebook.css" />
+    <script src="/static/notebook.js" defer></script>
+  </head>
+  <body class="nb">
+    <header class="bar">
+      <strong>L4 Notebook</strong>
+      <span class="code-box"
+        >code <code id="code"></code>
+        <button id="copy" type="button" title="Copy the code">
+          copy
+        </button></span
+      >
+      <button
+        id="download"
+        type="button"
+        title='Save the whole notebook as one .l4 file on this computer: the cells in order, each after a line "-- %% cell &lt;id&gt;"'
+      >
+        Download .l4
+      </button>
+      <span id="tell" class="tell"></span>
+      <span id="status" class="status" role="status" aria-live="polite"
+        >connecting…</span
+      >
+      <p id="hosted-notice" class="hosted-notice" hidden>
+        This notebook is on a test server. It is deleted 30 days after the last
+        change, by you or by Claude. Do not put anything confidential in it.
+      </p>
+    </header>
+    <div id="activity" class="activity" aria-live="polite"></div>
+    <main class="cols">
+      <section class="left" aria-label="L4 cells">
+        <div id="cells"></div>
+        <button id="add-end" type="button" class="add">+ add a cell</button>
+      </section>
+      <section class="right" aria-label="Logic maps and results">
+        <h2>Logic maps</h2>
+        <div id="maps">
+          <p class="muted">
+            A map appears here for each decision rule once the notebook checks
+            clean.
+          </p>
+        </div>
+        <h2>Results</h2>
+        <div id="results">
+          <p class="muted">
+            Lines starting with #EVAL or #ASSERT are run here.
+          </p>
+        </div>
+        <h2>Problems</h2>
+        <div id="problems"><p class="muted">None.</p></div>
+        <p class="small">
+          A clean check means the L4 is well formed, not that it says what the
+          law says.
+        </p>
+      </section>
+    </main>
+    <dialog id="map-view" class="map-view" aria-labelledby="map-view-title">
+      <div class="map-view-bar">
+        <strong id="map-view-title"></strong>
+        <span class="map-view-help small"
+          >Click a box to try it true or false. Scroll or pinch to zoom, drag to
+          move.</span
+        >
+        <button id="map-view-out" type="button" aria-label="Zoom out">−</button>
+        <span id="map-view-zoom" class="small" aria-live="polite">100%</span>
+        <button id="map-view-in" type="button" aria-label="Zoom in">+</button>
+        <button id="map-view-fit" type="button">Fit to window</button>
+        <button
+          id="map-view-reset"
+          type="button"
+          title="Set every box back to unknown. The values you tried are only in this page: they are not saved and Claude does not see them."
+          hidden
+        >
+          Reset values
+        </button>
+        <button id="map-view-close" type="button">Close</button>
+      </div>
+      <div
+        id="map-view-body"
+        class="map-view-body"
+        tabindex="-1"
+        autofocus
+      ></div>
+    </dialog>
+  </body>
+</html>
