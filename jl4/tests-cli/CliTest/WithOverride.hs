@@ -79,28 +79,27 @@ spec bin = describe "an inner WITH over a section GIVEN, in l4 batch (smucclaw/l
     map summary rows `shouldBe` [answered 103 [], answered 115 []]
     code `shouldBe` ExitSuccess
 
-  it "takes the default for the input a row leaves out, lists it as presumed, and still overrides the other read" $ do
+  it "refuses the row that leaves the section GIVEN out, and names it" $ do
     (code, rows) <- batchRows bin ["batch", oneRead, "--inputs", omitted]
-    map summary rows `shouldBe` [answered 103 ["r"]]
-    code `shouldBe` ExitSuccess
+    map (`objField` "status") rows `shouldBe` [Just (String "error")]
+    show rows `shouldSatisfy` ("Missing required field 'r'" `isInfixOf`)
+    code `shouldSatisfy` (/= ExitSuccess)
 
-  it "answers a module in which every read is overridden, whether or not the row supplies the input" $ do
+  it "answers a module in which every read is overridden, the row's own value never being read" $ do
     (_, withR) <- batchRows bin ["batch", everyRead, "--inputs", supplied]
     map summary withR `shouldBe` [answered 300 [], answered 310 []]
-    (_, without) <- batchRows bin ["batch", everyRead, "--inputs", omitted]
-    -- the default is never read, so nothing is presumed
-    map summary without `shouldBe` [answered 300 []]
 
   it "keeps a written ASSUME redefined over the row beside a section GIVEN that is overridden" $ do
     (code, rows) <- batchRows bin ["batch", writtenToo, "--inputs", writtenTooRows]
-    map summary rows `shouldBe` [answered 114 [], answered 114 ["r"]]
+    map summary rows `shouldBe` [answered 114 [], answered 116 []]
     code `shouldBe` ExitSuccess
 
   it "answers an export that has no GIVEN of its own and reads only a section GIVEN" $ do
     (code, rows) <- batchRows bin ["batch", noGivens, "--inputs", noGivensRows]
-    map summary rows `shouldBe` [answered 105 [], answered 103 ["r"]]
+    map summary rows `shouldBe` [answered 105 [], answered 103 []]
     code `shouldBe` ExitSuccess
 
-  it "--validate-only accepts the row that evaluates" $ do
+  it "--validate-only refuses the row that leaves the section GIVEN out, and names it" $ do
     env <- jsonEnvelope bin ["batch", oneRead, "--inputs", omitted, "--validate-only"]
-    objField env "status" `shouldBe` Just (String "valid")
+    objField env "status" `shouldBe` Just (String "invalid")
+    show env `shouldSatisfy` ("Missing required field: 'r'" `isInfixOf`)

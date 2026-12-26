@@ -46,16 +46,14 @@ nullFactor      = dir </> "null-factor.json"
 emptyObject     = dir </> "empty-object.json"
 zetaAlpha       = dir </> "zeta-alpha.json"
 
--- | A section @GIVEN@ with a @TYPICALLY@, and a file whose first row misspells
--- it while leaving it out, and whose second row misspells it while giving it.
-sectionRule, sectionTypos :: FilePath
-sectionRule  = fixtureDir </> "batch-typically-section.l4"
-sectionTypos = fixtureDir </> "batch-typically-typo.json"
+-- | A section @GIVEN@, which a row supplies like any other input.
+sectionRule :: FilePath
+sectionRule = fixtureDir </> "batch-typically-section.l4"
 
 fixtures :: [FilePath]
 fixtures =
   [ removed, misspelt, sendsFactor, sendsFactorYaml, misspeltJson, twoNames
-  , sometimes, labelled, clean, knownSection, nullFactor, emptyObject, zetaAlpha, sectionRule, sectionTypos
+  , sometimes, labelled, clean, knownSection, nullFactor, emptyObject, zetaAlpha, sectionRule
   ]
 
 -- | The warnings a run printed, one for each line that says so.
@@ -115,7 +113,6 @@ spec :: FilePath -> Spec
 spec bin = describe "l4 batch, a name that matches no input (legalese/l4-ide#1390)" $ do
   soft bin
   hard bin
-  whereADefaultIsTaken bin
 
 soft :: FilePath -> Spec
 soft bin = describe "with presumption soft, the answer is what it was and the run warns" $ do
@@ -303,29 +300,3 @@ hard bin = describe "with --presumption hard, the case is refused" $ do
     rows <- rowsOf out
     statusesOf rows `shouldBe` [Just (String "invalid")]
     map said rows `shouldSatisfy` all ("Unknown field 'factor'. Presumption is hard" `isInfixOf`)
-
-whereADefaultIsTaken :: FilePath -> Spec
-whereADefaultIsTaken bin = describe "where a left-out input takes its TYPICALLY default, the refusal of review M1 stands" $ do
-  it "refuses the name in its own words, and warns of the name in the row that took no default" $ do
-    out <- runL4 bin ["batch", sectionRule, "-i", sectionTypos, "--format", "json", "--continue-on-error"]
-    out.outExit `shouldBe` ExitFailure 1
-    rows <- rowsOf out
-    statusesOf rows `shouldBe` [Just (String "error"), Just (String "success"), Just (String "success")]
-    -- not its trailing sentence changed to another's: this is the M1 wording
-    case rows of
-      first : _ -> diagnosticsOf first `shouldBe`
-        [ "Unknown field 'has capasity' (did you mean 'has capacity'?). Something left out beside it takes its TYPICALLY default, so a name that matches nothing is refused rather than ignored, in case it misspells the one left out" ]
-      [] -> expectationFailure "no rows"
-    -- row 2 gave `has capacity` as well, so nothing took a default there
-    case warningsOf out of
-      [w] -> do
-        w `shouldSatisfy` ("Unknown field 'has capasity' (did you mean 'has capacity'?). A name that matches no input is ignored" `isInfixOf`)
-        w `shouldSatisfy` ("(in row 2)" `isInfixOf`)
-      ws -> expectationFailure ("expected one warning, got " <> show ws)
-
-  it "--validate-only says the same of each row" $ do
-    out <- runL4 bin ["batch", sectionRule, "-i", sectionTypos, "--format", "json", "--validate-only", "--continue-on-error"]
-    rows <- rowsOf out
-    statusesOf rows `shouldBe` [Just (String "invalid"), Just (String "valid"), Just (String "valid")]
-    take 1 (map said rows) `shouldSatisfy` all ("Something left out beside it takes its TYPICALLY default" `isInfixOf`)
-    length (warningsOf out) `shouldBe` 1

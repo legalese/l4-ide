@@ -720,7 +720,7 @@ function migrateFile(file, text) {
       if (d.head.typically !== null) {
         refuse(
           "type-typically",
-          "a TYPICALLY on a type ASSUME: an error the opaque DECLARE spelling has no analogue for (not-ok/tc/typically-on-type.l4 pins it)",
+          "a TYPICALLY on a type ASSUME: an error the opaque DECLARE spelling has no analogue for",
         );
         continue;
       }

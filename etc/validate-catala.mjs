@@ -68,9 +68,8 @@
 // total must be their sum.
 //
 // COMPANION TESTS. A generated `#[test]` scope declares no inputs, so it cannot
-// call a decision that reads a section GIVEN or an ASSUME, and the module
-// `defaults.catala_en` (the `context` mapping of a TYPICALLY, W9) therefore has
-// no executed test of its own. A file of the same name under
+// call a decision that reads a section GIVEN or an ASSUME, and a module that
+// reads one therefore has no executed test of its own. A file of the same name under
 // jl4/examples/catala/tests/ is appended to the staged copy of the golden
 // before anything runs, so the same typecheck, proof and `clerk test` cover it.
 // It is never written into the golden, which stays byte-for-byte what the

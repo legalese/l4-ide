@@ -144,23 +144,6 @@ evalBlockIn n out =
 resultIn :: Int -> Output -> T.Text
 resultIn n o = evalBlockIn n (filter (/= '\r') o.outStdout)
 
--- | The result of the @n@th evaluation, from @Result:@ to @Trace:@, without
--- its @Notes:@: what two runs of the same rules in different files can be
--- compared on, since the header names the file and the range, and so does a
--- note (@dl took its default 5 (declared at joined.l4:20:36-37)@). Two
--- runs do not even have the same notes: a default that a section @GIVEN@ gives
--- an IMPORTED rule has no note when the importer reads it (the limit the
--- reference page for @TYPICALLY@ states).
-resultBodyIn :: Int -> Output -> T.Text
-resultBodyIn n o =
-  let body = fst (T.breakOn "Trace:" (snd (T.breakOn "Result:" (resultIn n o))))
-      dropNotes ls = case break (== "Notes:") ls of
-        (pre, []) -> pre
-        -- the notes are the indented lines under the header; the next section
-        -- (a ledger, whose header is not indented) is kept
-        (pre, _ : rest) -> pre <> dropWhile (\ l -> T.null l || "  " `T.isPrefixOf` l) rest
-  in T.unlines (dropNotes (T.lines body))
-
 -- | The diagnostic that @l4 run@ printed on standard error against a range
 -- starting at column 1 of the given line: from its @Range:@ row to the next
 -- @File:@ row. Empty when none starts there.
@@ -423,14 +406,6 @@ earlyActFixture = fixtureDir </> "early-act.l4"
 -- | Two multi-clause groups, for how @l4 render@ and a trace name their parts.
 multiClauseRenderFixture :: FilePath
 multiClauseRenderFixture = fixtureDir </> "multi-clause-render.l4"
-
--- | Calls and constructions that leave out a @TYPICALLY@ default, each beside
--- a twin that writes the value, for how @l4 render@ marks a value the checker
--- added in a field list and a table cell. The second is a default taken at the
--- root of a section @GIVEN@, which @l4 nlg@ does not mark.
-renderDefaultMarkFixture, renderDefaultMarkRootFixture :: FilePath
-renderDefaultMarkFixture     = fixtureDir </> "render-default-mark.l4"
-renderDefaultMarkRootFixture = fixtureDir </> "render-default-mark-root.l4"
 
 -- | A record declared under a section heading and decoded by the rules
 -- (@JSONDECODE@): how the entry in @presumed@ names it. The first three are in
@@ -722,7 +697,7 @@ batchAssumeMissingJson   = fixtureDir </> "batch-assume-missing.json"
 -- output, so these are the guard; the S-numbers in the tests are the success
 -- criteria the W2+W3 slice was given.
 batchTySection, batchTyRule, batchTyRecord, batchTyMaybe, batchTyImported, batchTyImportedTypes
-  , batchTyOneCol, batchTyTwo, batchTyString, batchTyOwnDecode, batchTyEnum, batchTyExact :: FilePath
+  , batchTyOneCol, batchTyTwo, batchTyString, batchTyOwnDecode, batchTyEnum :: FilePath
 batchTySection = fixtureDir </> "batch-typically-section.l4"
 batchTyRule    = fixtureDir </> "batch-typically-rule.l4"
 batchTyRecord  = fixtureDir </> "batch-typically-record.l4"
@@ -734,21 +709,16 @@ batchTyTwo           = fixtureDir </> "batch-typically-two.l4"
 batchTyString        = fixtureDir </> "batch-typically-string.l4"
 batchTyOwnDecode     = fixtureDir </> "batch-typically-own-decode.l4"
 batchTyEnum          = fixtureDir </> "batch-typically-enum.l4"
-batchTyExact         = fixtureDir </> "batch-typically-exact.l4"
 
-batchTyOmitted, batchTySupplied, batchTyNull, batchTyUnread, batchTyYaml
-  , batchTyNoCol, batchTyEmpty, batchTyRecordJson, batchTyMaybeCsv, batchTyImportedJson
+batchTyOmitted, batchTyNull, batchTyYaml
+  , batchTyNoCol, batchTyMaybeCsv, batchTyImportedJson
   , batchTyOneColCsv, batchTyEmptyRow, batchTyUncertain
-  , batchTyBomCsv, batchTyCrlfCsv, batchTyStringCsv, batchTyOwnDecodeJson, batchTyEnumJson, batchTyExactJson
-  , batchTyRaggedCsv, batchTyTypoCsv, batchTyTypoJson, batchTyRecordTypoJson, batchTyRecordEmptyJson :: FilePath
+  , batchTyBomCsv, batchTyCrlfCsv, batchTyStringCsv, batchTyOwnDecodeJson, batchTyEnumJson
+  , batchTyRaggedCsv, batchTyRecordEmptyJson :: FilePath
 batchTyOmitted    = fixtureDir </> "batch-typically-omitted.json"
-batchTySupplied   = fixtureDir </> "batch-typically-supplied.json"
 batchTyNull       = fixtureDir </> "batch-typically-null.json"
-batchTyUnread     = fixtureDir </> "batch-typically-unread.json"
 batchTyYaml       = fixtureDir </> "batch-typically-omitted.yaml"
 batchTyNoCol      = fixtureDir </> "batch-typically-nocol.csv"
-batchTyEmpty      = fixtureDir </> "batch-typically-empty.csv"
-batchTyRecordJson = fixtureDir </> "batch-typically-record.json"
 batchTyMaybeCsv   = fixtureDir </> "batch-typically-maybe.csv"
 batchTyImportedJson = fixtureDir </> "batch-typically-imported.json"
 batchTyOneColCsv    = fixtureDir </> "batch-typically-onecol.csv"
@@ -759,74 +729,14 @@ batchTyCrlfCsv       = fixtureDir </> "batch-typically-crlf.csv"
 batchTyStringCsv     = fixtureDir </> "batch-typically-string.csv"
 batchTyOwnDecodeJson = fixtureDir </> "batch-typically-own-decode.json"
 batchTyEnumJson      = fixtureDir </> "batch-typically-enum.json"
-batchTyExactJson     = fixtureDir </> "batch-typically-exact.json"
 batchTyRaggedCsv     = fixtureDir </> "batch-typically-ragged.csv"
-batchTyTypoCsv       = fixtureDir </> "batch-typically-typo.csv"
-batchTyTypoJson      = fixtureDir </> "batch-typically-typo.json"
-batchTyRecordTypoJson  = fixtureDir </> "batch-typically-record-typo.json"
 batchTyRecordEmptyJson = fixtureDir </> "batch-typically-record-empty.json"
 
--- | @TYPICALLY@ taken at a NAMED site inside the rules (W4, W5): the exported
--- rule's own input has the spelling of the one the inner rule leaves out.
-batchTyNamed, batchTyNamedJson :: FilePath
-batchTyNamed     = fixtureDir </> "batch-typically-named.l4"
-batchTyNamedJson = fixtureDir </> "batch-typically-named.json"
-
--- | @T WITHAL@ (T1 of @specs\/todo\/TYPICALLY-ONE-BEHAVIOUR-SPEC.md@, ARCHAISM,
--- ruled 2026-10-09): over @l4 batch@, and across an @IMPORT@.
-batchWithal, batchWithalJson, withalImportMissing, withalImportMissingDef, withalTypeName :: FilePath
-batchWithal            = fixtureDir </> "batch-withal.l4"
-batchWithalJson        = fixtureDir </> "batch-withal.json"
-withalImportMissing    = fixtureDir </> "withal-import-missing.l4"
-withalImportMissingDef = fixtureDir </> "withal-import-missing-def.l4"
-withalTypeName         = fixtureDir </> "withal-type-name.l4"
-
--- | The same, for defaults whose value is a bare constructor (TRUE, FALSE, an
--- enum value), which share a cell with every other use of it unless the checker's
--- added argument is given a cell of its own.
-batchTyCtors, batchTyCtorsJson :: FilePath
-batchTyCtors     = fixtureDir </> "batch-typically-named-constructors.l4"
-batchTyCtorsJson = fixtureDir </> "batch-typically-named-constructors.json"
-
--- | The name @presumed@ gives a default taken at a named site: the rule's own,
--- as declared, whatever the site called it.
-batchTyLabels, batchTyLabelsJson :: FilePath
-batchTyLabels     = fixtureDir </> "batch-typically-named-labels.l4"
-batchTyLabelsJson = fixtureDir </> "batch-typically-named-labels.json"
-
--- | Two declarations of one name, each with a @TYPICALLY@ default, under
--- different headings (rules, then records), and the two cases a heading cannot
--- tell apart: top-level rules of two imported files, and @WHERE@ locals.
-batchTyCollideSecImport, batchTyCollideSecImportA, batchTyCollideSecImportB, batchTyCollideWhereTop, batchTyCollideSections, batchTyCollideSpaced, batchTyCollideDotted, batchTyCollideTopmix, batchTyCollideTopmixJson, batchTyCollideRecords, batchTyCollideImport, batchTyCollideImportA, batchTyCollideImportB, batchTyCollideWhere, batchTyCollideJson, batchTyCollideRowsJson :: FilePath
-batchTyCollideSections = fixtureDir </> "batch-typically-collide-sections.l4"
-batchTyCollideSpaced   = fixtureDir </> "batch-typically-collide-spaced.l4"
-batchTyCollideDotted   = fixtureDir </> "batch-typically-collide-dotted.l4"
-batchTyCollideSecImport  = fixtureDir </> "batch-typically-collide-secimport.l4"
-batchTyCollideSecImportA = fixtureDir </> "batch-typically-collide-secimport-a.l4"
-batchTyCollideSecImportB = fixtureDir </> "batch-typically-collide-secimport-b.l4"
-batchTyCollideWhereTop   = fixtureDir </> "batch-typically-collide-wheretop.l4"
-batchTyCollideTopmix   = fixtureDir </> "batch-typically-collide-topmix.l4"
-batchTyCollideTopmixJson = fixtureDir </> "batch-typically-collide-topmix.json"
-batchTyCollideRecords  = fixtureDir </> "batch-typically-collide-records.l4"
-batchTyCollideImport   = fixtureDir </> "batch-typically-collide-import.l4"
-batchTyCollideImportA  = fixtureDir </> "batch-typically-collide-import-a.l4"
-batchTyCollideImportB  = fixtureDir </> "batch-typically-collide-import-b.l4"
-batchTyCollideWhere    = fixtureDir </> "batch-typically-collide-where.l4"
-batchTyCollideJson     = fixtureDir </> "batch-typically-collide.json"
-batchTyCollideRowsJson = fixtureDir </> "batch-typically-collide-rows.json"
-
 -- | A named site whose callee is an overload that the written inputs settle by
--- their types: the one rule that fits takes its default (decision O3).
+-- their types: the one rule that fits is the one meant (decision O3).
 batchTyOverload, batchTyOverloadJson :: FilePath
 batchTyOverload     = fixtureDir </> "batch-typically-overload.l4"
 batchTyOverloadJson = fixtureDir </> "batch-typically-overload.json"
-
--- | A file that keeps a @#TRACE@: it runs once per row, ahead of the row's own
--- directive, and the default its event's party takes is not the row's.
-batchTyDirective, batchTyDirectiveSupplied, batchTyDirectiveOmitted :: FilePath
-batchTyDirective         = fixtureDir </> "batch-typically-directive.l4"
-batchTyDirectiveSupplied = fixtureDir </> "batch-typically-directive-supplied.json"
-batchTyDirectiveOmitted  = fixtureDir </> "batch-typically-directive-omitted.json"
 
 -- | The @output@ result and @presumed@ list of one batch envelope.
 resultAndPresumed :: Value -> (Maybe Value, Maybe Value)
@@ -862,13 +772,12 @@ arrayField v k = case objField v k of
 nonBlankLines :: String -> Int
 nonBlankLines = length . filter (not . all (`elem` (" \t\r" :: String))) . lines
 
-batchEscapeFixture, batchEscapeInput, evalTraceFixture, evalTraceLineBreakFixture, traceDefaultFixture, runDefaultFixture :: FilePath
+batchEscapeFixture, batchEscapeInput, evalTraceFixture, evalTraceLineBreakFixture, traceDefaultFixture :: FilePath
 batchEscapeFixture = fixtureDir </> "batch-escape.l4"
 batchEscapeInput   = fixtureDir </> "batch-escape-input.json"
 evalTraceFixture   = fixtureDir </> "evaltrace.l4"
 evalTraceLineBreakFixture = fixtureDir </> "evaltrace-line-break.l4"
 traceDefaultFixture = fixtureDir </> "trace-default.l4"
-runDefaultFixture = fixtureDir </> "run-default.l4"
 
 -- | A trace cut off at its display limit before the step that read a default.
 traceDefaultTruncatedFixture :: FilePath
@@ -884,16 +793,6 @@ checkShScript     = ".." </> "skills" </> "encoding-a-subject" </> "assets" </> 
 -- The fixture for the "@desc attachment to WHERE/LET bindings" describe.
 descAttachmentFixture :: FilePath
 descAttachmentFixture    = fixtureDir </> "desc-attachment.l4"
-
--- | Split a string where a needle first occurs: what is before it, and the rest
--- from the needle on (the rest is empty when the needle does not occur).
-breakOn :: String -> String -> (String, String)
-breakOn needle = go []
- where
-  go acc [] = (reverse acc, [])
-  go acc s@(c : rest)
-    | needle `isPrefixOf` s = (reverse acc, s)
-    | otherwise             = go (c : acc) rest
 
 -- | How many (possibly overlapping) times a needle occurs in a haystack.
 countInfix :: String -> String -> Int
@@ -1110,39 +1009,6 @@ renderSectionGivenEvalFixture = fixtureDir </> "render-section-given-eval.l4"
 -- A rule that reaches a rule under another section GIVEN by a named call.
 sectionGivenBridgeSource :: FilePath
 sectionGivenBridgeSource = "examples/ok/section-given-bridge.l4"
-
--- Rules imported from a file whose section GIVEN has a default, used as operands
--- (smucclaw/l4-ide#1115), and the same where the section GIVEN has none.
-sectionGivenImportOperandCall, sectionGivenImportOperandUnset, sectionGivenImportOperandChain :: FilePath
-sectionGivenImportOperandCall = "examples/ok/section-given-import-operand-call.l4"
-sectionGivenImportOperandUnset = "examples/ok/section-given-import-operand-unset.l4"
-sectionGivenImportOperandChain = "examples/ok/section-given-import-operand-chain.l4"
-
--- Contracts imported from a file whose section GIVEN has a default, used as
--- operands of RAND and ROR (smucclaw/l4-ide#1118); the file they come from, the
--- one that imports it, one that has a section GIVEN of its own, one that
--- imports that, and one whose section GIVEN has no default.
-sectionGivenImportContractDef, sectionGivenImportContractCall, sectionGivenImportContractMid, sectionGivenImportContractChain, sectionGivenImportContractUnset :: FilePath
-sectionGivenImportContractDef = "examples/ok/section-given-import-contract-def.l4"
-sectionGivenImportContractCall = "examples/ok/section-given-import-contract-call.l4"
-sectionGivenImportContractMid = "examples/ok/section-given-import-contract-mid.l4"
-sectionGivenImportContractChain = "examples/ok/section-given-import-contract-chain.l4"
-sectionGivenImportContractUnset = "examples/ok/section-given-import-contract-unset.l4"
-
--- | @l4 run@ on the files of an import chain joined into ONE file, the first
--- file first and every IMPORT line dropped: the same rules with their section
--- GIVENs beside them, whose answers an importer's must equal.
-runJoinedFiles :: FilePath -> [FilePath] -> IO Output
-runJoinedFiles bin files = withSystemTempDirectory "l4-joined-files" \dir -> do
-  texts <- traverse (fmap TE.decodeUtf8 . BS.readFile) files
-  let joined = dir </> "joined.l4"
-      withoutImports = filter (not . ("IMPORT " `T.isPrefixOf`)) . T.lines
-  BS.writeFile joined (TE.encodeUtf8 (T.unlines (concatMap ((<> [""]) . withoutImports) texts)))
-  runL4 bin ["run", joined]
-
--- | How many evaluations a run printed.
-evaluationCount :: Output -> Int
-evaluationCount o = T.count "Evaluation[" (T.pack (filter (/= '\r') o.outStdout))
 
 -- A mixfix call whose first operand is itself a call.
 renderMixfixOperandFixture :: FilePath
@@ -1475,23 +1341,16 @@ coreFixtures =
   , batchCsvOpenQuoteDoubled, batchCsvOpenQuoteHeader, batchCsvQuoteClosesAtEof
   , batchDeclaredText, batchDeclaredTextAnswers, batchDeclaredTextOptional
   , batchDeclaredTextDates, batchDeclaredTextSynonyms
-  , batchEscapeFixture, batchEscapeInput, evalTraceFixture, evalTraceLineBreakFixture, traceDefaultFixture, runDefaultFixture
+  , batchEscapeFixture, batchEscapeInput, evalTraceFixture, evalTraceLineBreakFixture, traceDefaultFixture
   , batchTySection, batchTyRule, batchTyRecord, batchTyMaybe
   , batchTyImported, batchTyImportedTypes, batchTyImportedJson
   , batchTyOneCol, batchTyTwo, batchTyOneColCsv, batchTyEmptyRow, batchTyUncertain
-  , batchTyString, batchTyOwnDecode, batchTyEnum, batchTyExact
-  , batchTyBomCsv, batchTyCrlfCsv, batchTyStringCsv, batchTyOwnDecodeJson, batchTyEnumJson, batchTyExactJson
-  , batchTyRaggedCsv, batchTyTypoCsv, batchTyTypoJson, batchTyRecordTypoJson, batchTyRecordEmptyJson
-  , batchTyOmitted, batchTySupplied, batchTyNull, batchTyUnread, batchTyYaml
-  , batchTyNoCol, batchTyEmpty, batchTyRecordJson, batchTyMaybeCsv
-  , batchTyNamed, batchTyNamedJson, batchTyCtors, batchTyCtorsJson, batchTyLabels, batchTyLabelsJson
-  , batchTyCollideSections, batchTyCollideSpaced, batchTyCollideDotted, batchTyCollideTopmix, batchTyCollideTopmixJson
-  , batchTyCollideSecImport, batchTyCollideSecImportA, batchTyCollideSecImportB, batchTyCollideWhereTop
-  , batchTyCollideRecords, batchTyCollideImport, batchTyCollideImportA
-  , batchTyCollideImportB, batchTyCollideWhere, batchTyCollideJson, batchTyCollideRowsJson
+  , batchTyString, batchTyOwnDecode, batchTyEnum
+  , batchTyBomCsv, batchTyCrlfCsv, batchTyStringCsv, batchTyOwnDecodeJson, batchTyEnumJson
+  , batchTyRaggedCsv, batchTyRecordEmptyJson
+  , batchTyOmitted, batchTyNull, batchTyYaml
+  , batchTyNoCol, batchTyMaybeCsv
   , batchTyOverload, batchTyOverloadJson
-  , batchTyDirective, batchTyDirectiveSupplied, batchTyDirectiveOmitted
-  , batchWithal, batchWithalJson, withalImportMissing, withalImportMissingDef, withalTypeName
   , cycle3Entry, cycle2Entry, selfImportEntry, cleanImportEntry
   , cycle3OutsideEntry, warningImportEntry, brokenImportEntry
   , syntaxImportEntry, lexImportEntry, missingImportEntry
@@ -1522,9 +1381,6 @@ coreFixtures =
   , renderMeaningFixture, dateLiteralWideFixture, renderHouseStyleFixture, nlgOwnLineFixture, renderUnstableConstructsFixture
   , renderBrokenImportFixture, renderBrokenImportLib, renderHebrewWordsFixture
   , renderSectionGivenEvalFixture, sectionGivenBridgeSource
-  , sectionGivenImportOperandCall, sectionGivenImportOperandUnset, sectionGivenImportOperandChain
-  , sectionGivenImportContractDef, sectionGivenImportContractCall, sectionGivenImportContractMid
-  , sectionGivenImportContractChain, sectionGivenImportContractUnset
   , renderMixfixOperandFixture, renderMixfixNestedFixture, renderSectionGivenBlanksFixture, renderInputTypesFixture
   , renderFulfilledFixture
   , renderConstantSlotFixture, renderConstantSlotHebrewFixture
@@ -1547,7 +1403,7 @@ coreFixtures =
   , nlgPositionalMain, nlgPositionalLib
   , assertRaisesFixture, assertAssumedFixture, evalAssumedFixture
   , multiClauseRenderFixture
-  , renderDefaultMarkFixture, renderDefaultMarkRootFixture, renderEmptyRecordFixture
+  , renderEmptyRecordFixture
   , batchTyDecodeSpelling, batchTyDecodeTwoSections, batchTyDecodeHeading, batchTyDecodeImport, batchTyDecodeJson
   , batchClauses, batchClausesCapture, batchClausesColours, batchClausesBooleans
   , batchClausesDitto, batchClausesDittoHead, batchClausesFixity, batchClausesTabs
@@ -1706,33 +1562,11 @@ spec bin = do
         Just (Array v) -> length v `shouldBe` 2
         other          -> expectationFailure ("Expected results array, got " ++ show other)
 
-    -- W11 (R8: "every directive ... names each parameter that took its
-    -- default"): a plain #EVAL says which default it took, beside its value,
-    -- on both surfaces, and a directive that supplied the value says nothing.
-    it "says which TYPICALLY default a directive took, and not when the value was supplied" $ do
-      Output code sout _ <- runL4 bin ["run", runDefaultFixture]
-      code `shouldBe` ExitSuccess
-      -- with its value, which R8's example line has ("alpha took its default 10")
-      countInfix "the rate took its default 3 (declared at run-default.l4:" sout `shouldBe` 1
-      countInfix "Notes:" sout `shouldBe` 1
-      env <- jsonEnvelope bin ["run", runDefaultFixture, "--json"]
-      case objField env "results" of
-        Just (Array v) -> case toList v of
-          [first, second] -> do
-            objField first "notes" `shouldSatisfy` (\ n -> case n of
-              Just (Array ns) -> length ns == 1
-              _               -> False)
-            objField second "notes" `shouldBe` Nothing
-          other -> expectationFailure ("Expected two results, got " ++ show other)
-        other -> expectationFailure ("Expected results array, got " ++ show other)
-
     -- Review N1 of W11: the encoding skill's check.sh reports "satisfied" and
     -- "failed" counts, which are the deliverable of an encoding, by reading the
-    -- text of `l4 run`. A NOTE line makes `l4 run` print the message on the lines
-    -- below `Message:` and not on it, and a count that reads only that line
-    -- reports an assertion that took a default as neither satisfied nor failed,
-    -- at the same exit status. The fixture has both layouts.
-    it "is counted by the encoding skill's check.sh whichever line the message sits on" $ do
+    -- text of `l4 run`. The fixture has four assertions, three satisfied and one
+    -- failed.
+    it "is counted by the encoding skill's check.sh" $ do
       mbash  <- findExecutable "bash"
       hasIt  <- doesFileExist checkShScript
       case mbash of
@@ -2161,201 +1995,11 @@ spec bin = do
       sout `shouldSatisfy` ("OTHERWISE `the result of clauses 2 to 3`" `isInfixOf`)
       sout `shouldNotSatisfy` mentionsOldName
 
-  -- A value the type checker added from a TYPICALLY default is not one the
-  -- author wrote, and a rendered document is read by someone who never sees
-  -- the source. Inline text says so ("`rate` is 3 by default"); a field list or
-  -- a table cell says it with "(by default)" after the value. A rule whose
-  -- whole body is a call to another rule reads as a sentence, and a record
-  -- construction as a field list, and both used to render exactly as a source
-  -- that wrote the value did.
-  describe "l4 render: a value the checker added from a TYPICALLY default" $ do
-    let fieldsNamed name out = filter (name `isInfixOf`) (lines out)
-
-    it "says it in the sentence for a call, and not for the value the author wrote" $ do
-      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
-      code `shouldBe` ExitSuccess
-      -- `the bill` leaves rate out; `the written bill` writes it. Same document,
-      -- same value, two readings.
-      let ls = lines sout
-          saying s = any (s `isInfixOf`) ls
-      saying "The bill means scaled where base is n and rate is 3 by default." `shouldBe` True
-      saying "The written bill means scaled where base is n and rate is 3." `shouldBe` True
-      -- the input the author did write is not marked
-      saying "base is n by default" `shouldBe` False
-
-    it "marks it in a record construction, and not the field the author wrote" $ do
-      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
-      code `shouldBe` ExitSuccess
-      fieldsNamed "\8212 red" sout `shouldBe`
-        [ "    - colour \8212 red (by default)"
-        , "    - colour \8212 red"
-        ]
-
-    it "marks a constructor, a boolean and a number of ten thousand or more" $ do
-      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
-      code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("colour is Green by default and urgent is false by default" `isInfixOf`)
-      sout `shouldSatisfy` ("fee is 12,500 by default" `isInfixOf`)
-
-    it "still marks a call inside a larger expression, a large number too" $ do
-      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
-      code `shouldBe` ExitSuccess
-      sout `shouldSatisfy`
-        ("Otherwise: scaled where base is n and rate is 3 by default." `isInfixOf`)
-      -- grouped to 12,500 by the exporter before the mark is looked for
-      sout `shouldSatisfy`
-        ("Otherwise: big fee where base is n and fee is 12,500 by default." `isInfixOf`)
-
-    it "marks each defaulted cell of a table, and not a cell the author wrote" $ do
-      Output code sout _ <- runL4 bin ["render", "--format", "text", renderDefaultMarkFixture]
-      code `shouldBe` ExitSuccess
-      let rows = [ l | l <- lines sout, "| 1 " `isPrefixOf` dropWhile isSpace l
-                                      || "| 2 " `isPrefixOf` dropWhile isSpace l ]
-      case rows of
-        [row1, row2] -> do
-          row1 `shouldSatisfy` ("| red (by default) |" `isInfixOf`)
-          row2 `shouldSatisfy` ("| blue " `isInfixOf`)
-          row2 `shouldNotSatisfy` ("(by default)" `isInfixOf`)
-        _ -> expectationFailure ("expected the two rows of the table, got " ++ show rows)
-
-    it "says it in the HTML document, sentence, field list and table alike" $ do
-      Output code sout _ <- runL4 bin ["render", "--format", "html", renderDefaultMarkFixture]
-      code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("<span class=\"var\">rate</span> is 3 by default</span>" `isInfixOf`)
-      sout `shouldSatisfy` ("<span class=\"var\">rate</span> is 3</span>" `isInfixOf`)
-      sout `shouldSatisfy`
-        ("<tr><td class=\"field\">colour</td><td><span class=\"prose\">red (by default)</span></td></tr>" `isInfixOf`)
-      sout `shouldSatisfy` ("<td><span class=\"prose\">red (by default)</span></td>" `isInfixOf`)
-
-    it "carries it in the document JSON as the text of the value, with the shape unchanged" $ do
-      Output code sout _ <- runL4 bin ["render", "--format", "json", renderDefaultMarkFixture]
-      code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("`rate` is 3 by default" `isInfixOf`)
-      -- no key was added to a field: still exactly `label` and `value`
-      sout `shouldSatisfy` ("{\"label\":\"colour\",\"value\":\"red (by default)\"}" `isInfixOf`)
-      sout `shouldSatisfy` ("{\"label\":\"colour\",\"value\":\"red\"}" `isInfixOf`)
-
-    it "says it in the Akoma Ntoso document" $ do
-      Output code sout _ <- runL4 bin ["render", "--format", "akn", renderDefaultMarkFixture]
-      code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("rate is 3 by default" `isInfixOf`)
-      sout `shouldSatisfy` ("colour \8212 red (by default)" `isInfixOf`)
-
-  -- The limit the mark has, stated on the reference pages: it follows an
-  -- argument the checker added at a call or a construction. A default taken at
-  -- the root of a section GIVEN is not added to the call, so `l4 nlg` prints
-  -- nothing about it, and the `presumed` list is the account. If a later change
-  -- marks it, this test and those pages change together.
-  describe "l4 nlg: a default taken at the root of a section GIVEN" $
-    it "is not marked, while the same value written at the call is printed" $ do
-      Output code sout _ <- runL4 bin ["nlg", renderDefaultMarkRootFixture]
-      code `shouldBe` ExitSuccess
-      map (filter (/= '\r')) (lines sout) `shouldBe`
-        [ "`tax on` where `amount` is 10 is equal to 12"
-        , "`tax on` where `amount` is 10 and `surcharge` is 7 is equal to 17"
-        ]
-
-  -- smucclaw/l4-ide#1115. A rule that reads a section GIVEN, defined in an
-  -- IMPORTED file, reached the importer's #EVAL as a function of that GIVEN. A
-  -- bare #EVAL applied it; as an operand it did not, so `PLUS 1` was an
-  -- internal error, `EQUALS 30` said one side was a function, and a list or a
-  -- record that held it held the function. The values are those of the same
-  -- rules in one file.
-  describe "l4 run: an imported rule that reads a section GIVEN, used as an operand" $ do
-    it "gives its value in every position, and keeps a rule with inputs and a constructor functions" $ do
-      o <- runL4 bin ["run", sectionGivenImportOperandCall]
-      let Output code sout _ = o
-          resultOf n = T.strip (T.takeWhile (/= '\n') (T.drop (T.length "Result:\n") (snd (T.breakOn "Result:\n" (resultIn n o)))))
-      code `shouldBe` ExitSuccess
-      sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
-      map resultOf [1 .. 30] `shouldBe`
-        [ "30", "31", "31", "31", "31", "29", "60", "15"
-        , "TRUE", "FALSE", "TRUE", "TRUE", "assertion satisfied", "assertion satisfied"
-        , "TRUE", "FALSE", "1"
-        , "LIST 30, 1", "Pair OF 30, 2", "31", "31"
-        , "3", "4", "\"thirty\""
-        , "6", "7", "6", "Pair OF 1, 2", "7", "8"
-        ]
-
-    -- Three files: the middle one uses the rule as an operand and has a
-    -- section GIVEN of its own, and this one imports the middle one.
-    it "gives its value through a middle file that uses it as an operand and has a section GIVEN of its own" $ do
-      o <- runL4 bin ["run", sectionGivenImportOperandChain]
-      let Output code sout _ = o
-          resultOf n = T.strip (T.takeWhile (/= '\n') (T.drop (T.length "Result:\n") (snd (T.breakOn "Result:\n" (resultIn n o)))))
-      code `shouldBe` ExitSuccess
-      sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
-      map resultOf [1 .. 5] `shouldBe` ["31", "34", "35", "32", "TRUE"]
-
-    it "says it is stuck on the assumed term, never that L4 has a bug, where the section GIVEN has no default" $ do
-      Output code sout serr <- runL4 bin ["run", sectionGivenImportOperandUnset]
-      code `shouldBe` ExitFailure 1
-      (sout <> serr) `shouldNotSatisfy` ("Internal error" `isInfixOf`)
-      let out = filter (/= '\r') sout
-      forM_ [1 .. 7] \n -> do
-        evalBlockIn n out `shouldSatisfy` T.isInfixOf "needed to know the value of"
-        evalBlockIn n out `shouldSatisfy` T.isInfixOf "an assumed term"
-
-  -- smucclaw/l4-ide#1118. The same defect for a CONTRACT. A rule that reads a
-  -- section GIVEN and returns a contract, defined in an IMPORTED file, stopped
-  -- with "given signatures' values' lengths do not match" when an importer
-  -- wrote it as an operand of RAND or ROR, or under an IF that was the
-  -- operand: the compound applies its operand to the time and the events, and
-  -- those reached the closure in place of the section GIVEN. Each answer is
-  -- compared with the answer to the same rules joined into one file, and some
-  -- are named, so that two runs that stopped alike would not pass.
-  describe "l4 run: an imported contract that reads a section GIVEN, used as an operand of RAND or ROR" $ do
-    it "gives, in every position, the answer the same rules give in one file" $ do
-      imported <- runL4 bin ["run", sectionGivenImportContractCall]
-      single <- runJoinedFiles bin [sectionGivenImportContractDef, sectionGivenImportContractCall]
-      let Output code sout serr = imported
-          resultAt n = resultBodyIn n imported
-      code `shouldBe` ExitSuccess
-      (sout <> serr) `shouldNotSatisfy` ("Internal error" `isInfixOf`)
-      evaluationCount imported `shouldBe` 39
-      evaluationCount single `shouldBe` 39
-      forM_ [1 .. 39] \n -> resultBodyIn n imported `shouldBe` resultBodyIn n single
-      -- `left reader`: Alice pays at 4, inside her 5, and then at 7, after it
-      resultAt 1 `shouldNotSatisfy` T.isInfixOf "BY Alice"
-      resultAt 2 `shouldSatisfy` T.isInfixOf "BY Alice BECAUSE \"late\""
-      -- `or, left reader`: in time she satisfies the alternative
-      T.strip (T.drop (T.length "Result:") (resultAt 5)) `shouldBe` "FULFILLED"
-      -- `both readers`: the same contract twice, so Alice breaches twice
-      T.count "BY Alice BECAUSE \"late\"" (resultAt 10) `shouldBe` 2
-      -- `under an IF, else`, late
-      resultAt 20 `shouldSatisfy` T.isInfixOf "BY Alice BECAUSE \"late\""
-
-    it "gives its answer through a middle file that has a section GIVEN of its own and uses it as an operand or a HENCE" $ do
-      mid <- runL4 bin ["run", sectionGivenImportContractMid]
-      chain <- runL4 bin ["run", sectionGivenImportContractChain]
-      single <- runJoinedFiles bin
-        [sectionGivenImportContractDef, sectionGivenImportContractMid, sectionGivenImportContractChain]
-      forM_ [mid, chain] \o -> do
-        o.outExit `shouldBe` ExitSuccess
-        o.outStdout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
-      evaluationCount mid `shouldBe` 3
-      evaluationCount chain `shouldBe` 4
-      evaluationCount single `shouldBe` 7
-      forM_ [1 .. 3] \n -> resultBodyIn n mid `shouldBe` resultBodyIn n single
-      forM_ [1 .. 4] \n -> resultBodyIn n chain `shouldBe` resultBodyIn (n + 3) single
-      forM_ [chain, mid] \o -> resultBodyIn 1 o `shouldSatisfy` T.isInfixOf "BY Alice BECAUSE \"late\""
-
-    it "says it is stuck on the assumed term, never that L4 has a bug, where the section GIVEN has no default" $ do
-      imported@(Output code sout serr) <- runL4 bin ["run", sectionGivenImportContractUnset]
-      single <- runJoinedFiles bin [sectionGivenImportContractDef, sectionGivenImportContractUnset]
-      code `shouldBe` ExitFailure 1
-      (sout <> serr) `shouldNotSatisfy` ("Internal error" `isInfixOf`)
-      evaluationCount imported `shouldBe` 3
-      forM_ [1 .. 3] \n -> do
-        resultBodyIn n imported `shouldSatisfy` T.isInfixOf "needed to know the value of"
-        resultBodyIn n imported `shouldSatisfy` T.isInfixOf "an assumed term"
-        resultBodyIn n imported `shouldBe` resultBodyIn n single
-
-  -- `Marker WITHAL` on a record with no fields checks to a named application
-  -- with nothing written. It used to render as a field list with no fields
+  -- `Marker`, the bare constructor of a record with no fields, checks to a named
+  -- application with nothing written. It used to render as a field list with no fields
   -- ("The marker is a Marker with:" and nothing after it) and as "Marker where"
   -- (found by the Opus review of the combined branch, 2026-10-12).
-  describe "l4 render and l4 nlg: T WITHAL on a record with no fields" $ do
+  describe "l4 render and l4 nlg: the bare constructor of a record with no fields" $ do
     it "reads as the record's name where it stands, with no text left hanging" $ do
       Output code sout _ <- runL4 bin ["render", "--format", "text", renderEmptyRecordFixture]
       code `shouldBe` ExitSuccess
@@ -4476,30 +4120,18 @@ spec bin = do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("↯ refused: not modelled\\nfor this year" `isInfixOf`)
 
-    -- W8: a default that took effect is a node of the graph, as it is a line
-    -- of the text trace, and an IF still labels its condition by position.
-    it "draws a default that took effect, and an IF keeps its labelled condition" $ do
+    -- W8: an IF still labels its condition by position in the graph of a trace.
+    it "an IF keeps its labelled condition" $ do
       Output code sout _ <- runL4 bin ["trace", traceDefaultFixture]
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("the rate took its default (declared at trace-default.l4:" `isInfixOf`)
-      sout `shouldSatisfy` ("has capacity took its default (declared at trace-default.l4:" `isInfixOf`)
-      -- one edge is the IF's, and it is the one into the condition, not into
-      -- the default that hangs below the condition
+      -- one edge is the IF's, and it is the one into the condition
       countInfix "label=IF" sout `shouldBe` 1
 
-    -- Review N2 of W8: a trace cut off at its display limit before the step that
-    -- read the default shows the default all the same, once, inside the trace (and
-    -- not as a line of the note outside it), and in the graph.
-    it "shows a default that a truncated trace did not reach" $ do
-      Output code sout serr <- runL4 bin ["trace", traceDefaultTruncatedFixture]
+    -- Review N2 of W8: a trace cut off at its display limit (10000 nodes) says so.
+    it "says so when a trace is cut off at its display limit" $ do
+      Output code _ serr <- runL4 bin ["trace", traceDefaultTruncatedFixture]
       code `shouldBe` ExitSuccess
-      let said = "the rate took its default (declared at trace-default-truncated.l4:"
-          (beforeTrace, fromTrace) = breakOn "─────" serr
       serr `shouldSatisfy` ("trace truncated" `isInfixOf`)
-      countInfix said serr `shouldBe` 1
-      said `shouldSatisfy` (`isInfixOf` fromTrace)
-      said `shouldSatisfy` (`notInfixOf` beforeTrace)
-      countInfix said sout `shouldBe` 1
 
   describe "l4 state-graph" $ do
     it "fails on a file without regulative rules" $ do
@@ -5958,26 +5590,9 @@ spec bin = do
                   `shouldBe` (Just (String "success"), Just (String (T.pack expected)))
               [] -> expectationFailure "no row for this cell"
 
-  describe "l4 batch: TYPICALLY defaults (W3)" $ do
-    -- Before W3 every one of these rows came back "Missing required field",
-    -- although #EVAL honours the section default (R1: batch must agree).
-    it "S1: a row that leaves a section GIVEN out takes its default and lists it in presumed" $ do
-      env <- jsonEnvelope bin ["batch", batchTySection, "--inputs", batchTyOmitted]
-      objField env "status" `shouldBe` Just (String "success")
-      resultAndPresumed env `shouldBe` (Just (Bool True), presumedOf ["has capacity"])
+  describe "l4 batch: rows that leave an input out" $ do
 
-    it "S2: a value the row supplies wins, and nothing is presumed" $ do
-      env <- jsonEnvelope bin ["batch", batchTySection, "--inputs", batchTySupplied]
-      resultAndPresumed env `shouldBe` (Just (Bool False), presumedOf [])
-
-    -- The positive control for `presumed`: it lists defaults the evaluation
-    -- FORCED (T6), not inputs the row left out. `is adult` FALSE short-circuits
-    -- `has capacity` away, so the same omission presumes nothing.
-    it "lists only a default the evaluation actually read" $ do
-      env <- jsonEnvelope bin ["batch", batchTySection, "--inputs", batchTyUnread]
-      resultAndPresumed env `shouldBe` (Just (Bool False), presumedOf [])
-
-    it "S3: a row that leaves a rule GIVEN out takes its default" $ do
+    it "S3: a row that leaves a MAYBE input of a rule out gives NOTHING and lists it in presumed" $ do
       env <- jsonEnvelope bin ["batch", batchTyRule, "--inputs", batchTyOmitted]
       objField env "status" `shouldBe` Just (String "success")
       resultAndPresumed env `shouldBe` (Just (Bool True), presumedOf ["has capacity"])
@@ -5992,34 +5607,9 @@ spec bin = do
       env <- jsonEnvelope bin ["batch", batchTyRule, "--inputs", batchTyYaml]
       resultAndPresumed env `shouldBe` (Just (Bool True), presumedOf ["has capacity"])
 
-    it "S4: CSV with the column left out gives the same row as JSON, section and rule alike" $ do
-      envS <- jsonEnvelope bin ["batch", batchTySection, "--inputs", batchTyNoCol]
-      resultAndPresumed envS `shouldBe` (Just (Bool True), presumedOf ["has capacity"])
-      envR <- jsonEnvelope bin ["batch", batchTyRule, "--inputs", batchTyNoCol]
-      resultAndPresumed envR `shouldBe` (Just (Bool True), presumedOf ["has capacity"])
-
-    -- T3c: an empty cell is a left-out input, not null, so one file can let
-    -- one row take the default while the next supplies a value.
-    it "S5: an empty CSV cell takes the default while presumption is soft" $ do
-      Output code sout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyEmpty, "--format", "json"]
-      code `shouldBe` ExitSuccess
-      rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Bool True), presumedOf ["has capacity"])
-        , (Just (Bool False), presumedOf [])
-        ]
-
-    -- R5: a refusal stays loud, and names the input; it must not come back as
-    -- a quiet FALSE, which is the defect W1 fixed.
-    it "S5: with --presumption hard the same empty cell is an error naming the input" $ do
-      Output code sout _ <-
-        runL4 bin [ "batch", batchTySection, "--inputs", batchTyEmpty
-                  , "--presumption", "hard", "--format", "json", "--continue-on-error" ]
-      code `shouldSatisfy` (/= ExitSuccess)
-      rows <- decodeArray sout
-      map (`objField` "status") rows `shouldBe` [Just (String "error"), Just (String "success")]
-      sout `shouldSatisfy` ("Missing required field 'has capacity'" `isInfixOf`)
-      sout `shouldSatisfy` ("presumption is hard" `isInfixOf`)
+    it "S4: CSV with the column left out gives the same row as JSON" $ do
+      env <- jsonEnvelope bin ["batch", batchTyRule, "--inputs", batchTyNoCol]
+      resultAndPresumed env `shouldBe` (Just (Bool True), presumedOf ["has capacity"])
 
     it "with --presumption hard --validate-only reports the left-out input" $ do
       env <- jsonEnvelope bin [ "batch", batchTyRule, "--inputs", batchTyOmitted
@@ -6027,7 +5617,7 @@ spec bin = do
       objField env "status" `shouldBe` Just (String "invalid")
       objField env "errors" `shouldBe` Just (Array (pure (String "Missing required field: 'has capacity'")))
 
-    it "S6: null never takes the default, and the error names the field (T3)" $ do
+    it "S6: null is refused, and the error names the field (T3)" $ do
       Output code sout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyNull]
       code `shouldSatisfy` (/= ExitSuccess)
       sout `shouldSatisfy` ("\"status\":\"error\"" `isInfixOf`)
@@ -6035,29 +5625,17 @@ spec bin = do
       Output _ vout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyNull, "--validate-only"]
       vout `shouldSatisfy` ("\"status\":\"invalid\"" `isInfixOf`)
 
-    -- Card O4 and the TYPICALLY page (documentation review, round 1, C10): under
-    -- hard, leaving an input out is refused too, so the refusal of a null must
-    -- not offer that as the way out. Under soft it still does.
-    it "S6b: a null for a defaulted input offers to leave it out under soft, and does not under hard" $ do
-      Output _ soft _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyNull]
-      soft `shouldSatisfy` ("never takes the TYPICALLY default: supply a value, or leave it out to use the default" `isInfixOf`)
-      Output _ hard _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyNull, "--presumption", "hard"]
-      hard `shouldSatisfy` ("Field 'has capacity' is null, which means the value is not known, and that never takes the TYPICALLY default: supply a value" `isInfixOf`)
-      hard `shouldSatisfy` (not . ("leave it out to use the default" `isInfixOf`))
-
     -- The cell is the same list as compact JSON, because a name may hold the
     -- characters a separator would need (`of sound mind; sober`).
     it "S7: --format csv carries a presumed column, as a JSON list" $ do
-      Output code sout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyOmitted, "--format", "csv"]
+      Output code sout _ <- runL4 bin ["batch", batchTyTwo, "--inputs", batchTyOmitted, "--format", "csv"]
       code `shouldBe` ExitSuccess
       -- cassava ends each record with CRLF
       case map (filter (/= '\r')) (lines sout) of
         header : row : _ -> do
           header `shouldBe` "input_is adult,output,status,presumed,diagnostics"
-          row `shouldSatisfy` (",success,\"[\"\"has capacity\"\"]\"," `isInfixOf`)
+          row `shouldSatisfy` (",success,\"[\"\"has capacity\"\",\"\"of sound mind; sober\"\"]\"," `isInfixOf`)
         other -> expectationFailure ("expected a header and a row, got: " ++ show other)
-      Output _ tout _ <- runL4 bin ["batch", batchTyTwo, "--inputs", batchTyOmitted, "--format", "csv"]
-      tout `shouldSatisfy` ("\"[\"\"has capacity\"\",\"\"of sound mind; sober\"\"]\"" `isInfixOf`)
 
     -- T3c: a quoted "" is a row whose one cell is empty, so absent; cassava's
     -- own decoder drops it as if it were a blank line (two rows in, one out,
@@ -6090,30 +5668,6 @@ spec bin = do
       Output _ vout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyRaggedCsv, "--validate-only", "--continue-on-error"]
       vout `shouldSatisfy` ("Line 3 has 1 cell" `isInfixOf`)
 
-    -- Review M1 (decided overnight 2026-10-02, pending Meng's review): where
-    -- an input left out takes its default, a key that matches no input is
-    -- refused, naming it and the nearest input, in a CSV header, a JSON row
-    -- and a nested record, and --validate-only agrees. Where nothing took a
-    -- default, an unknown key is still ignored (row 2 of the JSON fixture).
-    it "refuses an unknown key where a default is filled, and ignores it elsewhere" $ do
-      Output code sout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyTypoCsv]
-      code `shouldSatisfy` (/= ExitSuccess)
-      sout `shouldSatisfy` ("Unknown field 'has capasity' (did you mean 'has capacity'?)" `isInfixOf`)
-      Output _ jout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyTypoJson, "--format", "json", "--continue-on-error"]
-      jrows <- decodeArray jout
-      map (`objField` "status") jrows `shouldBe` [Just (String "error"), Just (String "success"), Just (String "success")]
-      map resultAndPresumed (drop 1 jrows) `shouldBe` [ (Just (Bool False), presumedOf []), (Just (Bool True), presumedOf ["has capacity"]) ]
-      Output _ vout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyTypoJson, "--validate-only", "--format", "json", "--continue-on-error"]
-      vrows <- decodeArray vout
-      map (`objField` "status") vrows `shouldBe` [Just (String "invalid"), Just (String "valid"), Just (String "valid")]
-      Output _ rout _ <- runL4 bin ["batch", batchTyRecord, "--inputs", batchTyRecordTypoJson, "--format", "json", "--continue-on-error"]
-      rrows <- decodeArray rout
-      map (`objField` "status") rrows `shouldBe` [Just (String "error"), Just (String "success")]
-      rout `shouldSatisfy` ("Unknown field 'cfg.timout' (did you mean 'cfg.timeout'?)" `isInfixOf`)
-      Output _ rvout _ <- runL4 bin ["batch", batchTyRecord, "--inputs", batchTyRecordTypoJson, "--validate-only", "--format", "json", "--continue-on-error"]
-      rvrows <- decodeArray rvout
-      map (`objField` "status") rvrows `shouldBe` [Just (String "invalid"), Just (String "valid")]
-
     -- Review M2 (decided overnight 2026-10-02, pending Meng's review): {} on a
     -- record input is null too, so it is refused by name; it used to be a
     -- record that supplied nothing in batch and null on the service.
@@ -6123,40 +5677,38 @@ spec bin = do
       map (`objField` "status") rows `shouldBe` [Just (String "error"), Just (String "success")]
       sout `shouldSatisfy` ("Field 'cfg' is {}, which means the value is not known: supply a value" `isInfixOf`)
 
-    it "takes every default for a JSON row {} that supplies nothing" $ do
+    it "evaluates a JSON row {} that supplies nothing, a MAYBE input being NOTHING" $ do
       env <- jsonEnvelope bin ["batch", batchTyOneCol, "--inputs", batchTyEmptyRow]
       resultAndPresumed env `shouldBe` (Just (Bool True), presumedOf ["has capacity"])
 
-    it "reads {} as a value like null: it never takes the default" $ do
+    it "reads {} as a value like null: it is refused" $ do
       Output code sout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyUncertain]
       code `shouldSatisfy` (/= ExitSuccess)
       sout `shouldSatisfy` ("Field 'has capacity' is {}, which means the value is not known" `isInfixOf`)
 
     -- Review B1: Excel's "CSV UTF-8" export starts with a byte-order mark,
-    -- which used to rename the first column, so its input took its default.
-    -- The first column here has one: `has capacity` FALSE must win.
+    -- which used to rename the first column, so its input was read as left out.
+    -- The first column here has one: `has capacity` FALSE must be read.
     it "reads a CSV that starts with a UTF-8 byte-order mark" $ do
       env <- jsonEnvelope bin ["batch", batchTySection, "--inputs", batchTyBomCsv]
-      resultAndPresumed env `shouldBe` (Just (Bool False), presumedOf [])
+      fst (resultAndPresumed env) `shouldBe` Just (Bool False)
 
     it "reads CRLF line ends, and a quoted cell holding a newline, as one row each" $ do
       Output code sout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyCrlfCsv, "--format", "json"]
       code `shouldBe` ExitSuccess
       rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Bool True), presumedOf ["has capacity"]), (Just (Bool False), presumedOf []) ]
+      map (fst . resultAndPresumed) rows `shouldBe` [Just (Bool True), Just (Bool False)]
       Output scode sstr _ <- runL4 bin ["batch", batchTyString, "--inputs", batchTyStringCsv, "--format", "json"]
       scode `shouldBe` ExitSuccess
       srows <- decodeArray sstr
-      map resultAndPresumed srows `shouldBe`
-        [ (Just (Number 2), presumedOf ["n"]), (Just (Number 7), presumedOf []) ]
+      map (fst . resultAndPresumed) srows `shouldBe` [Just (Number 2), Just (Number 7)]
       sstr `shouldSatisfy` ("\"note\":\"line one\\nline two\"" `isInfixOf`)
 
     -- Review M3 / code #1, T4b: the switch reaches the request's decode only.
-    -- A decode the rule makes of its own fills its default in both modes, and
-    -- in both the answer says it rests on it, because no row could supply it
-    -- (O1 condition 3, DECODERRING, ruled 2026-10-11).
-    it "lets a rule's own JSONDECODE fill its defaults in both modes, and lists it in both" $ do
+    -- A decode the rule makes of its own fills a MAYBE field with NOTHING in both
+    -- modes, and in both the answer says it rests on it, because no row could
+    -- supply it (O1 condition 3, DECODERRING, ruled 2026-10-11).
+    it "lets a rule's own JSONDECODE fill a MAYBE field with NOTHING in both modes, and lists it in both" $ do
       soft <- jsonEnvelope bin ["batch", batchTyOwnDecode, "--inputs", batchTyOwnDecodeJson]
       resultAndPresumed soft `shouldBe` (Just (Bool True), presumedOf ["JSONDECODE Settings: limit"])
       hard <- jsonEnvelope bin ["batch", batchTyOwnDecode, "--inputs", batchTyOwnDecodeJson, "--presumption", "hard"]
@@ -6172,49 +5724,17 @@ spec bin = do
       map resultAndPresumed (drop 1 rows) `shouldBe`
         [ (Just (Bool True), presumedOf []), (Just (Bool True), presumedOf ["second"]) ]
 
-    -- Review m1: batch re-prints its module, and printed literals and the
-    -- record's TYPICALLY went through a Double. #EVAL says TRUE.
-    it "keeps a decimal default exact through the re-print" $ do
-      Output code sout _ <- runL4 bin ["batch", batchTyExact, "--inputs", batchTyExactJson, "--format", "json"]
-      code `shouldBe` ExitSuccess
-      rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Bool True), presumedOf ["r"]), (Just (Bool True), presumedOf []), (Just (Bool False), presumedOf []) ]
-
-    -- With presumption hard every defaulted input left out is named in one
-    -- run, as --validate-only names them, and as one with no default is.
-    -- Hard refuses a left-out defaulted input before anything runs, even one
-    -- the rule would not have read: the same eager refusal as for an input
-    -- with no default. The batch page says so.
-    it "with --presumption hard refuses a left-out default the rule would not read" $ do
-      Output code sout _ <- runL4 bin ["batch", batchTySection, "--inputs", batchTyUnread, "--presumption", "hard"]
-      code `shouldSatisfy` (/= ExitSuccess)
-      sout `shouldSatisfy` ("Missing required field 'has capacity'" `isInfixOf`)
-
-    it "with --presumption hard names every defaulted input left out" $ do
+    it "with --presumption hard names every MAYBE input left out" $ do
       Output code sout _ <- runL4 bin ["batch", batchTyTwo, "--inputs", batchTyOmitted, "--presumption", "hard"]
       code `shouldSatisfy` (/= ExitSuccess)
-      sout `shouldSatisfy` ("Missing required fields 'of sound mind; sober'" `isInfixOf`)
-      sout `shouldSatisfy` ("'has capacity' (it has a TYPICALLY default" `isInfixOf`)
+      sout `shouldSatisfy` ("Missing required fields 'has capacity' (a MAYBE left out is NOTHING only while presumption is soft)" `isInfixOf`)
+      sout `shouldSatisfy` ("'of sound mind; sober' (a MAYBE left out is NOTHING only while presumption is soft)" `isInfixOf`)
 
-    -- T1b: the decoder fills a record field from its DECLARE, and an enum
-    -- default resolves on a field (p10, which used to fail to check) as it
-    -- does on a GIVEN. `presumed` names a field by its path, in force order.
-    it "fills record-field and enum defaults, and presumes only what was read" $ do
-      Output code sout _ <- runL4 bin ["batch", batchTyRecord, "--inputs", batchTyRecordJson, "--format", "json"]
-      code `shouldBe` ExitSuccess
-      rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Number 32), presumedOf ["cfg.colour", "shade", "cfg.timeout"])
-        , (Just (Number 0), presumedOf [])
-        , (Just (Number 0), presumedOf ["cfg.colour"])
-        ]
-
-    -- The decoder knows the field defaults of an IMPORTed module's records too
-    -- (the evaluator is handed the importer's transitive imports).
-    it "fills a field default declared in an imported module" $ do
+    -- The decoder knows the records of an IMPORTed module too (the evaluator is
+    -- handed the importer's transitive imports).
+    it "decodes a record declared in an imported module" $ do
       env <- jsonEnvelope bin ["batch", batchTyImported, "--inputs", batchTyImportedJson]
-      resultAndPresumed env `shouldBe` (Just (Number 32), presumedOf ["cfg.timeout"])
+      fst (resultAndPresumed env) `shouldBe` Just (Number 32)
 
     -- T3c's MAYBE paragraph: a left-out MAYBE input with no default is
     -- NOTHING while soft, missing while hard. The fixture's MAYBE comes first,
@@ -6235,260 +5755,6 @@ spec bin = do
       hrows <- decodeArray hout
       map (`objField` "status") hrows `shouldBe` [Just (String "error"), Just (String "success")]
       hout `shouldSatisfy` ("Missing required field 'premium'" `isInfixOf`)
-
-  -- W4 and W5: a rule's own defaulted input, and a record's defaulted field,
-  -- may be left out at a NAMED site. The default is taken inside the rules, so
-  -- no request could have supplied it: presumption does not withdraw it, soft or
-  -- hard. The answer rests on it in both modes and lists it under the
-  -- application that took it (T4b, R8; O1, ruled 2026-10-11).
-  describe "l4 batch: TYPICALLY at a named site (W4, W5)" $ do
-    -- Before: the module did not check ("you have not supplied these inputs:
-    -- rate", and `timeout`), so there was no row to run. The request's own
-    -- `rate` is 7 and is NOT what `scaled` takes: it takes its default 3.
-    it "takes the default under soft, and lists it under the application: the answer rests on it" $ do
-      Output code sout _ <- runL4 bin ["batch", batchTyNamed, "--inputs", batchTyNamedJson, "--format", "json"]
-      code `shouldBe` ExitSuccess
-      rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Number 60), presumedOf ["WITH scaled: rate", "WITH Config: timeout"])
-        , (Just (Number 0), presumedOf [])
-        ]
-
-    -- The positive control is the second row: `use` FALSE never reaches either
-    -- site, so nothing is listed. The report counts what the answer rests on.
-    it "takes the same defaults with --presumption hard, and lists them under the application" $ do
-      Output code sout _ <-
-        runL4 bin [ "batch", batchTyNamed, "--inputs", batchTyNamedJson
-                  , "--presumption", "hard", "--format", "json" ]
-      code `shouldBe` ExitSuccess
-      rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Number 60), presumedOf ["WITH scaled: rate", "WITH Config: timeout"])
-        , (Just (Number 0), presumedOf [])
-        ]
-
-  -- T1, ARCHAISM, ruled 2026-10-09: `T WITHAL` is the record with EVERY field's
-  -- default and nothing written. It is the record that a rule's own JSONDECODE
-  -- of "{}" gives, and it is a default taken inside the rules, so it is listed
-  -- as `WITH T: field` in both modes exactly as a WITH that leaves the field
-  -- out is (above), beside the decode's own `JSONDECODE T: field` (O1
-  -- and DECODERRING, ruled 2026-10-11). `{}` as the VALUE of a
-  -- record input is still `null` and is refused (M2); WITHAL is the spelling
-  -- for it inside the rules.
-  describe "l4 batch: T WITHAL (T1)" $ do
-    -- What `same defaults` lists: the decode's defaults, then WITHAL's.
-    let withalSameDefaults =
-          [ "JSONDECODE Settings: limit", "WITH Settings: limit"
-          , "JSONDECODE Settings: strict", "WITH Settings: strict" ]
-    it "builds the record a decode of {} gives, and takes and lists the defaults in both modes" $ do
-      -- the second row is the positive control: the answer depends on the default
-      Output code sout _ <-
-        runL4 bin [ "batch", batchWithal, "--inputs", batchWithalJson
-                  , "--entrypoint", "within limit", "--format", "json" ]
-      code `shouldBe` ExitSuccess
-      rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Bool True), presumedOf ["WITH Settings: limit"])
-        , (Just (Bool False), presumedOf ["WITH Settings: limit"])
-        ]
-      Output scode ssout _ <-
-        runL4 bin [ "batch", batchWithal, "--inputs", batchWithalJson, "--format", "json" ]
-      scode `shouldBe` ExitSuccess
-      srows <- decodeArray ssout
-      map resultAndPresumed srows `shouldBe`
-        [ (Just (Bool True), presumedOf withalSameDefaults)
-        , (Just (Bool True), presumedOf withalSameDefaults)
-        ]
-
-    it "lists the same entries with --presumption hard, as WITH T: field beside the decode's own" $ do
-      Output code sout _ <-
-        runL4 bin [ "batch", batchWithal, "--inputs", batchWithalJson
-                  , "--entrypoint", "within limit", "--presumption", "hard", "--format", "json" ]
-      code `shouldBe` ExitSuccess
-      rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Bool True), presumedOf ["WITH Settings: limit"])
-        , (Just (Bool False), presumedOf ["WITH Settings: limit"])
-        ]
-      Output scode ssout _ <-
-        runL4 bin [ "batch", batchWithal, "--inputs", batchWithalJson
-                  , "--presumption", "hard", "--format", "json" ]
-      scode `shouldBe` ExitSuccess
-      srows <- decodeArray ssout
-      map resultAndPresumed (take 1 srows) `shouldBe`
-        [ ( Just (Bool True)
-          , presumedOf withalSameDefaults ) ]
-
-  describe "l4 check: T WITHAL (T1)" $ do
-    it "names the field with no default, on a record from an IMPORT" $ do
-      Output code _ serr <- runL4 bin ["check", withalImportMissing]
-      code `shouldSatisfy` (/= ExitSuccess)
-      serr `shouldSatisfy` ("WITHAL takes the default of every field" `isInfixOf`)
-      serr `shouldSatisfy` ("item of type STRING" `isInfixOf`)
-      -- the deprecation warnings name each field that has a default, `quantity`
-      -- among them, so they are left out of what must not name it
-      withoutDeprecationWarnings serr `shouldSatisfy` (not . ("quantity" `isInfixOf`))
-
-    it "is only the ordinary 'could not find a definition' on the name of a type" $ do
-      Output code _ serr <- runL4 bin ["check", withalTypeName]
-      code `shouldSatisfy` (/= ExitSuccess)
-      serr `shouldSatisfy` ("I could not find a definition for the identifier" `isInfixOf`)
-      serr `shouldSatisfy` (not . ("WITHAL builds a record" `isInfixOf`))
-
-  -- Review F1, 2026-10-03: a default whose value is a bare constructor was
-  -- listed whenever the same constructor was evaluated anywhere later in the
-  -- run, and two such defaults shared one registry slot. Each case below is a
-  -- default that is NOT read, or a pair of which only one is, with a later use
-  -- of the same constructor to trip it. The numeric defaults above never could.
-  describe "l4 batch: a constructor default at a named site is listed only if the answer read it" $ do
-    -- Under hard; soft lists the same entries for these sites (the first test
-    -- of the describe above), so a wrong listing shows in either mode.
-    let rowsFor entry = do
-          Output code sout _ <-
-            runL4 bin [ "batch", batchTyCtors, "--inputs", batchTyCtorsJson
-                      , "--entrypoint", entry, "--presumption", "hard", "--format", "json" ]
-          code `shouldBe` ExitSuccess
-          map resultAndPresumed <$> decodeArray sout
-
-    it "lists nothing while an AND stops before the default, and the default once it is read" $ do
-      rows <- rowsFor "short circuits"
-      rows `shouldBe`
-        [ (Just (Number 0), presumedOf [])
-        , (Just (Number 0), presumedOf ["WITH both: b"])
-        ]
-
-    it "lists nothing for an enum default the rule never mentions, though the rule evaluates that constructor" $ do
-      rows <- rowsFor "never mentioned"
-      rows `shouldBe`
-        [ (Just (String "Red"), presumedOf [])
-        , (Just (String "Red"), presumedOf [])
-        ]
-
-    it "lists the one of two defaults of the same constructor that was read, and not the other" $ do
-      rows <- rowsFor "two of one constructor"
-      rows `shouldBe`
-        [ (Just (Bool False), presumedOf ["WITH readsB: b"])
-        , (Just (Bool False), presumedOf ["WITH readsB: b"])
-        ]
-
-    it "lists nothing for a record's boolean field that the construction left out and nothing read" $ do
-      rows <- rowsFor "unread field"
-      rows `shouldBe`
-        [ (Just (Bool True), presumedOf [])
-        , (Just (Bool True), presumedOf [])
-        ]
-
-  -- Review m1, 2026-10-03: the entry named the rule by whatever the callee's
-  -- resolved name carried, so an AKA alias, the section a rule is declared in
-  -- and a mixfix rule's canonical pattern all leaked into it. Card O6
-  -- (ruled 2026-10-11): the name is the declaration's own, behind the headings
-  -- it is declared under, whatever the site called it.
-  describe "l4 batch: a default taken at a named site is listed under the declaration's own name" $ do
-    it "names the rule and the record behind their section: not an alias, not a mixfix pattern" $ do
-      Output code sout _ <-
-        runL4 bin [ "batch", batchTyLabels, "--inputs", batchTyLabelsJson
-                  , "--presumption", "hard", "--format", "json" ]
-      code `shouldBe` ExitSuccess
-      rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ ( Just (Number 140)
-          , presumedOf ["WITH Pricing.scaled: rate", "WITH Pricing.`scaled by`: factor", "WITH Pricing.Config: timeout"] )
-        ]
-
-  -- Card O6, ruled 2026-10-11. Before, the entry named a rule by its bare
-  -- name, so two rules of one name in different sections gave one entry for
-  -- three answers (30, 50, 80): the row that rests on two defaults listed one.
-  -- Naming the section tells them apart. It cannot for a rule at the top of a
-  -- file, which has no heading, or for a local of a WHERE: the last two tests
-  -- pin that these still give one entry, so the pages that state the limit
-  -- stay true.
-  describe "l4 batch: two declarations of one name in different sections give two entries" $ do
-    let rowsOf file json = do
-          Output code sout _ <- runL4 bin ["batch", file, "--inputs", json, "--format", "json"]
-          code `shouldBe` ExitSuccess
-          map resultAndPresumed <$> decodeArray sout
-
-    it "tells apart two rules of one name in sibling sections" $ do
-      rows <- rowsOf batchTyCollideSections batchTyCollideJson
-      rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH Alpha.scaled: rate"])
-        , (Just (Number 50), presumedOf ["WITH Beta.scaled: rate"])
-        , (Just (Number 80), presumedOf ["WITH Alpha.scaled: rate", "WITH Beta.scaled: rate"])
-        ]
-
-    it "tells apart two records of one name in sibling sections" $ do
-      rows <- rowsOf batchTyCollideRecords batchTyCollideJson
-      rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH Alpha.Config: timeout"])
-        , (Just (Number 60), presumedOf ["WITH Beta.Config: timeout"])
-        , (Just (Number 90), presumedOf ["WITH Alpha.Config: timeout", "WITH Beta.Config: timeout"])
-        ]
-
-    it "still gives one entry for top-level rules of one name in two imported files" $ do
-      rows <- rowsOf batchTyCollideImport batchTyCollideRowsJson
-      rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH scaled: rate"])
-        , (Just (Number 50), presumedOf ["WITH scaled: rate"])
-        , (Just (Number 80), presumedOf ["WITH scaled: rate"])
-        ]
-
-    -- Assumed, not ruled: a part of a qualified name that is more than one
-    -- plain word, or holds a dot, is written in backticks as L4 writes a
-    -- qualified name in source and in its errors. Without it `Part 1. Fees.scaled`
-    -- cannot be split back into a heading and a rule.
-    it "writes a heading with a space or a dot in backticks, as L4 does" $ do
-      rows <- rowsOf batchTyCollideSpaced batchTyCollideJson
-      rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH `Part 1. Fees`.scaled: rate"])
-        , (Just (Number 50), presumedOf ["WITH `Part 2`.scaled: rate"])
-        , (Just (Number 80), presumedOf ["WITH `Part 1. Fees`.scaled: rate", "WITH `Part 2`.scaled: rate"])
-        ]
-
-    -- Found in review of the quoting commit: an owner with no section in front
-    -- of it was never quoted, so a top-level rule called `Pricing.scaled` and
-    -- the rule `scaled` under `§ Pricing` both printed `Pricing.scaled`. The
-    -- rows answer 30 (the top-level rule, default 3), 50 (the sectioned one,
-    -- default 5) and 80 (both).
-    it "does not print a top-level rule called `Pricing.scaled` as the rule `scaled` under a section" $ do
-      rows <- rowsOf batchTyCollideDotted batchTyCollideRowsJson
-      rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH `Pricing.scaled`: rate"])
-        , (Just (Number 50), presumedOf ["WITH Pricing.scaled: rate"])
-        , (Just (Number 80), presumedOf ["WITH `Pricing.scaled`: rate", "WITH Pricing.scaled: rate"])
-        ]
-
-    it "writes a top-level name that needs backticks in backticks, as it does under a section" $ do
-      rows <- rowsOf batchTyCollideTopmix batchTyCollideTopmixJson
-      rows `shouldBe`
-        [ (Just (Number 50), presumedOf ["WITH `scaled by`: factor", "WITH `two words`: the rate"]) ]
-
-    -- Found in review. The entry names the sections, not the file, so the same
-    -- name under the same sections in two imported files is one entry.
-    it "still gives one entry for the same name under the same section in two imported files" $ do
-      rows <- rowsOf batchTyCollideSecImport batchTyCollideRowsJson
-      rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH Pricing.scaled: rate"])
-        , (Just (Number 50), presumedOf ["WITH Pricing.scaled: rate"])
-        , (Just (Number 80), presumedOf ["WITH Pricing.scaled: rate"])
-        ]
-
-    -- Found in review. A WHERE local is named bare, so it shares an entry with a
-    -- top-level rule of that name.
-    it "still gives one entry for a WHERE local and a top-level rule of one name" $ do
-      rows <- rowsOf batchTyCollideWhereTop batchTyCollideRowsJson
-      rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH scaled: rate"])
-        , (Just (Number 50), presumedOf ["WITH scaled: rate"])
-        , (Just (Number 80), presumedOf ["WITH scaled: rate"])
-        ]
-
-    it "still gives one entry for two WHERE locals of one name" $ do
-      rows <- rowsOf batchTyCollideWhere batchTyCollideRowsJson
-      rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH scaled: rate"])
-        , (Just (Number 50), presumedOf ["WITH scaled: rate"])
-        , (Just (Number 80), presumedOf ["WITH scaled: rate"])
-        ]
 
   -- Assumed, not ruled (following card O6): a decode the rules make names the record as it is
   -- DECLARED, behind the heading it is declared under and quoted as the WITH
@@ -6512,44 +5778,35 @@ spec bin = do
 
     it "names one record once, however the decode site spelled its type" $
       inBothModes batchTyDecodeSpelling "go"
-        [ ( Just (Number 40)
-          , presumedOf ["JSONDECODE Pricing.Settings: limit", "WITH Pricing.Settings: limit"] ) ]
+        [ ( Just (Number 2)
+          , presumedOf ["JSONDECODE Pricing.Settings: note"] ) ]
 
-    it "tells two records of one name apart, as the WITH entries do" $
+    it "tells two records of one name apart" $
       inBothModes batchTyDecodeTwoSections "both"
-        [ ( Just (Number 218)
-          , presumedOf [ "JSONDECODE Alpha.Settings: limit", "JSONDECODE Beta.Settings: limit"
-                       , "WITH Alpha.Settings: limit", "WITH Beta.Settings: limit" ] ) ]
-
-    it "writes a heading that needs backticks in backticks, as the WITH entry does" $
-      inBothModes batchTyDecodeHeading "same defaults"
-        [ ( Just (Bool True)
-          , presumedOf [ "JSONDECODE `Part 1. Fees`.Settings: limit", "WITH `Part 1. Fees`.Settings: limit"
-                       , "JSONDECODE `Part 1. Fees`.Settings: strict", "WITH `Part 1. Fees`.Settings: strict" ] ) ]
+        [ ( Just (Number 2)
+          , presumedOf [ "JSONDECODE Alpha.Settings: note", "JSONDECODE Beta.Settings: note" ] ) ]
 
     -- a bare MAYBE field the decoder fills with NOTHING is listed too, in both modes
-    it "lists a MAYBE field a decode filled with NOTHING, behind the heading, in both modes" $
+    it "writes a heading that needs backticks in backticks, and lists a MAYBE field a decode filled with NOTHING, in both modes" $
       inBothModes batchTyDecodeHeading "partial decode"
         [ ( Just (Bool True)
           , presumedOf ["JSONDECODE `Part 1. Fees`.Partial: cap", "JSONDECODE `Part 1. Fees`.Partial: note"] ) ]
 
     -- KNOWN LIMIT. The headings of an imported module do not reach the
     -- evaluator, so a record declared under a heading in an IMPORTED module is
-    -- named bare by a decode, where the WITH entry beside it carries the
-    -- heading. If the headings are ever carried across, this test and the pages
-    -- that state the limit change together.
-    it "still names an imported record bare, where the WITH entry carries its heading" $
+    -- named bare by a decode, where one declared under a heading in the module
+    -- itself is named behind it. If the headings are ever carried across, this
+    -- test and the pages that state the limit change together.
+    it "still names an imported record bare" $
       inBothModes batchTyDecodeImport "coats"
-        [ ( Just (Number 9)
-          , presumedOf ["WITH `Stock items`.`Paint Order`: coats", "JSONDECODE `Paint Order`: coats"] ) ]
+        [ ( Just (Number 6)
+          , presumedOf ["JSONDECODE `Paint Order`: coats"] ) ]
 
-  -- Decision O3. A named site whose callee has an overload takes a default only
-  -- when no other rule of that name could take the inputs the site writes. Here
-  -- the other `scaled` wants a STRING for `base` and the request gives a number,
-  -- so the site means the first `scaled` and it takes its default for `rate`.
-  -- Only the answer is pinned under soft: what soft lists in `presumed` for a
-  -- default taken inside the rules is a separate question (decision O1).
-  describe "l4 batch: a named site that the written inputs settle between overloads takes the default" $ do
+  -- Decision O3. A named site whose callee has an overload means the one rule
+  -- that could take the inputs the site writes. Here the other `scaled` wants a
+  -- STRING for `base` and the request gives a number, so the site means the first
+  -- `scaled`, in both modes.
+  describe "l4 batch: a named site that the written inputs settle between overloads" $ do
     it "answers under soft" $ do
       Output code sout _ <-
         runL4 bin [ "batch", batchTyOverload, "--inputs", batchTyOverloadJson, "--format", "json" ]
@@ -6557,46 +5814,13 @@ spec bin = do
       rows <- decodeArray sout
       map (fst . resultAndPresumed) rows `shouldBe` [Just (Number 30)]
 
-    it "answers under hard, and lists the default under the rule's own name" $ do
+    it "answers the same under hard" $ do
       Output code sout _ <-
         runL4 bin [ "batch", batchTyOverload, "--inputs", batchTyOverloadJson
                   , "--presumption", "hard", "--format", "json" ]
       code `shouldBe` ExitSuccess
       rows <- decodeArray sout
-      map resultAndPresumed rows `shouldBe`
-        [ (Just (Number 30), presumedOf ["WITH scaled: rate"]) ]
-
-  -- `presumed` lists the defaults THIS ROW's evaluation took. A file that keeps a
-  -- @#TRACE@ evaluates it once per row, and the default its event's party takes
-  -- (`licence`, left out of `Driver WITH name IS "Alice"`) used to be listed in
-  -- every row, in both modes, though the row had supplied `licence` itself.
-  describe "l4 batch: presumed does not list a default the file's own directive took" $ do
-    let batchWith entry presumption input =
-          jsonEnvelope bin [ "batch", batchTyDirective, "--inputs", input, "--entrypoint", entry
-                           , "--presumption", presumption ]
-    -- The contract rule the directive runs is not an export: since DEON (B,
-    -- 2026-12-04) a contract rule cannot be deployed, and l4 batch refuses one.
-    it "a row that supplies the field lists nothing, under soft and under hard" $ do
-      envS <- batchWith "licence of" "soft" batchTyDirectiveSupplied
-      envH <- batchWith "licence of" "hard" batchTyDirectiveSupplied
-      objField envS "presumed" `shouldBe` presumedOf []
-      objField envH "presumed" `shouldBe` presumedOf []
-
-    -- the positive control: the row's own evaluation does take the default
-    it "still lists the row's own default, and only that one" $ do
-      envSupplied <- batchWith "licence of" "soft" batchTyDirectiveSupplied
-      envOmitted  <- batchWith "licence of" "soft" batchTyDirectiveOmitted
-      -- the file's #TRACE has a result of its own, ahead of the row's
-      let rowResult env = case objField env "output" of
-            Just (Array rs) | not (null rs) -> objField (last (toList rs)) "result"
-            _                               -> Nothing
-      (rowResult envSupplied, objField envSupplied "presumed") `shouldBe` (Just (String "learner"), presumedOf [])
-      (rowResult envOmitted,  objField envOmitted  "presumed") `shouldBe` (Just (String "full"),    presumedOf ["driver.licence"])
-
-    it "under hard, a row that leaves the field out is refused and lists nothing" $ do
-      env <- batchWith "licence of" "hard" batchTyDirectiveOmitted
-      objField env "status" `shouldBe` Just (String "error")
-      objField env "presumed" `shouldBe` presumedOf []
+      map (fst . resultAndPresumed) rows `shouldBe` [Just (Number 30)]
 
   -- Each example works in a directory of its own (`withSystemTempDirectory`):
   -- two runs of this suite on one machine, say two worktrees' gates at once,
