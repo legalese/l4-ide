@@ -598,10 +598,25 @@ curl -X POST http://localhost:8080/deployments/my-rules/functions/compute_qualif
 
 Returns which inputs are still needed, ranked by impact on the outcome.
 
-A rule that may refuse is planned, and answers `200` with `"verdict": "Refused"` where its inputs reach a refusal, and the reason under `"refusal"`.
+A rule that may refuse to answer is not planned, whatever inputs the request gives.
+It is answered with `400` and a body that says why:
 
-A rule that cannot be planned is answered with `400` and `{"error": "…"}`.
-There are three such answers.
+```json
+{
+  "error": "No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\".",
+  "kind": "declined",
+  "reasons": ["insurance is not modelled"],
+  "rule": "covered"
+}
+```
+
+`error` is one sentence that names the rule and every reason it may refuse with, `rule` names the rule, and `reasons` lists those reasons.
+A rule may refuse when a `REFUSE` is written in it, or in a definition it uses directly or through others, in its own file or in a file it imports, whether or not any input reaches that `REFUSE`.
+The prelude's `TBD` and a date written with `YMD` count, since both refuse.
+This answer comes before any of the ones below, so a rule that may refuse and does not return a boolean gets it too.
+Only `/query-plan` declines: `GET .../ladder` goes on drawing a rule that may refuse (see [Ladder Diagrams](#ladder-diagrams)).
+
+Any other rule that cannot be planned is answered with `400` and `{"error": "…"}` alone.
 A rule that does not return a boolean gets "Can only visualize, as a ladder diagram, a DECIDE that returns a boolean."
 A rule written as `DECIDE` clauses that comes to more than 20000 parts when written out as the `CONSIDER` it stands for gets "These clauses are too long to draw: …".
 A rule written as `DECIDE` clauses whose simplified ladder is more than 300 boxes gets "These clauses would draw a ladder of more than 300 boxes, too many to show. …".
@@ -619,12 +634,11 @@ Returns a `RenderAsLadderInfo` — `{"verDocId": …, "funDecl": {"name", "param
 where `body` is the `And`/`Or`/`Not`/`Implies`/`UBoolVar`/`App` tree the IDE's ladder
 renderer consumes.
 
-This is **the same value** that every `query-plan` 200 already returns in its
-`ladder` field; both read one memoised structure per function, so the GET adds
-no information the POST did not already expose. Only `@export`ed,
-boolean-returning `DECIDE`s can be visualized — anything else is a `400`, as is
-any decision whose ladder exceeds `--max-ladder-nodes` (see [Resource
-Limits](#resource-limits)).
+For a rule that cannot refuse, this is **the same value** that every `query-plan` 200 already returns in its `ladder` field.
+Both read one memoised structure per function, so the GET adds no information the POST did not already expose.
+A rule that may refuse is the one difference: `query-plan` declines it, as described under [Query Planning](#query-planning), and this route draws it, so the GET gives a picture that the POST does not.
+The picture says nothing about which inputs settle an answer, which is what a plan would say.
+Only `@export`ed, boolean-returning `DECIDE`s can be visualized — anything else is a `400`, as is any decision whose ladder exceeds `--max-ladder-nodes` (see [Resource Limits](#resource-limits)).
 
 Ladder leaves and `query-plan` atoms are now in **one** `atomId` namespace. Every
 `atomId` the plan reports — in `ranked`, `stillNeeded`, `asks[].atoms`, and as a

@@ -39,6 +39,7 @@ import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.DeepSeq (NFData)
 import Control.Concurrent.STM (atomically, modifyTVar', readTVarIO)
 import Control.Exception (bracket_, displayException, evaluate)
+import Control.Monad (forM_)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (runExceptT)
 import Data.Functor ((<&>))
@@ -426,6 +427,22 @@ queryPlanHandler' vis deployId fnName fnArgs = do
     ]
   (fns, meta) <- requireDeploymentReady deployId
   vf <- requireFunction vis meta fns fnName
+  -- A rule that may refuse to answer gets no plan: a plan would say which
+  -- inputs settle an answer the rule may not give. The decline is read from
+  -- what the rule and the definitions it calls are written to do, through
+  -- every module it imports, once, when the function is compiled
+  -- ('compiledDecline'). It is checked in this handler and not where the
+  -- cache is built, so a cache that 'ladderHandler' built and stored first
+  -- cannot let a plan be made from it. It comes before the cache is asked
+  -- for, so that a declined rule that does not return a BOOLEAN is told why,
+  -- and not that it cannot be drawn, and costs no drawing here.
+  --
+  -- QUESTIONS, option A, accepted by Meng 2026-12-26: no question list for such
+  -- a rule, and the answer says why. Only this route declines. The ladder route
+  -- goes on drawing the rule (Decided by Claude 2026-12-26, pending Meng's
+  -- review: the ruling is about the question list, not the picture).
+  forM_ (vf.fnCompiled >>= (.compiledDecline)) \declined ->
+    throwError err400 {errBody = Aeson.encode declined}
   cached <- requireDecisionQueryCache deployId fnName vf
   withinEvalTimeout $ do
     let plan = queryPlan fnName cached fnArgs
@@ -437,14 +454,22 @@ queryPlanHandler' vis deployId fnName fnArgs = do
 --
 -- Returns the ladder-diagram IR for a boolean @DECIDE@.
 --
--- This is deliberately NOT a new information surface: the byte-identical value
--- is already returned in the @ladder@ field of every 200 from
--- @POST .../query-plan@ (see 'Backend.DecisionQueryPlan.queryPlan', which sets
--- @ladder = Just cached.ladderInfo@ unconditionally). The GET exists so a
--- client that wants only the decision structure can fetch it without posting an
--- argument set and discarding the plan — and so that structure is cacheable and
--- linkable. Both handlers read the same memoised 'CachedDecisionQuery', so
--- there is exactly one ladder per function however it is reached.
+-- For a rule that cannot refuse, this is deliberately NOT a new information
+-- surface: the byte-identical value is already returned in the @ladder@ field
+-- of every 200 from @POST .../query-plan@ (see
+-- 'Backend.DecisionQueryPlan.queryPlan', which sets @ladder = Just
+-- cached.ladderInfo@ unconditionally). The GET exists so a client that wants
+-- only the decision structure can fetch it without posting an argument set and
+-- discarding the plan — and so that structure is cacheable and linkable. Both
+-- handlers read the same memoised 'CachedDecisionQuery', so there is exactly
+-- one ladder per function however it is reached.
+--
+-- A rule that may refuse to answer is the one difference: @POST .../query-plan@
+-- declines it ('queryPlanHandler'') and this route draws it. The picture says
+-- nothing about which inputs settle an answer, and the plan would. Decided by
+-- Claude 2026-12-26, pending Meng's review: Meng's ruling is about the question
+-- list, not the picture. @main@ serves the ladder inside its plan answer, which
+-- declines, so there a declined rule has no picture on any route.
 --
 -- Inherited limits, same as query-plan: only @\@export@ed functions are in the
 -- registry, and only boolean-returning DECIDEs visualize (anything else is the

@@ -5,7 +5,7 @@
     errorKind,
     onRetry,
   }: {
-    kind: 'loading' | 'schemaError' | 'evalError'
+    kind: 'loading' | 'schemaError' | 'evalError' | 'declined'
     message?: string
     errorKind?: 'network' | 'service'
     onRetry?: () => void
@@ -30,6 +30,11 @@
     {#if onRetry}
       <button type="button" class="submit" onclick={onRetry}>Try again</button>
     {/if}
+  </div>
+{:else if kind === 'declined'}
+  <div class="state banner" role="alert">
+    <p><strong>This rule cannot be asked question by question.</strong></p>
+    <p>{lead}</p>
   </div>
 {:else}
   <div class="state banner" role="alert">

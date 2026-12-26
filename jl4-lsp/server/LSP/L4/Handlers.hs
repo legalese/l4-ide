@@ -603,13 +603,18 @@ handlers evalConfig slots proofs recorder =
     , requestHandler (SMethod_CustomMethod (Proxy @Ladder.QueryPlanMethodName)) $ \ide params ->
         liftIO $ runVizHandlerM $ withVizRequestContext recorder (Proxy @Ladder.QueryPlanMethodName) params ide $
           \(qpParams :: Ladder.QueryPlanRequestParams) _tcRes recentViz -> do
-            -- Planned from the ladder last drawn, not drawn again (see 'queryPlanForRecent').
-            let result = queryPlanForRecent recentViz qpParams.fnName (Map.toList qpParams.bindings)
+            -- A rule that may refuse to answer gets no plan: the answer is the
+            -- decline decided when its decision graph was drawn ('drawnDecline').
+            -- Any other is planned from the ladder last drawn, not drawn again
+            -- (see 'queryPlanForRecent').
+            let result = case recentViz.decline of
+                  Just declined -> Aeson.toJSON declined
+                  Nothing -> Aeson.toJSON (queryPlanForRecent recentViz qpParams.fnName (Map.toList qpParams.bindings))
             MkVizHandler $ do
               logWith recorder Debug $
                 LogHandlingCustomRequest qpParams.verDocId._uri
                   ("Query plan for: " <> qpParams.fnName)
-              pure $ Aeson.toJSON result
+              pure result
 
     , requestHandler (SMethod_CustomMethod (Proxy @Inspector.EvalDirectiveResultMethodName)) $ \ide params -> do
         let parseParams :: Aeson.Value -> Maybe Inspector.EvalDirectiveResultParams

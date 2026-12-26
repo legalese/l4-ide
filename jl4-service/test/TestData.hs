@@ -2075,9 +2075,10 @@ eligible resident MEANS
     ELSE REFUSE "the rules for non-residents are not modelled"
 |]
 
--- | A rule of no inputs that refuses on only one path. It is not marked, so it is
--- still a question, as before: whether it refuses can turn on what the plan does
--- not see.
+-- | A rule of no inputs that refuses on only one path. Whether it refuses can
+-- turn on what a plan does not see, so it was a question; it may refuse, so the
+-- query plan declines the rule that reads it (QUESTIONS, option A, accepted by
+-- Meng 2026-12-26).
 conditionalRefuserJL4 :: Text
 conditionalRefuserJL4 =
   [l4|

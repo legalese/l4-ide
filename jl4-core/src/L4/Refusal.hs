@@ -1,4 +1,6 @@
--- | Which definitions of a module always REFUSE (ruling R7,
+-- | Whether a definition may refuse to answer, and with which reasons, read
+-- from what is written; the one answer a query planner gives for a rule that
+-- may refuse; and which definitions of a module always REFUSE (ruling R7,
 -- @specs/todo/IMPLICIT-PROPS-DESIGN.md@ §11.9).
 --
 -- A refusal is a throw at force, never a value, and it cannot be caught. A
@@ -7,15 +9,27 @@
 -- a @WHERE@ or a @LET@. House style writes each refusal as such a definition,
 -- one per reason (R7).
 --
--- The query plan reads it: a reference to one is not a question a user can
--- answer, since evaluation never takes an answer for it, it forces the
--- definition and refuses ('L4.Decision.BooleanDecisionQuery.BRefuse').
+-- Every query planner asks 'planDecline' before it builds a plan, and declines
+-- a rule that may refuse ('refusalReasons' is not empty), with the reasons it
+-- may refuse with. QUESTIONS, option A, accepted by Meng 2026-12-26 and
+-- confirmed after the count: a rule that may refuse has no question list, and
+-- the planner says why. The ladder is not declined: it is still drawn, and its
+-- drawing still computes 'alwaysRefusing' and marks the refusing leaves it
+-- finds, which nothing that is drawn reads.
+--
+-- So no planner builds a plan from 'alwaysRefusing' or the refusing leaves it
+-- gives the ladder ('L4.Decision.BooleanDecisionQuery.BRefuse'): a leaf that
+-- always refuses sits in a rule whose 'refusalReasons' holds its reason, and
+-- that rule is declined. They are unreachable from every planner, and kept for
+-- the tests that name them (@BooleanDecisionQuerySpec@, and the "a refusal"
+-- example of @QueryPlanSpec@, which plans from a ladder of its own), for
+-- @jl4/measure/M3Measure.hs@, and so that @l4 verify@, which matches
+-- 'BRefuse' and never builds one, stays total.
 --
 -- A definition that refuses on only some paths (a @REFUSE@ on one arm of an
--- @IF@, a @BRANCH@ or a @CONSIDER@) is NOT one of them, and stays a question:
--- whether it refuses can turn on what the plan does not see, such as the date
--- the rules are read at. Reporting a refusal there would be a new wrong answer.
--- Names from other modules are not followed.
+-- @IF@, a @BRANCH@ or a @CONSIDER@) is NOT one of those that 'alwaysRefusing'
+-- keeps, but it may refuse, and 'refusalReasons' holds its reason.
+-- 'alwaysRefusing' does not follow a name from another module.
 module L4.Refusal
   ( AlwaysRefusing
   , alwaysRefusing
@@ -24,14 +38,21 @@ module L4.Refusal
   , Refusals (..)
   , refusalReasonsApart
   , placeholderDefinitions
+  , PlanDecline (..)
+  , planDecline
+  , declineMessage
   ) where
 
-import Base (NormalizedUri)
+import Base (Generic, NFData, NormalizedUri)
 import L4.Print (prettyLayout)
 import L4.Syntax
 
+import qualified Data.Aeson as Aeson
+import qualified Data.Map.Lazy as Lazy
 import qualified Data.Map.Strict as Map
 import Data.Foldable (toList)
+import Data.Graph (flattenSCC, stronglyConnComp)
+import qualified Data.List as List
 import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Text (Text)
@@ -118,6 +139,16 @@ data Refusals = MkRefusals
 -- Pass the module and every module it imports, as for 'refusalReasons'. A
 -- definition set apart that is not reached adds nothing, and one that is
 -- reached adds its reason once.
+--
+-- Apply it to the set and the modules once, and ask the function it gives
+-- about each definition. Which definitions name which is read from every body
+-- the first time any is asked, and what a body writes is read the first time
+-- some definition that reaches it is asked, once, however many reach it; each
+-- cycle of definitions that call one another is answered once. A definition
+-- that is not one of the modules' own is read from its body, and what that
+-- body names from the same answers. A definition that is one of the modules'
+-- own is looked up by the Unique of its name, and the body of the 'Decide'
+-- given is then not read: pass a 'Decide' taken from the modules given.
 refusalReasonsApart :: Set Unique -> [Module Resolved] -> Decide Resolved -> Refusals
 refusalReasonsApart setApart mods = reasonsOf
  where
@@ -133,23 +164,73 @@ refusalReasonsApart setApart mods = reasonsOf
     , MkDecide _ _ (MkAppForm _ h _ _) body <- foldTopLevelDecides (: []) m
     ]
 
-  reasonsOf :: Decide Resolved -> Refusals
-  reasonsOf (MkDecide _ _ (MkAppForm _ h _ _) body)
-    | getUnique h `Set.member` setApart = MkRefusals {reasons = Set.empty, apart = refusesIn body}
-    | otherwise = go (Set.singleton (getUnique h)) (MkRefusals Set.empty Set.empty) [body]
+  -- Which of these definitions each body names.
+  named :: Map.Map Unique (Set Unique)
+  named = Map.map (namedIn (`Map.member` bodies)) bodies
 
-  go :: Set Unique -> Refusals -> [Expr Resolved] -> Refusals
-  go _ acc [] = acc
-  go seen acc (e : es) =
-    let named = Set.fromList [u | Ref _ u _ <- toList e] `Set.difference` seen
-        namedApart = named `Set.intersection` setApart
-        followed = named `Set.difference` setApart
-        acc' =
-          MkRefusals
-            { reasons = acc.reasons <> refusesIn e
-            , apart = acc.apart <> foldMap (foldMap refusesIn . (`Map.lookup` bodies)) namedApart
+  -- Of those, the definitions a name is followed to, and those that are set apart.
+  followed, namedApart :: Unique -> Set Unique
+  followed u = Map.findWithDefault Set.empty u named `Set.difference` setApart
+  namedApart u = Map.findWithDefault Set.empty u named `Set.intersection` setApart
+
+  -- What each body writes, read when it is first needed and then kept.
+  own :: Map.Map Unique (Set Text)
+  own = Lazy.map refusesIn bodies
+
+  ownOf :: Unique -> Set Text
+  ownOf u = Map.findWithDefault Set.empty u own
+
+  -- What the definitions set apart that the given ones name write.
+  apartOf :: [Unique] -> Set Text
+  apartOf us = Set.unions [ownOf a | u <- us, a <- Set.toList (namedApart u)]
+
+  -- The answer for each definition: its own reasons, those of every definition
+  -- it follows names to, and so on, and what it reaches that is set apart. A
+  -- definition set apart is not followed, and has its own reason in 'apart' and
+  -- nothing in 'reasons'. A definition that follows no name is its own answer;
+  -- the others are grouped by 'stronglyConnComp', definitions that call one
+  -- another, directly or not, together, each group after the definitions it
+  -- follows names to, so each group reads the answers of those and adds its
+  -- own, and shares one answer among its members. The values are left unread
+  -- until asked for, so that a definition nothing asked about reaches is not
+  -- read at all.
+  table :: Map.Map Unique Refusals
+  table = List.foldl' answer start groups
+   where
+    (leaves, inner) = List.partition (Set.null . followed) [u | u <- Map.keys bodies, u `Set.notMember` setApart]
+    start =
+      Lazy.fromList
+        ( [(u, MkRefusals Set.empty (ownOf u)) | u <- Map.keys (Map.restrictKeys bodies setApart)]
+            <> [(u, MkRefusals (ownOf u) (apartOf [u])) | u <- leaves]
+        )
+    groups = stronglyConnComp [(u, u, Set.toList (followed u)) | u <- inner]
+    answer acc group =
+      let members = flattenSCC group
+          reached = [x | u <- members, w <- Set.toList (followed u), Just x <- [Map.lookup w acc]]
+          r = MkRefusals
+            { reasons = Set.unions (map ownOf members <> map (.reasons) reached)
+            , apart = Set.unions (apartOf members : map (.apart) reached)
             }
-    in go (seen <> named) acc' ([b | u <- Set.toList followed, Just b <- [Map.lookup u bodies]] <> es)
+       in List.foldl' (\m u -> Lazy.insert u r m) acc members
+
+  reasonsOf :: Decide Resolved -> Refusals
+  reasonsOf (MkDecide _ _ (MkAppForm _ h _ _) body) =
+    case Map.lookup (getUnique h) table of
+      Just r -> r
+      Nothing
+        | getUnique h `Set.member` setApart -> MkRefusals {reasons = Set.empty, apart = refusesIn body}
+        | otherwise ->
+            let names = namedIn (const True) body
+                reached = [x | w <- Set.toList (names `Set.difference` setApart), Just x <- [Map.lookup w table]]
+             in MkRefusals
+                  { reasons = Set.unions (refusesIn body : map (.reasons) reached)
+                  , apart = Set.unions ([ownOf a | a <- Set.toList (names `Set.intersection` setApart)] <> map (.apart) reached)
+                  }
+
+-- | The names, of any kind, that the expression names a definition by, of
+-- those the predicate holds for.
+namedIn :: (Unique -> Bool) -> Expr Resolved -> Set Unique
+namedIn keep e = Set.fromList [u | Ref _ u _ <- toList e, keep u]
 
 -- | The definitions that stand for a rule not yet written, to set apart for R7
 -- ('refusalReasonsApart'): the top-level definition named @TBD@ in a module
@@ -184,3 +265,56 @@ refusesIn =
     -- still a refusal, so it is kept, printed as its reason.
     Refuse _ message -> Set.singleton (prettyLayout message)
     _ -> Set.empty
+
+-- | A query planner's answer for a rule that may refuse to answer: no plan,
+-- because a plan would say which inputs settle an answer the rule may not
+-- give. It names the rule as L4 writes it, and every reason the rule may
+-- refuse with, in order.
+data PlanDecline = MkPlanDecline
+  { rule :: !Text
+  , reasons :: ![Text]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+-- | The decline for the definition, if it may refuse to answer
+-- ('refusalReasons'); 'Nothing' if it cannot. The reasons are every one
+-- 'refusalReasons' holds, the prelude's @TBD@ among them: only @l4 verify@ sets
+-- that apart ('refusalReasonsApart').
+--
+-- Pass the module and every module it imports, directly or not, as for
+-- 'refusalReasons'. Apply it to them once and ask the function it gives about
+-- each definition: they share what 'refusalReasonsApart' keeps.
+planDecline :: [Module Resolved] -> Decide Resolved -> Maybe PlanDecline
+planDecline mods = decline
+ where
+  reasonsOf = refusalReasons mods
+  decline d@(MkDecide _ _ (MkAppForm _ h _ _) _) =
+    let reasons = reasonsOf d
+    in if Set.null reasons
+        then Nothing
+        else Just MkPlanDecline {rule = prettyLayout (getActual h), reasons = Set.toList reasons}
+
+-- | The sentence that says why there is no plan, naming the rule and every
+-- reason.
+declineMessage :: PlanDecline -> Text
+declineMessage d =
+  "No query plan for " <> d.rule <> ": it may refuse to answer, with the reason " <> orList (map quoted d.reasons) <> "."
+ where
+  quoted r = "\"" <> r <> "\""
+  orList = \case
+    [] -> ""
+    [r] -> r
+    [r1, r2] -> r1 <> " or " <> r2
+    r : rs -> r <> ", " <> orList rs
+
+-- | The sentence under @error@, so that a client that reads only @error@ shows
+-- it, beside @kind@ (always @declined@), the rule and its reasons.
+instance Aeson.ToJSON PlanDecline where
+  toJSON d =
+    Aeson.object
+      [ "error" Aeson..= declineMessage d
+      , "kind" Aeson..= ("declined" :: Text)
+      , "rule" Aeson..= d.rule
+      , "reasons" Aeson..= d.reasons
+      ]
