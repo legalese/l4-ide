@@ -3177,11 +3177,14 @@ termValue = \ case
 -- the @ROR@ keeps is a slot that refused ('SlotRefused'), and the evaluation
 -- that goes on is the other alternatives', never one with something in the
 -- refusal's place. The refusal is the answer unless another alternative is
--- fulfilled, and the run then ends as it does for any refusal. The catch is
+-- fulfilled, and the run then ends as it does for any refusal; or unless
+-- another is still owed when the events end, and the answer is then what is
+-- left of the @ROR@, with the refusal kept beside it as the expression
+-- @REFUSE "reason"@, unevaluated ('refusedAlternative', S1's condition (3)):
+-- no value either, so the invariant is not crossed. The catch is
 -- 'raiseOrHold', which looks for the @ROR@ among the frames and catches
 -- nothing; a refusal that is not held, or an error, still ends the
--- directive. S1's condition (3), which would keep the held refusal as an
--- alternative of the residual, is a value, and is not built.
+-- directive.
 refuseWith :: Refusal -> Machine Config
 refuseWith = raiseOrHold . RefusalException
 
@@ -3877,13 +3880,13 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
 -- An alternative that refuses is held (card S1, built in two steps; the first
 -- is 'holdRefusal'): it takes no more events, and the others go on. A
 -- fulfilled alternative outweighs it at any event, so the refusal is never
--- seen; with none fulfilled, the refusal is the answer, once no alternative
--- is waiting ('lockstepSettle'). An error or a loop in any alternative is
--- reported at once, at the event where it happens, whichever alternative is
--- written first. Not built: S1's condition (3), which keeps a refusal beside
--- an alternative still owed when the events end (the refusal is the answer
--- there, as it was before), and the order an undetermined alternative takes
--- (U14, proposed). Not in step, and so left to the check: an @ROR@ with an
+-- seen; with none fulfilled and none still owed when the events end, the
+-- refusal is the answer, once no alternative is waiting ('lockstepSettle'); with
+-- one still owed, the answer is what is left of the @ROR@, with the refusal
+-- kept beside it ('refusedAlternative', card S1's condition (3), the second
+-- step). An error or a loop in any alternative is reported at once, at the
+-- event where it happens, whichever alternative is written first. Not built:
+-- the order an undetermined alternative takes (U14, proposed). Not in step, and so left to the check: an @ROR@ with an
 -- alternative that could read an unknown input ('heldBackFromStep'). Such an
 -- @ROR@ records no dropped alternative, so a @RECALL@ sees what both sides
 -- wrote. N17's merging of identical alternatives is not built either (its
