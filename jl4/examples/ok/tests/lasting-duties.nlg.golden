@@ -1,0 +1,27 @@
+executing contract `quiet` at 0 with the following events: party `Contractor` did `start works` at 5 `WAITUNTIL` with 15
+executing contract `quiet` at 0 with the following events: party `Contractor` did `start works` at 5 party `Contractor` did `stop works` at 10 `WAITUNTIL` with 21
+executing contract `quiet` at 0 with the following events: party `Contractor` did `start works` at 10 party `Contractor` did `stop works` at 10
+executing contract `quiet` at 0 with the following events: party `Contractor` did `start works` at 12 party `Contractor` did `stop works` at 12 party `Contractor` did `start works` at 13 party `Contractor` did `stop works` at 13
+executing contract `quiet` at 0 with the following events: party `Contractor` did `start works` at 5 party `Contractor` did `send invoice` at 7 `WAITUNTIL` with 11
+executing contract `quiet` at 0 with the following events: party `Owner` did `start works` at 14
+executing contract `with an end` at 0 with the following events: party `Contractor` did `start works` at 12 party `Owner` did `terminate` at 12
+executing contract `under way` at 0 with the following events: `WAITUNTIL` with 11
+executing contract `under way` at 0 with the following events: party `Contractor` did `start works` at 4 party `Contractor` did `stop works` at 15
+executing contract `under way` at 0 with the following events: party `Contractor` did `start works` at 2 party `Contractor` did `stop works` at 5 party `Contractor` did `start works` at 9 `WAITUNTIL` with 21
+executing contract `2 days` at 0 with the following events: party `Contractor` did `start works` at 12 party `Contractor` did `stop works` at 14 party `Contractor` did `start works` at 16 party `Contractor` did `stop works` at 17 `WAITUNTIL` with 21
+executing contract `2 days` at 0 with the following events: party `Contractor` did `start works` at 12 party `Contractor` did `stop works` at 14 party `Contractor` did `start works` at 16 `WAITUNTIL` with 19
+executing contract `2 days` at 0 with the following events: party `Contractor` did `start works` at 19 `WAITUNTIL` with 22
+executing contract `or a penalty` at 0 with the following events: party `Contractor` did `start works` at 12 party `Contractor` did `pay the penalty` at 12 `WAITUNTIL` with 21
+executing contract `or a penalty` at 0 with the following events: party `Contractor` did `start works` at 12 `WAITUNTIL` with 18
+executing contract `or a penalty` at 0 with the following events: party `Contractor` did `start works` at 12 party `Contractor` did `pay the penalty` at 12 party `Contractor` did `stop works` at 13 party `Contractor` did `start works` at 15 `WAITUNTIL` with 21
+executing contract `quiet` at 0 with the following events: `WAITUNTIL` with 12
+executing contract `quiet` at 3 with the following events: `WAITUNTIL` with 12
+executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 `WAITUNTIL` with 1000
+executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Employer` did `take out a policy` with 730 at 360 `WAITUNTIL` with 1000
+executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Insurer` did `cancel the policy` at 100 party `Employer` did `take out a policy` with 500 at 110 `WAITUNTIL` with 400
+executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Employer` did `take out a policy` with 200 at 10 `WAITUNTIL` with 300
+executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Employer` did `change the policy for` with 200 at 10 `WAITUNTIL` with 300
+executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Employer` did `take out a policy` with 400 at 10 party `Insurer` did `cancel the policy` at 50
+executing contract `capital kept up` at 0 with the following events: party `Bank` did `report capital of` with 1400 at 50 party `Bank` did `notify the Authority` at 50 party `Bank` did `report capital of` with 1550 at 80 party `Auditor` did `report capital of` with 1450 at 120 `WAITUNTIL` with 200
+executing contract `section 386AF(3)` at 0 with the following events: party `Company` did `the Part applies` at 10 `WAITUNTIL` with 71
+executing contract `section 386AF(3)` at 0 with the following events: party `Company` did `the Part applies` at 10 party `Company` did `set up the register` at 40 party `Company` did `the Part ceases to apply` at 100 party `Company` did `give up the register` at 150 party `Company` did `the Part applies` at 200 `WAITUNTIL` with 261

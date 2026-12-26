@@ -1,12 +1,11 @@
 # Duties about what goes on: must be so, from one day to another
 
-**Status: the way is ruled, the details are assumed, all is tried, and the library rule is not in the library yet.**
+**Status: the way is ruled, the details are assumed, and the rule is in the library: `jl4-core/libraries/lasting.l4`, with the page `doc/reference/libraries/lasting.md`.**
 §1 gives the rulings, and §2 says of each rule whether it is ruled.
-It rests on `UNTIL-SPEC.md`: the rule below is written with `UNTIL ANY PARTY`.
-What is said here to come out was printed by a trial build that was not merged, 26 December 2026, unless a line says otherwise; the rule was then run on the build of `UNTIL`, and gave the same answers on 1,000 random histories as the program that says its meaning.
+It rests on `UNTIL-SPEC.md`: the rule is written with `UNTIL ANY PARTY`.
+What is said here to come out is printed by `jl4/examples/ok/lasting-duties.l4`, which holds the table of §2 and the texts of §5, and `jl4-core/test/LastingSpec.hs` holds the rule against a second program (§9).
 This page owns the subject: a later ruling on it is recorded here.
 It answers the rest of issue #1201, with `UNTIL-SPEC.md`.
-What the trial build called `THE INSTANT` is `THE TIME OF THE ACTION` in the snippets, its name since 2026-12-26 (`NORM-LOG-SPEC.md`).
 
 **Words used here.**
 A _state_ is something that is so for a time, such as works going on, a register being kept, or an employer being insured.
@@ -66,33 +65,32 @@ Rules 1, 4 and 7 carry Meng's second, fourth and third answers; the rest is assu
 5. **Acts of one date count in the order written**, as everywhere in L4. Days are whole numbers here; on a trace with hours, "the first day" and "the last day" are moments: a break at 20.5 is outside a period that ends on 20.
 6. **The last day is inside**, and the period can also end at an act (`UNTIL`).
 7. **The person named answers for it, whosever act it was.** (Ruled.) CSL's duties work so: a party is "responsible that (but need not be in charge of)" an act (thesis, p. 41).
-8. **The drafter says whether it is over after a breach.** `once`: that is the end of the duty, as with a ban. `each time`: it goes on, and the next break counts again, as an Act usually means.
+8. **The drafter says whether it is over after a breach.** `one failure ends the duty`: as with a ban. `each failure counts`: it goes on, and the next break counts again, as an Act usually means.
    Two penalties open at the same time are both met by one payment, unless the act says which it is for. That is so for any two duties in L4.
 9. **Time to put it right is part of the clause.** "If it falls below 100, bring it back within 5 days": the duty goes on after each cure, to the end of its period.
    Two things follow, and a drafter who minds has to say so: each cure starts the time again, so works that stop and restart every two days are never a breach under "2 days"; and time given on the last day but one runs on past the end.
 
-| period: days 10 to 20                             | what happens                                                  |                                               |
-| ------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------- |
-| no works                                          | started 5, never stopped                                      | breach, day 10, seen from day 11 on           |
-|                                                   | started 5, stopped 10                                         | none                                          |
-|                                                   | started 10, stopped 10                                        | breach, day 10                                |
-|                                                   | started 12, stopped 12, the same on 13                        | breach, day 12                                |
-|                                                   | started 5, an invoice on 7                                    | breach, day 10                                |
-|                                                   | started by the owner on 14                                    | breach, day 14: the contractor answers for it |
-|                                                   | started 12, the owner cancels later on 12                     | breach, day 12                                |
-| works must be under way                           | nothing                                                       | breach, day 10                                |
-|                                                   | started 4, stopped 15                                         | breach, day 15                                |
-|                                                   | started 2, stopped 5, started 9                               | none                                          |
-| no works, 2 days to put it right                  | 12 to 14, and 16 to 17                                        | none                                          |
-|                                                   | 12 to 14, and from 16 on                                      | breach, day 18                                |
-|                                                   | from 19 on                                                    | breach, day 21                                |
-| no works, or a penalty within 5 days, `each time` | started 12, penalty paid 12                                   | none                                          |
-|                                                   | started 12, not paid                                          | breach, day 17: penalty unpaid                |
-|                                                   | started 12, penalty paid 12, stopped 13, started 15, not paid | breach, day 20: the second penalty            |
+| period: days 10 to 20                                       | what happens                                                  |                                               |
+| ----------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------- |
+| no works                                                    | started 5, never stopped                                      | breach, day 10, seen from day 11 on           |
+|                                                             | started 5, stopped 10                                         | none                                          |
+|                                                             | started 10, stopped 10                                        | breach, day 10                                |
+|                                                             | started 12, stopped 12, the same on 13                        | breach, day 12                                |
+|                                                             | started 5, an invoice on 7                                    | breach, day 10                                |
+|                                                             | started by the owner on 14                                    | breach, day 14: the contractor answers for it |
+|                                                             | started 12, the owner cancels later on 12                     | breach, day 12                                |
+| works must be under way                                     | nothing                                                       | breach, day 10                                |
+|                                                             | started 4, stopped 15                                         | breach, day 15                                |
+|                                                             | started 2, stopped 5, started 9                               | none                                          |
+| no works, 2 days to put it right                            | 12 to 14, and 16 to 17                                        | none                                          |
+|                                                             | 12 to 14, and from 16 on                                      | breach, day 18                                |
+|                                                             | from 19 on                                                    | breach, day 21                                |
+| no works, or a penalty within 5 days, `each failure counts` | started 12, penalty paid 12                                   | none                                          |
+|                                                             | started 12, not paid                                          | breach, day 17: penalty unpaid                |
+|                                                             | started 12, penalty paid 12, stopped 13, started 15, not paid | breach, day 20: the second penalty            |
 
-All of these were run.
-The rule was also compared with the same meaning written as a program, on 3,400 random histories with two parties, unrelated acts, late starts, acts that break and mend at once, a breach or a penalty in one or two steps, and an ending of the whole contract.
-1,198 had a breach, and no date differed.
+All of these are run in `jl4/examples/ok/lasting-duties.l4`.
+The rule was also compared with the same meaning written as a program (§9).
 
 ## 3. An act that takes time is a small story with several states
 
@@ -128,29 +126,38 @@ For a ban on an act **while** a state holds, such as telephoning while driving, 
 
 **`UNTIL` asks.** The library rule says: this is in order until an act breaks it; then it is out of order until an act mends it, and that is due by the first day (§9).
 It is written once, for any parties and any acts, and imported.
-The encoder's line is:
+The encoder writes:
 
 ```
-quiet MEANS kept Contractor `starts them` `quiet after` (`in order on` 0 `for good`) 10 20 once
-              (BREACH BY Contractor BECAUSE "works in the exams")
+quiet MEANS
+  `lasting duty` WITH
+    `liable, whoever acts`     IS Contractor
+    `what each act changes`    IS `what each act does to the quiet`
+    `watched from`             IS 0
+    `at first it is`           IS `in order until changed`
+    `must be in order from`    IS 10
+    `must be in order through` IS 20
+    `if it is out of order`    IS `one failure ends the duty`
+    `the consequence`          IS BREACH BY Contractor BECAUSE "works in the exams"
 ```
 
-- `starts them` and `quiet after` are the encoder's own questions about an act: does it break the state, and for how long does it put it in order (not at all, for good, or up to a day)?
-- `` `in order on` 0 `for good` `` says how the state stands when the rule begins, and on which day. For "must keep a register" it is `` `out of order on` 0 ``.
-- 10 and 20 are the period, and the last input is whatever is to follow, a penalty as well as a breach.
+- `` `what each act does to the quiet` `` is the encoder's own question about an act: does it change nothing, put the state out of order, or put it in order, and then for how long?
+  In the trial these were two questions, whether an act breaks the state and for how long it puts it in order.
+- `` `watched from` `` and `` `at first it is` `` say on which day the rule begins and how the state stands then.
+- The last input is whatever is to follow, a penalty as well as a breach.
 
 Without `UNTIL`, the rule can be written by hand for one person's acts.
 That is easy to get wrong with no warning: three drafts made for this page were wrong, one of them answering `FULFILLED` for works that stopped on day 7 and started again on day 8.
 
 **What the library rule does not give:**
 
-- **The past.** It sees only what happens after it starts. That no longer passes in silence: in a `HENCE` that begins on day 8, a rule that says "in order on 0" refuses to answer, and says why.
+- **The past.** It sees only what happens after it starts. That no longer passes in silence: in a `HENCE` that begins on day 8, a rule that is watched from day 0 refuses to answer, and says why.
   The drafter then writes how things stood on that day, or asks the record, if a clause beside the contract has been writing it down.
   A drafter who writes the wrong state still gets a wrong answer, but it is there to be read.
 - **One state for two clauses.** Each clause follows its own copy.
 - **A number**, such as a balance, is handed on from step to step, and that is easy to get wrong: in an account that must hold 100, with five days to bring it back, a payment of 1 starts the five days again, and nothing says so.
 - **Several of a kind.** Two crews start and one stops: are works going on? The rule says no.
-- **How it prints.** An undisturbed duty is printed as the machinery that watches it, `UNTIL ANY PARTY DOES act PROVIDED …` over `PARTY Company MAY act PROVIDED FALSE …`, and nobody can read there that the register is in order.
+- **How it prints.** An undisturbed duty is printed as the rule that watches it, in three lines (`UNTIL ANY PARTY DOES act PROVIDED …` over `PARTY Company MAY act PROVIDED FALSE …`), and nobody can read there that the register is in order.
 
 ## 5. Three texts
 
@@ -162,9 +169,9 @@ Banking Act 1970, s 9(3A) and (4): a bank "must at all times maintain" capital f
 It stands in for a loan covenant that has to be kept. Not every ratio is one: a published credit agreement asks for its leverage ratio only when a subsidiary is designated, which is a test at an act, an ordinary condition. An encoder has to see the difference.
 
 ```
-kept Bank `too little` enough (`in order on` 0 `for good`) 0 `no end` `each time`
+`lasting duty` Bank `for the capital` 0 `in order until changed` 0 `no end` `each failure counts`
   ((BREACH BY Bank BECAUSE "capital below the minimum")
-   RAND (PARTY Bank MUST `notify the Authority` WITHIN 0 LEST …))
+   RAND PARTY Bank MUST `notify the Authority` WITHIN 0 LEST …)
 ```
 
 Reported at 1,400 on day 50 and notified that day; 1,550 on 80; 1,450 on 120 by the auditor, and not notified: three breaches, days 50, 120 and 120.
@@ -264,170 +271,23 @@ What it has and L4 takes over: a state that holds at first, and events that a st
 - Sepehr Sharifi, Alireza Parvizimosaed, Daniel Amyot, Luigi Logrippo and John Mylopoulos, "Symboleo: Towards a Specification Language for Legal Contracts", RE 2020, Table III: its predicates _happens_, _initiates_ and _terminates_.
 - Tom Hvitved, _Contract Formalisation and Modular Implementation of Domain-Specific Languages_, PhD thesis, University of Copenhagen, 2012.
 
-## 9. The rule
+## 9. The rule, and how it is held to its meaning
 
-As it runs on the trial build; the names in it are not ruled.
+The rule is `jl4-core/libraries/lasting.l4`.
+Every name in it is assumed, not ruled.
+A first set of names was shown to a reader who knew no L4, and the ones that reader could not tell apart or read two ways were changed; a second such reader then said rightly who is in breach, and for what, in eight stories.
+That reader put the date of a lapse on the day after the last good one, where L4 dates a missed deadline on its last day; the page says so in its first example.
 
-```
-IMPORT prelude
+- **Its meaning is also written as a program** that knows nothing of the rule.
+  It makes histories with two parties, unrelated acts, late starts, acts that break and mend at once, a breach or a penalty in one or two steps, and an ending of the whole contract, and says on which days the duty fails.
+  On 27 December 2026 the two agreed on 2,800 new ones, 1,008 of them with a breach.
+- **`jl4-core/test/golden/lasting-cases.l4`** keeps 203 of them, in one call and in two.
+  Twelve copies of the rule, each with one thing wrong, get some of these wrong, and `LastingSpec` checks that they do.
 
--- A state that has to be in order from the day `opens` to the day `ends`, both inside.
---
--- `breaks` and `mends` say which acts put it out of order and back, whoever does them; `who` answers for it.
--- An act that mends has to say for how long, because no act may ever say that it is over.
--- What is wrong when the first day begins has until the end of that day.
--- From the first day on, the act that breaks it leads to `otherwise`, as does a last day that passes with nothing new.
--- `otherwise` counts as the consequence of a failure: it stays owed when the contract round the rule is ended.
--- An act that breaks and mends at once, such as changing one policy for another, leaves the state in order for as long as it says.
+What the rule asked of the evaluator:
 
-DECLARE `For how long` IS ONE OF
-    `not at all`
-    `for good`
-    `up to` HAS day IS A NUMBER
+- **A duty that nobody can do** (`PROVIDED FALSE`) and whose day is over fails as soon as it is entered, with no later event needed, and without the note that it was entered too late.
+  The rule uses such a duty so that the consequence follows at once and counts as the consequence of a failure (`UNTIL-SPEC.md` §1).
+- **An `UNTIL` that stands in this library** prints no note when all under it was done before an act came. One that the author wrote still does, also inside the consequence.
 
--- How the state stands when the rule begins, and on which day that is true.
--- It has to be written, and the rule refuses when it begins on another day than the one written.
-DECLARE Start IS ONE OF
-    `in order on`     HAS `the day` IS A NUMBER, long IS A `For how long`
-    `out of order on` HAS `that day` IS A NUMBER
-
--- `once`: a break is the end of the duty, as with a ban. `each time`: the duty goes on, and the next break counts again.
--- `days to mend`: `otherwise` follows only when it is not put right in that time, and the duty goes on.
-DECLARE `After a break` IS ONE OF
-    once
-    `each time`
-    `days to mend` HAS days IS A NUMBER
-
-`no end` MEANS 1000000000
-
-GIVEN long IS A `For how long`
-GIVETH A NUMBER
-`last day` MEANS
-  CONSIDER long
-  WHEN `not at all` THEN 0 MINUS `no end`
-  WHEN `for good` THEN `no end`
-  WHEN `up to` d THEN d
-
-GIVEN x IS A NUMBER
-      y IS A NUMBER
-GIVETH A NUMBER
-`the later` MEANS IF x GREATER THAN y THEN x ELSE y
-
-GIVEN p         IS A TYPE
-      a         IS A TYPE
-      who       IS A p
-      breaks    IS A FUNCTION FROM a TO BOOLEAN
-      mends     IS A FUNCTION FROM a TO `For how long`
-      start     IS A Start
-      opens     IS A NUMBER
-      ends      IS A NUMBER
-      then      IS AN `After a break`
-      otherwise IS A DEONTIC p a
-GIVETH A DEONTIC p a
-kept MEANS
-  CONSIDER start
-  WHEN `in order on` d long THEN
-    (`begins on` who d
-     RAND BRANCH
-            IF d GREATER THAN ends THEN FULFILLED
-            IF `last day` long LESS THAN d THEN `out of order` who breaks mends opens ends then otherwise (`the later` d (`due by` d opens then))
-            OTHERWISE `in order until` who breaks mends opens ends then otherwise (`last day` long))
-  WHEN `out of order on` d THEN
-    (`begins on` who d
-     RAND IF d GREATER THAN ends THEN FULFILLED ELSE `out of order` who breaks mends opens ends then otherwise (`the later` d (`due by` d opens then)))
-
-GIVEN p   IS A TYPE
-      a   IS A TYPE
-      who IS A p
-      d   IS A NUMBER
-GIVETH A DEONTIC p a
-`begins on` MEANS
-  PARTY who MAY act PROVIDED FALSE WITHIN 0      -- nobody can do this; it only shows on which day the rule began
-    LEST IF THE ARMING EQUALS d
-         THEN FULFILLED
-         ELSE REFUSE "the rule on a lasting state began on another day than the one its start was written for: say how the state stood when the rule began, or start the rule with the contract"
-
-GIVEN then IS AN `After a break`
-GIVETH A BOOLEAN
-`gives time` MEANS
-  CONSIDER then
-  WHEN `days to mend` n THEN TRUE
-  OTHERWISE FALSE
-
--- when a state that went out of order on `day` has to be put right, if there is any time for it
-GIVEN day   IS A NUMBER
-      opens IS A NUMBER
-      then  IS AN `After a break`
-GIVETH A NUMBER
-`due by` MEANS
-  CONSIDER then
-  WHEN `days to mend` n THEN (`the later` day opens) PLUS n
-  OTHERWISE opens
-
--- in order to the end of `last`
-GIVEN p         IS A TYPE
-      a         IS A TYPE
-      who       IS A p
-      breaks    IS A FUNCTION FROM a TO BOOLEAN
-      mends     IS A FUNCTION FROM a TO `For how long`
-      opens     IS A NUMBER
-      ends      IS A NUMBER
-      then      IS AN `After a break`
-      otherwise IS A DEONTIC p a
-      last      IS A NUMBER
-GIVETH A DEONTIC p a
-`in order until` MEANS
-  UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE ACTION AT MOST limit AND (breaks act OR `last day` (mends act) AT LEAST THE TIME OF THE ACTION)
-    IF last AT LEAST ends
-    THEN PARTY who MAY act PROVIDED FALSE WITHIN 0 OF ends
-    ELSE PARTY who MAY act PROVIDED FALSE WITHIN 0 OF limit LEST failed who breaks mends opens ends then otherwise limit
-  HENCE BRANCH
-          IF `last day` (mends act) AT LEAST THE JOIN
-            THEN `in order until` who breaks mends opens ends then otherwise (IF breaks act THEN `last day` (mends act) ELSE `the later` last (`last day` (mends act)))
-          IF THE JOIN GREATER THAN last
-            THEN `out of order` who breaks mends opens ends then otherwise limit
-          IF THE JOIN LESS THAN opens OR `gives time` then
-            THEN `out of order` who breaks mends opens ends then otherwise (`due by` THE JOIN opens then)
-          OTHERWISE failed who breaks mends opens ends then otherwise THE JOIN
-  WHERE limit MEANS `the later` last (`due by` last opens then)
-
--- out of order, and to be put right by the end of `due`
-GIVEN p         IS A TYPE
-      a         IS A TYPE
-      who       IS A p
-      breaks    IS A FUNCTION FROM a TO BOOLEAN
-      mends     IS A FUNCTION FROM a TO `For how long`
-      opens     IS A NUMBER
-      ends      IS A NUMBER
-      then      IS AN `After a break`
-      otherwise IS A DEONTIC p a
-      due       IS A NUMBER
-GIVETH A DEONTIC p a
-`out of order` MEANS
-  UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE ACTION AT MOST due AND `last day` (mends act) AT LEAST THE TIME OF THE ACTION
-    PARTY who MAY act PROVIDED FALSE WITHIN 0 OF due LEST failed who breaks mends opens ends then otherwise due
-  HENCE `in order until` who breaks mends opens ends then otherwise (`last day` (mends act))
-
--- it failed on `day`. The duty that is already late makes `otherwise` the consequence of a failure.
-GIVEN p         IS A TYPE
-      a         IS A TYPE
-      who       IS A p
-      breaks    IS A FUNCTION FROM a TO BOOLEAN
-      mends     IS A FUNCTION FROM a TO `For how long`
-      opens     IS A NUMBER
-      ends      IS A NUMBER
-      then      IS AN `After a break`
-      otherwise IS A DEONTIC p a
-      day       IS A NUMBER
-GIVETH A DEONTIC p a
-failed MEANS
-  IF then EQUALS once
-  THEN late
-  ELSE late RAND again
-  WHERE
-    late MEANS PARTY who MUST act PROVIDED FALSE WITHIN 0 OF (day MINUS 1) LEST otherwise
-    again MEANS
-      UNTIL ANY PARTY DOES act PROVIDED `last day` (mends act) AT LEAST THE TIME OF THE ACTION
-        PARTY who MAY act PROVIDED FALSE WITHIN 0 OF ends
-      HENCE `in order until` who breaks mends opens ends then otherwise (`last day` (mends act))
-```
+**Left for later:** the information-level message with the rule's `@ends-because` reason is shown to whoever imports the library, as the ruling on that mark asks of every use.

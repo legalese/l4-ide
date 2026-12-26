@@ -15,6 +15,7 @@ This directory contains the standard libraries for L4, providing common function
 - **excel-date.l4** - Excel-compatible date functions
 - **calendar.l4** - Business-day calendars and roll conventions (draft; names ruled 2026-10-24)
 - **stretches.l4** - Stretches of time, Allen's thirteen relations between them (`runs straight into`, `overlaps the start of`) and everyday ones (`falls within`, `shares time with`), with the last day counted and said so (draft)
+- **lasting.l4** - A duty that something is so from one day to another (`lasting duty`), such as staying insured (draft)
 - **currency.l4** - Currency types and operations
 - **holdings.l4** - Financial holdings and ownership structures
 - **actus.l4** - ACTUS financial contract types (with its `actus-*.l4` modules)

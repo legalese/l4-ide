@@ -1,0 +1,9 @@
+Parsing successful
+Typechecking successful
+lasting.l4:125:5-62:
+  `in order` can start itself again: `in order`, `changed by`, `not in order` and `failure on` lead back to each other, and a HENCE or LEST in one of them starts one of them again, and I could not check that this comes to an end, because this file may run a contract on a trace of its own (EVALTRACE), and on a trace that starts again, no wait limits how many times it can start.
+  Its author says why it does, with the @ends-because above `in order`:
+  
+    each new start needs a new act or a new day
+  
+  So L4 does not warn about it. That reason is what a reader should check.

@@ -188,6 +188,7 @@ import qualified Data.Time.Format as TimeFormat
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import qualified Data.Time.Zones as TZ
+import L4.Cycles (libraryFile)
 import L4.Annotation
 import qualified L4.Elaborate as Elaborate
 import L4.Evaluate.Ledger
@@ -4775,10 +4776,31 @@ noteOwnEnd _ closings = when (or [ any leadsOn po.poFrames | SlotPaused po <- cl
       ContractFrame (Contract5c f) -> led f.look.followup || isNotice f.look.followup
       ContractFrame (Contract5b f) -> led f.followup || isNotice f.followup
       _ -> False
-    led = isJust . (somethingOf =<<) . join . endsPart
+    led = maybe False (not . ofTheLibrary) . (somethingOf =<<) . join . endsPart
 
 doneBefore :: Text
 doneBefore = "All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start."
+
+-- | Does what follows an ending stand in the library of lasting duties? An author who
+-- calls it wrote no @UNTIL@, so a note about that one would only puzzle (LASTING-DUTIES-SPEC).
+-- The service names every module @project:/…@, and takes a library's name for the library.
+ofTheLibrary :: RExpr -> Bool
+ofTheLibrary e = case rangeOf e of
+  Just rng -> libraryFile rng.moduleUri == Just "lasting.l4" || (fromNormalizedUri rng.moduleUri).getUri == "project:/lasting.l4"
+  Nothing  -> False
+
+-- | A deadline that can lie before the duty that has it was entered: a date, or a time
+-- counted from something other than that.
+mayBeOver :: Deadline n -> Bool
+mayBeOver = \ case
+  MkDeadline _ _ anchor -> isJust anchor
+  MkBefore {}           -> True
+
+-- | Is this a duty that nobody can do, because it is written @PROVIDED FALSE@?
+nobodyCan :: RAction Resolved -> Bool
+nobodyCan act = case act.provided of
+  Just (App _ r []) -> getUnique r == TypeCheck.falseUnique
+  _                 -> False
 
 -- | What follows an ending, unless that is nothing.
 somethingOf :: RExpr -> Maybe RExpr
@@ -4849,7 +4871,7 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
     setDyn ls.lsBase
     tellDropped closing.at closing.shownBy
     linkGate closing.after ls.lsStream
-    when (isJust (somethingOf =<< closing.follows)) (tellNote doneBefore)
+    when (maybe False (not . ofTheLibrary) (somethingOf =<< closing.follows)) (tellNote doneBefore)
     setDyn ls.lsBase
     continueBackward ValFulfilled
   Just (SlotDone part) -> do
@@ -6804,6 +6826,14 @@ backwardContractFrame val = \ case
         -- stream, which is what a barrier orders same-stamp failures by
         pushCFrame (Contract2 ScrutinizeEvent {events = es, seen = seen + 1, ..})
         continueRef e
+      -- A duty that nobody can do, and whose day may be over already, needs no later event
+      -- to show that it failed: it is looked at once more, on the day where the clock stands
+      ValNil | nobodyCan act, act.modal `elem` [DMust, DDo], Left (Just d) <- due, mayBeOver d -> do
+        party' <- allocateValue ValNeverMatchesParty
+        act' <- allocateValue ValNeverMatchesAct
+        events <- allocateValue ValNil
+        pushCFrame (Contract2 ScrutinizeEvent {ev'reoffered = Nothing, ev'relooked = False, ..})
+        continueBackward (ValEvent party' act' time)
       ValNil -> do
         -- P2b: the stream ran out; the residual stands. The clock is peeked,
         -- not forced: with no event seen yet it may still be a thunk.
@@ -7197,7 +7227,8 @@ backwardContractFrame val = \ case
         clockR <- case armedT of
           Just a | a > deadline -> do
             inst <- instantRenderer
-            tellNote (armedAfterDeadlineNote inst act.modal act.action due a deadline)
+            -- a duty that nobody can do was not meant to be met: the note would only puzzle
+            unless (nobodyCan act) $ tellNote (armedAfterDeadlineNote inst act.modal act.action due a deadline)
             allocateValue (ValNumber a)
           _ -> pure deadlineR
         -- P2b: the 'Expired' step. It is built here, where the deadline and

@@ -1,0 +1,215 @@
+IMPORT prelude
+IMPORT daydate
+
+§ `Lasting duties`
+
+-- STATUS: draft, built 2026-12-27 for card LASTING, option A (Open Rulings
+-- bench, Meng, 2026-12-26). What is ruled and what is assumed is said in
+-- specs/todo/LASTING-DUTIES-SPEC.md; every name here is assumed, not ruled, and
+-- is listed on doc/reference/libraries/lasting.md.
+--
+-- WHAT THIS IS. A duty that something is so from one day to another: an
+-- employer stays insured, a register is kept, there are no works during the
+-- exams. L4 sees acts, each at one moment, and nothing of what goes on between
+-- two of them. This rule follows the state for you, from act to act:
+--
+--   by the first day it must be in order; from then on, the act that puts it
+--   out of order is the failure, and so is a last day that passes with nothing new.
+--
+-- An act that nobody reported has not happened: what started goes on. Both the
+-- first day and the last day are inside. The person who is liable answers for it,
+-- whoever acted.
+--
+-- A number counts days of the trace's clock; a DATE is a calendar day. Write all
+-- the days of one duty in one of the two ways.
+
+-- What an act does to the state. `in order at least through` never shortens what
+-- is there: a second policy beside the first. `in order only through` replaces it:
+-- one policy changed for another. The day itself is in order in both.
+DECLARE `Change` IS ONE OF
+    `no change`
+    `out of order`
+    `in order until changed`
+    `in order at least through` HAS `at least through` IS A NUMBER
+    `in order only through`     HAS `only through` IS A NUMBER
+
+-- `one failure ends the duty`: as with a ban. `each failure counts`: the duty goes
+-- on, and once the state is in order again the next failure counts too. `days to
+-- put it right`: it is a failure only when that time is over, and the duty goes on.
+DECLARE `Out of order` IS ONE OF
+    `one failure ends the duty`
+    `each failure counts`
+    `days to put it right` HAS days IS A NUMBER
+
+GIVETH A NUMBER
+@nlg no end
+`no end` MEANS 1000000000000000000
+
+GIVETH A DATE
+@nlg no end
+`no end` MEANS YMD 9999 12 31
+
+GIVEN day IS A DATE
+GIVETH A `Change`
+@nlg in order at least through %day%
+`in order at least through` day MEANS `in order at least through` (DATE_SERIAL day)
+
+GIVEN day IS A DATE
+GIVETH A `Change`
+@nlg in order only through %day%
+`in order only through` day MEANS `in order only through` (DATE_SERIAL day)
+
+GIVEN p IS A TYPE
+      a IS A TYPE
+      `liable, whoever acts`     IS A p
+      `what each act changes`    IS A FUNCTION FROM a TO `Change`
+      `watched from`             IS A NUMBER
+      `at first it is`           IS A `Change`
+      `must be in order from`    IS A NUMBER
+      `must be in order through` IS A NUMBER
+      `if it is out of order`   IS AN `Out of order`
+      `the consequence`          IS A DEONTIC p a
+GIVETH A DEONTIC p a
+@nlg %`liable, whoever acts`% answers for a state that is in order from %`must be in order from`% through %`must be in order through`%, watched from %`watched from`% when it is %`at first it is`%, where %`what each act changes`% says what each act changes; if it is out of order, %`if it is out of order`%, and the consequence is %`the consequence`%
+`lasting duty` MEANS
+  `begins on the day written`
+  RAND BRANCH
+         IF `watched from` GREATER THAN `must be in order through` THEN FULFILLED
+         IF `at the start` AT LEAST `watched from` THEN `in order` `at the start`
+         OTHERWISE `not in order` (`the later` `watched from` (`due` `watched from`))
+  WHERE
+    -- the last day on which the state is in order, given the last day it had before
+    GIVEN before IS A NUMBER
+          change IS A `Change`
+    GIVETH A NUMBER
+    `last day` before change MEANS
+      CONSIDER change
+      WHEN `no change` THEN before
+      WHEN `out of order` THEN 0 MINUS `no end`
+      WHEN `in order until changed` THEN `no end`
+      WHEN `in order at least through` day THEN `the later` before day
+      WHEN `in order only through` day THEN day
+
+    `at the start` MEANS
+      CONSIDER `at first it is`
+      WHEN `no change` THEN REFUSE "say how things stood on the day from which a lasting duty is watched: in order or out of order"
+      OTHERWISE `last day` `watched from` `at first it is`
+
+    GIVEN x IS A NUMBER
+          y IS A NUMBER
+    GIVETH A NUMBER
+    `the later` x y MEANS IF x GREATER THAN y THEN x ELSE y
+
+    `there is time` MEANS
+      CONSIDER `if it is out of order`
+      WHEN `days to put it right` n THEN TRUE
+      OTHERWISE FALSE
+
+    -- when a state that went out of order on `day` has to be put right, if there is time for it
+    GIVEN day IS A NUMBER
+    GIVETH A NUMBER
+    `due` day MEANS
+      CONSIDER `if it is out of order`
+      WHEN `days to put it right` n THEN (`the later` day `must be in order from`) PLUS n
+      OTHERWISE `must be in order from`
+
+    -- nobody can do this: it only shows on which day the rule began
+    GIVETH A DEONTIC p a
+    `begins on the day written` MEANS
+      PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0
+        LEST IF THE ARMING EQUALS `watched from`
+             THEN FULFILLED
+             ELSE REFUSE "a lasting duty began on another day than the one it is watched from: say how things stood on the day it began, or start it with the contract"
+
+    -- in order through `last`: an act can change that, and so can the end of `last`
+    @ends-because each new start needs a new act or a new day
+    GIVEN last IS A NUMBER
+    GIVETH A DEONTIC p a
+    `in order` last MEANS
+      UNTIL ANY PARTY DOES act PROVIDED `changes it` act THE TIME OF THE ACTION last
+        IF last AT LEAST `must be in order through`
+        THEN PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF `must be in order through`
+        ELSE PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF (`the later` last (`due` last)) LEST `failure on` (`the later` last (`due` last))
+      HENCE `changed by` act THE JOIN last
+
+    GIVEN act IS AN a
+          now IS A NUMBER
+          last IS A NUMBER
+    GIVETH A BOOLEAN
+    `changes it` act now last MEANS
+      IF now GREATER THAN `the later` last (`due` last)
+      THEN FALSE
+      ELSE CONSIDER `what each act changes` act
+           WHEN `no change` THEN FALSE
+           WHEN `in order at least through` day THEN day AT LEAST now
+           OTHERWISE TRUE
+
+    GIVEN act IS AN a
+          now IS A NUMBER
+          last IS A NUMBER
+    GIVETH A DEONTIC p a
+    `changed by` act now last MEANS
+      BRANCH
+        IF (`last day` last (`what each act changes` act)) AT LEAST now THEN `in order` (`last day` last (`what each act changes` act))
+        IF now GREATER THAN last THEN `not in order` (`the later` last (`due` last))
+        IF now LESS THAN `must be in order from` OR `there is time` THEN `not in order` (`due` now)
+        OTHERWISE `failure on` now
+
+    -- out of order, and to be put right by the end of `day`
+    GIVEN day IS A NUMBER
+    GIVETH A DEONTIC p a
+    `not in order` day MEANS
+      UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE ACTION AT MOST day AND `puts it right` act THE TIME OF THE ACTION
+        PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF day LEST `failure on` day
+      HENCE `in order` (`last day` THE JOIN (`what each act changes` act))
+
+    GIVEN act IS AN a
+          now IS A NUMBER
+    GIVETH A BOOLEAN
+    `puts it right` act now MEANS
+      CONSIDER `what each act changes` act
+      WHEN `no change` THEN FALSE
+      OTHERWISE (`last day` (now MINUS 1) (`what each act changes` act)) AT LEAST now
+
+    GIVEN day IS A NUMBER
+    GIVETH A DEONTIC p a
+    `failure on` day MEANS
+      IF `if it is out of order` EQUALS `one failure ends the duty`
+      THEN `the failure` day
+      ELSE (`the failure` day) RAND `until it is right again`
+
+    -- a duty that is late when it starts, so that the consequence follows at once and
+    -- counts as the consequence of a failure: it stays owed when the contract is ended
+    GIVEN day IS A NUMBER
+    GIVETH A DEONTIC p a
+    `the failure` day MEANS PARTY `liable, whoever acts` MUST act PROVIDED FALSE WITHIN 0 OF (day MINUS 1) LEST `the consequence`
+
+    GIVETH A DEONTIC p a
+    `until it is right again` MEANS
+      UNTIL ANY PARTY DOES act PROVIDED `puts it right` act THE TIME OF THE ACTION
+        PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF `must be in order through`
+      HENCE `in order` (`last day` THE JOIN (`what each act changes` act))
+
+-- the same, with dates
+GIVEN p IS A TYPE
+      a IS A TYPE
+      `liable, whoever acts`     IS A p
+      `what each act changes`    IS A FUNCTION FROM a TO `Change`
+      `watched from`             IS A DATE
+      `at first it is`           IS A `Change`
+      `must be in order from`    IS A DATE
+      `must be in order through` IS A DATE
+      `if it is out of order`   IS AN `Out of order`
+      `the consequence`          IS A DEONTIC p a
+GIVETH A DEONTIC p a
+@nlg %`liable, whoever acts`% answers for a state that is in order from %`must be in order from`% through %`must be in order through`%, watched from %`watched from`% when it is %`at first it is`%, where %`what each act changes`% says what each act changes; if it is out of order, %`if it is out of order`%, and the consequence is %`the consequence`%
+`lasting duty` MEANS
+  `lasting duty` WITH
+    `liable, whoever acts`     IS `liable, whoever acts`
+    `what each act changes`    IS `what each act changes`
+    `watched from`             IS DATE_SERIAL `watched from`
+    `at first it is`           IS `at first it is`
+    `must be in order from`    IS DATE_SERIAL `must be in order from`
+    `must be in order through` IS IF (DATE_SERIAL `must be in order through`) AT LEAST DATE_SERIAL (YMD 9999 12 31) THEN `no end` ELSE DATE_SERIAL `must be in order through`
+    `if it is out of order`   IS `if it is out of order`
+    `the consequence`          IS `the consequence`

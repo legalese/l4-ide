@@ -1,0 +1,110 @@
+IMPORT lasting
+
+-- Duties about what goes on: an employer stays insured, and a contractor stays quiet
+-- during the exams. See lasting.md.
+
+-- 1. An employer has to be insured from 1 February 2027 on.
+
+DECLARE Person IS ONE OF Employer, Insurer
+DECLARE Step IS ONE OF
+    `take out a policy` HAS `last day of cover` IS A DATE
+    `cancel the policy`
+    `pay the penalty`
+    `end the contract`
+
+GIVEN step IS A Step
+GIVETH A `Change`
+`what each act does to the cover` step MEANS
+  CONSIDER step
+  WHEN `take out a policy` day THEN `in order at least through` day
+  WHEN `cancel the policy`     THEN `out of order`
+  OTHERWISE `no change`
+
+GIVETH A DEONTIC Person Step
+`stay insured` MEANS
+  `lasting duty` WITH
+    `liable, whoever acts`     IS Employer
+    `what each act changes`    IS `what each act does to the cover`
+    `watched from`             IS YMD 2027 1 1
+    `at first it is`           IS `out of order`
+    `must be in order from`    IS YMD 2027 2 1
+    `must be in order through` IS `no end`
+    `if it is out of order`    IS `one failure ends the duty`
+    `the consequence`          IS BREACH BY Employer BECAUSE "not insured"
+
+-- a policy through 31 December, and nobody says that it was not renewed: a breach on that day
+#TRACE `stay insured` AT YMD 2027 1 1 WITH
+  PARTY Employer DOES `take out a policy` (YMD 2027 12 31) AT YMD 2027 1 20
+  WAITUNTIL (YMD 2028 1 5)
+
+-- renewed in time: nothing is wrong, and the duty goes on
+#TRACE `stay insured` AT YMD 2027 1 1 WITH
+  PARTY Employer DOES `take out a policy` (YMD 2027 12 31) AT YMD 2027 1 20
+  PARTY Employer DOES `take out a policy` (YMD 2028 12 31) AT YMD 2027 12 20
+
+-- cancelled by the insurer: the employer is liable, on that day
+#TRACE `stay insured` AT YMD 2027 1 1 WITH
+  PARTY Employer DOES `take out a policy` (YMD 2027 12 31) AT YMD 2027 1 20
+  PARTY Insurer DOES `cancel the policy` AT YMD 2027 6 1
+
+-- 2. The same duty with a penalty, in a contract that the insurer can end for cause: once
+-- a penalty is owed.
+
+GIVETH A DEONTIC Person Step
+`insured or a penalty` MEANS
+  `lasting duty` WITH
+    `liable, whoever acts`     IS Employer
+    `what each act changes`    IS `what each act does to the cover`
+    `watched from`             IS YMD 2027 1 1
+    `at first it is`           IS `out of order`
+    `must be in order from`    IS YMD 2027 2 1
+    `must be in order through` IS `no end`
+    `if it is out of order`    IS `each failure counts`
+    `the consequence`          IS PARTY Employer MUST `pay the penalty` WITHIN 14
+                                    LEST BREACH BY Employer BECAUSE "penalty not paid"
+
+GIVETH A DEONTIC Person Step
+`insured, or the contract can end` MEANS
+  UNTIL PARTY Insurer DOES `end the contract` PROVIDED OUTSTANDING (PARTY Employer MUST `pay the penalty`)
+    `insured or a penalty`
+
+-- no policy by 1 February; the insurer ends the contract on the 5th, and the penalty is still owed
+#TRACE `insured, or the contract can end` AT YMD 2027 1 1 WITH
+  PARTY Insurer DOES `end the contract` AT YMD 2027 2 5
+
+-- 3. No works during the exams, days 10 to 20, and two days to stop.
+
+DECLARE Party IS ONE OF Contractor, School
+DECLARE Act IS ONE OF
+    `start the works`
+    `stop the works`
+
+GIVEN act IS AN Act
+GIVETH A `Change`
+`what each act does to the quiet` act MEANS
+  CONSIDER act
+  WHEN `start the works` THEN `out of order`
+  WHEN `stop the works`  THEN `in order until changed`
+
+GIVETH A DEONTIC Party Act
+`quiet in the exams` MEANS
+  `lasting duty` WITH
+    `liable, whoever acts`     IS Contractor
+    `what each act changes`    IS `what each act does to the quiet`
+    `watched from`             IS 0
+    `at first it is`           IS `in order until changed`
+    `must be in order from`    IS 10
+    `must be in order through` IS 20
+    `if it is out of order`    IS `days to put it right` 2
+    `the consequence`          IS BREACH BY Contractor BECAUSE "works in the exams"
+
+-- the works start on day 5 and nobody says that they stop: a breach on day 12
+#TRACE `quiet in the exams` AT 0 WITH
+  PARTY Contractor DOES `start the works` AT 5
+  WAITUNTIL 15
+
+-- they start on day 12 and stop on day 14
+#TRACE `quiet in the exams` AT 0 WITH
+  PARTY Contractor DOES `start the works` AT 12
+  PARTY Contractor DOES `stop the works` AT 14
+  WAITUNTIL 21
