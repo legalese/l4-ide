@@ -255,8 +255,9 @@ data Access = MkAccess
   , acSeen    :: !(Maybe Rational)
     -- ^ for an access to the norm log ('normLogKey'): the instant a read asks
     -- as at, or the instant from which an entry a write makes is in a read's
-    -- past; 'Nothing' for a ledger access, and for an entry with no instant,
-    -- which every read could see
+    -- past (the instant it was observed: the reader counts an entry from the
+    -- first event that showed it); 'Nothing' for a ledger access, and for an
+    -- entry with no instant, which every read could see
   }
   deriving stock (Eq, Show)
 
@@ -812,11 +813,17 @@ normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) 
 -- looked at until event 2), and a read forces it before it answers
 -- ('flushArmed'), so what a read sees does not depend on who writes it. It is
 -- recorded at the instant it holds from, and what is checked is a write at
--- that instant (review of 2026-12-26, F2).
-checkNormWrite :: Bool -> Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormWrite isArming cell seen site inst st
+-- that instant (review of 2026-12-26, F2). The same holds at the event's own
+-- instant for a norm that no other norm armed (@rootArming@): the contract's
+-- start armed it, not this event, and the read that needs it forces it before it
+-- answers, so on the first day of a contract two sides that each read a duty
+-- were refused for an entry that neither wrote (found in use, 2026-12-27). A norm
+-- that a @HENCE@ or @LEST@ armed at this event is a write of this event, and is
+-- checked as before.
+checkNormWrite :: Bool -> Bool -> Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormWrite isArming rootArming cell seen site inst st
   | not (inCompound st) = Right st
-  | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now = Right st
+  | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now || (rootArming && t <= now) = Right st
   | otherwise = case conflict of
       Just msg -> Left msg
       Nothing  -> Right (traceHere st) {ssCells = Map.insert (normLogKey, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}

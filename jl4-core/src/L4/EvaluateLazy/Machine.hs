@@ -1456,11 +1456,15 @@ tellFate e = do
   -- comes first, so an entry that is refused is not in the log
   -- (a compound's outcome has no action: it is a write that a read of any of the
   -- norms inside the compound can depend on, so it is filed under 'joinCell')
-  let seen = case catMaybes [e.neEffective, e.neObserved] of { [] -> Nothing; ts -> Just (minimum ts) }
+  -- the instant from which a read can see the entry is the instant it was observed:
+  -- the reader counts an entry from the first event that showed it, and never from the
+  -- instant it took effect (a failure took effect at its deadline and was shown by a
+  -- later event; a read at the deadline does not see it, and is not decided by it)
+  let seen = e.neObserved
   case e.neActionHead of
-    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) cell seen Nothing)
+    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) (isNothing e.neOrigin) cell seen Nothing)
     Nothing | NormRead.isJoinOutcome e.neFate ->
-      siblingCheck (checkNormWrite False joinCell seen Nothing)
+      siblingCheck (checkNormWrite False False joinCell seen Nothing)
     Nothing -> pure ()
   store <- asks (.envLedger)
   liftIO (modifyIORef' store (storeAppendNorm e))
