@@ -620,8 +620,11 @@ On a [dated trace](dated-traces.md) the clock counts days, as `DATE_SERIAL` coun
 So the rule above, run on a contract that starts on 1 January 2026, compares a number of about 740 000 with 10.
 The comparison never holds, and the payment of 80 on 7 January does not count.
 The run reports no breach and no error; the obligation is left owing.
-The checker warns about it (`lint/dated-time-of-the-event`) when a `#TRACE` that starts on a date runs a rule whose guard compares `THE TIME OF THE EVENT` with a number below 365, as `THE TIME OF THE EVENT <= 10` does, because no date has a day number that small.
-It sees a comparison written in the guard itself, in the rules the trace's contract names; a number that reaches the guard through a function's argument, or through an imported rule, is not seen.
+The checker warns about it (`lint/dated-time-of-the-event`) when a `#TRACE` that starts on a date runs a rule whose guard compares `THE TIME OF THE EVENT` with a number below 365, as `THE TIME OF THE EVENT <= 10` does, because every date from 1 January 0001 on has a day number of 365 or more.
+It sees a comparison written in the guard itself, in the rules the trace's contract names, with the noun and the number written out.
+It does not see the same trap by another route: a number that reaches the guard through a function's argument (as `PROVIDED late THE TIME OF THE EVENT` does), a name for the number or the noun (`limit MEANS 10`, or a `WHERE` that names the noun), a sum such as `5 + 5`, or a rule of an imported file.
+It checks `THE TIME OF THE EVENT` only; `THE JOIN`, `THE DEADLINE` and `THE ARMING` are day numbers on a dated trace too, and a comparison of one of them with a small number is not warned about.
+A rule that the contract names only where it can never be reached, such as in a branch that is never taken, counts as run.
 It does not warn about a trace that starts at a number, where `10` means day 10, or about a comparison with a date or with a difference such as `THE TIME OF THE EVENT MINUS start <= 10`.
 
 ```l4

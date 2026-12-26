@@ -768,7 +768,8 @@ warnRenamedBuiltins rprog =
 -- 365, in a rule that a @#TRACE@ starting on a date runs.
 --
 -- On a dated trace the time of the event is a day number ('L4.Instant'), and
--- no date has a day number below 365 (calendar.l4's floor, U2 condition 2), so
+-- no date from 1 January 0001 on has a day number below 365 (calendar.l4's
+-- floor, U2 condition 2), so
 -- @PROVIDED THE TIME OF THE EVENT <= 10@ holds on no date at all: the rule
 -- written for a number trace never fires, and nothing said so. Assumed, not
 -- ruled: the floor, and that a rule is run by a trace when the trace's contract
@@ -11813,8 +11814,8 @@ prettyCheckWarning = \ case
   DatedTimeOfTheEvent _ op n always ->
     [ "THE TIME OF THE EVENT " <> op <> " " <> prettyRatio n <> (if always then " holds on every date." else " holds on no date.")
     , "A #TRACE in this file starts on a date, and on a dated trace the time of the"
-    , "event is a day number: 739981 for 1 January 2026. A number below 365 is not a"
-    , "day on any calendar, so the comparison cannot tell one date from another."
+    , "event is a day number: 739981 for 1 January 2026. A number below 365 comes"
+    , "before 1 January 0001, so the comparison cannot tell one date from another."
     , ""
     , "Compare with a date instead, for example DATE_SERIAL (YMD 2026 1 10),"
     , "or with the difference from the start of the contract."

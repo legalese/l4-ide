@@ -785,8 +785,8 @@ data CheckWarning
     -- comparison holds on every date (so the other way, on none). On a dated
     -- trace the time of the event is a day number, 739981 for 1 January 2026,
     -- so the comparison never separates one date from another
-    -- ('L4.TypeCheck.warnDatedTimeOfTheEvent'; 365 is calendar.l4's floor
-    -- for a day number that can be a date).
+    -- ('L4.TypeCheck.warnDatedTimeOfTheEvent'; 365 is the day number of
+    -- 1 January 0001, calendar.l4's floor for a day number that is a date).
   | LestWithoutDeadline LestWithoutDeadlineInfo
     -- ^ smucclaw/l4-ide#1097: a @LEST@ that nothing can ever reach, because
     -- the rule's modal reaches its @LEST@ only when its deadline passes and

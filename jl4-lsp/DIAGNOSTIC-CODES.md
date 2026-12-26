@@ -171,6 +171,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/unreachable-clause`              | `check`  | A clause that is never used.                                                               |
 | `lint/action-pattern-reference`        | `check`  | A bare name in an action was read as a reference to what it names. Severity Information.   |
 | `lint/fractional-trace-stamp`          | `check`  | A fractional `#TRACE` event stamp, which `l4 explore` ignores. Severity Information.       |
+| `lint/dated-time-of-the-event`         | `check`  | THE TIME OF THE EVENT compared with a number below 365, on a dated trace.                  |
 | `lint/deprecated-assume`               | `check`  | An ASSUME, which is deprecated.                                                            |
 | `lint/deprecated-exactly`              | `check`  | An EXACTLY in an action, which is deprecated.                                              |
 | `lint/deprecated-typically`            | `check`  | A TYPICALLY default, which is deprecated and is to be removed.                             |
@@ -187,7 +188,6 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/percent-reach-changed`           | `check`  | A % after a call's last input, which divided the whole call until now. One release only.   |
 | `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
 | `lint/renamed-lifecycle-noun`          | `check`  | THE INSTANT, now spelled THE TIME OF THE EVENT. Read for one more prerelease.              |
-| `lint/dated-time-of-the-event`         | `check`  | THE TIME OF THE EVENT compared with a number below 365, on a dated trace.                  |
 | `lint/same-rule-on-both-sides`         | `check`  | The same rule twice in one RAND chain, and it makes a record.                              |
 | `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.          |
 | `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |

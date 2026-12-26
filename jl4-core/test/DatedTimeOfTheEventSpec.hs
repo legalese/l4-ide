@@ -71,8 +71,16 @@ spec = describe "a comparison of THE TIME OF THE EVENT with a small number, on a
     found (prologue <> rule "10 >= THE TIME OF THE EVENT" <> datedTrace)
       `shouldReturn` [("<=", 10, False)]
 
-  it "is reported for the old spelling too, once for each comparison" do
+  it "is reported for the old spelling too, and for the other spellings of a comparison" do
     found (prologue <> rule "THE INSTANT < 10" <> datedTrace) `shouldReturn` [("<", 10, False)]
+    found (prologue <> rule "THE TIME OF THE EVENT AT MOST 10" <> datedTrace) `shouldReturn` [("<=", 10, False)]
+    found (prologue <> rule "THE TIME OF THE EVENT LESS THAN 10" <> datedTrace) `shouldReturn` [("<", 10, False)]
+
+  it "reports every comparison of a guard, a number below 365 whether whole or not, and not 365" do
+    found (prologue <> rule "THE TIME OF THE EVENT >= 5 AND THE TIME OF THE EVENT <= 364" <> datedTrace)
+      `shouldReturn` [(">=", 5, True), ("<=", 364, False)]
+    found (prologue <> rule "THE TIME OF THE EVENT <= 10.5" <> datedTrace)
+      `shouldReturn` [("<=", 21 / 2, False)]
 
   it "is not reported on a trace that starts at a number" do
     found (prologue <> rule "THE TIME OF THE EVENT <= 10" <> numberTrace) `shouldReturn` []

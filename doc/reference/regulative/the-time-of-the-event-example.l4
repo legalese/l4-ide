@@ -21,8 +21,9 @@ GIVETH A DEONTIC Party Action
 
 -- The same rule on a contract that starts on 1 January 2026.
 -- The time of the event is then a day number, 740 000 or more, so the comparison
--- with 10 never holds: the payment of 80 on 7 January does not count,
--- and nothing says so. The first trace below is left owing; this is the trap.
+-- with 10 never holds: the payment of 80 on 7 January does not count.
+-- The checker warns about it (lint/dated-time-of-the-event), and the first
+-- trace below is left owing; this is the trap.
 #TRACE `discounted payment` AT (YMD 2026 1 1) WITH
   PARTY Buyer DOES `pay invoice` 80 AT (YMD 2026 1 7)
 
