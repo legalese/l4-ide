@@ -152,20 +152,20 @@ When an `#ASSERT REFUSED` fails or could not be evaluated, `l4 run` exits with a
 
 ## What each surface prints
 
-| surface               | a refusal shows up as                                                                                                                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `l4 run` (text)       | `The model refuses to answer:` and the reason. **Exit code 0** — a refusal is an answer, not a crash                                                                                         |
-| `l4 run --json`       | a refusing `#EVAL` gets `"kind": "refused"` with `"reason"`; a refused `#ASSERT` keeps `"kind": "assertion"` with a null `"value"` and its reason under `"refused"`, **not** under `"error"` |
-| `l4 batch`            | the row's `"status"` is `"refused"` — a third terminal status beside `"success"` and `"error"` — and the batch does **not** stop on it                                                       |
-| editor diagnostics    | a **Warning**, not an Error: a refusal is a designed outcome, and Error would squiggle every deliberate refusal in the corpus                                                                |
-| the decision service  | an answer: status `200`, body tagged `Refused`; a batch case's `@refused`; an MCP result with no `isError`. Never an interpreter error, which would read as a server fault                   |
-| `l4/getDirectiveInfo` | `success` is **absent** (and `null` on the `L4.API` envelope), never `false`: a refusal is not a negative verdict                                                                            |
-| the REPL              | `Refused: ` and the reason                                                                                                                                                                   |
-| an execution trace    | `↯ refused: <reason>` — a first-class event, distinct from a crash. Both renders say so: `l4 trace` text, and the `--format dot` node label                                                  |
-| the export schema     | nothing. A refusal is not an input, so it is not a parameter                                                                                                                                 |
-| the query plan        | `"verdict": "Refused"`, `"determined": null`, and the reason under `"refusal"`. A refusal is never a question, so a wizard never asks it                                                     |
+| surface               | a refusal shows up as                                                                                                                                                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `l4 run` (text)       | `The model refuses to answer:` and the reason. **Exit code 0** — a refusal is an answer, not a crash                                                                                                                              |
+| `l4 run --json`       | a refusing `#EVAL` gets `"kind": "refused"` with `"reason"`; a refused `#ASSERT` keeps `"kind": "assertion"` with a null `"value"` and its reason under `"refused"`, **not** under `"error"`                                      |
+| `l4 batch`            | the row's `"status"` is `"refused"` — a third terminal status beside `"success"` and `"error"` — and the batch does **not** stop on it                                                                                            |
+| editor diagnostics    | a **Warning**, not an Error: a refusal is a designed outcome, and Error would squiggle every deliberate refusal in the corpus                                                                                                     |
+| the decision service  | an answer: status `200`, body tagged `Refused`; a batch case's `@refused`; an MCP result with no `isError`. Never an interpreter error, which would read as a server fault                                                        |
+| `l4/getDirectiveInfo` | `success` is **absent** (and `null` on the `L4.API` envelope), never `false`: a refusal is not a negative verdict                                                                                                                 |
+| the REPL              | `Refused: ` and the reason                                                                                                                                                                                                        |
+| an execution trace    | `↯ refused: <reason>` — a first-class event, distinct from a crash. Both renders say so: `l4 trace` text, and the `--format dot` node label                                                                                       |
+| the export schema     | nothing. A refusal is not an input, so it is not a parameter                                                                                                                                                                      |
+| the query plan        | no plan for a rule that may refuse, and one sentence that names each reason: `No query plan for eligible: it may refuse to answer, with the reason "the other conditions are not modelled".` A wizard asks nothing of such a rule |
 
-That last row is what the corpus migration of 2026-09-06 made visible. Until then the encoding
+The row before that one is what the corpus migration of 2026-09-06 made visible. Until then the encoding
 floor in `jl4/examples/canon/us/regcf/cleanroom/` was an `ASSUME`, so it appeared in the exported JSON
 schema as
 
@@ -206,7 +206,7 @@ The service's other doors agree:
   A task, which a client that asks for one gets while the deployment is still compiling, ends with the same result.
 - The WebMCP script for a web page reads the status and the tag the same way.
   Its tool result is an error for a status that is not `2xx` or a body tagged `Error`, so a refusal is a tool result with no error.
-- The query plan answers `200` with `"verdict": "Refused"` and the reason under `"refusal"`, as the table above says.
+- The query plan is the one door that does not answer a refusal as an answer: it declines a rule that may refuse, as [the query plan](#the-query-plan-declines-a-rule-that-may-refuse) says.
 
 The published OpenAPI document says so too: an evaluation's `200` is a `oneOf` of an answer and a refusal, with a discriminator on `tag`, so a client generated from the document knows that a `200` may carry a reason and no result.
 
@@ -214,9 +214,11 @@ The instance ledger is the exception.
 An act whose guard reaches a `REFUSE` is not appended: the ledger answers `503`, with `"result": "unknown"`, `applied` false and `Retry-After: 1`, and the refusal's text in `because`.
 See [the ledger's replies](../regulative/ledger.md#reading-a-reply).
 
-## The query plan reaches a refusal where evaluation does
+## The query plan declines a rule that may refuse
 
-The decision service's query plan (`/query-plan`), which a wizard uses to choose its next question, reads a rule that refuses the way evaluation does: left to right, stopping as soon as the answer is known.
+A query plan names the inputs still needed to settle a rule's answer, so that a wizard can choose its next question.
+A rule that may refuse has no query plan, whatever it answers and whatever inputs are already known: every planner declines it, and names each reason the rule may refuse with.
+A plan would say which inputs settle an answer that the rule may not give.
 For this rule:
 
 ```l4
@@ -229,21 +231,27 @@ GIVETH A BOOLEAN
 eligible adult MEANS adult AND `the other conditions are not modelled`
 ```
 
-the plan asks one question, `adult`.
-Answered `FALSE`, the plan says `Fails`, as evaluation does without ever reaching the refusal.
-Answered `TRUE`, it says `Refused`, with the reason evaluation gives.
-`` `the other conditions are not modelled` `` is never asked, because no answer to it would ever be used: evaluation does not take one, it reaches the `REFUSE`.
-Written the other way round, as `` `the other conditions are not modelled` AND adult ``, the plan says `Refused` before anything is asked, because evaluation reads the refusal first.
+the planner does not ask `adult`, and gives no list of questions at all.
+It says why in one sentence:
 
-The plan treats two things as a refusal: a `REFUSE` written in the rule, and a rule of no inputs that always refuses.
-A rule always refuses when its body is a `REFUSE`, or names a rule of no inputs that always refuses, however many steps away; a `WHERE` or `LET` around it makes no difference.
-A rule that refuses on only some paths, such as one ending `ELSE REFUSE "…"`, is still asked, as before (see the limits below).
+```text
+No query plan for eligible: it may refuse to answer, with the reason "the other conditions are not modelled".
+```
 
-Until the plan can tell which refusal evaluation will reach, `refusal` lists every reason it can reach.
-For `IF resident THEN REFUSE "…" ELSE REFUSE "…"`, the plan says `Refused` before `resident` is answered, and gives both reasons.
+A rule may refuse when a `REFUSE` is written in it, or in a rule it uses, directly or through others, in its own file or in one it imports, whether or not the inputs given reach that `REFUSE`.
+A rule that refuses on only some paths, such as one ending `ELSE REFUSE "…"`, may refuse, and so does a rule that reaches the prelude's `TBD` or writes a date with `YMD` from the `daydate` library.
+With two reasons the sentence joins them with "or", and with three it writes them as "a", "b" or "c".
+A decline claims nothing about any answer: it says that the rule may refuse, not that it does for any input.
 
-In the service, a rule with a refusal in it is drawn as written, not simplified, so its ladder diagram shows it as written too.
-Simplifying distributes `OR` over `AND`, and that can change which refusal evaluation reaches first.
+Each place that plans says it in its own way:
+
+- The decision service answers `/query-plan` with `400`, a body whose `"kind"` is `"declined"`, the `"rule"`, its `"reasons"`, and the sentence under `"error"`, also when the request carries an answer for every input.
+  The route that serves a rule's ladder diagram reads the same plan, so it answers the same way.
+  A rule beside it that cannot refuse is planned as usual.
+- The editor's decision graph and the web editor give the rule no verdict, count no questions, and show `no answer`, with the sentence on hover.
+- The REPL's `:queryplan` prints the sentence.
+
+[The decision graph and the query plan](../functions/DECIDE.md#the-decision-graph-and-the-query-plan) says what else a plan can be refused for.
 
 ## Limits, as they stand today
 
@@ -283,17 +291,9 @@ us or from a wrong answer.
   Modelling a refusal in the analysis, so that a rule that may refuse could be checked for the inputs where it answers, is not built.
 - **Order-dependence under lazy `AND` / `OR`**, as above, and no demand order at all under
   `RAND` / `ROR`.
-- **The query plan sees a refusal only where it can name one**: a `REFUSE` written in the rule, or
-  a rule of no inputs that always refuses. Everything else is still asked, as before, and an answer
-  to it is used by the plan where evaluation would refuse instead. That covers a rule of no inputs
-  that refuses on only some paths, because whether it refuses can turn on what the plan does not
-  see, such as the date the rules are read at. It covers a comparison or other question that reads
-  a refusing rule, such as `` amount > `the cap` ``, and a call with inputs to a rule that refuses.
-  And names are not followed into other files, so a refusal reached only through an `IMPORT`, the
-  prelude's `TBD` among them, is not seen.
-- **In the editor, the plan follows the ladder as drawn.** The ladder is drawn as written unless
-  you switch simplification on; with it on, a refusal inside a disjunction of conjunctions can be
-  planned in the simplified order rather than the written one.
+- **A rule that may refuse has no question list, even for inputs that never reach the refusal.**
+  The planner reads what is written, not what the inputs are, so a rule with a `REFUSE` on one path only, or in a definition that no input reaches, is declined, and so is a rule that writes `YMD 2026 5 1`.
+  Planning such a rule for the inputs where it answers is not built.
 - **`#ASSERT REFUSED e BECAUSE "…"` where `e` ends in a `BREACH`**: `BREACH` itself takes an
   optional `BECAUSE`, and it wins. Bracket the expression if you need the outer reading.
 - **One backend carries a refusal; the rest refuse the module.** DMN has an image for it as of

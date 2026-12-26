@@ -1451,8 +1451,7 @@ Ruled by Meng 2026-12-19: the prelude's `TBD` is to be a `REFUSE` on `main` as i
 This section's separate warning for a `TBD` that a rule reaches, and its exclusion of `TBD` from the analyses that decline a rule that may refuse, stay deferred.
 `l4 verify` does not decline such a rule: it marks it, and it warns of `TBD` separately and does not mark a rule for it (§11.9.5).
 Until the exclusion is built, a WASM bundle marks a rule that reaches `TBD` unsupported (`jl4-mlir`, `refusalReasons`).
-This branch's query planners draw `TBD`, a definition that always refuses, as a refusing leaf (`L4.Refusal.alwaysRefusing`).
-On `main`, every query planner declines such a rule (`planDecline`).
+Every query planner declines such a rule (`planDecline`), on `main` and, with the change that carries §11.9.6, on this branch; before that change this branch's planners drew `TBD`, a definition that always refuses, as a refusing leaf (`L4.Refusal.alwaysRefusing`).
 
 **Consequence to carry, so two documents do not contradict.** The split reclassifies Reg CF's
 pre-commencement case, which `specs/todo/lexipedia-superset/CORPUS-TRACK.md` §8 ruling R2 and
@@ -1674,7 +1673,7 @@ Those are the `REFUSE` row of R7's taxonomy, not the gate row, even though both 
 date — and canon's is guarded on the **child's date of birth**, not on `RULES EFFECTIVE DATE`, so no
 rule-version axis can answer it at all.
 
-### 11.9.4 The query plan's image of a refusal. Built 2026-10-14; assumed, not ruled.
+### 11.9.4 The query plan's image of a refusal. Built 2026-10-14; assumed, not ruled. SUPERSEDED for every query planner by §11.9.6 (2026-12-26): a planner now declines a rule that may refuse, and this image is no longer given.
 
 R7's list of per-surface images had none for the decision service's query plan, which a wizard
 uses to choose its next question. It treated every bare reference to a rule of no inputs as a
@@ -1746,6 +1745,25 @@ Decided by Claude 2026-12-26, pending Meng's review:
 - `ok` in the JSON report follows the exit status, so it is true for a marked rule unless the switch is given; the mark and `summary.mayRefuse` are what say it may refuse;
 - the warning for `TBD` goes on every decision that reaches it, analysed or not;
 - the wording "where the rule answers" is given to the seven findings above and to no other.
+
+### 11.9.6 The query planners decline a rule that may refuse. RULED by Meng 2026-12-26 (QUESTIONS, option A, accepted and confirmed after the count).
+
+QUESTIONS, option A, accepted by Meng 2026-12-26 and confirmed after the count: "No list for such a rule. Say why. (What the stable branch does.)" Meng's note: "We may revisit this in the future in the direction of B. For now A is fine." Open Rulings, collection gm-openrulings-1226.
+
+Its conditions:
+
+1. "May refuse" is not narrowed to make the number of declined rules smaller. It is `L4.Refusal.refusalReasons` over the module and everything it imports, as on `main`, so the prelude's `TBD` counts as well; only `l4 verify` sets `TBD` apart (§11.9.5).
+2. The tests that hold the decline together on `main` come across with it.
+3. The pages that described the old behaviour change in the same pull request.
+
+Built on unstable (branch `fix/questions-decline`), porting what `main` does rather than redesigning it:
+
+- **Core.** `L4.Refusal.planDecline`, `declineMessage` and `PlanDecline`, over `refusalReasons`, with the JSON `{"error": <sentence>, "kind": "declined", "rule": …, "reasons": […]}`.
+- **Every planner this tree has asks `planDecline` before it draws the rule's ladder.** The service's `/query-plan` answers `400` with that body; the decline is worked out once, when a function is compiled (`compiledDecline`), from the entry module and every module it imports. The language server's `l4/queryPlan` answers for the rule whose graph it drew last, and decides the decline when it draws the graph (`RecentlyVisualised.decline`). The web editor's planner moves to `L4.Decision.EditorQueryPlan` in jl4-query-plan, which jl4-wasm's `QueryPlanWasm` exports as it is. The REPL's `:queryplan` prints the sentence.
+- **Not here.** `l4/ask` (`L4.Decision.Ask`) is `main`'s and not this tree's, so there is no Interview planner to decline. The ladder in VS Code and the web editor, and `AskModel`, already show a decline (`LadderModel.setDeclined`).
+- **Unreachable from a planner.** §11.9.4's refusing leaf (`BRefuse`), its `Refused` verdict and its `refusal` field. A rule with such a leaf has a reason in `refusalReasons`, so it is declined first. They stay, because `l4 verify` matches `BRefuse`, the ladder's drawing reads `alwaysRefusing`, and `queryPlanFromLadder` still plans a refusing leaf; `specs/as-built/refuse.md` lists what reads each.
+- **The service's ladder route** (`GET .../ladder`) reads the cache that `/query-plan` reads, so it answers the same decline. Decided by Claude 2026-12-26, pending Meng's review.
+- **The service's ladder is drawn simplified, once.** §11.9.4 drew a ladder with a refusing leaf again unsimplified, in the service and the web editor. A rule with such a leaf is declined now, so that second drawing is gone.
 
 ### 11.10 R10 — Backends. RULED 2026-09-04 (marked accept).
 
