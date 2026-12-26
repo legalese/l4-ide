@@ -158,9 +158,12 @@ unknownDecisions cfg tc =
 findingCount :: VerifyReport -> Int
 findingCount vr = length (concatMap reportFindings vr.decisionReports)
 
--- | How many analysed decisions may refuse ('drMayRefuse').
+-- | How many decisions may refuse ('drMayRefuse'), whether or not they were
+-- analysed (decided by Claude 2026-12-26, pending Meng's review: the ruling's
+-- switch is about whether a rule may refuse, which is read off what is
+-- written, and not about whether this command could analyse it).
 mayRefuseCount :: VerifyReport -> Int
-mayRefuseCount vr = length [() | r <- vr.decisionReports, Right _ <- [r.drResult], not (null r.drMayRefuse)]
+mayRefuseCount vr = length [() | r <- vr.decisionReports, not (null r.drMayRefuse)]
 
 -- | Whether the run fails: a finding fails it, and so does a rule that may
 -- refuse where 'failOnMayRefuse' is set. The command's exit status is 1 then.
@@ -205,20 +208,23 @@ propositionalBound =
     , "  BOOLEAN is not analysed, and is reported as skipped rather than as"
     , "  clean."
     , ""
-    , "  A BOOLEAN DECIDE that MAY REFUSE is analysed exactly as any other, and"
-    , "  its findings are reported, but it is MARKED and never reported clean:"
-    , "  its line says MAY REFUSE, names each reason it may refuse with, and"
-    , "  says \"no propositional findings\" only \"where it answers\"; the JSON"
-    , "  entry has mayRefuse and a refusals list, and summary.mayRefuse counts"
-    , "  these rules. A refusal is not a value this analysis models: it is read"
-    , "  as one more opaque leaf, so a rule that can only refuse or be FALSE has"
-    , "  no finding, and without the mark would read as one with nothing wrong"
-    , "  with it. A rule may refuse if a REFUSE is written in it, or in a rule it"
-    , "  calls, in this file or one it imports. That is read off what is"
+    , "  A DECIDE that MAY REFUSE is MARKED, and never reported clean: its line"
+    , "  names each reason it may refuse with, the JSON entry has mayRefuse and"
+    , "  a refusals list, and summary.mayRefuse counts these rules. A BOOLEAN"
+    , "  one is analysed exactly as any other, and its findings are reported;"
+    , "  its line says MAY REFUSE, and says \"no propositional findings\" only"
+    , "  \"where it answers\". One that is not analysed, because it does not"
+    , "  return BOOLEAN or is too large, keeps the reason it was not, and is"
+    , "  marked as well. A refusal is not a value this analysis models: it is"
+    , "  read as one more opaque leaf, so a rule that can only refuse or be FALSE"
+    , "  has no finding, and without the mark would read as one with nothing"
+    , "  wrong with it. A rule may refuse if a REFUSE is written in it, or in a"
+    , "  rule it calls, in this file or one it imports. That is read off what is"
     , "  written, so a REFUSE that no input reaches still marks the rule."
     , "  Removing a condition can change when such a rule refuses, so a finding"
-    , "  that a condition adds nothing, admits nothing new, or can be deleted"
-    , "  holds \"where the rule answers\" and nowhere else."
+    , "  that a condition adds nothing, admits nothing new, or can be deleted,"
+    , "  or that says what the rule evaluates to, holds \"where the rule"
+    , "  answers\" and nowhere else."
     , "  By default a rule that may refuse leaves the exit status alone, and"
     , "  --fail-on-may-refuse makes it fail, as a finding does."
     , "  A rule that writes a date with YMD from the daydate library may refuse,"
@@ -404,13 +410,15 @@ data DecisionReport = DecisionReport
   , drUnfolding :: Unfolding
   -- ^ Whether calls to other rules were read through, or left as leaves.
   , drMayRefuse :: [Text]
-  -- ^ For an analysed decision, the reasons it may refuse with, in alphabetical
-  -- order: the messages of the @REFUSE@s that evaluating it may reach
+  -- ^ The reasons the decision may refuse with, in alphabetical order: the
+  -- messages of the @REFUSE@s that evaluating it may reach
   -- ('refusalReasonsApart'), the prelude's @TBD@ excluded. Non-empty marks the
-  -- decision as one that MAY REFUSE: it is analysed as any other, but never
-  -- reported clean (decided by Claude 2026-12-26, pending Meng's review; REFUSES
-  -- D, accepted by Meng 2026-12-26). Empty for a decision that was not analysed:
-  -- its own reason is the report of it.
+  -- decision as one that MAY REFUSE (REFUSES D, accepted by Meng 2026-12-26). An
+  -- analysed one is analysed as any other and never reported clean. One that was
+  -- not analysed keeps the reason it was not, and carries the mark as well, so
+  -- that a switch that fails on a rule that may refuse is not turned off by the
+  -- rule growing past @--max-nodes@, or by not returning a boolean (decided by
+  -- Claude 2026-12-26, pending Meng's review).
   , drPlaceholders :: [Text]
   -- ^ The reasons of the placeholders the decision reaches, which ruling R7 sets
   -- apart from its refusals: the prelude's @TBD@ ('placeholderDefinitions').
@@ -440,6 +448,7 @@ instance Aeson.ToJSON DecisionReport where
         , "analysed" .= False
         , "reason" .= reason
         ]
+          <> mayRefuseFields
           <> placeholdersField
     Right a ->
       Aeson.object $
@@ -459,9 +468,10 @@ instance Aeson.ToJSON DecisionReport where
           -- refuse with, so that a reader testing the field for truth is not
           -- told that a decision that cannot refuse may (decided by Claude
           -- 2026-12-26, pending Meng's review).
-          <> concat [["mayRefuse" .= True, "refusals" .= d.drMayRefuse] | not (null d.drMayRefuse)]
+          <> mayRefuseFields
           <> placeholdersField
     where
+      mayRefuseFields = concat [["mayRefuse" .= True, "refusals" .= d.drMayRefuse] | not (null d.drMayRefuse)]
       -- Present only on a decision that reaches a placeholder, and a list of its
       -- reasons, as "refusals" is on one that may refuse.
       placeholdersField = ["placeholders" .= d.drPlaceholders | not (null d.drPlaceholders)]
@@ -618,10 +628,11 @@ asConstant a = case a.anConstant of
 -- decision that may refuse is analysed exactly as one that cannot, and its
 -- findings are reported; it is marked ('drMayRefuse'), because a refusal is
 -- not a value this analysis models, so that "no findings" of such a rule
--- would otherwise read as a clean bill. A decision that is not analysed is not
--- marked: it is reported with the reason it was not, and is no clean bill. What
--- it reaches of the placeholders R7 sets apart is no refusal here: it goes on
--- the report of every decision that reaches one ('drPlaceholders').
+-- would otherwise read as a clean bill. A decision that is not analysed keeps
+-- the reason it was not, and is marked as well (decided by Claude 2026-12-26,
+-- pending Meng's review). What a decision reaches of the placeholders R7 sets
+-- apart is no refusal here: it goes on the report of every decision that
+-- reaches one ('drPlaceholders').
 analyseDecide
   :: VerifyConfig -> Callees -> LadderViz.VizConfig -> Refusals -> Decide Resolved -> DecisionReport
 analyseDecide opts callees cfg refusals decide0 =
@@ -631,7 +642,7 @@ analyseDecide opts callees cfg refusals decide0 =
         { drName = decideName decide
         , drResult = Left (LadderViz.prettyPrintVizError err)
         , drUnfolding = noUnfolding
-        , drMayRefuse = []
+        , drMayRefuse = mayRefuse
         , drPlaceholders = placeholders
         }
     -- A rule written as clauses whose whole ladder is one box holding the
@@ -647,7 +658,7 @@ analyseDecide opts callees cfg refusals decide0 =
             { drName = ladderInfo.funDecl.fnName.label
             , drResult = Left notBrokenDown
             , drUnfolding = noUnfolding
-            , drMayRefuse = []
+            , drMayRefuse = mayRefuse
             , drPlaceholders = placeholders
             }
     Right (ladderInfo, vizState) ->
@@ -663,7 +674,7 @@ analyseDecide opts callees cfg refusals decide0 =
                         <> Text.pack (show opts.maxNodes)
                         <> "; the AND/OR normal form is exponential in the width of a disjunction of conjunctions, so this is refused rather than attempted"
                 , drUnfolding = noUnfolding
-                , drMayRefuse = []
+                , drMayRefuse = mayRefuse
                 , drPlaceholders = placeholders
                 }
             else
@@ -1237,7 +1248,8 @@ data Pass
   deriving stock Eq
 
 -- | The findings of one rule. Whether it may refuse changes the wording of the
--- findings that say a condition adds nothing ('answering'), and nothing else.
+-- seven findings that say something of what the rule answers ('answering'), and
+-- nothing else.
 analyseBody
   :: Bool -> Map Int Text -> [Int] -> Map Int (BDQ.BoolExpr Int) -> Set Int -> BDQ.BoolExpr Int -> Maybe Written -> [Finding]
 analyseBody mayRefuse labels order defs listed body written
@@ -1275,7 +1287,11 @@ analyseBody mayRefuse labels order defs listed body written
     -- "excludes nothing", "admits nothing new", "reads identically with it
     -- deleted", "adds nothing" and "do not affect the answer". REFUSES, option D,
     -- accepted by Meng 2026-12-26 (condition 2); the wording is decided by Claude
-    -- 2026-12-26, pending Meng's review.
+    -- 2026-12-26, pending Meng's review. It covers two findings more, which say
+    -- what the rule evaluates to and which a refusal makes false: "still
+    -- evaluates TRUE", of a scope nobody is in, and "necessarily in breach", of
+    -- a scope and requirement that no case meets together (decided by Claude
+    -- 2026-12-26, pending Meng's review).
     answering :: Text -> Text
     answering msg
       | mayRefuse = "where the rule answers, " <> msg
@@ -1521,13 +1537,13 @@ analyseBody mayRefuse labels order defs listed body written
           BDQ.BImplies scope req
             | not (sat' ctx scope) ->
                 [ finding "vacuous-guard" False (site <> ".scope") scope
-                    "the scope of this rule is unsatisfiable, so it reaches nobody and its requirement is never tested. Note the decision still evaluates TRUE — vacuously."
+                    (answering "the scope of this rule is unsatisfiable, so it reaches nobody and its requirement is never tested. Note the decision still evaluates TRUE — vacuously.")
                 | normalised
                 ]
             | otherwise ->
                 concat
                   [ [ finding "unreachable-outcome" False site (BDQ.BAnd [scope, req])
-                        "no case both falls within the scope and meets the requirement: whoever this rule reaches is necessarily in breach."
+                        (answering "no case both falls within the scope and meets the requirement: whoever this rule reaches is necessarily in breach.")
                     | normalised
                     , interesting req
                     , not (sat' (ctx <> [scope]) req)
@@ -1651,8 +1667,10 @@ verifyText file vr =
         <> [ "    warning: reaches a placeholder (TBD), which refuses with " <> shownAsLiteral why
            | why <- r.drPlaceholders ]
 
+    mayRefuseLines r = [ "    may refuse with: " <> shownAsLiteral why | why <- r.drMayRefuse ]
+
     decisionLines r = case r.drResult of
-      Left reason -> [r.drName <> "  — NOT ANALYSED: " <> reason]
+      Left reason -> [r.drName <> "  — NOT ANALYSED: " <> reason] <> mayRefuseLines r
       Right a ->
         [ r.drName
             <> "  ("
@@ -1681,7 +1699,7 @@ verifyText file vr =
                      | otherwise -> findingsOf a
                )
         ]
-          <> [ "    may refuse with: " <> shownAsLiteral why | why <- r.drMayRefuse ]
+          <> mayRefuseLines r
           <> [ "    call left as a leaf: " <> why | why <- r.drUnfolding.leftOpaque ]
           <> concatMap finding a.anFindings
 
@@ -1732,7 +1750,7 @@ verifyText file vr =
               else
                 "\n  "
                   <> Text.pack (show mayRefuse)
-                  <> " of the analysed decision(s) may refuse: each is marked above with its reasons, and none is reported as clean."
+                  <> " decision(s) may refuse: each is marked above with its reasons, and none is reported as clean."
                   <> ( if opts.failOnMayRefuse
                         then " " <> opts.surface.option "fail-on-may-refuse" <> " is set, so the run fails."
                         else ""

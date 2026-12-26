@@ -265,14 +265,14 @@ us or from a wrong answer.
   The JSON entry of the rule has `mayRefuse` and a `refusals` list, and `summary.mayRefuse` counts these rules.
   A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one.
   That is read off what is written, not worked out from the inputs, so a `REFUSE` on one path only, or one that no input reaches, still marks the rule.
-  A rule that `l4 verify` does not analyse, such as one that does not return a boolean, is listed with the reason it was not, and is not marked, whether or not it may refuse.
+  A rule that `l4 verify` does not analyse, such as one that does not return a boolean, is listed with the reason it was not, and is marked as well if it may refuse.
   By default a marked rule leaves the exit status alone, so a run that ends `0 finding(s)` with a marked rule in it has not shown that rule to be sound: read the marks as well as the exit status.
-  `l4 verify --fail-on-may-refuse` makes a marked rule fail the run, with exit status 1, as a finding does.
-  Removing a condition can change when a rule that may refuse refuses, so there the finding that a condition adds nothing holds "where the rule answers", and says so.
+  `l4 verify --fail-on-may-refuse` makes a marked rule fail the run, analysed or not, with exit status 1, as a finding does.
+  Removing a condition can change when a rule that may refuse refuses, so there the finding that a condition adds nothing holds "where the rule answers", and says so; so do the two findings that say what the rule evaluates to.
   **A rule that writes a date with `YMD` from the `daydate` library may refuse, even when the date is valid, as `YMD 2026 5 1` is.**
   `YMD` refuses an out-of-range month or day, such as `YMD 2026 28 7`, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
   The reason listed for it is then `YMD refused an out-of-range month or day`, beside a date that is plainly in range, and the rule is analysed all the same.
-  **The prelude's `TBD` is the exception, by ruling R7**: `Ref(f)` is reported per reason string, with `TBD` excluded and warned separately.
+  **The prelude's `TBD` is the exception, by ruling R7**: `l4 verify` reports a rule's refusals per reason, with the prelude's `TBD` set apart and warned of separately, as the design asks of `Ref(f)`.
   A rule whose only refusal in reach is `TBD` is not marked, and is analysed with `TBD` as one more opaque leaf.
   Every decision that reaches `TBD`, whether it was analysed or not, gets a warning that it reaches a placeholder that refuses with `TBD: this rule has not been written yet`.
   The JSON entry of such a decision has a `placeholders` list, and `summary.placeholders` counts them.

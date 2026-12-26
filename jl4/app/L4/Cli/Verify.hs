@@ -120,7 +120,7 @@ verifyOptionsParser = VerifyOptions
         )
   <*> switch
         ( long "fail-on-may-refuse"
-       <> help "Exit 1 if any analysed rule may refuse (a REFUSE is in reach of it), as for a finding. By default a rule that may refuse is analysed, marked in the report, and leaves the exit status alone"
+       <> help "Exit 1 if any rule may refuse (a REFUSE is in reach of it), whether or not it was analysed, as for a finding. By default a rule that may refuse is marked in the report and leaves the exit status alone"
         )
   <*> fixedNowParser
   <*> evalLimitsParser

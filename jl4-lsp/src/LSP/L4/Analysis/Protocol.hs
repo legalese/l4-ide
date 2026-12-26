@@ -67,7 +67,7 @@ data VerifyParams = VerifyParams
     -- ^ 'False' for @--no-coalesce-atoms@
   , failOnMayRefuse :: Maybe Bool
     -- ^ 'True' for @--fail-on-may-refuse@: the report's @ok@ is false, as the
-    -- command's exit status is 1, where an analysed rule may refuse (the name is
+    -- command's exit status is 1, where a rule may refuse, analysed or not (the name is
     -- decided by Claude 2026-12-26, pending Meng's review)
   }
 

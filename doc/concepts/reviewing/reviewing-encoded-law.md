@@ -128,11 +128,11 @@ Where it would say “no propositional findings” it says “no propositional f
 In the JSON report its entry has `"mayRefuse": true` and a `refusals` list, and `summary.mayRefuse` counts these rules.
 A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one.
 That is read off what is written, so a `REFUSE` on one path only, or one that no input reaches, still marks the rule.
-A rule that `l4 verify` does not analyse, such as one that does not return a boolean, is listed with the reason it was not, and is not marked, whether or not it may refuse.
+A rule that `l4 verify` does not analyse, such as one that does not return a boolean, is listed with the reason it was not, and is marked as well if it may refuse.
 By default a marked rule leaves the exit status alone: the run passes when nothing else is wrong, so read the marks and the summary as well as the exit status.
-`--fail-on-may-refuse` makes a marked rule fail the run, with exit status 1, as a finding does; use it where a script is the only reader.
+`--fail-on-may-refuse` makes a marked rule fail the run, analysed or not, with exit status 1, as a finding does; use it where a script is the only reader.
 The JSON report's `ok` is then false, and its `failOnMayRefuse` says which way the run was made.
-Removing a condition can change when a rule that may refuse refuses, so for such a rule the finding that a condition adds nothing, admits nothing new or can be deleted holds “where the rule answers”, and says so.
+Removing a condition can change when a rule that may refuse refuses, so for such a rule the finding that a condition adds nothing, admits nothing new or can be deleted holds “where the rule answers”, and says so; so do the two findings that say what the rule evaluates to.
 A rule that writes a date with `YMD` from the `daydate` library may refuse, even when the date is valid, as `YMD 2026 5 1` is, because `YMD` refuses an out-of-range month or day and `l4 verify` reads what is written, not what the inputs are.
 It is analysed and marked like any other, with the reason `YMD refused an out-of-range month or day`.
 The prelude's `TBD`, the placeholder for a rule not yet written, is the exception, by ruling R7: a refusal is reported per reason, with `TBD` excluded and warned separately.
