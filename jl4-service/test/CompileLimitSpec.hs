@@ -49,14 +49,18 @@ spec = describe "the compile memory limit (smucclaw/l4-ide#1131)" do
          ) `finally` disableAllocationLimit
     (r :: Either SomeException Int64) `shouldSatisfy` isRight
 
-  -- Measured 2026-12-02 with a calibration version of this spec, which polled
-  -- for 20 s: before the fix, the deploy of 'sixtyRules' applied at 4 MB and
-  -- above, but at 1 MB and 2 MB it was still "compiling" when the poll gave
-  -- up: the limit ran out in the work after the compile, outside the
-  -- compile's handler. With the fix it applied at every limit from 1 MB to
-  -- 64 MB. This test as written fails without the fix: "still compiling".
-  it "does not stop a deploy whose compile fits: at 1 MB, the job is still applied" do
-    st <- withService testOpts { maxCompileMemoryMb = 1 } \baseUrl mgr -> do
+  -- The limit is one that the compile of 'sixtyRules' fits under and the work
+  -- after the compile does not, so that this test fails without the fix,
+  -- "still compiling", and passes with it. Measured 2026-12-26 on a 10-core
+  -- Mac (GHC 9.10.3): the compile allocates 1.55 MB on the limited thread,
+  -- about 0.51 MB and 18 KB for each rule, because whether a rule may refuse
+  -- is worked out when it is compiled; with the limit left on after the
+  -- compile, the fault the fix mends, the deploy was still "compiling" at
+  -- 2 MB in 3 runs of 3, and as the code is it was applied in 3 runs of 3.
+  -- On 2026-12-02, on an earlier tree, the fault stopped the deploy at 1 MB
+  -- and 2 MB and not at 4 MB and above.
+  it "does not stop a deploy whose compile fits: at 2 MB, the job is still applied" do
+    st <- withService testOpts { maxCompileMemoryMb = 2 } \baseUrl mgr -> do
       r <- deployPost baseUrl mgr "limited" sixtyRules
       statusCode (responseStatus r) `shouldBe` 202
       case Aeson.decode (responseBody r) :: Maybe DeploymentStatusResponse of
