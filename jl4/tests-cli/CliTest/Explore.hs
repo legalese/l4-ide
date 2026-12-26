@@ -2184,6 +2184,24 @@ spec bin = describe "l4 explore" $ do
       lout `shouldSatisfy` ("buyer does pay OF (2 DIVIDED BY 7) now (at 0)" `isInfixOf`)
       lout `shouldSatisfy` ("buyer does pay OF 0.3 now (at 0)" `isInfixOf`)
 
+    -- the recheck of the third commit: the party is written as the act is, and a printed path replays
+    it "explore-actions/party-inexact.l4: a party with a number that has no terminating decimal is written as the division, and the printed path is fulfilled" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "party-inexact.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("  s0 -> s1  PARTY buyer OF (1 DIVIDED BY 3) DOES pay OF 5" `isInfixOf`)
+      out `shouldNotSatisfy` ("PARTY buyer OF 0.3333333333333333 DOES" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "party-inexact.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("buyer OF (1 DIVIDED BY 3) does pay OF 5 now (at 0)" `isInfixOf`)
+      lout `shouldSatisfy` ("Standing: FULFILLED" `isInfixOf`)
+
+    it "explore-actions/own-function-foreign-input.l4: an act that applies the rule's own function to an input handed another rule's function is refused for the function, not the input" $ do
+      Output code out _ <- runL4 bin ["lts", actions </> "own-function-foreign-input.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("the action applies `plus tax`, a function local to the rule" `isInfixOf`)
+      out `shouldNotSatisfy` ("the action binds `price`" `isInfixOf`)
+      out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
     it "lts-same-norm/sized.l4: two obligations of one rule that differ in an amount are each listed with their own amount, as owed and as the next deadline (legalese/l4-ide#1166)" $ do
       Output code out _ <- runL4 bin ["lts", sameNorm </> "sized.l4"]
       code `shouldBe` ExitSuccess

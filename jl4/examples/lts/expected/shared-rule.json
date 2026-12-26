@@ -1119,7 +1119,7 @@
           "action": "pay OF 7",
           "at": 0,
           "kind": "act",
-          "party": "0.3333333333333333"
+          "party": "1 DIVIDED BY 3"
         },
         "reason": "guardFalse",
         "why": "its condition (PROVIDED) does not hold"

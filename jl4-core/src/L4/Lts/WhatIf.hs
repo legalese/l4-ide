@@ -3194,7 +3194,12 @@ reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
 -- out in the run (a ledger it reads is the run's), and which is labelled by
 -- the call: an actor named for @--fair@ is matched on the head of that label.
 candidateParty :: Closed -> ModuleReads -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
-candidateParty closed known scope raw = case raw.roParty of
+candidateParty closed known scope raw =
+  -- a number in the party is written as the act's are ('exactNumbers'), so that a printed path replays
+  fmap exactNumbers <$> readParty closed known scope raw
+
+readParty :: Closed -> ModuleReads -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
+readParty closed known scope raw = case raw.roParty of
   Right nf -> maybe (Left "the party was never forced and could not be read back") Right <$> reifyValue reifyNF nf
   Left e0 -> do
     MkReadBack e stuckNames big didReplace <- readBackNames scope raw.roEnv e0
@@ -3324,12 +3329,20 @@ workedOperand closed known scope env e0 = case closed.clOperand of
   Nothing -> pure (e0, Nothing)
   Just operand -> do
     rb <- readBackNames scope env e0
+    let variables = Set.fromList [ getUnique r | Var _ r <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) e0 ]
+        appliedHeads = [ r | r <- openRefs scope env e0, not (Set.member (getUnique r) variables) ]
     case () of
       _ | rb.rbTooBig -> pure (e0, Nothing)
         -- as far as it was read, where every name that is left is the obligation's own, so
         -- that 'closedAction' can say which; a name of another rule's environment is not
         -- one it can see, and the replay would meet it
-        | not (null rb.rbStuck) -> pure (if all (\ r -> Map.member (getUnique r) env) rb.rbStuck then rb.rbExpr else e0, Nothing)
+        | not (null rb.rbStuck) ->
+            if all (\ r -> Map.member (getUnique r) env) rb.rbStuck
+              then pure (rb.rbExpr, Nothing)
+              -- as written, which names the input before the function that is applied to it, where
+              -- 'closedAction' would say that the act binds the input: a function the rule holds is
+              -- the obstacle, whatever the input was handed
+              else pure (e0, appliesLocal . getOriginal <$> listToMaybe appliedHeads)
         | not rb.rbReplaced -> pure (e0, Nothing)
         | not (closedCallIn known rb.rbExpr) -> pure (rb.rbExpr, Nothing)
         | otherwise -> operand rb.rbExpr >>= \ case

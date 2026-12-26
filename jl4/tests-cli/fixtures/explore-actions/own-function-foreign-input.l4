@@ -1,0 +1,23 @@
+-- legalese/l4-ide#1415 (the recheck of the third commit): an act that applies a function its own rule defines (`plus tax`) to an input that was handed
+-- a function of another rule (`with the fee`) is refused for the function it applies, as it is when the input is a number, and not for the input.
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`sale` price MEANS
+  PARTY buyer
+  MUST pay (`plus tax` price)
+  WITHIN 30
+  WHERE `plus tax` p MEANS p TIMES 2
+
+GIVEN x IS A NUMBER
+GIVETH DEONTIC Side Action
+`outer` x MEANS `sale` (`with the fee` x)
+  WHERE
+    `with the fee` p MEANS p PLUS 25
+
+#TRACE (`outer` 1000) AT 0 WITH
+#TRACE (`sale` 1000) AT 0 WITH
