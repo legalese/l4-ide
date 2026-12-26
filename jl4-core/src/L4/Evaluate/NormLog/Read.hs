@@ -158,6 +158,11 @@ data Refusal
   = BearerNotKnown !NormRef !NormBearer
   | NoInstant !NormRef !Fate
   | CompoundNoInstant !NormRef
+  | BarrierMissNotPlaced !NormRef !Rational !Rational
+    -- ^ asked as at an instant between the group deadline of an @EVERY@
+    -- barrier (the join's effective instant) and the event that showed it was
+    -- missed (its observed instant): what the miss armed is logged at the
+    -- deadline (legalese/l4-ide#1445)
   | FutureInstant !Rational !(Maybe Rational)
     -- ^ asked as at an instant the contract has not reached: the instant, and
     -- the latest instant the run has been at ('Nothing': it has not started)
@@ -178,6 +183,11 @@ prettyRefusal = \case
   CompoundNoInstant c ->
     "the compound at " <> siteText c
       <> " was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet"
+  BarrierMissNotPlaced c eff obs ->
+    "the group deadline of the barrier at " <> siteText c <> " passed at " <> ratText eff
+      <> " and was shown by the event at " <> ratText obs
+      <> ", and what the miss arms (a breach, a norm) is logged at the deadline and not at that event,"
+      <> " so a read as at an instant between them cannot be answered (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445)"
   FutureInstant d horizon ->
     "the read asks as at " <> ratText d <> ", "
       <> (case horizon of
@@ -282,7 +292,9 @@ instantOf r e = maybe (Left (NoInstant r e.neFate)) Right e.neObserved
 -- order. See the module header for what each state means and when a read
 -- refuses.
 readNorms :: Rational -> NormPattern -> [NormEntry] -> Either Refusal [NormView]
-readNorms d p es = catMaybes <$> traverse matching ctx.cxOrder
+readNorms d p es = case barrierMissWindow d es of
+  Just r  -> Left r
+  Nothing -> catMaybes <$> traverse matching ctx.cxOrder
   where
     ctx = mkCtx d es
     matching r = case Map.lookup r ctx.cxNorms of
@@ -290,6 +302,22 @@ readNorms d p es = catMaybes <$> traverse matching ctx.cxOrder
         ok <- bearerMatches r grp p.npBearer
         if ok then viewNorm ctx r else Right Nothing
       _ -> Right Nothing
+
+-- | The first barrier whose group deadline had passed and whose miss was not
+-- yet shown, as at the instant, if any. A breach, or a norm, that a barrier's
+-- state-layer @LEST@ arms is logged with the deadline as its observed instant
+-- and not the instant of the event that showed the miss (the join's own entry
+-- has both: 'FateJoinExpired', effective at the deadline and observed at the
+-- event), so a read as at an instant in that window saw a compound decided, or a
+-- norm armed, that the specification counts from the event. A read in the
+-- window is refused; every other instant is as the log says (found by a second
+-- program written from the specification, 2026-12-27; the log's instant itself
+-- is legalese/l4-ide#1445).
+barrierMissWindow :: Rational -> [NormEntry] -> Maybe Refusal
+barrierMissWindow d es = listToMaybe
+  [ BarrierMissNotPlaced c eff obs
+  | e <- es, e.neFate == FateJoinExpired, Just c <- [e.neNorm]
+  , Just eff <- [e.neEffective], Just obs <- [e.neObserved], eff <= d, d < obs ]
 
 armedOf :: NormEntry -> [NormEntry] -> NormEntry
 armedOf g grp = fromMaybe g (find (\ e -> e.neFate == FateArmed) grp)

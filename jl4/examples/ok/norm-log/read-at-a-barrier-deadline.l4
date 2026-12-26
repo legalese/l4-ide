@@ -1,0 +1,54 @@
+-- A barrier whose group deadline passed before the event that showed it. The
+-- breach that its LEST arms is logged at the deadline and not at that event
+-- (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445), so a read as at an instant
+-- between the two saw an enclosing compound as already decided, and
+-- OUTSTANDING answered "no" where the specification counts the duties as still
+-- outstanding until the event that showed the miss. Found by a second program
+-- written from the specification (2026-12-27). Such a read is refused by name,
+-- and a read as at any other instant is answered.
+--
+-- `ev1` has its group deadline at 1; nobody does a1; the first event is at 2.
+-- `asked at 1` is refused. `asked at 2` is answered: the miss has been shown.
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  look1
+
+GIVETH A DEONTIC Person Action
+ev1 MEANS
+  EVERY p IN (LIST Bob, Alice)
+    DO a1
+    WITHIN 4
+    ONCE ALL HAVE WITHIN 1
+    HENCE FULFILLED
+    LEST BREACH BY Bob
+
+GIVETH A DEONTIC Person Action
+ev2 MEANS
+  EVERY p IN (LIST Alice, Bob)
+    DO a0
+    WITHIN 1
+    ONCE ALL HAVE
+    HENCE FULFILLED
+    LEST BREACH
+
+GIVETH A DEONTIC Person Action
+cc MEANS
+  (ev1) ROR (ev2)
+
+GIVETH A DEONTIC Person Action
+`asked at 1` MEANS
+  (cc) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1) AS OF 1)
+
+GIVETH A DEONTIC Person Action
+`asked at 2` MEANS
+  (cc) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1) AS OF 2)
+
+#TRACE `asked at 1` AT 0 WITH
+  WAITUNTIL 2
+  PARTY Obs DOES look1 AT 3
+
+#TRACE `asked at 2` AT 0 WITH
+  WAITUNTIL 2
+  PARTY Obs DOES look1 AT 3

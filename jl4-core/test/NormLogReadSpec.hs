@@ -387,6 +387,16 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
                , within [9] (child ViaLest 1 (armedAt 1 2)), within [9] (fateAt FatePerformed 3 2)
                , child ViaLest 1 (joinFulfilled 9) ]
       cured 4 es 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+    it "a read as at an instant between a barrier's group deadline and the event that showed the miss is refused, and any other instant is as logged (legalese/l4-ide#1445)" do
+      -- barrier 7 expired at its group deadline 1, and the event at 2 showed it; the breach it armed is
+      -- logged at 1, so a read as at 1 saw a compound decided that the specification counts from 2
+      let expired = (compound FateJoinExpired 7) {neEffective = Just 1, neObserved = Just 2}
+          es = [ armedAt 0 1, expired ]
+      states 1 anyNorm es `shouldBe` Left (BarrierMissNotPlaced (ref 7) 1 2)
+      states 0 anyNorm es `shouldSatisfy` either (const False) (const True)
+      states 2 anyNorm es `shouldSatisfy` either (const False) (const True)
+      -- a miss shown at the event of its own deadline has no window
+      states 1 anyNorm [ armedAt 0 1, (compound FateJoinExpired 7) {neEffective = Just 1, neObserved = Just 1} ] `shouldSatisfy` either (const False) (const True)
     it "a failure under a compound that was fulfilled by an ROR is a refusal, not a failure: the reader cannot tell it from one the compound made moot" do
       let es = settled <> [ within [9] (fateAt (FateFailed FailedToBreach) 11 3), winner ]
       states 12 anyNorm es `shouldBe` Left (CompoundNoInstant (ref 9))

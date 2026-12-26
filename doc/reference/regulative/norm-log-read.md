@@ -124,6 +124,9 @@ Loud, each a named error and never a quiet "no":
 - A norm whose deadline or alternative cannot be placed in time well enough to answer.
 - `REPAIRED` and `UNCURED` of a failure whose reparation is an `ROR` that was met, when one of its alternatives is itself a compound, such as a `RAND` of two duties: the record does not say which alternative settled the `ROR`, so the read refuses, whichever side was done, and at every instant after the failure (`jl4/examples/ok/norm-log/repaired-by-a-nested-alternative.l4`).
   Where the other alternative was done and the compound breached, the true answer is yes, and L4 refuses anyway: assumed, not ruled, and recorded as legalese/l4-ide#1443.
+- A read as at an instant between the group deadline of an `EVERY` barrier that was missed and the event that showed it was missed (`jl4/examples/ok/norm-log/read-at-a-barrier-deadline.l4`).
+  What the miss arms, a breach or a norm, is logged at the deadline and not at that event (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445), so such a read saw a compound decided, or a norm armed, that the specification counts from the event.
+  A second program written from the specification found 88 such reads in the 49,709 reads it made of contracts with a barrier, each answering `OUTSTANDING`, `UNCURED` or `REPAIRED` wrongly with no error; now each is refused by name.
 - A read that runs with the record switched off, which can happen only for a read in an imported module (below).
 
 Silent, because the answer is a plain "no" with nothing to say that it is wrong:
@@ -139,10 +142,6 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
   In `(PARTY Alice MUST a0 WITHIN 5 HENCE …) ROR (PARTY Bob MUST a2 WITHIN 5)`, with `a0` done at 1 and Bob's `a2` at 2, `PERFORMED (PARTY Alice MUST a0)` is true: the act was done, whatever became of the other alternative.
   NORM-LOG-SPEC N18 leaves the dropped alternative's entries out of the plain `RECALL`, the counts of failures and of outstanding norms, and cures; it does not name these five words, which did not exist.
   Assumed, not ruled, and asked of Meng; the words about failure refuse where the answer would depend on the side that lost.
-- **A breach armed by the group deadline of an `EVERY` barrier counts from the deadline, not from the event that showed the miss** (NORM-LOG-SPEC N8, "Not built").
-  A read as at the deadline then sees a compound that the breach decided as already decided, and `OUTSTANDING`, `UNCURED` and `REPAIRED` can answer differently from the specification: `(ev1) ROR (ev2)` where `ev1` is `EVERY p IN (LIST Bob, Alice) DO a1 WITHIN 4 ONCE ALL HAVE WITHIN 1 HENCE FULFILLED LEST BREACH BY Bob`, `ev2` a barrier of `DO a0 WITHIN 1`, `WAITUNTIL 2`, and `OUTSTANDING (PARTY _ MUST a1) AS OF 1` answers false where the instant of the miss makes it true.
-  A second program written from the specification found 88 such reads in the 49,709 reads it made of contracts with a barrier; none in contracts without one.
-  Not built, and recorded as legalese/l4-ide#1445.
 - **A reparation that is a `SHANT`, once it is broken, is `UNCURED`, whoever broke it, even when its own `LEST` is the literal `FULFILLED`.**
   `PARTY Bob MUST a0 WITHIN 1 LEST FULFILLED` is `REPAIRED`, but `PARTY Bob MUST a0 WITHIN 1 LEST (PARTY Bob SHANT a1 LEST FULFILLED)` with Bob doing `a1` is not, and the same with Alice doing it.
   A violated `SHANT` with nothing armed after it reads as a breach, and the log does not say whether that is because it had no `LEST` or because its `LEST` was `FULFILLED`.

@@ -1,0 +1,38 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-at-a-barrier-deadline.l4:48:1-50:28:
+  a norm-log read (OUTSTANDING) cannot be answered: the group deadline of the barrier at line 23, activation 1 passed at 1 and was shown by the event at 2, and what the miss arms (a breach, a norm) is logged at the deadline and not at that event, so a read as at an instant between them cannot be answered (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445)
+  
+  Norm log:
+    FATE armed DO a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed DO a1   [bearer=Alice, effective=0, observed=0, activation=2]
+    FATE armed DO a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed DO a0   [bearer=Bob, effective=0, observed=0, activation=2]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE join expired DO   [bearer=nobody named, effective=1, observed=2, activation=1]
+    FATE breached   [bearer=Bob, effective=1, observed=1, origin=LEST of activation 1 (line 23), activation=-]
+    FATE failed (to the join) DO a0   [bearer=Alice, effective=1, observed=2, activation=1]
+    FATE failed (to the join) DO a0   [bearer=Bob, effective=1, observed=2, activation=2]
+    FATE join failed DO   [bearer=nobody named, effective=1, observed=2, activation=1]
+    FATE breached   [bearer=nobody named, effective=1, observed=2, origin=LEST of activation 1 (line 32), activation=-]
+    FATE joined (OR, breached)   [bearer=nobody named, effective=1, observed=1, activation=1]
+read-at-a-barrier-deadline.l4:52:1-54:28:
+  DEONTIC BREACHED:
+    BREACH
+    BY Bob AT 1
+    BY (nobody named) AT 1
+  Norm log:
+    FATE armed DO a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed DO a1   [bearer=Alice, effective=0, observed=0, activation=2]
+    FATE armed DO a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed DO a0   [bearer=Bob, effective=0, observed=0, activation=2]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE join expired DO   [bearer=nobody named, effective=1, observed=2, activation=1]
+    FATE breached   [bearer=Bob, effective=1, observed=1, origin=LEST of activation 1 (line 23), activation=-]
+    FATE failed (to the join) DO a0   [bearer=Alice, effective=1, observed=2, activation=1]
+    FATE failed (to the join) DO a0   [bearer=Bob, effective=1, observed=2, activation=2]
+    FATE join failed DO   [bearer=nobody named, effective=1, observed=2, activation=1]
+    FATE breached   [bearer=nobody named, effective=1, observed=2, origin=LEST of activation 1 (line 32), activation=-]
+    FATE joined (OR, breached)   [bearer=nobody named, effective=1, observed=1, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=1, observed=1, activation=1]
