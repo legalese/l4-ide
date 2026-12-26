@@ -8,7 +8,12 @@
 --    which Bob does not do. The reparation is owed as at 5 and breached at 9, so
 --    UNCURED is true and REPAIRED false as at 5; the first build read the reparation
 --    as moot, because the RAND had decided, and said the opposite.
---    In `p11`, `p12` and `p13` the look-out is exercised only where the read is true.
+--    In `p11`, `p12` and `p13` the look-out would be exercised only where the read is true.
+--    Since the same review, a read made inside a compound that had decided at an earlier
+--    instant is refused by name (`read-inside-a-decided-compound.l4`), and these three are
+--    refused for that reason: the answer is pinned by the reader's own tests
+--    (`NormLogReadSpec.hs`, "a reparation is owed although a compound the failed norm sits
+--    in has decided"), which do not go through the machine.
 -- 2. A declared BREACH as one alternative of an ROR reparation. `cc2` repairs Bob's
 --    failure with `(BREACH) ROR (PARTY Bob MAY a2)` and Bob does a2: the cure is the
 --    ROR's other side, and the BREACH is the side that lost. The first build counted

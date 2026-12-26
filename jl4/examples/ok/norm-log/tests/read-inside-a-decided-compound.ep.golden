@@ -41,3 +41,24 @@ undecided MEANS
 
 #TRACE undecided AT 0 WITH
   PARTY Bob DOES a0 AT 3
+
+-- `settled at the event`: Carol's duty (WITHIN 1) is missed, and the event at 2 shows
+-- it before Bob's act is matched, so the RAND that her LEST BREACH decides had decided
+-- when Bob's guard asks, at the same event. The deadline's decision is the settle step's
+-- and a read sees it (N20); it is refused, not answered as if the RAND were open.
+-- `at the act` is the control: Carol's duty is not yet due, and nothing is decided.
+GIVETH A DEONTIC Person Action
+`settled at the event` MEANS
+  (PARTY Bob MAY a2 PROVIDED OUTSTANDING (PARTY Bob MAY a2))
+  RAND (PARTY Carol MAY a1 WITHIN 1 LEST BREACH)
+
+GIVETH A DEONTIC Person Action
+`at the act` MEANS
+  (PARTY Bob MAY a2 PROVIDED OUTSTANDING (PARTY Bob MAY a2))
+  RAND (PARTY Carol MAY a1 WITHIN 5 LEST BREACH)
+
+#TRACE `settled at the event` AT 0 WITH
+  PARTY Bob DOES a2 AT 2
+
+#TRACE `at the act` AT 0 WITH
+  PARTY Bob DOES a2 AT 2

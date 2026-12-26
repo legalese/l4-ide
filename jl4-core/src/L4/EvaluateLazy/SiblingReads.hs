@@ -820,8 +820,8 @@ normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) 
 -- were refused for an entry that neither wrote (found in use, 2026-12-27). A norm
 -- that a @HENCE@ or @LEST@ armed at this event is a write of this event, and is
 -- checked as before.
-checkNormWrite :: Bool -> Bool -> Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormWrite isArming rootArming cell seen site inst st
+checkNormWrite :: Bool -> Bool -> Text -> Maybe Rational -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormWrite isArming rootArming cell seen effective site inst st
   | not (inCompound st) && cell /= joinCell = Right st
   | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now || (rootArming && t <= now) = Right st
   | otherwise = case conflict of
@@ -851,11 +851,14 @@ checkNormWrite isArming rootArming cell seen site inst st
       | otherwise =
           [ normRefusalInside inst c r theWrite
           | (c, r) <- readsToCheck, inside theWrite.acPath r.acPath
-          , Just d <- [r.acSeen], Just t <- [seen], Just ri <- [r.acInstant]
-          , t <= d, t < ri ]
-    -- Only a decision shown at an earlier instant than the read's own event counts: one at the
-    -- event itself is the consequence of the act the read is part of, or of a sibling's at the same
-    -- event, and a read does not see those (N19); a fulfilled compound has no instant to compare.
+          , Just d <- [r.acSeen], Just t <- [seen], Just eff <- [effective], Just ri <- [r.acInstant]
+          , t <= d, eff < ri ]
+    -- Only a decision that took effect at an earlier instant than the read's own event counts: it
+    -- was made by a deadline that passed, which the event's settle step shows before any act is
+    -- matched (N20), and a read sees what the settle step decided, so it is refused if that is not
+    -- yet written; one that takes effect at the event itself is the consequence of the act the read
+    -- is part of, or of a sibling's at the same event, and a read does not see those (N19). A
+    -- fulfilled compound has no instant to compare.
     -- the path of the read passes through the compound whose outcome is written: the write's
     -- path, outside it, is the end of the read's (paths are innermost first)
     inside w r = length w < length r && drop (length r - length w) r == w

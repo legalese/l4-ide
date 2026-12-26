@@ -1462,9 +1462,9 @@ tellFate e = do
   -- later event; a read at the deadline does not see it, and is not decided by it)
   let seen = e.neObserved
   case e.neActionHead of
-    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) (isNothing e.neOrigin) cell seen Nothing)
+    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) (isNothing e.neOrigin) cell seen e.neEffective Nothing)
     Nothing | NormRead.isJoinOutcome e.neFate ->
-      siblingCheck (checkNormWrite False False joinCell seen Nothing)
+      siblingCheckWith True (checkNormWrite False False joinCell seen e.neEffective Nothing)
     Nothing -> pure ()
   store <- asks (.envLedger)
   liftIO (modifyIORef' store (storeAppendNorm e))
@@ -3766,10 +3766,16 @@ checkWhoseCell key store cell = do
 
 -- | One step of the check: refuse on a 'Left', else keep the new state.
 siblingCheck :: ((Rational -> Text) -> SiblingState -> Either Text SiblingState) -> Eval ()
-siblingCheck stepIt = do
+siblingCheck = siblingCheckWith False
+
+-- | 'siblingCheck', also when the write is made outside every compound: a
+-- compound's outcome is written there when the outermost compound decides, and the
+-- reads made inside compounds before it was written are what it is compared with.
+siblingCheckWith :: Bool -> ((Rational -> Text) -> SiblingState -> Either Text SiblingState) -> Eval ()
+siblingCheckWith outsideToo stepIt = do
   sref <- asks (.siblings)
   st0 <- liftIO (readIORef sref)
-  when (inCompound st0) do
+  when (outsideToo || inCompound st0) do
     -- a compound time that was a thunk may have been evaluated since, by an
     -- event the operands scanned: read it now, so that what was logged at the
     -- compound's start gets its instant
