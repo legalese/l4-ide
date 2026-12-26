@@ -1,0 +1,9 @@
+§ `Terms`
+    GIVEN rate IS A NUMBER TYPICALLY 5
+
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+f x MEANS x TIMES rate
+
+#EVAL f 2
+#EVAL f WITH x IS 2, rate IS 4

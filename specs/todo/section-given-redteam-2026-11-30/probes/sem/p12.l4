@@ -1,0 +1,19 @@
+IMPORT prelude
+DECLARE Person HAS bankrupt IS A BOOLEAN, age IS A NUMBER
+
+§ `Rules`
+    GIVEN age IS A NUMBER TYPICALLY 99
+
+GIVETH A BOOLEAN
+`is adult` MEANS age AT LEAST 18
+
+§ `Use`
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+`ok` applicant MEANS `is adult`
+
+GIVEN people IS A LIST OF Person
+GIVETH A BOOLEAN
+`all ok` people MEANS all (GIVEN p YIELD `is adult`) people
+
+#EVAL `ok` (Person WITH bankrupt IS FALSE, age IS 5)

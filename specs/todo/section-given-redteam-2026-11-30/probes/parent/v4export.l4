@@ -1,0 +1,9 @@
+§ `T`
+    GIVEN foo IS A NUMBER
+          foo IS A BOOLEAN
+
+DECIDE bar IS foo + 2
+@export default both
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+both n MEANS IF foo THEN foo + n ELSE 0

@@ -1,0 +1,9 @@
+§ `T`
+    GIVEN foo IS A NUMBER
+          foo IS A BOOLEAN
+
+DECIDE bar IS foo + 2
+DECIDE baz IS NOT foo
+DECIDE both IS IF foo THEN foo + 1 ELSE 0
+#EVAL bar WITH foo IS 1
+#EVAL both WITH foo IS TRUE, foo IS 4

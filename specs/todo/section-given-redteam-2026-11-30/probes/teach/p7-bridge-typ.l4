@@ -1,0 +1,15 @@
+§ `Fees`
+
+§§ `2. Application fee`
+    GIVEN `the fee` IS A NUMBER TYPICALLY 40
+
+GIVETH A NUMBER
+`the application fee payable` MEANS `the fee`
+
+§§ `7. Refunds`
+    GIVEN `the fee` IS A NUMBER
+
+GIVETH A NUMBER
+`the refund (no bridge)` MEANS `the application fee payable` TIMES 0.5
+
+#EVAL `the refund (no bridge)`

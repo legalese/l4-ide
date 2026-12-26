@@ -1,0 +1,18 @@
+§ `Rates`
+
+GIVEN amount IS A NUMBER
+      `the rate` IS A NUMBER TYPICALLY 0.05
+GIVETH A NUMBER
+`scaled` amount `the rate` MEANS amount TIMES `the rate`
+
+GIVEN amount IS A NUMBER
+      `the rate` IS A NUMBER TYPICALLY 0.05
+GIVETH A NUMBER
+`fee on` amount `the rate` MEANS amount TIMES `the rate` PLUS 1
+
+§ `Front door`
+
+@export What the amount costs.
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+`cost of` amount MEANS (`scaled` WITH amount IS amount) PLUS (`fee on` WITH amount IS amount)

@@ -1,0 +1,14 @@
+DECLARE Person HAS name IS A STRING, age IS A NUMBER
+§ `Eligibility`
+    GIVEN applicant IS A Person
+
+GIVETH A BOOLEAN
+`is of age` MEANS applicant's age AT LEAST 21
+
+GIVETH A BOOLEAN
+`check2` MEANS `is of age`
+    WHERE applicant MEANS Person WITH name IS "Kid", age IS 3
+
+alice MEANS Person WITH name IS "Alice", age IS 40
+#EVAL `check2` WITH applicant IS alice
+#EVAL `is of age` WITH applicant IS alice

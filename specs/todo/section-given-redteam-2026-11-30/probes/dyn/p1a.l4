@@ -1,0 +1,15 @@
+§ `Limits`
+    GIVEN threshold IS A NUMBER TYPICALLY 21
+
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`is of age` age MEANS age AT LEAST threshold
+
+§ `Scheme`
+    GIVEN threshold IS A NUMBER TYPICALLY 18
+
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may join` age MEANS `is of age` age AND threshold AT LEAST 0
+
+#EVAL `may join` 19
