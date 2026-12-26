@@ -72,6 +72,7 @@ import qualified LSP.L4.Inspector as Inspector
 import qualified LSP.L4.Analysis.Coverage as Coverage
 import qualified LSP.L4.Analysis.Protocol as Analysis
 import qualified LSP.L4.Analysis.Prove as Prove
+import LSP.L4.Analysis.Solver (SolverKind)
 import LSP.L4.Analysis.Report (plainStyle, serverSurface)
 import qualified LSP.L4.Analysis.Solver as Solver
 import qualified LSP.L4.Analysis.Verify as Verify
@@ -204,6 +205,12 @@ scheduleFileChecked recorder ide doc = do
           open <- HashMap.keys <$> getFilesOfInterestUntracked
           Extra.filterM (fmap (nuri `elem`) . BlockingErrors.importClosure) (filter (/= nuri) open)
     traverse_ (reportFileChecked recorder env ide . fromNormalizedUri) importers
+
+-- | Report the check of every open document, in a background thread, where the
+-- documents are as they were and what a client asks about them has changed.
+reportOpenFiles :: Recorder (WithPriority Log) -> LSP.LanguageContextEnv Config -> IdeState -> IO ()
+reportOpenFiles recorder env ide = Extra.void $ forkIO $
+  traverse_ (reportFileChecked recorder env ide . fromNormalizedUri) . HashMap.keys =<< getFilesOfInterest ide
 
 -- | Wait until a document's checking and evaluation have finished, then push
 -- its directive results and @l4/fileChecked@, in that order.
@@ -383,7 +390,8 @@ handlers evalConfig slots proofs recorder =
           pos = params ^. J.position
           nuri = LSP.toNormalizedUri doc
         mh <- findHover ide nuri pos
-        proof <- liftIO $ proveHover slots proofs evalConfig ide nuri pos
+        solvers <- solversToAsk
+        proof <- liftIO $ proveHover slots proofs evalConfig ide solvers nuri pos
         pure $ Right $ case withProof proof mh of
           Nothing  -> InR Null
           Just h ->   InL h
@@ -957,8 +965,9 @@ handlers evalConfig slots proofs recorder =
                   pure (Right (Analysis.AnalysisResult (Coverage.coverageJson file r) (Coverage.coverageText plainStyle file r)))
               unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
             _ -> pure (Left (NotChecked "covered"))
-    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveMethodName)) $ \ide params ->
-        analysisRequest slots Analysis.proveConfigFrom params \(p :: Analysis.ProveParams) cfg -> do
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveMethodName)) $ \ide params -> do
+        solvers <- solversToAsk
+        analysisRequest slots (Analysis.proveConfigFrom solvers) params \(p :: Analysis.ProveParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
           ((mTc, mEvals, importEnv), mToks) <- runAction "l4/prove" ide $
             (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
@@ -983,8 +992,9 @@ handlers evalConfig slots proofs recorder =
         case Aeson.fromJSON params of
           Aeson.Error why -> pure (Left (TResponseError (InR ErrorCodes_InvalidParams) (Text.pack why) Nothing))
           Aeson.Success (p :: Analysis.ProveAssertionParams) -> do
+            solvers <- solversToAsk
             let nuri = toNormalizedUri p.textDocument._uri
-                cfg = Prove.trackedProveConfig
+                cfg = Prove.trackedProveConfig solvers
             found <- liftIO $ proveAssertionWith slots proofs evalConfig ide nuri cfg (\r -> r.start == p.srcPos)
             pure $ Right case found of
               Nothing -> Aeson.Null
@@ -1102,16 +1112,21 @@ findHover ide fileUri pos = runMaybeT $ refHover <|> tyHover
 
     hoistMaybe $ typeHover pos fileUri m positionMapping
 
+-- | The solvers to ask where a request does not name any: those of the client's
+-- setting @jl4.prove.solver@, as it is now.
+solversToAsk :: ServerM Config (Either Text [SolverKind])
+solversToAsk = Prove.settingSolvers . (.proveSolver) <$> LSP.getConfig
+
 -- | On an @#ASSERT@ that reads an ASSUME, the verdict of @l4 prove@ on it,
--- asked with 'Prove.hoverProveConfig' (two seconds for all of it) in an analysis
+-- asked with 'Prove.hoverProveConfig' (a few seconds for all of it) in an analysis
 -- slot, so that hovers start no more solvers at once than the analyses may.
 -- Only a hover asks; nothing is proved on an edit. Moving the pointer away
 -- cancels the hover, and with it the solver. 'Nothing' anywhere else, and
 -- for a file that does not check, whose errors are what it shows.
-proveHover :: AnalysisSlots -> Prove.ProofCache -> EvalConfig -> IdeState -> NormalizedUri -> Position -> IO (Maybe (Text, Range))
-proveHover slots proofs evalConfig ide nuri pos = do
+proveHover :: AnalysisSlots -> Prove.ProofCache -> EvalConfig -> IdeState -> Either Text [SolverKind] -> NormalizedUri -> Position -> IO (Maybe (Text, Range))
+proveHover slots proofs evalConfig ide solvers nuri pos = do
   let at = lspPositionToSrcPos pos
-      cfg = Prove.hoverProveConfig
+      cfg = Prove.hoverProveConfig solvers
   found <- proveAssertionWith slots proofs evalConfig ide nuri cfg (inRange at)
   pure $ flip fmap found \(r, v, asked) ->
     (Prove.hoverText cfg v asked, srcRangeToLspRange (Just r))

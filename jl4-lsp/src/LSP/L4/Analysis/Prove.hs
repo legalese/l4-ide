@@ -11,7 +11,8 @@
 -- one over a section @GIVEN@ with a default is decided at the default.
 --
 -- A request gives each step the time it was asked with, as the command does. A
--- hover has two seconds for everything and the Inspector five ('total'), and a
+-- hover has two seconds for everything and the Inspector five ('total'), or six
+-- each where the reader's setting has Axeyum asked ('settingSolvers'), and a
 -- verdict that they had no time for says what was left out.
 -- The evaluator runs in safe mode, so @FETCH@ and @POST@ make no request.
 module LSP.L4.Analysis.Prove
@@ -25,6 +26,7 @@ module LSP.L4.Analysis.Prove
   , proveJson
   , proveText
     -- * One assertion, for the editor
+  , settingSolvers
   , hoverProveConfig
   , trackedProveConfig
   , hasAssertion
@@ -72,8 +74,9 @@ data ProveConfig = ProveConfig
     -- ^ seconds for each solver, and for each other step, per obligation
   , total   :: Maybe Int
     -- ^ seconds for everything about one obligation ('Engine.pcTotal')
-  , solvers :: [SolverKind]
-    -- ^ the solvers to ask, in order; empty for z3, then cvc5 if installed
+  , solvers :: Either Text [SolverKind]
+    -- ^ the solvers to ask, in order; empty for z3, then cvc5 if installed; or
+    -- why the ones that were asked for cannot be known
   , surface :: Surface
   }
 
@@ -81,9 +84,30 @@ defaultProveConfig :: Surface -> ProveConfig
 defaultProveConfig s = ProveConfig
   { timeout = commandSeconds
   , total = Nothing
-  , solvers = []
+  , solvers = Right []
   , surface = s
   }
+
+-- | The solvers that the setting @jl4.prove.solver@ asks for, where a request does
+-- not name any: by default those that @l4 prove@ asks, and with @axeyum@ those of
+-- @l4 prove --solver axeyum@. Another word is not guessed at: every assertion that
+-- needs a solver says what is wrong with it.
+settingSolvers :: Text -> Either Text [SolverKind]
+settingSolvers = \case
+  "default" -> Right []
+  "axeyum" -> Right [Axeyum]
+  other -> Left ("the setting jl4.prove.solver is \"" <> other <> "\", and it can be \"default\" or \"axeyum\"")
+
+-- | Is Axeyum, which is experimental, among the solvers asked for?
+asksAxeyum :: ProveConfig -> Bool
+asksAxeyum cfg = either (const False) (Axeyum `elem`) cfg.solvers
+
+isAxeyum :: Solver -> Bool
+isAxeyum s = s.solverName == kindName Axeyum
+
+-- | The solvers a run asks, found and started.
+chainFor :: ProveConfig -> IO (Either Text Chain)
+chainFor cfg = either (pure . Left) (resolveChain cfg.surface) cfg.solvers
 
 -- | What @l4 prove@ gives each step, unless it is told otherwise.
 commandSeconds :: Int
@@ -161,7 +185,7 @@ data ProveReport = ProveReport
 proveModule :: ProveConfig -> ProveInputs -> IO (Either Text ProveReport)
 proveModule cfg inp = do
   let p = prepared inp
-  mchain <- if needsSolver p then fmap Just <$> resolveChain cfg.surface cfg.solvers else pure (Right Nothing)
+  mchain <- if needsSolver p then fmap Just <$> chainFor cfg else pure (Right Nothing)
   for mchain \chain -> do
     rs <- proveRows (engineConfig cfg inp) chain p
     info <- traverse (solverReport rs) chain
@@ -188,13 +212,28 @@ proveText style file r = render style file r.config.surface r.rows r.refusedCoun
 -- scripts of our tests, z3 settled 2,719 within a second, 2026-12-25.) The time is
 -- counted from the first question: finding the solver, and its giving its version,
 -- come before.
-hoverProveConfig :: ProveConfig
-hoverProveConfig = (defaultProveConfig serverSurface) { timeout = 2, total = Just 2 }
+--
+-- Axeyum is asked up to three questions about one assertion, and with less than
+-- three seconds one or two of them are left out ("L4.Prove.Restate"), so where the
+-- setting names it a hover has six for everything, three of them for the solver.
+-- (Of the 615 assertions of our files that it is asked about, it settled 537 in ten
+-- seconds, 536 in three and about 514 in two; Axeyum b7cecdf420, 2026-12-26.)
+hoverProveConfig :: Either Text [SolverKind] -> ProveConfig
+hoverProveConfig asked = cfg { timeout = secs, total = Just secs }
+ where
+  cfg = (defaultProveConfig serverSurface) { solvers = asked }
+  secs = if asksAxeyum cfg then axeyumSeconds else 2
 
 -- | What the Inspector asks with, for an @#ASSERT@ it tracks: five seconds,
--- as it asks after an edit, while the author reads on.
-trackedProveConfig :: ProveConfig
-trackedProveConfig = (defaultProveConfig serverSurface) { timeout = 5, total = Just 5 }
+-- as it asks after an edit, while the author reads on; with Axeyum, a hover's six.
+trackedProveConfig :: Either Text [SolverKind] -> ProveConfig
+trackedProveConfig asked = cfg { timeout = secs, total = Just secs }
+ where
+  cfg = (defaultProveConfig serverSurface) { solvers = asked }
+  secs = if asksAxeyum cfg then axeyumSeconds else 5
+
+axeyumSeconds :: Int
+axeyumSeconds = 6
 
 -- | Is there an @#ASSERT@ whose range passes the test? Cheap: it reads the
 -- checked module only, so that a hover anywhere else starts nothing.
@@ -211,6 +250,9 @@ hasAssertion tc at = any (\(mr, _) -> maybe False at mr) asserts
 -- one), so the evaluator checks the answer again each time, in the file as it is.
 -- Only @sat@ and @unsat@ are kept, as a timeout may not happen again. It holds
 -- 'cacheSize' answers, and starts again empty when full.
+--
+-- Axeyum's answers are not kept: it is an experiment, whose program its user
+-- builds, and a new build, put where the old one was, may answer otherwise.
 newtype ProofCache = ProofCache (IORef (Map (Text, Text) Text))
 
 newProofCache :: IO ProofCache
@@ -221,6 +263,7 @@ cacheSize = 256
 
 -- | The solver, asked only what it has not answered before.
 remembering :: ProofCache -> Solver -> Solver
+remembering _ solver | isAxeyum solver = solver
 remembering (ProofCache cache) solver = solver
   { solverRun = \secs script -> do
       let key = (solver.solverName, Text.unlines (drop 1 (Text.lines script)))
@@ -250,7 +293,7 @@ remembering (ProofCache cache) solver = solver
 proveOne :: ProofCache -> ProveConfig -> ProveInputs -> (SrcRange -> Bool) -> IO (Maybe (SrcRange, Verdict, Maybe Asked))
 proveOne cache cfg inp at = for (undecidedWhere at (prepared inp)) \(r, one) ->
   (\(v, asked) -> (r, v, asked)) <$>
-    if not (needsSolver one) then verdict Nothing one else resolveChain cfg.surface cfg.solvers >>= \case
+    if not (needsSolver one) then verdict Nothing one else chainFor cfg >>= \case
       Left why -> pure (Unknown ("no solver was asked: " <> why), Nothing)
       Right chain -> verdict (Just Chain
         { chFirst = remembering cache chain.chFirst
@@ -271,11 +314,12 @@ hoverText cfg v masked = plainBlock (proofNote cfg v masked)
 -- | A verdict in a few paragraphs of plain text, the first written as the
 -- evaluator writes its own result ("assertion satisfied"), after an icon:
 -- what the assertion is, then what that rests on, and which solver gave it
--- when the first gave no answer; and, where time was short, for what.
+-- when the first gave no answer; where time was short, for what; and, where the
+-- reader's setting has Axeyum asked, that it is an experiment.
 proofNote :: ProveConfig -> Verdict -> Maybe Asked -> Text
 proofNote cfg v masked =
   Text.intercalate "\n\n" $ filter (not . Text.null) $
-    headline : lead : map sentence (rest <> attributionNotes (Row Nothing "" v masked Nothing)) <> [short]
+    headline : lead : map sentence (rest <> attributionNotes (Row Nothing "" v masked Nothing)) <> [short, experimental]
  where
   headline = case v of
     Proved {} | holdsVacuously v -> "\x26A0\xFE0F assertion is proved, but only because its premises never hold"
@@ -307,8 +351,11 @@ proofNote cfg v masked =
       | not (null a.askedCut) || (undecided && any (("timeout" `Text.isPrefixOf`) . snd) a.askedNoAnswer) ->
           "There were " <> tshow secs <> " seconds for all of this"
             <> (if null a.askedCut then "" else ", and not enough of them for " <> Text.intercalate ", or for " (nubOrd a.askedCut))
-            <> ". `l4 prove` gives each step " <> tshow commandSeconds <> "."
+            <> ". `l4 prove" <> (if asksAxeyum cfg then " --solver axeyum" else "") <> "` gives each step " <> tshow commandSeconds <> "."
     _ -> ""
+  experimental
+    | asksAxeyum cfg = "The setting `jl4.prove.solver` asks for Axeyum, which is an experimental solver."
+    | otherwise = ""
   undecided = case v of Unknown _ -> True; _ -> False
   countWord n w = tshow n <> " " <> w <> (if n == 1 then "" else "s")
   sentence t = case Text.uncons t of
@@ -340,7 +387,7 @@ assertionText source mr e =
     pure body
 
 -- | The solvers a run asked: the first one's version, and the second one's
--- only when an obligation reached it.
+-- only when an obligation reached it. Axeyum's says that it is an experiment.
 data SolverReport = SolverReport
   { srFirst   :: Text
   , srFirstName :: Text
@@ -354,9 +401,11 @@ solverReport :: [Row] -> Chain -> IO SolverReport
 solverReport rows chain = do
   let reached = length [ () | r <- rows, Just a <- [r.rowAsked], not (null a.askedNoAnswer) ]
   secondSolver <- case chain.chSecond of
-    Just sc | reached > 0 -> fmap (fmap (fmap shortVersion)) sc.scPeek
+    Just sc | reached > 0 -> fmap (fmap (fmap version)) sc.scPeek
     _ -> pure Nothing
-  pure (SolverReport (shortVersion chain.chFirst) chain.chFirst.solverName secondSolver reached)
+  pure (SolverReport (version chain.chFirst) chain.chFirst.solverName secondSolver reached)
+ where
+  version s = shortVersion s <> (if isAxeyum s then ", an experimental solver" else "")
 
 -- | The verdict word of a row, as both reports name it.
 verdictWord :: Verdict -> Text

@@ -11,7 +11,7 @@ import qualified Data.Text as Text
 
 import LSP.L4.Analysis.Coverage (CoverageConfig (..))
 import LSP.L4.Analysis.Protocol
-import LSP.L4.Analysis.Prove (ProveConfig (..))
+import LSP.L4.Analysis.Prove (ProveConfig (..), settingSolvers)
 import LSP.L4.Analysis.Solver (SolverKind (..))
 import LSP.L4.Analysis.Verify (VerifyConfig (..))
 
@@ -33,7 +33,11 @@ coverageWith :: [(Aeson.Key, Value)] -> Either Text CoverageConfig
 coverageWith fields = parsed (params fields) >>= coverageConfigFrom
 
 proveWith :: [(Aeson.Key, Value)] -> Either Text ProveConfig
-proveWith fields = parsed (params fields) >>= proveConfigFrom
+proveWith = proveWithSetting "default"
+
+-- | The same, for a reader whose setting @jl4.prove.solver@ is this.
+proveWithSetting :: Text -> [(Aeson.Key, Value)] -> Either Text ProveConfig
+proveWithSetting setting fields = parsed (params fields) >>= proveConfigFrom (settingSolvers setting)
 
 refusal :: Either Text a -> Maybe Text
 refusal = either Just (const Nothing)
@@ -68,9 +72,19 @@ spec = describe "the analysis requests' parameters" do
 
   describe "l4/prove" do
     it "keeps the solvers in the order given" do
-      fmap (.solvers) (proveWith ["solvers" .= ["cvc5", "z3" :: Text]]) `shouldBe` Right [Cvc5, Z3]
+      fmap (.solvers) (proveWith ["solvers" .= ["cvc5", "z3" :: Text]]) `shouldBe` Right (Right [Cvc5, Z3])
+    it "asks the solvers of the reader's setting where it names none, and its own where it does" do
+      fmap (.solvers) (proveWith []) `shouldBe` Right (Right [])
+      fmap (.solvers) (proveWithSetting "axeyum" []) `shouldBe` Right (Right [Axeyum])
+      fmap (.solvers) (proveWithSetting "axeyum" ["solvers" .= ["z3" :: Text]]) `shouldBe` Right (Right [Z3])
+    it "guesses at no setting that it does not know" do
+      fmap (.solvers) (proveWithSetting "axeyun" [])
+        `shouldBe` Right (Left "the setting jl4.prove.solver is \"axeyun\", and it can be \"default\" or \"axeyum\"")
     it "refuses a solver named twice" do
       refusal (proveWith ["solvers" .= ["z3", "z3" :: Text]]) `shouldBe` Just "solvers names z3 twice"
+    it "refuses three solvers, since it asks two at most" do
+      refusal (proveWith ["solvers" .= ["z3", "cvc5", "axeyum" :: Text]])
+        `shouldBe` Just "solvers names three, and at most two are asked"
     it "refuses a solver it does not know" do
       refusal (proveWith ["solvers" .= ["yices" :: Text]])
-        `shouldBe` Just "unknown solver yices: the solvers are z3 and cvc5"
+        `shouldBe` Just "unknown solver yices: the solvers are z3, cvc5 and axeyum"

@@ -341,6 +341,36 @@ Two things differ from the other solvers:
 Everything else is the same.
 In particular, L4's own evaluator still runs every counterexample, and still tries every proof at sample points.
 
+#### Axeyum in VS Code
+
+The setting `jl4.prove.solver` chooses the solver for the editor's proofs: the hover on an `#ASSERT`, a tracked one in the Inspector, and the proofs that Legalese AI asks for.
+
+| `jl4.prove.solver` | what is asked                                                     |
+| ------------------ | ----------------------------------------------------------------- |
+| `default`          | z3, then cvc5 if you have it, as `l4 prove` does                  |
+| `axeyum`           | Axeyum alone, as `l4 prove --solver axeyum` does; z3 is not asked |
+
+To try Axeyum:
+
+1. Build the program that [the experiment's README](https://github.com/legalese/l4-ide/blob/unstable/experiments/axeyum/README.md) describes.
+2. Put it on your `PATH`, or set `AXEYUM_EXE` to it, in the environment that VS Code starts with, and start VS Code again.
+3. In your user settings, set `jl4.prove.solver` to `axeyum`.
+   What a workspace's settings say of it is ignored.
+
+In a remote window (over SSH, in WSL or in a container), the program has to be on the remote machine, and the setting in the **Remote** tab of your settings.
+
+From then on the editor asks Axeyum, and says with each verdict that it is an experimental solver.
+When you change the setting, what the Inspector shows of your open files is asked again.
+Where Axeyum is not found, the assertion is undecided, and the verdict says so.
+Where Axeyum gives no answer, the verdict says why, and the assertion is undecided unless a trial of values refutes it.
+No other solver is asked in its place: for z3's answer, set `jl4.prove.solver` back to `default`.
+
+A hover or a tracked assertion can take up to six seconds with Axeyum, instead of two and five, because Axeyum is asked up to three questions about one assertion.
+The editor does not keep its answers, as it does z3's, so a tracked assertion is asked again after every edit.
+`l4 prove --solver axeyum` gives it more time, and so can settle an assertion that the editor leaves undecided.
+
+`l4 coverage`, and the same analysis in the editor, ask z3 whatever this setting says.
+
 ### Exit status
 
 | status | meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
