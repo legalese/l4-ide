@@ -11543,7 +11543,7 @@ prettyCheckError (ReadNormRefused reason _) =
       , "OUTSTANDING, PERFORMED, EVER FAILED, UNCURED, REPAIRED, EXERCISED, LAPSED,"
       , "VIOLATED and KEPT are true or false as at an instant, and only a PROVIDED"
       , "guard has one: the"
-      , "event it is matched against (THE INSTANT)."
+      , "event it is matched against (the time of the action)."
       , ""
       , "Write it in a PROVIDED, or say when it is asked: AS OF <a NUMBER>."
       ]

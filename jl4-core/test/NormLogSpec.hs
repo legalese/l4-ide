@@ -1655,8 +1655,8 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         -- outstanding, must not be the answer at the second, where it is not
         -- (Carol's payment arms Alice's delivery, so Alice's norm is armed at a
         -- forced clock when her own guard reads it; R14 is the root case). The
-        -- rule takes the instant as an input and each guard passes THE TIME OF THE EVENT:
-        -- a rule cannot reach THE TIME OF THE EVENT itself, and an AS OF later than the
+        -- rule takes the instant as an input and each guard passes the time of the action:
+        -- a rule cannot reach that time itself, and an AS OF later than the
         -- clock is refused (R18)
         let shared =
               [ "c MEANS"

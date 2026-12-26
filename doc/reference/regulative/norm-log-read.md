@@ -70,7 +70,7 @@ EVER FAILED (PARTY _ MUST pay _ UNDER LEST)
 ## Where a read may be written
 
 A read is true or false as at an instant, so it needs one.
-Inside a `PROVIDED` guard its instant is the event the guard is checking, `THE TIME OF THE EVENT` (see [the time of the event](consequences.md#the-time-of-the-event); until 2026-12-26 it was written `THE INSTANT`, which is still read and warns); anywhere else it needs an explicit `AS OF`.
+Inside a `PROVIDED` guard its instant is the time of the action the guard is checking (the page on [deadlines and consequences](consequences.md) names the keyword for it); anywhere else it needs an explicit `AS OF`.
 Written with neither, it is a check error that says so.
 
 A read is answered from the record as it stands when the read is reached, and only as at an instant the contract has reached.
@@ -79,7 +79,7 @@ An `AS OF` after it asks about what has not happened yet, so it is refused by na
 The clock is kept for the whole run and after it, so a read made outside any run, after a run in the same directive, is answered from that last run's norms and clock (decided by Claude 2026-11-27, pending Meng's review).
 A read written with no `AS OF` in a guard asks at the event's own instant, which is never in the future.
 A rule that holds a read is asked again every time something uses it, so its answer in one guard is never kept for the next.
-To share a read between guards, give the rule the instant it asks at, and pass `THE TIME OF THE EVENT` from each guard, as `pending (THE TIME OF THE EVENT)` below does: a rule cannot reach `THE TIME OF THE EVENT` itself.
+To share a read between guards, give the rule the instant it asks at as an input, and pass the time of the action from each guard, as `pending` below does: a rule cannot reach that time itself.
 A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a bare constructor (`PARTY Alice`), which the machine knows when the norm is armed (a constructor with arguments, such as `PARTY (Person "Alice" 30)`, is still only known as written); with a party that is worked out (a rule input, a call) the read stops, as described below, because the norm has not met its party yet.
 
 ```l4
@@ -104,7 +104,7 @@ GIVETH A BOOLEAN
 pending t MEANS OUTSTANDING (PARTY _ MUST deliver) AS OF t
 ```
 
-and each guard says `PROVIDED pending (THE TIME OF THE EVENT)`.
+and each guard passes the time of the action it is checking as `t`.
 A shared rule may also hold a constant `AS OF`, and is refused wherever the contract has not yet reached that instant when the rule is read.
 
 ## What happens when a read cannot be answered
@@ -181,5 +181,5 @@ What each does with a read is not known yet, so do not rely on a read there unti
 
 ## See also
 
-- [Deadlines and consequences](consequences.md): `PROVIDED`, `HENCE`, `LEST`, and `THE TIME OF THE EVENT`.
+- [Deadlines and consequences](consequences.md): `PROVIDED`, `HENCE`, `LEST`, and the time of the action.
 - `specs/todo/NORM-LOG-SPEC.md` §6.5: the decisions behind this page, and what is not built.
