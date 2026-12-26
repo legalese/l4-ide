@@ -7,7 +7,10 @@
 -- only inside `pass it on`, so the #EVAL below stopped on "This is an error in
 -- this system and should be reported as a bug".
 --
--- Now the message names `helper`, says where it is, and asks for its types.
+-- Now the message names `helper`, says where it is, and asks for a type
+-- parameter of its own with all its types written: a fixed type would not fit
+-- the call inside `pass it on`. The mended form is
+-- ok/ordinary-rule-fixed-by-general-rule-mended.l4.
 
 helper x MEANS x
 

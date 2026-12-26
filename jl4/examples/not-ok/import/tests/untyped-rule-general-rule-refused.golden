@@ -33,4 +33,5 @@ File: untyped-rule-general-rule-refused.l4
       helper (defined at untyped-rule-lib.l4:4:1-7)
 
     So it cannot be used anywhere else.
-    Write the types of `helper`: a GIVEN with the type of each input, and a GIVETH with the type of the result.
+    Give `helper` a type parameter of its own and write all its types: GIVEN a IS A TYPE, the type of each input, and GIVETH with the type of the result.
+    If it is meant for one type only, the call inside the rule that works for any type is the mistake.

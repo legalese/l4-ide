@@ -1,0 +1,20 @@
+-- The mended form of not-ok/tc/ordinary-rule-fixed-by-general-rule.l4.
+-- `helper` is passed a value of type `a` inside `pass it on`, a rule that works
+-- for any type, so no fixed type fits it: `GIVEN x IS A NUMBER` would stop at
+-- that call with a type mismatch. With a type parameter of its own and all its
+-- types written, `helper` checks there and at any other type (decided by Claude
+-- 2026-12-26, pending Meng's review).
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+helper x MEANS x
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`pass it on` x MEANS helper x
+
+#EVAL helper 3
+#EVAL helper "three"
+#EVAL `pass it on` 3

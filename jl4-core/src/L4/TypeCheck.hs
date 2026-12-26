@@ -11043,10 +11043,18 @@ prettyCheckError (UntypedRuleBoundToTypeVariable rules tv) =
       [_] -> "So it cannot be used anywhere else."
       _   -> "So they cannot be used anywhere else."
   ]
-  <> [ "Write the types of " <> oxford (named ordinary) <> ": a GIVEN with the type of each input, and a GIVETH with the type of the result."
+  -- A fixed type cannot mend it: the rule was fixed to the type variable
+  -- because a rule that works for any type passes it a value of that type, so
+  -- only a type parameter of its own fits that call (decided by Claude
+  -- 2026-12-26, pending Meng's review).
+  <> [ "Give " <> oxford (named ordinary) <> " a type parameter of " <> pronoun <> " own and write all " <> pronoun <> " types:"
+       <> " GIVEN a IS A TYPE, the type of each input, and GIVETH with the type of the result."
      | not (null ordinary) ]
-  <> [ "Give " <> oxford (named assumes) <> (case assumes of { [_] -> " (an ASSUME) its type."; _ -> " (ASSUMEs) their types." })
+  <> [ "Give " <> oxford (named assumes) <> (case assumes of { [_] -> " (an ASSUME)"; _ -> " (ASSUMEs)" })
+       <> " a type parameter of " <> pronoun <> " own and write all " <> pronoun <> " types: GIVEN a IS A TYPE, the type of each input, and GIVETH."
      | not (null assumes) ]
+  <> [ "If " <> (case rules of { [_] -> "it is"; _ -> "they are" }) <> " meant for one type only, the call inside the rule that works for any type is the mistake."
+     ]
   where
     pronoun = case rules of { [_] -> "its"; _ -> "their" }
     ordinary = [ r | (r, False) <- rules ]

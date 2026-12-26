@@ -834,6 +834,10 @@ same x y MEANS x EQUALS y
 
 A rule with no type parameter may still leave its types out, and L4 infers them: see [Type parameters and inference](../types/README.md#type-parameters-and-inference).
 
+**If the rule it names is the prelude's `pairToDict`**, your library is older than your `l4`: the prelude that comes with this `l4` writes that rule's `GIVETH`, and an older one does not.
+Every file that imports the prelude then also reports that the imported module has errors.
+Unset `JL4_LIBRARY_PATH`, so that `l4` uses the prelude built into it, or update the library to match your `l4`.
+
 ---
 
 <a id="check-untyped-rule-bound-to-type-variable"></a>
@@ -858,15 +862,19 @@ Its only use so far is inside `pass it on`, where its input and its result are o
 That `a` belongs to `pass it on` alone, so `helper 3`, anywhere else, cannot be checked.
 The rule may be in another file: the message then gives that file and line.
 
-**How to fix it:** Write the types of the rule the message names, with a `GIVEN` for each input and a `GIVETH` for the result.
+**How to fix it:** Give the rule the message names a type parameter of its own, and write all its types.
 
 ```l4
-GIVEN x IS A NUMBER
-GIVETH A NUMBER
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
 helper x MEANS x
 ```
 
-If `helper` is meant to work for any type, give it a type parameter of its own and write all its types, as in [A rule that works for any type leaves a type out](#a-rule-that-works-for-any-type-leaves-a-type-out).
+The whole example, which checks and runs, is [untyped-rule-own-type-parameter.l4](untyped-rule-own-type-parameter.l4).
+A fixed type such as `GIVEN x IS A NUMBER` does not mend it: `pass it on` passes `helper` a value of its type `a`, and no fixed type fits that call, so the check then stops at the call with a type mismatch.
+
+If `helper` is meant for one type only, the call inside `pass it on` is the mistake: write `pass it on` without it, or give `pass it on` that type in place of its type parameter.
 
 ---
 
