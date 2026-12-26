@@ -1,0 +1,23 @@
+-- legalese/l4-ide#1415: a price that holds an assumed term, or applies an assumed function, is not known, and is not failed either: the act is tried with the
+-- expression it was read back as, and the contract fulfils it. (Refusing it, as a value that fails is refused, would have untried what a run does.)
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+ASSUME `agreed price` IS A NUMBER
+ASSUME `the fee for` IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`sale` price MEANS
+  PARTY buyer
+  MUST pay price
+  WITHIN 30
+
+-- a value that computes with an assumed term
+#TRACE (`sale` (`agreed price` PLUS 1)) AT 0 WITH
+-- an assumed function applied
+#TRACE (`sale` (`the fee for` 3)) AT 0 WITH
+-- the plain assumed term
+#TRACE (`sale` `agreed price`) AT 0 WITH

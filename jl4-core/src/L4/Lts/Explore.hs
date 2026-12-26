@@ -1721,24 +1721,30 @@ exprKey e = (prettyLayout e, [ r | Lit _ (NumericLit _ r) <- subExprs e ], map g
 -- (@l4 lts@ lists the same stop as the reason, and exits 0). Any other
 -- failure (a division by zero) is the reason the deadline is not known, and
 -- the tick is listed as untried with it.
-exploreClosed :: Rig -> ReadSites -> IORef (Map ExprKey (Either Text (Value NF))) -> IORef (Map ExprKey (Maybe Rational)) -> IORef (Map ExprKey Text) -> Closed
-exploreClosed rig sites cache placed limitStops = (closedIn rig) {clEval = Just evalCached, clReads = sites.rsReads, clPlace = Just placeCached}
+exploreClosed :: Rig -> ReadSites -> IORef (Map ExprKey (Either Text (Value NF))) -> IORef (Map ExprKey (Maybe Rational)) -> IORef (Map ExprKey Operand) -> Closed
+exploreClosed rig sites cache placed operands = (closedIn rig) {clEval = Just evalCached, clOperand = Just operandCached, clReads = sites.rsReads, clPlace = Just placeCached}
   where
+    -- an operand of an act that failed, a stop at a limit included, fails again from here, and
+    -- is not run again at each state
+    operandCached e = do
+      let key = exprKey e
+      known <- Map.lookup key <$> readIORef operands
+      case known of
+        Just v -> pure v
+        Nothing -> do
+          v <- operandOf <$> evalInModule rig e
+          modifyIORef' operands (Map.insert key v)
+          pure v
     evalCached e = do
       let key = exprKey e
       known <- Map.lookup key <$> readIORef cache
-      stop <- Map.lookup key <$> readIORef limitStops
       case known of
         Just v -> pure v
-        -- an expression that stopped at a limit stops again, and is not run to the limit once more
-        Nothing | Just why <- stop -> throwIO (LimitStopped why)
         Nothing -> do
           r <- evalInModule rig e
           case r of
-            Just (ReducedErrored exc) | isLimitStop exc -> do
-              let why = "working out a deadline: " <> Text.unwords (prettyEvalException exc)
-              modifyIORef' limitStops (Map.insert key why)
-              throwIO (LimitStopped why)
+            Just (ReducedErrored exc) | isLimitStop exc ->
+              throwIO (LimitStopped ("working out a deadline: " <> Text.unwords (prettyEvalException exc)))
             _ -> do
               let v = outcomeValue r
               modifyIORef' cache (Map.insert key v)
@@ -2320,7 +2326,7 @@ newExplorerWith :: Map Text (Set Rational, Set Rational) -> ExploreOptions -> Re
 newExplorerWith hint opts sites rig0 start = do
   cache <- newIORef Map.empty
   placedTimes <- newIORef Map.empty
-  stoppedAtLimit <- newIORef Map.empty
+  operandCache <- newIORef Map.empty
   records <- newIORef []
   held <- newIORef Map.empty
   late <- newIORef Map.empty
@@ -2334,7 +2340,7 @@ newExplorerWith hint opts sites rig0 start = do
     , exRig = rig
     , exStart = start
     , exActionType = contractActionType rig0.rigEntityInfo start.stContract
-    , exClosed = exploreClosed rig sites cache placedTimes stoppedAtLimit
+    , exClosed = exploreClosed rig sites cache placedTimes operandCache
     , exHint = hint
     , exRecords = records
     , exHeld = held
@@ -3323,6 +3329,7 @@ actLabel party action = "PARTY " <> prettyLayout party <> " DOES " <> prettyLayo
 actsOf
   :: Explorer -> Position -> RawObligation NF -> Candidate
   -> IO (Either Text ([Expr Resolved], [(Text, Text, Bool, Maybe Text, Text)]))
+actsOf _ _ _ cand | Just why <- cand.cdRefused = pure (Left why)
 actsOf ex pos raw cand = case cand.cdBound of
   Nothing -> pure case cand.cdHypothetical of
     Right (Act _ a _) -> Right ([a], [])

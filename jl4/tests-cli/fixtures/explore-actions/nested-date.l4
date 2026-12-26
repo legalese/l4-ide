@@ -1,0 +1,21 @@
+-- legalese/l4-ide#1415: the date the buyer acknowledges is another rule's input, which the seller's act forced to a date, a value with no written form. The name that
+-- is left is of the other rule's environment, so the act binds `e` as before, and is not tried.
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  notify HAS day IS A DATE
+  acknowledge HAS day IS A DATE
+
+-- the date the buyer acknowledges is another rule's input, which the seller's act forced
+GIVEN e IS A DATE
+GIVETH DEONTIC Side Action
+`ack` e MEANS PARTY buyer MUST acknowledge e WITHIN 10
+
+GIVEN d IS A DATE
+GIVETH DEONTIC Side Action
+`notice` d MEANS
+  PARTY seller MUST notify d WITHIN 10
+  HENCE `ack` (DATE_FROM_SERIAL (DATE_SERIAL d))
+
+#TRACE (`notice` (DATE_FROM_DMY 1 1 2025)) AT 0 WITH
+  PARTY seller DOES notify (DATE_FROM_DMY 1 1 2025) AT 1

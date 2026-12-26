@@ -2146,6 +2146,33 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitFailure 3
       out `shouldSatisfy` ("approach OF 0, explored from its outset at 0: 47 states, 91 transitions" `isInfixOf`)
       out `shouldSatisfy` ("nothing untried; 0 acts passed over" `isInfixOf`)
+      -- the edges say which act was tried, and no number is written that prints as another
+      out `shouldSatisfy` ("PARTY buyer DOES pay OF (13 DIVIDED BY 27)" `isInfixOf`)
+      out `shouldNotSatisfy` ("0.4444" `isInfixOf`)
+
+    -- the review of legalese/l4-ide#1415: what is not known is not what failed, and a name of another rule's environment is not one the list can see
+    it "explore-actions/assumed-value.l4: a price that holds an assumed term is tried with its expression, and the contract fulfils it (not refused as a failure is)" $ do
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "assumed-value.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("buyer does pay OF (`agreed price` PLUS 1) now (at 0) \8594 fulfilled" `isInfixOf`)
+      lout `shouldSatisfy` ("buyer does pay OF (`the fee for` OF 3) now (at 0) \8594 fulfilled" `isInfixOf`)
+      lout `shouldNotSatisfy` ("could not be worked out" `isInfixOf`)
+
+    forM_ ["nested-local.l4", "nested-date.l4"] \ file ->
+      it ("explore-actions/" <> file <> ": a name of another rule's environment keeps the sentence it had, and is never tried into an internal error") $ do
+        Output lcode lout _ <- runL4 bin ["lts", actions </> file]
+        lcode `shouldBe` ExitSuccess
+        lout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+        lout `shouldSatisfy` ("the action binds `" `isInfixOf`)
+        Output code sout _ <- runL4 bin ["explore", actions </> file]
+        code `shouldBe` ExitFailure 2
+        sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    it "explore-actions/bound-failing.l4: an act that binds a variable and names an input that fails is refused once, on one line" $ do
+      Output code sout _ <- runL4 bin ["explore", actions </> "bound-failing.l4"]
+      code `shouldBe` ExitFailure 2
+      -- one line: the Coverage line of the first graph has it whole
+      [ l | l <- lines sout, "Coverage:" `isPrefixOf` l, "UNTRIED 1: PARTY buyer MUST settle price how (the value of price could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY)" `isInfixOf` l ] `shouldSatisfy` ((== 1) . length)
 
     it "explore-actions/inexact-value.l4: a value with no terminating decimal is listed as the sum it came to, and one that terminates as the number" $ do
       Output code out _ <- runL4 bin ["explore", actions </> "inexact-value.l4"]
