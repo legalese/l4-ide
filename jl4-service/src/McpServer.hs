@@ -733,7 +733,7 @@ evalResultToToolPayload :: Map Text Text -> ToolOutcome -> Aeson.Value
 evalResultToToolPayload reverseMap = \case
   ToolFailed errMsg -> toolBody (sanitizeFieldNamesInText reverseMap errMsg) True
   ToolRefused refusal -> toolBody (sanitizeFieldNamesInText reverseMap refusal) False
-  ToolAnswered resultVal -> toolBody resultVal False
+  ToolAnswered resultVal -> toolBody (sanitizeWarnings reverseMap resultVal) False
  where
   toolBody content flagged = Aeson.object $
     [ "content" .= [ Aeson.object
@@ -742,6 +742,25 @@ evalResultToToolPayload reverseMap = \case
         ]
       ]
     ] <> [ "isError" .= True | flagged ]
+
+-- | The warnings of an answer (legalese/l4-ide#1390), with the rule's input
+-- names put as the tool lists them, as the text of an error has them
+-- ('sanitizeFieldNamesInText'): a warning that says @did you mean 'factor to
+-- apply'?@ to a caller whose tool lists @factor-to-apply@ names an input it
+-- cannot send. An answer with no warnings is returned as it is, and the rest of
+-- one that has them is not touched.
+sanitizeWarnings :: Map Text Text -> Text -> Text
+sanitizeWarnings reverseMap answer = case Aeson.decodeStrict (Text.Encoding.encodeUtf8 answer) of
+  Just (Aeson.Object o)
+    | Just (Aeson.Object c) <- Aeson.KeyMap.lookup "contents" o
+    , Just (Aeson.Array ws) <- Aeson.KeyMap.lookup "warnings" c ->
+        let put = \case
+              Aeson.String t -> Aeson.String (sanitizeFieldNamesInText reverseMap t)
+              other -> other
+            contents = Aeson.KeyMap.insert "warnings" (Aeson.Array (fmap put ws)) c
+        in Text.Encoding.decodeUtf8 . LBS.toStrict . Aeson.encode . Aeson.Object $
+             Aeson.KeyMap.insert "contents" (Aeson.Object contents) o
+  _ -> answer
 
 -- | Run evaluation for an MCP tool call.
 runMcpEvaluation :: ValidatedFunction -> McpCall -> AppM ToolOutcome

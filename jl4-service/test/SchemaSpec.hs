@@ -37,6 +37,25 @@ spec = do
               >>= at "schemas" >>= at "BatchResponse" >>= at "properties" >>= at "report"
         (report >>= at "enum") `shouldBe` Just (Aeson.toJSON ["default" :: Text.Text])
 
+    -- legalese/l4-ide#1390: an answer says what it was given despite, and a
+    -- response with nothing to say is the bytes it was before there was a field.
+    describe "ResponseWithReason warnings" do
+      let answer ws = ResponseWithReason
+            { fnResult = Map.fromList [("value", FnLitInt 6)], reasoning = emptyTree
+            , graphviz = Nothing, presumed = [], warnings = ws }
+          said = "Unknown parameter 'factro' (did you mean 'factor'?). A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name" :: Text.Text
+          bare = [ "result" Aeson..= Aeson.object ["value" Aeson..= (6 :: Int)], "presumed" Aeson..= ([] :: [Text.Text]) ]
+      it "has no warnings key at all when there are none, as before" do
+        Aeson.toJSON (answer []) `shouldBe` Aeson.object bare
+        Aeson.toJSON (SimpleResponse (answer [])) `shouldBe` Aeson.object
+          [ "tag" Aeson..= ("SimpleResponse" :: Text.Text), "contents" Aeson..= Aeson.object bare, "report" Aeson..= ("default" :: Text.Text) ]
+        show (Aeson.encode (answer [])) `shouldNotContain` "warnings"
+      it "writes the warnings when there are some, and reads them back" do
+        Aeson.toJSON (answer [said]) `shouldBe` Aeson.object (bare <> ["warnings" Aeson..= [said]])
+        Aeson.fromJSON (Aeson.toJSON (answer [said])) `shouldBe` Aeson.Success (answer [said])
+      it "reads a response written before the field, as one with none" do
+        Aeson.fromJSON (Aeson.object bare) `shouldBe` Aeson.Success (answer [])
+
     describe "Param Schema" do
       describe "FnLiteral" do
         Hspec.prop "Int" $ \(n :: Integer) ->
@@ -205,7 +224,7 @@ instance Arbitrary Reasoning where
         Q.shuffle (first : rest)
 
 instance Arbitrary ResponseWithReason where
-  arbitrary = ResponseWithReason <$> arbitrary <*> pure emptyTree <*> pure Nothing <*> arbitrary
+  arbitrary = ResponseWithReason <$> arbitrary <*> pure emptyTree <*> pure Nothing <*> arbitrary <*> arbitrary
 
 instance Arbitrary EvaluatorError where
   arbitrary = Q.oneof

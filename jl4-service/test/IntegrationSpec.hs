@@ -2161,6 +2161,108 @@ spec = describe "integration" do
           (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int), "timout" Aeson..= (5 :: Int)], "unused flag" Aeson..= uncertain])
         expectError wrapped "Unknown field 'cfg.timout' (did you mean 'cfg.timeout'?)"
 
+    -- legalese/l4-ide#1390, assumed, not ruled, 2026-12-26 (GM, for Meng;
+    -- decided by Claude, pending Meng's review): an argument that matches no
+    -- input is no longer ignored in silence. Where an input left out takes its
+    -- default it is refused as review M1 refuses it (the test above); with
+    -- presumption hard it is refused wherever it is; otherwise the answer is
+    -- what it was and carries a `warnings` entry for each such name, which is
+    -- left out of the JSON when there is none.
+    describe "an argument that matches no input (legalese/l4-ide#1390)" do
+      let scaleSource =
+            [ ("scale.l4", Text.unlines
+                [ "@export default scale"
+                , "GIVEN base IS A NUMBER"
+                , "      factor IS A MAYBE NUMBER"
+                , "      `unused flag` IS A BOOLEAN"
+                , "GIVETH A NUMBER"
+                , "`scale it` MEANS"
+                , "  base TIMES (CONSIDER factor"
+                , "                WHEN NOTHING THEN 3"
+                , "                WHEN JUST f THEN f)"
+                ])
+            ]
+          -- a request the direct path answers, and one a `{}` sends to the wrapper
+          direct more = ["base" Aeson..= (10 :: Int), "unused flag" Aeson..= False] <> more
+          wrapped more = ["base" Aeson..= (10 :: Int), "unused flag" Aeson..= uncertain] <> more
+          paths = [("direct", direct), ("wrapper", wrapped)]
+          ignoredText name guess =
+            "Unknown parameter '" <> name <> "'" <> guess
+              <> ". A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name"
+          factroGuess = " (did you mean 'factor'?)"
+          answered what resp = assertSuccess resp \r ->
+            (what :: String, Map.lookup "value" r.fnResult, r.presumed) `shouldBe` (what, Just (FnLitInt 30), ["factor"])
+          warningsOfResp resp = case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
+            Just (SimpleResponse r) -> r.warnings
+            other -> error ("not an answer: " <> show other)
+
+      it "answers as it did, and says which name it ignored, on the direct path and the wrapper path" do
+        withServiceFromSources "unk-soft" scaleSource \baseUrl mgr ->
+          forM_ paths \(path, inputs) -> do
+            resp <- evalFunction baseUrl mgr "unk-soft" "scale it" (args (inputs ["factro" Aeson..= (2 :: Int)]))
+            answered path resp
+            warningsOfResp resp `shouldBe` [ignoredText "factro" factroGuess]
+
+      it "guesses nothing for a name that is near no input, and says one thing for each name" do
+        withServiceFromSources "unk-two" scaleSource \baseUrl mgr ->
+          forM_ paths \(path, inputs) -> do
+            resp <- evalFunction baseUrl mgr "unk-two" "scale it"
+              (args (inputs ["factro" Aeson..= (2 :: Int), "colour" Aeson..= ("red" :: Text)]))
+            answered path resp
+            warningsOfResp resp `shouldBe` [ignoredText "colour" "", ignoredText "factro" factroGuess]
+
+      it "is refused with presumption hard, naming the name, on the direct path and the wrapper path" do
+        withServiceFromSources "unk-hard" scaleSource \baseUrl mgr ->
+          forM_ paths \(_, inputs) -> do
+            resp <- evalFunction baseUrl mgr "unk-hard" "scale it" (hard (inputs ["factro" Aeson..= (2 :: Int)]))
+            expectError resp "Unknown parameter 'factro' (did you mean 'factor'?). Presumption is hard, so a name that matches no input is refused rather than ignored"
+
+      it "has no warnings key at all when every name is an input, as before" do
+        withServiceFromSources "unk-none" scaleSource \baseUrl mgr ->
+          forM_ paths \(path, inputs) -> forM_ [args (inputs []), hard (inputs ["factor" Aeson..= (2 :: Int)])] \body -> do
+            resp <- evalFunction baseUrl mgr "unk-none" "scale it" body
+            statusCode' resp `shouldBe` 200
+            let contents = case decodeObject (responseBody resp) >>= Aeson.KeyMap.lookup "contents" of
+                  Just (Aeson.Object c) -> c
+                  other -> error (path <> ": no contents: " <> show other)
+            Aeson.KeyMap.member "warnings" contents `shouldBe` False
+            show (responseBody resp) `shouldNotContain` "warnings"
+
+      it "reaches an MCP caller in the answer, and refuses there with presumption hard" do
+        withServiceFromSources "unk-mcp" scaleSource \baseUrl mgr -> do
+          let call more = Aeson.object (direct ["factro" Aeson..= (2 :: Int)] <> more)
+          soft <- askMcpFull baseUrl mgr "unk-mcp" "scale it" (call [])
+          case soft of
+            Right r -> r.warnings `shouldBe` [ignoredText "factro" factroGuess]
+            Left msg -> expectationFailure ("refused: " <> Text.unpack msg)
+          refused <- askMcpFull baseUrl mgr "unk-mcp" "scale it" (call ["presumption" Aeson..= ("hard" :: Text)])
+          case refused of
+            Left msg -> msg `shouldSatisfy` Text.isInfixOf "Presumption is hard, so a name that matches no input is refused"
+            Right r -> expectationFailure ("answered: " <> show r)
+
+      -- An MCP tool lists a spaced input as the tool's schema spells it, and an
+      -- error's text is put in those words; so is a warning, or the guess in it
+      -- would name an input the caller cannot send.
+      it "names the nearest input as the MCP tool lists it" do
+        withServiceFromSources "unk-mcp-spaced" [("spaced.l4", Text.unlines
+          [ "@export default scale"
+          , "GIVEN base IS A NUMBER"
+          , "      `factor to apply` IS A MAYBE NUMBER"
+          , "GIVETH A NUMBER"
+          , "`scale it` MEANS"
+          , "  base TIMES (CONSIDER `factor to apply`"
+          , "                WHEN NOTHING THEN 3"
+          , "                WHEN JUST f THEN f)"
+          ])] \baseUrl mgr -> do
+          viaRest <- evalFunction baseUrl mgr "unk-mcp-spaced" "scale it"
+            (args ["base" Aeson..= (10 :: Int), "factor to aply" Aeson..= (2 :: Int)])
+          warningsOfResp viaRest `shouldBe` [ignoredText "factor to aply" " (did you mean 'factor to apply'?)"]
+          viaMcp <- askMcpFull baseUrl mgr "unk-mcp-spaced" "scale it"
+            (Aeson.object ["base" Aeson..= (10 :: Int), "factor-to-aply" Aeson..= (2 :: Int)])
+          case viaMcp of
+            Right r -> r.warnings `shouldBe` [ignoredText "factor-to-aply" " (did you mean 'factor-to-apply'?)"]
+            Left msg -> expectationFailure ("refused: " <> Text.unpack msg)
+
     -- Review M2 (decided overnight 2026-10-02, pending Meng's review): {} on
     -- a record input is null, so it is refused by name, as in l4 batch.
     it "refuses {} on a record input by name" do

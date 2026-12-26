@@ -348,6 +348,11 @@ buildComponents = Aeson.object
                           , "items" .= Aeson.object ["type" .= ("string" :: Text)]
                           , "description" .= ("The defaults the answer rests on" :: Text)
                           ]
+                      , "warnings" .= Aeson.object
+                          [ "type" .= ("array" :: Text)
+                          , "items" .= Aeson.object ["type" .= ("string" :: Text)]
+                          , "description" .= ("One entry for each name in the request's arguments that matches no input of the rule: the name is ignored and the answer does not use it. Left out when there is none. With presumption hard such a request is refused instead, and a refusal has no warnings" :: Text)
+                          ]
                       ]
                   ]
               , "report" .= reportSchema

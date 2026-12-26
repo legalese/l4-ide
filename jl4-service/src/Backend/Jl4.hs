@@ -1085,27 +1085,37 @@ inputDefaults m decide@(MkDecide _ (MkTypeSig _ (MkGivenSig _ otns) _) _ _) =
     binders = sectionBinders m
     nameText r = rawNameToText (rawName (getActual r))
 
--- | Where an input left out of the request takes its default (presumption
--- soft), an argument that names no input is refused, naming it and the
--- nearest input, rather than ignored: it may misspell the input left out,
--- which would otherwise take its default with no error (review M1; decided
--- overnight 2026-10-02, pending Meng's review, spec §4.1). Where no default is
--- taken, an unknown argument is ignored as before. Checked once for the
--- request's top level on every path; the decoders check the records inside.
+-- | What a request's top-level arguments that name no input come to, once for
+-- the request on every path ('L4.Presumption.UnknownName'): the decoders check
+-- the records inside.
+--
+-- Where an input left out of the request takes its default (presumption
+-- soft), such an argument is refused, naming it and the nearest input, rather
+-- than ignored: it may misspell the input left out, which would otherwise take
+-- its default with no error (review M1; decided overnight 2026-10-02, pending
+-- Meng's review, spec §4.1). With presumption hard it is refused wherever it
+-- is. Otherwise it is ignored as before, and the answer carries one warning for
+-- each, the list this returns (legalese\/l4-ide#1390; the second and third are
+-- assumed, not ruled, 2026-12-26: decided by Claude, pending Meng's review,
+-- spec §4.1).
 refuseUnknownArguments
   :: Monad m
   => Presumption
   -> Map Text (Expr Resolved)   -- ^ the defaults a request may leave an input out for
   -> [Text]                     -- ^ the inputs, in declaration order
   -> [(Text, Maybe FnLiteral)]
-  -> ExceptT EvaluatorError m ()
-refuseUnknownArguments presumption defaults inputs params =
-  when (tookDefault && not (null unknown)) $
-    throwError $ InterpreterError $
+  -> ExceptT EvaluatorError m [Text]
+refuseUnknownArguments presumption defaults inputs params
+  | null unknown = pure []
+  | presumption == PresumeHard = throwError $ InterpreterError $
+      unknownNamesText UnknownRefusedHard "parameter" [ (k, nearbyName k inputs) | k <- unknown ]
+  | tookDefault = throwError $ InterpreterError $
       unrecognisedMessage "parameter" [ (k, nearestName k inputs) | k <- unknown ]
+  | otherwise = pure
+      [ unknownNamesText UnknownIgnored "parameter" [ (k, nearbyName k inputs) ] | k <- unknown ]
   where
     given       = map fst params
-    tookDefault = presumption == PresumeSoft && any (`notElem` given) (Map.keys defaults)
+    tookDefault = any (`notElem` given) (Map.keys defaults)
     unknown     = [ k | k <- given, k `notElem` inputs ]
 
 -- | A function's inputs in declaration order: its GIVENs, then the ASSUMEs
@@ -1193,7 +1203,7 @@ evaluateWithCompiled filepath fnDecl compiled sourceText modContext params0 trac
       assumeNameOf r = rawNameToText (rawName (getActual r))
       assumeValues = [(assumeNameOf r, join $ Map.lookup (assumeNameOf r) inputMap) | (r, _) <- assumeRefs]
 
-  refuseUnknownArguments presumption
+  warnings <- refuseUnknownArguments presumption
     (inputDefaults compiled.compiledModule compiled.compiledDecide)
     (inputNames compiled.compiledModule compiled.compiledDecide) params
 
@@ -1203,7 +1213,9 @@ evaluateWithCompiled filepath fnDecl compiled sourceText modContext params0 trac
   -- kept as a value: inside a record or list ('requiresWrapperEvaluation'). A
   -- parameter left out, or a top-level @null@, stays on the direct path, and
   -- so do the ASSUMEs, which 'evaluateDirectAST' binds by 'rewriteModuleAssumes'.
-  if requiresWrapperEvaluation (fullParams ++ assumeValues)
+  -- The answer carries what the request sent that no input takes, whichever
+  -- path answered it.
+  answer <- if requiresWrapperEvaluation (fullParams ++ assumeValues)
     then do
       -- A top-level @null@ is refused wherever the request goes: a @{}@ or a
       -- nested @null@ elsewhere in it must not hand it to a wrapper where a
@@ -1211,6 +1223,7 @@ evaluateWithCompiled filepath fnDecl compiled sourceText modContext params0 trac
       refuseTopLevelNulls presumption compiled inputMap
       evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceLevel includeGraphViz presumption
     else evaluateDirectAST compiled inputMap assumeRefs traceLevel includeGraphViz presumption
+  pure answer { warnings }
 
 -- | Refuse every top-level @null@ for an input that is not a @MAYBE@, in the
 -- words the direct path uses ('rootInputExpr': @Parameter 'p' is null, which
@@ -1566,6 +1579,7 @@ handleEvalResultDirect undeclared ei result trace traceLevel includeGraphViz mMo
                 trace
             else Nothing
       , presumed = presumed
+      , warnings = []
       }
 
 -- | An out-of-scope error for a name that an expression reads is not an error
@@ -2035,7 +2049,7 @@ createFunction filepath fnDecl fnImpl moduleContext = do
                     (binderParamTypes0, assumeParamTypes) = splitAssumeParams tcRes.module' funDecide
                     plan = wrapperPlan presumption tcRes.module' funDecide params'
                              (givenParamTypes, binderParamTypes0, assumeParamTypes)
-                refuseUnknownArguments presumption (inputDefaults tcRes.module' funDecide)
+                warnings <- refuseUnknownArguments presumption (inputDefaults tcRes.module' funDecide)
                   (inputNames tcRes.module' funDecide) params'
 
                 -- 3. Filter IDE directives from the original source text
@@ -2057,13 +2071,14 @@ createFunction filepath fnDecl fnImpl moduleContext = do
                 (errs, mEvalRes) <- evaluateModule presumption filepath l4Program moduleContext
 
                 -- 8. Handle result
-                case mEvalRes of
+                answer <- case mEvalRes of
                   Nothing -> throwError $ InterpreterError (mconcat errs)
                   Just [r@Eval.MkEvalDirectiveResult{result}] ->
                     handleEvalResult (undeclaredNamesOf moduleContext [] tcRes) tcRes.entityInfo result (wrapperTrace tcRes.module' funDecide r) fnDecl.name genCode plan.wpArguments traceLevel includeGraphViz tcRes.module'
                       (wrapperPresumed plan r.presumed)
                   Just [] -> throwError $ InterpreterError "L4: No #EVAL found in the program."
                   Just _xs -> throwError $ InterpreterError "L4: More than ONE #EVAL found in the program."
+                pure answer { warnings }
             }
       pure (runFn, Nothing)
 
