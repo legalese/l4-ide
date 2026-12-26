@@ -148,7 +148,7 @@ The value
   Withdrawn
 reached a CONSIDER that has no branch for it.
 Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
-The typechecker's exhaustiveness warning lists all missing branches.
+If the CONSIDER has a warning, it lists the branches still needed.
 ```
 
 A rule written as clauses fails the same way, with "No clause of `describe` matches these inputs." and the value it could not match. `l4 run` exits non-zero when any directive fails this way. The warning exists so you find the hole before an applicant does.

@@ -194,6 +194,7 @@ inlineGeneratedLets = transformOf (gplate @(Expr Resolved)) \ case
       PmFallthrough _ -> True
       PmUnreachable _ -> True
       PmConsider{}    -> False
+      PmFieldRead{}   -> False
     substitute defs = transformOf (gplate @(Expr Resolved)) \ case
       App site r [] | Just rhs <- lookup (getUnique r) defs -> withTypeOfSite site rhs
       e -> e

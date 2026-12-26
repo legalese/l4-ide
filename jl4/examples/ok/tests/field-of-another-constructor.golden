@@ -1,0 +1,50 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+field-of-another-constructor.l4:34:3-35:33:
+  I found a problem while checking the definition of `only a delivery`:
+    The following branches still need to be considered:
+    
+      WHEN payment `_` `_` THEN
+      WHEN refund `_` THEN
+    
+field-of-another-constructor.l4:40:3-41:50:
+  I found a problem while checking the definition of `only a delivery first`:
+    The following branches still need to be considered:
+    
+      WHEN (payment `_` `_`) FOLLOWED BY `_` THEN
+      WHEN (refund `_`) FOLLOWED BY `_` THEN
+    
+field-of-another-constructor.l4:44:1-35:
+  "Ann"
+field-of-another-constructor.l4:45:1-31:
+  "late"
+field-of-another-constructor.l4:46:1-33:
+  0
+field-of-another-constructor.l4:49:1-26:
+  `delivery` has no field `payer`: only `payment` has.
+  Use a CONSIDER with a branch for `payment`, and say what the answer is for the others.
+field-of-another-constructor.l4:50:1-33:
+  `refund` has no field `payer`: only `payment` has.
+  Use a CONSIDER with a branch for `payment`, and say what the answer is for the others.
+field-of-another-constructor.l4:51:1-33:
+  `payment` has no field `reason`: only `refund` has.
+  Use a CONSIDER with a branch for `refund`, and say what the answer is for the others.
+field-of-another-constructor.l4:54:1-42:
+  The value
+    payment OF 5, "Ann"
+  reached a CONSIDER that has no branch for it.
+  Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
+  If the CONSIDER has a warning, it lists the branches still needed.
+field-of-another-constructor.l4:55:1-51:
+  The value
+    payment OF (...), "Ann"
+  reached a CONSIDER that has no branch for it.
+  Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
+  If the CONSIDER has a warning, it lists the branches still needed.
+field-of-another-constructor.l4:56:1-63:
+  The value
+    LIST refund OF "late", ...
+  reached a CONSIDER that has no branch for it.
+  Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
+  If the CONSIDER has a warning, it lists the branches still needed.

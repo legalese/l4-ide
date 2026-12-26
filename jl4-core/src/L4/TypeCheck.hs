@@ -1159,16 +1159,23 @@ checkClauseMatrix dec dHead =
                 rpatss <- traverse sequence rpatssM
                 rowsM <- traverse (coverageRow ei families colScruts colTypes) rpatss
                 uncoveredRows families (length colScruts) (any isNothing rowsM) (catMaybes rowsM)
-          case missingRows of
-            Just rows -> do
-              case (rows, hullRange matrix) of
+              withWaitUntils rows =
+                rows <> maybe [] (map (nameOpenColumns matrix) . (`missingWaitUntils` rows)) (traverse sequence rpatssM)
+              warnMissing rows = case (rows, hullRange matrix) of
                 -- The warning must anchor at a real source range; if none
                 -- can be produced at all, do not emit.
                 (_ : _, Just hull) ->
-                  addWarning (PatternClausesMissing hull (getName dHead.rappForm) (length matrix.clauses) (map (renderRow matrix) rows))
+                  addWarning (PatternClausesMissing hull (getName dHead.rappForm) (length matrix.clauses) rows)
                 _ -> pure ()
+          case missingRows of
+            Just rows -> do
+              warnMissing (withWaitUntils (map (renderRow matrix) rows))
               pure (True, byNewName)
-            Nothing -> pure (False, byNewName)
+            Nothing -> do
+              -- A one-clause group's CONSIDERs report a WAITUNTIL themselves,
+              -- as they do the rest where the analysis stands down.
+              when (length matrix.clauses >= 2) (warnMissing (withWaitUntils []))
+              pure (False, byNewName)
         _ -> pure (False, Nothing)
 
     -- | The first clause whose every pattern matches anything, when at least
@@ -1209,6 +1216,13 @@ checkClauseMatrix dec dHead =
         (\ scrutR -> \ case
             CovWild | not matrix.synthesizedScrutinees -> PatVar emptyAnno scrutR
             p -> coverageToPattern p)
+        colScruts
+
+    -- | The same for a row of 'missingWaitUntils'.
+    nameOpenColumns :: PmMatrix -> [Pattern Resolved] -> [Pattern Resolved]
+    nameOpenColumns matrix =
+      zipWith
+        (\ scrutR p -> if isOpen p && not matrix.synthesizedScrutinees then PatVar emptyAnno scrutR else p)
         colScruts
 
     -- | The hull of the clause-head ranges: first head's start to last
@@ -1442,6 +1456,140 @@ coverageToPattern = \ case
   CovWild      -> PatVar emptyAnno underscoreRef
   CovCon c ps  -> PatApp emptyAnno c (map coverageToPattern ps)
   CovLit _ lit -> PatLit emptyAnno lit
+
+-- | The WAITUNTILs that no row of patterns matches, as rows of patterns, less
+-- those that a row already reported as missing would match.
+--
+-- A WAITUNTIL is an event that nobody acted in: its party and its action are
+-- none of the values of the event's party and action types. So a pattern
+-- @EVENT party action time@ matches one only where it takes both as names, and
+-- rows with an EVENT for every party, or for every action, leave it out. No
+-- type lists it, so neither analysis of missing branches can.
+--
+-- Each EVENT that names a party or an action, at any depth of a row, gives one
+-- candidate: the row with a WAITUNTIL there and every name in it open. It is
+-- missing when no row can match it ('canMatch'). That reads only the rows, so
+-- it answers where both analyses stand down: parties of a type declared in
+-- another module, or written with EXACTLY.
+--
+-- In the rows returned, a WAITUNTIL is an application of 'waitUntilRef' to its
+-- time, which is no pattern of the language: 'prettyMissingPattern' writes it
+-- as one that is.
+missingWaitUntils :: [[Pattern Resolved]] -> [[Pattern Resolved]] -> [[Pattern Resolved]]
+missingWaitUntils rows reported =
+  [ candidate
+  | candidate <- nubOrdOn (map (prettyMissingPattern True)) (concatMap withWaitUntil rows)
+  , not (any (and . zipWith canMatch candidate) (rows <> reported))
+  ]
+  where
+    withWaitUntil = putWaitUntil \ party action _ ->
+      if isOpen party && isOpen action then Nothing else Just (PatVar emptyAnno underscoreRef)
+
+-- | The branches of a CONSIDER that match a WAITUNTIL no branch above them
+-- matches, so that they are of use whatever else is above them: after a branch
+-- for every party, @WHEN EVENT party action 5@ is what @WAITUNTIL 5@ gets.
+takingWaitUntil :: [Branch Resolved] -> [Branch Resolved]
+takingWaitUntil rbranches =
+  [ b
+  | (b, above) <- zip rbranches (List.inits [ branchRow lhs | MkBranch _ lhs _ <- rbranches ])
+  , let MkBranch _ lhs _ = b
+  , candidate <- taken (branchRow lhs)
+  , not (any (and . zipWith canMatch candidate) above)
+  ]
+  where
+    taken = putWaitUntil \ party action at ->
+      if isOpen party && isOpen action then Just at else Nothing
+
+-- | Every way to put a WAITUNTIL in the place of one EVENT of these patterns,
+-- with every name in them open. The function has the EVENT's party, action and
+-- time, and gives the time of the WAITUNTIL, or 'Nothing' to leave it alone.
+putWaitUntil :: (Pattern Resolved -> Pattern Resolved -> Pattern Resolved -> Maybe (Pattern Resolved)) -> [Pattern Resolved] -> [[Pattern Resolved]]
+putWaitUntil timeFor = inRow
+  where
+    inRow ps =
+      [ map open before <> [p'] <> map open after
+      | (before, p : after) <- zip (List.inits ps) (List.tails ps)
+      , p' <- inPlace p
+      ]
+
+    inPlace = \ case
+      PatApp _ c [party, action, at]
+        | c `sameResolved` eventCRef
+        , Just at' <- timeFor party action at -> [PatApp emptyAnno waitUntilRef [open at']]
+      PatApp _ c ps  -> PatApp emptyAnno c <$> inRow ps
+      PatCons _ p ps -> [ PatCons emptyAnno p' ps' | [p', ps'] <- inRow [p, ps] ]
+      _              -> []
+
+    open = \ case
+      PatVar {}      -> wildcard
+      PatApp _ c ps  -> PatApp emptyAnno c (map open ps)
+      PatCons _ p ps -> PatCons emptyAnno (open p) (open ps)
+      p              -> p
+
+    wildcard = PatVar emptyAnno underscoreRef
+
+-- | Whether a pattern may match a candidate of 'putWaitUntil', which comes
+-- first. A name in the candidate stands for one value that no row spells out,
+-- so a number or a piece of text does not match it. Where the pattern names a
+-- constructor or has an EXACTLY and the candidate a name, it may: a WAITUNTIL
+-- that is missing only for some values of another input is not reported, since
+-- no warning is better than a wrong one.
+canMatch :: Pattern Resolved -> Pattern Resolved -> Bool
+canMatch candidate pat = case (candidate, pat) of
+  (_, PatVar {}) -> True
+  (PatApp _ w [at], PatApp _ c [party, action, at'])
+    | w `sameResolved` waitUntilRef, c `sameResolved` eventCRef
+    -> isOpen party && isOpen action && canMatch at at'
+  (PatApp _ c ps, PatApp _ c' ps')
+    -> c `sameResolved` c' && length ps == length ps' && and (zipWith canMatch ps ps')
+  (PatCons _ p ps, PatCons _ p' ps') -> canMatch p p' && canMatch ps ps'
+  (PatCons {}, PatApp a c [p', ps']) | getUnique c == consUnique -> canMatch candidate (PatCons a p' ps')
+  (PatLit _ l, PatLit _ l') -> litKey l == litKey l'
+  (PatVar {}, PatLit {}) -> False
+  (PatVar {}, _) -> True
+  (PatExpr {}, _) -> True
+  (_, PatExpr {}) -> True
+  _ -> False
+
+-- | Whether a pattern is a name, which matches anything.
+isOpen :: Pattern Resolved -> Bool
+isOpen = \ case
+  PatVar {} -> True
+  _ -> False
+
+-- | The branches of a CONSIDER as rows of 'missingWaitUntils'.
+branchRow :: BranchLhs Resolved -> [Pattern Resolved]
+branchRow = \ case
+  When _ p     -> [p]
+  Otherwise {} -> [PatVar emptyAnno underscoreRef]
+
+-- | Missing branches of a CONSIDER, with one for a WAITUNTIL that neither the
+-- branches nor these match ('missingWaitUntils').
+andWaitUntil :: [Branch Resolved] -> [BranchLhs Resolved] -> [BranchLhs Resolved]
+andWaitUntil rbranches missing =
+  missing <> [ When emptyAnno p | [p] <- missingWaitUntils [ branchRow lhs | MkBranch _ lhs _ <- rbranches ] (map branchRow missing) ]
+
+-- | Warns about a CONSIDER of an event's party, or of its action, that is the
+-- whole body of the branch that names them, @WHEN EVENT party action time THEN
+-- CONSIDER party …@, and has no branch that matches anything. That branch
+-- matches a WAITUNTIL, whose party and action no other pattern matches
+-- ('missingWaitUntils'). Anywhere else in the body a test may have ruled a
+-- WAITUNTIL out first, so nothing is said there. A number or a piece of text
+-- among the branches already asks for an OTHERWISE.
+warnWaitUntilPart :: Branch Name -> Branch Resolved -> Check ()
+warnWaitUntilPart (MkBranch _ _ written) = \ case
+  MkBranch _ (When _ (PatApp _ c [PatVar _ party, PatVar _ action, _])) (Consider _ (Var _ r) inner)
+    | c `sameResolved` eventCRef
+    , Just part <- List.lookup (getUnique r) [(getUnique party, neverMatchesPartyRef), (getUnique action, neverMatchesActRef)]
+    , not (any (any matchesPart . branchRow) [ lhs | MkBranch _ lhs _ <- inner ])
+    -> errorContext (WhileCheckingExpression written) do
+         addWarning (PatternMatchesMissing [When emptyAnno (PatApp emptyAnno part [])])
+  _ -> pure ()
+  where
+    matchesPart = \ case
+      PatVar {} -> True
+      PatLit {} -> True
+      _ -> False
 
 -- | For each constructor, every constructor of its type with its arity, in
 -- declaration order. Built from the same declarations as
@@ -3020,6 +3168,7 @@ checkConsider ec ann e branches t = do
   if withLiteral || engineWithFallback
     then considerWithLiterals (if engineWithFallback then Just ownAnalysis else Nothing) generated leftToClauseMatrix re te rbranches
     else ownAnalysis
+  zipWithM_ warnWaitUntilPart branches rbranches
   pure (Consider ann re rbranches)
   where
     armHasLiteral (MkBranch _ lhs _) = case lhs of
@@ -3066,8 +3215,8 @@ considerWithoutLiterals generated leftToClauseMatrix re te rbranches = do
         family <- Map.lookup (getUnique c) families
         snd <$> List.find (sameResolved c . fst) family
 
-  let redundant = redundantBranches $ annotateRefinement bs
-      missing = nubBy ((==) `on` fmap getUnique) $ expandToPattern arity scrutVar $ normalizeRefinement $ uncoverRefinement bs
+  let redundant = filter (`notElem` takingWaitUntil rbranches) $ redundantBranches $ annotateRefinement bs
+      missing = andWaitUntil rbranches $ nubBy ((==) `on` fmap getUnique) $ expandToPattern arity scrutVar $ normalizeRefinement $ uncoverRefinement bs
 
   -- Skip pattern analysis warnings for primitive types (NUMBER, STRING, DATE)
   -- because the analysis is designed for algebraic data types with known constructors.
@@ -3136,11 +3285,11 @@ considerWithLiterals ifGivenUp generated leftToClauseMatrix re te rbranches = do
       uncovered = do
         rowsM <- sequence arms
         uncoveredRows families 1 (any isNothing rowsM) [ [p] | Just p <- rowsM ]
-      missing = maybe [] (map missingArm) uncovered
+      missing = andWaitUntil rbranches (maybe [] (map missingArm) uncovered)
       missingArm = \ case
         [p] | not (isWildcard p) -> When emptyAnno (coverageToPattern p)
         _ -> Otherwise emptyAnno
-      redundant = case sequence arms of
+      redundant = filter (`notElem` takingWaitUntil rbranches) case sequence arms of
         Just rowsM ->
           [ b
           | (i, b, Just p) <- List.zip3 [0 ..] rbranches rowsM
@@ -6264,6 +6413,7 @@ prettyCheckWarning = \ case
     <>
     map (("  " <>) . prettyMissingBranchLhs) b
     <> [ "" ]
+    <> waitUntilNote "branch" [ p | When _ p <- b ]
   PatternClausesMissing _ headName clauseCount rows ->
     [ (if clauseCount == 1 then "This clause does not cover all cases." else "This multi-clause definition does not cover all cases.")
         <> " The following clauses are still needed:"
@@ -6271,6 +6421,7 @@ prettyCheckWarning = \ case
     <>
     map (("  " <>) . prettyMissingClauseLhs headName) rows
     <> [ "" ]
+    <> waitUntilNote "clause" (concat rows)
   PatternClauseUnreachable _ headName (AfterClauseBindingNewName names k) ->
     [ "This clause of " <> quotedName headName <> " is never used"
         <> (case k of
@@ -6390,8 +6541,31 @@ prettyCheckWarning = \ case
 -- @1.5@ and break a long pattern over lines.
 prettyMissingBranchLhs :: BranchLhs Resolved -> Text
 prettyMissingBranchLhs = \ case
+  When _ p | Just _ <- waitUntilPartNamed p -> prettyMissingPattern False p
   When _ p    -> "WHEN " <> prettyMissingPattern False p <> " THEN"
   o@Otherwise {} -> prettyLayout o
+
+-- | Why a branch or a clause is still needed after one for every party, or for
+-- every action, where one of these patterns stands for a WAITUNTIL
+-- ('missingWaitUntils', 'warnWaitUntilPart').
+waitUntilNote :: Text -> [Pattern Resolved] -> [Text]
+waitUntilNote kind ps
+  | part : _ <- mapMaybe waitUntilPartNamed ps =
+      [ "The event may be a WAITUNTIL, which nobody acted in: its " <> part <> " is none that a " <> kind <> " can name." ]
+  | any holdsWaitUntil ps =
+      [ "A WAITUNTIL is an event too. Nobody acted in it, so a " <> kind <> " that names a party or an action does not match it." ]
+  | otherwise = []
+  where
+    holdsWaitUntil = any (`sameResolved` waitUntilRef) . toList
+
+-- | The word for a WAITUNTIL's party or action, if this pattern stands for one
+-- ('warnWaitUntilPart').
+waitUntilPartNamed :: Pattern Resolved -> Maybe Text
+waitUntilPartNamed = \ case
+  PatApp _ r []
+    | r `sameResolved` neverMatchesPartyRef -> Just "party"
+    | r `sameResolved` neverMatchesActRef   -> Just "action"
+  _ -> Nothing
 
 -- | A branch the drafter wrote, for a warning about it: the pattern through
 -- 'prettyMissingPattern', so that a number prints as the branch spells it,
@@ -6417,11 +6591,22 @@ prettyMissingClauseLhs headName row =
 -- | Render a synthesized pattern as valid, pasteable L4. The generic
 -- layout printer is not suitable here: it does not parenthesize nested
 -- non-nullary constructor patterns (@wa JUST `_`@ instead of
--- @wa (JUST `_`)@).
+-- @wa (JUST `_`)@). A WAITUNTIL of 'missingWaitUntils' is written as the
+-- pattern that matches it, an EVENT with its party and action open.
 prettyMissingPattern :: Bool -> Pattern Resolved -> Text
-prettyMissingPattern = go
+prettyMissingPattern nested0 = go nested0 . writable
   where
+    writable = \ case
+      PatApp a c [at] | c `sameResolved` waitUntilRef -> PatApp a eventCRef [wildcard, wildcard, at]
+      -- a list, which the analysis lists by its constructor's internal name
+      PatApp a c [p, ps] | getUnique c == consUnique -> PatCons a (writable p) (writable ps)
+      PatApp a c ps  -> PatApp a c (map writable ps)
+      PatCons a p ps -> PatCons a (writable p) (writable ps)
+      p              -> p
+    wildcard = PatVar emptyAnno underscoreRef
+
     go :: Bool -> Pattern Resolved -> Text
+    go _ p | Just _ <- waitUntilPartNamed p = "OTHERWISE"
     go _ p@PatVar {} = prettyLayout p
     go _ p@(PatApp _ _ []) = prettyLayout p
     go nested (PatApp a c ps) =
@@ -6429,9 +6614,9 @@ prettyMissingPattern = go
     -- a number or a piece of text prints as the clauses wrote it; no
     -- parentheses, a negative number included (@Box -1@ parses and matches)
     go _ (PatLit _ lit) = literalAsWritten lit
-    -- cons and expression patterns are never synthesized as missing clauses
-    -- ('coverageToPattern'); fall back to the generic printer just in case
-    go _ p = prettyLayout p
+    -- on one line, where the generic printer would break a long one
+    go nested (PatCons _ p ps) = parensIf nested (go True p <> " FOLLOWED BY " <> go True ps)
+    go nested p@PatExpr {} = parensIf nested (prettyLayout p)
 
     parensIf b txt = if b then "(" <> txt <> ")" else txt
 

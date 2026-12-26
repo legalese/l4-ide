@@ -115,7 +115,8 @@ parseDotRoots out =
   dropQuote t = if "\"" `T.isSuffixOf` t then T.dropEnd 1 t else t
 
 -- | A root's label: the call, a rule of box-drawing dashes, and the outcome,
--- one of "↯ refused: " and the reason, "<error>", or the answer.
+-- one of "↯ refused: " and the reason, "<error>", or the first line of the
+-- answer (formatTraceLabel in L4.EvaluateLazy.GraphViz2 cuts it there).
 dotRoot :: T.Text -> (T.Text, Seen)
 dotRoot label =
   let (call, rest) = T.breakOn "\n" label
@@ -125,7 +126,7 @@ dotRoot label =
   seenOfOutcome o
     | Just r <- T.stripPrefix traceRefusalPrefix o = SeenRefused r
     | o == "<error>" = SeenRaised ""
-    | otherwise = SeenText o
+    | otherwise = SeenFirstLine o
 
 -- | What a trace prints before a refusal's reason, at the step that refuses.
 traceRefusalPrefix :: T.Text
