@@ -54,7 +54,7 @@ not computed by L4's evaluator.
 | `statute.l4`   | the R8 weave: `§`/`§§` headings, inert scaffolding as law text, `@ref` citations, `@export <desc>` → `#[description]`, an enum + `CONSIDER` |
 | `flat-tax.l4`  | a port of `../openfisca/flat-tax.l4`: R11 elides the never-inspected `period` string                                                     |
 | `household.l4` | a port of `../openfisca/household.l4`: `LIST OF` group entity, `sum`∘`map` absorbed by R5, two R11 elisions                              |
-| `tariff.l4`    | `CONSIDER` on an enumeration → `match`, and `TYPICALLY` → a `context` variable with an in-scope default (R10)                             |
+| `tariff.l4`    | `CONSIDER` on an enumeration → `match`                                                                                                    |
 | `registry.l4` | R3's dates: `YMD` to native construction and the lenient `Date day month year` through the emitted day-granular helper (§8.3) |
 | `export-chain.l4` | the `@export`-everything hatch, and a section `GIVEN` threaded transitively as a scope `input` (§8.1.1) |
 | `imports.l4` | the import closure: an imported record, an imported enumeration reached only through that record's field, and an imported helper lowered to a toplevel (R1) |
