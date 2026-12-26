@@ -13,8 +13,8 @@
 -- * The field names of @deadline_missed@ follow the hand-rolled
 --   @serializeBreachReason@ in jl4-service (Backend.Jl4): @eventParty@ /
 --   @eventAction@ / @timestamp@ / @obligationAction@ / @deadline@, plus
---   @obligatedParty@ (which jl4-service currently drops on its own wire). The
---   tag is @type@ here and @reason@ there.
+--   @obligatedParty@ (which jl4-service writes on its own wire too). The tag
+--   is @type@ here and @reason@ there.
 --
 -- * A party or an action that carries data is written in a breach as it is in
 --   a result and by jl4-service: with its field names, @"pay":{"amount":1100}@
@@ -32,6 +32,15 @@
 --   @deadline == timestamp@ on the wire; see the Contract10 'DMustNot'
 --   branch in "L4.EvaluateLazy.Machine".
 --
+-- * When the breach happened: @effective@, the moment it took effect (a
+--   missed deadline, floored at the clock the obligation counts from; a
+--   violating act's stamp; a declared breach's hand-off clock), and
+--   @observed@, the moment it came to light (the stamp of the event that
+--   revealed it). A declared breach evaluated outside any run, or whose hand-off
+--   clock was not a number, has neither, and writes neither.
+--   @serializeBreachReason@ in jl4-service writes the same two keys with the
+--   same meaning.
+--
 -- 'nfToJsonWithFieldNames' also lives here, and is the one export: it calls
 -- the 'ToJSON' instance for any value it does not write itself, so it must be
 -- in the module that holds the instance.
@@ -41,6 +50,7 @@ import Base
 import Data.Aeson (ToJSON(..), object, (.=))
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.Types as Aeson.Types
 import qualified Base.Map as Map
 import Data.Ratio (numerator, denominator)
 import qualified Data.Vector as Vector
@@ -140,9 +150,11 @@ instance ToJSON a => ToJSON (ReasonForBreach a) where
 -- (the first three describe the event that /revealed/ the deadline expiry;
 -- the last three describe the obligation that was missed). The obligation's
 -- action is written as the rule has it, text, whatever the function does.
+-- Both kinds end with the breach's two instants, when it has them
+-- ('breachTiming').
 reasonToJson :: (a -> Aeson.Value) -> ReasonForBreach a -> Aeson.Value
-reasonToJson write = \case
-  DeadlineMissed evParty evAction stamp party action deadline -> object
+reasonToJson write reason = object $ case reason of
+  DeadlineMissed evParty evAction stamp party action deadline _ ->
     [ "type" .= ("deadline_missed" :: Text)
     , "eventParty" .= write evParty
     , "eventAction" .= write evAction
@@ -151,8 +163,17 @@ reasonToJson write = \case
     , "obligationAction" .= prettyLayout action
     , "deadline" .= (fromRational deadline :: Double)
     ]
-  ExplicitBreach mParty mReason -> object
+    <> breachTiming reason
+  ExplicitBreach mParty mReason _ ->
     [ "type" .= ("explicit_breach" :: Text)
     , "party" .= fmap write mParty
     , "reason" .= fmap write mReason
     ]
+    <> breachTiming reason
+
+-- | A breach's two instants: when it took effect and when it came to light
+-- (see the module header). Absent for a declared breach with no instant.
+breachTiming :: ReasonForBreach a -> [Aeson.Types.Pair]
+breachTiming reason =
+  [ "effective" .= (fromRational e :: Double) | Just e <- [breachEffective reason] ]
+  <> [ "observed" .= (fromRational o :: Double) | Just o <- [breachObserved reason] ]

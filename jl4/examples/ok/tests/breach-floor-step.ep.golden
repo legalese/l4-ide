@@ -1,0 +1,35 @@
+-- An obligation entered after its own deadline fails at its entry, and the rule
+-- after it counts from there, even when an event stamped before the entry comes
+-- first. Run in one go or stepped on in two calls of EVALTRACE, the breach is
+-- the same, because the residual keeps the moment the obligation was entered.
+--
+-- `c` is entered at 10 with a WITHIN of -10, so its deadline is 0. An event
+-- stamped -5 comes first, and Bob delivers at 12. The cure under its LEST is due
+-- 3 after the entry, at 13, so 12 is in time and the contract is fulfilled. An
+-- earlier answer, decided on 2026-12-24 and changed on 2026-12-26, counted the
+-- cure from the deadline, at 3, so that 12 was late and `c` was breached.
+
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH A DEONTIC Person Action
+c MEANS PARTY Alice MUST pay WITHIN -10 LEST (PARTY Bob MUST deliver WITHIN 3)
+
+-- one run
+#TRACE c AT 10 WITH
+  PARTY Bob DOES deliver AT -5
+  PARTY Bob DOES deliver AT 12
+
+-- stepped on after the event at -5
+GIVETH A DEONTIC Person Action
+`after the first event` MEANS EVALTRACE c 10 (LIST EVENT Bob deliver (-5))
+
+#EVAL `after the first event`
+#EVAL EVALTRACE `after the first event` (-5) (LIST EVENT Bob deliver 12)
+
+-- with no LEST, the breach says when the obligation was entered
+GIVETH A DEONTIC Person Action
+d MEANS PARTY Alice MUST pay WITHIN -10
+
+#TRACE d AT 10 WITH
+  PARTY Bob DOES deliver AT 12

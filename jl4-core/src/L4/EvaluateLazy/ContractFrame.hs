@@ -59,6 +59,11 @@ data ContractFrame
   -- the clock and events in the list, or answer from the memo of rules already
   -- applied to the same (see 'AppliedKey'). It always sits directly on the
   -- 'RBinOp1' or 'RBinOp2' frame of its compound.
+  | StampBreach StampBreachFrame
+  -- ^ A declared breach with no timing yet has met the @[time, events]@ of the
+  -- hand-off that reached it; the clock is being forced, so the breach can take
+  -- it as its effective instant ('L4.EvaluateLazy.Machine', the @App1@ frame).
+  -- A breach already timed is never stamped again.
   deriving stock Show
 
 -- | What the application of a RAND or ROR operand to a clock and events is
@@ -269,5 +274,12 @@ data RBinOp2 = MkRBinOp2
   , env :: Environment
   , record2 :: [AppliedKey]
     -- ^ the same, for the right operand
+  }
+  deriving stock Show
+
+-- | A declared breach waiting for its hand-off clock ('StampBreach').
+data StampBreachFrame = StampBreachFrame
+  { reason    :: ReasonForBreach Reference -- ^ the breach as it arrived
+  , eventsRef :: Reference                 -- ^ the stream it was handed: a re-offered event at its head revealed it
   }
   deriving stock Show

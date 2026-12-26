@@ -1,0 +1,25 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+breach-floor-step.l4:19:1-21:31:
+  FULFILLED
+breach-floor-step.l4:27:1-30:
+  PARTY Alice MUST pay WITHIN 5 HENCE FULFILLED LEST (PARTY Bob MUST deliver WITHIN 3)
+breach-floor-step.l4:28:1-73:
+  FULFILLED
+breach-floor-step.l4:34:1-35:31:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      deliver
+    at
+      12
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      0
+    but was only entered at, and so failed at
+      10

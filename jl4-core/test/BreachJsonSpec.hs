@@ -16,6 +16,7 @@
 module BreachJsonSpec (spec) where
 
 import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString.Lazy as BSL
 import Data.Foldable (for_)
 import Data.Text (Text)
@@ -70,7 +71,12 @@ written = do
   expectationFailure' message = expectationFailure message >> pure ""
 
 spec :: Spec
-spec = beforeAll written $
+spec = do
+  traceJsonSpec
+  observedSpec
+
+traceJsonSpec :: Spec
+traceJsonSpec = beforeAll written $
   describe "a #TRACE that ends in a breach, as JSON" $ do
     -- DeadlineMissed labels must follow the constructor slots: event
     -- party/action/timestamp, obligated party, obligation action, deadline
@@ -84,6 +90,76 @@ spec = beforeAll written $
       it ("does not write " <> show fragment) \ out ->
         out `shouldSatisfy` (not . (fragment `Text.isInfixOf`))
 
+-- | A declared breach reached by a hand-off is observed at the event that
+-- revealed the miss, also as an operand of a RAND (NOTE [A declared breach in
+-- a RAND is observed at the revealing event] in "L4.EvaluateLazy.Machine").
+observedSpec :: Spec
+observedSpec =
+  describe "when a declared breach was observed, as JSON" $ do
+    it "is the revealing event, for a breach under a LEST and for one in a RAND under a LEST" $ do
+      bs <- breachesOf observedSource
+      [ (field "effective" b, field "observed" b) | b <- bs ]
+        `shouldBe` replicate 2 (Just (Aeson.Number 5), Just (Aeson.Number 20))
+    it "is the hand-off's own clock when no event revealed it" $ do
+      bs <- breachesOf unrevealedSource
+      [ (field "effective" b, field "observed" b) | b <- bs ]
+        `shouldBe` [(Just (Aeson.Number 0), Just (Aeson.Number 0))]
+
+-- | The @breached@ objects among the results of a module, in the order of its
+-- directives, as 'evalDirectiveResultToJsonWithFields' writes them.
+breachesOf :: Text -> IO [Aeson.Value]
+breachesOf source = do
+  evaluated <- l4EvalResultsWith id source
+  case evaluated of
+    Left errors -> expectationFailure ("the module did not check: " <> show errors) >> pure []
+    Right (fields, results) -> pure
+      [ b
+      | r <- results
+      , Just res <- [field "result" (evalDirectiveResultToJsonWithFields fields r)]
+      , Just b <- [field "breached" res]
+      ]
+
+-- | A field of a JSON object.
+field :: Aeson.Key -> Aeson.Value -> Maybe Aeson.Value
+field k = \ case
+  Aeson.Object o -> KeyMap.lookup k o
+  _ -> Nothing
+
+-- | Alice misses 5 and the one event, at 20, reveals it. The declared breach
+-- her LEST reaches takes effect at 5 and is observed at 20, the revealing
+-- event, both bare and as an operand of a RAND.
+observedSource :: Text
+observedSource = Text.unlines
+  [ "DECLARE Person IS ONE OF Alice, Bob"
+  , "DECLARE Action IS ONE OF deliver, noop"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`bare` MEANS PARTY Alice MUST deliver WITHIN 5 LEST BREACH BY Alice"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`in a RAND` MEANS PARTY Alice MUST deliver WITHIN 5 LEST (FULFILLED RAND (BREACH BY Alice))"
+  , ""
+  , "#TRACE `bare` AT 0 WITH"
+  , "    PARTY Alice DOES noop AT 20"
+  , ""
+  , "#TRACE `in a RAND` AT 0 WITH"
+  , "    PARTY Alice DOES noop AT 20"
+  ]
+
+-- | A breach at the top of a run is reached by no event: it takes effect at
+-- the start and is observed there.
+unrevealedSource :: Text
+unrevealedSource = Text.unlines
+  [ "DECLARE Person IS ONE OF Alice"
+  , "DECLARE Action IS ONE OF noop"
+  , ""
+  , "GIVETH A DEONTIC Person Action"
+  , "`bare` MEANS BREACH BY Alice"
+  , ""
+  , "#TRACE `bare` AT 0 WITH"
+  , "    PARTY Alice DOES noop AT 20"
+  ]
+
 expectedFragments :: [Text]
 expectedFragments =
   [ "\"type\":\"deadline_missed\""
@@ -93,6 +169,10 @@ expectedFragments =
   , "\"obligatedParty\":\"Alice\""
   , "\"obligationAction\":\"MUST pay 100\""
   , "\"deadline\":10"
+  -- when the miss took effect (the deadline) and when it came to light (the
+  -- event that revealed it)
+  , "\"effective\":10"
+  , "\"observed\":15"
   -- a party and an action that carry data are written with their field names,
   -- as they are in a `result`
   , "\"eventAction\":{\"pay\":{\"amount\":1100}}"

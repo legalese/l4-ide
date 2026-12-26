@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer, actionText) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer, actionText, serializeBreachReason) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -1726,33 +1726,50 @@ serializeDue _  (Left Nothing)     = pure FnUnknown
 serializeDue _  (Left (Just expr)) = pure $ FnLitString (Print.prettyLayout expr)
 serializeDue ei (Right val)        = valueToFnLiteral ei val
 
--- | Serialize a breach reason to FnLiteral
+-- | Serialize a breach reason to FnLiteral.
+--
+-- It writes @obligatedParty@ for a missed deadline, and when the breach
+-- happened: @effective@, the moment it took effect, and @observed@, the moment
+-- it came to light, as @L4.Evaluate.ValueLazyJSON.reasonToJson@ does. A declared
+-- breach with no instant (one evaluated outside any run, or whose hand-off clock
+-- was not a number) has neither, and writes neither. The tag's key (@reason@
+-- here, @type@ there), a declared breach's tag (@explicit@ against
+-- @explicit_breach@) and its @BECAUSE@ (@detail@ against @reason@) still differ
+-- between the two writers. The jl4-mlir runtime writes the explicit-breach
+-- object too (@jl4-mlir/runtime/jl4-runtime.mjs@, 'deonticBreachToWire'),
+-- without these keys.
 serializeBreachReason :: (Monad m) => EntityInfo -> Eval.ReasonForBreach Eval.NF -> ExceptT EvaluatorError m FnLiteral
-serializeBreachReason ei = \case
-  Eval.DeadlineMissed evParty evAction evTimestamp _oblParty oblAction oblDeadline -> do
+serializeBreachReason ei reason = case reason of
+  Eval.DeadlineMissed evParty evAction evTimestamp oblParty oblAction oblDeadline _ -> do
     evPartyLit <- nfToFnLiteral ei evParty
     evActionLit <- nfToFnLiteral ei evAction
+    oblPartyLit <- nfToFnLiteral ei oblParty
     let oblActionLit = serializeRAction oblAction
-    pure $ FnObject
+    pure $ FnObject $
       [ ("reason", FnLitString "deadline_missed")
       , ("eventParty", evPartyLit)
       , ("eventAction", evActionLit)
       , ("timestamp", FnLitDouble $ fromRational evTimestamp)
+      , ("obligatedParty", oblPartyLit)
       , ("obligationAction", oblActionLit.actionPat)
       , ("deadline", FnLitDouble $ fromRational oblDeadline)
-      ]
-  Eval.ExplicitBreach mParty mReason -> do
+      ] <> timingLits
+  Eval.ExplicitBreach mParty mReason _ -> do
     partyLit <- case mParty of
       Just nf -> nfToFnLiteral ei nf
       Nothing -> pure FnUnknown
     reasonLit <- case mReason of
       Just nf -> nfToFnLiteral ei nf
       Nothing -> pure FnUnknown
-    pure $ FnObject
+    pure $ FnObject $
       [ ("reason", FnLitString "explicit")
       , ("party", partyLit)
       , ("detail", reasonLit)
-      ]
+      ] <> timingLits
+  where
+    timingLits =
+      [ ("effective", FnLitDouble (fromRational e)) | Just e <- [Eval.breachEffective reason] ]
+      <> [ ("observed", FnLitDouble (fromRational o)) | Just o <- [Eval.breachObserved reason] ]
 
 -- ----------------------------------------------------------------------------
 -- L4 helpers

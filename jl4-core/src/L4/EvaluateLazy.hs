@@ -548,15 +548,15 @@ nfAux _d (ValAssumed n)              = pure (MkNF (ValAssumed n))
 nfAux _d (ValEnvironment env)        = pure (MkNF (ValEnvironment env))
 nfAux d (ValBreached r')             = do
   r <- case r' of
-    DeadlineMissed ev'party ev'act ev'timestamp party act deadline -> do
+    DeadlineMissed ev'party ev'act ev'timestamp party act deadline effective -> do
       ev'party' <- evalAndNF d ev'party
       act' <- evalAndNF d ev'act
       party' <- evalAndNF d party
-      pure (DeadlineMissed ev'party' act' ev'timestamp party' act deadline)
-    ExplicitBreach mParty mReason -> do
+      pure (DeadlineMissed ev'party' act' ev'timestamp party' act deadline effective)
+    ExplicitBreach mParty mReason timing -> do
       mParty' <- traverse (evalAndNF d) mParty
       mReason' <- traverse (evalAndNF d) mReason
-      pure (ExplicitBreach mParty' mReason')
+      pure (ExplicitBreach mParty' mReason' timing)
   pure (MkNF (ValBreached r))
 nfAux d (ValROp env op l r) = do
   l' <- traverseAndNF d l

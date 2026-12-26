@@ -4842,6 +4842,30 @@ spec bin = do
         Left e -> fail ("batch row is not JSON: " ++ e ++ "\n" ++ sout ++ "\n" ++ serr)
       objField row "status" `shouldBe` Just (String "success")
 
+    -- A lost RAND or ROR is the breach of the operand whose failure took
+    -- effect first or last, and on a tie the one shown first, and then the left
+    -- one, so what it names does not depend on how a chain is grouped, or on
+    -- what an earlier directive evaluated. `l4 batch` leaves out a #TRACE, so
+    -- only `l4 run` reads these files.
+    describe "l4 run: a breach does not depend on grouping or on what was evaluated first" $ do
+      it "names the same breach for a chain grouped to the left and to the right" $ do
+        runEnv <- jsonEnvelope bin ["run", fixtureDir </> "run-batch-grouping.l4", "--json"]
+        case runBreaches runEnv of
+          [left, right] -> do
+            left `shouldBe` right
+            -- Bob's deposit, due at 5, took effect before Alice's lease, due at 8
+            missedBy left `shouldBe` ("Bob", "5")
+          other -> expectationFailure ("expected two breaches, got " <> show (length other))
+      it "names the same breach for a directive before an #EVAL and after it, and the operand a tie takes" $ do
+        runEnv <- jsonEnvelope bin ["run", fixtureDir </> "run-batch-eval-first.l4", "--json"]
+        case runBreaches runEnv of
+          [c, cb, eb, c', cb', eb'] -> do
+            (c', cb', eb') `shouldBe` (c, cb, eb)
+            -- Alice's rule on both sides; Alice's and Bob's rules due together and
+            -- shown together, where a RAND and an ROR take the left operand
+            map missedBy [c, cb, eb] `shouldBe` [("Alice", "5"), ("Alice", "5"), ("Alice", "5")]
+          other -> expectationFailure ("expected six breaches, got " <> show (length other))
+
     it "streams one NDJSON row per input (default format)" $ do
       Output code sout _ <- runL4 bin ["batch", batchEligFixture, "--inputs", batchDataJson]
       code `shouldBe` ExitSuccess
@@ -6438,3 +6462,24 @@ withFakeService reportsRefused nameServed act = do
             else respond (reply HTTP.status200 (ready name))
         _ -> respond (Wai.responseLBS HTTP.status404 [] "")
   testWithApplication (pure app) \port -> act port uploads
+
+-- | The text of each breach among the results of @l4 run --json@, one string
+-- to a breach, its lines stripped.
+runBreaches :: Value -> [T.Text]
+runBreaches env = case objField env "results" of
+  Just (Array v) ->
+    [ T.unlines (map T.strip (T.lines t))
+    | item <- toList v
+    , Just (String t) <- [objField item "value"]
+    , "DEONTIC BREACHED" `T.isPrefixOf` t
+    ]
+  _ -> []
+
+-- | The party whose deadline a breach says was surpassed, and that deadline:
+-- the words after "surpassed the deadline of party" and after "which was at".
+missedBy :: T.Text -> (T.Text, T.Text)
+missedBy printed = (wordAfter "surpassed the deadline of party", wordAfter "which was at")
+  where
+    wordAfter marker = case drop (length (T.words marker)) (T.words (snd (T.breakOn marker printed))) of
+      w : _ -> w
+      []    -> "(none)"
