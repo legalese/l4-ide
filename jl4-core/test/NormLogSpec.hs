@@ -1661,8 +1661,8 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         let shared =
               [ "c MEANS"
               , "  PARTY Carol MUST pay m WITHIN 10"
-              , "  HENCE (PARTY Alice MUST deliver PROVIDED pending (THE INSTANT) WITHIN 10"
-              , "         HENCE (PARTY Bob MUST pay n PROVIDED NOT pending (THE INSTANT) WITHIN 10))"
+              , "  HENCE (PARTY Alice MUST deliver PROVIDED pending (THE TIME OF THE EVENT) WITHIN 10"
+              , "         HENCE (PARTY Bob MUST pay n PROVIDED NOT pending (THE TIME OF THE EVENT) WITHIN 10))"
               , "GIVEN t IS A NUMBER"
               , "GIVETH A BOOLEAN"
               , "pending t MEANS OUTSTANDING (PARTY _ MUST deliver) AS OF t"
