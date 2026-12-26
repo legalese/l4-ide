@@ -692,6 +692,12 @@ isJsonDecode = \ case
 -- no signature can be given a type parameter of the definition that uses it,
 -- as @DECIDE d IS JSONDECODE …@ is by a CONSIDER on @d@ under
 -- @GIVETH AN EITHER STRING a@ in another definition (measured 2026-11-21).
+-- That ruling stands: such a rule is an ordinary rule, and may leave its types
+-- out. What changed (decided by Claude 2026-12-26, pending Meng's review) is
+-- that a rule that says @IS A TYPE@ cannot leave a type out of its own
+-- ('RuleLeavesTypesOut'), and that a later use of an ordinary rule that was
+-- fixed to such a type variable is reported by name
+-- ('UntypedRuleBoundToTypeVariable') instead of as an internal fault.
 --
 -- Only those that the type of one of its JSONDECODEs mentions are collected,
 -- because they are all that the two passes ask about. Such a name is made in
@@ -735,6 +741,7 @@ checkProgram written = do
   withDeclares rdeclares do
     module' <- separateOverloads written
     warnClauseArityChange module'
+    rejectImportsUnderHeadings module'
     rdecides <- scanFunSigModule module'
     paths <- use #sectionPaths
     withDecides paths rdecides do
@@ -776,6 +783,37 @@ warnClauseArityChange (MkModule _ _ sec) = goSection sec
         _ -> pure ()
       for_ decls \ case
         Section _ sub -> goSection sub
+        _ -> pure ()
+
+-- | An error for each @IMPORT@ that stands below a @§@ heading, at any depth.
+--
+-- The modules a file imports are found from the declarations at the top of its
+-- root section ('L4.Import.Resolution.extractImportNames' reads them with
+-- 'foldTopDecls', which does not go down into a heading), so an @IMPORT@ under
+-- a heading was never read: its module was not looked for, a module that does
+-- not exist checked clean, and a name meant for it could be found in another
+-- import instead (legalese\/l4-ide#1437). The checker does go into headings, so
+-- it is here that the @IMPORT@ is seen. It is still not read, as the
+-- documentation says it is not; it is refused, with the line to move.
+--
+-- An @IMPORT@ lower down with no heading above it is at the top of the root
+-- section, is read, and is not touched. Decided by Claude 2026-12-26, pending
+-- Meng's review.
+rejectImportsUnderHeadings :: Module Name -> Check ()
+rejectImportsUnderHeadings (MkModule _ _ (MkSection _ _ _ _ decls)) =
+  for_ decls \ case
+    Section _ sub -> underHeading sub
+    _ -> pure ()
+  where
+    -- The first heading's range is only for the message: an error is reported
+    -- whether or not a heading has a range.
+    firstHeading = listToMaybe [ r | Section ann _ <- decls, Just r <- [rangeOf ann] ]
+    underHeading (MkSection _ _ _ _ under) =
+      for_ under \ case
+        Import _ (MkImport a n _) ->
+          -- the name as it would be written, with backticks where it needs them
+          addError (ImportUnderHeading (prettyLayout n) (rangeOf a) firstHeading)
+        Section _ sub -> underHeading sub
         _ -> pure ()
 
 -- | One 'RenamedBuiltin' warning for each place a renamed built-in is written
@@ -10081,6 +10119,7 @@ scanFunSigLocalDecl = \ case
 scanFunSigDecide :: Decide Name -> Check FunTypeSig
 scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
   decideErrorContext d do
+    refuseTypesLeftOut d
     (inputsSig, givenInputs) <- clauseInputsAgainstGiven d
     (rappForm, rtysig, extendsTySig) <- checkTermAppFormTypeSigConsistency appForm inputsSig
     unboundInputs <- extendKnownMany extendsTySig (givenInputsInScope givenInputs)
@@ -10117,6 +10156,42 @@ scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
       , arguments = extendsTySig <> extendsAppForm <> unboundInputs
       , mixfixInfo = mMixfix
       }
+
+-- | A rule that says @IS A TYPE@ works for any type, and must write all its
+-- types: its @GIVETH@ and the type of each input (Open Rulings, TYPES, option
+-- 5, ruled 2026-12-26). A type left out of such a rule is settled by the first
+-- use that meets it, to the rule's own type variable, which no caller can
+-- instantiate; the rule then accepts calls at different types as one, and an
+-- ordinary rule it calls is fixed to a type variable that exists nowhere else
+-- ('L4.TypeCheck.Types.getEntityInfo', option 4).
+--
+-- The language fixes no result type: @DECIDE f x IF e@ reads like a test but
+-- takes an @e@ of any type, so a missing @GIVETH@ is always a missing type.
+--
+-- Only the rule that says @IS A TYPE@ itself is held to it: the check reads the
+-- rule's own @GIVEN@. A definition inside one, written without @IS A TYPE@,
+-- is an ordinary rule and may leave its types out; so is a rule under a
+-- section @GIVEN@, which does not write the section's type variable itself.
+-- A rule with several clauses is read by the @GIVEN@ it is written with.
+refuseTypesLeftOut :: Decide Name -> Check ()
+refuseTypesLeftOut (MkDecide _ tysig@(MkTypeSig _ (MkGivenSig _ otns) mgiveth) appForm _)
+  | any declaresType otns
+  , let noGiveth = isNothing mgiveth
+        untyped  = [ n | MkOptionallyTypedName _ n Nothing _ <- otns ]
+  , noGiveth || not (null untyped)
+  = addError (RuleLeavesTypesOut (ruleName tysig appForm) noGiveth untyped)
+  | otherwise = pure ()
+  where
+    declaresType (MkOptionallyTypedName _ _ (Just (Type _)) _) = True
+    declaresType _                                              = False
+    -- A mixfix rule is named at its first keyword, as 'scanFunSigDecide' names
+    -- it, and not by the input that stands first in the line: the line
+    -- @x `is same as` y MEANS …@ defines @is same as@.
+    ruleName sig af@(MkAppForm _ headName args _) =
+      case extractMixfixInfo sig af of
+        Just info
+          | k : _ <- [ n | (n, MixfixKeyword _) <- zip (headName : args) info.pattern ] -> k
+        _ -> headName
 
 -- | The name a mixfix rule's calls refer to, such as @_ plus _@. It carries
 -- the location of the rule's own name, read off a hole as a clause's
@@ -11023,6 +11098,57 @@ prettyCheckError (MissingEntityInfo r)                     =
   , ""
   , "This is an error in this system and should be reported as a bug."
   ]
+prettyCheckError (RuleLeavesTypesOut n noGiveth untyped) =
+  [ "The rule " <> quotedName n
+      <> maybe "" (\ rng -> " (line " <> Text.pack (show rng.start.line) <> ")") (rangeOf n)
+      <> " works for any type, because its GIVEN says IS A TYPE,"
+  , "and a rule that works for any type must write all its types."
+  , ""
+  , "These are missing:"
+  , ""
+  ]
+  <> [ "  the type of its result: write GIVETH A <type> after the GIVEN" | noGiveth ]
+  <> [ "  the type of the input " <> quotedName i <> ": write " <> prettyLayout i <> " IS A <type> in the GIVEN"
+     | i <- untyped ]
+  <>
+  [ ""
+  , "Write the missing type. Such a rule is called at a different type each time,"
+  , "and L4 can check those calls only against the types the rule writes."
+  ]
+prettyCheckError (UntypedRuleBoundToTypeVariable rules tv) =
+  [ case rules of
+      [_] -> "A rule that leaves some of its types out was used, directly or through another rule,"
+      _   -> "Rules that leave some of their types out were used, directly or through other rules,"
+  , "inside a rule that works for any type. That fixed " <> pronoun <> " type to " <> quotedName (getOriginal tv)
+      <> ", a type that exists only inside that rule" <> writtenAt (rangeOf (getOriginal tv)) <> ":"
+  , ""
+  ]
+  <> [ "  " <> prettyResolvedWithRange r | (r, _) <- rules ] <>
+  [ ""
+  , case rules of
+      [_] -> "So it cannot be used anywhere else."
+      _   -> "So they cannot be used anywhere else."
+  ]
+  -- A fixed type cannot mend it: the rule was fixed to the type variable
+  -- because a rule that works for any type passes it a value of that type, so
+  -- only a type parameter of its own fits that call (decided by Claude
+  -- 2026-12-26, pending Meng's review).
+  <> [ "Give " <> oxford (named ordinary) <> " a type parameter of " <> pronoun <> " own and write all " <> pronoun <> " types:"
+       <> " GIVEN a IS A TYPE, the type of each input, and GIVETH with the type of the result."
+     | not (null ordinary) ]
+  <> [ "Give " <> oxford (named assumes) <> (case assumes of { [_] -> " (an ASSUME)"; _ -> " (ASSUMEs)" })
+       <> " a type parameter of " <> pronoun <> " own and write all " <> pronoun <> " types: GIVEN a IS A TYPE, the type of each input, and GIVETH."
+     | not (null assumes) ]
+  <> [ "If " <> (case rules of { [_] -> "it is"; _ -> "they are" }) <> " meant for one type only, the call inside the rule that works for any type is the mistake."
+     ]
+  where
+    pronoun = case rules of { [_] -> "its"; _ -> "their" }
+    ordinary = [ r | (r, False) <- rules ]
+    assumes  = [ r | (r, True) <- rules ]
+    named rs = [ quotedName (getOriginal r) | r <- rs ]
+    writtenAt = \ case
+      Nothing -> ""
+      Just rng -> " (written at " <> prettySrcRange rng <> ")"
 prettyCheckError (DesugarAnnoRewritingError context errorInfo) =
   [ "I could not attach this expression's original text to its parts:"
   , ""
@@ -11056,6 +11182,17 @@ prettyCheckError (EndsBecauseOnNonDefinition what mname _) =
     | what == "an input" = "which is not a definition. A mark speaks for a whole definition, not for one of its inputs: to speak for the definition that reads this input, put the mark on a line of its own above that definition's GIVEN; otherwise remove it."
     | otherwise = "which is not a definition; move it above the definition it is meant for, or remove it."
 prettyCheckError (EndsBecauseNoted n) = cycleNoteText n
+prettyCheckError (ImportUnderHeading modName mimport mheading) =
+  [ "An IMPORT must stand before the first § heading of the file, and this one, IMPORT " <> modName <> ", stands below one, so it is not read."
+  , "The module " <> modName <> " is not looked for, and none of its names come in."
+  , "Move this IMPORT"
+      <> maybe "" (\ l -> " (line " <> Text.textShow l <> ")") (lineOf mimport)
+      <> " to above the first § heading"
+      <> maybe "" (\ l -> ", which is on line " <> Text.textShow l) (lineOf mheading)
+      <> ", or delete it if that module is already imported there."
+  ]
+ where
+  lineOf = fmap (\ r -> r.start.line)
 prettyCheckError (EndsBecauseNeedsReason mname _) =
   [ "@ends-because needs a reason after it, on the same line." <> maybe "" (\ n -> " Here it has none, above `" <> n <> "`.") mname
   , "The reason is what a reader checks: a mark that says the calls end without saying why gives the reader nothing to check, so it is not accepted."

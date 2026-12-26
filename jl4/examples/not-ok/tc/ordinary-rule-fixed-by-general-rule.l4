@@ -1,0 +1,22 @@
+-- An ordinary rule may leave its types out, but one that a rule working for
+-- any type calls is fixed to that rule's type parameter (decided by Claude
+-- 2026-12-26, pending Meng's review).
+--
+-- `helper` has no types written. Called inside `pass it on`, whose input is of
+-- type `a`, `helper` was settled to take and give an `a`, a type that exists
+-- only inside `pass it on`, so the #EVAL below stopped on "This is an error in
+-- this system and should be reported as a bug".
+--
+-- Now the message names `helper`, says where it is, and asks for a type
+-- parameter of its own with all its types written: a fixed type would not fit
+-- the call inside `pass it on`. The mended form is
+-- ok/ordinary-rule-fixed-by-general-rule-mended.l4.
+
+helper x MEANS x
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`pass it on` x MEANS helper x
+
+#EVAL helper 3

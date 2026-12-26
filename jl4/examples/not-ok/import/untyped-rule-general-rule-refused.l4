@@ -1,0 +1,18 @@
+-- The same refusal as `not-ok/tc/ordinary-rule-fixed-by-general-rule.l4`, with
+-- the rule that leaves its types out in another file (decided by Claude
+-- 2026-12-26, pending Meng's review).
+--
+-- `helper` is imported, and its types are not written there. Called inside
+-- `pass it on`, a rule that works for any type, it was settled to a type that
+-- exists only inside `pass it on`, and the #EVAL stopped on "This is an error
+-- in this system and should be reported as a bug". Now the message names
+-- `helper` and the file and line where it is defined.
+
+IMPORT `untyped-rule-lib`
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`pass it on` x MEANS helper x
+
+#EVAL helper 3

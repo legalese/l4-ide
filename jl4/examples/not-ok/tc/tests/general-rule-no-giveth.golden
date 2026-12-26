@@ -1,0 +1,19 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: prelude from general-rule-no-giveth.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from general-rule-no-giveth.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: general-rule-no-giveth.l4
+  Hidden: no
+  Range: 16:1-16:6
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/rule-types-left-out
+  Message:
+    The rule `ident` (line 16) works for any type, because its GIVEN says IS A TYPE,
+    and a rule that works for any type must write all its types.
+
+    These are missing:
+
+      the type of its result: write GIVETH A <type> after the GIVEN
+
+    Write the missing type. Such a rule is called at a different type each time,
+    and L4 can check those calls only against the types the rule writes.

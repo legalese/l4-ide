@@ -244,6 +244,18 @@ data CheckError =
   | CheckWarning CheckWarning
   | IllegalTypeInKindSignature (Type' Resolved)
   | MissingEntityInfo Resolved
+  | RuleLeavesTypesOut Name Bool [Name]
+    -- ^ A rule that says @IS A TYPE@ works for any type, and must write all its
+    -- types (Open Rulings TYPES, options 5 and 4, ruled 2026-12-26). Carries
+    -- the rule, whether its @GIVETH@ is left out, and the inputs written with
+    -- no type.
+  | UntypedRuleBoundToTypeVariable [(Resolved, Bool)] Resolved
+    -- ^ A rule that leaves types out, used, directly or through another rule,
+    -- in a rule that says @IS A TYPE@, had its type fixed to that rule's type
+    -- variable, which exists nowhere else (Open Rulings TYPES, option 4).
+    -- Carries the rules whose type names it, each with whether it is an
+    -- @ASSUME@ of this module (which is asked for its type, not a @GIVETH@),
+    -- and the type variable. It stands where 'MissingEntityInfo' did.
   | DesugarAnnoRewritingError (Expr Name) HoleInfo
   | AmbiguousPhrase Text Text
     -- ^ A phrase that reads more than one way ('L4.TypeCheck.Phrase'): two of
@@ -584,6 +596,14 @@ data CheckError =
     -- input, a section heading or its inputs, a directive, an import, a
     -- timezone), the second names it when it has a name. Only a definition can
     -- carry a reason for its recursion to end.
+  | ImportUnderHeading Text (Maybe SrcRange) (Maybe SrcRange)
+    -- ^ An @IMPORT@ stands below a @§@ heading. Imports are read only from the
+    -- top of the file, before the first heading, so this one is not read: the
+    -- module it names is not looked for and none of its names come in, and,
+    -- until this error, nothing said so (smucclaw\/l4-ide#1136,
+    -- legalese\/l4-ide#1437). Carries the module's name, the range of the
+    -- @IMPORT@ and the range of the file's first heading. Decided by Claude
+    -- 2026-12-26, pending Meng's review.
   | EndsBecauseNeedsReason (Maybe Text) (Maybe SrcRange)
     -- ^ An @\@ends-because@ with nothing after it, or only spaces. The text
     -- names the definition it is above, when there is one in sight. The reason
@@ -1366,6 +1386,8 @@ checkErrorCode = \ case
   CheckWarning w                 -> checkWarningCode w
   IllegalTypeInKindSignature {}  -> "check/invalid-type-parameter"
   MissingEntityInfo {}           -> "check/internal-error"
+  RuleLeavesTypesOut {}          -> "check/rule-types-left-out"
+  UntypedRuleBoundToTypeVariable {} -> "check/untyped-rule-bound-to-type-variable"
   DesugarAnnoRewritingError {}   -> "check/internal-error"
   AmbiguousPhrase {}             -> "check/ambiguous-phrase"
   UnreadablePhrase {}            -> "check/unreadable-phrase"
@@ -1434,6 +1456,8 @@ checkErrorCode = \ case
   EndsBecauseOnNonDefinition {}   -> "check/ends-because-on-non-definition"
   EndsBecauseNeedsReason {}       -> "check/ends-because-needs-reason"
   EndsBecauseNoted {}             -> "lint/ends-because-noted"
+  -- legalese/l4-ide#1437 (code decided by Claude 2026-12-26, pending Meng's review)
+  ImportUnderHeading {}           -> "import/under-heading"
   -- smucclaw/l4-ide#1078 (codes decided by Claude 2026-11-22, pending Meng's review)
   JsonDecodeAtTypeParameter {}       -> "check/jsondecode-at-type-parameter"
   JsonDecodePassedAtTypeParameter {} -> "check/jsondecode-passed-at-type-parameter"
@@ -1557,6 +1581,7 @@ instance HasSrcRange CheckError where
   rangeOf (OutOfScopeError n _)             = rangeOf n
   rangeOf (NameHasNoValueHere n _ _)        = rangeOf n
   rangeOf (TypicallyOnComputedField n)      = rangeOf n
+  rangeOf (RuleLeavesTypesOut n _ _)        = rangeOf n
   rangeOf (MeansOnAlternativeField _ n)     = rangeOf n
   rangeOf (InconsistentNameInSignature n _) = rangeOf n
   rangeOf (InconsistentNameInAppForm n _)   = rangeOf n
@@ -1592,6 +1617,7 @@ instance HasSrcRange CheckError where
   rangeOf (NonassertableOnNonDefinition _ _ mr) = mr
   rangeOf (EndsBecauseOnNonDefinition _ _ mr) = mr
   rangeOf (EndsBecauseNeedsReason _ mr) = mr
+  rangeOf (ImportUnderHeading _ mr _) = mr
   rangeOf (EndsBecauseNoted n) = n.at
   rangeOf (FixityReassociationClash mr _ _) = mr
   rangeOf (CheckWarning (FixityIgnoredNonBinary _ mr)) = mr
@@ -3103,6 +3129,13 @@ toResolved = Optics.toListOf Optics.gplate
 -- ('extendEnv' registers 'environment' and 'entityInfo' together, so every
 -- 'Ref' \/ 'Def' unique has an entry), and we keep reporting it. After this
 -- change, 'MissingEntityInfo' means what its message claims.
+--
+-- One miss is no fault of the checker: the type variable of a rule that says
+-- @IS A TYPE@, met outside that rule, in the type of another rule that left a
+-- type out and was fixed to it by a use inside the rule ('rulesNaming'). It is
+-- reported there, where it is met, as 'UntypedRuleBoundToTypeVariable' naming
+-- that rule, or, where the rule that says @IS A TYPE@ left a type out itself,
+-- not again: 'RuleLeavesTypesOut' has refused it where it is written.
 getEntityInfo :: Resolved -> Check (Maybe CheckEntity)
 getEntityInfo r = do
   ei <- asks (.entityInfo)
@@ -3111,8 +3144,88 @@ getEntityInfo r = do
     Nothing
       | isOutOfScope r -> pure Nothing
       | otherwise      -> do
-          addError (MissingEntityInfo r)
+          (ordinary, owner) <- rulesNaming r
+          case ordinary of
+            _ : _ -> addError (UntypedRuleBoundToTypeVariable ordinary r)
+            -- A rule that says @IS A TYPE@ and left a type out had that type
+            -- fixed to its own type variable, which the call it is met at does
+            -- not instantiate. The rule is refused where it is written
+            -- ('RuleLeavesTypesOut'), and that says what to do.
+            []
+              | owner     -> pure ()
+              | otherwise -> addError (MissingEntityInfo r)
           pure Nothing
+
+-- | The rules in scope whose type, as the check has settled it, names this type
+-- variable although it is out of scope, and so cannot be instantiated: a type
+-- written for a rule that was settled to it, through an inference variable
+-- ('substituteInfVars'). Two kinds, which the answer keeps apart: ordinary rules
+-- that left a type out and had it fixed by their use inside a rule that says
+-- @IS A TYPE@, directly or through another rule (ordered by where each is
+-- written, each with whether it is an @ASSUME@ of this module), and whether any
+-- rule that says @IS A TYPE@ itself did, which is the rule that declares the
+-- variable.
+--
+-- The variable counts only if some rule in scope binds it in its own type
+-- ('Forall'): that is what makes it a type variable that went out of scope.
+-- Any other name that is missing is a fault of the checker, and the answer is
+-- empty, so that it is reported as one.
+--
+-- A type variable a rule writes in its own signature is not a leak, and a
+-- fully written rule has no inference variable to carry one. Run only where
+-- 'getEntityInfo' would otherwise report an internal fault, so it costs nothing
+-- on a check that passes.
+rulesNaming :: Resolved -> Check ([(Resolved, Bool)], Bool)
+rulesNaming r = do
+  ei <- asks (.entityInfo)
+  sigs <- asks (.functionTypeSigs)
+  s  <- use #substitution
+  let u = getUnique r
+      -- any occurrence of the variable, under whatever quantifier
+      anywhere = \ case
+        Type _        -> False
+        TyApp _ n ts  -> getUnique n == u || any anywhere ts
+        Fun _ onts t  -> any (\ (MkOptionallyNamedType _ _ ty) -> anywhere ty) onts || anywhere t
+        Forall _ _ t  -> anywhere t
+        InfVar {}     -> False
+      -- as written: free, or carried in by an inference variable
+      leaks = \ case
+        Type _        -> False
+        TyApp _ n ts  -> getUnique n == u || any leaks ts
+        Fun _ onts t  -> any (\ (MkOptionallyNamedType _ _ ty) -> leaks ty) onts || leaks t
+        Forall _ ns t
+          | u `elem` map getUnique ns -> leaksBound t
+          | otherwise                 -> leaks t
+        InfVar _ _ i  -> maybe False (anywhere . substituteInfVars s) (Map.lookup i s)
+      -- under a quantifier that binds the variable, only an inference variable leaks it
+      leaksBound = \ case
+        Type _        -> False
+        TyApp _ _ ts  -> any leaksBound ts
+        Fun _ onts t  -> any (\ (MkOptionallyNamedType _ _ ty) -> leaksBound ty) onts || leaksBound t
+        Forall _ _ t  -> leaksBound t
+        InfVar _ _ i  -> maybe False (anywhere . substituteInfVars s) (Map.lookup i s)
+      binds = \ case
+        Forall _ ns _ -> u `elem` map getUnique ns
+        _             -> False
+      declared = or [ binds ty | (_, KnownTerm ty _) <- Map.elems ei ]
+      -- the module's own written @ASSUME@s, which are asked for a type, not a GIVETH
+      assumes = Set.fromList
+        [ getUnique n
+        | sig <- Map.elems sigs
+        , Just (TypeInfo _ (Just Assumed)) <- [Optics.view annInfo sig.anno]
+        , MkAppForm _ n _ _ <- [sig.rappForm]
+        ]
+      named =
+        [ (k, n, ty)
+        | declared
+        , (k, (n, KnownTerm ty Computable)) <- Map.toList ei
+        , leaks ty
+        ]
+  pure
+    ( [ (rule, getUnique rule `Set.member` assumes)
+      | (_, rule) <- List.sortOn fst [ (rangeOf n, Def k n) | (k, n, ty) <- named, not (binds ty) ] ]
+    , any (\ (_, _, ty) -> binds ty) named
+    )
 
 -- | Given a substitution from uniques to types, substitute
 -- all occurrences of the given uniques. There's no scoping

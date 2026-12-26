@@ -1,0 +1,10 @@
+-- An IMPORT written lower down, with no § heading above it, is read as it
+-- always was: only an IMPORT below a heading is an error (legalese/l4-ide#1437).
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`plain` n MEANS n TIMES 2
+
+IMPORT prelude
+
+#EVAL sum (LIST 1, 2, 3) PLUS `plain` 4

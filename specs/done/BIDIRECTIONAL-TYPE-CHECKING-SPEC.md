@@ -193,6 +193,9 @@ When checking `JSONDECODE s ⇐ MAYBE Person`:
 **Ruling, smucclaw/l4-ide#1078 option C, the bare case (decided by Claude 2026-11-21, pending Meng's review):** a bare `JSONDECODE` handed on as a function at a type that mentions a type parameter is refused too, as an error (`JsonDecodePassedAtTypeParameter`), although it decodes correctly wherever it is finally used at a written-down type; that was chosen over dropping the check or making it a warning.
 The evidence for the bare case: in `jl4/examples/not-ok/tc/jsondecode-passed-at-type-parameter.l4`, `` `label of one tree` ``, which uses the bare `JSONDECODE` at a type written down, gave 2 before this check, and `` `numbers via map` ``, which hands it on to `map`, was right only by luck, because a JSON number decodes the same with no type. This check refuses `` `decode any` ``, the definition both go through, so neither runs now; reverting the commit that adds the check, alone, restores the 2.
 
+**Stands; see TYPES, §12 (decided by Claude 2026-12-26, pending Meng's review):** the second ruling above is about a `DECIDE` with no signature, an ordinary rule, and TYPES keeps those.
+It changes only what a later use of such a rule says: where the rule was fixed to the type parameter of a rule that says `IS A TYPE` and is then used at another type, the check names the rule (`check/untyped-rule-bound-to-type-variable`) where it reported an internal fault before.
+
 #### 4.2 Future: Overloaded Literals
 
 Expected types could guide interpretation of numeric literals:
@@ -607,6 +610,15 @@ This spec **does not** cover:
 - ❌ Higher-rank polymorphism
 
 These could be future enhancements building on bidirectional infrastructure.
+
+**Ruling, TYPES (Open Rulings, collection gm-openrulings-1226), options 5 and 4: ruled by Meng 2026-12-26, "5 and 4.", on these five conditions. The error codes and the wording of the messages are decided by Claude 2026-12-26, pending Meng's review.**
+A rule that says `IS A TYPE` must write all its types, its `GIVETH` and the type of each input, and is refused otherwise with `check/rule-types-left-out`, told so in plain words (`refuseTypesLeftOut`, `jl4-core/src/L4/TypeCheck.hs`).
+Where an ordinary rule that left its types out causes trouble, because a rule that says `IS A TYPE` fixed its type to a type parameter that exists nowhere else, one file or across files, the check says so with `check/untyped-rule-bound-to-type-variable`, naming the rule and where it is defined, in place of "This is an error in this system and should be reported as a bug" (`getEntityInfo`, `jl4-core/src/L4/TypeCheck/Types.hs`).
+The conditions: (1) the prelude's `pairToDict` and five other rules were given their types in the same change, and none needed more than a type written in; (2) the message says "write the missing type", gives the line, and does not suggest removing `IS A TYPE`; (3) ordinary rules may still leave types out, and a definition inside a rule that says `IS A TYPE`, written without it, is one; (4) the two pages that said L4 works a left-out type out (`doc/reference/types/README.md`, `doc/reference/functions/GIVEN.md`) were corrected in the same change; (5) it can be relaxed later, since working types out would turn refusals into answers and break nothing.
+It reverses an assumption Claude made on 2026-11-21, which Meng had not been asked about, that a missing type of a rule that says `IS A TYPE` may be worked out; that assumption is not written anywhere in `specs/`.
+The second JSONDECODE ruling in §4.1 is about an ordinary rule and stands.
+The language fixes no result type: `DECIDE f x IF 5` checks and answers 5 (measured 2026-12-26 with the build before this change), so a missing `GIVETH` is always a missing type.
+Three gaps, each "Decided by Claude 2026-12-26, pending Meng's review", listed in #1439: (a) a rule under a section `GIVEN a IS A TYPE` is not refused, because the check reads a rule's own `GIVEN`; (b) `ASSUME` and `GIVEN … YIELD` are not covered, only `DECIDE` and `MEANS`; (c) an ordinary rule whose type is fixed to a type parameter, but which is never used elsewhere, stays silent.
 
 ### 13. References
 

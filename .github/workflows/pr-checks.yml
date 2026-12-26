@@ -17,6 +17,15 @@ concurrency:
   group: pr-checks-${{ github.event.merge_group.head_sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Every job has a `timeout-minutes`, because a job that hangs holds the merge queue until GitHub's own limit of 360 minutes.
+# The case that prompted this: on 2026-12-26 the "Install deps" step (an `apt install`) of TypeScript Checks on a merge-queue run (run 51994191969) was still going 57 minutes after the job began, where it takes 20 to 45 seconds.
+# It was waiting for an answer on its standard input: the `tzdata` package asks for a "Geographic area", and every other run gets an end of file there and takes the default.
+# Each limit is about twice the longest successful run of that job among the last 400 runs of this workflow (22 to 26 December 2026), rounded up, and never under 15 minutes.
+# The line beside each limit gives that longest run; Axeyum keeps the 45 it had, which is five times its longest.
+# The `apt update` and `apt install` steps of the jobs that run in an ubuntu:24.04 container have a limit of their own, of eight minutes per attempt, and one retry.
+# A limit is cheap to raise, and the cost of one that is too low is a red run that has to be re-run, so re-measure before lowering one.
+# The measurements: `gh run list --workflow pr-checks.yml --limit 400`, then `gh run view <id> --json jobs` for each run, and the start and finish times of each job with conclusion `success`.
+
 jobs:
   # ============================================
   # Detect which files changed to skip unnecessary jobs
@@ -24,6 +33,7 @@ jobs:
   changes:
     name: Detect Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 20 # longest successful run seen: 8.6 min
     permissions:
       pull-requests: read
     outputs:
@@ -364,7 +374,7 @@ jobs:
     # written; the haskell job has the same `permissions:` precedent); it reverts alone.
     permissions:
       contents: read
-    timeout-minutes: 60
+    timeout-minutes: 85 # longest successful run seen: 40.4 min, 23.2 of them in the apt step that installs opam; was 60
     env:
       CATALA_RELEASE: "1.3.0"
       # The commit tag 1.3.0 points at (a lightweight tag, 2026-12-02), so that
@@ -505,6 +515,7 @@ jobs:
   canon-mirror:
     name: Canon Mirror
     runs-on: ubuntu-latest
+    timeout-minutes: 25 # longest successful run seen: 12.3 min
     # NO `paths:` FILTER AND NO BUILD, on purpose, for two separate reasons.
     #
     # No build: this is a tree diff against a public repository at a pinned SHA.
@@ -572,6 +583,7 @@ jobs:
   corpus-goldens:
     name: Corpus Goldens Present
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # longest successful run seen: 0.4 min
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -697,6 +709,7 @@ jobs:
   repo-wide:
     name: Repo-Wide Invariants
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # longest successful run seen: 2.7 min
     steps:
       - uses: actions/checkout@v5
 
@@ -738,6 +751,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.bpmn == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # longest successful run seen: 0.7 min
     steps:
       - uses: actions/checkout@v5
       # No `cache:` here, but setup-node@v5 caches anyway: `package-manager-cache`
@@ -954,13 +968,35 @@ jobs:
     # comment above).
     if: needs.changes.outputs.typescript == 'true' || needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
+    # Twice its longest run is 20; 30 leaves room for one apt attempt that is killed after its eight minutes (if every apt command hangs, the apt steps take 40 minutes in all, and the limit ends the job before that).
+    timeout-minutes: 30 # longest successful run seen: 10.0 min
     container:
       image: ubuntu:24.04
     steps:
+      # An apt step that hangs would otherwise hold the job until the job's limit.
+      # So each command has eight minutes, then one retry, and is killed with SIGKILL, which also reaches the processes it started (`timeout` signals its whole process group; with SIGTERM, a child that ignores it is left running once apt itself has exited).
+      # Before the second attempt an install runs `dpkg --configure -a`, with the same limit, to finish what the killed one left half done.
+      # Every command reads from /dev/null, so that a question like the `tzdata` one gets the end of file it gets in the other runs, and the time zone stays the one those runs have.
+      # In the measured runs the longest `Install deps` step that succeeded took 375 seconds, and five took more than 300 (all between 02:38 and 06:45 UTC on 2026-12-24, when archive.ubuntu.com was slow).
       - name: Update repositories
-        run: apt update
+        run: |
+          for attempt in 1 2; do
+            timeout --signal=KILL 480 apt update < /dev/null && exit 0
+            echo "::warning::apt update: attempt $attempt failed or timed out"
+          done
+          exit 1
       - name: Install deps
-        run: apt install -y git sudo software-properties-common curl xvfb
+        env:
+          PACKAGES: git sudo software-properties-common curl xvfb
+        run: |
+          for attempt in 1 2; do
+            timeout --signal=KILL 480 apt install -y $PACKAGES < /dev/null && exit 0
+            echo "::warning::apt install: attempt $attempt failed or timed out"
+            if [ "$attempt" = 1 ]; then
+              timeout --signal=KILL 480 dpkg --configure -a < /dev/null || true
+            fi
+          done
+          exit 1
       - name: Update git config
         run: git config --global --add safe.directory $GITHUB_WORKSPACE
       - uses: actions/checkout@v5
@@ -1010,6 +1046,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.wasm-runtime == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # longest successful run seen: 0.4 min
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -1032,6 +1069,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.haskell == 'true' || needs.changes.outputs.docs == 'true'
     runs-on: ubuntu-latest
+    # The longest run seen, 82 minutes, had a warm cache; its tests took 47 of them (they took up to 57 in other runs).
+    # A cold build adds the dependencies, which the "Haskell dependency cache" workflow built in 24 minutes at most in its last 20 runs.
+    # So a cold run would take about 24 + 26 (the longest build seen) + 57 (the longest tests) + 10 minutes, which is 117; no run like that was measured.
+    timeout-minutes: 180 # longest successful run seen: 82.2 min
     # actions: write lets the push-only "Prune superseded Haskell caches" step
     # delete stale cache entries so the repo stays under GitHub's 10 GB cache cap.
     permissions:
@@ -1044,8 +1085,14 @@ jobs:
       LANG: C.UTF-8
 
     steps:
+      # The two apt steps have eight minutes per attempt, then one retry, as in the TypeScript job above.
       - name: Update repositories
-        run: apt update
+        run: |
+          for attempt in 1 2; do
+            timeout --signal=KILL 480 apt update < /dev/null && exit 0
+            echo "::warning::apt update: attempt $attempt failed or timed out"
+          done
+          exit 1
       # `nodejs` is for WebMcpParitySpec, which runs the generated WebMCP script
       # under node to check that it names a rule's inputs as the MCP endpoint
       # does. This job runs in a bare ubuntu:24.04 container, which has no node
@@ -1055,24 +1102,33 @@ jobs:
       # codePointAt). The test FAILS rather than skips when CI is set and node is
       # missing, so a node-less run cannot pass unnoticed.
       - name: Install deps
-        run: >
-          apt install -y
-          git
-          sudo
-          software-properties-common
-          build-essential
-          curl
-          libffi-dev
-          libffi8
-          libgmp-dev
-          libgmp10
-          libncurses-dev
-          pkg-config
-          zlib1g-dev
-          liblzma-dev
-          xz-utils
-          unzip
-          nodejs
+        env:
+          PACKAGES: >
+            git
+            sudo
+            software-properties-common
+            build-essential
+            curl
+            libffi-dev
+            libffi8
+            libgmp-dev
+            libgmp10
+            libncurses-dev
+            pkg-config
+            zlib1g-dev
+            liblzma-dev
+            xz-utils
+            unzip
+            nodejs
+        run: |
+          for attempt in 1 2; do
+            timeout --signal=KILL 480 apt install -y $PACKAGES < /dev/null && exit 0
+            echo "::warning::apt install: attempt $attempt failed or timed out"
+            if [ "$attempt" = 1 ]; then
+              timeout --signal=KILL 480 dpkg --configure -a < /dev/null || true
+            fi
+          done
+          exit 1
       # cvc5, the solver `l4 prove` asks where z3 gives no answer. Its own
       # release, pinned by checksum: the stub solvers' replies in l4-cli-test
       # were taken from what cvc5 1.4.2 printed.
@@ -1508,7 +1564,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 45
+    timeout-minutes: 45 # longest successful run seen: 9.0 min
     env:
       AXEYUM_COMMIT: b7cecdf420ed89c042f07814fd1c1d64d7194c94
       RUST: "1.100.1"
@@ -1610,6 +1666,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.dmn == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # longest successful run seen: 3.3 min
     steps:
       - uses: actions/checkout@v5
 
@@ -1663,8 +1720,7 @@ jobs:
       #
       # `timeout-minutes` is on this step because the selftest kills hung stubs,
       # and a regression in that very code (the KILL escalation) would leave it
-      # waiting on one. This workflow sets no `timeout-minutes` anywhere, so the
-      # step would otherwise run until GitHub's default job limit of 360 minutes.
+      # waiting on one. Without it the step would run until the job's limit of 15 minutes.
       # Five minutes is about ten times its normal run, and makes that failure
       # loud and short.
       - name: Selftest, the Maven resolution retry
@@ -2263,6 +2319,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.haskell == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 45 # longest successful run seen: 20.7 min
     env:
       GHC_WASM_VERSION: "9.10"
 
@@ -2568,6 +2625,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mlir == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # longest successful run seen: 0.3 min
     steps:
       - uses: actions/checkout@v5
       # No `cache:` here, but setup-node@v5 caches anyway: `package-manager-cache`
@@ -2670,6 +2728,7 @@ jobs:
     needs: [changes, jl4-mlir-parity-gate-unit]
     if: needs.changes.outputs.mlir == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 95 # longest successful run seen: 46.9 min
     continue-on-error: true # flip to false once stable to make required
     env:
       LC_ALL: C.UTF-8
@@ -2806,6 +2865,7 @@ jobs:
   nix-check:
     name: Nix Flake Check
     runs-on: ubuntu-latest
+    timeout-minutes: 15 # longest successful run seen: 4.2 min
     permissions:
       id-token: "write"
       contents: "read"

@@ -34,6 +34,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Branch type mismatch](#branch-type-mismatch)
 - [Wrong number of inputs](#wrong-number-of-inputs)
 - [Input of the wrong type](#input-of-the-wrong-type)
+- [A rule that works for any type leaves a type out](#a-rule-that-works-for-any-type-leaves-a-type-out)
+- [A rule with no types written, used inside one that works for any type](#a-rule-with-no-types-written-used-inside-one-that-works-for-any-type)
 - [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot)
 - [Two types with the same name](#two-types-with-the-same-name)
 - [Several definitions with the same name](#several-definitions-with-the-same-name)
@@ -42,6 +44,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [Module not found](#module-not-found)
+- [An IMPORT below a § heading](#import-under-heading)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
 - [A folder in front of a module name](#import-folder-ignored)
 - [Import cycle](#import-cycle)
@@ -803,6 +806,79 @@ DECIDE `the same greeting` IS CONCAT "hello", " world"
 
 ---
 
+<a id="check-rule-types-left-out"></a>
+
+### A rule that works for any type leaves a type out
+
+**Error:** ``The rule `same` (line 4) works for any type, because its GIVEN says IS A TYPE, and a rule that works for any type must write all its types.`` followed by what is missing, `the type of its result` or `the type of the input ...`
+
+```l4
+GIVEN a IS A TYPE
+      x IS AN a
+      y IS AN a
+same x y MEANS x EQUALS y
+```
+
+A rule with a type parameter (`GIVEN a IS A TYPE`) is called at a different type each time.
+L4 checks each call against the types the rule writes, so the rule must write them all: its `GIVETH`, and the type of each input.
+This rule has no `GIVETH`.
+
+**How to fix it:** Write the missing type.
+
+```l4
+GIVEN a IS A TYPE
+      x IS AN a
+      y IS AN a
+GIVETH A BOOLEAN
+same x y MEANS x EQUALS y
+```
+
+A rule with no type parameter may still leave its types out, and L4 infers them: see [Type parameters and inference](../types/README.md#type-parameters-and-inference).
+
+**If the rule it names is the prelude's `pairToDict`**, your library is older than your `l4`: the prelude that comes with this `l4` writes that rule's `GIVETH`, and an older one does not.
+Every file that imports the prelude then also reports that the imported module has errors.
+Unset `JL4_LIBRARY_PATH`, so that `l4` uses the prelude built into it, or update the library to match your `l4`.
+
+---
+
+<a id="check-untyped-rule-bound-to-type-variable"></a>
+
+### A rule with no types written, used inside one that works for any type
+
+**Error:** ``A rule that leaves some of its types out was used, directly or through another rule, inside a rule that works for any type. That fixed its type to `a`, a type that exists only inside that rule``, followed by the rule that left its types out and where it is defined
+
+```l4
+helper x MEANS x
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`pass it on` x MEANS helper x
+
+#EVAL helper 3
+```
+
+`helper` writes no types, so L4 infers them from where it is used.
+Its only use so far is inside `pass it on`, where its input and its result are of type `a`.
+That `a` belongs to `pass it on` alone, so `helper 3`, anywhere else, cannot be checked.
+The rule may be in another file: the message then gives that file and line.
+
+**How to fix it:** Give the rule the message names a type parameter of its own, and write all its types.
+
+```l4
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+helper x MEANS x
+```
+
+The whole example, which checks and runs, is [untyped-rule-own-type-parameter.l4](untyped-rule-own-type-parameter.l4).
+A fixed type such as `GIVEN x IS A NUMBER` does not mend it: `pass it on` passes `helper` a value of its type `a`, and no fixed type fits that call, so the check then stops at the call with a type mismatch.
+
+If `helper` is meant for one type only, the call inside `pass it on` is the mistake: write `pass it on` without it, or give `pass it on` that type in place of its type parameter.
+
+---
+
 ### A name in an action that does not fit its slot
 
 **Error:**
@@ -922,7 +998,7 @@ L4 met a name that nothing in scope defines. The usual causes:
 - **A library is not imported.** `map`, `filter`, `all`, `any`, `sum`, `fromMaybe` and `APPEND` come from the prelude, which is never loaded automatically. Add `IMPORT prelude`. The same goes for `Date` (`IMPORT daydate`) and the other [standard libraries](../libraries/README.md).
 - **A typo or a different spelling**, in a function name or a field name: `person's fullname` where the record declares `full name`. The type L4 shows helps: for a field it is `FUNCTION FROM Person TO ...`.
 - **The wrong case.** Keywords and built-in values are upper case: `TRUE` and `FALSE`, not `True` or `true`; `NOTHING`, `JUST`, `LEFT`, `RIGHT`.
-- **An `IMPORT` below a section heading.** `IMPORT` lines count only before the first `§`; one placed after it is ignored, so the names it should bring in are not defined. Move it to the top of the file.
+- **An `IMPORT` below a section heading.** `IMPORT` lines count only before the first `§`; one placed after it is not read, so the names it should bring in are not defined. L4 reports the `IMPORT` itself as an error, [An IMPORT below a § heading](#import-under-heading). Move it to the top of the file.
 - **A name defined somewhere it cannot be seen.** A name defined in the `WHERE` or `LET` of one definition exists only inside that definition.
 - **A name that an action binds, read where the act was not done by one party.** `PARTY P SHANT pay amount WITHIN 5 HENCE (PARTY Q MUST pay (amount PLUS 1))` reads `amount` in a `HENCE` that runs when nobody paid, and the `HENCE` of a group's `ONCE ALL HAVE` runs once for all of its members, each of which bound its own. L4 says so: `The name amount has no value here`, then where the action binds it and why this `HENCE` has no value for it. Where the name is written in an action there, it is a new name and matches any value; see [Action patterns](../regulative/consequences.md#action-patterns-reference-or-wildcard).
 - **A type that was never declared**, such as `Money` in `GIVEN amount IS A Money`. L4 reports the type at every place it is written, each at its own position, and nothing else about it: a `Money` as the type of two `GIVEN` inputs and of the `GIVETH` is three errors, and the rule that uses a `Money` is not also reported as having the wrong type.
@@ -989,6 +1065,42 @@ The line never names the file you are in.
 - If `JL4_LIBRARY_PATH` is set, the built-in standard library is not used at all, so that folder must hold every library you import, `prelude.l4` included.
 
 [IMPORT](../libraries/README.md#import) describes module names and where they are found; [How IMPORT finds libraries](../libraries/resolution.md) gives the full search order for operators and library developers.
+
+---
+
+<a id="import-under-heading"></a>
+
+### An IMPORT below a § heading
+
+**Error:**
+
+```
+An IMPORT must stand before the first § heading of the file, and this one, IMPORT otherlib, stands below one, so it is not read.
+The module otherlib is not looked for, and none of its names come in.
+Move this IMPORT (line 5) to above the first § heading, which is on line 3, or delete it if that module is already imported there.
+```
+
+An `IMPORT` counts only above the first `§` heading of a file.
+One written below a heading, at any depth, is not read: L4 does not look for the module it names, and none of that module's names come into the file.
+The error is on the `IMPORT`, and it names the line to move and the line of the first heading.
+L4 does not read the `IMPORT` where it stands, so the rule is the one the documentation has always given; what is new is that L4 now says so.
+Before, it said nothing, and two things followed:
+
+- A module that does not exist checked clean when its `IMPORT` was below a heading, because the `IMPORT` was never read.
+- A name the author meant to take from that module could be found in another module instead, with no error. With `IMPORT helperlib` at the top and `IMPORT otherlib` below a `§` heading, a rule that read `` `twice of` `` used the one from `helperlib`, whichever the author had in mind.
+
+An `IMPORT` lower down in a file with no heading above it is read, as it always was, and gets no error.
+What counts is whether the layout puts the `IMPORT` inside a `§` section: one at the left margin after a section whose body is indented is back at the top of the file, and is read too.
+
+The error stops the file as any error does: `l4 run` prints it and no results, so the `#EVAL` lines do not run.
+`l4 deploy` checks a file as `l4 check` does and uploads nothing that fails, and the service refuses a bundle that holds such a file, including a deployment stored before this check existed, when a restart compiles it again.
+When no other module supplies a name that the `IMPORT` was meant to bring in, that name is reported as [not defined](#check-unknown-identifier) as well, and this error is the one to fix first.
+A file that imports a file with this error is told so on its `IMPORT`, as for any [imported module with errors](#import-module-has-errors), and the error itself is reported in the file that has it.
+
+Decided by Claude 2026-12-26, pending Meng's review: the other ways to treat an `IMPORT` below a heading, a warning, or reading it where it stands, were not chosen.
+
+**How to fix it:** move the `IMPORT` to the top of the file, above the first `§` heading, one module per line.
+If the module does not exist, the [Module not found](#import-module-not-found) error follows once the `IMPORT` is where it is read.
 
 ---
 
