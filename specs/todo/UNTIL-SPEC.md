@@ -1,11 +1,11 @@
-# Ending a running part of a contract: `UNTIL`
+# Ending a running part of a contract: `UNTIL` and `EXPIRES`
 
-**Status: ruled, not built.**
-Four rulings of 26 December 2026 fix what it is to mean (§1).
-Where the line is written is open (card WHERE), and a trial build comes before anything lands.
-`UNTIL` is not a word of the language today: writing it is an error.
+**Status: ruled, tried, not built.**
+The rulings of 26 December 2026 fix what it is to mean and how it is written (§1).
+A trial build, which is not to be merged, runs the cases of §4, §5 and §6, and what is said here to come out was printed by it unless a line says otherwise.
+The trial lacks the checker's warnings about a dropped price, a ban on the part's own closing act and a time on a closing line, the refusal of a line inside a `MUST` or a `MAY`, and what §8 lists.
+`UNTIL` and `EXPIRES` are not words of the language today: writing one is an error.
 The "today" results in §4 and §5 were run on 26 December 2026 with `l4` built from `unstable` at `9cae13652` with #1395 merged into it; #1395 landed the same day as `3ace4c6e3`.
-Everything about `UNTIL` itself is a design, and the results given for it are what the rulings say should come out, not what a program printed.
 
 This page owns the subject: a later ruling on it is recorded here.
 It answers part of issue #1201, and §5 says which part it does not.
@@ -27,23 +27,36 @@ The nearest thing that can be written today is "the sale, or else the buyer may 
 `UNTIL` is to end a running part of a contract at an act, and to keep what had already gone wrong in it:
 
 ```
-`the sale` UNTIL PARTY Buyer DOES terminate
-           HENCE PARTY Seller MUST `return the deposit` WITHIN 30
+UNTIL PARTY Buyer DOES terminate
+  `the sale`
+HENCE PARTY Seller MUST `return the deposit` WITHIN 30
 ```
 
-- The part runs as it would alone, up to the first act that matches the closing line.
+- The part, everything under the heading, runs as it would alone, up to the first act that matches the ending line.
 - A breach dated before that act stands.
-- What is still pending in the part is dropped, except damages already owed for an earlier failure.
-- What follows, the `HENCE`, runs from the closing act, also when the part had already been breached, but not when it had already been fulfilled.
+- What is still pending in the part is dropped, with a note that names it, except what follows from an earlier failure, such as damages.
+- What follows the ending, the `HENCE`, runs from that act, also when the part had already been breached, but not when it had already been fulfilled.
 - A clause that is meant to outlive the contract is written beside the part, joined with `RAND`, and is not touched.
-- If the closing act never happens, the part is judged as if the line were not there.
+- If the act never happens, the part is judged as if the line were not there.
 
-The spelling above is one of the forms the trial is to use, and not a decision.
+`EXPIRES` is to end a part when a day is over, whether the day is fixed at the start or named in a notice (§6):
+
+> The last day is the deadline of whatever has none. When it is over, the agreement ends as if it were cancelled then.
+
+```
+EXPIRES ON end
+  WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE INSTANT)
+  UNLESS PARTY Recipient DOES `withdraw the notice` end WITHIN 5
+    `the services` RAND `the notice clause`
+HENCE PARTY Recipient MUST `pay the termination charges` WITHIN 30
+```
 
 ## 1. The rulings
 
-All four are Meng's marks of 26 December 2026 on the "Open Rulings" bench (claude.ai artifact `H5KduqPLFBoPaZtsB8pQGc`, collection `gm-openrulings-1226`), read from the store.
+All are Meng's, of 26 December 2026.
+§1.1 to §1.4 are marks on the "Open Rulings" bench (claude.ai artifact `H5KduqPLFBoPaZtsB8pQGc`, collection `gm-openrulings-1226`), read from the store.
 The conditions are the cards' own words, except that "you" is written "Meng"; the notes are Meng's, word for word.
+§1.5 and §1.6 are answers given after the trial, at 05:29:07Z (_"Yes to all; with your updates on questions 2 and 4"_), 05:32:56Z and 05:33:27Z.
 
 ### 1.1 UNTIL: accept, option A
 
@@ -81,6 +94,7 @@ Note: _"Ok but seems a bit hard to teach given the long list of rules explaining
 1. The last day is inside: an act on 31 December counts.
 2. A duty that was due by then, or that has no date, and was not done, is a breach.
 3. A duty already triggered but due later stays owed, with its own deadline. So do damages for an earlier failure.
+   **Changed after the trial** (§1.6): a duty due later is dropped, with the note and the warning; what follows from an earlier failure stays owed.
 4. Bans, permissions and anything not yet triggered end. A note names what ended unfinished.
 5. This differs from a cancellation on the same day (card CLOSING, condition 1). Running out lets the whole last day pass; a cancellation comes while there was still time.
 6. Dates and "2 years" work where the trace starts on a date, and are refused with a reason where it does not. The service refuses an end date until it is decided what a contract's day means there.
@@ -95,28 +109,43 @@ Note: _"This is an acceptable default but let’s not foreclose the other design
 2. L4 prints a note when an act ends a promise that would also have forbidden it: "discharged by the act it forbids".
 3. The documentation shows how to keep the claim: a separate ban beside the promise. It also says that a right that arises on lateness opens the day after the deadline, and that B was considered.
 
-### 1.5 WHERE: no option marked; "let's do a trial"
+### 1.5 WHERE: a heading, and a line inside a ban
 
-Where the line is written stays open until Meng has seen the trial.
-Note: _"Ok let’s do a trial!"_
-Written before opening the recommendation: _"What happens if we syntactically put the UNTIL as a keyword alongside the rest of the deontic? So PARTY MUST PROVIDED UNTIL HENCE LEST."_
+On the card no option was marked: _"Ok let’s do a trial!"_
+The trial wrote one lease in five forms and ran them on ten traces; the four that can say the whole lease gave the same answers.
+Then ruled:
 
-So the trial is to write one whole contract in three forms:
+- The ending is a **heading**, with the part indented under it and the `HENCE` in line with the heading.
+- **Shorthand, on a ban only**: `PARTY Tenant SHANT sublet UNTIL PARTY Landlord DOES terminate`, with the ban's own `LEST` after it if it has one.
 
-- after a part that has a name;
-- as a heading, with the part indented under it;
-- after a part in brackets.
+A line inside any other duty is to be refused, with a message that names the heading. The trial still accepts it.
+The part may be a name, so a drafter who wants the ending after the part writes the part as a rule of its own.
 
-The fourth form, a line inside one duty, is the one Meng asks about.
-It can end only that duty, so the trial shows what is left of the same contract when it is written that way, and writes the clauses that it does fit.
-It would be another spelling of the same meaning, which UNTIL's condition 10 leaves open, and not option B of that card.
-After such a line, a `HENCE`, a `LEST` or a `WITHIN` could belong to the duty or to the ending, and Meng's order has a `HENCE` and a `LEST` after it.
-The trial builds only a narrow version, which does not try that: the line is allowed on a duty that has no `HENCE` and no `LEST`, nothing may follow it, and anything else is refused with a plain message.
+### 1.6 EXPIRES and notice
+
+- **The rule for an ending on a day** is the sentence of §0. It replaces EXPIRES's condition 3 for duties due later. What follows from an earlier failure is kept.
+- **An ending on notice is wanted, under the same rule.** The part listens for the notice in its own heading, and what the notice itself sets off is a permission of its own: _"Yeah I think B is good."_
+- **A notice can be withdrawn**, where the contract allows it: _"And then the scheduled maintenance can itself be cancelled so we need to support that too"_.
+- **`ANY PARTY`** may stand in an ending line in place of a party's name: `UNTIL ANY PARTY DOES …`.
+
+`EXPIRES ON` is ruled (§1.3). The words `WHEN` and `UNLESS` are the trial's, and not ruled.
+
+### 1.7 Not ruled
+
+- **Asked, not ruled**: what follows an inner ending. Recommended, and built in the trial: it is dropped with the rest when a part round it is ended, with the note, a warning when the file is checked, and the clause to write beside the part (§6.5).
+
+Assumed:
+
+- Each ending line may have a `HENCE` of its own (§2.1).
+- When all in a part was done before an act ends it, or before a notice is given, there is nothing left to end: what follows does not run, and a note says so. A day fixed at the start is different: it comes in any case, and what follows it runs.
+- A duty with no date that arises only because the last day is over never starts, and nor does a part whose fixed last day is over before it begins (§6.1).
+- Where a remedy ends, and which failures count (§2, rule 4).
+- The rules for several notices and for a withdrawal, in §6.3.
 
 ## 2. What it is to mean
 
 Take a part `c`, which starts at some instant, one or more closing lines, and what follows.
-A closing line names a party, an act as a pattern, and optionally a condition (`PROVIDED`) and a window (`AFTER`, `WITHIN`, `BEFORE`) that says when the power may be used, counted from the start of `c`.
+A closing line names a party or `ANY PARTY`, an act as a pattern, and optionally a condition (`PROVIDED`) and a window (`AFTER`, `WITHIN`, `BEFORE`) that says when the power may be used, counted from the start of `c`.
 Several closing lines ("either party may cancel") are joined with `OR` and share what follows.
 Let `k` be the first event that matches a closing line; of two events with one date, the first is the one written first.
 
@@ -127,9 +156,14 @@ Let `k` be the first event that matches a closing line; of two events with one d
    - If `c` has been breached by then, the breach stands, `k` ends what is still open in `c` by rules 4 and 5, and what follows runs beside the breach, as the two sides of a `RAND` do.
    - Otherwise `k` ends `c` by rules 4 and 5.
 3. `c` does not see `k`, and nor does what follows. A clause beside the part sees it as it sees every event.
-4. Of what is pending in `c`, whatever is there because an earlier duty was not done or a ban was broken is kept, whoever failed and whoever owes it, with the deadline it had and its own `LEST`, even if that deadline is the day of `k`.
-   What follows a `MAY` that lapsed is not kept (OWED, condition 4).
-   When a kept duty is performed, that is the end of it: its own `HENCE` belonged to the contract that is over.
+4. Of what is pending in `c`, the remedies are kept: whatever is there because an earlier duty of `c` was not done or a ban of `c` was broken, with the deadline it had, even if that deadline is the day of `k`.
+   A remedy is what stands after the `LEST`, and all that it leads to, up to the point where the party in breach has done what it asks.
+   From there on the contract goes on, and that is dropped like the rest, whether it had begun before `k` or not.
+   - A right to claim leads to what it claims: the buyer who claims before cancelling and the one who claims after it are both paid.
+   - A repair, once done, leads to nothing: "repair, and then the next delivery" does not revive the contract.
+   - A remedy with an ending of its own ("repair it, until the buyer releases you") is kept with that ending.
+   - What follows a `MAY` that merely lapsed is no remedy (OWED, condition 4).
+   - A failure from before `c` began does not count: a buyer who releases the repairer ends the repair, although the repair is there because of a failure.
 5. Everything else is dropped. A deadline that falls on the instant of `k` has not passed, so that duty is dropped and not breached (CLOSING, condition 1).
 6. What follows runs from the instant of `k`, beside what was kept.
 
@@ -143,18 +177,41 @@ Some consequences:
 
 CSL has no operator for this: its lease example writes the notice into each month's renewal.
 
-**Taken for the trial, and not ruled:**
+**Taken in the trial, and not ruled:**
 
 - What follows also runs when the part had been breached. Condition 2 of UNTIL makes no exception; the design it was drawn from did ("the verdict is that breach", and nothing follows).
 - What follows does not run when the part had been fulfilled: there was nothing left to end.
+  This can surprise. A merger agreement of which only the covenants are encoded is over when they are done, and a later termination leads to no fee. So a note has to say it: "all that this ending could end was done before it came".
 - Damages due on the very day of the cancellation are kept.
-- A right to claim that a failure gave (`LEST PARTY Buyer MAY claim …`) is kept as damages are.
-- A kept duty's own `HENCE` is dropped. Otherwise a cure that leads back into the contract would revive it after it was cancelled.
+- Where a remedy ends (rule 4). Otherwise a cure that leads back into the contract would revive it after it was cancelled.
   The cost: damages written as two instalments, the second in the `HENCE` of the first, lose the second. Written side by side, with a date each, both are kept.
+- That a failure counts only if it was in the part that is ended, and that a remedy keeps an ending of its own.
 - What a closing line may ask of the record (§5): a fact that another clause may record by acting on the same event is refused, which reads condition 4 of UNTIL narrowly.
-- Where one act ends a part and a part inside it, the outer one ends.
+- Where one act ends a part and a part inside it, only what follows the outer one runs. Nothing in the part sees the act (rule 3), so it does not end a remedy that names the same act as its own ending either.
+  With one last day for both, the inner one ends first, and what follows it ends with the outer: a duty with no date never starts, but a breach or a record that stands there at once is made.
 - In an `ROR` inside the part, where one side is damages for its own earlier failure and the other is still open, the open side is dropped and the damages are kept.
 - Kept damages always run on. OWED's conditions 2 and 5 leave open the word for them, and how a drafter lets them go on purpose.
+  One of the four agreements of §7 wants it: it forgives an ordinary failure when it is terminated. It can be written today by putting the failure on the record and the damages in a clause beside the part. A word for it is noted here, and not designed.
+
+### 2.1 Several endings of one part
+
+The customer may terminate, and gets back what was prepaid; the provider may terminate, and is paid the balance.
+Each ending line is to have its own `HENCE`, and only that of the ending that comes runs:
+
+```
+UNTIL PARTY Customer DOES terminate HENCE `the refund`
+UNTIL PARTY Provider DOES terminate HENCE `the balance`
+  `the services`
+```
+
+- The lines stand in one column, with the part further right.
+- What follows a line stands on that line; anything longer gets a name, or brackets.
+- With one line, the `HENCE` may stand after the part, as in §0.
+- `UNTIL` and `EXPIRES` lines may be mixed, as for an agreement that either party may end on 45 days' notice, and at once for insolvency.
+- Of two endings on one date, the one written first counts; a last day is over only after everything dated that day.
+
+Proposed; the trial has one shared `HENCE`.
+Putting one ending round the other is no substitute: in the trial a customer who had ended the contract, and was owed the refund, was in breach for the balance when the provider "terminated" five days later.
 
 ## 3. Weak until, and only weak
 
@@ -190,6 +247,7 @@ A `SHANT` with no deadline is a ban for ever, which is the weak until whose clos
 A sale: the seller must deliver by day 10, and then the buyer must pay within 30 days; `main` breaches if the seller does not deliver, and in `sale` the seller then owes damages within 30 days.
 The buyer may cancel.
 "Today" is the exit written with `ROR` and a `MAY`, run; "wanted" is what §2 gives.
+The trial prints what the last column wants, in all thirteen, alone and as either side of a `RAND` and of an `ROR`.
 Cases 1 to 12 are the before-and-after cases that UNTIL's condition 3 speaks of, and end with `WAITUNTIL 100`; 13 is new, and ends with `WAITUNTIL 200`.
 In every case where something is dropped or kept, a note is to name it (OWED, condition 1).
 
@@ -209,10 +267,15 @@ In every case where something is dropped or kept, a note is to name it (OWED, co
 | 12  | the same                                                            | cancelled on 5, delivered on 7, paid on 20 | the ban is still open, and the materials are forgotten                    | breach by the seller for the materials, day 35                                                                                 |
 | 13  | a loan with a ban on selling the collateral                         | sold and repaid in one act                 | breach or `FULFILLED`, by whether the two are joined with `RAND` or `ROR` | by default no breach; written the other way, a breach by the borrower on that day, and after a plain repayment the ban is over |
 
-Each is to be run alone, and as either side of a `RAND` and of an `ROR`.
-
 **What follows a breach** is not in the thirteen, and the trial adds it: case 5 with `HENCE` the return of a deposit within 30 days, nothing returned.
-Wanted: both failures, the undelivered goods on day 10 and the deposit on day 80.
+Both failures come out, the undelivered goods on day 10 and the deposit on day 80.
+
+**Compared with a second program.**
+The rules of §2 and §6 were also written as a small reference model, and random contracts were run on both, up to three levels deep, with permissions, bans, notices that name their day, conditions, withdrawals and endings inside endings.
+On the last build, 25,040 runs of contracts with `UNTIL` alone and 31,760 with `EXPIRES` gave no difference in outcome or date.
+Each was also run with days on which nothing happens put in at random, and cut in two and gone on with, and again none differed.
+Twelve models were made wrong on purpose, one for each rule that is easy to get wrong.
+Eleven were caught, some of them only by contracts aimed at the shape in question; the twelfth, which forgets the ending that a kept remedy has of its own, is caught by a case written by hand.
 
 **Case 13, the recipe.**
 Meng asked that the other reading stay open to a drafter.
@@ -221,25 +284,30 @@ A plain one outlives the loan, which is the fault that #1201 reports, so it need
 
 ```
 `no sale of the collateral`
-  MEANS (PARTY Borrower SHANT act PROVIDED `sells the collateral` act
-           LEST BREACH BY Borrower BECAUSE "sold the collateral")
-        UNTIL PARTY Borrower DOES act PROVIDED `repays` act AND NOT `sells the collateral` act
+  MEANS PARTY Borrower SHANT act PROVIDED `sells the collateral` act
+          UNTIL PARTY Borrower DOES act PROVIDED `repays` act AND NOT `sells the collateral` act
+          LEST BREACH BY Borrower BECAUSE "sold the collateral"
 ```
 
 - A sale is a breach by the borrower on that day, whether or not the same act repays.
 - Any other repayment ends the ban.
 - `` `sells the collateral` `` and `` `repays` `` are the drafter's own questions about an act, so the act has to say how the loan was repaid.
 - Only the ban goes in it. What else is to end with the loan stays in a part that ends on any repayment.
-- A duty to do the closing act, such as to give notice, is written beside the part for the same reason: inside, it would not see the act.
+- A duty to do the closing act, such as to give notice, is written beside the part for the same reason: inside an `UNTIL`, it would not see the act.
 
 UNTIL's condition 7 asks for a warning when a ban stands inside a part whose own closing act it forbids.
 Here the `PROVIDED` rules that out, and the warning has to read it or it will fire on its own cure.
-All this is to be confirmed by the trial, and then goes on the documentation page.
+The recipe runs in the trial, and goes on the documentation page.
 
 ## 5. The table in issue #1201
 
 A loan (interest within 30 days, then repayment within 30 days) and a covenant (no leverage above 3).
-With `UNTIL` the covenant is written once, with no `WITHIN`, as `` `the covenant` UNTIL PARTY Borrower DOES `repay the loan` ``, beside the loan.
+With `UNTIL` the covenant is written once, with no `WITHIN`, beside the loan:
+
+```
+UNTIL PARTY Borrower DOES `repay the loan`
+  `the covenant`
+```
 
 | contract today                  | events                                                         | today                 | wanted                                                                | with `UNTIL`                                                                                                    |
 | ------------------------------- | -------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -262,37 +330,181 @@ A fact recorded by a deadline that the event shows to have passed is there alrea
 - **"For as long as the loan lasts."** It ends a part on an act, and not on the end of another obligation.
   A loan that ends in some other way, by a deadline that passes or by a breach, does not end the covenant, unless each of those is given an act of its own.
 - **A state that no event reports.** A ratio that nobody reports is never checked.
-  Duties that last while something is so are card LASTING on the same bench, and are not part of this.
+  Duties that last while something is so are `LASTING-DUTIES-SPEC.md`.
 - **An ending on a date.** That is §6.
 - **Un-breaching.** See §2.
 - **A pause.** Suspending a contract and resuming it stops every clock in it, and is not designed.
 
-## 6. Ending on a date
+## 6. Ending on a day
 
-Ruled (§1.3), with a question from Meng: how is `EXPIRES` different from `UNTIL`, and can it be taught?
-It is held until that has been looked at (not ruled: a choice about the order of work).
+### 6.1 The rule
 
-What the two rulings make different is the fate of a duty that somebody already owes and that is not yet late:
+> The last day is the deadline of whatever has none. When it is over, the agreement ends as if it were cancelled then.
 
-| what is pending at the end                             | cancelled (`UNTIL`) | run out (`EXPIRES`)                                                                |
-| ------------------------------------------------------ | ------------------- | ---------------------------------------------------------------------------------- |
-| a duty whose last day has passed                       | breach              | breach                                                                             |
-| a duty whose last day is that day                      | dropped             | breach, if not done by the end of the day                                          |
-| a duty already owed and due later                      | dropped             | stays owed                                                                         |
-| a duty already owed, with no date                      | dropped             | breach on the last day                                                             |
-| damages for an earlier failure, due that day           | stay owed           | breach, if not paid by the end of the day                                          |
-| damages for an earlier failure, due later              | stay owed           | stay owed                                                                          |
-| damages with no date                                   | stay owed           | not decided: condition 2 makes an undated duty a breach, condition 3 keeps damages |
-| bans, permissions, and whatever has not been triggered | end at the act      | end after the last day                                                             |
+One exception stands beside it: what follows from an earlier failure is kept, dated or not.
 
-## 7. Order of work
+| what is pending on the last day                                        | `EXPIRES`                              | an act on that day (`UNTIL`) |
+| ---------------------------------------------------------------------- | -------------------------------------- | ---------------------------- |
+| a duty due earlier, not done                                           | breach                                 | breach                       |
+| a duty due that day, not done                                          | breach                                 | dropped                      |
+| a duty with no date                                                    | breach on the last day                 | dropped                      |
+| a duty due later                                                       | dropped, with a note                   | dropped, with a note         |
+| what follows from an earlier failure: damages, a right to claim, a ban | kept, with its own deadline or without | kept                         |
+| any other ban or permission, with a later date of its own or without   | ends                                   | ends                         |
+| what has not been triggered                                            | never starts                           | never starts                 |
 
-1. This page.
-2. The trial build, not to be merged: the thirteen cases and the deposit after a breach (§4), alone and beside other duties, on the order of events that #1395 gave; and one whole contract with a cancellation clause in the forms of §1.5.
-   It stops, and goes back to Meng, if `RAND` or `ROR` would have to behave differently.
-3. The surviving clauses of two or three real contracts (OWED, condition 6).
-4. The form of the line (card WHERE), the word for what is kept (OWED, condition 5), and an answer on §6.
-5. The build: the language, the checker's warnings, the explorer, the diagrams, the ledger, the service and the documentation page together (UNTIL, conditions 5 and 9).
+All rows were run in the trial.
 
-One limit is known beforehand.
-An `ROR` with a side that can refuse, or that reads an unknown input, is still run one side after the other (`doc/reference/regulative/consequences.md`), so the order of §2 does not hold inside it until a refusal can be held (card S1 in `NORM-LOG-SPEC.md`).
+- The whole last day counts. The ending comes after everything dated that day, and shows with the first later event.
+- What follows, the `HENCE`, runs from the last day. For a day fixed at the start that is so even when all in the part was done before it: a lease whose rents are paid still ends, and its deposit is still due.
+- A duty with no date that arises only because the last day is over, such as what follows a ban that ran to that day, never starts. Nobody could have done it in time.
+- A day fixed at the start that is over before the part begins ends it there: nothing in it is owed, nothing follows, and a note says so. (The trial still writes a record that stands at the head of such a part. The build is not to.) A contract that expires on 31 December, and is to begin when a licence is granted, never begins if the licence comes in January.
+- A duty with no date in an `ROR` is a breach only if no other side is left. "Hand back the keys, or pay by next month" is dropped, because on the last day paying was still open.
+
+**Why a duty due later is dropped.** Two agreements, each right under one rule and wrong under the other:
+
+|                  | goods delivered on 20 December, the price due in January | a lease of twelve months that says "every month", all twelve rents paid |
+| ---------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| the last day     | 31 December                                              | the last day of month 12                                                |
+| pending that day | the price                                                | the rent for month 13, due the next day                                 |
+| keeping it       | right                                                    | wrong: a tenant who paid everything is in breach                        |
+| dropping it      | wrong, unless the price is written beside the part       | right                                                                   |
+
+L4 cannot tell the two apart: both duties stand after a `HENCE`.
+A dropped price is announced by the note, is to be announced by a warning when the file is checked, and can be written beside the part.
+With a notice nobody can say beforehand which month is the last, so the other mistake could not be written around.
+
+Against the rule: the American sales statute keeps "any right based on prior breach or performance" when a contract is terminated ([UCC § 2-106(3)](https://www.law.cornell.edu/ucc/2/2-106)). L4 keeps the first kind and drops the second.
+So the warning has to name the duty and show the clause to write beside the part.
+
+### 6.2 Notice
+
+An agreement that ends "on 45 days' notice" goes on for 45 days with all its deadlines, and then ends on a day, with no act on that day.
+The notice names the last day, and the 45 days are a test of whether it is good.
+
+```
+`the agreement` MEANS
+  EXPIRES ON end
+    WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE INSTANT)
+    UNLESS PARTY Recipient DOES `withdraw the notice` end WITHIN 5
+      `the services from month` 1 RAND `the notice clause`
+  HENCE PARTY Recipient MUST `pay the termination charges` WITHIN 30
+
+`the notice clause` MEANS
+  PARTY Recipient MAY `give notice` end PROVIDED `gives 45 days` end (THE INSTANT)
+    HENCE `the handover plan` end RAND `the notice clause`
+
+`the handover plan` MEANS                 -- GIVEN end IS A NUMBER
+  UNTIL PARTY Recipient DOES `withdraw the notice` end WITHIN 5
+    PARTY Provider MUST `send a handover plan` WITHIN 10
+```
+
+- The notice clause stands under the heading, so that it ends with the rest. Beside the part it would go on for ever, and a notice given after the end would still ask for a handover plan.
+  It also keeps the part open: while a notice can still be given, not everything has been done.
+- The test is written once, under a name, and used in both places.
+- `EXPIRES ON` takes any expression: `EXPIRES ON (THE JOIN PLUS 45)` for a notice that names no day.
+- `THE INSTANT` is being renamed `THE TIME OF THE EVENT`.
+- The time for withdrawing can count from another act than the notice, such as the other party's answer: that act is put on the record, and the line asks for it.
+
+### 6.3 The rules
+
+Assumed, not ruled, where no ruling is named.
+
+1. A notice fixes the last day, and the whole of that day counts. (Ruled, §1.6.)
+2. Until the last day is over, everything under the heading goes on as before, including what starts after the notice.
+3. When it is over, §6.1 applies, and a note names what ended unfinished.
+4. A notice that does not meet its condition, or names a day already past, ends nothing, and a note says so.
+5. If several notices stand, the earliest last day counts; for the same day, the notice given first. A notice with a later day does not put the end off.
+6. A notice can be withdrawn only if the contract says so, in the time it allows, and not after the last day. A withdrawal that names the last day takes back the notices for that day that are still in time. The part goes on as if they had not been given; a breach already committed stands.
+7. A withdrawal that comes too late, or names a day that no notice named, does nothing, and a note is to say so. The trial prints none.
+8. If an ending in the same heading, or in one round it, comes before the last day, the part ends then, and only what follows that ending runs. If a part inside is ended first, the last day still comes, and what follows it runs too.
+9. What stands under the heading ends, and what stands beside it goes on.
+10. The part sees the notice, as it sees every event: the notice ends nothing by itself. (An act that ends a part at once is not seen by it: §2, rule 3.)
+11. A notice given when everything in the part has been done ends nothing, and a note says so.
+
+One picture gives nearly all of them: each good notice starts a count of its own, side by side with the others, and the part is not touched until one of them has passed its last day. A withdrawal takes away the counts it names.
+So a withdrawal has nothing to restore.
+
+### 6.4 Tried
+
+The agreement of §6.2: months of service are due on days 30, 60, 90 and so on, the notice of day 40 names day 90, and the handover plan is sent and the charges are paid, unless the row says otherwise.
+
+| what happens                                                              | answer                           |
+| ------------------------------------------------------------------------- | -------------------------------- |
+| all as it should be                                                       | `FULFILLED`; month 4 is dropped  |
+| the charges not paid                                                      | breach by the recipient, day 120 |
+| nothing served after month 1                                              | breach, day 60                   |
+| month 3 not served                                                        | breach, day 90                   |
+| no notice, month 3 not served                                             | breach, day 90                   |
+| a notice of 20 days                                                       | ends nothing, with a note        |
+| a second notice for day 88; for day 120                                   | ends after 88; ends after 90     |
+| withdrawn on 44; on 46, too late                                          | goes on; ends after 90           |
+| withdrawn on 44, a new notice on 50 for day 120                           | ends after 120                   |
+| two notices, for 90 and 120; the later one withdrawn; the first withdrawn | ends after 90; after 120         |
+| the handover plan not sent                                                | breach by the provider, day 50   |
+| the handover plan still open when the notice is withdrawn on 44           | dropped, with a note             |
+| a further notice on day 100, after the end                                | nothing                          |
+
+Two variants were run without the notice clause.
+Where the contract sets no limit on withdrawing, a withdrawal on the last day itself is good, and one on the day after is not.
+Where the five days count from the provider's answer, given on day 48, a withdrawal on 53 is good, and one on 54 is not.
+
+### 6.5 An ending inside a part that is ended
+
+Asked, not ruled; this is what the trial does and what is recommended.
+
+A lease inside a larger agreement ends on day 90, and the deposit is due by 120. The larger agreement ends on day 100.
+By §2 the deposit is dropped, and a note names it.
+The other answer, that what follows an ending goes on whatever ends round it, was built and tried too, and does harm: what stands after an ending is sometimes the after-care of what ended, and sometimes the next stage of the same thing, such as a renewed lease.
+With it, the library rule for lasting duties gave a wrong answer in 72 of 500 random histories, and with the present rule in none.
+
+So the deposit is written beside the larger agreement, and the checker is to say so where an ending with a `HENCE` stands inside a part that can itself be ended:
+
+```
+(UNTIL PARTY Landlord DOES `everything ends`
+   `the lease and the rest`)
+RAND (EXPIRES ON 90
+        FULFILLED
+      HENCE `the deposit`)
+```
+
+### 6.6 What it does not do
+
+- **A ban that by its own terms runs past the end** ends with the part. "Secret for three years from each disclosure" has to stand beside the part, as OWED's condition 3 says of any promise meant to outlive the contract. Two of the four agreements of §7 have such words.
+- **A duty with no date that only arises when the service is over** ("delete the data as soon as the services have been completed") is due on the last day if it stands in the part and the last act of service is done that day. It belongs after the ending.
+- **A repeating duty with no date** ("deliver the next batch") is a breach on the last day. Giving it a date mends that.
+  The checker says today that the `LEST` of a duty with no date can never be reached; under `EXPIRES` it can, and the build has to change that.
+- **A notice that puts the end off** is not designed. One of the four agreements allows an extension; it can wait.
+- **Dates and months** work where the trace starts on a date (EXPIRES, condition 6).
+
+## 7. Real agreements
+
+OWED's condition 6 asked for two or three; four were tried, cut down to what their endings do: a transition services agreement, two agreements for cloud services, and a merger agreement, all filed with the American Securities and Exchange Commission.
+
+| clause that outlives the ending                                                                      | by default                        | how it is written                                                                                             |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| fees for months already served (three of the four)                                                   | dropped, with a note              | the fees are a clause beside the part, which sees each month served                                           |
+| termination charges                                                                                  | run                               | what follows the ending                                                                                       |
+| secrecy for six years after the end                                                                  | the ban ends                      | the ban has the same ending line, and what follows is the ban again for six years                             |
+| a refund, or the balance of all fees, by who ended it                                                | each has to follow its own ending | a `HENCE` on each ending line (§2.1), which the trial does not have; the amount can use the day of the ending |
+| a termination fee by the ground, one of them due only if a rival deal is signed within twelve months | run                               | what follows asks which act it was                                                                            |
+| no liability for an ordinary failure, but for a knowing and intentional one                          | **damages are kept**              | the failure goes on the record, and the damages are a clause beside the part with an ending of its own        |
+| services for a time after the termination, for cash                                                  | run                               | what follows; the last month is announced, as in §6.2                                                         |
+
+The trial runs all of them but the refund and the balance, each written in its place.
+Three of the four keep fees that the default drops, so the warning at check (OWED, condition 2) belongs to the first build and not to a later one.
+
+## 8. Order of work
+
+1. This page. The trial of §4 to §7 is done.
+2. The build: the language, the checker's warnings, the explorer, the diagrams, the ledger, the service and the documentation page together (UNTIL, conditions 5 and 9).
+   It starts when `ROR` can hold a side that refuses (card S1 in `NORM-LOG-SPEC.md`). Until then an `ROR` with a side that can refuse, or that reads an unknown input, is run one side after the other (`doc/reference/regulative/consequences.md`), and the order of §2 does not hold inside it.
+3. Nothing ships without:
+   - a `HENCE` on each of several ending lines (§2.1);
+   - the note for a withdrawal that does nothing (§6.3, rule 7);
+   - a note for what would have followed and does not: after a kept remedy (§2, rule 4), and after an ending inside a part that was ended first (§6.5);
+   - notes that can be told apart: one that names the month and not the variable `n`, and one for each part that was ended;
+   - `EXPIRES AFTER` (§1.3), which the trial does not read;
+   - an answer that can be read while a part is still running. The trial prints the counting behind it;
+   - the warning, when the file is checked, for a payment that an ending could drop, with the clause to write beside the part.
+4. Still open: the word for what is kept (OWED, condition 5), and the words `WHEN` and `UNLESS` in the heading.
