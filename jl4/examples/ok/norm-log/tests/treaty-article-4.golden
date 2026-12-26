@@ -1,0 +1,41 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+treaty-article-4.l4:46:1-49:30:
+  FULFILLED
+  Norm log:
+    FATE armed MAY suspend   [bearer=Alpha, effective=0, observed=0, activation=1]
+    FATE armed MAY object   [bearer=Beta, effective=0, observed=0, activation=1]
+    FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=1]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE exercised MAY object   [bearer=Beta, effective=7, observed=7, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+treaty-article-4.l4:52:1-55:30:
+  FULFILLED
+  Norm log:
+    FATE armed MAY object   [bearer=Beta, effective=0, observed=0, activation=1]
+    FATE armed MAY suspend   [bearer=Alpha, effective=0, observed=0, activation=1]
+    FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=1]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE exercised MAY object   [bearer=Beta, effective=7, observed=7, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+treaty-article-4.l4:58:1-61:31:
+  FULFILLED RAND PARTY Beta MAY object PROVIDED (NOT OUTSTANDING (PARTY Alpha MAY suspend)) WITHIN 94 HENCE FULFILLED
+  NOTE: the clock stands at 6
+  Norm log:
+    FATE armed MAY suspend   [bearer=Alpha, effective=0, observed=0, activation=1]
+    FATE armed MAY object   [bearer=Beta, effective=0, observed=0, activation=1]
+    FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=1]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 1 (line 20), activation=1]
+treaty-article-4.l4:63:1-66:31:
+  (PARTY Beta MAY object PROVIDED (NOT OUTSTANDING (PARTY Alpha MAY suspend)) WITHIN 94 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 6
+  Norm log:
+    FATE armed MAY object   [bearer=Beta, effective=0, observed=0, activation=1]
+    FATE armed MAY suspend   [bearer=Alpha, effective=0, observed=0, activation=1]
+    FATE exercised MAY suspend   [bearer=Alpha, effective=5, observed=5, activation=1]
+    FATE armed MUST notify   [bearer=Alpha, effective=5, observed=5, origin=HENCE of activation 1 (line 20), activation=1]
+    FATE performed MUST notify   [bearer=Alpha, effective=6, observed=6, origin=HENCE of activation 1 (line 20), activation=1]

@@ -1,0 +1,803 @@
+-- A read of the norm log inside an operand, beside a sibling that writes the norm it reads
+-- (NORM-LOG-SPEC, STATES condition 5, 2026-12-26; N19 and N20): every pair of a read
+-- and a sibling's write, with the sides written both ways round, under RAND and ROR,
+-- with the trace run whole and cut in two calls.
+--
+-- A read at a later event than the write answers, and answers alike whichever side is
+-- written first; a read at the same event as the write is refused by name, whichever
+-- side is written first (the snapshot that would answer it is N19's, not built).
+-- `r-same-event` reads, as P, what P's own act writes at that event.
+-- The writer is `w-may` (an exercised permission) or `w-must` (a duty that lapses at 3);
+-- the readers ask OUTSTANDING or EVER FAILED, at the event.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF P, Q
+DECLARE Step IS ONE OF go, look
+
+GIVETH A DEONTIC Actor Step
+`w-may` MEANS PARTY P MAY go WITHIN 100
+
+GIVETH A DEONTIC Actor Step
+`w-must` MEANS PARTY P MUST go WITHIN 3
+
+GIVETH A DEONTIC Actor Step
+`r-later-outstanding` MEANS PARTY Q MAY look PROVIDED OUTSTANDING (PARTY P MAY go) WITHIN 100
+
+GIVETH A DEONTIC Actor Step
+`r-later-failed` MEANS PARTY Q MAY look PROVIDED EVER FAILED (PARTY P MUST go) WITHIN 100
+
+GIVETH A DEONTIC Actor Step
+`r-same-event` MEANS PARTY P MAY go PROVIDED NOT (OUTSTANDING (PARTY P MAY go)) WITHIN 100
+
+GIVETH A DEONTIC Actor Step
+`r-same-event-must` MEANS PARTY P MAY go PROVIDED NOT (OUTSTANDING (PARTY P MUST go)) WITHIN 100
+
+GIVETH A DEONTIC Actor Step
+`p0` MEANS (`w-may` RAND `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p1` MEANS (`r-later-outstanding` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p2` MEANS (`w-may` RAND `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p3` MEANS (`r-later-outstanding` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p4` MEANS (`w-may` RAND `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p5` MEANS (`r-later-outstanding` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p6` MEANS (`w-may` RAND `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p7` MEANS (`r-later-outstanding` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p8` MEANS (`w-may` RAND `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p9` MEANS (`r-later-failed` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p10` MEANS (`w-may` RAND `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p11` MEANS (`r-later-failed` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p12` MEANS (`w-may` RAND `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p13` MEANS (`r-later-failed` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p14` MEANS (`w-may` RAND `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p15` MEANS (`r-later-failed` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p16` MEANS (`w-may` RAND `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p17` MEANS (`r-same-event` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p18` MEANS (`w-may` RAND `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p19` MEANS (`r-same-event` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p20` MEANS (`w-may` RAND `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p21` MEANS (`r-same-event` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p22` MEANS (`w-may` RAND `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p23` MEANS (`r-same-event` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p24` MEANS (`w-may` RAND `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p25` MEANS (`r-same-event-must` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p26` MEANS (`w-may` RAND `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p27` MEANS (`r-same-event-must` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p28` MEANS (`w-may` RAND `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p29` MEANS (`r-same-event-must` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p30` MEANS (`w-may` RAND `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p31` MEANS (`r-same-event-must` RAND `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p32` MEANS (`w-must` RAND `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p33` MEANS (`r-later-outstanding` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p34` MEANS (`w-must` RAND `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p35` MEANS (`r-later-outstanding` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p36` MEANS (`w-must` RAND `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p37` MEANS (`r-later-outstanding` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p38` MEANS (`w-must` RAND `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p39` MEANS (`r-later-outstanding` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p40` MEANS (`w-must` RAND `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p41` MEANS (`r-later-failed` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p42` MEANS (`w-must` RAND `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p43` MEANS (`r-later-failed` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p44` MEANS (`w-must` RAND `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p45` MEANS (`r-later-failed` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p46` MEANS (`w-must` RAND `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p47` MEANS (`r-later-failed` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p48` MEANS (`w-must` RAND `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p49` MEANS (`r-same-event` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p50` MEANS (`w-must` RAND `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p51` MEANS (`r-same-event` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p52` MEANS (`w-must` RAND `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p53` MEANS (`r-same-event` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p54` MEANS (`w-must` RAND `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p55` MEANS (`r-same-event` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p56` MEANS (`w-must` RAND `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p57` MEANS (`r-same-event-must` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p58` MEANS (`w-must` RAND `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p59` MEANS (`r-same-event-must` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p60` MEANS (`w-must` RAND `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p61` MEANS (`r-same-event-must` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p62` MEANS (`w-must` RAND `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p63` MEANS (`r-same-event-must` RAND `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p64` MEANS (`w-may` ROR `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p65` MEANS (`r-later-outstanding` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p66` MEANS (`w-may` ROR `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p67` MEANS (`r-later-outstanding` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p68` MEANS (`w-may` ROR `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p69` MEANS (`r-later-outstanding` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p70` MEANS (`w-may` ROR `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p71` MEANS (`r-later-outstanding` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p72` MEANS (`w-may` ROR `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p73` MEANS (`r-later-failed` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p74` MEANS (`w-may` ROR `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p75` MEANS (`r-later-failed` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p76` MEANS (`w-may` ROR `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p77` MEANS (`r-later-failed` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p78` MEANS (`w-may` ROR `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p79` MEANS (`r-later-failed` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p80` MEANS (`w-may` ROR `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p81` MEANS (`r-same-event` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p82` MEANS (`w-may` ROR `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p83` MEANS (`r-same-event` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p84` MEANS (`w-may` ROR `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p85` MEANS (`r-same-event` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p86` MEANS (`w-may` ROR `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p87` MEANS (`r-same-event` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p88` MEANS (`w-may` ROR `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p89` MEANS (`r-same-event-must` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p90` MEANS (`w-may` ROR `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p91` MEANS (`r-same-event-must` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p92` MEANS (`w-may` ROR `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p93` MEANS (`r-same-event-must` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p94` MEANS (`w-may` ROR `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p95` MEANS (`r-same-event-must` ROR `w-may`)
+
+GIVETH A DEONTIC Actor Step
+`p96` MEANS (`w-must` ROR `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p97` MEANS (`r-later-outstanding` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p98` MEANS (`w-must` ROR `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p99` MEANS (`r-later-outstanding` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p100` MEANS (`w-must` ROR `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p101` MEANS (`r-later-outstanding` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p102` MEANS (`w-must` ROR `r-later-outstanding`)
+
+GIVETH A DEONTIC Actor Step
+`p103` MEANS (`r-later-outstanding` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p104` MEANS (`w-must` ROR `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p105` MEANS (`r-later-failed` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p106` MEANS (`w-must` ROR `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p107` MEANS (`r-later-failed` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p108` MEANS (`w-must` ROR `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p109` MEANS (`r-later-failed` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p110` MEANS (`w-must` ROR `r-later-failed`)
+
+GIVETH A DEONTIC Actor Step
+`p111` MEANS (`r-later-failed` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p112` MEANS (`w-must` ROR `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p113` MEANS (`r-same-event` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p114` MEANS (`w-must` ROR `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p115` MEANS (`r-same-event` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p116` MEANS (`w-must` ROR `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p117` MEANS (`r-same-event` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p118` MEANS (`w-must` ROR `r-same-event`)
+
+GIVETH A DEONTIC Actor Step
+`p119` MEANS (`r-same-event` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p120` MEANS (`w-must` ROR `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p121` MEANS (`r-same-event-must` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p122` MEANS (`w-must` ROR `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p123` MEANS (`r-same-event-must` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p124` MEANS (`w-must` ROR `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p125` MEANS (`r-same-event-must` ROR `w-must`)
+
+GIVETH A DEONTIC Actor Step
+`p126` MEANS (`w-must` ROR `r-same-event-must`)
+
+GIVETH A DEONTIC Actor Step
+`p127` MEANS (`r-same-event-must` ROR `w-must`)
+
+#TRACE `p0` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p0` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p1` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p1` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p2` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p2` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p3` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p3` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p4` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p5` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p6` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p7` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p8` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p8` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p9` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p9` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p10` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p10` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p11` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p11` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p12` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p13` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p14` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p15` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p16` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p16` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p17` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p17` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p18` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p18` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p19` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p19` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p20` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p21` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p22` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p23` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p24` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p24` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p25` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p25` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p26` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p26` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p27` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p27` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p28` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p29` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p30` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p31` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p32` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p32` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p33` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p33` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p34` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p34` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p35` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p35` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p36` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p37` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p38` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p39` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p40` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p40` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p41` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p41` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p42` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p42` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p43` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p43` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p44` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p45` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p46` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p47` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p48` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p48` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p49` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p49` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p50` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p50` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p51` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p51` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p52` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p53` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p54` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p55` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p56` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p56` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p57` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p57` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p58` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p58` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p59` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p59` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p60` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p61` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p62` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p63` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p64` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p64` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p65` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p65` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p66` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p66` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p67` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p67` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p68` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p69` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p70` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p71` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p72` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p72` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p73` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p73` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p74` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p74` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p75` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p75` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p76` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p77` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p78` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p79` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p80` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p80` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p81` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p81` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p82` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p82` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p83` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p83` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p84` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p85` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p86` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p87` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p88` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p88` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p89` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p89` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p90` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p90` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p91` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p91` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p92` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p93` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p94` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p95` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p96` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p96` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p97` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p97` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p98` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p98` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p99` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p99` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p100` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p101` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p102` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p103` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p104` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p104` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p105` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p105` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p106` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p106` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p107` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p107` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p108` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p109` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p110` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p111` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p112` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p112` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p113` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p113` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p114` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p114` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p115` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p115` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p116` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p117` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p118` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p119` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p120` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p120` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p121` AT 0 WITH
+  PARTY P DOES go AT 1
+  PARTY Q DOES look AT 2
+#EVAL EVALTRACE (EVALTRACE `p121` 0 (LIST (EVENT P go 1))) 1 (LIST (EVENT Q look 2))
+#TRACE `p122` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p122` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p123` AT 0 WITH
+  PARTY Q DOES look AT 1
+  PARTY P DOES go AT 2
+#EVAL EVALTRACE (EVALTRACE `p123` 0 (LIST (EVENT Q look 1))) 1 (LIST (EVENT P go 2))
+#TRACE `p124` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p125` AT 0 WITH
+  PARTY Q DOES look AT 5
+#TRACE `p126` AT 0 WITH
+  PARTY P DOES go AT 1
+#TRACE `p127` AT 0 WITH
+  PARTY P DOES go AT 1

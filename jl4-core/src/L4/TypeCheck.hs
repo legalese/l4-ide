@@ -191,7 +191,6 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , onJoinLine = False
     , datedTraceList = False
     , inGuard = False
-    , inOperand = False
     , inOwnSlots = False
     , moduleUri
     , sectionStack = []
@@ -1185,11 +1184,8 @@ regulativeBinOpAt ::
   -> Expr Name
   -> Check (Expr Resolved, Type' Resolved)
 regulativeBinOpAt contractT opname op ctx ann e1 e2 =
-  -- the operands run side by side: a norm-log read inside one is refused
-  -- ('ReadInOperand', NORM-LOG-SPEC N4b)
-  local (\ env -> env {inOperand = True}) $
-    checkBinOp contractT contractT contractT opname op ann
-      (setInertContext ctx e1) (setInertContext ctx e2)
+  checkBinOp contractT contractT contractT opname op ann
+    (setInertContext ctx e1) (setInertContext ctx e2)
 
 -- | A regulative @RAND@\/@ROR@ checked against an expected type: unify the
 -- expected type with a @DEONTIC party action@ FIRST, then check both operands
@@ -3969,7 +3965,7 @@ checkDeonton ann subject action opens due mjoin hence lest partyT actionT given 
       (actionR, opensR, dueR, henceR, lestR) <-
         checkDeontonBody (Just partyR) partyT actionT given action opens due (hasJoinDeadline mjoin) False hence lest
       pure (MkDeonton ann (Party sann partyR) actionR opensR dueR joinR henceR lestR)
-    Every sann mCast v mRoll mFilter -> local (\ env -> env {inOperand = True}) do
+    Every sann mCast v mRoll mFilter -> do
       -- EVERY-EACH-QUANTIFIER-SPEC §2.1/§2.4: the bound variable has the
       -- contract's party type (from @GIVETH DEONTIC Party Action@, or inferred
       -- from the action and the events) and scopes over the WHO filter, the
@@ -7520,9 +7516,7 @@ inferExpr' expected g =
       -- phrase names. Where it may stand is refused here, because there it has
       -- no answer ('ReadRefusal'). A party is checked as a PARTY clause's is.
       guarded <- asks (.inGuard)
-      operand <- asks (.inOperand)
       let refuse r = addError (ReadNormRefused r g)
-      when operand (refuse ReadInOperand)
       when (not guarded && isNothing asOf) (refuse ReadNoInstant)
       mParty' <- traverse (\ p -> do
                    partyT <- fresh (NormalName "party")
@@ -11452,16 +11446,6 @@ prettyCheckError (ReadNormRefused reason _) =
       , "event it is matched against (THE INSTANT)."
       , ""
       , "Write it in a PROVIDED, or say when it is asked: AS OF <a NUMBER>."
-      ]
-    ReadInOperand ->
-      [ "A read of the norm log cannot stand inside an operand of RAND, ROR or EVERY."
-      , ""
-      , "Those operands run side by side, so what such a read sees would depend on"
-      , "which sibling the machine happened to run first, and the check that makes"
-      , "that safe is not built (NORM-LOG-SPEC N10, N19, N20)."
-      , ""
-      , "Move the read out of the operand, or write the rule it reads first and the"
-      , "rule that reads it after, as separate rules joined by HENCE."
       ]
     ReadMatchesNoSite con ->
       [ "No norm in this module has this modal and the action " <> rawNameToText con <> ","

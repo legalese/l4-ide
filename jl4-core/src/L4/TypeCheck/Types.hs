@@ -1154,11 +1154,6 @@ data ReadRefusal
   = ReadNoInstant
     -- ^ written outside a @PROVIDED@ guard with no @AS OF@: a read is true or
     -- false as at an instant, and only a guard has the event's own
-  | ReadInOperand
-    -- ^ written inside an operand of @RAND@, @ROR@ or an @EVERY@: the operands
-    -- run side by side, so what such a read sees would depend on which
-    -- sibling the machine ran first (N10, N19 and N20; the check is not built,
-    -- so the read is refused instead)
   | ReadArity RawName Int Int
     -- ^ the action's constructor, how many fields it has, how many @_@ were
     -- written for them
@@ -1832,11 +1827,6 @@ data CheckEnv =
     -- 'L4.TypeCheck.checkLifecycle') is refused as the bare anchor is
     -- (refusal 3, §5.1.1.1): that @WITHIN@ is what defines both. Set via
     -- 'local' in 'L4.TypeCheck.checkDeadline'; never carried across imports.
-    , inOperand            :: !Bool
-    -- ^ Are we checking inside an operand of @RAND@, @ROR@ or an @EVERY@?
-    -- There a norm-log read is refused ('ReadInOperand'). Set via 'local' in
-    -- 'L4.TypeCheck.checkRegulativeBinOp' and 'L4.TypeCheck.checkDeonton';
-    -- never carried across imports.
     , datedTraceList       :: !Bool
     -- ^ Are we checking the events written in a @#TRACE@ whose start is a
     -- @DATE@ (a dated trace, Time Units card U4, accepted 2026-12-02)? There
@@ -2006,7 +1996,6 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , onJoinLine = False
     , datedTraceList = False
     , inGuard = False
-    , inOperand = False
     , inOwnSlots = False
     , errorContext = None
     , sectionStack = []
@@ -3857,7 +3846,6 @@ extendEnv cis env0 =
     , onJoinLine = e.onJoinLine
     , datedTraceList = e.datedTraceList
     , inGuard = e.inGuard
-    , inOperand = e.inOperand
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings

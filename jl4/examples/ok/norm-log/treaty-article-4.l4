@@ -1,0 +1,66 @@
+-- The treaty case that session Poland met encoding article 4 of the International
+-- Covenant on Civil and Political Rights: a State may suspend a right in an
+-- emergency, and another rule must know whether it did. The two rules stand
+-- side by side, as the two sides of a RAND, and the second reads what became of
+-- the first (NORM-LOG-SPEC, STATES condition 5, 2026-12-26).
+--
+-- A read inside an operand is answered from the log as the operands left it at
+-- earlier events, deadlines settled first; where a sibling's entry made at the
+-- same event could decide it, it is refused by name (see read-beside-siblings.l4).
+-- Here Alpha's suspension is at 5 and Beta's objection at 7, so Beta sees it, and
+-- the answer is the same with the sides written the other way round.
+IMPORT prelude
+
+DECLARE State IS ONE OF Alpha, Beta
+DECLARE Step IS ONE OF suspend, notify, object
+
+GIVETH A DEONTIC State Step
+`Alpha may suspend` MEANS
+  PARTY Alpha
+  MAY suspend
+  WITHIN 100
+  HENCE `Alpha must notify`
+  LEST FULFILLED
+
+GIVETH A DEONTIC State Step
+`Alpha must notify` MEANS
+  PARTY Alpha
+  MUST notify
+  WITHIN 10
+
+-- Beta may object only to a suspension: its guard asks whether Alpha's permission is still unused
+GIVETH A DEONTIC State Step
+`Beta may object` MEANS
+  PARTY Beta
+  MAY object PROVIDED NOT (OUTSTANDING (PARTY Alpha MAY suspend))
+  WITHIN 100
+
+GIVETH A DEONTIC State Step
+`the treaty` MEANS `Alpha may suspend` RAND `Beta may object`
+
+
+GIVETH A DEONTIC State Step
+`the treaty, sides swapped` MEANS `Beta may object` RAND `Alpha may suspend`
+
+-- Beta objects at 7, after Alpha suspended at 5: the objection is made (FATE exercised MAY object)
+#TRACE `the treaty` AT 0 WITH
+  PARTY Alpha DOES suspend AT 5
+  PARTY Alpha DOES notify AT 6
+  PARTY Beta DOES object AT 7
+
+-- the same with the sides written the other way round
+#TRACE `the treaty, sides swapped` AT 0 WITH
+  PARTY Alpha DOES suspend AT 5
+  PARTY Alpha DOES notify AT 6
+  PARTY Beta DOES object AT 7
+
+-- Beta objects at 3, before any suspension: its guard is false, the objection is passed over and Beta's permission stays open
+#TRACE `the treaty` AT 0 WITH
+  PARTY Beta DOES object AT 3
+  PARTY Alpha DOES suspend AT 5
+  PARTY Alpha DOES notify AT 6
+
+#TRACE `the treaty, sides swapped` AT 0 WITH
+  PARTY Beta DOES object AT 3
+  PARTY Alpha DOES suspend AT 5
+  PARTY Alpha DOES notify AT 6

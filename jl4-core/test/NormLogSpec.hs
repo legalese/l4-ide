@@ -1425,7 +1425,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           -- P2b, second review, finding 4)
           holds body = do
             rs <- run False (src body)
-            Text.pack (show (map (.result) rs)) `shouldSatisfy` Text.isInfixOf "inside an operand of RAND"
+            map (evalDirectiveCode . (.result)) rs `shouldBe` ["eval/result"]
             pure (performed rs 0)
           lestPay g =
             [ "c MEANS"
@@ -1484,12 +1484,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         refusals [ aSite, "x MEANS OUTSTANDING (PARTY Alice MUST deliver)" ] `shouldBe` [ReadNoInstant]
         -- with AS OF it has an instant
         refusals [ aSite, "x MEANS OUTSTANDING (PARTY Alice MUST deliver) AS OF 3" ] `shouldBe` []
-        -- inside a RAND operand
+        -- inside a RAND operand it is no longer a check error: the run answers it from the log
+        -- as the operands left it, or refuses by name (STATES, condition 5, 2026-12-26)
         refusals
           [ "c MEANS"
           , "  (PARTY Alice MUST deliver WITHIN 3)"
           , "  RAND (PARTY Bob MUST pay n PROVIDED OUTSTANDING (PARTY Alice MUST deliver) WITHIN 10)"
-          ] `shouldBe` [ReadInOperand]
+          ] `shouldBe` []
         -- the wrong number of _ for the constructor's fields
         refusals (lestPay "OUTSTANDING (PARTY Alice MUST pay _ _)") `shouldBe` [ReadArity (NormalName "pay") 1 2]
         refusals (lestPay "OUTSTANDING (PARTY Alice MUST pay)") `shouldBe` [ReadArity (NormalName "pay") 1 0]
@@ -1887,10 +1888,10 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         -- runs: once for each, where one run named once would write it once
         (delivers 0, delivers 1) `shouldBe` (1, 2)
 
-      it "R21: a read behind a rule an operand of RAND uses is refused when it is reached, by name (review of P2b, S1)" do
-        -- the checker refuses a read written inside an operand; one written
-        -- in a rule the operand names was not seen, and answered by whichever
-        -- sibling ran first
+      it "R21: a read behind a rule an operand of RAND uses is answered from the log as the operands left it (STATES, condition 5)" do
+        -- the read of `a`'s guard is made at Alice's event, at 1, as at 0; what
+        -- `b` wrote was written at the start, in an earlier step of the RAND,
+        -- so the answer does not turn on which sibling ran first
         let behind =
               [ "a MEANS PARTY Alice MUST pay n PROVIDED helper WITHIN 10"
               , "GIVETH A BOOLEAN"

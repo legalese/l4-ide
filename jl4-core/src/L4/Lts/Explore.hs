@@ -356,6 +356,11 @@ defaultExploreOptions = MkExploreOptions
 data ReadSites = MkReadSites
   { rsCells      :: !(Map Text Bool)
     -- ^ every cell some @RECALL@ reads, and whether some @RECALL ALL@ does
+  , rsReadsNormLog :: !Bool
+    -- ^ a rule of the modules reads the norm log (@OUTSTANDING@, @EVER FAILED@, ...): a
+    -- state does not keep the log, so two positions that differ only in what became of a
+    -- norm are one state, and what a read says of the second may not be so
+    -- ('finish', STATES, condition 4, 2026-12-26)
   , rsTimeScoped :: !Bool
     -- ^ the modules use @EVAL AS OF SYSTEM TIME@ or @EVAL UNDER VALID
     -- TIME@, through which a read can see past a cell's latest entry
@@ -539,6 +544,7 @@ readSitesOf :: Module Resolved -> [Module Resolved] -> ReadSites
 readSitesOf main imported = MkReadSites
   { rsCells = Map.fromListWith (||)
       [ (s, mode == RecallAll) | ReadCell _ _ _ mode (Lit _ (StringLit _ s)) <- everyExpr ]
+  , rsReadsNormLog = any moduleReadsNormLog (main : imported)
   , rsTimeScoped = any scoped (concatMap (Optics.toListOf (Optics.gplate @Resolved)) (main : imported))
   , rsLedgerCafs = Map.fromList
       [ (u, nameToText n)
@@ -2940,6 +2946,11 @@ finish ex acc = MkGraph
                         (Set.size acc.acMergedKeys)
                         (Just [ i | k <- Set.toList acc.acMergedKeys, Just i <- [Map.lookup k acc.acSeen] ])
                     | not (Set.null acc.acMerged) ]
+                 <> [ MkUntriedNote "positions that differ only in the norm log"
+                        "a rule reads the norm log (OUTSTANDING, EVER FAILED, FAILED AND NOT CURED or CURED BY REPARATION), and a state does not keep it: two positions that differ only in what became of a norm are one state here, so an answer that depends on such a read is not shown for every history that reaches the state"
+                        0
+                        Nothing
+                    | ex.exSites.rsReadsNormLog ]
       , cvPassedOver = sum [ Set.size (ps `Set.difference` Map.findWithDefault Set.empty i acc.acFiredAt) | (i, ps) <- Map.toList acc.acPassedAt ]
       , cvDropped = Set.toList acc.acDropped
       , cvTime = timeText ex.exOptions

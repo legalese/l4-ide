@@ -1,0 +1,4 @@
+executing contract `the treaty` at 0 with the following events: party `Alpha` did `suspend` at 5 party `Alpha` did `notify` at 6 party `Beta` did `object` at 7
+executing contract `the treaty, sides swapped` at 0 with the following events: party `Alpha` did `suspend` at 5 party `Alpha` did `notify` at 6 party `Beta` did `object` at 7
+executing contract `the treaty` at 0 with the following events: party `Beta` did `object` at 3 party `Alpha` did `suspend` at 5 party `Alpha` did `notify` at 6
+executing contract `the treaty, sides swapped` at 0 with the following events: party `Beta` did `object` at 3 party `Alpha` did `suspend` at 5 party `Alpha` did `notify` at 6

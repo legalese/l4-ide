@@ -1442,6 +1442,10 @@ tellFate :: NormEntry -> Eval ()
 tellFate e = do
   store <- asks (.envLedger)
   liftIO (modifyIORef' store (storeAppendNorm e))
+  -- an entry written inside an operand is a write to the norm log, which a
+  -- read on a sibling may or may not have seen ('checkNormWrite'); the cell is
+  -- the entry's action, which is what a read matches a norm by
+  siblingCheck (checkNormWrite (fromMaybe "" e.neActionHead) (case catMaybes [e.neEffective, e.neObserved] of { [] -> Nothing; ts -> Just (minimum ts) }) Nothing)
   -- the deliberately wrong writer of the observer test: it also writes where
   -- a drafter's read and the printed listing can see it
   mutant <- asks (.normLogMutant)
@@ -3418,7 +3422,7 @@ readNormForcing word d who modal con branch site = do
 -- machine never forced, an entry with no instant) is a run-time error naming
 -- the norm, never a smaller answer (N7 rule 4).
 finishNormRead :: ReadWord -> Rational -> BearerPattern -> DeonticModal -> Resolved -> ReadBranch -> Maybe SrcRange -> Machine Config
-finishNormRead word d who modal con branch _site = do
+finishNormRead word d who modal con branch site = do
   mlog <- asks (.deonticLog)
   case mlog of
     Just l | l.dlWriteFates -> do
@@ -3426,13 +3430,12 @@ finishNormRead word d who modal con branch _site = do
       -- grows between two guards at one instant: a thunk that holds a read
       -- must not be served at a later guard (R12; 'crNormRead' vetoes 'validFor')
       noteCtxRead noReads { crNormRead = True }
-      -- review of P2b, S1: a read inside an operand of RAND, ROR or EVERY
-      -- depends on which sibling ran first. The checker refuses the read
-      -- written there; this one is reached through a rule the operand uses
-      sref <- asks (.siblings)
-      sibs <- liftIO (readIORef sref)
-      when (inCompound sibs) $ userException $ UserError $
-        "a norm-log read (" <> readWordText word <> ") ran inside an operand of RAND, ROR or EVERY (reached from an operand, not written in one: through a rule it uses or the time of an event it takes): the operands run side by side, so what it saw would depend on which sibling ran first"
+      -- a read inside an operand of RAND, ROR or EVERY is answered from the
+      -- log as the operands left it at earlier events, deadlines settled
+      -- first (NORM-LOG-SPEC N20), and refused by name where a sibling's entry
+      -- at the same event could decide it (N19): the check on two sides, as
+      -- for a RECALL ('checkNormRead'; STATES, condition 5, 2026-12-26)
+      siblingCheck (checkNormRead (nameToText (getOriginal con)) d site)
       store <- readEvalRef (.envLedger)
       -- review of P2b, B2: the entries of this run only; a second run in one
       -- directive (EVALTRACE twice) has its own norms
