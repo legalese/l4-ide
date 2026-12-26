@@ -1,0 +1,234 @@
+sale OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 30)
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF 1000 — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - buyer does pay OF 1000 now (at 0) → fulfilled
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 30 (the clock reaches 31) → then:
+          · buyer MUST pay (EXACTLY price TIMES (105 %)) — due by 45 (14 from now)
+
+  Next deadline: 30 (buyer: pay OF 1000)
+
+  Steps, in order:
+    at —: buyer MUST — no more events; still waiting
+
+sale OF 1000 — after 1 event, the clock stands at 31 (the #TRACE on line 33)
+    WAITUNTIL OF 31
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF 1050 — due by 45 (14 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - buyer does pay OF 1050 now (at 31) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 45 (the clock reaches 46) → buyer is in breach: MUST pay (price TIMES (105 %)) was due by 45; the clock reached 46 without it
+
+  Next deadline: 45 (buyer: pay OF 1050)
+
+  Steps, in order:
+    at 0: the clock runs to 31 with nothing happening; buyer MUST — deadline 30 passed without the act; on to the fallback
+    at 31: the clock runs to 31 with nothing happening; buyer MUST — not this party's event; passed over
+    at 31: buyer MUST — no more events; still waiting
+
+sale OF 1000 — after 1 event, the clock stands at 3 (the #TRACE on line 37)
+    PARTY buyer DOES pay OF 1 AT 3
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF 1000 — due by 30 (27 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - buyer does pay OF 1000 now (at 3) → fulfilled
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 30 (the clock reaches 31) → then:
+          · buyer MUST pay (EXACTLY price TIMES (105 %)) — due by 45 (14 from now)
+
+  Next deadline: 30 (buyer: pay OF 1000)
+
+  Steps, in order:
+    at 3: buyer does pay OF … at 3; buyer MUST — not the act awaited; passed over
+    at 3: buyer MUST — no more events; still waiting
+
+sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (the #TRACE on line 41)
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF 1000 — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - buyer does pay OF 1000 now (at 0) → fulfilled
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 30 (the clock reaches 31) → then:
+          · buyer MUST pay (EXACTLY price TIMES (105 %)) — due by 45 (14 from now)
+
+  Next deadline: 30 (buyer: pay OF 1000)
+
+  Steps, in order:
+    at —: buyer MUST — no more events; still waiting
+
+`one act` OF (deliver OF "one car") — before anything has happened, the clock stands at 0 (the #TRACE on line 51)
+  Standing: in progress.
+
+  Owed now:
+    - seller MUST deliver OF "one car" — due by 3 (3 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - seller does deliver OF "one car" now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 3 (the clock reaches 4) → seller is in breach: MUST `the act` was due by 3; the clock reached 4 without it
+
+  Next deadline: 3 (seller: deliver OF "one car")
+
+  Steps, in order:
+    at —: seller MUST — no more events; still waiting
+
+`with a fee` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 64)
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF 1025 — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - buyer does pay OF 1025 now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → buyer is in breach: MUST pay (`with the fee` OF price) was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (buyer: pay OF 1025)
+
+  Steps, in order:
+    at —: buyer MUST — no more events; still waiting
+
+`not below` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 74)
+  Standing: in progress.
+
+  Owed now:
+    - seller SHANT pay OF 1000 — in force until 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - nothing happens by 30 (the clock reaches 31) → fulfilled
+
+  What would put someone in breach:
+    - seller does pay OF 1000 now (at 0) → seller is in breach: did what MUST NOT be done — pay OF 1000, at 0
+
+  Next deadline: 30 (seller: pay OF 1000)
+
+  Steps, in order:
+    at —: seller SHANT — no more events; still waiting
+
+`at least` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 84)
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF paid — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - buyer does pay OF paid, with any `paid` for which paid AT LEAST 1000 holds now (at 0) → fulfilled
+      this obligation's pattern matches any `paid` the condition accepts: the rule binds it and tests it only through that condition
+      the verdict above is one act's, not the set's: `paid` = 1000 was replayed, and another member may end elsewhere
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → buyer is in breach: MUST pay paid PROVIDED paid AT LEAST price was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (buyer: pay OF paid)
+
+  Steps, in order:
+    at —: buyer MUST — no more events; still waiting
+
+`at least half` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 94)
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF paid — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - buyer does pay OF paid, with any `paid` for which paid AT LEAST (1000 DIVIDED BY 2) holds now (at 0) → fulfilled
+      this obligation's pattern matches any `paid` the condition accepts: the rule binds it and tests it only through that condition
+      the verdict above is one act's, not the set's: `paid` = 500 was replayed, and another member may end elsewhere
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → buyer is in breach: MUST pay paid PROVIDED paid AT LEAST (price DIVIDED BY 2) was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (buyer: pay OF paid)
+
+  Steps, in order:
+    at —: buyer MUST — no more events; still waiting
+
+`listed sale` — before anything has happened, the clock stands at 0 (the #TRACE on line 105)
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF (`the list price` PLUS 50) — due by 30 (30 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - buyer does pay OF (`the list price` PLUS 50) now (at 0) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → buyer is in breach: MUST pay (`the list price` PLUS 50) was due by 30; the clock reached 31 without it
+
+  Next deadline: 30 (buyer: pay OF (`the list price` PLUS 50))
+
+  Steps, in order:
+    at —: buyer MUST — no more events; still waiting
+
+`record of` OF (Goods OF "car", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), "Asia/Singapore")) — before anything has happened, the clock stands at 0 (the #TRACE on line 115)
+  Standing: in progress.
+
+  Owed now:
+    - seller MUST record OF goods — due by 30 (30 from now)
+
+  What would put someone in breach:
+    - nothing happens by 30 (the clock reaches 31) → seller is in breach: MUST record goods was due by 30; the clock reached 31 without it
+
+  What could not be tried:
+    - seller does record OF goods — the value of goods holds a date with a time and a time zone, which the list does not write out, so the list cannot build the act
+
+  Next deadline: 30 (seller: record OF goods)
+
+  Steps, in order:
+    at —: seller MUST — no more events; still waiting
+
+sale OF `agreed price` — before anything has happened, the clock stands at 0 (the #TRACE on line 120)
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF price — due by 30 (30 from now)
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 30 (the clock reaches 31) → then:
+          · buyer MUST pay (EXACTLY price TIMES (105 %)) — due by 45 (14 from now)
+
+  What could not be tried:
+    - buyer does pay OF price — the value of price is an assumed term, which stands for no value, so the list cannot build the act
+
+  Next deadline: 30 (buyer: pay OF price)
+
+  Steps, in order:
+    at —: buyer MUST — no more events; still waiting
+
+sale OF (1 DIVIDED BY 0) — before anything has happened, the clock stands at 0 (the #TRACE on line 123)
+  Standing: in progress.
+
+  Owed now:
+    - buyer MUST pay OF price — due by 30 (30 from now)
+
+  What would move things along (neither ends nor breaches it):
+    - nothing happens by 30 (the clock reaches 31) → then:
+          · buyer MUST pay (EXACTLY price TIMES (105 %)) — due by 45 (14 from now)
+
+  What could not be tried:
+    - buyer does pay OF price — the value of price could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY
+
+  Next deadline: 30 (buyer: pay OF price)
+
+  Steps, in order:
+    at —: buyer MUST — no more events; still waiting

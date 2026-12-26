@@ -1,8 +1,9 @@
 {-# LANGUAGE DataKinds #-}
--- | The language server's analysis requests: @l4/verify@, @l4/coverage@ and
--- @l4/prove@. Each runs the analysis the @l4@ command of the same name runs,
--- on the file as the server has it (unsaved edits included), and answers with
--- the command's JSON report and its text report, uncoloured.
+-- | The language server's analysis requests: @l4/verify@, @l4/coverage@,
+-- @l4/prove@ and @l4/obligations@. Each runs the analysis the @l4@ command of
+-- the same name runs (for @l4/obligations@ that is @l4 lts@), on the file as
+-- the server has it (unsaved edits included), and answers with the command's
+-- JSON report and its text report, uncoloured.
 --
 -- The parameters are the command's options, named as JSON names them, and are
 -- held to the same bounds: a value the command would refuse is refused here,
@@ -15,14 +16,17 @@ module LSP.L4.Analysis.Protocol
     VerifyMethodName
   , CoverageMethodName
   , ProveMethodName
+  , ObligationsMethodName
   , ProveAssertionMethodName
     -- * Parameters
   , VerifyParams (..)
   , CoverageParams (..)
   , ProveParams (..)
+  , ObligationsParams (..)
   , verifyConfigFrom
   , coverageConfigFrom
   , proveConfigFrom
+  , obligationsConfigFrom
   , ProveAssertionParams (..)
     -- * Result
   , AnalysisResult (..)
@@ -39,6 +43,7 @@ import L4.Parser.SrcSpan (SrcPos, SrcRange)
 import LSP.L4.Inspector (parseSrcPos, srcRangeToJson)
 
 import LSP.L4.Analysis.Coverage (CoverageConfig (..), defaultCoverageConfig)
+import LSP.L4.Analysis.Obligations (ObligationsConfig (..), defaultObligationsConfig)
 import LSP.L4.Analysis.Prove (ProveConfig (..), defaultProveConfig)
 import LSP.L4.Analysis.Report (serverSurface)
 import LSP.L4.Analysis.Solver (kindName, readSolverKind, twiceNamed)
@@ -47,6 +52,7 @@ import LSP.L4.Analysis.Verify (VerifyConfig (..), defaultVerifyConfig)
 type VerifyMethodName = "l4/verify"
 type CoverageMethodName = "l4/coverage"
 type ProveMethodName = "l4/prove"
+type ObligationsMethodName = "l4/obligations"
 type ProveAssertionMethodName = "l4/proveAssertion"
 
 -- | @l4/verify@: as @l4 verify@.
@@ -91,6 +97,19 @@ data ProveParams = ProveParams
 instance Aeson.FromJSON ProveParams where
   parseJSON = Aeson.withObject "ProveParams" \o ->
     ProveParams <$> o .: "textDocument" <*> o .:? "timeout" <*> o .:? "solvers"
+
+-- | @l4/obligations@: as @l4 lts@ on the file's own @#TRACE@s. There is no
+-- parameter for @--contract@: a request reads the file as the client has it,
+-- and a client that wants another contract listed writes a @#TRACE@ of it.
+data ObligationsParams = ObligationsParams
+  { textDocument :: TextDocumentIdentifier
+  , steps        :: Maybe Bool
+    -- ^ @--steps@
+  }
+
+instance Aeson.FromJSON ObligationsParams where
+  parseJSON = Aeson.withObject "ObligationsParams" \o ->
+    ObligationsParams <$> o .: "textDocument" <*> o .:? "steps"
 
 -- | @l4/proveAssertion@: the @#ASSERT@ that starts at @srcPos@ (1-based, as
 -- @l4/evalDirectiveResult@ takes it).
@@ -142,6 +161,9 @@ proveConfigFrom p = do
     , solvers = kinds
     , surface = def.surface
     }
+
+obligationsConfigFrom :: ObligationsParams -> Either Text ObligationsConfig
+obligationsConfigFrom p = Right ObligationsConfig {showSteps = fromMaybe defaultObligationsConfig.showSteps p.steps}
 
 -- | A timeout as @--timeout@ takes it: whole seconds from 1 to 86400.
 timeoutFrom :: Int -> Maybe Int -> Either Text Int

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the macOS (arm64) jl4-lsp, l4 and z3 of the next release on this Mac,
-# and upload them for the "Main Branch Tag" workflow (main-tag.yml), which then
+# Build the macOS (arm64) l4 and z3 of the next release on this Mac, and
+# upload them for the "Main Branch Tag" workflow (main-tag.yml), which then
 # does not wait for a Mac runner. Run this, then start the workflow on main:
 #
 #   etc/build-macos-release.sh
@@ -93,23 +93,21 @@ export $identity
 
 cabal update
 cabal configure --enable-tests --disable-documentation
-cabal build exe:jl4-lsp exe:l4 test:l4-cli-test
+cabal build exe:l4 test:l4-cli-test
 
 bin=$src/bin/darwin-arm64
 bash etc/fetch-z3.sh darwin-arm64 "$bin"
 Z3_EXE=$bin/z3 Z3_CHECK_REQUIRED=1 cabal test l4-cli-test --test-show-details=streaming
 
-for exe in jl4-lsp l4; do
-  cp "$(cabal list-bin "exe:$exe")" "$bin/$exe"
-  strip "$bin/$exe"
-  codesign -f -s - "$bin/$exe"
-  says=$("$bin/$exe" --version)
-  [ "$says" = "$L4_BUILD_RELEASE (main, ${sha:0:7}, $L4_BUILD_DATE)" ] || die "$exe says it is $says"
-  vtool -show-build "$bin/$exe" | grep -q "minos $MACOSX_DEPLOYMENT_TARGET\$" || die "$exe is not built for macOS $MACOSX_DEPLOYMENT_TARGET"
-  if otool -L "$bin/$exe" | tail -n +2 | grep -vE '^\s(/usr/lib|/System)/'; then
-    die "$exe needs the libraries above, which other Macs do not have"
-  fi
-done
+cp "$(cabal list-bin exe:l4)" "$bin/l4"
+strip "$bin/l4"
+codesign -f -s - "$bin/l4"
+says=$("$bin/l4" --version)
+[ "$says" = "$L4_BUILD_RELEASE (main, ${sha:0:7}, $L4_BUILD_DATE)" ] || die "l4 says it is $says"
+vtool -show-build "$bin/l4" | grep -q "minos $MACOSX_DEPLOYMENT_TARGET\$" || die "l4 is not built for macOS $MACOSX_DEPLOYMENT_TARGET"
+if otool -L "$bin/l4" | tail -n +2 | grep -vE '^\s(/usr/lib|/System)/'; then
+  die "l4 needs the libraries above, which other Macs do not have"
+fi
 tar -czf "$work/$archive" --no-xattrs --no-mac-metadata -C "$bin" .
 
 # ---- Upload, in place of the builds before ----

@@ -2,7 +2,7 @@ module OpenApiDoc (
   buildOpenApiDoc,
 ) where
 
-import Shared (sanitizePropertyName)
+import Shared (functionUrlNames, hasLetterOutsideAscii, sanitizeFunctionName)
 import Types (DeploymentMetadata (..), FunctionSummary (..), Visibility (..))
 
 import Data.Aeson ((.=))
@@ -84,8 +84,10 @@ buildDeploymentPaths vis deployId meta =
 
   -- Per-function paths
   functionPaths
-    | vis.showFunctions = concatMap (buildFunctionPaths vis prefix deployId) meta.metaFunctions
+    | vis.showFunctions = concatMap functionPath meta.metaFunctions
     | otherwise = []
+  functionPath fn = buildFunctionPaths vis prefix deployId (Map.findWithDefault fn.fsName fn.fsName urlNames) fn
+  urlNames = functionUrlNames (map (.fsName) meta.metaFunctions)
 
   -- File paths
   filePaths
@@ -136,14 +138,15 @@ buildDeploymentPaths vis deployId meta =
         ]
     | otherwise = []
 
--- | Build paths for a single function within a deployment.
-buildFunctionPaths :: Visibility -> Text -> Text -> FunctionSummary -> [(Aeson.Key, Aeson.Value)]
-buildFunctionPaths vis prefix deployId fn =
+-- | Build paths for a single function within a deployment, by its name in a URL.
+buildFunctionPaths :: Visibility -> Text -> Text -> Text -> FunctionSummary -> [(Aeson.Key, Aeson.Value)]
+buildFunctionPaths vis prefix deployId urlName fn =
   schemaPath ++ evaluatePaths
  where
-  sanitizedName = sanitizePropertyName fn.fsName
-  fnPath = prefix <> "/functions/" <> sanitizedName
-  opIdBase = sanitizeOperationId deployId <> "_" <> sanitizeOperationId fn.fsName
+  fnPath = prefix <> "/functions/" <> urlName
+  opIdBase = sanitizeOperationId deployId <> "_" <> sanitizeOperationId opName
+  -- an operation id is one function's alone, as the path is
+  opName = if urlName == sanitizeFunctionName fn.fsName then fn.fsName else urlName
 
   -- GET /deployments/{id}/functions/{fn} — function schema
   schemaPath =
@@ -441,6 +444,7 @@ stripNonOpenApiFields v = v
 
 -- | Sanitize a text for use as an OpenAPI operationId.
 sanitizeOperationId :: Text -> Text
-sanitizeOperationId = Text.map (\c -> if isIdChar c then c else '_')
+sanitizeOperationId name = Text.map (\c -> if isIdChar c then c else '_')
+  (if hasLetterOutsideAscii name then sanitizeFunctionName name else name)
  where
   isIdChar c = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'

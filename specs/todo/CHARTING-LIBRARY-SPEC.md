@@ -29,7 +29,7 @@ The ladder panel gets a toolbar toggle: **"Simplified"** (on/off). When toggled,
 
 | File                                                                                      | Change                                                                               |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [Handlers.hs](jl4-lsp/app/LSP/L4/Handlers.hs) L301-341                                    | Change CodeLens title to "Show decision graph", remove the `simplify=True` CodeLens  |
+| [Handlers.hs](jl4-lsp/server/LSP/L4/Handlers.hs) L301-341                                 | Change CodeLens title to "Show decision graph", remove the `simplify=True` CodeLens  |
 | [+page.svelte](ts-apps/webview/src/routes/+page.svelte)                                   | Add "Simplified" toggle button to toolbar, send re-render request with simplify flag |
 | [vscode-and-webview-messages.ts](ts-shared/jl4-client-rpc/vscode-and-webview-messages.ts) | Add `simplify` field to `RenderAsLadderInfo` or add a `ResimplifyRequest` message    |
 | [extension.mts](ts-apps/vscode/src/extension.mts)                                         | Handle resimplify requests from webview                                              |
@@ -349,7 +349,7 @@ export const RemoveResult: NotificationType<{ id: string }> = {
 
 ### CodeLens for directives
 
-**File: [Handlers.hs](jl4-lsp/app/LSP/L4/Handlers.hs)**
+**File: [Handlers.hs](jl4-lsp/server/LSP/L4/Handlers.hs)**
 
 Extend the CodeLens handler to also emit "Track result" CodeLens for directives:
 
@@ -415,10 +415,10 @@ This reuses the existing `nfToFnLiteral` pipeline from jl4-service to convert L4
 
 | Step   | What                                                                                              | Where                                                 | Effort |
 | ------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------ |
-| **1**  | Rename "Visualize" → "Show decision graph", remove "Simplify and visualize" CodeLens              | `jl4-lsp/app/LSP/L4/Handlers.hs`                      | Small  |
+| **1**  | Rename "Visualize" → "Show decision graph", remove "Simplify and visualize" CodeLens              | `jl4-lsp/server/LSP/L4/Handlers.hs`                   | Small  |
 | **2**  | Add "Simplified" toggle inside ladder webview panel                                               | `ts-apps/webview/`, `ts-shared/l4-ladder-visualizer/` | Small  |
 | **3**  | Add `l4/evalDirectiveResult` custom LSP request — return structured JSON for directive results    | `jl4-lsp/`, `jl4-core/`                               | Medium |
-| **4**  | Add "Track result" CodeLens for `#EVAL` / `#TRACE` / `#EVALTRACE` / `#ASSERT` / `#CHECK`          | `jl4-lsp/app/LSP/L4/Handlers.hs`                      | Small  |
+| **4**  | Add "Track result" CodeLens for `#EVAL` / `#TRACE` / `#EVALTRACE` / `#ASSERT` / `#CHECK`          | `jl4-lsp/server/LSP/L4/Handlers.hs`                   | Small  |
 | **5**  | Create `ts-shared/l4-result-visualizer/` — type detection, L4 value formatter, highlight.js theme | `ts-shared/l4-result-visualizer/`                     | Medium |
 | **6**  | Build primitive renderers (Boolean, Number, String, Date, Time, DateTime)                         | `ts-shared/l4-result-visualizer/src/lib/renderers/`   | Medium |
 | **7**  | Build CodeResult renderer (syntax-highlighted L4 for complex types)                               | `ts-shared/l4-result-visualizer/src/lib/renderers/`   | Medium |

@@ -4,6 +4,7 @@ import Data.Text (Text)
 import System.Mem.StableName (StableName, hashStableName)
 
 import L4.Evaluate.ValueLazy
+import L4.EvaluateLazy.DeonticStep (NormKey)
 import L4.Syntax
 
 data ContractFrame
@@ -136,6 +137,7 @@ data ScrutinizeEvents = ScrutinizeEvents
   { party :: MaybeEvaluated, act :: RAction Resolved, due :: MaybeEvaluated' (Maybe RExpr), followup :: RExpr, lest :: Maybe RExpr
   , time :: Reference
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -163,6 +165,7 @@ data ScrutinizeEvent = ScrutinizeEvent
   { party :: MaybeEvaluated, act :: RAction Resolved, due :: MaybeEvaluated' (Maybe RExpr), followup :: RExpr, lest :: Maybe RExpr
   , events :: Reference, time :: Reference, ev'reoffered :: Maybe Reoffered
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -171,6 +174,7 @@ data CurrentTimeWHNF = CurrentTimeWHNF
   , ev'party :: Reference, ev'act :: Reference, ev'time :: Reference
   , events :: Reference, time :: Reference, ev'reoffered :: Maybe Reoffered
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -179,6 +183,7 @@ data ScrutinizeDue = ScrutinizeDue
   , ev'party :: Reference, ev'act :: Reference, ev'time :: WHNF
   , events :: Reference, time :: Reference, ev'reoffered :: Maybe Reoffered
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -187,6 +192,7 @@ data CheckTiming = CheckTiming
   , ev'party :: Reference, ev'act :: Reference, ev'time :: WHNF
   , events :: Reference, time :: WHNF, ev'reoffered :: Maybe Reoffered
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -195,6 +201,7 @@ data PartyWHNF = PartyWHNF
   , ev'party :: Reference, ev'act :: Reference
   , events :: Reference, time :: WHNF
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -203,6 +210,7 @@ data PartyEqual = PartyEqual
   , ev'party :: Reference, ev'act :: Reference
   , events :: Reference, time :: WHNF
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -211,6 +219,7 @@ data ScrutinizeParty = ScrutinizeParty
   , ev'party :: WHNF, ev'act :: Reference
   , events :: Reference, time :: WHNF
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -219,6 +228,7 @@ data ScrutinizeEnvironment = ScrutinizeEnvironment
   , ev'party :: WHNF, ev'act :: Reference
   , events :: Reference, time :: WHNF
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -227,6 +237,7 @@ data ScrutinizeActions = ScrutinizeActions
   , ev'party :: WHNF, ev'act :: Reference
   , events :: Reference, time :: WHNF
   , env :: Environment, henceEnv :: Environment -- ^ the environment to extend by when evaluating the hence clause
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 
@@ -235,6 +246,7 @@ data ActionDoesn'tmatch = ActionDoesn'tmatch
   , ev'party :: WHNF, ev'act :: Reference
   , events :: Reference, time :: WHNF
   , env :: Environment
+  , norm :: NormKey -- ^ which obligation this is, for the step log; never read when the log is off
   }
   deriving stock Show
 

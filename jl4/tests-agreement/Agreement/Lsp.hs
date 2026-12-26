@@ -41,14 +41,14 @@ objField v k = case v of
   Aeson.Object o -> KeyMap.lookup (Key.fromText k) o
   _ -> Nothing
 
--- | Start jl4-lsp, initialize it, open the file in it at version 1, and run
+-- | Start l4 lsp, initialize it, open the file in it at version 1, and run
 -- the action with the session.
 withLspSession :: FilePath -> FilePath -> (LspSession -> IO a) -> IO a
-withLspSession lsp absFile act = do
+withLspSession l4 absFile act = do
   src <- TE.decodeUtf8 <$> BS.readFile absFile
   let docUri = LSP.getUri (LSP.filePathToUri absFile)
   (Just hin, Just hout, Just herr, ph) <-
-    createProcess (proc lsp []) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+    createProcess (proc l4 ["lsp"]) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
   mapM_ (`hSetBinaryMode` True) [hin, hout, herr]
   _ <- forkIO (void (BS.hGetContents herr))
   sendLock <- newMVar ()

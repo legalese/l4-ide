@@ -1,0 +1,224 @@
+[
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "`pay rent`",
+          "at": 5,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "then": [
+          {
+            "action": "repair",
+            "dueBy": 6,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Landlord",
+            "remaining": 1
+          }
+        ]
+      },
+      {
+        "event": {
+          "action": "repair",
+          "at": 5,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "then": [
+          {
+            "action": "`pay rent`",
+            "dueBy": 12,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Tenant",
+            "remaining": 7
+          }
+        ]
+      },
+      {
+        "event": {
+          "at": 7,
+          "deadline": 6,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repair",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "`pay rent`",
+            "dueBy": 12,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Tenant",
+            "remaining": 5
+          },
+          {
+            "action": "report",
+            "dueBy": 106,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Landlord",
+            "remaining": 99
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 12,
+          "missed": "MUST `pay rent`",
+          "names": [
+            {
+              "due": 12,
+              "missed": "MUST `pay rent`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 13
+        },
+        "event": {
+          "at": 13,
+          "deadline": 12,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay rent`",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 5,
+    "contract": "`both, landlord first`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 28,
+    "nextDeadline": {
+      "at": 6,
+      "whose": [
+        {
+          "action": "repair",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`pay rent`",
+        "dueBy": 12,
+        "dueWithin": "7",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant"
+      },
+      {
+        "action": "repair",
+        "dueBy": 6,
+        "dueWithin": "1",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 5,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Tenant DOES `pay rent` AT 1",
+      "PARTY Tenant DOES `pay rent` AT start"
+    ],
+    "format": 1,
+    "line": 31,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 1,
+        "event": {
+          "action": "`pay rent`",
+          "at": 1,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  }
+]

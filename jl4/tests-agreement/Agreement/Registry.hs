@@ -96,7 +96,9 @@ l4VerbTable =
   , ("install", NotResult "installs a companion tool")
   , ("nlg", NotResult "writes a module's directives as prose, from its type check")
   , ("verify", NotResult "reads the AND/OR shape of each BOOLEAN decision, and evaluates nothing")
+  , ("lsp", Listed "the methods of jl4-lsp")
   , ("coverage", NotRunHere "evaluates each decision at the inputs it finds, and shows the answer there; l4-cli-test's \"shows where a decision REFUSEs, with its reason, as an answer and not an error\" pins its refusal")
+  , ("lts", NotRunHere "runs each #TRACE of a file, and lists for it the standing it comes to and what each act or clock tick that could happen next would do, by running the trace again with that event appended; a REFUSE the evaluator reaches, in the trace or in one of those runs, is shown as a standing that could not be worked out, or as an act that could not be tried, with the refusal's reason, and the exit status stays 0, which l4-cli-test's \"shows a REFUSE the evaluator reaches as a standing that could not be worked out, with its reason, and exits 0\" pins")
   ]
 
 replTable :: [(T.Text, Entry)]
@@ -221,6 +223,7 @@ lspCustomTable =
   , ("l4/verify", NotResult "runs l4 verify's analysis, which evaluates nothing; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
   , ("l4/coverage", NotRunHere "runs l4 coverage's analysis, whose answer at a refusal l4-cli-test pins for the command; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
   , ("l4/prove", NotRunHere "runs l4 prove's analysis, whose verdict on an #ASSERT the evaluator decides l4-cli-test pins for the command; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
+  , ("l4/obligations", NotRunHere "runs each #TRACE of a file as l4 lts does, whose words for a refusal l4-cli-test pins for the command; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
   , ("l4/proveAssertion", NotRunHere "proves, for the Inspector, the one #ASSERT that starts at a position, as l4/prove proves it, and answers null for an #ASSERT the evaluator decides, so it gives no verdict of the evaluator's; jl4-lsp-test drives it")
   ]
 
@@ -256,7 +259,6 @@ executableTable :: [(T.Text, Entry)]
 executableTable =
   [ ("l4", Listed "the verbs of l4")
   , ("jl4-repl", Listed "the inputs jl4-repl reads")
-  , ("jl4-lsp", Listed "the methods of jl4-lsp")
   , ("jl4-service", Listed "the routes of jl4-service")
   , ("jl4-wasm", Listed "the functions the browser's WASM module exports")
   , ("jl4-mlir", NotRunHere "compiles a module to WASM and runs it; `jl4-mlir run` declines a function that may refuse, which jl4-mlir-test's \"jl4-mlir run declines an unsupported export\" pins")
@@ -309,14 +311,14 @@ literals t = case T.breakOn "\"" t of
 
 lspMethods :: FilePath -> IO (Either T.Text [T.Text])
 lspMethods root = do
-  srcs <- hsSources [root </> "jl4-lsp" </> "app", root </> "jl4-lsp" </> "src"]
+  srcs <- hsSources [root </> "jl4-lsp" </> "server", root </> "jl4-lsp" </> "src"]
   pure (nonEmpty "SMethod_" (sort (nub (concatMap (occurrences "SMethod_" Char.isAlphaNum) srcs))))
  where
   nonEmpty what xs = if null xs then Left ("no " <> what <> " found") else Right (map ("SMethod_" <>) xs)
 
 lspCustom :: FilePath -> IO (Either T.Text [T.Text])
 lspCustom root = do
-  srcs <- hsSources [root </> "jl4-lsp" </> "app", root </> "jl4-lsp" </> "src"]
+  srcs <- hsSources [root </> "jl4-lsp" </> "server", root </> "jl4-lsp" </> "src"]
   let items = sort (nub (concat [map (p <>) (occurrences ("\"" <> p) (/= '"') s) | s <- srcs, p <- ["l4/", "l4."]]))
   pure (if null items then Left "no custom method found" else Right items)
 

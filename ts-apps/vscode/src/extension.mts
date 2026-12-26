@@ -16,7 +16,17 @@ import { PanelManager } from './webview-panel.js'
 import { VSCodeL4LanguageClient } from './vscode-l4-language-client.js'
 import { McpProxy, registerL4McpServerDefinitionProvider } from './mcp-proxy.js'
 import { registerLanguageModelTools } from './lm-tools.js'
-import { installL4Cli, maybeOfferInstallL4Cli } from './install-cli.js'
+import {
+  findBundledCli,
+  installL4Cli,
+  maybeOfferInstallL4Cli,
+} from './install-cli.js'
+import {
+  serverCommand,
+  serverOnPath,
+  usersServerPath,
+  type ServerCommand,
+} from './server-command.js'
 
 import { RenderAsLadderInfo, VersionedDocId } from '@repo/viz-expr'
 import { Schema } from 'effect'
@@ -212,93 +222,32 @@ function docUriOfArgs(args: unknown[]): vscode.Uri | undefined {
 }
 
 /***************************************
-      Find bundled binary
+      Find the language server
 ****************************************/
 
 /**
- * Finds the jl4-lsp executable to use.
- * Priority:
- * 1. User-configured path via jl4.serverExecutablePath setting
- * 2. Bundled binary in the extension (platform-specific)
- * 3. Fall back to 'jl4-lsp' on PATH
+ * How to start the language server: with the program `jl4.serverExecutablePath`
+ * names in the user's own settings, else the `l4` this extension ships, else what
+ * is on the PATH.
  */
-function findServerExecutable(
+function findServer(
   context: ExtensionContext,
   outputChannel: vscode.OutputChannel
-): string {
-  // Check user configuration first
-  const configuredPath: string | undefined = workspace
-    .getConfiguration('jl4')
-    .get('serverExecutablePath')
-
-  if (configuredPath && configuredPath.trim() !== '') {
+): ServerCommand {
+  const configuredPath = usersServerPath(workspace.getConfiguration('jl4'))
+  if (configuredPath) {
     outputChannel.appendLine(
       `[client] Using configured server path: ${configuredPath}`
     )
-    return configuredPath
+    return serverCommand(configuredPath)
   }
 
-  // Try to find bundled binary
-  const bundledPath = findBundledBinary(context, outputChannel)
-  if (bundledPath) {
-    outputChannel.appendLine(
-      `[client] Using bundled server binary: ${bundledPath}`
-    )
-    return bundledPath
-  }
+  const bundled = findBundledCli(context.extensionPath, outputChannel)
+  if (bundled) return serverCommand(bundled)
 
-  // Fall back to PATH
-  outputChannel.appendLine(
-    '[client] No bundled binary found, falling back to jl4-lsp on PATH'
-  )
-  return 'jl4-lsp'
-}
-
-/**
- * Looks for a bundled jl4-lsp binary in the extension directory.
- * The binary should be in: <extension>/bin/<platform>-<arch>/jl4-lsp[.exe]
- *
- * Supported platforms:
- * - darwin-arm64 (macOS Apple Silicon - also works on Intel Macs via Rosetta 2)
- * - win32-x64 (Windows x64)
- * - linux-x64 (Linux x64)
- * - linux-arm64 (Linux ARM64)
- */
-function findBundledBinary(
-  context: ExtensionContext,
-  outputChannel: vscode.OutputChannel
-): string | undefined {
-  const platform = process.platform
-  const arch = process.arch
-
-  // Map Node.js platform/arch to our naming convention
-  const platformArch = `${platform}-${arch}`
-  const exeName = platform === 'win32' ? 'jl4-lsp.exe' : 'jl4-lsp'
-
-  // Look in the extension's bin directory
-  const binPath = path.join(context.extensionPath, 'bin', platformArch, exeName)
-
-  outputChannel.appendLine(`[client] Looking for bundled binary at: ${binPath}`)
-
-  if (fs.existsSync(binPath)) {
-    // Ensure the binary is executable (on Unix-like systems)
-    if (platform !== 'win32') {
-      try {
-        fs.accessSync(binPath, fs.constants.X_OK)
-      } catch {
-        outputChannel.appendLine(
-          `[client] Binary found but not executable: ${binPath}`
-        )
-        return undefined
-      }
-    }
-    return binPath
-  }
-
-  outputChannel.appendLine(
-    `[client] No bundled binary found for platform: ${platformArch}`
-  )
-  return undefined
+  // The PATH is the user's own at run time, not an input of the build.
+  // eslint-disable-next-line turbo/no-undeclared-env-vars
+  return serverOnPath(process.env.PATH ?? '')
 }
 
 /***************************************
@@ -313,14 +262,12 @@ export async function activate(context: ExtensionContext) {
     langId
   )
 
-  const serverCmd = findServerExecutable(context, outputChannel)
+  const server = findServer(context, outputChannel)
   // If the extension is launched in debug mode then the debug server options are used
   // Otherwise the run options are used
   const serverOptions: ServerOptions = {
-    run: { command: serverCmd },
-    debug: {
-      command: serverCmd,
-    },
+    run: server,
+    debug: server,
   }
 
   // Initialize panelManager and webviewMessenger (for ladder visualization)
@@ -509,7 +456,7 @@ export async function activate(context: ExtensionContext) {
   }
 
   outputChannel.appendLine(
-    `[client] Starting server from the client: ${serverCmd}`
+    `[client] Starting server from the client: ${[server.command, ...server.args].join(' ')}`
   )
 
   // Create the language client and start the client.
@@ -1229,9 +1176,11 @@ export async function activate(context: ExtensionContext) {
     await client.start()
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    outputChannel.appendLine(`[client] Couldn't connect to jl4-lsp: ${msg}`)
+    outputChannel.appendLine(
+      `[client] Couldn't connect to the language server: ${msg}`
+    )
     showTimedWarningMessage(
-      `Couldn't connect to jl4-lsp. L4 language features are unavailable. Set jl4.serverExecutablePath in settings or install jl4-lsp on your PATH.`
+      `Couldn't connect to the L4 language server. L4 language features are unavailable. Install l4 on your PATH, or set jl4.serverExecutablePath in settings.`
     )
     return
   }

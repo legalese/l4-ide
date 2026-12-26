@@ -34,6 +34,7 @@
   - [BECAUSE](regulative/BECAUSE.md)
   - [DEONTIC](regulative/DEONTIC.md)
   - [EVENT](regulative/EVENT.md)
+  - [Tracking regulative state](regulative/lts-list.md)
 - [Syntax and directives](syntax/README.md)
   - [@nlg](syntax/nlg.md)
 

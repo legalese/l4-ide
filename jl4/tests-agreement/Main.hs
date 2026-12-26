@@ -49,7 +49,6 @@ import Agreement.Verdict
 data Bins = MkBins
   { l4 :: Maybe FilePath
   , repl :: Maybe FilePath
-  , lsp :: Maybe FilePath
   }
 
 -- | A subject, with what core gives for it and the surfaces' runs, each
@@ -76,7 +75,7 @@ main :: IO ()
 main = do
   inPackage <- doesDirectoryExist "examples/agreement"
   let (corpusDir, root) = if inPackage then ("examples/agreement", "..") else ("jl4/examples/agreement", ".")
-  bins <- MkBins <$> locateBinary "L4_BIN" "jl4:exe:l4" <*> locateBinary "L4_REPL_BIN" "jl4-repl:exe:jl4-repl" <*> locateBinary "JL4_LSP_BIN" "jl4-lsp:exe:jl4-lsp"
+  bins <- MkBins <$> locateBinary "L4_BIN" "jl4:exe:l4" <*> locateBinary "L4_REPL_BIN" "jl4-repl:exe:jl4-repl"
   withSystemTempDirectory "l4-agreement" \tmp0 -> do
     tmp <- canonicalizePath tmp0
     (subjects, helpers, headerErrors) <- readCorpus corpusDir
@@ -124,8 +123,8 @@ prepare bins tmp subjects helpers s = do
   -- boolean-rules.l4 "Failed to type check expression", with a REFUSE in the
   -- module or without one. So it runs in the module's directory.
   replRun <- once $ needs "jl4-repl" (\r -> Right <$> runRepl r origDir (origDir </> s.file) calls rows) bins.repl
-  lspRun <- once $ needs "jl4-lsp" (\l -> Right <$> runLsp l (evalDir </> s.file) directives) bins.lsp
-  lspPlans <- once $ needs "jl4-lsp" (\l -> Right <$> runLspPlans l (origDir </> s.file) (either (const Map.empty) (.rulesByName) origCore) rows) bins.lsp
+  lspRun <- once $ needs "l4" (\l -> Right <$> runLsp l (evalDir </> s.file) directives) bins.l4
+  lspPlans <- once $ needs "l4" (\l -> Right <$> runLspPlans l (origDir </> s.file) (either (const Map.empty) (.rulesByName) origCore) rows) bins.l4
   serviceRun <- once $ runService tmp s helpers calls rows
   pure MkPrep {subject = s, origCore, evalCore, calls, rows, evalDir, traceDir, origDir, rowsDir, replRun, lspRun, lspPlans, serviceRun}
 
@@ -263,7 +262,7 @@ spec bins root helpers headerErrors preps = do
             ]
       bad `shouldBe` []
 
-  analysesSpec bins.l4 bins.lsp root
+  analysesSpec bins.l4 root
 
   describe "the registry of surfaces" do
     let fams = families root (fromMaybe "l4" bins.l4) serviceRoutes

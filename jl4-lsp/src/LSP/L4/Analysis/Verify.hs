@@ -177,12 +177,13 @@ data DecisionReport = DecisionReport
 -- | Why a decision was not analysed. Never silently dropped: a decision this
 -- command cannot read is a hole in what a clean run means.
 data Skip
-  = NotBoolean
+  = NotBoolean Bool
+    -- ^ and whether it is a contract: a rule that returns DEONTIC
   | Refused Text
 
 skipText :: Skip -> Text
 skipText = \case
-  NotBoolean -> "it does not return a BOOLEAN"
+  NotBoolean _ -> "it does not return a BOOLEAN"
   Refused why -> why
 
 data Unfolding = Unfolding
@@ -259,12 +260,16 @@ literalText b = if b then "TRUE" else "FALSE"
 -- its own module's substitution, since a rule with no @GIVETH@ carries an
 -- inference variable otherwise.
 returnsBoolean :: Rules.TypeCheckResult -> Expr Resolved -> Bool
-returnsBoolean m e = case getAnno e of
+returnsBoolean m e = returnType m e == Just TC.booleanUnique
+
+-- | The type constructor of what the body of a rule returns.
+returnType :: Rules.TypeCheckResult -> Expr Resolved -> Maybe Unique
+returnType m e = case getAnno e of
   Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} ->
     case TC.applyFinalSubstitution m.substitution (moduleUriOf m) ty of
-      TyApp _ (Ref _ u _) [] -> u == TC.booleanUnique
-      _ -> False
-  _ -> False
+      TyApp _ (Ref _ u _) _ -> Just u
+      _ -> Nothing
+  _ -> Nothing
 
 moduleUriOf :: Rules.TypeCheckResult -> NormalizedUri
 moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
@@ -279,7 +284,7 @@ moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
 analyseDecide
   :: VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> Callees -> Decide Resolved -> DecisionReport
 analyseDecide cfg source tc callees decide@(MkDecide _ _ _ body0)
-  | not (returnsBoolean tc body0) = skipped NotBoolean
+  | not (returnsBoolean tc body0) = skipped (NotBoolean (returnType tc body0 == Just TC.contractUnique))
   | otherwise = case Transform.inlineLocalBindingsForDrawing body0 of
       Nothing ->
         skipped (Refused "it is written as clauses too long to read through")
@@ -882,6 +887,8 @@ verifyText style file vr =
   notes =
     [ "skipped " <> countOf (length nonBoolean) "decision" <> " that do" <> (if length nonBoolean == 1 then "es" else "")
         <> " not return BOOLEAN" | not (null nonBoolean) ]
+      <> [ countOf contracts "contract" <> " among them: " <> vr.config.surface.contractsReader
+             <> " lists what each #TRACE of a contract leaves owed" | contracts > 0 ]
       <> [ "skipped " <> r.drName <> ": " <> why | r <- reports, Left (Refused why) <- [r.drResult] ]
       <> [ "constant, not checked: " <> Text.intercalate ", " [ r.drName <> " (" <> literalText b <> ")" | (r, b) <- constants ]
          | not (null constants) ]
@@ -891,7 +898,8 @@ verifyText style file vr =
       <> [ vr.config.surface.option "no-coalesce-atoms" <> ": every occurrence of a condition is its own atom, so only findings that need none repeated are shown"
          | not vr.config.coalesceAtoms ]
       <> [ "a propositional check: conditions are opaque atoms, so silence is not a proof" <> maybe "" (\h -> " (" <> h <> ")") vr.config.surface.helpHint ]
-  nonBoolean = [ r | r <- reports, Left NotBoolean <- [r.drResult] ]
+  nonBoolean = [ isContract | r <- reports, Left (NotBoolean isContract) <- [r.drResult] ]
+  contracts = length (filter id nonBoolean)
   constants = [ (r, b) | r <- reports, Right a <- [r.drResult], Just b <- [a.anConstant] ]
 
 -- | Strip the backticks L4 uses to quote identifiers containing spaces.

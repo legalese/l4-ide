@@ -15,6 +15,12 @@ module Shared (
   -- * JSON error encoding
   jsonError,
   -- * Property name sanitization and remapping
+  asciiName,
+  sanitizeFunctionName,
+  functionUrlNames,
+  resolveFunctionName,
+  hasLetterOutsideAscii,
+  nameCode,
   sanitizePropertyNameRaw,
   sanitizePropertyName,
   sanitizePropertyNames,
@@ -44,12 +50,14 @@ import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
 import Data.Aeson ((.=), object)
 import qualified Data.ByteString.Lazy as LBS
-import Data.Char (isAlphaNum)
+import Data.Char (isAlphaNum, isAscii, isMark)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import Data.Map.Strict (Map)
+import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
+import Data.Text.Normalize (NormalizationMode (NFKD), normalize)
 import L4.FunctionSchema (Parameters (..), Parameter (..))
 import Numeric (showHex)
 
@@ -170,7 +178,7 @@ findRefused :: Visibility -> DeploymentMetadata -> Text -> Maybe RefusedExport
 findRefused vis meta fnName =
   case [r | r <- rs, r.reName == fnName] of
     (r : _) -> Just r
-    [] -> case [r | r <- rs, sanitizePropertyName r.reName == sanitizePropertyName fnName] of
+    [] -> case [r | r <- rs, sanitizeFunctionName r.reName == sanitizeFunctionName fnName] of
       (r : _) -> Just r
       [] -> Nothing
  where
@@ -201,37 +209,107 @@ encodeMetadataCache meta =
 -- Property name sanitization and remapping
 -- ----------------------------------------------------------------------------
 
--- | Raw property name sanitization: replaces special characters with hyphens
--- and collapses consecutive hyphens. Does NOT truncate.
--- Preserves alphanumeric, underscore, and hyphen — matches Anthropic's
--- tool/property name regex `^[a-zA-Z0-9_-]{1,64}$` (no dots allowed,
+-- | An L4 name as a tool or property name, at most @maxLen@ long. The
+-- result matches Anthropic's regex `^[a-zA-Z0-9_-]{1,64}$` (no dots allowed,
 -- even though MCP spec is more permissive).
--- Used for structural collision detection (so "foo bar" vs "foo-bar" still collide).
+--
+-- * Punctuation and spaces become hyphens.
+-- * Accented letters become plain ones: @Gebühr@ is @Gebuhr@.
+-- * A name with letters that have no plain form (Hebrew, Chinese) keeps what
+--   it can and ends in a code made from the whole name, so that two such
+--   names stay two. @word@ stands in when nothing is left to keep.
+--
+-- Sanitizing a sanitized name changes nothing.
+asciiName :: Text -> Int -> Text -> Text
+asciiName word maxLen name
+  | Text.any isLost name =
+      let kept = Text.dropWhileEnd (== '-') (Text.take (maxLen - 7) plain)
+      in (if Text.null kept then word else kept) <> "-" <> nameCode 6 (sanitizePropertyNameRaw name)
+  | Text.null plain = "_unnamed"
+  | otherwise = Text.take maxLen plain
+ where
+  plain = hyphenate (`elem` ("_-" :: String)) (Text.concatMap plainLetter name)
+  isLost c = isAlphaNum c && not (Text.all isAscii (plainLetter c))
+
+-- | A letter without its accents, in ASCII where it has such a form.
+plainLetter :: Char -> Text
+plainLetter c
+  | isAscii c || not (isAlphaNum c) = Text.singleton c
+  | otherwise = case c of
+      -- letters that Unicode does not split into a plain one and an accent
+      'ß' -> "ss"; 'ẞ' -> "SS"
+      'æ' -> "ae"; 'Æ' -> "AE"
+      'œ' -> "oe"; 'Œ' -> "OE"
+      'ø' -> "o" ; 'Ø' -> "O"
+      'ł' -> "l" ; 'Ł' -> "L"
+      'đ' -> "d" ; 'Đ' -> "D"
+      'ð' -> "d" ; 'Ð' -> "D"
+      'þ' -> "th"; 'Þ' -> "TH"
+      'ħ' -> "h" ; 'Ħ' -> "H"
+      'ı' -> "i"
+      _ -> Text.filter (not . isMark) (normalize NFKD (Text.singleton c))
+
+-- | Whether 'asciiName' changes more of a name than its punctuation.
+hasLetterOutsideAscii :: Text -> Bool
+hasLetterOutsideAscii = Text.any (\c -> isAlphaNum c && not (isAscii c))
+
+-- | Hyphens for the characters that are neither ASCII letters or digits nor
+-- accepted by @keep@: one for a run of them, and none at either end.
+hyphenate :: (Char -> Bool) -> Text -> Text
+hyphenate keep =
+  Text.intercalate "-" . filter (not . Text.null) . Text.splitOn "-"
+    . Text.map (\c -> if (isAscii c && isAlphaNum c) || keep c then c else '-')
+
+-- | Raw property name sanitization: replaces special characters with hyphens
+-- and collapses consecutive hyphens. Does NOT truncate, and leaves everything
+-- outside ASCII as it is, so the result is no property name yet.
+-- Used for structural collision detection (so "foo bar" vs "foo-bar" still
+-- collide, and "schön" vs "schon" do not).
 sanitizePropertyNameRaw :: Text -> Text
 sanitizePropertyNameRaw name =
-  let s = Text.map (\c -> if isAlphaNum c || c == '_' || c == '-' then c else '-') name
-      s' = collapseHyphens $ Text.dropWhile (== '-') $ Text.dropWhileEnd (== '-') s
-  in if Text.null s' then "_unnamed" else s'
- where
-  collapseHyphens t =
-    let collapsed = Text.replace "--" "-" t
-    in if collapsed == t then t else collapseHyphens collapsed
+  let s = hyphenate (\c -> c == '_' || not (isAscii c)) name
+  in if Text.null s then "_unnamed" else s
 
 -- | Sanitize a property name and truncate to 60 chars (leaves room for a
 -- 4-char dedup suffix to bring the total within Anthropic's 64-char limit).
 -- Drops any trailing hyphen left by truncation.
 sanitizePropertyName :: Text -> Text
-sanitizePropertyName =
-  Text.dropWhileEnd (== '-') . Text.take 60 . sanitizePropertyNameRaw
+sanitizePropertyName = Text.dropWhileEnd (== '-') . asciiName "input" 60
 
--- | Deterministic 3 hex-char hash suffix of a Text.
--- Used to disambiguate property names whose 60-char truncations collide.
+-- | The same for a function's name, as it stands in a URL.
+sanitizeFunctionName :: Text -> Text
+sanitizeFunctionName = Text.dropWhileEnd (== '-') . asciiName "rule" 60
+
+-- | The name of each function of a deployment in a URL: its sanitized name,
+-- and where several functions share that one (@section 33D(1)@ and
+-- @section 33D-1@), the sanitized name with a code made from the L4 name.
+functionUrlNames :: [Text] -> Map Text Text
+functionUrlNames names = Map.fromList
+  [ (name, if Set.size sharing > 1 then withCode name else short)
+  | (short, sharing) <- Map.toList $ Map.fromListWith Set.union
+      [(sanitizeFunctionName name, Set.singleton name) | name <- names]
+  , name <- Set.toList sharing
+  ]
+ where
+  withCode name = Text.dropWhileEnd (== '-') (asciiName "rule" 53 name) <> "-" <> nameCode 6 name
+
+-- | The functions that a name in a URL may mean: the one with exactly that L4
+-- name, else the one with that URL name, else every one with that sanitized
+-- name. Several mean that the caller has to say which.
+resolveFunctionName :: Text -> [Text] -> [Text]
+resolveFunctionName name names
+  | name `elem` names = [name]
+  | [match] <- [n | (n, url) <- Map.toList (functionUrlNames names), url == name] = [match]
+  | otherwise = [n | n <- names, sanitizeFunctionName n == sanitizeFunctionName name]
+
+-- | Deterministic code of @n@ hex digits for a name.
+-- Tells names apart that are the same once sanitized.
 -- Stable across runs so deployments are reproducible.
-shortHashSuffix :: Text -> Text
-shortHashSuffix t =
+nameCode :: Int -> Text -> Text
+nameCode n t =
   let h = Text.foldl' (\acc c -> (acc * 131 + fromEnum c) `mod` 16777259) 1 t :: Int
-      s = showHex (h `mod` 4096) ""
-  in Text.pack (replicate (3 - length s) '0' ++ s)
+      s = showHex (h `mod` 16 ^ n) ""
+  in Text.pack (replicate (n - length s) '0' ++ s)
 
 -- | Map original property names → final unique sanitized names.
 -- When two originals truncate to the same 60-char prefix, disambiguates each
@@ -251,7 +329,7 @@ sanitizePropertyNames origs =
        ]
  where
   disambiguate s o =
-    Text.dropWhileEnd (== '-') (Text.take 60 s) <> "-" <> shortHashSuffix o
+    Text.dropWhileEnd (== '-') (Text.take 60 s) <> "-" <> nameCode 3 o
 
 -- | Sanitize all property names in a Parameters schema for MCP.
 -- Applies dedup at each object level (hash-suffix disambiguation) and
@@ -263,11 +341,20 @@ sanitizeParameters (MkParameters props reqProps) =
   in Aeson.object
     [ "type" .= ("object" :: Text)
     , "properties" .= Aeson.object
-        [ (Aeson.Key.fromText (finalOf k), sanitizeParameterValue v)
+        [ (Aeson.Key.fromText (finalOf k), sanitizeParameterValue (withOriginalName k v))
         | (k, v) <- Map.toList props
         ]
     , "required" .= map finalOf reqProps
     ]
+
+-- | A parameter whose description starts with its L4 name, when the property
+-- name does not say it: @input-3f2a10@ tells a model nothing about what to
+-- fill in.
+withOriginalName :: Text -> Parameter -> Parameter
+withOriginalName name p
+  | hasLetterOutsideAscii name =
+      p { parameterDescription = Text.intercalate ": " (filter (not . Text.null) [name, p.parameterDescription]) }
+  | otherwise = p
 
 -- | Sanitize a Parameter value for MCP tool schemas.
 -- Recursively rebuilds nested object properties with per-level dedup and
@@ -290,7 +377,7 @@ sanitizeParameterValue p =
           let nameMap = sanitizePropertyNames (Map.keys nested)
               finalOf o = Map.findWithDefault (sanitizePropertyName o) o nameMap
               propsVal = Aeson.object
-                [ (Aeson.Key.fromText (finalOf k), sanitizeParameterValue v)
+                [ (Aeson.Key.fromText (finalOf k), sanitizeParameterValue (withOriginalName k v))
                 | (k, v) <- Map.toList nested
                 ]
               reqField = case p.parameterRequired of

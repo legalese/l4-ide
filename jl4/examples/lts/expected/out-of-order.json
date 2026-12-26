@@ -1,0 +1,221 @@
+[
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST `pay rent`",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST `pay rent`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 8
+        },
+        "event": {
+          "at": 8,
+          "deadline": 7,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay rent`",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 3,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "`pay rent`",
+        "at": 3,
+        "kind": "act",
+        "party": "Tenant"
+      }
+    ],
+    "events": [
+      "PARTY Landlord DOES repair AT 5",
+      "PARTY Landlord DOES repair AT 3"
+    ],
+    "format": 1,
+    "line": 18,
+    "nextDeadline": {
+      "at": 7,
+      "whose": [
+        {
+          "action": "`pay rent`",
+          "modal": "MUST",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`pay rent`",
+        "dueBy": 7,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant",
+        "remaining": 4
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 5,
+        "event": {
+          "action": "repair",
+          "at": 5,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 3,
+        "event": {
+          "action": "repair",
+          "at": 3,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 3,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 8,
+    "contract": "rent",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Landlord DOES repair AT 5",
+      "PARTY Landlord DOES repair AT 3",
+      "WAITUNTIL OF 8"
+    ],
+    "format": 1,
+    "line": 23,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "breach": {
+        "anchor": 0,
+        "due": 7,
+        "missed": "MUST `pay rent`",
+        "names": [
+          {
+            "due": 7,
+            "missed": "MUST `pay rent`",
+            "party": "Tenant"
+          }
+        ],
+        "party": "Tenant",
+        "reason": "revealed when the clock ran on with nothing happening",
+        "seenAt": 8
+      },
+      "status": "breached"
+    },
+    "steps": [
+      {
+        "clock": 5,
+        "event": {
+          "action": "repair",
+          "at": 5,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 3,
+        "event": {
+          "action": "repair",
+          "at": 3,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 3,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      }
+    ],
+    "untried": []
+  }
+]

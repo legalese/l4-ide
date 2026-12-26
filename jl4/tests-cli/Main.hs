@@ -51,7 +51,7 @@ import System.Directory
   )
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode(..), exitFailure)
-import System.FilePath ((</>), takeFileName)
+import System.FilePath ((<.>), (</>), takeFileName)
 import qualified System.Info as Info
 import System.IO (Handle, hClose, hFlush, hSetBinaryMode)
 import System.IO.Error (isPermissionError)
@@ -79,6 +79,7 @@ import qualified Language.LSP.Protocol.Types as LSP
 import qualified RunConfigSpec
 import CliTest.Common
 import qualified CliTest.Coverage as Coverage
+import qualified CliTest.Lts as Lts
 import qualified CliTest.Prove as Prove
 import qualified CliTest.Report as Report
 import qualified CliTest.Verify as Verify
@@ -802,6 +803,8 @@ spec bin = do
       sout `shouldSatisfy` ("batch" `isInfixOf`)
       sout `shouldSatisfy` ("trace" `isInfixOf`)
       sout `shouldSatisfy` ("state-graph" `isInfixOf`)
+      -- as a command, on a line of its own: the word alone is in "#EVAL results"
+      sout `shouldSatisfy` any ("  lts " `isPrefixOf`) . lines
       sout `shouldSatisfy` ("nlg" `isInfixOf`)
 
   describe "l4 deploy / redeploy / undeploy / deployments (no network)" $ do
@@ -1412,7 +1415,6 @@ spec bin = do
   -- an import that only warns, are still evaluated.
   describe "a file whose import has errors is not evaluated (#1025)" $ do
     mRepl <- runIO locateReplBinary
-    mLsp <- runIO locateLspBinary
     let errDir = fixtureDir </> "imports-error-eval"
         okDir = fixtureDir </> "imports-ok-eval"
         both :: Output -> String
@@ -1439,11 +1441,10 @@ spec bin = do
         fileMessageFor modules = "This file imports " <> modules <> ", so nothing is evaluated; `l4 check` on the file shows the errors." <> restartAdvice
         restartAdvice = " If you have fixed that since, start the REPL again: it does not see a change to a file it has already checked, even on `:reload` or `:reset`."
         fileMessage = fileMessageFor "`lib`, which has errors"
-        withLsp act = maybe (pendingWith "no jl4-lsp binary (set JL4_LSP_BIN, or run under cabal test)") act mLsp
         -- Draw the decision graph of `we agree` in ladder.l4 from its lens,
         -- then ask the language server to evaluate the call in it to a rule
         -- in lib, with TRUE: the answer, or the error.
-        evalAppIn lsp dir = withOpenDocument lsp (dir </> "ladder.l4") \uri _notify request -> do
+        evalAppIn dir = withOpenDocument bin (dir </> "ladder.l4") \uri _notify request -> do
           lenses <- request "textDocument/codeLens" (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= uri]])
           let lensArgs =
                 [ toList args
@@ -1527,8 +1528,8 @@ spec bin = do
       o.outStdout `shouldSatisfy` isInfixOf "type checking failed"
       o.outStdout `shouldNotSatisfy` isInfixOf "\"status\""
 
-    it "the language server's l4/evalApp evaluates no call in the decision graph of a rule in it" $ withLsp \lsp -> do
-      answer <- evalAppIn lsp errDir
+    it "the language server's l4/evalApp evaluates no call in the decision graph of a rule in it" $ do
+      answer <- evalAppIn errDir
       let said = maybe "" (BSL8.unpack . Aeson.encode) answer
       said `shouldNotSatisfy` isInfixOf "Internal error"
       said `shouldSatisfy` isInfixOf "A module this file imports has errors, so nothing is evaluated"
@@ -1646,8 +1647,8 @@ spec bin = do
       o.outStdout `shouldNotSatisfy` isInfixOf "type checking failed"
       o.outStdout `shouldSatisfy` isInfixOf "\"result\":43"
 
-    it "the language server's l4/evalApp still evaluates a call over a module with an IMPORT that finds no module" $ withLsp \lsp -> do
-      answer <- evalAppIn lsp belowDir
+    it "the language server's l4/evalApp still evaluates a call over a module with an IMPORT that finds no module" $ do
+      answer <- evalAppIn belowDir
       (answer >>= (`objField` "value")) `shouldBe` Just (String "TrueV")
 
     it "the REPL still evaluates every line over a module with an IMPORT that finds no module" $ withRepl \repl -> do
@@ -1691,8 +1692,8 @@ spec bin = do
       o.outExit `shouldBe` ExitSuccess
       o.outStdout `shouldSatisfy` isInfixOf "\"result\":43"
 
-    it "the language server's l4/evalApp still evaluates a call over a clean import" $ withLsp \lsp -> do
-      answer <- evalAppIn lsp okDir
+    it "the language server's l4/evalApp still evaluates a call over a clean import" $ do
+      answer <- evalAppIn okDir
       (answer >>= (`objField` "value")) `shouldBe` Just (String "TrueV")
 
     it "the REPL still evaluates every line over a clean import" $ withRepl \repl -> do
@@ -2758,7 +2759,6 @@ spec bin = do
   -- the decline when it draws the graph.
   describe "the query planners on a rule that may refuse" $ do
     mRepl <- runIO locateReplBinary
-    mLsp <- runIO locateLspBinary
     let mainFile = queryPlanDeclineDir </> "main.l4"
         coveredDeclined :: T.Text
         coveredDeclined = "No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"."
@@ -2767,7 +2767,6 @@ spec bin = do
         settledDeclined :: T.Text
         settledDeclined = "No query plan for settled: it may refuse to answer, with the reason \"residence is not modelled\"."
         withRepl act = maybe (pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`") act mRepl
-        withLsp act = maybe (pendingWith "no jl4-lsp binary (set JL4_LSP_BIN, or run under cabal test)") act mLsp
         -- Draw a rule's decision graph in the language server, from its lens,
         -- the last one at or above the line that names it, and give back the
         -- version of the document the graph is drawn from.
@@ -2822,20 +2821,20 @@ spec bin = do
         -- The language server with the fixture open, and a way to ask it for
         -- the plan of a rule: draw the rule's decision graph, then ask
         -- l4/queryPlan with an answer for each input given.
-        withLspPlanner :: FilePath -> ((T.Text -> [(T.Text, Bool)] -> IO (Maybe Value)) -> IO ()) -> IO ()
-        withLspPlanner lsp act = do
+        withLspPlanner :: ((T.Text -> [(T.Text, Bool)] -> IO (Maybe Value)) -> IO ()) -> IO ()
+        withLspPlanner act = do
           source <- TE.decodeUtf8 <$> BS.readFile mainFile
-          withOpenDocument lsp mainFile \uri _notify request ->
+          withOpenDocument bin mainFile \uri _notify request ->
             act \name bindings -> drawRule request uri source name >>= maybe (pure Nothing) (askPlanWith request name bindings)
         -- The language server with a file of the given text open, in a
         -- directory of its own.
-        withRuleFile :: FilePath -> T.Text -> (T.Text -> (T.Text -> Value -> IO ()) -> (T.Text -> Value -> IO (Maybe Value)) -> IO ()) -> IO ()
-        withRuleFile lsp source act =
+        withRuleFile :: T.Text -> (T.Text -> (T.Text -> Value -> IO ()) -> (T.Text -> Value -> IO (Maybe Value)) -> IO ()) -> IO ()
+        withRuleFile source act =
           withSystemTempDirectory "l4-lsp-queryplan" \scratch -> do
             work <- canonicalizePath scratch
             let file = work </> "rule.l4"
             BS.writeFile file (TE.encodeUtf8 source)
-            withOpenDocument lsp file act
+            withOpenDocument bin file act
         -- Draw a decision graph with the given arguments of l4.visualize.
         visualize :: (T.Text -> Value -> IO (Maybe Value)) -> [Value] -> IO (Maybe Value)
         visualize request args = request "workspace/executeCommand"
@@ -2909,7 +2908,7 @@ spec bin = do
         , "Can only visualize, as a ladder diagram, a DECIDE that returns a boolean."
         ]
 
-    it "the language server's l4/queryPlan declines a rule whose REFUSE is its own, on every path, with an answer for an input or without" $ withLsp \lsp -> do
+    it "the language server's l4/queryPlan declines a rule whose REFUSE is its own, on every path, with an answer for an input or without" $ do
       let source = T.unlines
             [ "GIVEN resident IS A BOOLEAN"
             , "GIVETH A BOOLEAN"
@@ -2918,21 +2917,21 @@ spec bin = do
           declined = Just (declinedWith "target"
             "No query plan for target: it may refuse to answer, with the reason \"one\" or \"two\"."
             ["one", "two"])
-      withRuleFile lsp source \uri _notify request -> do
+      withRuleFile source \uri _notify request -> do
         drawnAt <- drawRule request uri source "target"
         let planWith bindings = maybe (pure Nothing) (askPlanWith request "target" bindings) drawnAt
         planWith [] >>= (`shouldBe` declined)
         planWith [("resident", True)] >>= (`shouldBe` declined)
         planWith [("resident", False)] >>= (`shouldBe` declined)
 
-    it "the language server's l4/queryPlan declines a rule that refuses through a definition it imports" $ withLsp \lsp ->
-      withLspPlanner lsp \planOf -> do
+    it "the language server's l4/queryPlan declines a rule that refuses through a definition it imports" $
+      withLspPlanner \planOf -> do
         planOf "covered" [] >>= (`shouldBe` Just (declinedWith "covered" coveredDeclined ["insurance is not modelled"]))
         planOf "checked" [] >>= (`shouldBe` Just (declinedWith "checked" checkedDeclined ["insurance is not modelled", "minors are not modelled"]))
 
-    it "the language server's l4/queryPlan declines a rule that refuses through a definition it imports, once the graph is drawn again on a change to the document" $ withLsp \lsp -> do
+    it "the language server's l4/queryPlan declines a rule that refuses through a definition it imports, once the graph is drawn again on a change to the document" $ do
       source <- TE.decodeUtf8 <$> BS.readFile mainFile
-      withOpenDocument lsp mainFile \uri notify request -> do
+      withOpenDocument bin mainFile \uri notify request -> do
         _ <- drawRule request uri source "covered"
         didChange notify uri 2 (source <> "\n")
         redrawn <- visualize request [Aeson.object ["uri" Aeson..= uri, "version" Aeson..= (2 :: Int)]]
@@ -2941,12 +2940,12 @@ spec bin = do
         maybe (pure Nothing) (askPlan request "covered") redrawnAt
           >>= (`shouldBe` Just (declinedWith "covered" coveredDeclined ["insurance is not modelled"]))
 
-    it "the language server's l4/queryPlan declines a rule that refuses through a definition in its own file" $ withLsp \lsp ->
-      withLspPlanner lsp \planOf ->
+    it "the language server's l4/queryPlan declines a rule that refuses through a definition in its own file" $
+      withLspPlanner \planOf ->
         planOf "settled" [] >>= (`shouldBe` Just (declinedWith "settled" settledDeclined ["residence is not modelled"]))
 
-    it "the language server's l4/queryPlan plans a rule that cannot refuse, with an answer for an input or without" $ withLsp \lsp ->
-      withLspPlanner lsp \planOf -> do
+    it "the language server's l4/queryPlan plans a rule that cannot refuse, with an answer for an input or without" $
+      withLspPlanner \planOf -> do
         planned <- planOf "planned" []
         (planned >>= (`objField` "kind")) `shouldBe` Nothing
         (planned >>= (`objField` "determined")) `shouldBe` Just Null
@@ -2955,7 +2954,7 @@ spec bin = do
         (answered >>= (`objField` "determined")) `shouldBe` Just (Bool False)
         asksOf answered `shouldBe` []
 
-    it "the language server's l4/queryPlan answers, of two rules with one name, for the one whose decision graph it drew, the plan and the decline alike" $ withLsp \lsp -> do
+    it "the language server's l4/queryPlan answers, of two rules with one name, for the one whose decision graph it drew, the plan and the decline alike" $ do
       -- The first rule named target may refuse, through the helper, and the
       -- second cannot.
       let overloads = T.unlines
@@ -2970,7 +2969,7 @@ spec bin = do
             , "GIVETH A BOOLEAN"
             , "DECIDE target IF a > 1"
             ]
-      withRuleFile lsp overloads \uri _notify request -> do
+      withRuleFile overloads \uri _notify request -> do
         let planOfNth nth = drawRuleAt request uri overloads "target" nth >>= maybe (pure Nothing) (askPlan request "target")
         second <- planOfNth 1
         (second >>= (`objField` "kind")) `shouldBe` Nothing
@@ -2985,7 +2984,7 @@ spec bin = do
     -- A client draws the decision graph again on a change to the document,
     -- naming the document and its version only, as the VS Code extension
     -- does; or from the rule's lens.
-    it "the language server's l4/queryPlan answers for the document as changed once the graph is drawn again, after an edit that adds a REFUSE and one that takes it away" $ withLsp \lsp -> do
+    it "the language server's l4/queryPlan answers for the document as changed once the graph is drawn again, after an edit that adds a REFUSE and one that takes it away" $ do
       let answers = T.unlines
             [ "GIVETH A BOOLEAN"
             , "helper MEANS TRUE"
@@ -2995,7 +2994,7 @@ spec bin = do
             , "DECIDE target IF a AND helper"
             ]
           refuses = T.replace "helper MEANS TRUE" "helper MEANS REFUSE \"the helper is not modelled\"" answers
-      withRuleFile lsp answers \uri notify request -> do
+      withRuleFile answers \uri notify request -> do
         planned <- drawRule request uri answers "target" >>= maybe (pure Nothing) (askPlan request "target")
         (planned >>= (`objField` "kind")) `shouldBe` Nothing
         asksOf planned `shouldBe` ["a", "helper"]
@@ -3018,14 +3017,14 @@ spec bin = do
         (plannedAgain >>= (`objField` "kind")) `shouldBe` Nothing
         asksOf plannedAgain `shouldBe` ["a", "helper"]
 
-    it "the language server's l4/queryPlan declines a rule after an edit that adds a REFUSE to its own body, once the graph is drawn again on the change" $ withLsp \lsp -> do
+    it "the language server's l4/queryPlan declines a rule after an edit that adds a REFUSE to its own body, once the graph is drawn again on the change" $ do
       let answers = T.unlines
             [ "GIVEN a IS A BOOLEAN"
             , "GIVETH A BOOLEAN"
             , "DECIDE target IF a"
             ]
           refuses = T.replace "DECIDE target IF a" "DECIDE target IF IF a THEN REFUSE \"the rule is not modelled\" ELSE FALSE" answers
-      withRuleFile lsp answers \uri notify request -> do
+      withRuleFile answers \uri notify request -> do
         planned <- drawRule request uri answers "target" >>= maybe (pure Nothing) (askPlan request "target")
         (planned >>= (`objField` "kind")) `shouldBe` Nothing
         asksOf planned `shouldBe` ["a"]
@@ -3040,7 +3039,7 @@ spec bin = do
 
     -- l4/inlineExprs draws the graph again with a definition's body in place
     -- of its name.
-    it "the language server's l4/queryPlan keeps the decline of a decision graph that l4/inlineExprs draws again" $ withLsp \lsp -> do
+    it "the language server's l4/queryPlan keeps the decline of a decision graph that l4/inlineExprs draws again" $ do
       let source = T.unlines
             [ "GIVETH A BOOLEAN"
             , "helper MEANS REFUSE \"the helper is not modelled\""
@@ -3049,7 +3048,7 @@ spec bin = do
             , "GIVETH A BOOLEAN"
             , "DECIDE target IF a AND helper"
             ]
-      withRuleFile lsp source \uri _notify request ->
+      withRuleFile source \uri _notify request ->
         lensArgsAt request uri source "target" 0 >>= traverse_ \args -> do
           drawn <- visualize request args
           let drawnAt = fromMaybe Null (drawn >>= (`objField` "result") >>= (`objField` "verDocId"))
@@ -6074,6 +6073,7 @@ spec bin = do
   Prove.spec bin
   Verify.spec bin
   Coverage.spec bin
+  Lts.spec bin
   buildVersionSpec bin
   buildIdentitySpec
 
@@ -6148,21 +6148,6 @@ buildExpectedFromEnvironment = do
       then Nothing
       else Just (release ++ " (" ++ intercalate ", " details ++ ")")
 
--- | Find the @jl4-lsp@ binary: @JL4_LSP_BIN@, else the one Cabal built for this
--- test suite (@build-tool-depends@ makes sure it is built).
-locateLspBinary :: IO (Maybe FilePath)
-locateLspBinary = do
-  fromEnv <- lookupEnv "JL4_LSP_BIN"
-  case fromEnv of
-    Just p -> do
-      ok <- doesFileExist p
-      if ok then Just <$> makeAbsolute p else pure Nothing
-    Nothing -> do
-      (code, out, _err) <- readCreateProcessWithExitCode (proc "cabal" ["list-bin", "exe:jl4-lsp"]) ""
-      let path = reverse (dropWhile Char.isSpace (reverse (dropWhile Char.isSpace out)))
-      ok <- if code == ExitSuccess then doesFileExist path else pure False
-      if ok then Just <$> makeAbsolute path else pure Nothing
-
 -- | Find the @jl4-repl@ binary: @L4_REPL_BIN@, else the one Cabal built for
 -- this test suite.
 locateReplBinary :: IO (Maybe FilePath)
@@ -6201,17 +6186,17 @@ replSessionFor work repl file queries = do
       (loaded, prompts) = T.breakOn "jl4> " out
   pure (T.strip loaded, map T.strip (take (length queries) (drop 1 (T.splitOn "jl4> " prompts))))
 
--- | Start @jl4-lsp@, initialize it and open the file in it, then hand the
+-- | Start @l4 lsp@, initialize it and open the file in it, then hand the
 -- action the file's URI, a way to send a notification, and a way to send a
 -- request and wait for its answer, which is 'Nothing' if none came within two
 -- minutes. A request from the server in the meantime is answered with @null@.
 withOpenDocument :: FilePath -> FilePath -> (T.Text -> (T.Text -> Value -> IO ()) -> (T.Text -> Value -> IO (Maybe Value)) -> IO a) -> IO a
-withOpenDocument lsp file act = do
+withOpenDocument l4 file act = do
   absFile <- makeAbsolute file
   source <- TE.decodeUtf8 <$> BS.readFile absFile
   let uri = LSP.getUri (LSP.filePathToUri absFile)
   (Just hin, Just hout, Just herr, ph) <-
-    createProcess (proc lsp []) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+    createProcess (proc l4 ["lsp"]) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
   mapM_ (`hSetBinaryMode` True) [hin, hout, herr]
   _ <- forkIO (void (BS.hGetContents herr))
   nextId <- newIORef (1 :: Int)
@@ -6266,13 +6251,13 @@ readLspMessage h = go BS.empty
         _ -> pure Nothing
     toLowerAscii c = if c >= 'A' && c <= 'Z' then toEnum (fromEnum c + 32) else c
 
--- | Start @jl4-lsp@, send it @initialize@, and give back its answer and
+-- | Start a language server, send it @initialize@, and give back its answer and
 -- everything it wrote to stderr up to being stopped. 'Nothing' for the answer if
 -- none came within a minute.
-initializeLspServer :: FilePath -> IO (Maybe Value, String)
-initializeLspServer lsp = do
+initializeLspServer :: FilePath -> [String] -> IO (Maybe Value, String)
+initializeLspServer program args = do
   (Just hin, Just hout, Just herr, ph) <-
-    createProcess (proc lsp []) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
+    createProcess (proc program args) {std_in = CreatePipe, std_out = CreatePipe, std_err = CreatePipe}
   mapM_ (`hSetBinaryMode` True) [hin, hout, herr]
   errVar <- newEmptyMVar
   _ <- forkIO (BS.hGetContents herr >>= putMVar errVar)
@@ -6300,8 +6285,7 @@ checkVersionLine expected sout =
   filter (/= '\r') sout `shouldBe` fromMaybe "dev" expected ++ "\n"
 
 -- | Black-box tests for the line that names a build (@LSP.L4.BuildInfo@):
--- @l4 --version@, @jl4-lsp --version@, the language server's @serverInfo@ and
--- its start-up log line.
+-- @l4 --version@, the language server's @serverInfo@ and its start-up log line.
 --
 -- What a binary prints is fixed when it is compiled, so these tests cannot set
 -- it. They compare it with the variables that are in the environment of the
@@ -6311,8 +6295,6 @@ checkVersionLine expected sout =
 -- the variables the binary must say @dev@.
 buildVersionSpec :: FilePath -> Spec
 buildVersionSpec bin = describe "the line that names a build" $ do
-  mLsp <- runIO locateLspBinary
-  let withLsp act = maybe (pendingWith "no jl4-lsp binary (set JL4_LSP_BIN, or run under cabal test)") act mLsp
 
   describe "l4 --version" $ do
     it "prints one line naming the build, and nothing else, and succeeds" $ do
@@ -6326,20 +6308,27 @@ buildVersionSpec bin = describe "the line that names a build" $ do
       Output _ sout _ <- runL4 bin ["--help"]
       sout `shouldSatisfy` ("--version" `isInfixOf`)
 
-  describe "jl4-lsp --version" $ do
-    it "prints the line l4 --version prints" $ withLsp \lsp -> do
-      expected <- buildExpectedFromEnvironment
-      Output code sout serr <- runL4 lsp ["--version"]
-      code `shouldBe` ExitSuccess
-      filter (/= '\r') serr `shouldBe` ""
-      checkVersionLine expected sout
-      Output _ l4Out _ <- runL4 bin ["--version"]
-      sout `shouldBe` l4Out
-
   describe "the language server" $ do
-    it "reports the line as serverInfo, and logs it when it starts" $ withLsp \lsp -> do
+    it "reports the line as serverInfo, and logs it when it starts" $
+      startsAsServer bin ["lsp"]
+
+    it "is what l4 runs when it is started as jl4-lsp, whose options it then takes" $
+      -- The second is the name of a release's file for one platform.
+      forM_ ["jl4-lsp", "jl4-lsp-linux-arm64"] \name ->
+        withSystemTempDirectory "l4-as-jl4-lsp" \dir -> do
+          let named = dir </> (if Info.os == "mingw32" then name <.> "exe" else name)
+          program <- makeAbsolute bin
+          if Info.os == "mingw32" then copyFile program named else createFileLink program named
+          startsAsServer named []
+          startsAsServer named ["--cwd", dir]
+          Output code sout _ <- runL4 named ["--version"]
+          code `shouldBe` ExitSuccess
+          expected <- buildExpectedFromEnvironment
+          checkVersionLine expected sout
+ where
+    startsAsServer program args = do
       expected <- buildExpectedFromEnvironment
-      (answer, stderrText) <- initializeLspServer lsp
+      (answer, stderrText) <- initializeLspServer program args
       let line = fromMaybe "dev" expected
           serverInfo = answer >>= (`objField` "result") >>= (`objField` "serverInfo")
       fmap (`objField` "name") serverInfo `shouldBe` Just (Just (String "jl4-lsp"))
@@ -6348,7 +6337,7 @@ buildVersionSpec bin = describe "the line that names a build" $ do
 
 -- | Tests for @etc/build-identity.sh@, which the release workflow
 -- (@main-tag.yml@) runs to write the variables that @LSP.L4.BuildInfo@ bakes
--- into @l4@ and @jl4-lsp@. What the binaries print is tested in
+-- into @l4@. What the binary prints is tested in
 -- 'buildVersionSpec'.
 buildIdentitySpec :: Spec
 buildIdentitySpec = describe "etc/build-identity.sh" $ do

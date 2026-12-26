@@ -1,0 +1,1196 @@
+[
+  {
+    "advancing": [
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY price)",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "pay (EXACTLY price TIMES (105 %))",
+            "dueBy": 45,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "buyer",
+            "remaining": 14
+          }
+        ]
+      }
+    ],
+    "breaching": [],
+    "clock": 0,
+    "contract": "sale OF 1000",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF 1000",
+        "at": 0,
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 30,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF 1000",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 1000",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 45,
+          "missed": "MUST pay (price TIMES (105 %))",
+          "names": [
+            {
+              "due": 45,
+              "missed": "MUST pay (price TIMES (105 %))",
+              "party": "buyer"
+            }
+          ],
+          "party": "buyer",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 46
+        },
+        "event": {
+          "at": 46,
+          "deadline": 45,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY price TIMES (105 %))",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 31,
+    "contract": "sale OF 1000",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF 1050",
+        "at": 31,
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 31"
+    ],
+    "format": 1,
+    "line": 33,
+    "nextDeadline": {
+      "at": 45,
+      "whose": [
+        {
+          "action": "pay OF 1050",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 1050",
+        "dueBy": 45,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer",
+        "remaining": 14
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 31,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "deadline": 30,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 31,
+        "event": {
+          "at": 31,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 31,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY price)",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "pay (EXACTLY price TIMES (105 %))",
+            "dueBy": 45,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "buyer",
+            "remaining": 14
+          }
+        ]
+      }
+    ],
+    "breaching": [],
+    "clock": 3,
+    "contract": "sale OF 1000",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF 1000",
+        "at": 3,
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
+    "events": [
+      "PARTY buyer DOES pay OF 1 AT 3"
+    ],
+    "format": 1,
+    "line": 37,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF 1000",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 1000",
+        "dueBy": 30,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer",
+        "remaining": 27
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 3,
+        "event": {
+          "action": "pay OF …",
+          "at": 3,
+          "kind": "act",
+          "party": "buyer"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 3,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY price)",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "pay (EXACTLY price TIMES (105 %))",
+            "dueBy": 45,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "buyer",
+            "remaining": 14
+          }
+        ]
+      }
+    ],
+    "breaching": [],
+    "clock": 0,
+    "contract": "sale OF (10 TIMES 100)",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF 1000",
+        "at": 0,
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 41,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF 1000",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 1000",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 3,
+          "missed": "MUST `the act`",
+          "names": [
+            {
+              "due": 3,
+              "missed": "MUST `the act`",
+              "party": "seller"
+            }
+          ],
+          "party": "seller",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 4
+        },
+        "event": {
+          "at": 4,
+          "deadline": 3,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "EXACTLY `the act`",
+              "modal": "MUST",
+              "party": "seller"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`one act` OF (deliver OF \"one car\")",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "deliver OF \"one car\"",
+        "at": 0,
+        "kind": "act",
+        "party": "seller"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 51,
+    "nextDeadline": {
+      "at": 3,
+      "whose": [
+        {
+          "action": "deliver OF \"one car\"",
+          "modal": "MUST",
+          "party": "seller"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "deliver OF \"one car\"",
+        "dueBy": 3,
+        "dueWithin": "3",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "seller"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "seller"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST pay (`with the fee` OF price)",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST pay (`with the fee` OF price)",
+              "party": "buyer"
+            }
+          ],
+          "party": "buyer",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY `with the fee` OF price)",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`with a fee` OF 1000",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF 1025",
+        "at": 0,
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 64,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF 1025",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 1025",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 0,
+          "missed": "MUST NOT pay price",
+          "names": [
+            {
+              "due": 0,
+              "missed": "MUST NOT pay price",
+              "party": "seller"
+            }
+          ],
+          "party": "seller",
+          "reason": "revealed by seller doing pay OF 1000",
+          "seenAt": 0
+        },
+        "event": {
+          "action": "pay OF 1000",
+          "at": 0,
+          "kind": "act",
+          "party": "seller"
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`not below` OF 1000",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "at": 31,
+        "deadline": 30,
+        "kind": "tick",
+        "whose": [
+          {
+            "action": "pay (EXACTLY price)",
+            "modal": "SHANT",
+            "party": "seller"
+          }
+        ]
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 74,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF 1000",
+          "modal": "SHANT",
+          "party": "seller"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF 1000",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "SHANT",
+        "party": "seller"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "SHANT",
+          "party": "seller"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST pay paid PROVIDED paid AT LEAST price",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST pay paid PROVIDED paid AT LEAST price",
+              "party": "buyer"
+            }
+          ],
+          "party": "buyer",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay paid",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`at least` OF 1000",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF paid",
+        "at": 0,
+        "bound": {
+          "binds": [
+            "paid"
+          ],
+          "constraint": "paid AT LEAST 1000",
+          "scope": "argument",
+          "witness": [
+            {
+              "name": "paid",
+              "value": "1000"
+            }
+          ]
+        },
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 84,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF paid",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF paid",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST pay paid PROVIDED paid AT LEAST (price DIVIDED BY 2)",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST pay paid PROVIDED paid AT LEAST (price DIVIDED BY 2)",
+              "party": "buyer"
+            }
+          ],
+          "party": "buyer",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay paid",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`at least half` OF 1000",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF paid",
+        "at": 0,
+        "bound": {
+          "binds": [
+            "paid"
+          ],
+          "constraint": "paid AT LEAST (1000 DIVIDED BY 2)",
+          "scope": "argument",
+          "witness": [
+            {
+              "name": "paid",
+              "value": "500"
+            }
+          ]
+        },
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 94,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF paid",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF paid",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST pay (`the list price` PLUS 50)",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST pay (`the list price` PLUS 50)",
+              "party": "buyer"
+            }
+          ],
+          "party": "buyer",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY `the list price` PLUS 50)",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`listed sale`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "pay OF (`the list price` PLUS 50)",
+        "at": 0,
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 105,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF (`the list price` PLUS 50)",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF (`the list price` PLUS 50)",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 30,
+          "missed": "MUST record goods",
+          "names": [
+            {
+              "due": 30,
+              "missed": "MUST record goods",
+              "party": "seller"
+            }
+          ],
+          "party": "seller",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 31
+        },
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "record (EXACTLY goods)",
+              "modal": "MUST",
+              "party": "seller"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`record of` OF (Goods OF \"car\", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\"))",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 115,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "record OF goods",
+          "modal": "MUST",
+          "party": "seller"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "record OF goods",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "seller"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "seller"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "record OF goods",
+          "kind": "act",
+          "party": "seller"
+        },
+        "why": "the value of goods holds a date with a time and a time zone, which the list does not write out, so the list cannot build the act"
+      }
+    ]
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY price)",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "pay (EXACTLY price TIMES (105 %))",
+            "dueBy": 45,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "buyer",
+            "remaining": 14
+          }
+        ]
+      }
+    ],
+    "breaching": [],
+    "clock": 0,
+    "contract": "sale OF `agreed price`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 120,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF price",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF price",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "pay OF price",
+          "kind": "act",
+          "party": "buyer"
+        },
+        "why": "the value of price is an assumed term, which stands for no value, so the list cannot build the act"
+      }
+    ]
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "at": 31,
+          "deadline": 30,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay (EXACTLY price)",
+              "modal": "MUST",
+              "party": "buyer"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "pay (EXACTLY price TIMES (105 %))",
+            "dueBy": 45,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "buyer",
+            "remaining": 14
+          }
+        ]
+      }
+    ],
+    "breaching": [],
+    "clock": 0,
+    "contract": "sale OF (1 DIVIDED BY 0)",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 123,
+    "nextDeadline": {
+      "at": 30,
+      "whose": [
+        {
+          "action": "pay OF price",
+          "modal": "MUST",
+          "party": "buyer"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF price",
+        "dueBy": 30,
+        "dueWithin": "30",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "buyer"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "buyer"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "pay OF price",
+          "kind": "act",
+          "party": "buyer"
+        },
+        "why": "the value of price could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
+      }
+    ]
+  }
+]

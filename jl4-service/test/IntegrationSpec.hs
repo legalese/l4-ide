@@ -3051,6 +3051,84 @@ spec = describe "integration" do
         BS.isInfixOf "io.modelcontextprotocol/tasks" bs `shouldBe` True
         BS.isInfixOf "ext-tasks" bs `shouldBe` True
 
+    -- AI providers accept [a-zA-Z0-9_-] in the names of tools and inputs, and
+    -- one other character in one name is enough to have a request refused.
+    it "lists rules and inputs in German and Hebrew under names a provider accepts, and runs them" do
+      let rules = Text.unlines
+            [ "@export Kündigungsfrist"
+            , "GIVEN `Jahre im Betrieb` IS A NUMBER"
+            , "      `Größe` IS A NUMBER @desc Zahl der Beschäftigten"
+            , "GIVETH A NUMBER"
+            , "`Kündigungsfrist in Tagen` MEANS `Jahre im Betrieb` * 10 + `Größe`"
+            , ""
+            , "@export דמי שכירות"
+            , "GIVEN `שטח הדירה` IS A NUMBER"
+            , "      `מספר חדרים` IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`דמי שכירות` MEANS `שטח הדירה` * 100 + `מספר חדרים`"
+            , ""
+            , "@export שנת הבחירה"
+            , "GIVEN `שטח הדירה` IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`שנת הבחירה` MEANS `שטח הדירה`"
+            ]
+      withServiceFromSources "mcp-outside-ascii" [("seat.l4", rules)] \baseUrl mgr -> do
+        listed <- mcpRpc baseUrl mgr "mcp-outside-ascii" "tools/list" (Aeson.object [])
+        let tools = [t | t@(name, _) <- mcpTools listed, name `notElem` ["list_files", "read_file", "search_identifier", "search_text"]]
+            accepted n = Text.length n <= 64 && Text.all (`elem` (['a' .. 'z'] <> ['A' .. 'Z'] <> ['0' .. '9'] <> "_-")) n
+        length tools `shouldBe` 3
+        [n | (tool, inputs) <- tools, n <- tool : map fst inputs, not (accepted n)] `shouldBe` []
+        lookup "Kundigungsfrist-in-Tagen" tools
+          `shouldBe` Just [("Grosse", "Größe: Zahl der Beschäftigten"), ("Jahre-im-Betrieb", "")]
+        let inputNamed l4Name inputs = Text.concat [n | (n, d) <- inputs, d == l4Name]
+            run tool args = fmap snd . (mcpPayloadText =<<) <$> mcpRpc baseUrl mgr "mcp-outside-ascii" "tools/call"
+              (Aeson.object ["name" Aeson..= (tool :: Text), "arguments" Aeson..= Aeson.object [Aeson.Key.fromText k Aeson..= (v :: Int) | (k, v) <- args]])
+        run "Kundigungsfrist-in-Tagen" [("Jahre-im-Betrieb", 3), ("Grosse", 7)] >>= (`shouldSatisfy` maybe False (Text.isInfixOf "\"value\":37"))
+        case [t | t@(_, inputs) <- tools, length inputs == 2, fst t /= "Kundigungsfrist-in-Tagen"] of
+          [(rent, inputs)] ->
+            run rent [(inputNamed "שטח הדירה" inputs, 4), (inputNamed "מספר חדרים" inputs, 2)]
+              >>= (`shouldSatisfy` maybe False (Text.isInfixOf "\"value\":402"))
+          other -> expectationFailure ("Expected one Hebrew rule with two inputs, got " <> show other)
+        -- a URL by the name in letters outside ASCII, spaced or hyphenated, and by the tool's name
+        forM_ ["K%C3%BCndigungsfrist%20in%20Tagen", "K%C3%BCndigungsfrist-in-Tagen", "Kundigungsfrist-in-Tagen"] \name -> do
+          resp <- evalFunction baseUrl mgr "mcp-outside-ascii" name $ Aeson.object
+            ["arguments" Aeson..= Aeson.object ["Jahre im Betrieb" Aeson..= (1 :: Int), "Größe" Aeson..= (2 :: Int)]]
+          assertSuccess resp \r -> Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 12)
+
+    -- Both used to be listed as "section-33D-1-m", and a call ran one of them
+    -- whichever was meant.
+    it "gives two rules of one deployment that sanitize the same a tool each" do
+      let rule name n = Text.unlines ["@export " <> name, "GIVETH A NUMBER", "`" <> name <> "` MEANS " <> n]
+          long = "the employee is treated as having broken the contract of service by "
+          named = [("section 33D(1)", "1"), ("section 33D-1", "2"), (long <> "absence", "3"), (long <> "leaving", "4")]
+      withServiceFromSources "mcp-same-name" [("act.l4", Text.intercalate "\n" (map (uncurry rule) named))] \baseUrl mgr -> do
+        listed <- mcpRpc baseUrl mgr "mcp-same-name" "tools/list" (Aeson.object [])
+        let tools = [n | (n, _) <- mcpTools listed, any (`Text.isPrefixOf` n) ["section", "the-employee"]]
+        length (List.nub tools) `shouldBe` 4
+        answers <- forM tools \tool ->
+          fmap snd . (mcpPayloadText =<<) <$> mcpRpc baseUrl mgr "mcp-same-name" "tools/call"
+            (Aeson.object ["name" Aeson..= tool, "arguments" Aeson..= Aeson.object []])
+        List.sort [v | (_, v) <- named, any (maybe False (Text.isInfixOf ("\"value\":" <> v))) answers] `shouldBe` ["1", "2", "3", "4"]
+        -- The OpenAPI document lists them side by side too, at addresses that
+        -- each reach their own rule.
+        doc <- httpGet mgr (baseUrl <> "/deployments/mcp-same-name/openapi.json")
+        let paths = case wireAt doc ["paths"] of
+              Right (Aeson.Object o) -> [p | p <- map Aeson.Key.toText (Aeson.KeyMap.keys o), "/evaluation" `Text.isSuffixOf` p]
+              _ -> []
+            evaluate path = do
+              resp <- (`httpLbs` mgr) =<< buildJsonPost (baseUrl <> Text.unpack path) (Aeson.object ["arguments" Aeson..= Aeson.object []])
+              pure (answerOrError resp)
+        length paths `shouldBe` 4
+        List.sortOn show <$> mapM evaluate paths `shouldReturn` [(200, Right (FnLitInt n)) | n <- [1 .. 4]]
+        -- By the name that two of them share, neither.
+        shared <- evalFunction baseUrl mgr "mcp-same-name" "section-33D-1" (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        statusCode' shared `shouldBe` 404
+        wireAt shared ["error"] `shouldBe` Right (Aeson.String
+          "Function not found: `section-33D-1` is short for more than one function. Use section-33D-1-78b80a (`section 33D(1)`) or section-33D-1-6a7560 (`section 33D-1`)")
+        hiddenReq <- buildJsonPost (baseUrl <> "/deployments/mcp-same-name/functions/section-33D-1/evaluation") (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        hidden <- httpLbs hiddenReq { requestHeaders = ("X-Include-Functions", "false") : requestHeaders hiddenReq } mgr
+        wireAt hidden ["error"] `shouldBe` Right (Aeson.String "Function not found")
+
     it "MCP server is stateless: tools/list works without prior initialize" do
       -- Two cold POSTs back-to-back, no initialize between them. The new
       -- stateless model says this MUST work; a server that maintained
@@ -5708,6 +5786,23 @@ mcpRpc baseUrl mgr deployId method' params = do
   resp <- httpLbs req mgr
   statusCode' resp `shouldBe` 200
   pure (lookupKey "result" (decodeObject (responseBody resp)))
+
+-- | The tools of a @tools/list@ result: each one's name, and the name and
+-- description of its inputs.
+mcpTools :: Maybe Aeson.Value -> [(Text, [(Text, Text)])]
+mcpTools listed =
+  [ (name, inputs)
+  | Just (Aeson.Object r) <- [listed]
+  , Just (Aeson.Array ts) <- [Aeson.KeyMap.lookup "tools" r]
+  , Aeson.Object t <- toList ts
+  , Just (Aeson.String name) <- [Aeson.KeyMap.lookup "name" t]
+  , Just (Aeson.Object schema) <- [Aeson.KeyMap.lookup "inputSchema" t]
+  , let inputs = List.sort
+          [ (Aeson.Key.toText k, case Aeson.KeyMap.lookup "description" p of Just (Aeson.String d) -> d; _ -> "")
+          | Just (Aeson.Object props) <- [Aeson.KeyMap.lookup "properties" schema]
+          , (k, Aeson.Object p) <- Aeson.KeyMap.toList props
+          ]
+  ]
 
 -- | An MCP tool's answer read as JSON, beside whether it is an error, to set
 -- against the body of an evaluation request.

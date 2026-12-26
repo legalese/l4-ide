@@ -39,7 +39,8 @@ const CLI_INSTALL_DISMISSED_KEY = 'l4.installCliDismissed'
  *
  * Looks for `<extensionPath>/bin/<platform>-<arch>/l4[.exe]`. Returns
  * undefined when the extension was packaged without the bundled binary
- * (the universal build) or when the platform isn't one we ship.
+ * (the universal build) or when the platform isn't one we ship. The
+ * extension runs it as its language server too.
  */
 export function findBundledCli(
   extensionPath: string,
@@ -49,13 +50,11 @@ export function findBundledCli(
   const exeName = process.platform === 'win32' ? 'l4.exe' : 'l4'
   const binPath = path.join(extensionPath, 'bin', platformArch, exeName)
 
-  outputChannel.appendLine(
-    `[install-cli] Looking for bundled l4 at: ${binPath}`
-  )
+  outputChannel.appendLine(`[l4] Looking for bundled l4 at: ${binPath}`)
 
   if (!fs.existsSync(binPath)) {
     outputChannel.appendLine(
-      `[install-cli] No bundled l4 found for platform: ${platformArch}`
+      `[l4] No bundled l4 found for platform: ${platformArch}`
     )
     return undefined
   }
@@ -64,9 +63,7 @@ export function findBundledCli(
     try {
       fs.accessSync(binPath, fs.constants.X_OK)
     } catch {
-      outputChannel.appendLine(
-        `[install-cli] Bundled l4 is not executable: ${binPath}`
-      )
+      outputChannel.appendLine(`[l4] Bundled l4 is not executable: ${binPath}`)
       return undefined
     }
   }

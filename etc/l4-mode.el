@@ -14,7 +14,7 @@
 ;;
 ;; 1. Make sure jl4-lsp is installed and on your PATH:
 ;;
-;;      cabal install exe:jl4-lsp --overwrite-policy=always
+;;      curl -fsSL https://legalese.com/l4/install.sh | sh
 ;;
 ;; 2. Copy this file to your Prelude personal directory:
 ;;

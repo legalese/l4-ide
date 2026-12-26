@@ -67,6 +67,8 @@ Available commands:
                            (dot|png|svg)
   state-graph              Extract regulative-rule state transition graphs as
                            GraphViz DOT
+  lts                      List what each #TRACE's contract owes, what would
+                           discharge or breach it, and the next deadline
   render                   Render an L4 file to a formatted document
                            (html|text|json|plan)
   deploy                   Deploy an L4 file and its imports as a new deployment
@@ -576,6 +578,13 @@ See [Find gaps and contradictions](checking-rules.md). [Prove an assertion for e
   If a trace cannot be built (an internal error), its graph says `trace unavailable` and the command exits with status 1.
 - `l4 state-graph myfile.l4` extracts the state transition graph of regulative rules (`PARTY ... MUST ...`) as GraphViz DOT.
 
+### `l4 lts` — what is owed now
+
+`l4 lts myfile.l4` reads every `#TRACE` in the file and prints, for each one, where the contract stands after the events so far, what is owed now and by when, which act would discharge it, which would put someone in breach, and the next deadline.
+Every answer comes from running the contract with the event appended.
+`--steps` adds what the contract did with each event, `--json` prints the same answers as JSON, and `--contract NAME` lists a rule at its outset when the file has no `#TRACE` for it.
+See [Tracking regulative state](../../reference/regulative/lts-list.md).
+
 ### `l4 ast` — the parsed syntax tree
 
 `l4 ast myfile.l4` dumps the parsed AST. You will rarely need it unless you are debugging L4 tooling itself.
@@ -659,7 +668,7 @@ Useful REPL commands: `:help`, `:load <file>` / `:reload`, `:type <expr>`, `:inf
 - `l4 run` evaluates `#EVAL` directives; `l4 check` typechecks fast for CI
 - `--json` gives machine-readable output; `--fixed-now` pins the clock
 - `JL4_LIBRARY_PATH` controls where `IMPORT`ed libraries come from
-- `format`, `render`, `batch`, `trace`, `state-graph`, and `ast` round out the toolset
+- `format`, `render`, `batch`, `trace`, `state-graph`, `lts`, and `ast` round out the toolset
 - `verify`, `coverage`, and `prove` check every case, not just your examples
 - `l4 deploy`, `redeploy`, `deployments`, and `undeploy` manage live APIs on Legalese Cloud or your own jl4-service
 - `cabal run jl4-repl` starts an interactive session

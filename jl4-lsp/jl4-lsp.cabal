@@ -36,7 +36,6 @@ library
     deepseq,
     extra,
     focus,
-    fuzzy,
     generics-sop,
     hashable,
     hls-graph,
@@ -103,6 +102,7 @@ library
 
     LSP.L4.Actions
     LSP.L4.Analysis.Coverage
+    LSP.L4.Analysis.Obligations
     LSP.L4.Analysis.Protocol
     LSP.L4.Analysis.Prove
     LSP.L4.Analysis.Report
@@ -121,23 +121,13 @@ library
     LSP.L4.Viz.QueryPlan
     LSP.L4.Viz.CustomProtocol
 
-executable jl4-lsp
+-- The language server itself, for `l4 lsp`. It is apart from the library above,
+-- which jl4-repl, jl4-service and jl4-mlir use too and which needs no server.
+-- The tests that start it are l4-lsp-test, in jl4, which has the program.
+library server
   import: defaults
-  ghc-options:
-    -threaded
-    -rtsopts
-    -- disable idle GC
-    -- increase nursery size. It is per thread, and the server has one thread for
-    -- every two cores: at 128M it held over 1 GB on 18 cores whatever was open
-    -- Enable collection of heap statistics
-    "-with-rtsopts=-I0 -A32M -T"
-  -- Leave out what only takes space in a release: on Windows the symbol table,
-  -- on macOS the list of exported symbols, which `strip` does not remove.
-  if os(windows)
-    ld-options: -Wl,-s
-  if os(darwin)
-    ld-options: -Wl,-no_exported_symbols
-  hs-source-dirs: app
+  visibility: public
+  hs-source-dirs: server
   build-depends:
     aeson,
     bytestring ^>=0.11.5.3,
@@ -166,7 +156,8 @@ executable jl4-lsp
     unordered-containers ^>=0.2.20,
     websockets ^>=0.13.0.0,
 
-  main-is: Server.hs
+  exposed-modules:
+    LSP.L4.Server
   other-modules:
     LSP.L4.Base
     LSP.L4.Config
@@ -183,7 +174,6 @@ test-suite jl4-lsp-test
   main-is: Spec.hs
   other-modules:
     AnalysisProtocolSpec
-    AnalysisRequestsSpec
     AskSpec
     BlockingErrorsSpec
     BuildInfoSpec
@@ -194,9 +184,7 @@ test-suite jl4-lsp-test
     ConsiderLadderSpec
     OpenCallsLadderSpec
     DiagnosticCodesSpec
-    DocumentSymbolSpec
     EmbeddedLibrarySpec
-    FileCheckedSpec
     FolderListingSpec
     HoverDisplaySpec
     ImportClosureSpec
@@ -209,10 +197,8 @@ test-suite jl4-lsp-test
     SkippedVariantDiagnosticSpec
     SkippedVariantMessageSpec
     TraceScopeSpec
-  -- FileCheckedSpec talks to the server.
   build-tool-depends:
-    hspec-discover:hspec-discover,
-    jl4-lsp:jl4-lsp
+    hspec-discover:hspec-discover
   build-depends:
     aeson,
     bytestring,
@@ -225,7 +211,6 @@ test-suite jl4-lsp-test
     jl4-lsp,
     jl4-query-plan,
     lsp-types,
-    process,
     temporary,
     text,
     text-rope,

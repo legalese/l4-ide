@@ -1,0 +1,99 @@
+-- One rule used for two obligations, or for three.
+-- The obligations are written at one place in the rule, so where they are written does not say which is which, and two parties can print alike and differ.
+-- An act that the contract passes over is passed over for the reason of the obligation the act was built for, and not for the reason of another that the same rule holds.
+
+DECLARE Actor IS ONE OF alice, bob, carol, erin
+DECLARE Act IS ONE OF
+  pay HAS amount IS A NUMBER
+  sign
+
+GIVEN who IS AN Actor
+      least IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`guarded` who least MEANS PARTY who MUST pay 7 PROVIDED least > 9 WITHIN 10
+
+-- the amount and the deadline are inputs, which an event makes the machine work out
+GIVEN who IS AN Actor
+      sum IS A NUMBER
+      least IS A NUMBER
+      by IS A NUMBER
+GIVETH A DEONTIC Actor Act
+`sized` who sum least by MEANS PARTY who MUST pay (EXACTLY sum) PROVIDED least > 9 WITHIN by
+
+-- another rule, for the alternatives that settle a compound without the obligation of the rule above
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`signs` who MEANS PARTY who MUST sign WITHIN 10
+
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Act
+`signs soon` who MEANS PARTY who MUST sign WITHIN 1
+
+-- erin signs, and then carol owes a payment of the rule above
+GIVETH A DEONTIC Actor Act
+`then carol` MEANS PARTY erin MUST sign WITHIN 10 HENCE `guarded` carol 5
+
+-- the party is a share, a number that is not always written out in full
+GIVEN share IS A NUMBER
+      least IS A NUMBER
+GIVETH A DEONTIC NUMBER Act
+`held` share least MEANS PARTY share MUST pay 7 PROVIDED least > 9 WITHIN 10
+
+-- two parties, and the condition of neither holds
+#TRACE (`guarded` alice 3 RAND `guarded` bob 5) AT 0 WITH
+
+-- two parties, and the condition of bob's holds
+#TRACE (`guarded` alice 3 RAND `guarded` bob 12) AT 0 WITH
+
+-- one party twice, and the condition of the second holds
+#TRACE (`guarded` alice 3 RAND `guarded` alice 12) AT 0 WITH
+
+-- one party twice, and the condition of neither holds
+#TRACE (`guarded` alice 3 RAND `guarded` alice 4) AT 0 WITH
+
+-- three parties
+#TRACE ((`guarded` alice 3 RAND `guarded` bob 5) RAND `guarded` carol 8) AT 0 WITH
+
+-- one party twice, each owing a different amount by a different day, and alice has paid neither
+#TRACE (`sized` alice 7 3 10 RAND `sized` alice 9 4 12) AT 0 WITH
+  PARTY alice DOES pay 1 AT 1
+
+-- two parties that print alike: a third and 0.3333333333333333
+#TRACE (`held` (1 / 3) 3 RAND `held` 0.3333333333333333 5) AT 0 WITH
+
+-- the same, after an event that makes the machine work the parties out
+#TRACE (`held` (1 / 3) 3 RAND `held` 0.3333333333333333 5) AT 0 WITH
+  PARTY 5 DOES pay 1 AT 1
+
+-- The rule below is used for obligations of which one logged a step and is no longer in force,
+-- because the compound it belonged to was settled without it.
+-- The list cannot tell which obligation of the rule passed an act over.
+
+-- an ROR met by its later alternative, and carol's obligation is armed by the last event, so her party is not yet worked out
+#TRACE ((`guarded` alice 3 ROR `signs` bob) RAND `then carol`) AT 0 WITH
+  PARTY bob DOES sign AT 1
+  PARTY erin DOES sign AT 1
+
+-- the same, after an event that makes the machine work carol out: the steps name her, and the list can tell
+#TRACE ((`guarded` alice 3 ROR `signs` bob) RAND `guarded` carol 5) AT 0 WITH
+  PARTY bob DOES sign AT 1
+
+-- the same, for one party and three amounts
+#TRACE ((`sized` alice 7 3 10 ROR `signs` bob) RAND (`sized` alice 11 5 10 RAND `sized` alice 13 6 12)) AT 0 WITH
+  PARTY bob DOES sign AT 1
+  PARTY alice DOES pay 1 AT 1
+
+-- a part of an RAND breached inside an ROR that stands
+#TRACE ((`sized` alice 7 3 10 RAND `signs soon` bob) ROR (`sized` alice 11 5 10 RAND `sized` alice 13 6 12)) AT 0 WITH
+  PARTY alice DOES pay 1 AT 2
+
+-- An act that was done before the act the list tries, by an obligation that sits to the right of one that does not take it.
+-- The list reads that earlier act, whose action carries a value, as the act it tries being taken.
+
+-- an RAND: bob's obligation is on the right, and he has paid
+#TRACE (`guarded` alice 1 RAND `guarded` bob 20) AT 0 WITH
+  PARTY bob DOES pay 7 AT 1
+
+-- an ROR met by its right alternative, beside an RAND part of the same rule
+#TRACE ((`guarded` alice 1 ROR `guarded` bob 20) RAND `guarded` alice 3) AT 0 WITH
+  PARTY bob DOES pay 7 AT 1

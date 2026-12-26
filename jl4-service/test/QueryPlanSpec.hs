@@ -10,7 +10,7 @@ import Test.Hspec
 import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
 import Data.Maybe (isNothing)
-import Data.String.Interpolate (i)
+import L4Source (l4)
 import Data.Text (Text)
 import Control.Monad.Trans.Except (runExceptT)
 import Servant.Server (ServerError (..))
@@ -33,7 +33,7 @@ import L4.Syntax (RawName (..))
 -- ----------------------------------------------------------------------------
 
 simpleAndL4 :: Text
-simpleAndL4 = [i|
+simpleAndL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -44,7 +44,7 @@ DECIDE `simple and` IF a AND b
 -- before one: evaluation reaches the first only when the form is signed, and
 -- the second always.
 considerOrderL4 :: Text
-considerOrderL4 = [i|
+considerOrderL4 = [l4|
 DECLARE `Employment type` IS ONE OF
   `full-time employee`
   `part-time employee`
@@ -74,7 +74,7 @@ DECIDE `employee who signed` IF
 
 -- | A CONSIDER that leaves out a case.
 partialConsiderL4 :: Text
-partialConsiderL4 = [i|
+partialConsiderL4 = [l4|
 DECLARE `Employment type` IS ONE OF
   `full-time employee`
   `part-time employee`
@@ -92,7 +92,7 @@ DECIDE `is an employee` IF
 |]
 
 simpleOrL4 :: Text
-simpleOrL4 = [i|
+simpleOrL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -100,7 +100,7 @@ DECIDE `simple or` IF a OR b
 |]
 
 nestedL4 :: Text
-nestedL4 = [i|
+nestedL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
       c IS A BOOLEAN
@@ -109,7 +109,7 @@ DECIDE `nested` IF (a AND b) OR c
 |]
 
 notL4 :: Text
-notL4 = [i|
+notL4 = [l4|
 GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -117,7 +117,7 @@ DECIDE `with not` IF (NOT a) AND b
 |]
 
 threeWayAndL4 :: Text
-threeWayAndL4 = [i|
+threeWayAndL4 = [l4|
 GIVEN walks IS A BOOLEAN
       eats  IS A BOOLEAN
       drinks IS A BOOLEAN
@@ -128,7 +128,7 @@ DECIDE compute_qualifies IF walks AND eats AND drinks
 
 -- | A helper that refuses for a person who is not insured.
 insuredHelperL4 :: Text
-insuredHelperL4 = [i|
+insuredHelperL4 = [l4|
 GIVEN person IS A BOOLEAN
 GIVETH A BOOLEAN
 `the person is insured` person MEANS
@@ -138,7 +138,7 @@ GIVETH A BOOLEAN
 
 -- | The same helper, with an answer for every person.
 insuredHelperAnswersL4 :: Text
-insuredHelperAnswersL4 = [i|
+insuredHelperAnswersL4 = [l4|
 GIVEN person IS A BOOLEAN
 GIVETH A BOOLEAN
 `the person is insured` person MEANS person
@@ -146,7 +146,7 @@ GIVETH A BOOLEAN
 
 -- | A rule that reads the helper in a file it imports.
 coveredL4 :: Text
-coveredL4 = [i|
+coveredL4 = [l4|
 IMPORT helper
 
 GIVEN adult IS A BOOLEAN
@@ -157,7 +157,7 @@ DECIDE covered IF adult AND `the person is insured` applicant
 
 -- | The helper and a rule that reads it, in one file.
 coveredHereL4 :: Text
-coveredHereL4 = [i|
+coveredHereL4 = [l4|
 GIVEN person IS A BOOLEAN
 GIVETH A BOOLEAN
 `the person is insured` person MEANS
@@ -172,7 +172,7 @@ DECIDE covered IF adult AND `the person is insured` applicant
 
 -- | A rule over a number that refuses below zero.
 feeL4 :: Text
-feeL4 = [i|
+feeL4 = [l4|
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 fee n MEANS IF n < 0 THEN REFUSE "a negative fee is not modelled" ELSE n

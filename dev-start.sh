@@ -19,7 +19,7 @@ PIDFILE="${JL4_PIDFILE:-/tmp/jl4-dev.pid}"
 case "$MODE" in
   lsp-only)
     echo "Starting LSP server only (port $LSP_PORT)..."
-    cabal run exe:jl4-lsp -- ws --host 0.0.0.0 --port "$LSP_PORT" --cwd "$LSP_CWD"
+    cabal run exe:l4 -- lsp ws --host 0.0.0.0 --port "$LSP_PORT" --cwd "$LSP_CWD"
     ;;
 
   service-only)
@@ -36,7 +36,7 @@ case "$MODE" in
 
       # Start LSP Server
       echo "Starting LSP server on port $LSP_PORT..."
-      cabal run exe:jl4-lsp -- ws --host 0.0.0.0 --port "$LSP_PORT" --cwd "$LSP_CWD" > /tmp/jl4-lsp.log 2>&1 &
+      cabal run exe:l4 -- lsp ws --host 0.0.0.0 --port "$LSP_PORT" --cwd "$LSP_CWD" > /tmp/jl4-lsp.log 2>&1 &
       echo "LSP_PID=$!" >> "$PIDFILE"
 
       # Start jl4-service (decision service)
@@ -80,7 +80,7 @@ case "$MODE" in
       echo "      Or run './dev-start.sh full --run' to start all in background"
       echo ""
       echo "Terminal 1 - LSP Server:"
-      echo "  cabal run exe:jl4-lsp -- ws --host 0.0.0.0 --port $LSP_PORT --cwd $LSP_CWD"
+      echo "  cabal run exe:l4 -- lsp ws --host 0.0.0.0 --port $LSP_PORT --cwd $LSP_CWD"
       echo ""
       echo "Terminal 2 - jl4-service (decision service):"
       echo "  cabal run jl4-service -- --port $SERVICE_PORT --store-path $SERVICE_STORE"
