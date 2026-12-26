@@ -314,7 +314,7 @@ data Frame =
   | ReadCell2 WHNF RecallMode {- -} (Maybe SrcRange)
   -- NORM-LOG-SPEC N4b (built by Claude 2026-11-24, pending Meng's review): a
   -- read of the norm log. 'ReadNorm1' waits for the instant it is asked at
-  -- (its @AS OF@, or @THE INSTANT@), holding the rest of the read; 'ReadNorm2'
+  -- (its @AS OF@, or @THE TIME OF THE ACTION@), holding the rest of the read; 'ReadNorm2'
   -- waits for the bearer's party, holding the instant. Neither forces
   -- anything the read does not name.
   | ReadNorm1 ReadWord (Maybe (Expr Resolved)) DeonticModal Resolved ReadBranch Environment (Maybe SrcRange)
@@ -6054,7 +6054,7 @@ forwardExpr env = \ case
     pushFrame (ReadCell1 mParty isOfficial mode env (rangeOf ann))
     continueExpr env cell
   -- NORM-LOG-SPEC N4b: evaluate the instant first (the @AS OF@ expression, or
-  -- @THE INSTANT@, the stamp of the event a guard is matched against: the
+  -- @THE TIME OF THE ACTION@, the stamp of the event a guard is matched against: the
   -- checker admits a read with neither only inside a guard), then the bearer.
   ReadNorm ann word _ mParty modal con _ branch asOf -> do
     pushFrame (ReadNorm1 word mParty modal con branch env (rangeOf ann))

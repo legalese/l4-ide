@@ -407,7 +407,7 @@ data Expr n =
     -- The fields, in source and hole order: the phrase, a marker name (below),
     -- the bearer (@PARTY _@ is 'Nothing'), the modal, the action's constructor, how many @_@ stand
     -- for its arguments, the branch, and the @AS OF@ instant (the event's own
-    -- instant, as @THE INSTANT@ has it, when 'Nothing'). The phrase, the modal,
+    -- instant, as @THE TIME OF THE ACTION@ has it, when 'Nothing'). The phrase, the modal,
     -- the count and the branch carry no tokens of their own: the words are
     -- tokens of this node's 'Anno' and these fields are placeholder holes, as
     -- 'ReadCell'\'s 'RecallMode' is.
