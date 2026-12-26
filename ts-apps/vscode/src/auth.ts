@@ -12,6 +12,10 @@ import {
   LEGALESE_CLOUD_DOMAIN,
   isLegaleseCloudUrl,
 } from './legalese-cloud-url.js'
+import {
+  pairServiceSettings,
+  type ServiceSettings,
+} from './service-settings.js'
 
 type ConnectionStatus = 'connected' | 'not-configured' | 'connecting' | 'error'
 
@@ -93,17 +97,20 @@ export class AuthManager {
     )
   }
 
-  getServiceUrl(): string {
-    return (
-      vscode.workspace.getConfiguration('jl4').get<string>('serviceUrl') ?? ''
+  private serviceSettings(): ServiceSettings {
+    const config = vscode.workspace.getConfiguration('jl4')
+    return pairServiceSettings(
+      config.inspect('serviceUrl'),
+      config.inspect('serviceApiKey')
     )
   }
 
+  getServiceUrl(): string {
+    return this.serviceSettings().url
+  }
+
   private getApiKeyFromSettings(): string {
-    return (
-      vscode.workspace.getConfiguration('jl4').get<string>('serviceApiKey') ??
-      ''
-    )
+    return this.serviceSettings().apiKey
   }
 
   private getAiApiKeyFromSettings(): string {
@@ -125,10 +132,11 @@ export class AuthManager {
 
   /**
    * Auth headers for a request to `url` (jl4-service, its MCP endpoint).
-   * The configured `jl4.serviceApiKey` goes with any of them; the
+   * The `jl4.serviceApiKey` set with the service URL in use
+   * ({@link pairServiceSettings}) goes with any of them; the
    * browser-login session only to Legalese Cloud
-   * ({@link isLegaleseCloudUrl}), so a `jl4.serviceUrl` pointing
-   * elsewhere (from a workspace's settings, say) never receives it.
+   * ({@link isLegaleseCloudUrl}). So a server that only a workspace's
+   * settings name receives neither the user's key nor the session.
    */
   async getAuthHeaders(url: string): Promise<Record<string, string>> {
     // Use API key if explicitly configured in settings
@@ -515,7 +523,9 @@ export class AuthManager {
       }
       const error =
         resp.status === 401 || resp.status === 403
-          ? 'Authentication failed. Check your API key or re-login.'
+          ? this.serviceSettings().userKeyWithheld
+            ? "Authentication failed. This workspace sets its own jl4.serviceUrl, so the API key in your user settings isn't sent to it."
+            : 'Authentication failed. Check your API key or re-login.'
           : `Service responded with ${resp.status}`
       return this.commit(gen, {
         status: 'error',

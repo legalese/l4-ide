@@ -121,7 +121,7 @@
             "scope": "resource",
             "type": "string",
             "default": "",
-            "markdownDescription": "API key (`sk_...`) for authenticating with a self-hosted jl4-service. Not needed when using Legalese Cloud login."
+            "markdownDescription": "API key (`sk_...`) for authenticating with a self-hosted jl4-service. Set it in the same settings (user or workspace) as `#jl4.serviceUrl#`: a workspace that sets its own URL doesn't get the key in your user settings. Not needed when using Legalese Cloud login."
           },
           "jl4.mcpPort": {
             "scope": "machine-overridable",
