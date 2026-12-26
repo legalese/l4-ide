@@ -67,10 +67,11 @@ Prefer these over the stable line while `unstable` is far ahead of `main`.
 At 2026-12-17 it is 4,642 commits ahead (`git rev-list --count origin/main..origin/unstable` measures it).
 The stable line is released from `main`, as the VS Code extension: this repository's [releases page](https://github.com/legalese/l4-ide/releases) carries it under tags named `l4-ide-build-<n>`, with platform builds that bundle `l4`, which is also the language server (`l4 lsp`).
 
-Two things to know, because neither is obvious and both bite:
+Three things to know, because none is obvious and all bite:
 
 - **The shelf is cut by hand, so it can lag `unstable`.** Publishing is an outward-facing act with no cron behind it. Compare the `commit` line in the release body against the `git log` of your checkout; if the gap matters for what you are encoding, ask for a fresh cut, or build from source.
 - **Never point an older binary at a newer standard library.** If the binary predates a prelude annotation your checkout has, the prelude fails to parse and you get a cascade of `could not find a definition` errors that read like a broken encoding and are nothing of the kind. Leave `JL4_LIBRARY_PATH` **unset** and the binary uses its own embedded stdlib, which matches it by construction. Only pin that variable when the binary and the tree are the same commit.
+- **Nor point a newer binary at an older standard library.** A newer `l4` can refuse something an older library says. The one known case: an `l4` that requires a rule with a type parameter to write all its types refuses the prelude from before that requirement (its `pairToDict` has no `GIVETH`) with `check/rule-types-left-out`, and every file that imports the prelude then reports `import/module-has-errors`. The cure is the same: unset `JL4_LIBRARY_PATH`, or bring the library to the binary's commit.
 
 ### Getting an `l4`: build it
 
