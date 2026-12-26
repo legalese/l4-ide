@@ -1,0 +1,77 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+waituntil-consider-without-otherwise.l4:30:3-32:34:
+  I found a problem while checking the definition of `by the seller`:
+    The following branches still need to be considered:
+    
+      WHEN EVENT `_` `_` `_` THEN
+    
+    A WAITUNTIL is an event too. Nobody acted in it, so a branch that names a party or an action does not match it.
+waituntil-consider-without-otherwise.l4:37:3-39:40:
+  I found a problem while checking the definition of `a delivery`:
+    The following branches still need to be considered:
+    
+      WHEN EVENT `_` `_` `_` THEN
+    
+    A WAITUNTIL is an event too. Nobody acted in it, so a branch that names a party or an action does not match it.
+waituntil-consider-without-otherwise.l4:59:5-61:22:
+  I found a problem while checking the definition of `the party, then every party`:
+    The following branches still need to be considered:
+    
+      OTHERWISE
+    
+    The event may be a WAITUNTIL, which nobody acted in: its party is none that a branch can name.
+waituntil-consider-without-otherwise.l4:66:3-68:26:
+  I found a problem while checking the definition of `at a time`:
+    The following branches still need to be considered:
+    
+      OTHERWISE
+    
+waituntil-consider-without-otherwise.l4:88:1-89:28:
+  I found a problem while checking the definition of `by the seller, in clauses`:
+    This multi-clause definition does not cover all cases. The following clauses are still needed:
+    
+      DECIDE `by the seller, in clauses` (EVENT `_` `_` `_`) IS
+    
+    A WAITUNTIL is an event too. Nobody acted in it, so a clause that names a party or an action does not match it.
+waituntil-consider-without-otherwise.l4:91:1-48:
+  TRUE
+waituntil-consider-without-otherwise.l4:92:1-47:
+  FALSE
+waituntil-consider-without-otherwise.l4:93:1-52:
+  FALSE
+waituntil-consider-without-otherwise.l4:94:1-41:
+  2
+waituntil-consider-without-otherwise.l4:95:1-52:
+  5
+waituntil-consider-without-otherwise.l4:96:1-47:
+  3
+waituntil-consider-without-otherwise.l4:97:1-59:
+  FALSE
+waituntil-consider-without-otherwise.l4:99:1-36:
+  The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time.
+  Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch.
+waituntil-consider-without-otherwise.l4:100:1-33:
+  The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time.
+  Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch.
+waituntil-consider-without-otherwise.l4:101:1-50:
+  The event is a WAITUNTIL: nobody acted in it, so it has no party for a CONSIDER to match.
+  Add a catch-all OTHERWISE branch to the CONSIDER of the party.
+waituntil-consider-without-otherwise.l4:102:1-38:
+  The event is a WAITUNTIL: nobody acted in it, so it has no action to use as a value with the field `amt`.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
+waituntil-consider-without-otherwise.l4:103:1-31:
+  The event is a WAITUNTIL: nobody acted in it, so it has no party to use as a value with the field `unit number`.
+  Use the party only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
+waituntil-consider-without-otherwise.l4:104:1-48:
+  No clause of `by the seller, in clauses` matches these inputs.
+  The value that the last clause could not match is
+    WAITUNTIL 2
+  Add a clause for this case, or end the clauses with one that matches every input.
+waituntil-consider-without-otherwise.l4:107:1-32:
+  The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.
+  A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time.
+  Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch.

@@ -8,7 +8,7 @@
 -- the language server, a function of the browser's WASM module, a method of
 -- the MCP door, an executable) fails the test until a row says what it is.
 -- A new constructor of "Agreement.Surface" fails the build until it has a
--- runner, because Main's evalRunner, readsDirectives, planRunner and asks
+-- runner, because Main's evalRunner, readsOf, planRunner and asks
 -- match on the closed types with no wildcard.
 --
 -- The registry reads the routes of jl4-service from its ServiceApi, so it

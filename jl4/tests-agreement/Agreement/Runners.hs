@@ -63,24 +63,20 @@ runBatchCalls l4 dir rowsDir s calls = do
     pure (zip (map (.line) mine) <$> res)
   pure (Map.fromList . concat <$> sequence perRule)
 
--- | @l4 trace@ on the file with an #EVALTRACE for each call: the outcome at
--- the root of each call's graph.
-runTrace :: FilePath -> FilePath -> FilePath -> [Call] -> IO (Either String (Map.Map Int Seen))
-runTrace l4 dir file calls = do
+-- | @l4 trace@ on the file with an #EVALTRACE for each question: the outcome
+-- at the root of each question's graph.
+runTrace :: FilePath -> FilePath -> FilePath -> [Question] -> IO (Either String (Map.Map Int Seen))
+runTrace l4 dir file questions = do
   (_, out, err) <- runIn dir l4 ["trace", dir </> file] ""
   let roots = parseDotRoots out
   pure
-    if length roots /= length calls
-      then Left ("graphs for " <> show (length roots) <> " of the calls: " <> T.unpack (T.take 4000 (out <> err)))
-      else Right (Map.fromList (zipWith rootOf calls roots))
+    if length roots /= length questions
+      then Left ("graphs for " <> show (length roots) <> " of the questions: " <> T.unpack (T.take 4000 (out <> err)))
+      else Right (Map.fromList (zipWith rootOf questions roots))
  where
-  rootOf c (label, seen)
-    | label == callLabel c = (c.line, seen)
-    | otherwise = (c.line, SeenText ("a graph whose root is " <> label))
-
--- | How a trace labels a call: the rule's name, "OF", and its arguments.
-callLabel :: Call -> T.Text
-callLabel c = quoteName c.rule.name <> " OF " <> T.intercalate ", " c.args
+  rootOf q (label, seen)
+    | q.labelled label = (q.line, seen)
+    | otherwise = (q.line, SeenText ("a graph whose root is " <> label))
 
 data ReplRun = MkReplRun
   { eval :: Map.Map Int Seen
@@ -91,20 +87,20 @@ data ReplRun = MkReplRun
   -- a space is not asked
   }
 
--- | jl4-repl with the subject loaded: each call, each call with
--- @:traceascii@ and with @:trace@, and @:queryplan@ for each question.
-runRepl :: FilePath -> FilePath -> FilePath -> [Call] -> [PlanRow] -> IO ReplRun
-runRepl repl home file calls rows = do
-  let texts = map (.text) calls
+-- | jl4-repl with the subject loaded: each question, each with
+-- @:traceascii@ and with @:trace@, and @:queryplan@ for each row.
+runRepl :: FilePath -> FilePath -> FilePath -> [Question] -> [PlanRow] -> IO ReplRun
+runRepl repl home file questions rows = do
+  let texts = map (.text) questions
       asked = [(i, row) | (i, row) <- zip [0 :: Int ..] rows, not (T.any (== ' ') row.rule.name)]
       planQuestion row = T.unwords ((":queryplan " <> row.rule.name) : [k <> "=" <> (if b then "true" else "false") | (k, b) <- row.bindings])
       queries = texts <> map (":traceascii " <>) texts <> map (":trace " <>) texts <> map (planQuestion . snd) asked
   replies <- replReplies home repl file queries
-  let n = length calls
+  let n = length questions
       (evals, rest1) = splitAt n replies
       (asciis, rest2) = splitAt n rest1
       (dots, planReplies) = splitAt n rest2
-      byLine f xs = Map.fromList (zip (map (.line) calls) (map f xs))
+      byLine f xs = Map.fromList (zip (map (.line) questions) (map f xs))
   pure
     MkReplRun
       { eval = byLine replReply evals

@@ -1,0 +1,56 @@
+-- A value of an enumeration can have fields that the others do not. Reading
+-- one of a value that does not have it stopped with "The value delivery
+-- reached a CONSIDER that has no branch for it ... The typechecker's
+-- exhaustiveness warning lists all missing branches", about a CONSIDER that is
+-- not in the rule and a warning that `l4 check` had not given. It says now
+-- which field the value does not have, and which one does.
+--
+-- A CONSIDER that is in the rule shows the value it has no branch for as it is
+-- written, where it showed the fields as references (`payment OF &134@file`).
+-- A part that has not been worked out shows as three dots.
+
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS
+    amount IS A NUMBER
+    payer IS A STRING
+  refund HAS
+    reason IS A STRING
+
+GIVEN action IS AN Action
+GIVETH A STRING
+`who paid` action MEANS action's payer
+
+GIVEN action IS AN Action
+GIVETH A NUMBER
+`the amount paid` action MEANS
+  CONSIDER action
+  WHEN payment amount payer THEN amount
+  OTHERWISE 0
+
+GIVEN action IS AN Action
+GIVETH A STRING
+`only a delivery` action MEANS
+  CONSIDER action
+  WHEN delivery THEN "delivered"
+
+GIVEN actions IS A LIST OF Action
+GIVETH A STRING
+`only a delivery first` actions MEANS
+  CONSIDER actions
+  WHEN delivery FOLLOWED BY rest THEN "delivered"
+
+-- a value that has the field, and a CONSIDER that answers for the rest
+#EVAL `who paid` (payment 5 "Ann")
+#EVAL (refund "late")'s reason
+#EVAL `the amount paid` delivery
+
+-- a value that does not
+#EVAL `who paid` delivery
+#EVAL `who paid` (refund "late")
+#EVAL (payment 5 "Ann")'s reason
+
+-- a CONSIDER in the rule, with no branch for the value
+#EVAL `only a delivery` (payment 5 "Ann")
+#EVAL `only a delivery` (payment (2 PLUS 3) "Ann")
+#EVAL `only a delivery first` (LIST (refund "late"), delivery)

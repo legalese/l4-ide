@@ -1,0 +1,97 @@
+-- Contracts run on events, for every surface that can run one. See
+-- boolean-rules.l4 for what an "agreement:" line says, and for `pad`.
+--
+-- An "agreement: trace" line runs a contract on events, with "; " between
+-- them, and says what is left of it. The test gives it to l4 run, the
+-- language server and the browser's evaluator as a #TRACE, and to jl4-repl
+-- and l4 trace as a call of EVALTRACE. A WAITUNTIL is an event that nobody
+-- acted in, so all it does is move the clock: a duty stays open, or its
+-- deadline passes.
+--
+-- One contract has parties of an enumeration, and one has parties that are
+-- text. The third forbids an act, so its deadline passing fulfils it.
+--
+-- agreement: trace `the sale` AT 0 WITH PARTY Seller DOES delivery AT 2 => leaves "PARTY Buyer MUST payment 100 WITHIN 5 HENCE FULFILLED"
+-- agreement: trace `the sale` AT 0 WITH PARTY Seller DOES delivery AT 2; WAITUNTIL 4 => leaves "PARTY Buyer MUST payment 100 WITHIN 3 HENCE FULFILLED"
+-- agreement: trace `the sale` AT 0 WITH PARTY Seller DOES delivery AT 2; WAITUNTIL 4; PARTY Buyer DOES payment 100 AT 6 => leaves "FULFILLED"
+-- agreement: trace `the sale` AT 0 WITH WAITUNTIL 4 => leaves "DEONTIC BREACHED:\n  party\n    NEVERMATCHESPARTY\n  who did action\n    NEVERMATCHESACT\n  at\n    4\n  surpassed the deadline of party\n    Seller\n  who had to do obligatory action\n    MUST delivery\n  before their deadline, which was at\n    3"
+-- agreement: trace `the loan` AT 0 WITH WAITUNTIL 4 => leaves "PARTY \"alice\" MUST \"repay\" WITHIN 6 HENCE FULFILLED"
+-- agreement: trace `the loan` AT 0 WITH WAITUNTIL 4; PARTY "alice" DOES "repay" AT 6 => leaves "FULFILLED"
+-- agreement: trace `the loan` AT 0 WITH WAITUNTIL 12 => leaves "DEONTIC BREACHED:\n  party\n    NEVERMATCHESPARTY\n  who did action\n    NEVERMATCHESACT\n  at\n    12\n  surpassed the deadline of party\n    \"alice\"\n  who had to do obligatory action\n    MUST \"repay\"\n  before their deadline, which was at\n    10"
+-- agreement: trace `the secret` AT 0 WITH WAITUNTIL 4 => leaves "PARTY Seller MUST NOT disclosure WITHIN 6 HENCE FULFILLED"
+-- agreement: trace `the secret` AT 0 WITH WAITUNTIL 12 => leaves "FULFILLED"
+-- agreement: trace `the secret` AT 0 WITH PARTY Seller DOES disclosure AT 4 => leaves "DEONTIC BREACHED:\n  party\n    Seller\n  who did action\n    disclosure\n  at\n    4\n  surpassed the deadline of party\n    Seller\n  who had to do obligatory action\n    MUST NOT disclosure\n  before their deadline, which was at\n    4"
+--
+-- A contract cannot be exported, so jl4-service and l4 batch do not run one.
+-- They run a rule that runs a contract on events and answers what became of
+-- it, and a rule that reads an event and has no branch for a WAITUNTIL.
+--
+-- agreement: `how the sale stands` may refuse with []
+-- agreement: `how the sale stands` {"delivered on": 2, "paid on": 6} => answers "performed"
+-- agreement: `how the sale stands` {"delivered on": 2, "paid on": 9} => answers "not performed"
+--
+-- agreement: `how the secret stands` may refuse with []
+-- agreement: `how the secret stands` {"today": 4} => answers "not performed"
+-- agreement: `how the secret stands` {"today": 12} => answers "performed"
+--
+-- agreement: `who acted` may refuse with []
+-- agreement: `who acted` {"kind": 1} => answers "the seller"
+-- agreement: `who acted` {"kind": 2} => raises
+--
+-- agreement: also run with CRLF line endings
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF
+  delivery
+  disclosure
+  payment HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Action
+`the sale` MEANS
+  PARTY Seller
+  MUST delivery
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST payment 100
+    WITHIN 5
+
+GIVETH A DEONTIC STRING STRING
+`the loan` MEANS
+  PARTY "alice"
+  MUST "repay"
+  WITHIN 10
+
+GIVETH A DEONTIC Person Action
+`the secret` MEANS
+  PARTY Seller
+  SHANT disclosure
+  WITHIN 10
+
+@export how the sale stands
+GIVEN `delivered on` IS A NUMBER
+      `paid on` IS A NUMBER
+      pad IS A MAYBE NUMBER
+GIVETH A STRING
+`how the sale stands` `delivered on` `paid on` pad MEANS
+  CONSIDER EVALTRACE `the sale` 0 (LIST (EVENT Seller delivery `delivered on`), (WAITUNTIL 4), (EVENT Buyer (payment 100) `paid on`))
+  WHEN FULFILLED THEN "performed"
+  OTHERWISE "not performed"
+
+@export how the secret stands
+GIVEN today IS A NUMBER
+      pad IS A MAYBE NUMBER
+GIVETH A STRING
+`how the secret stands` today pad MEANS
+  CONSIDER EVALTRACE `the secret` 0 (LIST (WAITUNTIL today))
+  WHEN FULFILLED THEN "performed"
+  OTHERWISE "not performed"
+
+@export who acted
+GIVEN kind IS A NUMBER
+      pad IS A MAYBE NUMBER
+GIVETH A STRING
+`who acted` kind pad MEANS
+  CONSIDER (IF kind EQUALS 1 THEN EVENT Seller delivery 2 ELSE WAITUNTIL 2)
+  WHEN EVENT Seller action time THEN "the seller"
+  WHEN EVENT Buyer action time THEN "the buyer"

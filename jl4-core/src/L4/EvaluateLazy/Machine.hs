@@ -127,7 +127,7 @@ data Frame =
   | Post3 WHNF WHNF {- -}
   | App1 {- -} [Reference] (Maybe (Type' Resolved)) -- Added type for type-directed builtins
   | IfThenElse1 {- -} (Expr Resolved) (Expr Resolved) Environment
-  | ConsiderWhen1 (Maybe PmGroup) Reference {- -} (Expr Resolved) [Branch Resolved] Environment
+  | ConsiderWhen1 (Maybe PmSynthetic) Reference {- -} (Expr Resolved) [Branch Resolved] Environment
   | PatNil0
   | PatCons0 (Pattern Resolved) Environment (Pattern Resolved)
   | PatCons1 {- -} Reference Environment (Pattern Resolved)
@@ -1932,9 +1932,9 @@ preAllocateRef r = do
 
 data Config
   = ForwardMachine Environment (Expr Resolved)
-  | MatchBranchesMachine (Maybe PmGroup) Reference Environment [Branch Resolved]
-    -- ^ the group, when the CONSIDER was generated from a multi-clause
-    -- definition's clauses (see 'NonExhaustivePatterns')
+  | MatchBranchesMachine (Maybe PmSynthetic) Reference Environment [Branch Resolved]
+    -- ^ what the CONSIDER was generated from, if the drafter did not write it:
+    -- a multi-clause definition's clauses, or the reading of a field
   | MatchPatternMachine Reference Environment (Pattern Resolved)
   | BackwardMachine WHNF
   | EvalRefMachine Reference
@@ -1947,15 +1947,9 @@ continueExpr :: Environment -> Expr Resolved -> Machine Config
 continueExpr env e = pure (ForwardMachine env e)
 {-# INLINE continueExpr #-}
 
-continueBranches :: Maybe PmGroup -> Reference -> Environment -> [Branch Resolved] -> Machine Config
+continueBranches :: Maybe PmSynthetic -> Reference -> Environment -> [Branch Resolved] -> Machine Config
 continueBranches g r env e = pure (MatchBranchesMachine g r env e)
 {-# INLINE continueBranches #-}
-
--- | The multi-clause group a CONSIDER was generated from, if it was.
-consideredClauses :: Anno -> Maybe PmGroup
-consideredClauses ann = case view annPmSynthetic ann of
-  Just (PmConsider g _ _) -> Just g
-  _ -> Nothing
 
 continuePattern :: Reference -> Environment -> Pattern Resolved -> Machine Config
 continuePattern r env pat = pure (MatchPatternMachine r env pat)
@@ -2089,7 +2083,7 @@ forwardExpr env = \ case
     desugarMultiWayIf (MkGuardedExpr _ann c f : es') o = IfThenElse emptyAnno c f $ desugarMultiWayIf es' o
   Consider ann e branches -> do
     rf <- allocate_ e env
-    continueBranches (consideredClauses ann) rf env branches
+    continueBranches (view annPmSynthetic ann) rf env branches
   Lit _ann lit -> do
     rval <- runLit lit
     continueBackward rval
@@ -2258,9 +2252,9 @@ backward val = withPoppedFrame $ \ case
 
       ValAssumed r -> stuckOnAssumed r
 
-      _ -> internalException $ RuntimeTypeError $
+      _ -> notUsable val "a condition" $
         "expected a BOOLEAN but found: " <> prettyLayout val <> " when evaluating IF-THEN-ELSE"
-  Just (ConsiderWhen1 _clauses _scrutinee e _branches env) -> do
+  Just (ConsiderWhen1 _generated _scrutinee e _branches env) -> do
     case val of
       ValEnvironment env' ->
         continueExpr (Map.union env' env) e
@@ -2733,7 +2727,7 @@ backwardContractFrame val = \ case
           tellDeonticStep (plainStep (Just stamp) (Just ev) WitnessedOnly norm GuardFailed)
         newTime <- allocateValue time
         tryNextEvent ScrutinizeEvents {party = Right party, time = newTime, ..} events
-      _ -> internalException $ RuntimeTypeError $
+      _ -> notUsable val "a condition" $
         "expected BOOLEAN but found: " <> prettyLayout val
   RBinOp1 MkRBinOp1 {..}
     -- NOTE: this is weirdly asymmetric because
@@ -2881,7 +2875,7 @@ backwardContractFrame val = \ case
 
     assertTime = \ case
       ValNumber i -> pure i
-      v -> internalException $ RuntimeTypeError $
+      v -> notUsable v "a NUMBER" $
         "expected a NUMBER but got: " <> prettyLayout v
 
 -- | Apply an operand of a RAND or ROR, now evaluated to a rule, to the
@@ -3056,18 +3050,86 @@ matchGivens' ns f rs = do
       internalException $
         RuntimeTypeError "given signatures' values' lengths do not match"
 
-matchBranches :: Maybe PmGroup -> Reference -> Environment -> [Branch Resolved] -> Machine Config
-matchBranches clauses scrutinee _env [] = do
-  -- The scrutinee has been forced by the failed branch matches, so we can
-  -- usually show the actual value in the error instead of a heap reference.
-  thunk <- readThunk scrutinee
-  userException $ NonExhaustivePatterns clauses case thunk of
-    WHNF val      -> Right val
-    Unevaluated{} -> Left scrutinee
-matchBranches _clauses _scrutinee env (MkBranch _ann (Otherwise _ann') e : _) =
+-- | Stops the run on a value that no branch of a CONSIDER matches, in terms of
+-- what the drafter wrote: the CONSIDER, the clauses or the reading of a field.
+noBranchFor :: Maybe PmSynthetic -> WHNF -> Machine a
+noBranchFor generated val = case generated of
+  Just (PmFieldRead field con)
+    | Just part <- waitUntilPart val ->
+        userException (WaitUntilPartUsed part ("a value with the field " <> quotedName (MkName emptyAnno field)))
+    | otherwise -> userException . MissingField field con =<< peekNF val
+  Just (PmConsider g _ _) -> userException . NonExhaustivePatterns (Just g) =<< unmatchedValue val
+  _                       -> userException . NonExhaustivePatterns Nothing =<< unmatchedValue val
+
+-- | What a CONSIDER that has no branch for a value shows of it. The party or the
+-- action of a WAITUNTIL, and an event that is one, are shown as what they are
+-- and not as a constructor or the heap references of one: no branch that names
+-- a party or an action of the declared types can match them, and a rule that
+-- has one for every party or every action and no OTHERWISE reaches this when it
+-- is given a WAITUNTIL (legalese/l4-ide#1308).
+unmatchedValue :: WHNF -> Machine Unmatched
+unmatchedValue val = case waitUntilPart val of
+  Just part -> pure (UnmatchedWaitUntilPart part)
+  Nothing -> case val of
+    ValEvent p a t -> do
+      clock <- (\ pw aw -> isJust (pw >>= waitUntilPart) && isJust (aw >>= waitUntilPart)) <$> peekWHNF p <*> peekWHNF a
+      if clock
+        then UnmatchedWaitUntil . timeIfKnown <$> peekFieldNF maximumStackSize t
+        else UnmatchedValue <$> peekNF val
+    _ -> UnmatchedValue <$> peekNF val
+ where
+  timeIfKnown = \ case
+    Omitted   -> Nothing
+    MkNF time -> Just (prettyLayout time)
+
+-- | A value as far as it is known, for a message: a part that has not been
+-- evaluated is 'Omitted' (printed @...@), unless it is a number or a piece of
+-- text as written. Nothing is forced, since the run has already stopped.
+peekNF :: WHNF -> Machine NF
+peekNF = knownParts maximumStackSize
+
+knownParts :: Int -> WHNF -> Machine NF
+knownParts depth val
+  | depth <= 0 = pure Omitted
+  | otherwise  = MkNF <$> traverse (peekFieldNF (depth - 1)) val
+
+peekFieldNF :: Int -> Reference -> Machine NF
+peekFieldNF depth rf = readThunk rf >>= \ case
+  WHNF v                      -> knownParts depth v
+  Unevaluated _ (Lit _ lit) _ -> knownParts depth =<< runLit lit
+  Unevaluated {}              -> pure Omitted
+
+-- | The party or the action of a WAITUNTIL, if this value is one: the two
+-- constructors that stand in an event whatever its party and action types are
+-- ('ValNeverMatchesParty', 'ValNeverMatchesAct').
+waitUntilPart :: WHNF -> Maybe Text
+waitUntilPart = \ case
+  ValNeverMatchesParty -> Just "party"
+  ValNeverMatchesAct   -> Just "action"
+  _                    -> Nothing
+
+-- | Stops the run on a value that is not of the kind the machine needs. The
+-- type checker rules that out, so it is an internal error, with the message
+-- given; but not of the party or the action of a WAITUNTIL, which have the
+-- types a rule declares for its events and are no value of them
+-- (legalese/l4-ide#1163). The rule's author is told that, and what the rule
+-- used it as.
+notUsable :: WHNF -> Text -> Text -> Machine a
+notUsable val purpose msg = case waitUntilPart val of
+  Just part -> userException (WaitUntilPartUsed part purpose)
+  Nothing   -> internalException (RuntimeTypeError msg)
+
+matchBranches :: Maybe PmSynthetic -> Reference -> Environment -> [Branch Resolved] -> Machine Config
+matchBranches generated scrutinee _env [] =
+  -- The failed branch matches have forced the scrutinee, so its value is there
+  -- to show; a CONSIDER with no branches at all has not looked at it.
+  readThunk scrutinee >>= \ case
+    WHNF val      -> noBranchFor generated val
+    Unevaluated{} -> userException (NonExhaustivePatterns Nothing (UnmatchedValue Omitted))
+matchBranches _generated _scrutinee env (MkBranch _ann (Otherwise _ann') e : _) =
   continueExpr env e
-matchBranches clauses scrutinee env (MkBranch _ann (When _ann' pat) e : branches) = do
-  pushFrame (ConsiderWhen1 clauses scrutinee e branches env)
+matchBranches generated scrutinee env (MkBranch _ann (When _ann' pat) e : branches) = do
+  pushFrame (ConsiderWhen1 generated scrutinee e branches env)
   continuePattern scrutinee env pat
 
 matchPattern :: Reference -> Environment -> Pattern Resolved -> Machine Config
@@ -3097,8 +3159,8 @@ patternMatchFailure :: Machine Config
 patternMatchFailure = withPoppedFrame $ \ case
   Nothing ->
     internalException UnhandledPatternMatch
-  Just (ConsiderWhen1 clauses scrutinee _ branches env) ->
-    continueBranches clauses scrutinee env branches
+  Just (ConsiderWhen1 generated scrutinee _ branches env) ->
+    continueBranches generated scrutinee env branches
   -- we have unwound the frame that would reenter when scrutinizing the event
   Just (ContractFrame (Contract11 ActionDoesn'tmatch {..})) -> do
     -- the step log: the action pattern did not match; next event
@@ -3138,20 +3200,20 @@ expectNumber = \ case
   ValNumber f -> pure f
   -- an ASSUMEd value is waiting for an input, not of the wrong type
   ValAssumed r -> stuckOnAssumed r
-  v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
+  v -> notUsable v "a NUMBER" $ "expected a NUMBER but got: " <> prettyLayout v
 
 expectString :: WHNF -> Machine Text
 expectString = \ case
   ValString f -> pure f
   ValAssumed r -> stuckOnAssumed r
-  v -> internalException $ RuntimeTypeError $ "expected a STRING but got: " <> prettyLayout v
+  v -> notUsable v "a STRING" $ "expected a STRING but got: " <> prettyLayout v
 
 expectDateValue :: WHNF -> Machine Time.Day
 expectDateValue = \ case
   ValDate d -> pure d
   ValAssumed r -> stuckOnAssumed r
   ValNumber serial -> pure (Time.utctDay (serialToUTCTime serial))
-  v -> internalException $ RuntimeTypeError $ "expected a DATE but got: " <> prettyLayout v
+  v -> notUsable v "a DATE" $ "expected a DATE but got: " <> prettyLayout v
 
 expectInteger :: BinOp -> Rational -> Machine Integer
 expectInteger op n = do
@@ -3783,9 +3845,11 @@ coerceToString val = case val of
   _ ->
     incompatible
   where
-    incompatible =
-      userException $ UserError $
-        "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
+    incompatible = case waitUntilPart val of
+      Just part -> userException (WaitUntilPartUsed part "text")
+      Nothing ->
+        userException $ UserError $
+          "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
 
 formatDateIso :: Time.Day -> Text
 formatDateIso day =
@@ -3854,7 +3918,7 @@ runBuiltin es op mTy = do
           entityInfo <- getEntityInfo
           case Map.lookup (getUnique conRef) entityInfo of
             Nothing ->
-              internalException $ RuntimeTypeError $ "Cannot find constructor in entity info: " <> nameToText (TypeCheck.getName conRef)
+              notUsable es "JSON" $ "Cannot find constructor in entity info: " <> nameToText (TypeCheck.getName conRef)
             Just (_name, checkEntity) -> case checkEntity of
               TypeCheck.KnownTerm conType Constructor -> do
                 -- Extract field names from the constructor's function type
@@ -4291,6 +4355,8 @@ runBinOp BinOpCharAt     (ValString text) (ValNumber idx) =
      else continueBackward $ ValString (Text.singleton (Text.index text i))
 runBinOp _op         (ValAssumed r) _e2                          = stuckOnAssumed r
 runBinOp _op         _e1 (ValAssumed r)                          = stuckOnAssumed r
+runBinOp op          v1               v2
+  | Just part <- waitUntilPart v1 <|> waitUntilPart v2           = userException (WaitUntilPartUsed part ("an operand of " <> prettyLayout op))
 runBinOp _           _                _                          = internalException (RuntimeTypeError "running bin op with invalid operation / value combination")
 
 runBinOpEquals :: WHNF -> WHNF -> Machine Config
@@ -4320,6 +4386,27 @@ runBinOpEquals (ValConstructor n1 rs1) (ValConstructor n2 rs2)
 runBinOpEquals (ValAssumed r)          _                = stuckOnAssumed r
 -- on either side: a literal pattern compares its literal with the value
 runBinOpEquals _                       (ValAssumed r)   = stuckOnAssumed r
+-- The party and the act of a WAITUNTIL are two constructors that belong to no
+-- declared type, and stand in an event whatever its party and action types
+-- are. The constructor clause above compares them with a constructor. Neither
+-- is equal to a STRING, a NUMBER, a LIST or any other value that has an
+-- equality.
+runBinOpEquals v1 v2
+  | clockEvent v1 && hasEquality v2 || clockEvent v2 && hasEquality v1
+  = continueBackward $ ValBool False
+  where
+    clockEvent = isJust . waitUntilPart
+    -- the value forms that the clauses above compare
+    hasEquality = \ case
+      ValNumber {}      -> True
+      ValString {}      -> True
+      ValDate {}        -> True
+      ValTime {}        -> True
+      ValDateTime {}    -> True
+      ValNil            -> True
+      ValCons {}        -> True
+      ValConstructor {} -> True
+      _                 -> False
 runBinOpEquals v1                       v2              = userException (EqualityOnUnsupportedType v1 v2)
 
 pattern ValFulfilled :: Value a
@@ -4671,7 +4758,7 @@ evalConDecl env (MkConDecl _ann n tns) = do
       sel =
         ValClosure
           (MkGivenSig emptyAnno [MkOptionallyTypedName emptyAnno arg Nothing])      -- \ x ->
-          (Consider emptyAnno (App emptyAnno argRef [])                             -- case x of
+          (Consider (setPmSynthetic (PmFieldRead (rawName (TypeCheck.getName sn)) (rawName (TypeCheck.getName n))) emptyAnno) (App emptyAnno argRef []) -- case x of
             [ MkBranch emptyAnno (When emptyAnno (PatApp emptyAnno conRef (PatVar emptyAnno <$> args)))  --   Con y_1 ... y_n ->
                 (App emptyAnno body [])                                             --     y_i
             ]
@@ -5411,13 +5498,13 @@ tryLoadTZPure name = unsafePerformIO $ tryLoadTZ (Text.unpack name)
 -- | Extract TimeOfDay from a WHNF value
 expectTimeValue :: WHNF -> Machine TimeOfDay
 expectTimeValue (ValTime tod) = pure tod
-expectTimeValue val = internalException $ RuntimeTypeError $
+expectTimeValue val = notUsable val "a TIME" $
   "Expected TIME value but got: " <> prettyLayout val
 
 -- | Extract UTCTime and timezone from a WHNF value
 expectDateTimeValue :: WHNF -> Machine (UTCTime, Text)
 expectDateTimeValue (ValDateTime utc tz) = pure (utc, tz)
-expectDateTimeValue val = internalException $ RuntimeTypeError $
+expectDateTimeValue val = notUsable val "a DATETIME" $
   "Expected DATETIME value but got: " <> prettyLayout val
 
 boolBinOpClosure :: Reference -> Reference -> (Resolved -> Resolved -> Expr Resolved) -> Machine (Value a)

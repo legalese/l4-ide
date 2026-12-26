@@ -630,6 +630,11 @@ data PmSynthetic
     -- ^ the same, after a clause that matches every input, so never used.
     -- Bound only so that its clauses are type-checked; the checker drops it
     -- from what it returns, so nothing downstream ever sees it.
+  | PmFieldRead RawName RawName
+    -- ^ not from clauses: the CONSIDER that reading a field runs, with the
+    -- field and the one constructor that has it. The evaluator makes it when
+    -- it reads a DECLARE ('L4.EvaluateLazy.Machine.evalConDecl'), so it is in
+    -- no module.
   deriving stock (GHC.Generic, Eq, Ord, Show)
   deriving anyclass (SOP.Generic, NFData)
 
@@ -1319,7 +1324,7 @@ deriving anyclass instance Serialise PmSynthetic
 -- keeps only 'pmSynthetic', the mark on the nodes a multi-clause group is
 -- compiled to. The evaluator reads that mark to say which rule has no clause
 -- for an input ("No clause of `price` matches these inputs";
--- 'L4.EvaluateLazy.Machine.consideredClauses'). A module read back from
+-- 'L4.EvaluateLazy.Machine.matchBranches'). A module read back from
 -- jl4-service's @bundle.cbor@ without the mark reports a CONSIDER that the
 -- drafter never wrote. An unmarked node still costs one byte, as the @()@ that
 -- used to stand for every annotation did. A bundle written before the mark

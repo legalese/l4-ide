@@ -159,8 +159,8 @@ runConfig = \ case
     traceEval (Enter expr)
     next <- forwardExpr env expr
     runConfig next
-  MatchBranchesMachine clauses scrutinee env branches -> do
-    next <- matchBranches clauses scrutinee env branches
+  MatchBranchesMachine generated scrutinee env branches -> do
+    next <- matchBranches generated scrutinee env branches
     runConfig next
   MatchPatternMachine r env pat -> do
     next <- matchPattern r env pat

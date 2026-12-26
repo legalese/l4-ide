@@ -54,10 +54,12 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Non-exhaustive pattern match](#non-exhaustive-pattern-match)
 - [Redundant pattern match branch](#redundant-pattern-match-branch)
 - [Non-exhaustive patterns at runtime](#non-exhaustive-patterns-at-runtime)
+- [A field the value does not have](#a-field-the-value-does-not-have)
 
 **Regulative rules**
 
 - [#EVAL shows the rule instead of an outcome](#eval-shows-the-rule-instead-of-an-outcome)
+- [The party or action of a WAITUNTIL](#the-party-or-action-of-a-waituntil)
 - [A function named in an action](#a-function-named-in-an-action)
 - [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
 - [EXACTLY is deprecated](#exactly-is-deprecated)
@@ -1052,7 +1054,7 @@ To find `x`, L4 needs `x + 1`, which needs `x` again. L4 notices this for a valu
 A function that calls itself with new inputs, and never reaches a case that stops, is not caught as a loop.
 If each call waits for the next one's answer, as in `1 + f (n + 1)`, L4 stops a million calls deep with `Stack overflow: Recursion depth of 1000000 exceeded.` (set `JL4_MAX_FRAME_DEPTH` to change the limit).
 If the call is the last thing the function does, as in `f n MEANS f (n + 1)`, its `#EVAL` never answers.
-A contract can reach the same limit although it ends: where a rule that names itself, or rules that name each other, through `LEST` are joined by a `RAND` or an `ROR`, an event very many windows past a deadline can be slow to evaluate and, near a million windows, can stop with this error, so choose a unit of time that keeps the count in thousands (see [Repeating rules](../regulative/consequences.md#repeating-rules)).
+A contract can also reach this limit, if a rule restarts itself after `LEST` through a `RAND` or an `ROR` and more than a million deadlines have passed. Use a larger unit of time, such as days instead of seconds (see [Repeating rules](../regulative/consequences.md#repeating-rules)).
 
 **How to fix it:** If you meant recursion, give it a case that stops:
 
@@ -1117,6 +1119,7 @@ What the check covers:
 - A NUMBER, a STRING or a DATE has no end of values, so a CONSIDER over one is complete only with an OTHERWISE, and the warning suggests it. A WHEN with a number or a piece of text, and an `EXACTLY` of one or of a value of an enumeration, matches that value, as in a [rule written as clauses](#multi-clause-decide-does-not-cover-all-cases).
 - The contents of MAYBE, EITHER and LIST values are checked: `WHEN JUST Red` over a `MAYBE Colour` asks for `WHEN JUST Green` and `WHEN JUST Blue`. A missing `NOTHING` or `EMPTY` branch is not reported, so a CONSIDER with only `WHEN JUST x` gets no warning.
 - A CONSIDER over an enumeration declared in an imported file gives no missing-case warning at all.
+- Branches for every party, or for every action, of an EVENT leave out a `WAITUNTIL`, which nobody acted in. The warning then asks for ``WHEN EVENT `_` `_` `_` THEN``; an OTHERWISE does as well. See [EVENT](../regulative/EVENT.md#event-as-a-type).
 
 [CONSIDER](../control-flow/CONSIDER.md#missing-and-redundant-branches) gives the full rules, and [Exhaustiveness](../../concepts/type-system/exhaustiveness.md) explains why the check works this way.
 
@@ -1157,10 +1160,12 @@ The value
   Withdrawn
 reached a CONSIDER that has no branch for it.
 Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
-The typechecker's exhaustiveness warning lists all missing branches.
+If the CONSIDER has a warning, it lists the branches still needed.
 ```
 
 **What went wrong:** Evaluation reached a CONSIDER whose branches do not cover the actual value of the scrutinee (shown in the message). Either the [warning](#non-exhaustive-pattern-match) was ignored, or the check could not see the gap: a missing `NOTHING` or `EMPTY` branch, or a missing value of an enumeration declared in another file, gets no warning. A directive that stops this way makes `l4 run` exit with an error.
+
+When the event is a `WAITUNTIL`, which matches no branch that names a party or an action, the message says so; see [EVENT](../regulative/EVENT.md#event-as-a-type).
 
 **How to fix it:** Add branches for the missing cases, or an OTHERWISE branch for everything else. A CONSIDER over a NUMBER, a STRING or a DATE always needs an OTHERWISE.
 
@@ -1174,6 +1179,38 @@ Add a clause for this case, or end the clauses with one that matches every input
 ```
 
 Here `label` has a clause for `Active` and one for `Closed`, and was asked about `Suspended`. Add a clause for the missing case (the warning [Multi-clause DECIDE does not cover all cases](#multi-clause-decide-does-not-cover-all-cases) lists the clauses still needed), or end the list with a clause whose pattern matches anything. A rule with only one clause says "The only clause of `label` does not match these inputs." instead.
+
+---
+
+<a id="eval-missing-field"></a>
+
+### A field the value does not have
+
+**Error:**
+
+```text
+`delivery` has no field `amount`: only `payment` has.
+Use a CONSIDER with a branch for `payment`, and say what the answer is for the others.
+```
+
+A value of an enumeration can have fields that the others do not. `l4 check` lets you read such a field of any of them, and reading it stops with this error when the value turns out to be another one.
+
+**How to fix it:** Take the field in a CONSIDER, and give an answer for the rest:
+
+```l4
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVEN action IS AN Action
+GIVETH A NUMBER
+`the amount paid` action MEANS
+  CONSIDER action
+  WHEN payment amount THEN amount
+  OTHERWISE 0
+
+#EVAL `the amount paid` delivery
+```
 
 ---
 
@@ -1202,6 +1239,21 @@ GIVETH A DEONTIC Party Action
 ```
 
 This gives `FULFILLED`. See [Regulative rules](../regulative/README.md) and [EVENT](../regulative/EVENT.md).
+
+---
+
+<a id="eval-waituntil-part-used"></a>
+
+### The party or action of a WAITUNTIL
+
+**Error:**
+
+```text
+The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of PLUS.
+Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
+```
+
+A rule that reads events was given a `WAITUNTIL`, and used its party or action as if somebody had acted. [EVENT](../regulative/EVENT.md#event-as-a-type) says what a rule can do with one.
 
 ---
 

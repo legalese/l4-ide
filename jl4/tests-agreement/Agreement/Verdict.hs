@@ -50,6 +50,8 @@ data Expect = Answers Aeson.Value | AnswersCutShort | Refuses T.Text | Raises
 -- flag the surface writes beside it to say whether the result succeeded.
 data Seen
   = SeenText T.Text
+  | SeenFirstLine T.Text
+  -- ^ the first line of a text, which is all a graph's node shows
   | SeenJson Aeson.Value
   | SeenRefused T.Text
   | SeenRaised T.Text
@@ -104,6 +106,7 @@ agrees core seen = case (core, seen) of
   (CoreRaises m, SeenRaised s) -> T.null s || firstLine m `T.isInfixOf` s
   (CoreRaises m, SeenText t) -> firstLine m `T.isInfixOf` t
   (CoreAnswers txt _ cut, SeenText t) -> t == txt || (cut && ("..." `T.isInfixOf` t || "…" `T.isInfixOf` t))
+  (CoreAnswers txt _ cut, SeenFirstLine t) -> agrees (CoreAnswers (firstLine txt) Aeson.Null cut) (SeenText t)
   (CoreAnswers _ j cut, SeenJson v) -> v == j || (cut && hasNull v)
   (CoreHolds, SeenHolds) -> True
   (CoreHolds, SeenText t) -> t == "assertion satisfied"
