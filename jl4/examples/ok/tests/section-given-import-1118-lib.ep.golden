@@ -1,10 +1,11 @@
--- The definition half of a cross-IMPORT pair about contracts
--- (smucclaw/l4-ide#1118). ok/section-given-import-contract-call.l4 imports it.
+-- The imported half of a cross-IMPORT pair about contracts
+-- (smucclaw/l4-ide#1118). ok/section-given-import-1118.l4 imports it.
 --
--- `pay leg` reads the section GIVEN `dl`, which has a default of 5, so Alice
--- has until 5 to pay. `pay then deliver` reads two, `dl` and `rate`. `plain leg`
--- reads nothing. `unset leg` reads a section GIVEN with no default, so nothing
--- can say which branch it takes.
+-- Each contract here reads a section GIVEN that nothing supplies: `pay leg`
+-- reads `dl`, `pay then deliver` reads `dl` and `rate`, `unset leg` reads
+-- `gate`. `plain leg` reads nothing. No section GIVEN has a value, so the
+-- importer can only be stopped by them, and it must stop with the message a
+-- single file gives, not with an internal error.
 -- Discharge runs per module, so when THIS file is discharged `pay leg` and
 -- `unset leg` each gain the section GIVEN they read as a trailing input. An
 -- importer's call site is not rewritten, so an importer that names one of them
@@ -17,7 +18,7 @@ DECLARE Action IS ONE OF
   deliver
 
 § `Terms`
-    GIVEN dl IS A NUMBER TYPICALLY 5
+    GIVEN dl IS A NUMBER
 
 GIVETH A DEONTIC Person Action
 `pay leg` MEANS
@@ -26,7 +27,7 @@ GIVETH A DEONTIC Person Action
     LEST BREACH BY Alice BECAUSE "late"
 
 §§ `Rate`
-    GIVEN rate IS A NUMBER TYPICALLY 2
+    GIVEN rate IS A NUMBER
 
 GIVETH A DEONTIC Person Action
 `pay then deliver` MEANS

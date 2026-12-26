@@ -10,20 +10,20 @@
 -- name is. The expression to the right is ordinary, and resolves here.
 
 § `1`
-    GIVEN foo IS A NUMBER TYPICALLY 4
+    GIVEN foo IS A NUMBER
 
 GIVETH A NUMBER
 f MEANS g WITH foo IS foo
 
 § `2`
-    GIVEN foo IS A NUMBER TYPICALLY 99
+    GIVEN foo IS A NUMBER
 
 GIVETH A NUMBER
 g MEANS foo TIMES 10
 
--- 40: section 1's foo reached g. Not 990, which is what g gets on its own.
-#EVAL f
-#EVAL g
+-- 40: section 1's foo reached g. Not 990, which is what g gets when its own foo is 99.
+#EVAL f WITH foo IS 4
+#EVAL g WITH foo IS 99
 
-#ASSERT f EQUALS 40
-#ASSERT g EQUALS 990
+#ASSERT (f WITH foo IS 4) EQUALS 40
+#ASSERT (g WITH foo IS 99) EQUALS 990

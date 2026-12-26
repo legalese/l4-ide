@@ -1,7 +1,7 @@
--- The definition half of the second cross-IMPORT pair. See
--- ok/section-given-import-operand-call.l4, which imports this file.
+-- The imported half of a cross-IMPORT pair about expressions
+-- (smucclaw/l4-ide#1115). ok/section-given-import-1115.l4 imports it.
 --
--- Two section GIVENs, one with a TYPICALLY default and one without, and rules
+-- Two section GIVENs, neither with a value, and rules
 -- that read them, in the shapes an importer can use as an operand: a NUMBER, a
 -- BOOLEAN, a rule with an input of its own, a rule that returns a record, and a
 -- rule that returns a function.
@@ -12,7 +12,7 @@ DECLARE Pair HAS a IS A NUMBER
                  b IS A NUMBER
 
 § `Rates`
-    GIVEN rate IS A NUMBER TYPICALLY 3
+    GIVEN rate IS A NUMBER
 
 GIVETH A NUMBER
 `the window` MEANS rate TIMES 10

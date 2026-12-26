@@ -1,14 +1,7 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-section-given-import-def.l4:9:34-48:
-  TYPICALLY is deprecated and is to be removed; the file still checks, runs and exports as before.
-  This one gives the section input `the rate` the standard value 0.05.
-  The replacements can change an answer, some of them with no message, so read the manual page before changing the file.
-  https://github.com/legalese/l4-ide/blob/unstable/doc/reference/types/defaults-without-typically.md
-section-given-import-def.l4:16:1-19:
+section-given-import-def.l4:17:1-54:
   5
-  NOTE: the rate took its default 0.05 (declared at section-given-import-def.l4:9:44-48)
-section-given-import-def.l4:17:1-32:
+section-given-import-def.l4:18:1-67:
   assertion satisfied
-  NOTE: the rate took its default 0.05 (declared at section-given-import-def.l4:9:44-48)

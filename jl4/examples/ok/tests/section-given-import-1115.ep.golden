@@ -1,14 +1,14 @@
--- An imported rule that reads a section GIVEN WITH NO DEFAULT, as an operand
--- (smucclaw/l4-ide#1115).
+-- Guards smucclaw/l4-ide#1115: an imported rule that reads a section GIVEN
+-- nobody supplies, used as an operand of an expression.
 --
--- `the unset window` comes from ok/section-given-import-operand-def.l4, where
--- `dflt` has no TYPICALLY. Nothing can supply it, so every line below stops, and
+-- `the unset window` comes from ok/section-given-import-1115-lib.l4, where
+-- nothing supplies `dflt`, so every line below stops, and
 -- the message is the one a single file gives: the evaluation "needed to know the
 -- value of `dflt`, but it is an assumed term". Used as an operand it used to
 -- stop with an internal error instead, which tells the reader to report a bug in
 -- L4 for a program that is only missing an input.
 
-IMPORT `section-given-import-operand-def`
+IMPORT `section-given-import-1115-lib`
 
 GIVEN x IS A NUMBER
 GIVETH A NUMBER

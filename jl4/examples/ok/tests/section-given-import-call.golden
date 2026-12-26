@@ -1,7 +1,7 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-section-given-import-call.l4:29:1-25:
-  5
-section-given-import-call.l4:30:1-36:
-  assertion satisfied
+section-given-import-call.l4:32:1-25:
+  I could not continue evaluating, because I needed to know the value of
+    `the rate`
+  but it is an assumed term.

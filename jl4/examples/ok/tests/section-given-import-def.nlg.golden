@@ -1,2 +1,2 @@
-`tax on` with 100
-`tax on` with 100 is equal to 5
+`tax on` where `amount` is 100 and `the rate` is 0.05
+`tax on` where `amount` is 100 and `the rate` is 0.05 is equal to 5
