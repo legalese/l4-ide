@@ -1,0 +1,35 @@
+-- Termination for cause beside a price: the usual shape of a supply contract.
+-- The Provider must deliver within 30 days, and repair within 20 more if it does not.
+-- The Customer may terminate within 60 days once the Provider has failed to deliver,
+-- and must pay within 35 days. The guard of the power to end reads the Provider's duty
+-- (EVER FAILED); the price sits beside the duty and the power under one RAND.
+--
+-- A check on a compound's late outcome once refused every read in this contract as soon
+-- as any part had breached, so `the customer does not pay` stopped at the termination
+-- instead of ending in the breach it always ended in (found by a review of the follow-up
+-- to legalese/l4-ide#893, 2026-12-27). Only the words that look at whether a compound
+-- had decided (OUTSTANDING, UNCURED, REPAIRED) can be changed by it, and this guard is
+-- not one of them, so all three runs below are answered.
+DECLARE Party IS ONE OF Customer, Provider
+DECLARE Act IS ONE OF deliver, repair, terminate, pay
+
+GIVETH A DEONTIC Party Act
+`supply` MEANS
+  ((PARTY Provider MUST deliver WITHIN 30 LEST PARTY Provider MUST repair WITHIN 20)
+   RAND (PARTY Customer MAY terminate PROVIDED EVER FAILED (PARTY Provider MUST deliver) WITHIN 60))
+  RAND (PARTY Customer MUST pay WITHIN 35)
+
+-- the Customer does not pay, and terminates at 40: the breach of the price
+#TRACE `supply` AT 0 WITH
+  PARTY Customer DOES terminate AT 40
+
+-- the Customer pays at 10; the Provider has not delivered by 30; the Customer terminates at 40
+#TRACE `supply` AT 0 WITH
+  PARTY Customer DOES pay AT 10
+  PARTY Customer DOES terminate AT 40
+
+-- the Provider delivers at 20, so there is no failure to terminate for at 40
+#TRACE `supply` AT 0 WITH
+  PARTY Customer DOES pay AT 10
+  PARTY Provider DOES deliver AT 20
+  PARTY Customer DOES terminate AT 40

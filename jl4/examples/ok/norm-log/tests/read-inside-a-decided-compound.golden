@@ -46,26 +46,3 @@ read-inside-a-decided-compound.l4:63:1-64:25:
     FATE armed MAY a2   [bearer=Bob, effective=0, observed=0, activation=1]
     FATE armed MAY a1   [bearer=Carol, effective=0, observed=0, activation=1]
     FATE exercised MAY a2   [bearer=Bob, effective=2, observed=2, activation=1]
-read-inside-a-decided-compound.l4:82:1-83:38:
-  DEONTIC BREACHED:
-    party
-      Customer
-    who did action
-      terminate
-    at
-      40
-    surpassed the deadline of party
-      Customer
-    who had to do obligatory action
-      MUST pay
-    before their deadline, which was at
-      35
-  Norm log:
-    FATE armed MUST deliver   [bearer=Provider, effective=0, observed=0, activation=1]
-    FATE armed MAY terminate   [bearer=Customer, effective=0, observed=0, activation=1]
-    FATE armed MUST pay   [bearer=Customer, effective=0, observed=0, activation=1]
-    FATE failed (to LEST) MUST deliver   [bearer=Provider, effective=30, observed=40, activation=1]
-    FATE armed MUST repair   [bearer=Provider, effective=30, observed=40, origin=LEST of activation 1 (line 78), activation=1]
-    FATE failed (to breach) MUST pay   [bearer=Customer, effective=35, observed=40, activation=1]
-    FATE exercised MAY terminate   [bearer=Customer, effective=40, observed=40, activation=1]
-    FATE joined (AND, breached)   [bearer=nobody named, effective=35, observed=40, activation=1]
