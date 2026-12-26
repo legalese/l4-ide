@@ -25,7 +25,8 @@
 --  13. a tick that leaves an @ROR@ of breaches the evaluator does not reduce;
 --  14. a tick is confirmed only by the expiry of the obligations it was computed for;
 --  15. an act is held to the step of the obligation it was built for, which one
---      rule used for two obligations writes at one place.
+--      rule used for two obligations writes at one place;
+--  16. an act that names an input of the rule is tried with the input's value.
 module LtsWhatIfSpec (spec) where
 
 import Control.Monad (forM_)
@@ -449,6 +450,33 @@ spec = describe "the what-if" do
             Untried why -> "did not take it as that party's" `Text.isInfixOf` why
             _ -> False
         _ -> expectationFailure "no candidate for the second obligation"
+
+  describe "16. an act that names an input of the rule" do
+    -- the act of a rule @r@ that takes @x@, handed @arg@, and what became of it
+    let actIn input body arg = do
+          es <- enabledAt 0 $ Text.unlines $ prologue <>
+            [ "GIVEN x IS A " <> input
+            , "GIVETH DEONTIC Person Action"
+            , "r MEANS PARTY Alice MUST " <> body <> " WITHIN 30"
+            , ""
+            , "#TRACE (r " <> arg <> ") AT 0 WITH" ]
+          pure [ (fmap actionText o.ocCandidate.cdHypothetical, verdictV o.ocVerdict)
+               | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind] ]
+        actionText = \ case
+          Act {hyAction = a} -> prettyLayout a
+          Tick _ -> "a tick"
+    it "is tried with the input's value, before any event has been read" do
+      actIn "NUMBER" "pay x" "1000" `shouldReturn` [(Right "pay OF 1000", D)]
+    it "is tried with what a computation over the input comes to" do
+      actIn "NUMBER" "pay (x PLUS 50)" "1000" `shouldReturn` [(Right "pay OF 1050", D)]
+    it "is tried when the input is the whole act" do
+      actIn "Action" "x" "(pay 7)" `shouldReturn` [(Right "pay OF 7", D)]
+    it "takes the witness from a condition that reads the input" do
+      actIn "NUMBER" "pay n PROVIDED n AT LEAST x" "1000" `shouldReturn` [(Right "pay OF 1000", D)]
+    it "is Untried, with the evaluator's reason, when the input cannot be worked out" do
+      actIn "NUMBER" "pay x" "(1 DIVIDED BY 0)" >>= \ case
+        [(Left why, U)] -> why `shouldSatisfy` ("the value of x could not be worked out; the evaluator says: " `Text.isPrefixOf`)
+        other -> expectationFailure ("expected one untried act, got " <> show other)
 
 -- A step that only says when it was logged, for the prefix cases.
 stepAt :: Rational -> DeonticStep

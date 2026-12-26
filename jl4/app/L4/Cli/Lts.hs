@@ -105,11 +105,9 @@ ltsWith opts evalConfig = do
           Just r -> pure (Just r)
       if opts.ltsJson
         then BL.putStrLn (AesonPretty.encodePretty' jsonConfig (Aeson.toJSON (map (reportJson opts.ltsSteps) reports)))
-        else case reports of
-          [] -> hPutLines stdout ["Nothing to list: the file has no #TRACE directive. Add one (`#TRACE c AT 0 WITH`) or name a rule with --contract."]
-          -- written as @l4 run@ writes its results, so that each newline is a
-          -- CR LF on Windows
-          _  -> hPutLines stdout (Text.lines (Text.intercalate "\n" (map (renderReport opts.ltsSteps) reports)))
+        -- written as @l4 run@ writes its results, so that each newline is a
+        -- CR LF on Windows
+        else hPutLines stdout (Text.lines (renderReports opts.ltsSteps reports))
       exitSuccess
     _ -> do
       putDiagnostics errs

@@ -80,6 +80,7 @@ If day 9 passes without payment, the buyer is not in breach yet: they then owe 1
 - Times are the numbers used in the `#TRACE`. "Now" is the time of the last event.
 - A deadline of 9 is missed when the clock reaches 10, because acting on day 9 is still in time.
 - The list looks one step ahead. It tries each owed action, done now, and each deadline passing, and reports what the contract says. It does not try other events.
+- A rule can take the party or the action as an input. The list then shows the action with its values, such as `alice does repay OF 1000`, while **Owed now** keeps the rule's name for the party, such as `borrower`.
 
 ## Open choices
 
