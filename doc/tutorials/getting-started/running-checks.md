@@ -41,7 +41,7 @@ Legalese AI can also list who owes what in a contract, by when, and what happens
 - "What does the buyer owe in `sale.l4` once the goods are delivered?"
 - "What happens in `loan.l4` if a payment is missed?"
 
-It reads the `#TRACE`s in a file: each one is a contract and what has happened so far. To ask about a contract without changing its file, keep the `#TRACE`s in a file of their own that `IMPORT`s it. On the command line this is `l4 lts`: see [What is owed now](../../reference/regulative/lts-list.md).
+It reads the `#TRACE`s in a file: each one is a contract and what has happened so far. To ask about a contract without changing its file, keep the `#TRACE`s in a file of their own that `IMPORT`s it. On the command line this is `l4 lts`: see [Tracking regulative state](../../reference/regulative/lts-list.md).
 
 ## Editor
 

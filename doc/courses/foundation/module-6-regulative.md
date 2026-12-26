@@ -347,7 +347,7 @@ For each `#TRACE` in the file it lists:
 - **What is owed now**: by whom, to do what, and by when
 - **What would discharge it**, and what would put someone in breach
 
-See [What is owed now: `l4 lts`](../../reference/regulative/lts-list.md) for a worked example.
+See [Tracking regulative state](../../reference/regulative/lts-list.md) for a worked example.
 
 ---
 
