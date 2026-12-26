@@ -26,7 +26,9 @@ HENCE what follows the ending
 ```
 
 An ending line stands over the part that it ends, and the part is indented under it.
+An ending line is one line: give a long condition or a long day a name.
 A `HENCE` in line with the ending line says what follows the ending; one in the part belongs to a rule there, and starts no further left than the part does.
+To write something beside the part, joined with `RAND`, put brackets round the ending line and all that belongs to it.
 Until the ending, the part runs as it would without the line.
 
 **Example file:** [until-example.l4](until-example.l4)
@@ -63,13 +65,15 @@ A ban can carry the line itself, as the only kind of rule that can: `PARTY Tenan
 
 When a part ends, what is still pending in it is sorted by one question: is it there because somebody failed?
 
-| pending in the part                                                      | when the part ends |
-| ------------------------------------------------------------------------ | ------------------ |
-| a duty, a ban or a permission of the contract itself                     | dropped            |
-| what an earlier failure left owing: anything a `LEST` led to             | kept               |
-| what comes after the party who failed has done what the `LEST` asked     | dropped            |
-| a breach                                                                 | stands             |
-| a duty that falls due on the very day of the ending, and is not yet done | dropped            |
+| pending in the part                                                   | when the part ends |
+| --------------------------------------------------------------------- | ------------------ |
+| a duty, a ban or a permission of the contract itself                  | dropped            |
+| what an earlier failure left owing: anything a `LEST` led to          | kept               |
+| what comes after the party who failed has done what the `LEST` asked  | dropped            |
+| a breach                                                              | stands             |
+| a duty that falls due on the very day of the act, and is not yet done | dropped            |
+
+An ending on a day is different in the last row: see [below](#ending-on-a-day).
 
 So damages for late work are still owed after the customer terminates, and a repair that is done after the end does not bring the contract back.
 If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.
@@ -89,7 +93,7 @@ Write it beside the part, joined with `RAND`:
 ```l4
 GIVETH A DEONTIC Party Act
 `pay for the work` MEANS
-  PARTY Provider MAY `do the work`
+  PARTY Provider MAY `do the work` WITHIN 30
     HENCE PARTY Customer MUST pay WITHIN 30
             LEST BREACH BY Customer BECAUSE "price not paid"
 
@@ -100,8 +104,12 @@ GIVETH A DEONTIC Party Act
   RAND `pay for the work`
 ```
 
-The same goes for a duty of confidence, a warranty, or anything else that is to outlast the part.
-When a file is checked, L4 warns of a duty that an ending would drop after somebody performed, and shows the clause to write.
+The clause beside the part has the time limit of the work.
+Without one it would still wait when the part has ended, and work done then would have to be paid for.
+If the work comes in rounds, give the clause a name and start it again after its `HENCE`: `HENCE (… RAND that name)`.
+
+When a file is checked, L4 warns of a price, or of any other duty that comes after somebody else's performance, that an ending would drop, and shows the clause to write.
+A duty of confidence, a warranty, or anything else that is to outlast the part is written beside it in the same way, and of those L4 does not warn.
 
 ## Several endings
 
@@ -124,7 +132,7 @@ The first ending that comes ends the part, and only what follows that one runs.
 The last day is the deadline of whatever has none.
 When it is over, the agreement ends as if it were cancelled then.
 
-- `EXPIRES ON day` takes a DATE, or a NUMBER on a [clock that counts](dated-traces.md). `EXPIRES AFTER length` counts from the start of the part.
+- `EXPIRES ON day` takes a DATE, or a NUMBER on a [clock that counts](dated-traces.md). `EXPIRES AFTER length` counts from the start of the part, or, with a `WHEN`, from the notice.
 - The last day counts: an act on it is in time.
 - A duty due on or before the last day lapses if it is not done. A duty with no date is due on the last day.
 - A duty due after the last day is dropped, with a note.
@@ -156,8 +164,36 @@ Until then, in the notice period, the contract goes on as it was: the services a
 ## An ending inside an ending
 
 A part can have an ending inside a part that has one.
-If the outer one comes first, all that the inner one led to and is not done is dropped with the rest, unless it is owed for a failure.
-L4 warns of this when the file is checked.
+If the outer one comes before what follows the inner one is done, that is dropped with the rest, unless it is owed for a failure.
+
+Here a lease ends on day 90, and the deposit is then due within 30 days:
+
+```l4
+GIVETH A DEONTIC Party Act
+`lease in a larger agreement` MEANS
+  UNTIL PARTY Customer DOES terminate
+    EXPIRES ON 90
+      PARTY Customer SHANT sublet
+    HENCE PARTY Provider MUST `return the deposit` WITHIN 30
+            LEST BREACH BY Provider BECAUSE "deposit not returned"
+```
+
+If the larger agreement is ended on day 100, the deposit is dropped, and a note names it.
+L4 warns of this when the file is checked, and shows the clause that keeps it, to write beside the larger agreement:
+
+```l4
+GIVETH A DEONTIC Party Act
+`lease with the deposit beside` MEANS
+  (UNTIL PARTY Customer DOES terminate
+     EXPIRES ON 90
+       PARTY Customer SHANT sublet)
+  RAND (EXPIRES ON 90
+          FULFILLED
+        HENCE PARTY Provider MUST `return the deposit` WITHIN 30
+                LEST BREACH BY Provider BECAUSE "deposit not returned")
+```
+
+Now the deposit is due by day 120 whether or not the larger agreement has ended.
 
 ## What this does not do yet
 

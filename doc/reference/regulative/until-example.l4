@@ -6,6 +6,7 @@ DECLARE Act IS ONE OF
     `do the work`
     pay
     terminate
+    sublet
     `return the deposit`
     `cut off access`
     `pay a termination fee`
@@ -44,7 +45,7 @@ GIVETH A DEONTIC Party Act
 
 GIVETH A DEONTIC Party Act
 `pay for the work` MEANS
-  PARTY Provider MAY `do the work`
+  PARTY Provider MAY `do the work` WITHIN 30
     HENCE PARTY Customer MUST pay WITHIN 30
             LEST BREACH BY Customer BECAUSE "price not paid"
 
@@ -96,3 +97,33 @@ GIVETH A DEONTIC Party Act
   PARTY Customer DOES `withdraw the notice` 60 AT 12
   PARTY Provider DOES `do the work` AT 25
   WAITUNTIL 61
+
+§ `An ending inside an ending`
+
+GIVETH A DEONTIC Party Act
+`lease in a larger agreement` MEANS
+  UNTIL PARTY Customer DOES terminate
+    EXPIRES ON 90
+      PARTY Customer SHANT sublet
+    HENCE PARTY Provider MUST `return the deposit` WITHIN 30
+            LEST BREACH BY Provider BECAUSE "deposit not returned"
+
+-- the lease ends on 90 and the larger agreement on 100: the deposit is dropped
+#TRACE `lease in a larger agreement` AT 0 WITH
+  PARTY Customer DOES terminate AT 100
+  WAITUNTIL 200
+
+GIVETH A DEONTIC Party Act
+`lease with the deposit beside` MEANS
+  (UNTIL PARTY Customer DOES terminate
+     EXPIRES ON 90
+       PARTY Customer SHANT sublet)
+  RAND (EXPIRES ON 90
+          FULFILLED
+        HENCE PARTY Provider MUST `return the deposit` WITHIN 30
+                LEST BREACH BY Provider BECAUSE "deposit not returned")
+
+-- the same days, and the deposit is due by 120
+#TRACE `lease with the deposit beside` AT 0 WITH
+  PARTY Customer DOES terminate AT 100
+  WAITUNTIL 200

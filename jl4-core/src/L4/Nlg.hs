@@ -772,6 +772,7 @@ leadsItsBody (MkTypeSig _ _ mGiveth) = go . carameliseNode
     Regulative{} -> True
     RAnd{}       -> True
     ROr{}        -> True
+    Ended{}      -> True
     IfThenElse{} -> deontic
     MultiWayIf{} -> deontic
     Consider{}   -> deontic

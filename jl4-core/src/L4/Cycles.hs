@@ -1009,8 +1009,11 @@ moduleGraph trust through m =
       EndsUpon {} -> []
       EndsOnDay _ day notice _ own ->
         concatMap (go Nothing ss cs) (kids day)
-          <> (if isNothing notice then foldMap (go Nothing (ss <> [Stalls BeforeDate]) cs) (own <|> next) else [])
+          <> (if isNothing notice then foldMap (go Nothing (ss <> [dayCame day]) cs) (own <|> next) else [])
      where
+      dayCame = \ case
+        AfterLength _ len -> slotOf (within len)
+        OnDay {}          -> Stalls LastDayFixed
       withNext = map \ power -> if isNothing (endingHence line) && isNothing power.hence then power {hence = next} else power
 
     -- a continuation that runs at all, whose expression joins two or more

@@ -2106,13 +2106,19 @@ The warning prints the clause to write beside the part, so that the price outlas
 ```l4
   (UNTIL PARTY Buyer DOES terminate
      PARTY Seller MUST deliver WITHIN 10)
-  RAND PARTY Seller MAY deliver HENCE PARTY Buyer MUST pay WITHIN 30
+  RAND PARTY Seller MAY deliver WITHIN 10 HENCE (PARTY Buyer MUST pay WITHIN 30)
 ```
+
+Under the clause the warning says what it does not do by itself:
+
+- that a name in it means nothing outside the rule it was taken from. Make the clause a rule of its own, with that name as an input;
+- that it is for one performance, where the act can be done again. Start it again after its `HENCE`;
+- that it has no time limit, so that it still waits when the part has ended. Give it a `WITHIN`.
 
 Two more warnings say the same of other things that an ending drops, and print what to write instead:
 
-- `This is part of what follows from a failure.` A payment that comes after another in its `HENCE` is dropped when the first is made, because what follows from a failure is kept only until the party who failed has done what is asked. Write the two side by side, each with its own date.
-- `This follows an ending that is itself in a part that can be ended.` What follows the inner ending goes when the outer one comes.
+- `This is part of what follows from a failure.` A payment that comes after another in its `HENCE` is dropped when the first is made, because what follows from a failure is kept only until the party who failed has done what is asked. Write the two side by side after the `LEST`. Both times then count from the failure.
+- `This follows an ending that is itself in a part that can be ended.` What follows the inner ending goes when the outer one comes. Where one clause can wait for the same ending beside the outer part, the warning prints it.
 
 If the duty is meant to go, as rent for the months after a lease has ended does, nothing needs to be done.
 See [UNTIL and EXPIRES](../regulative/UNTIL.md#what-is-kept-and-what-is-dropped).

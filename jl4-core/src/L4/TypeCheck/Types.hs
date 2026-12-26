@@ -1096,6 +1096,7 @@ data ExpectationContext =
   | ExpectRegulativeTimestampContext -- timestamp of a regulative event
   | ExpectDatedTraceStampContext -- a time written in the events of a #TRACE that starts at a DATE (Time Units U4)
   | ExpectRegulativeFollowupContext -- hence clause of regulative rule
+  | ExpectEndedPartContext -- the part under an UNTIL or EXPIRES
   | ExpectRegulativeContractContext -- when invoking a contract directive
   | ExpectRegulativeEventContext -- check an event expr
   | ExpectRegulativeProvidedContext -- the provided clauses are predicates on the variables bound by the pattern
@@ -1839,8 +1840,9 @@ data CheckEnv =
     -- them ('NameHasNoValueHere') where 'outOfScope' would report it unknown.
     -- Set via 'local' in 'L4.TypeCheck.checkDeontonBody'; empty at the top
     -- level and never carried across imports.
-    , toALastDay           :: !Bool
-    -- ^ Are we in the part of an @EXPIRES@? There a rule with no @WITHIN@ is due
+    , toALastDay           :: !(Maybe Bool)
+    -- ^ Are we in the part of an @EXPIRES@ ('Just'), and not in a remedy there, which
+    -- the last day does not touch ('True')? There a rule with no @WITHIN@ is due
     -- on the last day, so its @LEST@ can be reached ('L4.TypeCheck.inferEnded').
     -- Never carried across imports.
     , onJoinLine           :: !Bool
@@ -2015,7 +2017,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , heldBackBinders = []
-    , toALastDay = False
+    , toALastDay = Nothing
     , onJoinLine = False
     , datedTraceList = False
     , inGuard = False

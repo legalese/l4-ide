@@ -1832,8 +1832,13 @@ printRJoin printPart op l r = hsep
  where
   part isRight p = case residualConnective p of
     Just inner | not (isRight && inner == op) -> surround (printPart p) "(" ")"
-    _ | not isRight, endsInClause p            -> surround (align (printPart p)) "(" ")"
+    _ | endsPart p || not isRight && endsInClause p -> surround (align (printPart p)) "(" ")"
       | otherwise                              -> printPart p
+  -- a line that ends a part ends only what is in its brackets
+  endsPart = \ case
+    Left Ended{}         -> True
+    Left (Regulative _ d) -> isJust d.until
+    _                    -> False
   -- an obligation, which ends in a clause that a connective after it would
   -- join, or an expression that has a tail of its own
   endsInClause = \ case

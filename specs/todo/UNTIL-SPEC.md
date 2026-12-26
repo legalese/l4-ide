@@ -127,11 +127,13 @@ The part may be a name, so a drafter who wants the ending after the part writes 
 - **A notice can be withdrawn**, where the contract allows it: _"And then the scheduled maintenance can itself be cancelled so we need to support that too"_.
 - **`ANY PARTY`** may stand in an ending line in place of a party's name: `UNTIL ANY PARTY DOES …`.
 
+- **What follows an inner ending** is dropped with the rest when a part round it is ended (§6.5).
+  Asked as: "a deposit already due is dropped with a warning when a larger agreement ends, unless the drafter writes it beside that agreement. I recommend yes."
+  Answered at 13:02:55Z: _"I take your recommendation on 1"_.
+
 `EXPIRES ON` is ruled (§1.3). The words `WHEN` and `UNLESS` are the trial's, and not ruled.
 
 ### 1.7 Not ruled
-
-- **Asked, not ruled**: what follows an inner ending. Recommended, and built: it is dropped with the rest when a part round it is ended, with the note, a warning when the file is checked, and the clause to write beside the part (§6.5).
 
 Assumed:
 
@@ -140,6 +142,8 @@ Assumed:
 - A duty with no date that arises only because the last day is over never starts, and nor does a part whose fixed last day is over before it begins (§6.1).
 - Where a remedy ends, and which failures count (§2, rule 4).
 - The rules for several notices and for a withdrawal, in §6.3.
+- What a reader could take two ways is refused, with a message that shows both: a `RAND` or `ROR` after a heading that is not in brackets, a line that ends the last of several rules joined on it, and a `HENCE`, `LEST` or `WITHIN` that stands left of the part and is not the heading's own `HENCE`.
+- A last day that nothing follows is not waited for: a part in which all is done is `FULFILLED` at once (§6.1).
 
 ## 2. What it means
 
@@ -450,7 +454,7 @@ Where the five days count from the provider's answer, given on day 48, a withdra
 
 ### 6.5 An ending inside a part that is ended
 
-Asked, not ruled; this is what the build does and what is recommended.
+Ruled on 26 December 2026 (§1.6).
 
 A lease inside a larger agreement ends on day 90, and the deposit is due by 120. The larger agreement ends on day 100.
 By §2 the deposit is dropped, and a note names it.
@@ -510,6 +514,5 @@ Open:
 1. `l4 explore` does not follow a contract with a part that can be ended, and says so: from the start it exits 1, and where an act leads to such a part it names the act as untried.
    Two states can read the same and still differ in what an ending would keep, so the explorer's notion of a state has to be widened first.
 2. `l4 export bpmn` refuses such a contract by name. The other exports that carry no contracts refuse it as they refuse any other.
-3. What follows an ending inside a part that is ended (§6.5): asked, not ruled.
-4. The word for what is kept (OWED, condition 5), and the words `WHEN` and `UNLESS` in the heading.
-5. A notice that puts the end off (§6.6).
+3. The word for what is kept (OWED, condition 5), and the words `WHEN` and `UNLESS` in the heading.
+4. A notice that puts the end off (§6.6).

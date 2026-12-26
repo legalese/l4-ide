@@ -1305,14 +1305,15 @@ endingLabels = \ case
   EndsOnDay _ day notice withdrawal _ ->
     [ (fanLabel Nothing)
         { labelAction = lastDay day
-            <> foldMap (\ n -> ", when " <> actText n) notice
-            <> foldMap (\ w -> ", unless " <> actText w) withdrawal
-        , labelGuard = guardOf =<< notice } ]
+            <> foldMap (\ n -> ", when " <> whole n) notice
+            <> foldMap (\ w -> ", unless " <> whole w) withdrawal } ]
   where
     byAct a = (fanLabel Nothing)
       { labelAction = actText a, labelGuard = guardOf a
       , labelOpening = edgeText <$> a.opens, labelDeadline = windowText <$> a.due }
     guardOf a = prettyLayout <$> a.action.provided
+    -- two acts on one edge, so each with its own condition and times
+    whole a = Text.unwords ([actText a] <> [ "IF " <> g | Just g <- [guardOf a] ] <> [ edgeText o | Just o <- [a.opens] ] <> [ windowText t | Just t <- [a.due] ])
     actText a = who a.actor <> " DOES " <> prettyPattern a.action.action
     who = \ case
       OneParty _ p -> edgeText p

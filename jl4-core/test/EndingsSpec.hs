@@ -20,7 +20,7 @@ import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.ExactPrint (exactprint)
 import L4.Export.Document (buildDocument, defaultExportConfig)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
-import L4.Lint.Endings (EndingNotice (..))
+import L4.Lint.Endings (EndingNotice (..), Mind (..))
 import L4.Parser (PError (..), execProgramParser)
 import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
 import L4.Print (prettyLayout, prettyNFText)
@@ -100,12 +100,25 @@ spec = do
     it "names the price that is dropped, and shows the clause to write beside the part" $ do
       ns <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10 HENCE PARTY Buyer MUST pay WITHIN 30"]
       [ (n.after, n.duty, n.beside) | n@PerformanceUnpaid {} <- ns ] `shouldBe`
-        [("PARTY Seller DOES deliver", "PARTY Buyer MUST pay WITHIN 30", "PARTY Seller MAY deliver HENCE PARTY Buyer MUST pay WITHIN 30")]
+        [("PARTY Seller DOES deliver", "PARTY Buyer MUST pay WITHIN 30", "PARTY Seller MAY deliver WITHIN 10 HENCE (PARTY Buyer MUST pay WITHIN 30)")]
     it "the clause it shows checks, and is not itself warned of" $
       noticesOf
         [ "(UNTIL PARTY Buyer DOES terminate"
         , "   PARTY Seller MUST deliver WITHIN 10)"
         , "RAND PARTY Seller MAY deliver HENCE PARTY Buyer MUST pay WITHIN 30" ] `shouldReturn` []
+    it "keeps the condition of the act in that clause, and says what the clause does not do" $ do
+      ns <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST `give notice` n PROVIDED n AT LEAST 50 HENCE PARTY Buyer MUST pay WITHIN 30"]
+      [ (n.beside, n.mind) | n@PerformanceUnpaid {} <- ns ] `shouldBe`
+        [("PARTY Seller MAY `give notice` n PROVIDED (n AT LEAST 50) HENCE (PARTY Buyer MUST pay WITHIN 30)", [NoTimeLimit])]
+    it "says that a clause for a round of work is for one round" $ do
+      ns <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  rounds", "", "#GIVETH A DEONTIC Party Act", "#rounds MEANS", "PARTY Seller MUST deliver WITHIN 30 HENCE (PARTY Buyer MUST pay WITHIN 30) RAND rounds"]
+      [ n.mind | n@PerformanceUnpaid {} <- ns ] `shouldBe` [[OnlyOnce]]
+    it "names an input that the clause would lose" $ do
+      ns <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  owing 5", "", "#GIVEN price IS A NUMBER", "#GIVETH A DEONTIC Party Act", "#owing price MEANS", "PARTY Seller MUST deliver WITHIN 10 HENCE PARTY Buyer MUST `give notice` price WITHIN 30"]
+      [ n.mind | n@PerformanceUnpaid {} <- ns ] `shouldBe` [[InputsOutside ["price"]]]
+    it "leaves the time out of the clause where it would count from another day" $ do
+      ns <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST pay WITHIN 5 HENCE PARTY Seller MUST deliver WITHIN 10 HENCE PARTY Buyer MUST pay WITHIN 30"]
+      [ (n.beside, n.mind) | n@PerformanceUnpaid {} <- ns ] `shouldBe` [("PARTY Seller MAY deliver HENCE (PARTY Buyer MUST pay WITHIN 30)", [NoTimeLimit])]
     it "finds the price through the name of the part" $
       kinds ["UNTIL PARTY Buyer DOES terminate", "  sale"] `shouldReturn` ["lint/ending-drops-a-duty"]
     it "says nothing of the same party's next duty" $
@@ -115,18 +128,35 @@ spec = do
     it "says that a second instalment of damages is dropped, and shows the two side by side" $ do
       ns <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10 LEST PARTY Seller MUST pay WITHIN 30 HENCE PARTY Seller MUST pay WITHIN 60"]
       [ (n.after, n.duty, n.beside) | n@InstalmentDropped {} <- ns ] `shouldBe`
-        [("PARTY Seller DOES pay", "PARTY Seller MUST pay WITHIN 60", "PARTY Seller MUST pay WITHIN 30 RAND PARTY Seller MUST pay WITHIN 60")]
+        [("PARTY Seller DOES pay", "PARTY Seller MUST pay WITHIN 60", "((PARTY Seller MUST pay WITHIN 30) RAND (PARTY Seller MUST pay WITHIN 60))")]
+      kinds ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10 LEST ((PARTY Seller MUST pay WITHIN 30) RAND (PARTY Seller MUST pay WITHIN 60))"] `shouldReturn` []
     it "says nothing of a cure that leads back into the contract" $
       kinds ["UNTIL PARTY Buyer DOES terminate", "  monthly"] `shouldReturn` []
     it "says that what follows an inner ending is dropped, and shows a clause for it" $ do
       ns <- noticesOf ["UNTIL PARTY Seller DOES terminate", "  UNTIL PARTY Buyer DOES terminate", "    PARTY Seller MUST deliver WITHIN 10", "  HENCE deposit"]
-      [ (n.follows, n.beside) | n@FollowsDropped {} <- ns ] `shouldBe` [("deposit", "PARTY Buyer MAY terminate HENCE deposit")]
+      [ (n.follows, n.again, n.mind) | n@FollowsDropped {} <- ns ] `shouldBe` [("deposit", Just "PARTY Buyer MAY terminate HENCE deposit", [NoTimeLimit])]
+    it "shows a clause that runs for an inner last day, and none where one clause cannot do the same" $ do
+      let outer inner = ["UNTIL PARTY Seller DOES terminate"] <> map ("  " <>) inner <> ["    PARTY Seller MUST deliver WITHIN 10", "  HENCE deposit"]
+          shown inner = (\ ns -> [ n.again | n@FollowsDropped {} <- ns ]) <$> noticesOf (outer inner)
+      shown ["EXPIRES ON 90"] `shouldReturn` [Just "(EXPIRES ON 90\n   FULFILLED\n HENCE deposit)"]
+      fst <$> answers ["(UNTIL PARTY Seller DOES terminate", "   sale)", "RAND (EXPIRES ON 90", "        FULFILLED", "      HENCE deposit)"] ["PARTY Seller DOES terminate AT 5", "(WAITUNTIL 91)"]
+        `shouldReturn` "FULFILLED RAND PARTY Seller MUST pay WITHIN 29 HENCE FULFILLED"
+      shown ["UNTIL PARTY Buyer DOES terminate OR PARTY Buyer DOES leak"] `shouldReturn` [Nothing]
+      shown ["UNTIL ANY PARTY DOES leak"] `shouldReturn` [Nothing]
+      shown ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end"] `shouldReturn` [Nothing]
+    it "does not take a time without end over a contract whose rules lead to each other" $
+      -- each LEST is read once: this took a time exponential in the number of rules
+      kinds (["UNTIL PARTY Buyer DOES terminate", "  r1", ""] <> concat
+        [ ["#GIVETH A DEONTIC Party Act", "#r" <> T.pack (show n) <> " MEANS", "PARTY Seller MUST deliver WITHIN 5 HENCE r" <> next n <> " LEST r" <> next (n + 1)]
+        | n <- [1 .. 16 :: Int], let next k = T.pack (show (k `mod` 16 + 1)) ]) `shouldReturn` []
     it "says that a time on an ending line does not end the part" $
       kinds ["UNTIL PARTY Buyer DOES terminate WITHIN 10", "  PARTY Seller MUST deliver WITHIN 60"] `shouldReturn` ["lint/time-on-an-ending-line"]
     it "says nothing of the time to withdraw a notice in" $
       kinds ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end", "  UNLESS PARTY Buyer DOES `withdraw` end WITHIN 5", "    PARTY Seller MUST deliver WITHIN 60"] `shouldReturn` []
     it "warns of a ban on the act that ends the part it is in" $
       kinds ["UNTIL PARTY Seller DOES leak", "  PARTY Seller SHANT leak"] `shouldReturn` ["lint/ending-act-is-forbidden"]
+    it "says nothing of a ban on another act of the same name" $
+      kinds ["UNTIL PARTY Seller DOES `give notice` 6", "  PARTY Seller SHANT `give notice` 5"] `shouldReturn` []
     it "says nothing of the recipe that keeps the ban" $
       kinds ["PARTY Seller SHANT act PROVIDED `is a leak` act", "  UNTIL PARTY Seller DOES act PROVIDED NOT `is a leak` act"] `shouldReturn` []
     it "warns of a misspelt act, which any act would match" $
@@ -136,6 +166,8 @@ spec = do
     it "names UNTIL where a contract is left by an ROR" $ do
       ns <- noticesOf ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate"]
       [ n.heading | n@ExitByRor {} <- ns ] `shouldBe` ["UNTIL PARTY Buyer DOES terminate"]
+      guarded <- noticesOf ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY `give notice` n PROVIDED n AT LEAST 30 AFTER 3"]
+      [ n.heading | n@ExitByRor {} <- guarded ] `shouldBe` ["UNTIL PARTY Buyer DOES `give notice` n PROVIDED (n AT LEAST 30) AFTER 3"]
     it "says nothing of an ROR of two duties, or of a permission that leads on" $ do
       kinds ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Seller MUST pay WITHIN 10"] `shouldReturn` []
       kinds ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate HENCE deposit"] `shouldReturn` []
@@ -146,6 +178,25 @@ spec = do
     it "is reached on the last day of an EXPIRES, written there or by name" $ do
       kinds ["EXPIRES ON 90", "  PARTY Seller MUST deliver LEST BREACH BY Seller"] `shouldReturn` ["lint/lest-without-deadline" | False]
       kinds ["EXPIRES ON 90", "  undated"] `shouldReturn` []
+    it "is out of reach in a remedy, which the last day does not touch" $ do
+      -- the module has one that nothing reaches, in `undated`
+      unreached ["EXPIRES ON 90", "  PARTY Seller MUST deliver LEST BREACH BY Seller"] `shouldReturn` 1
+      unreached ["EXPIRES ON 90", "  PARTY Seller MUST deliver LEST PARTY Seller MUST pay LEST BREACH BY Seller"] `shouldReturn` 2
+      unreached ["EXPIRES ON 90", "  undated"] `shouldReturn` 0
+      unreached ["EXPIRES ON 90", "  PARTY Seller MUST deliver LEST undated"] `shouldReturn` 1
+
+  describe "whose a line is" $ do
+    it "an UNTIL in line with the heading ends the part, and not a ban above it" $
+      fst <$> answers ["UNTIL PARTY Buyer DOES terminate", "  HENCE PARTY Seller SHANT leak", "UNTIL PARTY Seller DOES terminate", "    PARTY Seller MUST deliver WITHIN 10"] ["PARTY Seller DOES terminate AT 2", "(WAITUNTIL 30)"]
+        `shouldReturn` "FULFILLED"
+    refuses "an UNTIL in line with the clauses of the rule round a ban" ["PARTY Seller SHANT leak WITHIN 5", "  HENCE PARTY Seller SHANT deliver", "  UNTIL PARTY Buyer DOES terminate"] (2, 2) "parse/ending-misplaced" "does not go here"
+    refuses "an UNTIL on the last of several rules" ["(PARTY Seller MUST deliver WITHIN 5) RAND PARTY Seller SHANT leak UNTIL PARTY Buyer DOES terminate"] (0, 66) "parse/ending-hence-unclear" "all that is joined with it"
+    it "a ban in brackets may have one there" $
+      clean ["(PARTY Seller MUST deliver WITHIN 5) RAND (PARTY Seller SHANT leak UNTIL PARTY Buyer DOES terminate)"]
+    refuses "a RAND in line with the heading" ["UNTIL PARTY Buyer DOES terminate", "  sale", "RAND deposit"] (2, 0) "parse/ending-hence-unclear" "stands beside it"
+    refuses "a WITHIN in line with the heading" ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver", "WITHIN 10"] (2, 0) "parse/ending-hence-unclear" "stands left of the part"
+    refuses "a HENCE after a part that is a name" ["UNTIL PARTY Buyer DOES terminate", "  sale", "  HENCE deposit"] (2, 2) "parse/ending-hence-unclear" "the part ends in a name"
+    refuses "an OR before the first act" ["UNTIL OR PARTY Buyer DOES terminate", "  sale"] (0, 6) "parse/unexpected-OR" "unexpected OR"
 
   describe "what becomes of it" $ do
     it "is what a second program says, for the contracts in golden/endings-cases.l4, in one call and in two" $ do
@@ -173,7 +224,7 @@ spec = do
           [ "The part under UNTIL ended at 12. Kept, for an earlier failure: PARTY Seller MUST pay, due by 15."
           , "What would come next at 14 does not start, because the part it is in ended at 12: sale" ])
     it "names the day in a notice, and not the name it has in the rule" $
-      snd <$> answers (notice <> ["RAND PARTY Buyer SHANT leak WITHIN 90"]) ["PARTY Buyer DOES `give notice` 60 AT 10", "PARTY Buyer DOES `withdraw` 60 AT 20"]
+      snd <$> answers (bracketed notice <> ["RAND PARTY Buyer SHANT leak WITHIN 90"]) ["PARTY Buyer DOES `give notice` 60 AT 10", "PARTY Buyer DOES `withdraw` 60 AT 20"]
         `shouldReturn` ["The withdrawal at 20 came after the time for it was over, so it does nothing."]
     it "says that a withdrawal came too late" $ do
       (text, notes) <- answers notice ["PARTY Buyer DOES `give notice` 60 AT 10", "PARTY Buyer DOES `withdraw` 60 AT 20"]
@@ -200,7 +251,7 @@ spec = do
           [ "UNTIL PARTY Buyer DOES terminate WITHIN 26"
           , "  PARTY Buyer MUST pay WITHIN 30 HENCE FULFILLED"
           , "HENCE deposit" ]
-      fst <$> answers (notice <> ["RAND PARTY Seller SHANT leak WITHIN 90"]) ["PARTY Buyer DOES `give notice` 60 AT 10", "(WAITUNTIL 12)"]
+      fst <$> answers (bracketed notice <> ["RAND PARTY Seller SHANT leak WITHIN 90"]) ["PARTY Buyer DOES `give notice` 60 AT 10", "(WAITUNTIL 12)"]
         `shouldReturn` T.intercalate "\n"
           [ "(EXPIRES AFTER 48"
           , "   UNLESS PARTY Buyer DOES withdraw end WITHIN 3"
@@ -276,6 +327,12 @@ notice =
   , "  WHEN PARTY Buyer DOES `give notice` end"
   , "  UNLESS PARTY Buyer DOES `withdraw` end WITHIN 5"
   , "    undated" ]
+
+-- | In brackets, each line as far from the first as it was.
+bracketed :: [Text] -> [Text]
+bracketed ls = case zipWith (<>) ("(" : repeat " ") ls of
+  [] -> []
+  xs -> init xs <> [last xs <> ")"]
 
 -- | A module with the rule @c@ written so. A line that starts with @#@ is not of the
 -- rule, and stands at the left.
@@ -451,6 +508,12 @@ endedOf body = do
   case [ e | e@Ended {} <- everyExpr r.tcdModule ] of
     e : _ -> pure e
     []    -> fail "no ending in the checked module"
+
+-- | How many LESTs of the module are said to be out of reach.
+unreached :: [Text] -> IO Int
+unreached body = do
+  r <- withoutErrors body
+  pure (length [ () | e <- r.tcdErrors, CheckWarning (LestWithoutDeadline {}) <- [e.kind] ])
 
 refuses :: String -> [Text] -> (Int, Int) -> Text -> Text -> Spec
 refuses what body (line, column) code says = it what $ case execProgramParser uri (source body) of
