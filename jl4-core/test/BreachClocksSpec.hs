@@ -41,7 +41,8 @@
 --     @ROR@ at the same instant, the alternative that was shown first is named.
 --     @unstable@ marks such a breach provisional and keeps the open operand;
 --     here it is dropped, so for that shape the instant is the same and the
---     failure may not be.
+--     failure may not be. Of the cases in that shape, the ones whose failure
+--     does change are listed in the test, so a new one fails it.
 --   * L4 — nothing is observed before it took effect. (That holds for these
 --     traces, which start at 0 and have no event stamped earlier. An event
 --     stamped before an obligation was entered can reveal a miss that takes
@@ -357,6 +358,9 @@ spec = describe "a compound breach's report" do
       unless (openRorShape t) $ (n, named b) `shouldBe` (n, named a)
     -- the exception is not the rule: the cases outside it are many
     length [ () | (_, t, _, _) <- breached, not (openRorShape t) ] `shouldSatisfy` (>= 500)
+    -- inside it, the failure named changes in exactly these cases, so that a
+    -- new difference is seen
+    [ n | (n, t, a, b) <- breached, openRorShape t, named b /= named a ] `shouldBe` [313, 429, 846, 1641]
 
   it "L4: nothing is observed before it took effect" do
     vs <- runCases [ (render t, evs) | (t, evs) <- cs ]

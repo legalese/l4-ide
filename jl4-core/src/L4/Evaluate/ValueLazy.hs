@@ -151,7 +151,11 @@ data Operand = LeftOperand | RightOperand
 -- it names one failure and is dated by it. When the two took effect together,
 -- the one that came to light first is named (the failure shown first), and if
 -- they came to light together too, the left operand's, for a @RAND@ and for an
--- @ROR@.
+-- @ROR@. For an @ROR@ the left operand follows Meng's ruling S4 of 2026-12-16,
+-- recorded on @unstable@ in @specs/todo/NORM-LOG-SPEC.md@ section 6.1,
+-- condition (2): "sides whose failures took effect at the same instant are all
+-- named, left first"; this names one failure, so it names the first of them
+-- (@specs/as-built/eval-breach.md@, "When a compound breach happened").
 --
 -- A declared breach whose hand-off clock was not a number has no instant. It
 -- comes before every instant, and ties only with another that has none; as if
