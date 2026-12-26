@@ -67,7 +67,7 @@ import System.IO.Error (isPermissionError)
 import System.Timeout (timeout)
 import TestData (maybeSynonymJL4, synonymWrapperJL4)
 
-import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, ruleDefaultJL4, recordDefaultJL4, maybeHardJL4, sectionSecondJL4, twoDefaultsJL4, refuseDefaultJL4, exactDecimalJL4, enumSchemaJL4, wrapperNullJL4, enumNullJL4, recordWrapJL4, ownDecodeJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4, headingDecodeJL4, withalJL4, refuseNamedDefaultJL4, namedSiteDefaultJL4, constructorNamedDefaultJL4, collideSectionsJL4, collideSpacedJL4, echoRecordJL4, directivesAboveDefaultJL4, truncatedTraceJL4)
+import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, maybeHardJL4, enumNullJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4)
 import TestStoreDir (withStoreDir)
 import TestData (takenLibJL4, takenMainJL4, takenMainAloneJL4, takenLocalJL4)
 
@@ -1091,7 +1091,7 @@ spec = describe "integration" do
         assertSuccess resp \r ->
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool True)
 
-    it "names a section GIVEN BOOLEAN sent as {}, and takes no default for it" do
+    it "names a section GIVEN BOOLEAN sent as {} as not supplied" do
       withServiceFromSources "w1-section" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
         resp <- evalFunction baseUrl mgr "w1-section" "may contract"
           (Aeson.object
@@ -1136,7 +1136,7 @@ spec = describe "integration" do
         assertSuccess resp \r ->
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitInt 10)
 
-    it "delivers a supplied section GIVEN, not its default" do
+    it "delivers a supplied section GIVEN to the rule" do
       withServiceFromSources "w1-binder" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
         resp <- evalFunction baseUrl mgr "w1-binder" "may contract"
           (Aeson.object
@@ -1171,12 +1171,6 @@ spec = describe "integration" do
           , "      q IS A BOOLEAN"
           , "GIVETH A BOOLEAN"
           , "DECIDE bothHoldRev IF q AND p"
-          , ""
-          , "@export r has a default"
-          , "GIVEN r IS A BOOLEAN TYPICALLY TRUE"
-          , "      q IS A BOOLEAN"
-          , "GIVETH A BOOLEAN"
-          , "DECIDE withDefault IF r AND q"
           , ""
           , "@export an unread input beside the others"
           , "GIVEN p IS A BOOLEAN"
@@ -1228,16 +1222,13 @@ spec = describe "integration" do
           Right r | Map.lookup "value" r == Just expected -> Nothing
                   | otherwise -> Just (showAnswer r)
         refusal name = "Parameter '" <> name <> "' is null, which means the value is not known: supply a value"
-        refusalWithDefault name = "Parameter '" <> name
-          <> "' is null, which means the value is not known, and that never takes the TYPICALLY default: supply a value, or leave it out to use the default"
 
-    -- The issue's cases A to D, and B': the two operand orders, a null that
-    -- would have decided the answer and one that would not, and a default.
+    -- The issue's cases A to C, and B': the two operand orders, and a null that would have decided the answer and one that would not.
+    -- Its case D, a null for an input that had a TYPICALLY default, went with TYPICALLY.
     forM_ [ ("A", "p AND q with p null and q false", "bothHold", ["p" Aeson..= Aeson.Null, "q" Aeson..= False], refusal "p")
           , ("B", "p AND q with p null and q true", "bothHold", ["p" Aeson..= Aeson.Null, "q" Aeson..= True], refusal "p")
           , ("C", "q AND p with p null and q false", "bothHoldRev", ["p" Aeson..= Aeson.Null, "q" Aeson..= False], refusal "p")
           , ("B'", "q AND p with p null and q true", "bothHoldRev", ["p" Aeson..= Aeson.Null, "q" Aeson..= True], refusal "p")
-          , ("D", "r TYPICALLY TRUE, with r null", "withDefault", ["r" Aeson..= Aeson.Null, "q" Aeson..= True], refusalWithDefault "r")
           ] \(label, what, fn, inputs, expected :: Text) ->
       it ("case " <> label <> ": " <> what <> " is refused, naming the input, on /evaluation, on MCP and in a batch") do
         withJanus \baseUrl mgr -> do
@@ -1289,25 +1280,6 @@ spec = describe "integration" do
         decided <- hardRest ["p" Aeson..= Aeson.object [], "q" Aeson..= False]
         departures (answeredAs (FnLitBool False)) [("/evaluation", decided)] `shouldBe` []
 
-    -- Card O4 and the TYPICALLY page (documentation review, round 1, C10): under
-    -- hard, leaving an input out is refused too, so the refusal of a null must
-    -- not offer that as the way out. Soft keeps the hint (case D above).
-    it "case D under hard: a null for a defaulted input is refused without offering to leave it out, on /evaluation, on MCP and in a batch" do
-      withJanus \baseUrl mgr -> do
-        let inputs = ["r" Aeson..= Aeson.Null, "q" Aeson..= True]
-            hard = "presumption" Aeson..= ("hard" :: Text)
-            refusedWithoutTheHint = \case
-              Right r -> Just (showAnswer r)
-              Left msg
-                | not ("Parameter 'r' is null, which means the value is not known, and that never takes the TYPICALLY default: supply a value" `Text.isInfixOf` msg) -> Just ("refused in other words: " <> msg)
-                | "leave it out to use the default" `Text.isInfixOf` msg -> Just ("still offers to leave it out: " <> msg)
-                | otherwise -> Nothing
-        rest <- askRest baseUrl mgr deployId "withDefault" inputs [hard]
-        mcp <- askMcpWith baseUrl mgr deployId "withDefault" (Aeson.object (inputs <> [hard]))
-        batch <- askBatchCasesWith baseUrl mgr deployId "withDefault" [hard] [Aeson.object ("@id" Aeson..= (1 :: Int) : inputs)]
-        departures refusedWithoutTheHint
-          ([("/evaluation", rest), ("MCP", mcp)] <> [("batch", b) | b <- batch]) `shouldBe` []
-
     -- case E: an input left out is refused as it always was, in other words
     -- than a null's
     it "case E: an input left out is refused as missing, on /evaluation, on MCP and in a batch" do
@@ -1328,7 +1300,7 @@ spec = describe "integration" do
         departures (answeredAs (FnLitInt 0)) answers `shouldBe` []
 
   -- A section GIVEN that an export reads and another rule overrides with an inner
-  -- @WITH@ (smucclaw/l4-ide#1000). @l4 run@ answers 103 for `outer`, and a
+  -- @WITH@ (smucclaw/l4-ide#1000). @l4 run@ answered 103 for `outer`, and a
   -- request that left the input out did too, but one that SUPPLIED it was a 422,
   -- "named application supplying an implicit input reached the evaluator
   -- undischarged ... a compiler bug": the direct path bound a supplied section
@@ -1339,7 +1311,7 @@ spec = describe "integration" do
     let deployId = "with-override-surfaces"
         source = Text.unlines
           [ "§ `Rates`"
-          , "    GIVEN r IS A NUMBER TYPICALLY 3"
+          , "    GIVEN r IS A NUMBER"
           , ""
           , "GIVETH A NUMBER"
           , "inner MEANS r"
@@ -1395,17 +1367,34 @@ spec = describe "integration" do
               Left msg -> Just ("refused: " <> msg)
               Right got | got == (Just (FnLitInt expected), presumed) -> Nothing
                         | otherwise -> Just ("answered " <> Text.pack (show got))] ]
+        -- every surface that did not refuse a request in these words
+        refusals :: Text -> [(Text, Either Text (Maybe FnLiteral, [Text]))] -> [Text]
+        refusals needle answers =
+          [ surface <> ": " <> why
+          | (surface, answer) <- answers
+          , Just why <- [case answer of
+              Left msg | needle `Text.isInfixOf` msg -> Nothing
+                       | otherwise -> Just ("refused in other words: " <> msg)
+              Right got -> Just ("answered " <> Text.pack (show got))] ]
 
-    forM_ [ ("leaves r out, so it takes the default", "outer", ["b" Aeson..= (0 :: Int)], 103, ["r"])
-          , ("supplies r as the default's own value", "outer", ["b" Aeson..= (0 :: Int), "r" Aeson..= (3 :: Int)], 103, [])
-          , ("supplies r as 5", "outer", ["b" Aeson..= (0 :: Int), "r" Aeson..= (5 :: Int)], 105, [])
-          , ("overrides every read and leaves r out", "overridden", ["b" Aeson..= (0 :: Int)], 300, [])
-          , ("overrides every read and supplies r", "overridden", ["b" Aeson..= (0 :: Int), "r" Aeson..= (5 :: Int)], 300, [])
-          ] \(what, fn, inputs, expected, presumed) ->
+    forM_ [ ("supplies r as 3", "outer", ["b" Aeson..= (0 :: Int), "r" Aeson..= (3 :: Int)], 103)
+          , ("supplies r as 5", "outer", ["b" Aeson..= (0 :: Int), "r" Aeson..= (5 :: Int)], 105)
+          , ("overrides every read and supplies r", "overridden", ["b" Aeson..= (0 :: Int), "r" Aeson..= (5 :: Int)], 300)
+          ] \(what, fn, inputs, expected) ->
       it ("a request that " <> what <> " answers " <> show expected <> " on /evaluation, on MCP and in a batch") do
         withRates \baseUrl mgr -> do
           answers <- onEverySurface baseUrl mgr fn inputs
-          departures expected presumed answers `shouldBe` []
+          departures expected [] answers `shouldBe` []
+
+    -- The section GIVEN had a TYPICALLY default, which is gone.
+    -- A request that leaves r out is now refused, whether or not an inner WITH overrides every read of it.
+    forM_ [ ("leaves r out while one read is not overridden", "outer")
+          , ("overrides every read and leaves r out", "overridden")
+          ] \(what, fn) ->
+      it ("a request that " <> what <> " is refused, naming r, on /evaluation, on MCP and in a batch") do
+        withRates \baseUrl mgr -> do
+          answers <- onEverySurface baseUrl mgr fn ["b" Aeson..= (0 :: Int)]
+          refusals "'r': missing required parameter" answers `shouldBe` []
 
   describe "MAYBE inputs on the wrapper path" do
     -- A {} on an unread input sends the request through the generated wrapper.
@@ -1670,7 +1659,14 @@ spec = describe "integration" do
             noEnd <- call path ["start date" Aeson..= ("2026-01-01" :: Text)]
             noEnd `shouldCarry` Refuses "Parameter 'end date': missing required parameter"
 
-  describe "TYPICALLY defaults (W2, W3 of TYPICALLY-ONE-BEHAVIOUR-SPEC)" do
+  -- TYPICALLY and WITHAL are removed (check/typically-removed, check/withal-removed), so a source that holds either no longer deploys.
+  -- The tests that pinned what a left-out input took as its default were deleted with them.
+  -- They covered the schema publishing a default, and a section, rule or record-field default filled in on the direct and the wrapper path.
+  -- They covered a default taken at a named site inside the rules, by a rule's own JSONDECODE or by WITHAL, and the section a default is named behind.
+  -- They covered a decimal default kept exact, a null that never takes a default, an unknown argument refused where a default is taken, and `presumed` for each of them.
+  -- What stays is what a request that leaves an input out gets now.
+  -- A MAYBE left out is NOTHING and is listed in `presumed`, and an input that is required is refused.
+  describe "left-out inputs and presumption, with no defaults (W2, W3 of TYPICALLY-ONE-BEHAVIOUR-SPEC, after TYPICALLY was removed)" do
     let uncertain = Aeson.object []
         args kvs = Aeson.object ["arguments" Aeson..= Aeson.object kvs]
         hard kvs = Aeson.object ["arguments" Aeson..= Aeson.object kvs, "presumption" Aeson..= ("hard" :: Text)]
@@ -1680,236 +1676,36 @@ spec = describe "integration" do
           case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
             Just (SimpleError (InterpreterError msg)) -> msg `shouldSatisfy` Text.isInfixOf fragment
             other -> expectationFailure ("Expected an error containing " <> show fragment <> ", got: " <> show other)
+        -- a request the service refuses: HTTP 422, with exactly this message
+        expectRefused resp message = do
+          statusCode' resp `shouldBe` 422
+          case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
+            Just (SimpleError (InterpreterError msg)) -> msg `shouldBe` message
+            other -> expectationFailure ("Expected the refusal " <> show message <> ", got: " <> show other)
 
-    -- W2: the published schema is R8's surface: optional, with its default.
-    it "publishes a section GIVEN's default and leaves it out of required (W2)" do
-      withServiceFromSources "ty-schema" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        req <- parseRequest (baseUrl <> "/deployments/ty-schema/functions/may%20contract")
-        resp <- httpLbs req mgr
-        statusCode' resp `shouldBe` 200
-        let body = decodeObject (responseBody resp)
-            params = case lookupKey "parameters" body of
-              Just (Aeson.Object o) -> o
-              _ -> mempty
-            required = case Aeson.KeyMap.lookup "required" params of
-              Just (Aeson.Array xs) -> [t | Aeson.String t <- toList xs]
-              _ -> []
-            capacity = case Aeson.KeyMap.lookup "properties" params of
-              Just (Aeson.Object props) -> Aeson.KeyMap.lookup "has capacity" props
-              _ -> Nothing
-        required `shouldNotContain` ["has capacity"]
-        required `shouldContain` ["is adult"]
-        (capacity >>= \case Aeson.Object c -> Aeson.KeyMap.lookup "default" c; _ -> Nothing)
-          `shouldBe` Just (Aeson.Bool True)
-
-    -- EMPTY is the empty list. The constructor's own name is what an enum
-    -- default publishes, which for an array input said its default was the
-    -- text "EMPTY".
-    it "publishes a list input's TYPICALLY EMPTY as an empty array, not as the text EMPTY" do
-      withServiceFromSources "ty-empty" [("total.l4", Text.unlines
-        [ "@export default total"
-        , "GIVEN lst IS A LIST OF NUMBER TYPICALLY EMPTY"
-        , "GIVETH A NUMBER"
-        , "DECIDE total IS 0"
-        ])] \baseUrl mgr -> do
-        req <- parseRequest (baseUrl <> "/deployments/ty-empty/functions/total")
-        resp <- httpLbs req mgr
-        statusCode' resp `shouldBe` 200
-        let body = decodeObject (responseBody resp)
-            lstSchema = case lookupKey "parameters" body of
-              Just (Aeson.Object params) | Just (Aeson.Object props) <- Aeson.KeyMap.lookup "properties" params ->
-                Aeson.KeyMap.lookup "lst" props
-              _ -> Nothing
-        (lstSchema >>= \case Aeson.Object l -> Aeson.KeyMap.lookup "default" l; _ -> Nothing)
-          `shouldBe` Just (Aeson.Array mempty)
-
-    it "fills a left-out section GIVEN on the direct path and lists it in presumed" do
-      withServiceFromSources "ty-sec-direct" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-sec-direct" "may contract"
+    -- What a client gets for an input that used to have a default and is now required.
+    -- A request that leaves it out is refused, naming it, under soft and under hard, on both paths and in a batch.
+    -- A request that gives it is answered, with nothing presumed.
+    it "refuses a required input left out, naming it, under soft and under hard, on both paths and in a batch" do
+      withServiceFromSources "ty-required" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
+        soft <- evalFunction baseUrl mgr "ty-required" "may contract"
           (args ["is adult" Aeson..= True, "unused flag" Aeson..= False])
-        expectAnswer resp (FnLitBool True) ["has capacity"]
-
-    -- The positive control for presumed: a default the rule never forces is
-    -- not listed, although the request left it out just the same.
-    it "does not list a rule GIVEN's default the rule never read" do
-      withServiceFromSources "ty-rule-unread" [("capacity.l4", ruleDefaultJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-rule-unread" "may contract"
-          (args ["is adult" Aeson..= False, "unused flag" Aeson..= False])
-        expectAnswer resp (FnLitBool False) []
-
-    it "fills a left-out section GIVEN on the wrapper path too" do
-      withServiceFromSources "ty-sec-wrap" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-sec-wrap" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain])
-        expectAnswer resp (FnLitBool True) ["has capacity"]
-
-    it "fills a left-out rule GIVEN on the direct and the wrapper path" do
-      withServiceFromSources "ty-rule" [("capacity.l4", ruleDefaultJL4)] \baseUrl mgr -> do
-        direct <- evalFunction baseUrl mgr "ty-rule" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= False])
-        expectAnswer direct (FnLitBool True) ["has capacity"]
-        wrapped <- evalFunction baseUrl mgr "ty-rule" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain])
-        expectAnswer wrapped (FnLitBool True) ["has capacity"]
-
-    it "fills left-out record fields from their DECLARE, enum defaults included (T1b)" do
-      withServiceFromSources "ty-record" [("budget.l4", recordDefaultJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-record" "budget"
-          (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int)]])
-        expectAnswer resp (FnLitInt 32) ["cfg.colour", "shade", "cfg.timeout"]
-
-    -- W4, W5: a default the RULES take at a named site is not the request's to
-    -- supply, so it is taken in both presumption modes, and the answer rests on
-    -- it in both: `presumed` lists it under the application that took it (T4b,
-    -- R8; O1, ruled 2026-10-11), on both paths. The request's
-    -- own `rate` is 7; `scaled` still takes its 3.
-    it "takes a default a named site inside the rules took in both modes, and lists it in both, on both paths" do
-      withServiceFromSources "ty-named" [("combine.l4", namedSiteDefaultJL4)] \baseUrl mgr -> do
-        let used = ["n" Aeson..= (10 :: Int), "rate" Aeson..= (7 :: Int), "use" Aeson..= True]
-            presumedHere = ["WITH scaled: rate", "WITH Config: timeout"]
-        soft <- evalFunction baseUrl mgr "ty-named" "combine"
-          (args ("unused flag" Aeson..= False : used))
-        expectAnswer soft (FnLitInt 60) presumedHere
-        hardRun <- evalFunction baseUrl mgr "ty-named" "combine"
-          (hard ("unused flag" Aeson..= False : used))
-        expectAnswer hardRun (FnLitInt 60) presumedHere
-        -- a {} on the unread flag sends the request down the wrapper path
-        wrapped <- evalFunction baseUrl mgr "ty-named" "combine"
-          (args ("unused flag" Aeson..= uncertain : used))
-        expectAnswer wrapped (FnLitInt 60) presumedHere
-        wrappedHard <- evalFunction baseUrl mgr "ty-named" "combine"
-          (hard ("unused flag" Aeson..= uncertain : used))
-        expectAnswer wrappedHard (FnLitInt 60) presumedHere
-        -- The positive control: `use` FALSE never reaches either site.
-        skipped <- evalFunction baseUrl mgr "ty-named" "combine"
-          (hard ["n" Aeson..= (10 :: Int), "rate" Aeson..= (7 :: Int), "use" Aeson..= False, "unused flag" Aeson..= False])
-        expectAnswer skipped (FnLitInt 0) []
-        skippedSoft <- evalFunction baseUrl mgr "ty-named" "combine"
-          (args ["n" Aeson..= (10 :: Int), "rate" Aeson..= (7 :: Int), "use" Aeson..= False, "unused flag" Aeson..= False])
-        expectAnswer skippedSoft (FnLitInt 0) []
-
-    -- Card O6 (ruled 2026-10-11): two rules of one name in different
-    -- sections are told apart in the entry, so the answer that rests on both
-    -- lists both. Before, all three answers listed one `WITH scaled: rate`.
-    it "names two rules of one name behind their sections" do
-      withServiceFromSources "ty-collide" [("combine.l4", collideSectionsJL4)] \baseUrl mgr -> do
-        let run a b = evalFunction baseUrl mgr "ty-collide" "combine"
-              (hard ["use alpha" Aeson..= (a :: Bool), "use beta" Aeson..= (b :: Bool)])
-        alpha <- run True False
-        expectAnswer alpha (FnLitInt 30) ["WITH Alpha.scaled: rate"]
-        beta <- run False True
-        expectAnswer beta (FnLitInt 50) ["WITH Beta.scaled: rate"]
-        both <- run True True
-        expectAnswer both (FnLitInt 80) ["WITH Alpha.scaled: rate", "WITH Beta.scaled: rate"]
-
-    -- Assumed, not ruled: a heading that is not one plain word is written in
-    -- backticks, so the entry can be split back into its headings and its rule,
-    -- and the quotes survive the JSON response.
-    it "writes a heading with a space or a dot in backticks in the response" do
-      withServiceFromSources "ty-collide-spaced" [("combine.l4", collideSpacedJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-collide-spaced" "combine"
-          (args ["use alpha" Aeson..= True, "use beta" Aeson..= True])
-        expectAnswer resp (FnLitInt 80) ["WITH `Part 1. Fees`.scaled: rate", "WITH `Part 2`.scaled: rate"]
-
-    -- MCP tools always evaluate soft (McpServer.runMcpEvaluationIO), so this
-    -- is the only way a tool-calling client is told that an answer rests on a
-    -- default the rules took (O1, ruled 2026-10-11).
-    it "lists a default a named site took in an MCP tool call, which always evaluates soft" do
-      withServiceFromSources "ty-named-mcp" [("combine.l4", namedSiteDefaultJL4)] \baseUrl mgr -> do
-        let call n use = do
-              req <- buildJsonPost (baseUrl <> "/deployments/ty-named-mcp/.mcp") $ Aeson.object
-                [ "jsonrpc" Aeson..= ("2.0" :: Text), "id" Aeson..= (1 :: Int)
-                , "method" Aeson..= ("tools/call" :: Text)
-                , "params" Aeson..= Aeson.object
-                    [ "name" Aeson..= ("combine" :: Text)
-                    , "arguments" Aeson..= Aeson.object
-                        [ "n" Aeson..= (n :: Int), "rate" Aeson..= (7 :: Int)
-                        , "use" Aeson..= (use :: Bool), "unused flag" Aeson..= False ] ] ]
-              resp <- httpLbs req mgr
-              statusCode' resp `shouldBe` 200
-              pure (mcpToolText (responseBody resp))
-        used <- call 10 True
-        fmap fst used `shouldBe` Just False
-        (presumedOfText . snd =<< used) `shouldBe` Just ["WITH scaled: rate", "WITH Config: timeout"]
-        -- the positive control: `use` FALSE reaches neither site
-        skipped <- call 10 False
-        fmap fst skipped `shouldBe` Just False
-        (presumedOfText . snd =<< skipped) `shouldBe` Just []
-
-    -- A refusal is an answer, and rests on a default the rules took just as an
-    -- answer does: it says so in soft, in its own `presumed` and in the text of
-    -- the error (Backend.Api.prettyEvaluatorError).
-    it "carries a default a named site took on a refusal, under soft and hard" do
-      withServiceFromSources "ty-refuse-named" [("eligible.l4", refuseNamedDefaultJL4)] \baseUrl mgr -> do
-        let refusedWith resp = case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
-              Just (SimpleError e@(EvaluatorRefused reason ps)) -> pure (reason, ps, prettyEvaluatorError e)
-              other -> expectationFailure ("Expected a refusal, got: " <> show other) >> pure ("", [], "")
-        soft <- evalFunction baseUrl mgr "ty-refuse-named" "eligible" (args ["years" Aeson..= (30 :: Int)])
-        (reason, ps, shown) <- refusedWith soft
-        reason `shouldBe` "cannot decide for a non-resident"
-        ps `shouldBe` ["WITH `resident check`: is resident"]
-        shown `shouldSatisfy` Text.isInfixOf "(resting on the defaults of WITH `resident check`: is resident)"
-        hardRun <- evalFunction baseUrl mgr "ty-refuse-named" "eligible" (hard ["years" Aeson..= (30 :: Int)])
-        (_, hps, _) <- refusedWith hardRun
-        hps `shouldBe` ["WITH `resident check`: is resident"]
-
-    -- Review F1, 2026-10-03: a default whose value is a bare constructor was
-    -- listed whenever the same constructor was evaluated later in the run. Each
-    -- case is a default that is NOT read (or a pair of which only one is), with a
-    -- later use of the same constructor to trip it, on both paths.
-    it "lists a constructor default a named site took only if the answer read it, on both paths" do
-      withServiceFromSources "ty-ctor" [("ctor.l4", constructorNamedDefaultJL4)] \baseUrl mgr -> do
-        -- under hard; soft lists the same entries for a named site (the test
-        -- above), so a wrong listing shows in either mode
-        let flag = "unused flag" Aeson..= False
-            run fn extra = evalFunction baseUrl mgr "ty-ctor" fn (hard (extra <> [flag]))
-            runWrapped fn extra = evalFunction baseUrl mgr "ty-ctor" fn
-              (hard (extra <> ["unused flag" Aeson..= uncertain]))
-        -- x FALSE: the AND stops at `a`; x TRUE: `b` is read
-        stops <- run "short circuits" ["x" Aeson..= False]
-        expectAnswer stops (FnLitInt 0) []
-        reads' <- run "short circuits" ["x" Aeson..= True]
-        expectAnswer reads' (FnLitInt 0) ["WITH both: b"]
-        stopsWrapped <- runWrapped "short circuits" ["x" Aeson..= False]
-        expectAnswer stopsWrapped (FnLitInt 0) []
-        readsWrapped <- runWrapped "short circuits" ["x" Aeson..= True]
-        expectAnswer readsWrapped (FnLitInt 0) ["WITH both: b"]
-        -- two defaults that are the same constructor: `ignoreD`'s `d` is never
-        -- read, `both`'s `b` is, and only `b` is listed
-        pair <- run "two of one constructor" ["x" Aeson..= True]
-        expectAnswer pair (FnLitBool False) ["WITH both: b"]
-        -- an enum default the rule never mentions, then that enum's constructor
-        enumNever <- run "enum never mentioned" ["x" Aeson..= True]
-        expectAnswer enumNever (FnLitString "Red") []
-
-    it "lets a supplied value win, and presumes nothing" do
-      withServiceFromSources "ty-supplied" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-supplied" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= False, "has capacity" Aeson..= False])
-        expectAnswer resp (FnLitBool False) []
-
-    -- T3: null is "I don't know", never an omission.
-    it "never takes a default for null" do
-      withServiceFromSources "ty-null" [("capacity.l4", ruleDefaultJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-null" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= False, "has capacity" Aeson..= Aeson.Null])
-        expectError resp "never takes the TYPICALLY default"
-
-    -- T4: presumption hard withdraws the default; the refusal names the input
-    -- and stays loud, on both paths.
-    it "with presumption hard, refuses a left-out input on the direct path" do
-      withServiceFromSources "ty-hard" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-hard" "may contract"
+        expectRefused soft "Parameter 'has capacity': missing required parameter"
+        hardAsk <- evalFunction baseUrl mgr "ty-required" "may contract"
           (hard ["is adult" Aeson..= True, "unused flag" Aeson..= False])
-        expectError resp "'has capacity': missing required parameter"
+        expectRefused hardAsk "Parameter 'has capacity': missing required parameter"
+        -- a {} for another input sends the request down the wrapper path, where the input is an assumed term
+        wrapped <- evalFunction baseUrl mgr "ty-required" "may contract"
+          (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain])
+        expectRefused wrapped "I could not continue evaluating, because I needed to know the value of\n  `has capacity (not supplied)`\nbut it is an assumed term.\n"
+        batch <- askBatchCases baseUrl mgr "ty-required" "may contract"
+          [Aeson.object ["@id" Aeson..= (1 :: Int), "is adult" Aeson..= True, "unused flag" Aeson..= False]]
+        batch `shouldBe` [Left "Parameter 'has capacity': missing required parameter"]
+        given <- evalFunction baseUrl mgr "ty-required" "may contract"
+          (args ["is adult" Aeson..= True, "unused flag" Aeson..= False, "has capacity" Aeson..= True])
+        expectAnswer given (FnLitBool True) []
 
-    it "with presumption hard, stops on a left-out input on the wrapper path" do
-      withServiceFromSources "ty-hard-wrap" [("capacity.l4", ruleDefaultJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-hard-wrap" "may contract"
-          (hard ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain])
-        expectError resp "has capacity (not supplied)"
-
-    -- T1b: presumption hard withdraws D7.3's MAYBE fallback too, the same way
+    -- T4: presumption hard withdraws D7.3's MAYBE fallback, the same way
     -- on both paths.
     it "with presumption hard, refuses a left-out MAYBE input on both paths" do
       withServiceFromSources "ty-maybe" [("premium.l4", maybeHardJL4)] \baseUrl mgr -> do
@@ -1922,83 +1718,76 @@ spec = describe "integration" do
         nulled <- evalFunction baseUrl mgr "ty-maybe" "premium due" (args ["unused flag" Aeson..= False, "premium" Aeson..= Aeson.Null])
         expectAnswer nulled (FnLitInt 0) []
         direct <- evalFunction baseUrl mgr "ty-maybe" "premium due" (hard ["unused flag" Aeson..= False])
-        expectError direct "a MAYBE left out is NOTHING only while presumption is soft"
+        expectRefused direct "Parameter 'premium': missing required parameter (a MAYBE left out is NOTHING only while presumption is soft)"
         wrapped <- evalFunction baseUrl mgr "ty-maybe" "premium due" (hard ["unused flag" Aeson..= uncertain])
         -- the wrapper's own field name (`premium (input)`) does not leak (review m6)
-        expectError wrapped "Missing required field 'premium'"
+        expectRefused wrapped "Missing required field 'premium' in JSON object (a MAYBE left out is NOTHING only while presumption is soft)\n"
 
-    -- T6: a section default counts when the rule first READS it, not when
-    -- discharge binds it at the root. `FALSE AND <defaulted input>`.
-    it "lists a section default only when the rule reads it, on both paths" do
-      withServiceFromSources "ty-sec-read" [("capacity.l4", sectionSecondJL4)] \baseUrl mgr -> do
-        unread <- evalFunction baseUrl mgr "ty-sec-read" "may contract"
-          (args ["is adult" Aeson..= False, "unused flag" Aeson..= False])
-        expectAnswer unread (FnLitBool False) []
-        unreadWrapped <- evalFunction baseUrl mgr "ty-sec-read" "may contract"
-          (args ["is adult" Aeson..= False, "unused flag" Aeson..= uncertain])
-        expectAnswer unreadWrapped (FnLitBool False) []
-        readWrapped <- evalFunction baseUrl mgr "ty-sec-read" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain])
-        expectAnswer readWrapped (FnLitBool True) ["has capacity"]
-
-    -- T3's four cells, on a request that takes the wrapper path (a {} elsewhere):
-    -- absent takes the default, null and {} do not. A top-level null is refused
-    -- before the wrapper is built, as it is on the direct path; a {} in its place
-    -- is an assumed term, refused only because the rule reads it.
-    it "keeps null apart from absent on the wrapper path" do
-      withServiceFromSources "ty-null-wrap" [("capacity.l4", ruleDefaultJL4)] \baseUrl mgr -> do
+    -- T3's cells on a request that takes the wrapper path (a {} elsewhere), for an input with no default: left out, null and {} are all refused.
+    -- A top-level null is refused before the wrapper is built, as it is on the direct path.
+    -- A {} in its place is an assumed term, refused because the rule reads it.
+    it "keeps null apart from absent on the wrapper path, for a section GIVEN that is required" do
+      withServiceFromSources "ty-null-wrap" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
         absent <- evalFunction baseUrl mgr "ty-null-wrap" "may contract"
           (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain])
-        expectAnswer absent (FnLitBool True) ["has capacity"]
+        expectError absent "has capacity (not supplied)"
         nulled <- evalFunction baseUrl mgr "ty-null-wrap" "may contract"
           (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain, "has capacity" Aeson..= Aeson.Null])
-        expectError nulled "Parameter 'has capacity' is null, which means the value is not known, and that never takes the TYPICALLY default"
+        expectError nulled "Parameter 'has capacity' is null, which means the value is not known: supply a value"
         uncertainCap <- evalFunction baseUrl mgr "ty-null-wrap" "may contract"
           (args ["is adult" Aeson..= True, "unused flag" Aeson..= False, "has capacity" Aeson..= uncertain])
         expectError uncertainCap "has capacity (not supplied)"
-        -- the service README's example: a null is refused whether or not the rule reads
-        -- the input, and a {} in its place only if it does
+        -- a null is refused whether or not the rule reads the input
         nullUnread <- evalFunction baseUrl mgr "ty-null-wrap" "may contract"
           (args ["is adult" Aeson..= False, "unused flag" Aeson..= False, "has capacity" Aeson..= Aeson.Null])
         expectError nullUnread "Parameter 'has capacity' is null"
-        uncertainUnread <- evalFunction baseUrl mgr "ty-null-wrap" "may contract"
-          (args ["is adult" Aeson..= False, "unused flag" Aeson..= False, "has capacity" Aeson..= uncertain])
-        expectAnswer uncertainUnread (FnLitBool False) []
 
-    it "keeps null apart from absent for a section GIVEN on the wrapper path" do
-      withServiceFromSources "ty-null-sec" [("capacity.l4", sectionSecondJL4)] \baseUrl mgr -> do
-        nulled <- evalFunction baseUrl mgr "ty-null-sec" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain, "has capacity" Aeson..= Aeson.Null])
-        expectError nulled "Parameter 'has capacity' is null, which means the value is not known, and that never takes the TYPICALLY default"
+    it "with presumption hard, names every MAYBE input left out" do
+      withServiceFromSources "ty-hard-two" [("totals.l4", Text.unlines
+        [ "@export default total premium"
+        , "GIVEN premium IS A MAYBE NUMBER"
+        , "      rebate IS A MAYBE NUMBER"
+        , "GIVETH A NUMBER"
+        , "`total premium` MEANS"
+        , "  (CONSIDER premium"
+        , "     WHEN JUST p THEN p"
+        , "     WHEN NOTHING THEN 0)"
+        , "    MINUS (CONSIDER rebate"
+        , "             WHEN JUST r THEN r"
+        , "             WHEN NOTHING THEN 0)"
+        ])] \baseUrl mgr -> do
+        resp <- evalFunction baseUrl mgr "ty-hard-two" "total premium" (hard [])
+        expectError resp "'premium'"
+        expectError resp "'rebate'"
 
-    it "with presumption hard, names every defaulted input left out" do
-      withServiceFromSources "ty-hard-two" [("capacity.l4", twoDefaultsJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "ty-hard-two" "may contract" (hard ["is adult" Aeson..= True])
-        expectError resp "Parameter 'of sound mind': missing required parameter"
-        -- a section GIVEN is a parameter, not an ASSUME (review nit 22)
-        expectError resp "Parameter 'has capacity': missing required parameter"
-
-    -- Review M5: a refusal that rests on a default says so, on both
+    -- Review M5: a refusal that rests on a presumption says so, on both
     -- endpoints, and a refused or errored case of the batch endpoint is
     -- returned with its reason instead of only being counted (review m5).
     it "carries presumed on a refusal, and on a refused batch case" do
-      withServiceFromSources "ty-refuse" [("eligible.l4", refuseDefaultJL4)] \baseUrl mgr -> do
+      withServiceFromSources "ty-refuse" [("eligible.l4", Text.unlines
+        [ "@export default eligible"
+        , "GIVEN residence IS A MAYBE BOOLEAN"
+        , "      age IS A NUMBER"
+        , "GIVETH A BOOLEAN"
+        , "DECIDE eligible IF"
+        , "  CONSIDER residence"
+        , "    WHEN JUST r THEN r AND age >= 18"
+        , "    WHEN NOTHING THEN REFUSE \"cannot decide for a resident of unknown status\""
+        ])] \baseUrl mgr -> do
         resp <- evalFunction baseUrl mgr "ty-refuse" "eligible" (args ["age" Aeson..= (30 :: Int)])
         case Aeson.decode (responseBody resp) :: Maybe SimpleResponse of
           Just (SimpleError (EvaluatorRefused reason ps)) -> do
-            reason `shouldBe` "cannot decide for a non-resident"
-            ps `shouldBe` ["is resident"]
+            reason `shouldBe` "cannot decide for a resident of unknown status"
+            ps `shouldBe` ["residence"]
           other -> expectationFailure ("Expected a refusal, got: " <> show other)
         supplied <- evalFunction baseUrl mgr "ty-refuse" "eligible"
-          (args ["age" Aeson..= (30 :: Int), "is resident" Aeson..= False])
-        case Aeson.decode (responseBody supplied) :: Maybe SimpleResponse of
-          Just (SimpleError (EvaluatorRefused _ ps)) -> ps `shouldBe` []
-          other -> expectationFailure ("Expected a refusal, got: " <> show other)
+          (args ["age" Aeson..= (30 :: Int), "residence" Aeson..= True])
+        expectAnswer supplied (FnLitBool True) []
         let body = Aeson.object
               [ "outcomes" Aeson..= ([] :: [Text])
               , "cases" Aeson..=
                   [ Aeson.object ["@id" Aeson..= (1 :: Int), "age" Aeson..= (30 :: Int)]
-                  , Aeson.object ["@id" Aeson..= (2 :: Int), "age" Aeson..= (30 :: Int), "is resident" Aeson..= True]
+                  , Aeson.object ["@id" Aeson..= (2 :: Int), "age" Aeson..= (30 :: Int), "residence" Aeson..= True]
                   ]
               ]
         req <- buildJsonPost (baseUrl <> "/deployments/ty-refuse/functions/eligible/evaluation/batch") body
@@ -2007,21 +1796,21 @@ spec = describe "integration" do
           Nothing -> expectationFailure ("Failed to decode batch response: " <> show (responseBody batchResp))
           Just batch -> do
             map (\c -> (c.outcome, c.presumed)) batch.cases `shouldBe`
-              [ (CaseRefused "cannot decide for a non-resident", ["is resident"]), (CaseAnswered, []) ]
+              [ (CaseRefused "cannot decide for a resident of unknown status", ["residence"]), (CaseAnswered, []) ]
             batch.summary.casesProcessed `shouldBe` 2
 
     it "returns an errored batch case with its reason, under presumption hard" do
-      withServiceFromSources "ty-batch-hard" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
+      withServiceFromSources "ty-batch-hard" [("premium.l4", maybeHardJL4)] \baseUrl mgr -> do
         let body = Aeson.object
               [ "outcomes" Aeson..= ([] :: [Text])
               , "presumption" Aeson..= ("hard" :: Text)
-              , "cases" Aeson..= [ Aeson.object ["@id" Aeson..= (1 :: Int), "is adult" Aeson..= True, "unused flag" Aeson..= False] ]
+              , "cases" Aeson..= [ Aeson.object ["@id" Aeson..= (1 :: Int), "unused flag" Aeson..= False] ]
               ]
-        req <- buildJsonPost (baseUrl <> "/deployments/ty-batch-hard/functions/may%20contract/evaluation/batch") body
+        req <- buildJsonPost (baseUrl <> "/deployments/ty-batch-hard/functions/premium%20due/evaluation/batch") body
         resp <- httpLbs req mgr
         case Aeson.decode (responseBody resp) :: Maybe BatchResponse of
           Just batch -> case map (.outcome) batch.cases of
-            [CaseErrored msg] -> msg `shouldSatisfy` Text.isInfixOf "Parameter 'has capacity': missing required parameter"
+            [CaseErrored msg] -> msg `shouldSatisfy` Text.isInfixOf "a MAYBE left out is NOTHING only while presumption is soft"
             other -> expectationFailure ("Expected one errored case, got: " <> show other)
           Nothing -> expectationFailure ("Failed to decode batch response: " <> show (responseBody resp))
 
@@ -2030,51 +1819,6 @@ spec = describe "integration" do
         resp <- evalFunction baseUrl mgr "ty-bad-switch" "may contract"
           (Aeson.object ["arguments" Aeson..= Aeson.object ["is adult" Aeson..= True], "presumption" Aeson..= ("medium" :: Text)])
         statusCode' resp `shouldBe` 400
-
-    -- Review m1: an exact default reaches the evaluator exactly on both paths.
-    it "keeps a decimal default exact on the direct and the wrapper path" do
-      withServiceFromSources "ty-exact" [("exact.l4", exactDecimalJL4)] \baseUrl mgr -> do
-        direct <- evalFunction baseUrl mgr "ty-exact" "is exact" (args ["u" Aeson..= True])
-        expectAnswer direct (FnLitBool True) ["r"]
-        wrapped <- evalFunction baseUrl mgr "ty-exact" "is exact" (args ["u" Aeson..= uncertain])
-        expectAnswer wrapped (FnLitBool True) ["r"]
-
-    -- Review m2 and code #7: the schema publishes an enum default as the
-    -- constructor's own name, NOTHING as null, and a rule GIVEN's default;
-    -- and the direct path accepts the published enum value.
-    it "publishes enum, NOTHING and rule GIVEN defaults a request can send back" do
-      withServiceFromSources "ty-schema-enum" [("which.l4", enumSchemaJL4)] \baseUrl mgr -> do
-        req <- parseRequest (baseUrl <> "/deployments/ty-schema-enum/functions/which")
-        resp <- httpLbs req mgr
-        let props = case lookupKey "parameters" (decodeObject (responseBody resp)) of
-              Just (Aeson.Object o) | Just (Aeson.Object ps) <- Aeson.KeyMap.lookup "properties" o -> ps
-              _ -> mempty
-            defaultOf k = case Aeson.KeyMap.lookup k props of
-              Just (Aeson.Object p) -> Aeson.KeyMap.lookup "default" p
-              _ -> Nothing
-        defaultOf "s" `shouldBe` Just (Aeson.String "Red")
-        defaultOf "m" `shouldBe` Just Aeson.Null
-        defaultOf "k" `shouldBe` Just (Aeson.Number 5)
-        sent <- evalFunction baseUrl mgr "ty-schema-enum" "which" (args ["s" Aeson..= ("Red" :: Text)])
-        expectAnswer sent (FnLitInt 5) ["k"]
-
-    -- Review m8 and m4, report item 5: on a request that takes the wrapper path a
-    -- non-BOOLEAN input sent as null is refused by name (it used to be
-    -- "Evaluation produced unknown value"), and hard mode compiles a MAYBE
-    -- default. A top-level null is refused before the wrapper is built, in the
-    -- direct path's words; "Field 'k' ..." is the decoder's, for a null inside a record.
-    it "refuses null by name on the wrapper path, and names every input under hard" do
-      withServiceFromSources "ty-wrap-null" [("wp.l4", wrapperNullJL4)] \baseUrl mgr -> do
-        direct <- evalFunction baseUrl mgr "ty-wrap-null" "wp" (args ["k" Aeson..= Aeson.Null])
-        expectError direct "Parameter 'k' is null, which means the value is not known, and that never takes the TYPICALLY default"
-        wrapped <- evalFunction baseUrl mgr "ty-wrap-null" "wp" (args ["u" Aeson..= uncertain, "k" Aeson..= Aeson.Null])
-        expectError wrapped "Parameter 'k' is null, which means the value is not known, and that never takes the TYPICALLY default"
-        soft <- evalFunction baseUrl mgr "ty-wrap-null" "wp" (args ["u" Aeson..= uncertain])
-        expectAnswer soft (FnLitInt 1050) ["m", "k", "flag"]
-        hardWrapped <- evalFunction baseUrl mgr "ty-wrap-null" "wp"
-          (Aeson.object ["arguments" Aeson..= Aeson.object ["u" Aeson..= uncertain], "presumption" Aeson..= ("hard" :: Text)])
-        expectError hardWrapped "Missing required fields 'm'"
-        expectError hardWrapped "'k' (it has a TYPICALLY default, but presumption is hard"
 
     it "refuses null on an enum by name, and reads a MAYBE synonym as a MAYBE" do
       withServiceFromSources "ty-enum-null" [("red.l4", enumNullJL4)] \baseUrl mgr -> do
@@ -2091,99 +1835,12 @@ spec = describe "integration" do
           (args ["shade" Aeson..= ("Red" :: Text), "unused flag" Aeson..= False])
         expectAnswer synonymAbsent (FnLitBool True) ["second"]
 
-    it "fills a record field default on the wrapper path, and names it without the wrapper's suffix" do
-      withServiceFromSources "ty-rec-wrap" [("budget.l4", recordWrapJL4)] \baseUrl mgr -> do
-        filled <- evalFunction baseUrl mgr "ty-rec-wrap" "budget"
-          (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int)], "unused flag" Aeson..= uncertain])
-        expectAnswer filled (FnLitInt 32) ["cfg.timeout"]
-        nulled <- evalFunction baseUrl mgr "ty-rec-wrap" "budget"
-          (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int), "timeout" Aeson..= Aeson.Null], "unused flag" Aeson..= uncertain])
-        expectError nulled "Field 'cfg.timeout' is null"
-
-    -- Review M3 / code #1: a rule's own decode is not the request's. It fills
-    -- its default in both modes and the answer says it rests on it in both
-    -- (O1 condition 3, DECODERRING, ruled 2026-10-11).
-    it "lets a rule's own JSONDECODE fill its default, and says so in both modes" do
-      withServiceFromSources "ty-own" [("own.l4", ownDecodeJL4)] \baseUrl mgr -> do
-        soft <- evalFunction baseUrl mgr "ty-own" "within limit" (args ["amount" Aeson..= (5 :: Int)])
-        expectAnswer soft (FnLitBool True) ["JSONDECODE Settings: limit"]
-        hardResp <- evalFunction baseUrl mgr "ty-own" "within limit"
-          (Aeson.object ["arguments" Aeson..= Aeson.object ["amount" Aeson..= (5 :: Int)], "presumption" Aeson..= ("hard" :: Text)])
-        expectAnswer hardResp (FnLitBool True) ["JSONDECODE Settings: limit"]
-
-    -- Assumed, not ruled: a
-    -- decode the rules make into a record declared under a heading names it
-    -- behind the heading, on the direct path and on the wrapper path alike (a
-    -- `{}` sent for an input takes the wrapper path), in both modes.
-    it "names a decoded record behind its section heading, on both paths and in both modes" do
-      withServiceFromSources "ty-heading" [("heading.l4", headingDecodeJL4)] \baseUrl mgr -> do
-        let hardOf as = Aeson.object ["arguments" Aeson..= Aeson.object as, "presumption" Aeson..= ("hard" :: Text)]
-            direct = ["amount" Aeson..= (5 :: Int), "unused flag" Aeson..= True]
-            wrapped = ["amount" Aeson..= (5 :: Int), "unused flag" Aeson..= Aeson.object []]
-        d1 <- evalFunction baseUrl mgr "ty-heading" "within limit" (args direct)
-        expectAnswer d1 (FnLitBool True) ["JSONDECODE Pricing.Settings: limit"]
-        d2 <- evalFunction baseUrl mgr "ty-heading" "within limit" (hardOf direct)
-        expectAnswer d2 (FnLitBool True) ["JSONDECODE Pricing.Settings: limit"]
-        w1 <- evalFunction baseUrl mgr "ty-heading" "within limit" (args wrapped)
-        expectAnswer w1 (FnLitBool True) ["JSONDECODE Pricing.Settings: limit"]
-        w2 <- evalFunction baseUrl mgr "ty-heading" "within limit" (hardOf wrapped)
-        expectAnswer w2 (FnLitBool True) ["JSONDECODE Pricing.Settings: limit"]
-
-    -- T1, ARCHAISM, ruled 2026-10-09: `T WITHAL` is the record a decode of {}
-    -- gives. A default it takes is one inside the rules, so it is listed as
-    -- `WITH T: field` in both modes, beside the decode's own, on both paths
-    -- (O1 and DECODERRING, ruled 2026-10-11).
-    it "builds with WITHAL the record a decode of {} gives, and lists the defaults it took in both modes" do
-      withServiceFromSources "ty-withal" [("withal.l4", withalJL4)] \baseUrl mgr -> do
-        let sameDefaults =
-              [ "JSONDECODE Settings: limit", "WITH Settings: limit"
-              , "JSONDECODE Settings: strict", "WITH Settings: strict" ]
-        soft <- evalFunction baseUrl mgr "ty-withal" "same defaults" (args ["amount" Aeson..= (5 :: Int)])
-        expectAnswer soft (FnLitBool True) sameDefaults
-        hardResp <- evalFunction baseUrl mgr "ty-withal" "same defaults"
-          (Aeson.object ["arguments" Aeson..= Aeson.object ["amount" Aeson..= (5 :: Int)], "presumption" Aeson..= ("hard" :: Text)])
-        expectAnswer hardResp (FnLitBool True) sameDefaults
-        -- the answer depends on the default: 50 is over the limit WITHAL takes
-        over <- evalFunction baseUrl mgr "ty-withal" "within limit" (args ["amount" Aeson..= (50 :: Int)])
-        expectAnswer over (FnLitBool False) ["WITH Settings: limit"]
-        overHard <- evalFunction baseUrl mgr "ty-withal" "within limit"
-          (Aeson.object ["arguments" Aeson..= Aeson.object ["amount" Aeson..= (5 :: Int)], "presumption" Aeson..= ("hard" :: Text)])
-        expectAnswer overHard (FnLitBool True) ["WITH Settings: limit"]
-
-    -- Review M1 (decided overnight 2026-10-02, pending Meng's review): where
-    -- an input or a field left out takes its default, a name that matches
-    -- nothing is refused, naming the nearest; elsewhere it is ignored.
-    it "refuses an unknown argument where a default is taken, and ignores it elsewhere" do
-      withServiceFromSources "ty-typo" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        typo <- evalFunction baseUrl mgr "ty-typo" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= False, "has capasity" Aeson..= False])
-        expectError typo "Unknown parameter 'has capasity' (did you mean 'has capacity'?)"
-        wrappedTypo <- evalFunction baseUrl mgr "ty-typo" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain, "has capasity" Aeson..= False])
-        expectError wrappedTypo "Unknown parameter 'has capasity' (did you mean 'has capacity'?)"
-        nothingTaken <- evalFunction baseUrl mgr "ty-typo" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= False, "has capacity" Aeson..= False, "has capasity" Aeson..= True])
-        expectAnswer nothingTaken (FnLitBool False) []
-      withServiceFromSources "ty-typo-rec" [("budget.l4", recordDefaultJL4)] \baseUrl mgr -> do
-        direct <- evalFunction baseUrl mgr "ty-typo-rec" "budget"
-          (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int), "timout" Aeson..= (5 :: Int)], "shade" Aeson..= ("Green" :: Text)])
-        expectError direct "Unknown field 'cfg.timout' (did you mean 'cfg.timeout'?)"
-        full <- evalFunction baseUrl mgr "ty-typo-rec" "budget"
-          (args [ "cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int), "timeout" Aeson..= (5 :: Int), "colour" Aeson..= ("Red" :: Text), "timout" Aeson..= (1 :: Int)]
-                , "shade" Aeson..= ("Green" :: Text) ])
-        expectAnswer full (FnLitInt 7) []
-      withServiceFromSources "ty-typo-wrap" [("budget.l4", recordWrapJL4)] \baseUrl mgr -> do
-        wrapped <- evalFunction baseUrl mgr "ty-typo-wrap" "budget"
-          (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int), "timout" Aeson..= (5 :: Int)], "unused flag" Aeson..= uncertain])
-        expectError wrapped "Unknown field 'cfg.timout' (did you mean 'cfg.timeout'?)"
-
     -- legalese/l4-ide#1390, assumed, not ruled, 2026-12-26 (GM, for Meng;
     -- decided by Claude, pending Meng's review): an argument that matches no
-    -- input is no longer ignored in silence. Where an input left out takes its
-    -- default it is refused as review M1 refuses it (the test above); with
-    -- presumption hard it is refused wherever it is; otherwise the answer is
-    -- what it was and carries a `warnings` entry for each such name, which is
-    -- left out of the JSON when there is none.
+    -- input is no longer ignored in silence. With presumption hard it is refused
+    -- wherever it is; otherwise the answer is what it was and carries a
+    -- `warnings` entry for each such name, which is left out of the JSON when
+    -- there is none.
     describe "an argument that matches no input (legalese/l4-ide#1390)" do
       let scaleSource =
             [ ("scale.l4", Text.unlines
@@ -2353,44 +2010,55 @@ spec = describe "integration" do
     -- Review M2 (decided overnight 2026-10-02, pending Meng's review): {} on
     -- a record input is null, so it is refused by name, as in l4 batch.
     it "refuses {} on a record input by name" do
-      withServiceFromSources "ty-rec-empty" [("budget.l4", recordWrapJL4)] \baseUrl mgr -> do
+      withServiceFromSources "ty-rec-empty" [("budget.l4", Text.unlines
+        [ "DECLARE Config HAS"
+        , "  timeout IS A NUMBER"
+        , "  retries IS A NUMBER"
+        , ""
+        , "@export default budget"
+        , "GIVEN cfg IS A Config"
+        , "      `unused flag` IS A BOOLEAN"
+        , "GIVETH A NUMBER"
+        , "budget MEANS cfg's timeout PLUS cfg's retries"
+        ])] \baseUrl mgr -> do
         resp <- evalFunction baseUrl mgr "ty-rec-empty" "budget"
           (args ["cfg" Aeson..= Aeson.object [], "unused flag" Aeson..= False])
         expectError resp "Field 'cfg' is {}, which means the value is not known: supply a value"
 
-    -- Review code #3: the "took its default" registry is per evaluation, so
+    -- Review code #3: the "presumed" registry is per evaluation, so
     -- concurrent requests on one cached deployment cannot see each other's.
     it "keeps presumed apart across concurrent requests" do
-      withServiceFromSources "ty-concurrent" [("capacity.l4", sectionSecondJL4)] \baseUrl mgr -> do
+      withServiceFromSources "ty-concurrent" [("premium.l4", maybeHardJL4)] \baseUrl mgr -> do
         let request i =
-              let adult = even (i :: Int)
-              in ( adult
-                 , args ["is adult" Aeson..= adult, "unused flag" Aeson..= (if i `mod` 3 == 0 then uncertain else Aeson.Bool False)] )
+              let given = even (i :: Int)
+              in ( given
+                 , args (["unused flag" Aeson..= (if i `mod` 3 == 0 then uncertain else Aeson.Bool False)]
+                         <> [ "premium" Aeson..= (7 :: Int) | given ]) )
         results <- forConcurrently [1 .. 24] \i -> do
-          let (adult, body) = request i
-          resp <- evalFunction baseUrl mgr "ty-concurrent" "may contract" body
-          pure (adult, Aeson.decode (responseBody resp) :: Maybe SimpleResponse)
-        forM_ results \(adult, r) -> case r of
+          let (given, body) = request i
+          resp <- evalFunction baseUrl mgr "ty-concurrent" "premium due" body
+          pure (given, Aeson.decode (responseBody resp) :: Maybe SimpleResponse)
+        forM_ results \(given, r) -> case r of
           Just (SimpleResponse rwr) ->
             (Map.lookup "value" rwr.fnResult, rwr.presumed) `shouldBe`
-              (Just (FnLitBool adult), [ "has capacity" | adult ])
+              (Just (FnLitInt (if given then 7 else 0)), [ "premium" | not given ])
           other -> expectationFailure ("Expected an answer, got: " <> show other)
 
     it "carries presumed on each case of the batch endpoint" do
-      withServiceFromSources "ty-batch" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
+      withServiceFromSources "ty-batch" [("premium.l4", maybeHardJL4)] \baseUrl mgr -> do
         let body = Aeson.object
               [ "outcomes" Aeson..= ([] :: [Text])
               , "cases" Aeson..=
-                  [ Aeson.object ["@id" Aeson..= (1 :: Int), "is adult" Aeson..= True, "unused flag" Aeson..= False]
-                  , Aeson.object ["@id" Aeson..= (2 :: Int), "is adult" Aeson..= True, "unused flag" Aeson..= False, "has capacity" Aeson..= False]
+                  [ Aeson.object ["@id" Aeson..= (1 :: Int), "unused flag" Aeson..= False]
+                  , Aeson.object ["@id" Aeson..= (2 :: Int), "unused flag" Aeson..= False, "premium" Aeson..= (7 :: Int)]
                   ]
               ]
-        req <- buildJsonPost (baseUrl <> "/deployments/ty-batch/functions/may%20contract/evaluation/batch") body
+        req <- buildJsonPost (baseUrl <> "/deployments/ty-batch/functions/premium%20due/evaluation/batch") body
         resp <- httpLbs req mgr
         statusCode' resp `shouldBe` 200
         case Aeson.decode (responseBody resp) :: Maybe BatchResponse of
           Nothing -> expectationFailure ("Failed to decode batch response: " <> show (responseBody resp))
-          Just batch -> map (\c -> c.presumed) batch.cases `shouldBe` [["has capacity"], []]
+          Just batch -> map (\c -> c.presumed) batch.cases `shouldBe` [["premium"], []]
 
   describe "a BOOLEAN ASSUME left uncertain on the wrapper path (smucclaw/l4-ide#992)" do
     -- A {} anywhere in a request sends it through the generated wrapper.
@@ -5156,9 +4824,12 @@ spec = describe "integration" do
       -- the same answer, or none, and never "not a known record"
       restarted `shouldBe` fresh
 
-  describe "a TYPICALLY default in the reasoning tree (W8 of TYPICALLY-ONE-BEHAVIOUR-SPEC)" do
-    let uncertain = Aeson.object []
-        args kvs = Aeson.object ["arguments" Aeson..= Aeson.object kvs]
+  -- TYPICALLY is removed, so the tests that showed a default in the reasoning tree were deleted with it.
+  -- They covered a section, rule or record-field default read on the direct and the wrapper path, and a default read only when the result is written out.
+  -- They covered where a default was declared, a truncated trace, a rule's own JSONDECODE default, and a trace that was not asked for.
+  -- What stays is the one presumption left: a MAYBE left out is NOTHING, and the tree says so for exactly the inputs `presumed` lists.
+  describe "a MAYBE left out in the reasoning tree (W8 of TYPICALLY-ONE-BEHAVIOUR-SPEC, after TYPICALLY was removed)" do
+    let args kvs = Aeson.object ["arguments" Aeson..= Aeson.object kvs]
         traced deployId fnName body = \baseUrl mgr -> do
           req <- buildJsonPost
             (baseUrl <> "/deployments/" <> Text.unpack deployId <> "/functions/" <> Text.unpack fnName <> "/evaluation?trace=full")
@@ -5167,198 +4838,31 @@ spec = describe "integration" do
         -- every node of the tree
         nodes :: Reasoning -> [Reasoning]
         nodes r = r : concatMap nodes r.children
-        -- the nodes that say a default took effect, as (code, what it says, its value)
-        events :: ResponseWithReason -> [(Text, Text, Text)]
+        -- the nodes that say a presumption took effect, as (code, what it says)
+        events :: ResponseWithReason -> [(Text, Text)]
         events r =
-          [ (code, said, result)
+          [ (code, said)
           | n <- nodes r.reasoning
-          , said : result : _ <- [n.explanation]
+          , said : _ <- [n.explanation]
           , "took its default" `Text.isInfixOf` said
           , code <- take 1 n.exampleCode
           ]
-        -- what the tree and the presumed list each say, which must be the same
-        -- defaults: the trace has an event for exactly those the answer rests on
-        agrees r = List.sort [code | (code, _, _) <- events r] `shouldBe` List.sort r.presumed
-        whenTraced check resp = assertSuccess resp \r -> check r >> agrees r
-        -- every (parent, child) pair of the tree
-        edges :: Reasoning -> [(Reasoning, Reasoning)]
-        edges r = [(r, k) | k <- r.children] <> concatMap edges r.children
-        -- where the author wrote a default, as the response must say it:
-        -- @file:line:from-to@, the line of the fixture that holds the needle
-        -- and the columns of the value after its TYPICALLY (the end is the
-        -- column after the value)
-        declaredAt :: Text -> Text -> Text -> Text -> Text
-        declaredAt file source needle value =
-          case [ (n, l) | (n, l) <- zip [1 :: Int ..] (Text.lines source), needle `Text.isInfixOf` l ] of
-            (n, l) : _ ->
-              let start = Text.length (fst (Text.breakOn ("TYPICALLY " <> value) l)) + Text.length "TYPICALLY " + 1
-              in file <> ":" <> Text.pack (show n) <> ":" <> Text.pack (show start) <> "-" <> Text.pack (show (start + Text.length value))
-            [] -> error ("no line of the fixture has " <> Text.unpack needle)
-        saidBy r = [said | (_, said, _) <- events r]
+        -- the trace has an event for exactly the inputs the answer rests on
+        agrees r = List.sort [code | (code, _) <- events r] `shouldBe` List.sort r.presumed
 
-    it "shows a section default on the direct path, with its value and where it was declared" do
-      withServiceFromSources "w8-sec" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-sec" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= False]) baseUrl mgr
-        whenTraced
-          (\r -> case events r of
-              [(code, said, result)] -> do
-                code `shouldBe` "has capacity"
-                said `shouldSatisfy` Text.isPrefixOf "has capacity took its default (declared at "
-                result `shouldBe` "Result: TRUE"
-              other -> expectationFailure ("expected one event, got " <> show other))
-          resp
-
-    it "shows it on the wrapper path too, under the input's own name" do
-      withServiceFromSources "w8-sec-wrap" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-sec-wrap" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain]) baseUrl mgr
-        whenTraced
-          (\r -> map (\(code, _, _) -> code) (events r) `shouldBe` ["has capacity"])
-          resp
-
-    it "shows a rule GIVEN's default, which the service filled at the root, on both paths" do
-      withServiceFromSources "w8-rule" [("capacity.l4", ruleDefaultJL4)] \baseUrl mgr -> do
-        direct <- traced "w8-rule" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= False]) baseUrl mgr
-        whenTraced (\r -> map (\(code, _, _) -> code) (events r) `shouldBe` ["has capacity"]) direct
-        wrapped <- traced "w8-rule" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain]) baseUrl mgr
-        whenTraced (\r -> map (\(code, _, _) -> code) (events r) `shouldBe` ["has capacity"]) wrapped
-
-    it "shows the fields of a record the request left out, by their path" do
-      withServiceFromSources "w8-record" [("budget.l4", recordDefaultJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-record" "budget" (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int)]]) baseUrl mgr
-        whenTraced
-          (\r -> List.sort [code | (code, _, _) <- events r] `shouldBe` ["cfg.colour", "cfg.timeout", "shade"])
-          resp
-
-    -- the positive controls: no default taken, none read, none shown
-    it "shows nothing for a default the rule never read, or one the request supplied" do
-      -- `is adult AND has capacity`: FALSE settles it before the default is read
-      withServiceFromSources "w8-none" [("capacity.l4", sectionSecondJL4)] \baseUrl mgr -> do
-        unread <- traced "w8-none" "may contract" (args ["is adult" Aeson..= False, "unused flag" Aeson..= False]) baseUrl mgr
-        whenTraced (\r -> events r `shouldBe` []) unread
-        unreadWrapped <- traced "w8-none" "may contract" (args ["is adult" Aeson..= False, "unused flag" Aeson..= uncertain]) baseUrl mgr
-        whenTraced (\r -> events r `shouldBe` []) unreadWrapped
-        -- and the same rule does show it, when it is read
-        read' <- traced "w8-none" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= False]) baseUrl mgr
-        whenTraced (\r -> length (events r) `shouldBe` 1) read'
-        supplied <- traced "w8-none" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= False, "has capacity" Aeson..= False]) baseUrl mgr
-        whenTraced (\r -> events r `shouldBe` []) supplied
-
-    -- Read only when the answer is written out, a default has no frame open
-    -- to hang from; it hangs on the expression that built the result.
-    it "shows a default that is read only when the result is written out" do
-      withServiceFromSources "w8-late" [("config.l4", echoRecordJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-late" "same config" (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int)]]) baseUrl mgr
-        whenTraced
-          (\r -> [code | (code, _, _) <- events r] `shouldBe` ["cfg.timeout"])
-          resp
-
-    -- The trace must survive a default wherever the default is read: a trace
-    -- that fails to post-process is replaced by one node saying so, which no
-    -- other assertion here would notice for these shapes.
-    it "keeps the trace when a default is read on the other paths, and shows it" do
-      let intact r = [n | n <- nodes r.reasoning, any (Text.isInfixOf "trace unavailable") n.explanation] `shouldBe` []
-          codes r = [code | (code, _, _) <- events r]
-      withServiceFromSources "w8-rec-wrap" [("budget.l4", recordWrapJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-rec-wrap" "budget"
-          (args ["cfg" Aeson..= Aeson.object ["retries" Aeson..= (2 :: Int)], "unused flag" Aeson..= uncertain]) baseUrl mgr
-        whenTraced (\r -> intact r >> (codes r `shouldBe` ["cfg.timeout"])) resp
-      -- T6b: the trace shows every event, a rule's own decode included; and
-      -- since O1 condition 3 (DECODERRING, ruled 2026-10-11) presumed names that
-      -- one too, in both modes
-      withServiceFromSources "w8-own" [("own.l4", ownDecodeJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-own" "within limit" (args ["amount" Aeson..= (5 :: Int)]) baseUrl mgr
-        assertSuccess resp \r -> do
-          intact r
-          -- named as presumed names it, with the type the rules decoded
-          codes r `shouldBe` ["JSONDECODE Settings: limit"]
-          r.presumed `shouldBe` ["JSONDECODE Settings: limit"]
-      -- D7.3's NOTHING for a MAYBE left out has no TYPICALLY behind it, and says so
+    it "shows a MAYBE left out as NOTHING, for the input `presumed` names, and nothing for one the request supplied" do
       withServiceFromSources "w8-maybe" [("premium.l4", maybeHardJL4)] \baseUrl mgr -> do
         resp <- traced "w8-maybe" "premium due" (args ["unused flag" Aeson..= False]) baseUrl mgr
-        whenTraced
-          (\r -> do
-              intact r
-              [said | (_, said, _) <- events r] `shouldBe` ["premium took its default (a MAYBE left out is NOTHING)"])
-          resp
-      withServiceFromSources "w8-two" [("capacity.l4", twoDefaultsJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-two" "may contract" (args ["is adult" Aeson..= True]) baseUrl mgr
-        -- in the order they were read
-        whenTraced (\r -> intact r >> (codes r `shouldBe` ["has capacity", "of sound mind"])) resp
-
-    -- R8's "with the declaration line" must be the author's, on every path: the
-    -- wrapper is evaluated as the author's source followed by generated code,
-    -- and its range was the generated text's (review F2)
-    it "says where the default was declared, in the author's file and line, on every path" do
-      let capacity = declaredAt "capacity.l4" sectionBooleanJL4 "`has capacity`" "TRUE"
-          sentence what at = what <> " took its default (declared at " <> at <> ")"
-      withServiceFromSources "w8-at-sec" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        direct <- traced "w8-at-sec" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= False]) baseUrl mgr
-        whenTraced (\r -> saidBy r `shouldBe` [sentence "has capacity" capacity]) direct
-        wrapped <- traced "w8-at-sec" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain]) baseUrl mgr
-        whenTraced (\r -> saidBy r `shouldBe` [sentence "has capacity" capacity]) wrapped
-      -- a rule GIVEN's default: the wrapper's InputArgs record copies it
-      let rule = declaredAt "capacity.l4" ruleDefaultJL4 "`has capacity`" "TRUE"
-      withServiceFromSources "w8-at-rule" [("capacity.l4", ruleDefaultJL4)] \baseUrl mgr -> do
-        direct <- traced "w8-at-rule" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= False]) baseUrl mgr
-        whenTraced (\r -> saidBy r `shouldBe` [sentence "has capacity" rule]) direct
-        wrapped <- traced "w8-at-rule" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain]) baseUrl mgr
-        whenTraced (\r -> saidBy r `shouldBe` [sentence "has capacity" rule]) wrapped
-      -- directives above the default are not part of the wrapper's source, and
-      -- must not move the lines below them
-      withServiceFromSources "w8-at-lines" [("capacity.l4", directivesAboveDefaultJL4)] \baseUrl mgr -> do
-        wrapped <- traced "w8-at-lines" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain]) baseUrl mgr
-        whenTraced (\r -> saidBy r `shouldBe` [sentence "has capacity" (declaredAt "capacity.l4" directivesAboveDefaultJL4 "`has capacity`" "TRUE")]) wrapped
-
-    -- Review F1: a rule that runs while the answer is written out (the wrapper
-    -- returns JUST of it) shows the default under the step that read it, in the
-    -- trace of that run, and not as a sibling of the call that follows it.
-    it "hangs the event under the step that read the default on the wrapper path, not under its JUST" do
-      withServiceFromSources "w8-place" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        wrapped <- traced "w8-place" "may contract" (args ["is adult" Aeson..= True, "unused flag" Aeson..= uncertain]) baseUrl mgr
-        whenTraced
-          (\r -> do
-              [ (parent.exampleCode, kid.exampleCode)
-                | (parent, kid) <- edges r.reasoning, kid.exampleCode == ["has capacity"] ]
-                `shouldSatisfy` all (\(parentCode, _) -> not (any (Text.isPrefixOf "JUST OF") parentCode))
-              length (events r) `shouldBe` 1)
-          wrapped
-
-    -- Review N2: a trace is cut off at its display limit (10000 nodes), and the
-    -- step that read the default can be past the cut. The tree must still have
-    -- the node for every default that presumed lists.
-    it "shows a default that a truncated trace did not reach" do
-      withServiceFromSources "w8-truncated" [("rates.l4", truncatedTraceJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-truncated" "big then rate" (args ["k" Aeson..= (16 :: Int)]) baseUrl mgr
-        whenTraced
-          (\r -> do
-              -- the guard: the tree really was cut off
-              [n | n <- nodes r.reasoning, any (Text.isInfixOf "trace truncated") n.explanation]
-                `shouldSatisfy` (not . null)
-              r.presumed `shouldBe` ["the rate"]
-              [(code, result) | (code, _, result) <- events r] `shouldBe` [("the rate", "Result: 3")])
-          resp
-
-    -- Review F6: a node and an entry of presumed name the same default by the
-    -- same string, also for a field a rule's own decode filled
-    it "names a node as presumed does, for a default the rule's own decode filled" do
-      withServiceFromSources "w8-own-hard" [("own.l4", ownDecodeJL4)] \baseUrl mgr -> do
-        resp <- traced "w8-own-hard" "within limit"
-          (Aeson.object ["arguments" Aeson..= Aeson.object ["amount" Aeson..= (5 :: Int)], "presumption" Aeson..= ("hard" :: Text)])
-          baseUrl mgr
-        whenTraced
-          (\r -> do
-              r.presumed `shouldBe` ["JSONDECODE Settings: limit"]
-              [code | (code, _, _) <- events r] `shouldBe` r.presumed)
-          resp
-
-    it "leaves the reasoning empty when no trace was asked for, and says presumed all the same" do
-      withServiceFromSources "w8-quiet" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        resp <- evalFunction baseUrl mgr "w8-quiet" "may contract"
-          (args ["is adult" Aeson..= True, "unused flag" Aeson..= False])
         assertSuccess resp \r -> do
-          isEmptyReasoning r.reasoning `shouldBe` True
-          r.presumed `shouldBe` ["has capacity"]
+          [n | n <- nodes r.reasoning, any (Text.isInfixOf "trace unavailable") n.explanation] `shouldBe` []
+          [said | (_, said) <- events r] `shouldBe` ["premium took its default (a MAYBE left out is NOTHING)"]
+          r.presumed `shouldBe` ["premium"]
+          agrees r
+        given <- traced "w8-maybe" "premium due" (args ["unused flag" Aeson..= False, "premium" Aeson..= (7 :: Int)]) baseUrl mgr
+        assertSuccess given \r -> do
+          events r `shouldBe` []
+          r.presumed `shouldBe` []
+          agrees r
 
   describe "evaluation with trace" do
     it "includes reasoning when trace=full" do
@@ -6038,8 +5542,8 @@ spec = describe "integration" do
       -- assumed, not ruled: an arguments that is not an input of the function
       -- is refused, naming it and saying where the inputs go. It used to be left
       -- out, so that {"arguments": {"m": 7}} on a rule whose only input is a
-      -- MAYBE or has a default was answered from what was left (NOTHING, the
-      -- default) with a success.
+      -- MAYBE or had a TYPICALLY default was answered from what was left (NOTHING,
+      -- the default) with a success.
       describe "an arguments that is not one of its inputs" do
         let refusesWrapper what source ruleFn inputs = it what do
               withServiceFromSources "mcp-stray-arguments" source \baseUrl mgr -> do
@@ -6057,15 +5561,15 @@ spec = describe "integration" do
               , "    WHEN JUST p THEN p"
               , "    WHEN NOTHING THEN 0"
               ])]
-            defaulted = [("defaulted.l4", Text.unlines
-              [ "@export default five unless said"
-              , "GIVEN d IS A NUMBER TYPICALLY 5"
+            required = [("required.l4", Text.unlines
+              [ "@export default five more"
+              , "GIVEN d IS A NUMBER"
               , "GIVETH A NUMBER"
-              , "DECIDE `five unless said` IS d"
+              , "DECIDE `five more` IS d PLUS 5"
               ])]
         refusesWrapper "is refused on a rule whose only input is a MAYBE" maybeOnly "seven or nothing"
           (Aeson.object ["arguments" Aeson..= Aeson.object ["m" Aeson..= (7 :: Int)]])
-        refusesWrapper "is refused on a rule whose only input has a default" defaulted "five unless said"
+        refusesWrapper "is refused on a rule whose only input is required" required "five more"
           (Aeson.object ["arguments" Aeson..= Aeson.object ["d" Aeson..= (7 :: Int)]])
         refusesWrapper "is refused beside inputs that are given at the top level" doubleSource doubleFn
           (Aeson.object ["n" Aeson..= (3 :: Int), "arguments" Aeson..= Aeson.object ["n" Aeson..= (99 :: Int)]])
@@ -6083,8 +5587,9 @@ spec = describe "integration" do
     -- "presumption" and "evalBackend" from its body, so a startTime or events
     -- beside them is not read. MCP and a batch case carry the inputs at the top
     -- level, so there they are arguments the rule does not have, and an unknown
-    -- argument is ignored, except where an input left out takes its default,
-    -- where it is refused naming the nearest input (review M1, 2026-10-02).
+    -- argument is ignored.
+    -- Review M1 (2026-10-02) refused it where an input left out took its TYPICALLY default, naming the nearest input.
+    -- TYPICALLY is gone, so a MAYBE left out is answered on all three surfaces.
     describe "a startTime or events sent to a rule with no input of that name" do
       let ordinaryId = "stray-trace-ordinary"
           ordinaryFn = "double it" :: Text
@@ -6094,13 +5599,16 @@ spec = describe "integration" do
             , "GIVETH A NUMBER"
             , "DECIDE `double it` IS n TIMES 2"
             ])]
-          defaultedId = "stray-trace-defaulted"
-          defaultedFn = "five unless said" :: Text
-          defaultedSource = [("defaulted.l4", Text.unlines
+          maybeId = "stray-trace-maybe"
+          maybeFn = "five unless said" :: Text
+          maybeSource = [("maybe.l4", Text.unlines
             [ "@export default five unless said"
-            , "GIVEN d IS A NUMBER TYPICALLY 5"
+            , "GIVEN d IS A MAYBE NUMBER"
             , "GIVETH A NUMBER"
-            , "DECIDE `five unless said` IS d"
+            , "`five unless said` MEANS"
+            , "  CONSIDER d"
+            , "    WHEN JUST x THEN x"
+            , "    WHEN NOTHING THEN 5"
             ])]
           withOrdinary = withServiceFromSources ordinaryId ordinarySource
           n k = ["n" Aeson..= (k :: Int)] :: [Pair]
@@ -6137,20 +5645,17 @@ spec = describe "integration" do
             [caseOf 1 (n 1), caseOf 2 (n 2 <> ["startTime" Aeson..= (0 :: Int), "events" Aeson..= [event]]), caseOf 3 (n 3)]
           map answered answers `shouldBe` [valueOf 2, valueOf 4, valueOf 6]
 
-      -- The one place the surfaces differ: where a default is taken, MCP and a
-      -- batch refuse an argument the rule does not have, and /evaluation, which
-      -- never reads a startTime beside "arguments", answers.
-      it "is refused by name on MCP and in a batch where a default is taken, and not read on REST" do
-        withServiceFromSources defaultedId defaultedSource \baseUrl mgr -> do
+      -- Where a MAYBE is left out, REST never reads a startTime beside "arguments", and MCP and a batch carry it as an argument the rule does not have.
+      -- All three answer, with the MAYBE as NOTHING.
+      it "is answered where a MAYBE is left out, on REST, on MCP and in a batch" do
+        withServiceFromSources maybeId maybeSource \baseUrl mgr -> do
           let stray = ["startTime" Aeson..= (0 :: Int)] :: [Pair]
-          viaRest <- askRest baseUrl mgr defaultedId defaultedFn [] stray
-          answered viaRest `shouldBe` valueOf 5
-          viaMcp <- askMcpWith baseUrl mgr defaultedId defaultedFn (Aeson.object stray)
-          viaBatch <- askBatch baseUrl mgr defaultedId defaultedFn [] stray
-          for_ [("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
-            case answer of
-              Left msg -> (surface :: String, "Unknown parameter 'startTime' (did you mean 'd'?)" `Text.isInfixOf` msg) `shouldBe` (surface, True)
-              Right r -> expectationFailure (surface <> ": answered, not refused: " <> show r)
+          viaRest <- askRest baseUrl mgr maybeId maybeFn [] stray
+          viaMcp <- askMcpWith baseUrl mgr maybeId maybeFn (Aeson.object stray)
+          viaBatch <- askBatch baseUrl mgr maybeId maybeFn [] stray
+          for_ [("REST", viaRest), ("MCP", viaMcp), ("batch", viaBatch)] \(surface, answer) ->
+            (surface :: String, answered answer) `shouldBe` (surface, valueOf 5)
+
   describe "state graphs" do
     it "returns empty list for a boolean-only module" do
       withServiceFromSources "sg-empty" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
@@ -6351,11 +5856,15 @@ spec = describe "integration" do
 
   -- U3 option A (bench ruling 2026-11-17): MCP reads the reserved @presumption@
   -- argument that @/evaluation@ and @l4 batch@ read, on every function tool.
+  -- A left-out input takes no default now (TYPICALLY is gone).
+  -- A MAYBE left out is NOTHING while presumption is soft, and a refusal while it is hard.
+  -- An input that is required is refused under both.
   describe "the MCP presumption switch (U3 option A)" do
     let name = Aeson.Key.fromText
         hardArg = "presumption" Aeson..= ("hard" :: Text)
         asked baseUrl mgr did fn pairs = askMcpFull baseUrl mgr did fn (Aeson.object pairs)
-        capacityInputs = ["is adult" Aeson..= True, "unused flag" Aeson..= False] :: [Pair]
+        premiumSource = [("premium.l4", maybeHardJL4)]
+        premiumInputs = ["unused flag" Aeson..= False] :: [Pair]
         refusedWith what answer needle = case answer of
           Left msg -> (what :: String, needle `Text.isInfixOf` msg) `shouldBe` (what, True)
           Right r -> expectationFailure (what <> " was answered, not refused: " <> show r.fnResult)
@@ -6369,25 +5878,34 @@ spec = describe "integration" do
           , "`may proceed` MEANS presumption AND `other flag`"
           ])]
 
-    it "takes a default when the call sends no presumption, or soft, and lists it" do
-      withServiceFromSources "mcp-soft" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        left <- asked baseUrl mgr "mcp-soft" "may contract" capacityInputs
-        presumedOf left `shouldBe` Right (Just (FnLitBool True), ["has capacity"])
-        soft <- asked baseUrl mgr "mcp-soft" "may contract" ("presumption" Aeson..= ("soft" :: Text) : capacityInputs)
-        presumedOf soft `shouldBe` Right (Just (FnLitBool True), ["has capacity"])
+    it "takes a MAYBE left out as NOTHING when the call sends no presumption, or soft, and lists it" do
+      withServiceFromSources "mcp-soft" premiumSource \baseUrl mgr -> do
+        left <- asked baseUrl mgr "mcp-soft" "premium due" premiumInputs
+        presumedOf left `shouldBe` Right (Just (FnLitInt 0), ["premium"])
+        soft <- asked baseUrl mgr "mcp-soft" "premium due" ("presumption" Aeson..= ("soft" :: Text) : premiumInputs)
+        presumedOf soft `shouldBe` Right (Just (FnLitInt 0), ["premium"])
         -- null is a key left out, as in HTTP
-        nulled <- asked baseUrl mgr "mcp-soft" "may contract" ("presumption" Aeson..= Aeson.Null : capacityInputs)
-        presumedOf nulled `shouldBe` Right (Just (FnLitBool True), ["has capacity"])
+        nulled <- asked baseUrl mgr "mcp-soft" "premium due" ("presumption" Aeson..= Aeson.Null : premiumInputs)
+        presumedOf nulled `shouldBe` Right (Just (FnLitInt 0), ["premium"])
 
-    it "refuses a left-out input under hard, naming it, as HTTP does" do
-      withServiceFromSources "mcp-hard" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        viaMcp <- asked baseUrl mgr "mcp-hard" "may contract" (hardArg : capacityInputs)
-        refusedWith "MCP" viaMcp "'has-capacity': missing required parameter"
-        viaRest <- askRest baseUrl mgr "mcp-hard" "may contract" capacityInputs [hardArg]
-        either (Text.isInfixOf "'has capacity': missing required parameter") (const False) viaRest `shouldBe` True
+    it "refuses a left-out MAYBE input under hard, naming it, as HTTP does" do
+      withServiceFromSources "mcp-hard" premiumSource \baseUrl mgr -> do
+        viaMcp <- asked baseUrl mgr "mcp-hard" "premium due" (hardArg : premiumInputs)
+        refusedWith "MCP" viaMcp "a MAYBE left out is NOTHING only while presumption is soft"
+        viaRest <- askRest baseUrl mgr "mcp-hard" "premium due" premiumInputs [hardArg]
+        either (Text.isInfixOf "a MAYBE left out is NOTHING only while presumption is soft") (const False) viaRest `shouldBe` True
         -- and a call that gives the input is answered under hard, listing nothing
-        given <- asked baseUrl mgr "mcp-hard" "may contract" (hardArg : "has capacity" Aeson..= True : capacityInputs)
-        presumedOf given `shouldBe` Right (Just (FnLitBool True), [])
+        given <- asked baseUrl mgr "mcp-hard" "premium due" (hardArg : "premium" Aeson..= (7 :: Int) : premiumInputs)
+        presumedOf given `shouldBe` Right (Just (FnLitInt 7), [])
+
+    it "refuses an input that is required and left out, naming it, under soft and under hard" do
+      withServiceFromSources "mcp-required" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
+        let inputs = ["is adult" Aeson..= True, "unused flag" Aeson..= False] :: [Pair]
+        let refusal = "{\"contents\":{\"contents\":\"Parameter 'has-capacity': missing required parameter\",\"tag\":\"InterpreterError\"},\"report\":\"default\",\"tag\":\"Error\"}"
+        soft <- asked baseUrl mgr "mcp-required" "may contract" inputs
+        either id (const "answered") soft `shouldBe` refusal
+        hardAsk <- asked baseUrl mgr "mcp-required" "may contract" (hardArg : inputs)
+        either id (const "answered") hardAsk `shouldBe` refusal
 
     it "refuses a left-out MAYBE input under hard, and takes NOTHING under soft" do
       withServiceFromSources "mcp-maybe" [("premium.l4", maybeHardJL4)] \baseUrl mgr -> do
@@ -6397,10 +5915,10 @@ spec = describe "integration" do
         refusedWith "MCP" hardAsk "a MAYBE left out is NOTHING only while presumption is soft"
 
     it "refuses a value that is not soft or hard, naming it, instead of reading it as soft" do
-      withServiceFromSources "mcp-bad" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        medium <- asked baseUrl mgr "mcp-bad" "may contract" ("presumption" Aeson..= ("medium" :: Text) : capacityInputs)
+      withServiceFromSources "mcp-bad" premiumSource \baseUrl mgr -> do
+        medium <- asked baseUrl mgr "mcp-bad" "premium due" ("presumption" Aeson..= ("medium" :: Text) : premiumInputs)
         refusedWith "medium" medium "presumption must be \"soft\" or \"hard\", not \"medium\""
-        flag <- asked baseUrl mgr "mcp-bad" "may contract" ("presumption" Aeson..= True : capacityInputs)
+        flag <- asked baseUrl mgr "mcp-bad" "premium due" ("presumption" Aeson..= True : premiumInputs)
         refusedWith "true" flag "presumption must be \"soft\" or \"hard\", not true"
 
     -- A hard request put where it is not read used to be dropped and answered
@@ -6408,15 +5926,15 @@ spec = describe "integration" do
     -- and the message says where the key goes.
     describe "a presumption in the wrong place" do
       it "beside arguments in the request's params, the shape of an HTTP body, is refused on a flat tool" do
-        withServiceFromSources "mcp-misplace-params" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-          answered <- askMcpFullParams baseUrl mgr "mcp-misplace-params" "may contract" [hardArg]
-            (Aeson.object capacityInputs)
+        withServiceFromSources "mcp-misplace-params" premiumSource \baseUrl mgr -> do
+          answered <- askMcpFullParams baseUrl mgr "mcp-misplace-params" "premium due" [hardArg]
+            (Aeson.object premiumInputs)
           refusedWith "params" answered "presumption was sent beside `arguments` in the request's params"
           refusedWith "params, flat" answered "with the rule's inputs"
           -- a null there is a key left out, as it is in HTTP
-          nulled <- askMcpFullParams baseUrl mgr "mcp-misplace-params" "may contract" ["presumption" Aeson..= Aeson.Null]
-            (Aeson.object capacityInputs)
-          presumedOf nulled `shouldBe` Right (Just (FnLitBool True), ["has capacity"])
+          nulled <- askMcpFullParams baseUrl mgr "mcp-misplace-params" "premium due" ["presumption" Aeson..= Aeson.Null]
+            (Aeson.object premiumInputs)
+          presumedOf nulled `shouldBe` Right (Just (FnLitInt 0), ["premium"])
 
     it "is advertised on every function tool, optional, as soft or hard" do
       let advertised schema =
@@ -6431,18 +5949,18 @@ spec = describe "integration" do
           enumOf = \case
             Just (Just (Aeson.Object p)) -> Aeson.KeyMap.lookup "enum" p
             _ -> Nothing
-      withServiceFromSources "mcp-adv" [("capacity.l4", sectionBooleanJL4)] \baseUrl mgr -> do
-        flatSchema <- mcpToolInputSchema baseUrl mgr "mcp-adv" "may contract"
+      withServiceFromSources "mcp-adv" premiumSource \baseUrl mgr -> do
+        flatSchema <- mcpToolInputSchema baseUrl mgr "mcp-adv" "premium due"
         let (flatProp, flatRequired) = advertised flatSchema
         enumOf flatProp `shouldBe` Just (Aeson.toJSON (["soft", "hard"] :: [Text]))
         flatRequired `shouldNotContain` ["presumption"]
         (flatProp >>= id) `shouldBe` Just presumptionSchema
 
     it "reaches a task started while the deployment compiles" do
-      withCompilingService "mcp-task" [("capacity.l4", sectionBooleanJL4)] \compiling ready baseUrl mgr -> do
-        hardAnswer <- askMcpTask baseUrl mgr "mcp-task" "may contract" compiling ready
-          (Aeson.object (hardArg : capacityInputs))
-        either (Text.isInfixOf "missing required parameter") (const False) hardAnswer `shouldBe` True
+      withCompilingService "mcp-task" premiumSource \compiling ready baseUrl mgr -> do
+        hardAnswer <- askMcpTask baseUrl mgr "mcp-task" "premium due" compiling ready
+          (Aeson.object (hardArg : premiumInputs))
+        either (Text.isInfixOf "a MAYBE left out is NOTHING only while presumption is soft") (const False) hardAnswer `shouldBe` True
 
     describe "a rule with an input named presumption" do
       it "is not listed as a flat tool, and a call to it is refused naming the input" do
@@ -9294,15 +8812,6 @@ reportOfText :: Text -> Maybe Text
 reportOfText t = case Aeson.decode (LBS.fromStrict (Text.Encoding.encodeUtf8 t)) of
   Just (Aeson.Object o) | Just (Aeson.String r) <- Aeson.KeyMap.lookup "report" o -> Just r
   _ -> Nothing
-
--- | The @presumed@ list an MCP tool result's text states, the text being an
--- encoded evaluation response.
-presumedOfText :: Text -> Maybe [Text]
-presumedOfText t = do
-  Aeson.Object o <- Aeson.decode (LBS.fromStrict (Text.Encoding.encodeUtf8 t))
-  Aeson.Object c <- Aeson.KeyMap.lookup "contents" o
-  Aeson.Array ps <- Aeson.KeyMap.lookup "presumed" c
-  pure [ p | Aeson.String p <- toList ps ]
 
 -- | Whether an MCP @tools/call@ result is an error, and its first text.
 mcpToolText :: LBS.ByteString -> Maybe (Bool, Text)

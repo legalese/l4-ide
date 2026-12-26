@@ -422,6 +422,10 @@ batchTyDecodeJson        = fixtureDir </> "batch-typically-decode.json"
 renderEmptyRecordFixture :: FilePath
 renderEmptyRecordFixture = fixtureDir </> "render-empty-record.l4"
 
+-- | A record whose fields carry an @\@nlg@ wording, read in a rule's sentence.
+renderRecordFieldGlossFixture :: FilePath
+renderRecordFieldGlossFixture = fixtureDir </> "render-record-field-gloss.l4"
+
 -- | Typechecks cleanly; every @#ASSERT@ in it RAISES instead of deciding.
 assertRaisesFixture :: FilePath
 assertRaisesFixture = fixtureDir </> "assert-raises.l4"
@@ -1418,6 +1422,7 @@ coreFixtures =
   , assertRaisesFixture, assertAssumedFixture, evalAssumedFixture
   , multiClauseRenderFixture
   , renderEmptyRecordFixture
+  , renderRecordFieldGlossFixture
   , batchTyDecodeSpelling, batchTyDecodeTwoSections, batchTyDecodeHeading, batchTyDecodeImport, batchTyDecodeJson
   , batchClauses, batchClausesCapture, batchClausesColours, batchClausesBooleans
   , batchClausesDitto, batchClausesDittoHead, batchClausesFixity, batchClausesTabs
@@ -2027,6 +2032,18 @@ spec bin = do
       ls `shouldSatisfy` ("    - n \8212 1" `elem`)
       sout `shouldNotSatisfy` ("where" `isInfixOf`)
       sout `shouldNotSatisfy` ("is a Marker with" `isInfixOf`)
+
+  -- The @nlg wording of a record's field is what a rule's sentence calls the
+  -- field. The pair of fixtures that pinned this beside a TYPICALLY default is gone
+  -- with TYPICALLY, so it is pinned here on its own.
+  describe "l4 render, the @nlg wording of a record's fields" $ do
+    it "reads a field by its wording in the rule's sentence, and not by its own name" $ do
+      Output code sout _ <- runL4 bin ["render", "--format", "text", renderRecordFieldGlossFixture]
+      code `shouldBe` ExitSuccess
+      let ls = map (filter (/= '\r')) (lines sout)
+      ls `shouldSatisfy` any ("(a) the applicant's age in years is at least 18; and" `isInfixOf`)
+      ls `shouldSatisfy` any ("(b) the applicant lives here." `isInfixOf`)
+      sout `shouldNotSatisfy` ("the applicant's age is" `isInfixOf`)
 
     it "says the record's name in the HTML document too" $ do
       Output code sout _ <- runL4 bin ["render", "--format", "html", renderEmptyRecordFixture]

@@ -4941,7 +4941,10 @@ drgGeneral
 drgGeneral vfs adjust flavor mkName src = case checkWithImports vfs src of
   Left errs -> error ("source failed to parse: " <> show errs)
   Right tc
-    | errs@(_ : _) <- filter ((== SError) . TC.severity) tc.tcdErrors ->
+    -- The errors that say TYPICALLY has been removed are stepped over: the checker
+    -- goes on as if the default had been kept, and the lowering under test reads
+    -- that default until the change that removes it from the lowering.
+    | errs@(_ : _) <- filter (\ e -> TC.severity e == SError && not (TC.isTypicallyRemoval e.kind)) tc.tcdErrors ->
         error
           ( "source failed to typecheck: "
               <> Text.unpack (Text.unlines (concatMap TC.prettyCheckErrorWithContext errs))

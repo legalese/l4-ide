@@ -1,13 +1,14 @@
--- | Black-box tests of the deprecation warnings for @TYPICALLY@ and @WITHAL@
--- ('L4.TypeCheck.Types.DeprecatedTypically'): @l4 check@ gives one for each
--- clause, with the code, the words that say it is deprecated and the manual's
--- address; and @l4 batch@, which checks the author's source again with a
--- wrapper after it that declares the inputs' defaults with a @TYPICALLY@ of its
--- own, gives none of them in a row's @diagnostics@, neither when the row is
--- answered nor when the program fails to check.
--- The fixtures no longer write a @TYPICALLY@, so what is left here is that a program that does not check gives its own error under @l4 batch@.
--- The checks that need the clause (the warnings of @l4 check@, an answered row) went with the fixtures that wrote it. The same filter is tested
--- below the CLI, where it is made, in @jl4-lsp@'s @DiagnosticCodesSpec@.
+-- | Black-box tests of the errors that say @TYPICALLY@ and @WITHAL@ have been
+-- removed ('L4.TypeCheck.Types.TypicallyRemoved'): the author's file gives one
+-- for each clause under @l4 check@ (the fixtures of @jl4/examples/not-ok/tc@
+-- pin their words), and @l4 batch@, which checks the author's source again
+-- with a wrapper after it that declares the inputs' defaults with a
+-- @TYPICALLY@ of its own, gives none of them in a row's @diagnostics@, neither
+-- when the row is answered nor when the program fails to check.
+-- The fixtures here no longer write a @TYPICALLY@, so what is left is that a
+-- program that does not check gives its own error under @l4 batch@, and no
+-- text about a removed word. The same filter is tested below the CLI, where it
+-- is made, in @jl4-lsp@'s @DiagnosticCodesSpec@.
 module CliTest.DeprecatedTypically (spec, fixtures) where
 
 import qualified Data.Aeson as Aeson
