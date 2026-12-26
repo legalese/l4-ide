@@ -135,6 +135,18 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **The arguments are not compared.**
   `pay _` asks about every payment, not about a payment of a given amount.
 - **A permission that merely lapsed is not a repair** (Meng, card CURED, condition 1, 2026-12-26): a failure whose reparation is a `MAY` that nobody took up is `UNCURED`, and `REPAIRED` is false.
+- **The acts done on the side of an `ROR` that lost still count** for `PERFORMED`, `EXERCISED`, `LAPSED`, `KEPT` and `VIOLATED`.
+  In `(PARTY Alice MUST a0 WITHIN 5 HENCE …) ROR (PARTY Bob MUST a2 WITHIN 5)`, with `a0` done at 1 and Bob's `a2` at 2, `PERFORMED (PARTY Alice MUST a0)` is true: the act was done, whatever became of the other alternative.
+  NORM-LOG-SPEC N18 leaves the dropped alternative's entries out of the plain `RECALL`, the counts of failures and of outstanding norms, and cures; it does not name these five words, which did not exist.
+  Assumed, not ruled, and asked of Meng; the words about failure refuse where the answer would depend on the side that lost.
+- **A breach armed by the group deadline of an `EVERY` barrier counts from the deadline, not from the event that showed the miss** (NORM-LOG-SPEC N8, "Not built").
+  A read as at the deadline then sees a compound that the breach decided as already decided, and `OUTSTANDING`, `UNCURED` and `REPAIRED` can answer differently from the specification: `(ev1) ROR (ev2)` where `ev1` is `EVERY p IN (LIST Bob, Alice) DO a1 WITHIN 4 ONCE ALL HAVE WITHIN 1 HENCE FULFILLED LEST BREACH BY Bob`, `ev2` a barrier of `DO a0 WITHIN 1`, `WAITUNTIL 2`, and `OUTSTANDING (PARTY _ MUST a1) AS OF 1` answers false where the instant of the miss makes it true.
+  A second program written from the specification found 88 such reads in the 49,709 reads it made of contracts with a barrier; none in contracts without one.
+  Not built, and recorded as legalese/l4-ide#1445.
+- **A reparation that is a `SHANT`, once it is broken, is `UNCURED`, whoever broke it, even when its own `LEST` is the literal `FULFILLED`.**
+  `PARTY Bob MUST a0 WITHIN 1 LEST FULFILLED` is `REPAIRED`, but `PARTY Bob MUST a0 WITHIN 1 LEST (PARTY Bob SHANT a1 LEST FULFILLED)` with Bob doing `a1` is not, and the same with Alice doing it.
+  A violated `SHANT` with nothing armed after it reads as a breach, and the log does not say whether that is because it had no `LEST` or because its `LEST` was `FULFILLED`.
+  Assumed, not ruled, and asked of Meng: the two should answer alike, and which way is open.
   Before 2026-12-26 a lapse counted as a cure, because a `MAY` that is not exercised is not a breach (decided by Claude 2026-11-24).
   A `SHANT` reparation that was kept still counts, which is assumed, not ruled.
 - **Not covered by the two words about a failure**: a waiver by the other party, a payment by a guarantor (the reparation must be fulfilled by the party that failed), and a failure that went straight to a breach, which has nothing to repair it with and so is `UNCURED`.
