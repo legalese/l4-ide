@@ -32,64 +32,26 @@ scaling = describe "a chain with one undefined name" $ do
   -- changes, as the ratio between a chain of 16 terms and one of 8. Linear
   -- cost gives a ratio near 2 and doubling per term gives 256; the test
   -- fails at 8.
+  --
+  -- The last three doubled for another reason (legalese/l4-ide#1250): with a library
+  -- imported the operator has two meanings or more, none of them fits a chain
+  -- with an error at the bottom, and each checked its arguments again, in every
+  -- link of the chain. A call with an argument that can come out as nothing is now
+  -- checked once ('L4.TypeCheck.appCandidateFilter').
   mapM_ chainScales
-    [ ("AND, the name last", andChain, Nothing)
-    , ("OR, the name last", orChain, Nothing)
-    , ("PLUS, the name first", plusChain, Nothing)
-    , ("a nest of `=` over `<`, the name first", eqChain, Nothing)
-    , ("a function of two arguments, the name last", callChain, Nothing)
-    , ("PLUS with the prelude imported, the name first", plusPreludeChain, Just plusPreludeIssue)
-    , ("PLUS with daydate imported, the name first", plusDaydateChain, Just plusDaydateIssue)
-    , ("a nest of `=` over `<` with the prelude imported, the name first", eqPreludeChain, Just eqPreludeIssue)
+    [ ("AND, the name last", andChain)
+    , ("OR, the name last", orChain)
+    , ("PLUS, the name first", plusChain)
+    , ("a nest of `=` over `<`, the name first", eqChain)
+    , ("a function of two arguments, the name last", callChain)
+    , ("PLUS with the prelude imported, the name first", plusPreludeChain)
+    , ("PLUS with daydate imported, the name first", plusDaydateChain)
+    , ("a nest of `=` over `<` with the prelude imported, the name first", eqPreludeChain)
     ]
 
--- | Why the last three shapes above are not run, and where their cost is described.
---
--- With the prelude imported PLUS has two candidates, and when neither fits, the
--- fork over them checks the arguments again, and each of those forks again: a
--- nest of PLUS with an error at the bottom costs twice as much with each term
--- (legalese/l4-ide#1250). It is not the doubling in the rescue that this spec
--- is about, which is gone, and it is not new. This shape passed because every
--- check began by checking the prelude again, about 1 GB beside the 47 MB that
--- the chain of 8 costs above it, so 16 terms over 8 came to 5.7 on unstable
--- before #1224 and 7.0 with it (measured with `l4 check`, which pays for the
--- prelude as the check here then did). The check of an embedded library is now
--- shared by all that ask for it (main's #1189), the warm-up above pays for the
--- prelude, and the chains alone are measured: 43.6 MB for 8 terms and
--- 6,281.9 MB for 16, a ratio of 144. The bound stays as it is, and the example
--- runs again when the issue is fixed (take the 'Just' out of the list above).
-plusPreludeIssue :: String
-plusPreludeIssue =
-  "legalese/l4-ide#1250: with the prelude imported PLUS has two candidates, and a chain of them with an error at the bottom costs twice as much with each term (ratio 144 at 16 against 8 terms)"
-
--- The same growth is not only PLUS and the prelude (legalese/l4-ide#1250).
--- Measured 2026-12-23 with `l4 check` (bytes allocated above what the same file
--- allocates at one term, which includes checking the library):
---
--- * With daydate imported, which adds `__PLUS__` and `__MINUS__` of its own for
---   a DATE and a NUMBER, a NUMBER and a DATE, and two DATEs, a chain of PLUS
---   costs 72 MB at 6 terms, 359 MB at 8 and 2,826 MB at 10: between two and
---   three times as much with each term. Main grows the same way (57, 267 and
---   2,046 MB), so this one is not new either.
--- * With the prelude imported, a nest of `=` over `<` costs 36 MB at 6 terms,
---   98 MB at 8, 324 MB at 10 and 1,202 MB at 12: close to twice as much with
---   each term. The prelude overloads `__LT__` and the other comparisons for
---   MAYBE NUMBER. Main costs 5, 7, 9 and 11 MB at the same sizes, so this one
---   is new, and the nest without the prelude, above, does not see it.
---
--- Like the first, they run again when the issue is fixed.
-plusDaydateIssue :: String
-plusDaydateIssue =
-  "legalese/l4-ide#1250: with daydate imported PLUS has overloads of its own, and a chain of PLUS with an error at the bottom costs two to three times as much with each term (2,826 MB above the one-term cost at 10 terms, 359 MB at 8)"
-
-eqPreludeIssue :: String
-eqPreludeIssue =
-  "legalese/l4-ide#1250: with the prelude imported `<` has overloads, and a nest of `=` over `<` with an error at the bottom costs about twice as much with each term (1,202 MB above the one-term cost at 12 terms, 98 MB at 8); main does not"
-
-chainScales :: (String, Int -> Text, Maybe String) -> Spec
-chainScales (label, source, known) =
+chainScales :: (String, Int -> Text) -> Spec
+chainScales (label, source) =
   it ("is checked in time that does not double with each term: " <> label) $ do
-    mapM_ pendingWith known
     let allocated k = do
           src <- evaluate (source k)
           _ <- evaluate (Text.length src)
