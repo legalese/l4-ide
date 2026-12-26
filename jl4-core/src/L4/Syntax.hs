@@ -473,9 +473,9 @@ data LifecyclePoint
   | LifecycleDeadline  -- ^ @THE DEADLINE@
   | LifecycleArming    -- ^ @THE ARMING@
   | LifecycleInstant
-    -- ^ @THE TIME OF THE EVENT@: the contract clock at the point the
+    -- ^ @THE TIME OF THE ACTION@: the contract clock at the point the
     -- expression runs (NORM-LOG-SPEC N4, P2). Not an anchor: no @OF THE TIME
-    -- OF THE EVENT@, and 'lifecyclePointOfAnchor' never returns it. Available
+    -- OF THE ACTION@, and 'lifecyclePointOfAnchor' never returns it. Available
     -- inside a @PROVIDED@ guard, where it is the stamp of the event being
     -- matched. Spelled @THE INSTANT@ until the rename ruled on 2026-12-26
     -- (card STAMP); the old spelling still parses, to this constructor, and
@@ -508,18 +508,18 @@ lifecyclePointWords = \ case
   LifecycleJoin     -> "THE JOIN"
   LifecycleDeadline -> "THE DEADLINE"
   LifecycleArming   -> "THE ARMING"
-  LifecycleInstant  -> "THE TIME OF THE EVENT"
+  LifecycleInstant  -> "THE TIME OF THE ACTION"
 
 -- | The noun alone, as the identifier it is spelled like (@JOIN@,
 -- @DEADLINE@, @ARMING@): the nouns are not reserved words, so a program may
--- bind one of these names. The time of the event is five words and no
+-- bind one of these names. The time of the action is five words and no
 -- identifier, so only a backquoted name spelled out in full is hidden by it.
 lifecyclePointNoun :: LifecyclePoint -> Text
 lifecyclePointNoun = \ case
   LifecycleJoin     -> "JOIN"
   LifecycleDeadline -> "DEADLINE"
   LifecycleArming   -> "ARMING"
-  LifecycleInstant  -> "TIME OF THE EVENT"
+  LifecycleInstant  -> "TIME OF THE ACTION"
 
 -- | Context for inert element evaluation.
 -- Inert elements evaluate to the identity for their containing boolean operator.
