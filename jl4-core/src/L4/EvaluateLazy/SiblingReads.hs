@@ -481,6 +481,10 @@ divergence p q = listToMaybe [ s | (s, side) <- p, Just side' <- [lookup s q], s
 apart :: SiblingState -> Access -> Access -> Maybe (Int, Access, Access)
 apart st a b = (\ s -> (s, seenFrom st s a, seenFrom st s b)) <$> divergence a.acPath b.acPath
 
+-- | @an ROR@, @an UNTIL@, @a RAND@.
+withArticle :: Text -> Text
+withArticle op = (if op `elem` ["ROR", "UNTIL", "EVERY"] then "an " else "a ") <> op
+
 -- | The words every refusal message contains, so that a front end can tell a
 -- sibling-read refusal from other evaluation errors without parsing it.
 siblingReadMarker :: Text
@@ -696,7 +700,7 @@ changeRefusal inst st key cell r c s = Text.unwords
   where
     scope = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) scope
-    opName = (if op == "ROR" then "an " else "a ") <> op
+    opName = withArticle op
     what
       | c.acVerb == "ROR" = "settles an ROR" <> at c <> ", which can stop a RECALL seeing a record of that cell that a dropped side made"
       | otherwise = "uses a name" <> at c <> " that brings back a record of that cell that an ROR had dropped"
@@ -883,7 +887,7 @@ normRefusal inst st cell s r w = Text.unwords
       | otherwise = "writes an entry for them" <> maybe "" (\ t -> " that holds from " <> inst t) w.acSeen
     sc = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) sc
-    opName = (if op == "ROR" then "an " else "a ") <> op
+    opName = withArticle op
     sideName a = case a.acPath of
       (s', side) : _ | Just sc' <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc'.scLeft else sc'.scRight
       _ -> "A side"
@@ -952,7 +956,7 @@ writeRefusal inst st key cell rule p w s = Text.unwords $ case rule of
   where
     scope = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) scope
-    opName = (if op == "ROR" then "an " else "a ") <> op
+    opName = withArticle op
     record = keyName key <> " `" <> cell <> "`"
     who a = case a.acPath of
       (s', side) : _ | Just sc <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc.scLeft else sc.scRight
@@ -1008,8 +1012,7 @@ refusal inst st key cell rule r w s = Text.unwords $
     capitalised = \ case
       t : ts | "the " `Text.isPrefixOf` t, Just (c, rest) <- Text.uncons t -> Text.cons (toUpper c) rest : ts
       ts -> ts
-    opName = article op <> " " <> op
-    article o = if o == "ROR" then "an" else "a"
+    opName = withArticle op
     record = ledgerName key <> " `" <> cell <> "`"
     sideOf a = case (scope, lookup s a.acPath) of
       (Just sc, Just 0) -> sc.scLeft
@@ -1090,7 +1093,7 @@ unrunRefusal inst st key cell r un pw s = Text.unwords
   where
     sc = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) sc
-    opName = (if op == "ROR" then "an " else "a ") <> op
+    opName = withArticle op
     ror = IntMap.lookup un.unScope st.ssScopes
     unrunName
       | un.unSide == 0 = maybe "the first alternative" (.scLeft) ror
