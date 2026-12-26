@@ -111,6 +111,7 @@ module L4.Lts.WhatIf
   , moduleReadsAtDefaults
   , runReadRules
   , reachableRules
+  , subExprs
   , namesIn
     -- * The replay
   , whatIf
@@ -186,7 +187,7 @@ import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
-import L4.Utils.Ratio (prettyRatio)
+import L4.Utils.Ratio (prettyRatio, writtenExactly)
 
 -- | Everything one replay needs.
 data Rig = MkRig
@@ -1312,12 +1313,15 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         known  = actionReads closed rig
     acts <- for (zip3 [0 :: Int ..] paired refs) \ (ix, (raw, live), ref) -> do
       party <- candidateParty closed known pos.posReplayScope raw
-      let work = workedOperands closed known pos.posReplayScope rig.rigEntityInfo raw.roEnv
-      shape <- patternExpr raw.roEnv raw.roAction.action >>= traverse work
-      bound <- boundActOf rig tr work raw.roEnv raw.roAction
+      let work exact = workedOperands exact closed known pos.posReplayScope rig.rigEntityInfo raw.roEnv
+      (shape, refused) <- patternExpr raw.roEnv raw.roAction.action >>= \ case
+        Left why -> pure (Left why, Nothing)
+        Right s  -> (\ (e, r) -> (Right e, r)) <$> work True s
+      bound <- boundActOf rig tr (fmap fst . work False) raw.roEnv raw.roAction
       let hyp = do
             p <- party
             s <- shape
+            maybe (Right ()) Left refused
             filled <- case bound of
               Nothing -> Right s
               Just b  -> case b.baWitness of
@@ -3260,39 +3264,60 @@ readBackNames scope env0 e0 = do
 --
 -- It reads the names back as a party's are ('readBackNames') and, where what is
 -- left is a closed call ('closedCallIn'), works it out ('clEval'), so the act is
--- spelled by its value and not by the sum that came to it. A call that reads a
--- ledger, a rule that reads one or the clock is left as the read-back wrote it,
--- for the run to work out. An operand that cannot be read back (a local with
--- nothing to read, a function the rule holds), and every operand when the
--- reader works nothing out ('literalOnly'), is left as the rule wrote it, and
--- 'closedAction' refuses it in its own words.
+-- spelled by its value and not by the sum that came to it. Not by a value that
+-- its text does not stand for, though, when the act is to be listed ('exact'): a
+-- number with no terminating decimal prints through a 'Double', and the act
+-- named would not be the act tried, so such an operand stays the sum it was
+-- read back as. A call that reads a ledger, a rule that reads one or the clock
+-- is left as the read-back wrote it, for the run to work out.
+--
+-- An operand that cannot be worked out comes back with the reason, and the act
+-- is refused with it at once (a value that divides by zero, a user error, an
+-- evaluation stopped at a limit) instead of being replayed to fail the same way
+-- at every instant tried. An operand that cannot be read back (a local with
+-- nothing to read, such as a date a first act forced) comes back as far as it
+-- was read, so that what 'closedAction' says is about the name that is the
+-- obstacle: a function the rule holds, applied to an input, is the function's
+-- doing and not the input's. The reader that works nothing out ('literalOnly')
+-- reads nothing, and 'closedAction' refuses every such operand in its own words.
 --
 -- A constructor's operands are worked out each on its own; a name that stands
 -- for the whole act (@MUST `the act`@) is worked out whole.
-workedOperands :: Closed -> ModuleReads -> Set Unique -> EntityInfo -> Environment -> Expr Resolved -> IO (Expr Resolved)
-workedOperands closed known scope info env = go
+workedOperands :: Bool -> Closed -> ModuleReads -> Set Unique -> EntityInfo -> Environment -> Expr Resolved -> IO (Expr Resolved, Maybe Text)
+workedOperands exact closed known scope info env = go
   where
     go e = case e of
-      App a r es | isConstructor info r -> App a r <$> traverse go es
-      _ | null (openRefs scope env e) -> pure e
-        | otherwise -> workedOperand closed known scope env e
+      App a r es | isConstructor info r -> do
+        worked <- traverse go es
+        pure (App a r (map fst worked), listToMaybe (mapMaybe snd worked))
+      _ | null (openRefs scope env e) -> pure (e, Nothing)
+        | otherwise -> workedOperand exact closed known scope env e
 
-workedOperand :: Closed -> ModuleReads -> Set Unique -> Environment -> Expr Resolved -> IO (Expr Resolved)
-workedOperand closed known scope env e0 = case closed.clEval of
-  Nothing -> pure e0
+workedOperand :: Bool -> Closed -> ModuleReads -> Set Unique -> Environment -> Expr Resolved -> IO (Expr Resolved, Maybe Text)
+workedOperand exact closed known scope env e0 = case closed.clEval of
+  Nothing -> pure (e0, Nothing)
   Just ev -> do
     rb <- readBackNames scope env e0
-    if rb.rbTooBig || not (null rb.rbStuck) || not rb.rbReplaced
-      then pure e0
-      else if closedCallIn known rb.rbExpr
-        then do
-          -- the evaluator's own stop at a limit is not this act's: the replay will meet it again
-          -- and say so as an untried act, where the stop would end the exploration
-          worked <- handle (\ (LimitStopped _) -> pure Nothing) $ ev rb.rbExpr >>= \ case
-            Right v -> reifyValue reifyNF v
-            Left _  -> pure Nothing
-          pure (fromMaybe rb.rbExpr worked)
-        else pure rb.rbExpr
+    case () of
+      _ | rb.rbTooBig -> pure (e0, Nothing)
+        | not (null rb.rbStuck) -> pure (rb.rbExpr, Nothing)
+        | not rb.rbReplaced -> pure (e0, Nothing)
+        | not (closedCallIn known rb.rbExpr) -> pure (rb.rbExpr, Nothing)
+        | otherwise -> do
+            -- the evaluator's own stop at a limit is not this act's: it refuses the act, as any
+            -- failure does, where the stop would end the exploration
+            outcome <- handle (\ (LimitStopped why) -> pure (Left (fromMaybe why (Text.stripPrefix "working out a deadline: " why)))) (ev rb.rbExpr)
+            case outcome of
+              Left why -> pure (rb.rbExpr, Just ("the value of " <> prettyLayout e0 <> " could not be worked out; the evaluator says: " <> Text.unwords (Text.words why)))
+              Right v -> do
+                worked <- reifyValue reifyNF v
+                pure case worked of
+                  Just w | not exact || exactlyWritten w -> (w, Nothing)
+                  _ -> (rb.rbExpr, Nothing)
+
+-- | Does each number in this expression print as the number it is?
+exactlyWritten :: Expr Resolved -> Bool
+exactlyWritten e = and [ writtenExactly r | Lit _ (NumericLit _ r) <- subExprs e ]
 
 -- | A forced reference, spelled as an expression; 'Nothing' if it is not
 -- forced, or not spellable.

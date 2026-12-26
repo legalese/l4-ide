@@ -1,0 +1,22 @@
+-- legalese/l4-ide#1415: each pay of this contract is `x TIMES k`, and x is 0, then
+-- 1/3, then 4/9, then 13/27, ... a number with no terminating decimal, which prints
+-- through a Double: the 35th, 36th and 37th print alike, and are three numbers. The
+-- explorer keeps what it worked out for an expression under the expression's text
+-- and the numbers in it; when that was the text alone, the act at the 38th state was
+-- taken for the act at the 37th, which the contract passes over, and the graph said
+-- that nothing could be paid there, with exit 0 and "frontier exhausted".
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN x IS A NUMBER
+GIVETH DEONTIC Side Action
+`approach` x MEANS
+  PARTY buyer
+  MUST pay (x TIMES k)
+  WITHIN 10
+  HENCE `approach` ((x PLUS 1) DIVIDED BY 3)
+  WHERE k MEANS 1
+
+#TRACE (`approach` 0) AT 0 WITH

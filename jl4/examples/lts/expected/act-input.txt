@@ -1,4 +1,4 @@
-sale OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 30)
+sale OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 32)
   Standing: in progress.
 
   Owed now:
@@ -16,7 +16,7 @@ sale OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE
   Steps, in order:
     at —: buyer MUST — no more events; still waiting
 
-sale OF 1000 — after 1 event, the clock stands at 31 (the #TRACE on line 33)
+sale OF 1000 — after 1 event, the clock stands at 31 (the #TRACE on line 35)
     WAITUNTIL OF 31
   Standing: in progress.
 
@@ -36,7 +36,7 @@ sale OF 1000 — after 1 event, the clock stands at 31 (the #TRACE on line 33)
     at 31: the clock runs to 31 with nothing happening; buyer MUST — not this party's event; passed over [the same event, offered a second time]
     at 31: buyer MUST — no more events; still waiting
 
-sale OF 1000 — after 1 event, the clock stands at 3 (the #TRACE on line 37)
+sale OF 1000 — after 1 event, the clock stands at 3 (the #TRACE on line 39)
     PARTY buyer DOES pay OF 1 AT 3
   Standing: in progress.
 
@@ -56,7 +56,7 @@ sale OF 1000 — after 1 event, the clock stands at 3 (the #TRACE on line 37)
     at 3: buyer does pay OF … at 3; buyer MUST — not the act awaited; passed over
     at 3: buyer MUST — no more events; still waiting
 
-sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (the #TRACE on line 41)
+sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (the #TRACE on line 43)
   Standing: in progress.
 
   Owed now:
@@ -74,7 +74,7 @@ sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (
   Steps, in order:
     at —: buyer MUST — no more events; still waiting
 
-`one act` OF (deliver OF "one car") — before anything has happened, the clock stands at 0 (the #TRACE on line 51)
+`one act` OF (deliver OF "one car") — before anything has happened, the clock stands at 0 (the #TRACE on line 53)
   Standing: in progress.
 
   Owed now:
@@ -91,24 +91,24 @@ sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (
   Steps, in order:
     at —: seller MUST — no more events; still waiting
 
-`with a fee` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 64)
+`with a fee` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 66)
   Standing: in progress.
 
   Owed now:
-    - buyer MUST pay OF (`with the fee` OF price) — due by 30 (30 from now)
+    - buyer MUST pay OF (`with the fee` OF 1000) — due by 30 (30 from now)
 
   What would put someone in breach:
     - nothing happens by 30 (the clock reaches 31) → buyer is in breach: MUST pay (`with the fee` OF price) was due by 30; the clock reached 31 without it
 
   What could not be tried:
-    - buyer does pay OF (`with the fee` OF price) — the action binds `price`, which the what-if cannot choose
+    - buyer does pay OF (`with the fee` OF 1000) — the action applies `with the fee`, a function local to the rule, which the what-if cannot supply
 
-  Next deadline: 30 (buyer: pay OF (`with the fee` OF price))
+  Next deadline: 30 (buyer: pay OF (`with the fee` OF 1000))
 
   Steps, in order:
     at —: buyer MUST — no more events; still waiting
 
-`not below` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 74)
+`not below` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 76)
   Standing: in progress.
 
   Owed now:
@@ -125,7 +125,7 @@ sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (
   Steps, in order:
     at —: seller SHANT — no more events; still waiting
 
-`at least` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 84)
+`at least` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 86)
   Standing: in progress.
 
   Owed now:
@@ -144,7 +144,7 @@ sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (
   Steps, in order:
     at —: buyer MUST — no more events; still waiting
 
-`at least half` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 94)
+`at least half` OF 1000 — before anything has happened, the clock stands at 0 (the #TRACE on line 96)
   Standing: in progress.
 
   Owed now:
@@ -163,7 +163,7 @@ sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (
   Steps, in order:
     at —: buyer MUST — no more events; still waiting
 
-`listed sale` — before anything has happened, the clock stands at 0 (the #TRACE on line 105)
+`listed sale` — before anything has happened, the clock stands at 0 (the #TRACE on line 107)
   Standing: in progress.
 
   Owed now:
@@ -180,7 +180,7 @@ sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (
   Steps, in order:
     at —: buyer MUST — no more events; still waiting
 
-`record of` OF (Goods OF "car", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), "Asia/Singapore")) — before anything has happened, the clock stands at 0 (the #TRACE on line 115)
+`record of` OF (Goods OF "car", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), "Asia/Singapore")) — before anything has happened, the clock stands at 0 (the #TRACE on line 117)
   Standing: in progress.
 
   Owed now:
@@ -197,7 +197,7 @@ sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (
   Steps, in order:
     at —: seller MUST — no more events; still waiting
 
-sale OF `agreed price` — before anything has happened, the clock stands at 0 (the #TRACE on line 120)
+sale OF `agreed price` — before anything has happened, the clock stands at 0 (the #TRACE on line 122)
   Standing: in progress.
 
   Owed now:
@@ -215,7 +215,7 @@ sale OF `agreed price` — before anything has happened, the clock stands at 0 (
   Steps, in order:
     at —: buyer MUST — no more events; still waiting
 
-sale OF (1 DIVIDED BY 0) — before anything has happened, the clock stands at 0 (the #TRACE on line 123)
+sale OF (1 DIVIDED BY 0) — before anything has happened, the clock stands at 0 (the #TRACE on line 125)
   Standing: in progress.
 
   Owed now:
@@ -226,8 +226,7 @@ sale OF (1 DIVIDED BY 0) — before anything has happened, the clock stands at 0
           · buyer MUST pay (price TIMES (105 %)) — due by 45 (14 from now)
 
   What could not be tried:
-    - buyer does pay OF (1 DIVIDED BY 0) now (at 0) — Division by zero in the operation:
-DIVIDED BY
+    - buyer does pay OF (1 DIVIDED BY 0) — the value of price could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY
 
   Next deadline: 30 (buyer: pay OF (1 DIVIDED BY 0))
 

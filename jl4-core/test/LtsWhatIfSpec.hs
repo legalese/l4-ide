@@ -988,9 +988,12 @@ spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
       actsIn closedIn "NUMBER" "pay n PROVIDED n AT LEAST x" "1000" `shouldReturn` [(Right "pay OF 1000", Discharges)]
     it "takes the witness from a condition that computes with the input" $
       actsIn closedIn "NUMBER" "pay n PROVIDED n AT LEAST x DIVIDED BY 2" "1000" `shouldReturn` [(Right "pay OF 500", Discharges)]
-    it "is Untried, with the evaluator's reason, when the input's value cannot be worked out" $
+    it "is listed as the sum the input came to where the value would not print as the number it is" $ do
+      actsIn closedIn "NUMBER" "pay x" "(2 DIVIDED BY 7)" `shouldReturn` [(Right "pay OF (2 DIVIDED BY 7)", Discharges)]
+      actsIn closedIn "NUMBER" "pay x" "(0.1 PLUS 0.2)" `shouldReturn` [(Right "pay OF 0.3", Discharges)]
+    it "is refused, with the evaluator's reason on one line, when the input's value cannot be worked out" $
       actsIn closedIn "NUMBER" "pay x" "(1 DIVIDED BY 0)" >>= \ case
-        [(Right act, Untriable)] -> act `shouldBe` "pay OF (1 DIVIDED BY 0)"
+        [(Left why, Untriable)] -> why `shouldBe` "the value of x could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
         other -> expectationFailure ("expected one untried act, got " <> show other)
     it "is not tried where the reader works nothing out: the refusal is the one it has always been" $
       actsIn (const literalOnly) "NUMBER" "pay x" "1000"

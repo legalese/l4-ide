@@ -1700,6 +1700,14 @@ liveDeadlines ex pos = for (obligationsOf pos) \ raw -> case raw.roDue of
   Left Nothing -> pure (raw, Nothing)
   _ -> (raw,) . Just <$> deadlineOf ex.exClosed pos raw
 
+-- | What an expression is cached under: its text, the numbers it holds as they are
+-- (the text writes one with no terminating decimal through a 'Double', so two
+-- numbers can print alike), and the names it uses, by identity.
+type ExprKey = (Text, [Rational], [Unique])
+
+exprKey :: Expr Resolved -> ExprKey
+exprKey e = (prettyLayout e, [ r | Lit _ (NumericLit _ r) <- subExprs e ], map getUnique (namesIn e))
+
 -- | WhatIf's 'Closed' reader for one exploration: a deadline written as a name
 -- or an expression, and closed (@WITHIN `ten days`@, @WITHIN 5 PLUS 5@, an
 -- @OF@ anchor the residual has not forced), is worked out by one @#EVAL@ in
@@ -1713,19 +1721,24 @@ liveDeadlines ex pos = for (obligationsOf pos) \ raw -> case raw.roDue of
 -- (@l4 lts@ lists the same stop as the reason, and exits 0). Any other
 -- failure (a division by zero) is the reason the deadline is not known, and
 -- the tick is listed as untried with it.
-exploreClosed :: Rig -> ReadSites -> IORef (Map (Text, [Unique]) (Either Text (Value NF))) -> IORef (Map (Text, [Unique]) (Maybe Rational)) -> Closed
-exploreClosed rig sites cache placed = (closedIn rig) {clEval = Just evalCached, clReads = sites.rsReads, clPlace = Just placeCached}
+exploreClosed :: Rig -> ReadSites -> IORef (Map ExprKey (Either Text (Value NF))) -> IORef (Map ExprKey (Maybe Rational)) -> IORef (Map ExprKey Text) -> Closed
+exploreClosed rig sites cache placed limitStops = (closedIn rig) {clEval = Just evalCached, clReads = sites.rsReads, clPlace = Just placeCached}
   where
     evalCached e = do
-      let key = (prettyLayout e, map getUnique (namesIn e))
+      let key = exprKey e
       known <- Map.lookup key <$> readIORef cache
+      stop <- Map.lookup key <$> readIORef limitStops
       case known of
         Just v -> pure v
+        -- an expression that stopped at a limit stops again, and is not run to the limit once more
+        Nothing | Just why <- stop -> throwIO (LimitStopped why)
         Nothing -> do
           r <- evalInModule rig e
           case r of
-            Just (ReducedErrored exc) | isLimitStop exc ->
-              throwIO (LimitStopped ("working out a deadline: " <> Text.unwords (prettyEvalException exc)))
+            Just (ReducedErrored exc) | isLimitStop exc -> do
+              let why = "working out a deadline: " <> Text.unwords (prettyEvalException exc)
+              modifyIORef' limitStops (Map.insert key why)
+              throwIO (LimitStopped why)
             _ -> do
               let v = outcomeValue r
               modifyIORef' cache (Map.insert key v)
@@ -1734,7 +1747,7 @@ exploreClosed rig sites cache placed = (closedIn rig) {clEval = Just evalCached,
     -- is replayed again for every event that is tried out of it, and the answer
     -- does not change
     placeCached at = do
-      let key = (prettyLayout at, map getUnique (namesIn at))
+      let key = exprKey at
       known <- Map.lookup key <$> readIORef placed
       case known of
         Just v -> pure v
@@ -2307,6 +2320,7 @@ newExplorerWith :: Map Text (Set Rational, Set Rational) -> ExploreOptions -> Re
 newExplorerWith hint opts sites rig0 start = do
   cache <- newIORef Map.empty
   placedTimes <- newIORef Map.empty
+  stoppedAtLimit <- newIORef Map.empty
   records <- newIORef []
   held <- newIORef Map.empty
   late <- newIORef Map.empty
@@ -2320,7 +2334,7 @@ newExplorerWith hint opts sites rig0 start = do
     , exRig = rig
     , exStart = start
     , exActionType = contractActionType rig0.rigEntityInfo start.stContract
-    , exClosed = exploreClosed rig sites cache placedTimes
+    , exClosed = exploreClosed rig sites cache placedTimes stoppedAtLimit
     , exHint = hint
     , exRecords = records
     , exHeld = held

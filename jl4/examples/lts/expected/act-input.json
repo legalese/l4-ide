@@ -40,7 +40,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 30,
+    "line": 32,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -129,7 +129,7 @@
       "WAITUNTIL OF 31"
     ],
     "format": 1,
-    "line": 33,
+    "line": 35,
     "nextDeadline": {
       "at": 45,
       "whose": [
@@ -247,7 +247,7 @@
       "PARTY buyer DOES pay OF 1 AT 3"
     ],
     "format": 1,
-    "line": 37,
+    "line": 39,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -347,7 +347,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 41,
+    "line": 43,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -434,7 +434,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 51,
+    "line": 53,
     "nextDeadline": {
       "at": 3,
       "whose": [
@@ -514,12 +514,12 @@
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 64,
+    "line": 66,
     "nextDeadline": {
       "at": 30,
       "whose": [
         {
-          "action": "pay OF (`with the fee` OF price)",
+          "action": "pay OF (`with the fee` OF 1000)",
           "modal": "MUST",
           "party": "buyer"
         }
@@ -527,7 +527,7 @@
     },
     "owed": [
       {
-        "action": "pay OF (`with the fee` OF price)",
+        "action": "pay OF (`with the fee` OF 1000)",
         "dueBy": 30,
         "dueWithin": "30",
         "kind": "owed",
@@ -556,11 +556,11 @@
     "untried": [
       {
         "event": {
-          "action": "pay OF (`with the fee` OF price)",
+          "action": "pay OF (`with the fee` OF 1000)",
           "kind": "act",
           "party": "buyer"
         },
-        "why": "the action binds `price`, which the what-if cannot choose"
+        "why": "the action applies `with the fee`, a function local to the rule, which the what-if cannot supply"
       }
     ]
   },
@@ -610,7 +610,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 74,
+    "line": 76,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -710,7 +710,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 84,
+    "line": 86,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -810,7 +810,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 94,
+    "line": 96,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -897,7 +897,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 105,
+    "line": 107,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -984,7 +984,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 115,
+    "line": 117,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -1059,7 +1059,7 @@
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 120,
+    "line": 122,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -1143,7 +1143,7 @@
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 123,
+    "line": 125,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -1186,11 +1186,10 @@
       {
         "event": {
           "action": "pay OF (1 DIVIDED BY 0)",
-          "at": 0,
           "kind": "act",
           "party": "buyer"
         },
-        "why": "Division by zero in the operation:\nDIVIDED BY"
+        "why": "the value of price could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
       }
     ]
   }

@@ -2127,7 +2127,7 @@ spec bin = describe "l4 explore" $ do
         , "  s0 -> s1  PARTY seller DOES pay OF 1000"
         ] \ l -> out `shouldSatisfy` (l `isInfixOf`)
       -- what neither can try: a function the rule defines, an input the #TRACE leaves unknown
-      out `shouldSatisfy` ("UNTRIED 1: PARTY buyer MUST pay (`with the fee` OF price) (the action binds `price`, which the what-if cannot choose)" `isInfixOf`)
+      out `shouldSatisfy` ("UNTRIED 1: PARTY buyer MUST pay (`with the fee` OF price) (the action applies `with the fee`, a function local to the rule, which the what-if cannot supply)" `isInfixOf`)
       out `shouldSatisfy` ("UNTRIED 2: PARTY buyer MUST pay (price TIMES (105 %)) (the action binds `price`, which the what-if cannot choose); PARTY buyer MUST pay price (the action binds `price`, which the what-if cannot choose)" `isInfixOf`)
       Output lcode lout _ <- runL4 bin ["lts", file]
       lcode `shouldBe` ExitSuccess
@@ -2135,9 +2135,27 @@ spec bin = describe "l4 explore" $ do
         [ "buyer does pay OF 1000 now (at 0)"
         , "buyer does pay OF 1050 now (at 31)"
         , "seller does deliver OF \"one car\" now (at 0)"
-        , "    - buyer does pay OF (`with the fee` OF price) \8212 the action binds `price`, which the what-if cannot choose"
+        , "    - buyer does pay OF (`with the fee` OF 1000) \8212 the action applies `with the fee`, a function local to the rule, which the what-if cannot supply"
         , "    - buyer does pay OF price \8212 the action binds `price`, which the what-if cannot choose"
+        , "    - buyer does pay OF (1 DIVIDED BY 0) \8212 the value of price could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
         ] \ l -> lout `shouldSatisfy` (l `isInfixOf`)
+
+    -- the explorer keeps what it worked out under the expression's text and the numbers in it
+    it "explore-actions/cached-values.l4: acts whose values print alike are not taken for one another (legalese/l4-ide#1415)" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "cached-values.l4", "--max-depth", "45"]
+      code `shouldBe` ExitFailure 3
+      out `shouldSatisfy` ("approach OF 0, explored from its outset at 0: 47 states, 91 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("nothing untried; 0 acts passed over" `isInfixOf`)
+
+    it "explore-actions/inexact-value.l4: a value with no terminating decimal is listed as the sum it came to, and one that terminates as the number" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "inexact-value.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("  s0 -> s1  PARTY buyer DOES pay OF (2 DIVIDED BY 7)" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY buyer DOES pay OF 0.3" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "inexact-value.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("buyer does pay OF (2 DIVIDED BY 7) now (at 0)" `isInfixOf`)
+      lout `shouldSatisfy` ("buyer does pay OF 0.3 now (at 0)" `isInfixOf`)
 
     it "lts-same-norm/sized.l4: two obligations of one rule that differ in an amount are each listed with their own amount, as owed and as the next deadline (legalese/l4-ide#1166)" $ do
       Output code out _ <- runL4 bin ["lts", sameNorm </> "sized.l4"]
