@@ -177,6 +177,7 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), JoinNote (..), JoinResult (..), MemberOf (..), NamedParty (..), NormKey (..), Scrutiny (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
+import L4.EvaluateLazy.Endings (isAnyone)
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
 import L4.EvaluateLazy.PartyKey (maximumPartyParts, partyKey)
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, eventTimeExpr, eventsInRunOrder, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
@@ -1310,8 +1311,15 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         paired = [ (raw, renderLive pos.posContext raw) | raw <- raws ]
         refs   = stepRefs pos (map snd paired)
         known  = actionReads closed rig
-    acts <- for (zip3 [0 :: Int ..] paired refs) \ (ix, (raw, live), ref) -> do
-      party <- candidateParty closed known pos.posReplayScope raw
+        -- a last day is nobody's to do, and what any party may do is tried with a
+        -- party that the contract is waiting for
+        doable = [ act | act@(_, (_, live), _) <- zip3 [0 :: Int ..] paired refs, live.lnEnding /= Just LastDayCounts ]
+        somebody = listToMaybe [ raw | (_, (raw, _), _) <- doable, not (isAnyone raw.roParty) ]
+    acts <- for doable \ (ix, (raw, live), ref) -> do
+      party <- case (isAnyone raw.roParty, somebody) of
+        (False, _)      -> candidateParty closed known pos.posReplayScope raw
+        (True, Just of') -> candidateParty closed known pos.posReplayScope of'
+        (True, Nothing) -> pure (Left "any party may do this, and the contract is waiting for no party to try it with")
       shape <- patternExpr raw.roEnv raw.roAction.action
       bound <- boundActOf rig tr raw.roEnv raw.roAction
       let hyp = do
@@ -1349,7 +1357,7 @@ candidatesWith closed rig tr pos = case pos.posResidual of
           | (d, ixns) <- Map.toList deadlines ]
         noTicks =
           [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdStep = Nothing, cdObligation = Nothing, cdTickOf = [ix]}
-          | (ix, live, Left why) <- dues ]
+          | (ix, live, Left why) <- dues, isNothing live.lnEnding ]
     pure (acts <> ticks <> noTicks)
 
 -- | The absolute deadline of an obligation in force, on the contract clock: its

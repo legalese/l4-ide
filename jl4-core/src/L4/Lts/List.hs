@@ -367,7 +367,10 @@ passOverWords inst = \ case
 -- the pattern.
 placementLine :: (Rational -> Text) -> [(Int, Rational)] -> [(Int, Text)] -> Rational -> Maybe Int -> NormPlacement -> Text
 placementLine inst confirmed actions clock place = \ case
-  InEffect n -> Text.unwords $ [ normLine actions place n ] <> dueWords n (place >>= \ ix -> lookup ix confirmed) <> familyWords n.lnMember
+  InEffect n
+    | n.lnEnding == Just LastDayCounts ->
+        Text.unwords ("the last day" : map (Text.replace "due by " "") (dueWords n (place >>= \ ix -> lookup ix confirmed)))
+    | otherwise -> Text.unwords $ [ normLine actions place n ] <> dueWords n (place >>= \ ix -> lookup ix confirmed) <> familyWords n.lnMember <> endingWords n.lnEnding
   Awaiting {awProgress} -> case awProgress of
     Nothing -> "the next step is held back until the group has acted (how many have is not known here)"
     Just p ->
@@ -416,6 +419,11 @@ placementLine inst confirmed actions clock place = \ case
           NoOpening            -> ""
           OpensIn o            -> "; the window opens at " <> inst (clock + o)
           UnforcedOpening o ma -> "; the window opens AFTER " <> o <> maybe "" (" OF " <>) ma
+    endingWords = \ case
+      Just EndsThePart     -> ["(this ends the part under UNTIL)"]
+      Just SetsTheLastDay  -> ["(this sets the last day)"]
+      Just WithdrawsNotice -> ["(this withdraws the notice)"]
+      _                    -> []
     familyWords = \ case
       Nothing -> []
       Just f  -> ["(" <> familyLine f <> ")"]
@@ -424,10 +432,14 @@ placementLine inst confirmed actions clock place = \ case
 
 -- | @who MUST what@, as the contract says it.
 normLine :: [(Int, Text)] -> Maybe Int -> LiveNorm -> Text
-normLine actions place n = Text.unwords [ bearerText n.lnBearer, modalWord n.lnModal, actionText actions place n ]
+normLine actions place n
+  | n.lnEnding == Just LastDayCounts = "the last day"
+  | otherwise = Text.unwords [ bearerText n.lnBearer, modalWord n.lnModal, actionText actions place n ]
 
 whoseNorm :: [(Int, Text)] -> Maybe Int -> LiveNorm -> Text
-whoseNorm actions place n = bearerText n.lnBearer <> ": " <> actionText actions place n
+whoseNorm actions place n
+  | n.lnEnding == Just LastDayCounts = "the last day"
+  | otherwise = bearerText n.lnBearer <> ": " <> actionText actions place n
 
 -- | The act as it would be written, when known; else the pattern. The place
 -- is the obligation's among the live ones, since two obligations of one rule
@@ -811,7 +823,9 @@ standingJson = \ case
 
 placementJson :: [(Int, Rational)] -> [(Int, Text)] -> Rational -> Maybe Int -> NormPlacement -> Aeson.Value
 placementJson confirmed actions clock place = \ case
-  InEffect n -> Aeson.object $ ["kind" .= ("owed" :: Text)] <> normFields n
+  InEffect n
+    | n.lnEnding == Just LastDayCounts -> Aeson.object $ ["kind" .= ("lastDay" :: Text)] <> dueFields n
+    | otherwise -> Aeson.object $ ["kind" .= ("owed" :: Text)] <> normFields n
   Awaiting {awProgress} -> Aeson.object $
     ["kind" .= ("heldBack" :: Text)]
     <> maybe [] (\ p -> ["done" .= p.prDone, "total" .= p.prTotal, "until" .= thresholdToken p.prThreshold]) awProgress
@@ -824,6 +838,12 @@ placementJson confirmed actions clock place = \ case
       , "modal"  .= modalWord n.lnModal
       , "action" .= actionText actions place n
       ] <> dueFields n <> maybe [] (\ f -> ["group" .= familyJson f]) n.lnMember
+        <> maybe [] (\ e -> ["ending" .= endingToken e]) n.lnEnding
+    endingToken = \ case
+      EndsThePart     -> "endsThePart" :: Text
+      SetsTheLastDay  -> "setsTheLastDay"
+      WithdrawsNotice -> "withdrawsTheNotice"
+      LastDayCounts   -> "lastDay"
     dueFields n = opensFields n <> case (n.lnDue, place >>= \ ix -> lookup ix confirmed) of
       (NoDeadline, _)               -> []
       (UnforcedDeadline t ma, Just d)  -> ["dueBy" .= ratio d, "dueWithin" .= t] <> dueAnchor ma

@@ -343,7 +343,7 @@ coverExpr = \ case
   IfThenElse {}  -> writes "(IF 1 EQUALS 1 THEN c ELSE c'), the condition fixed at check time" ["IfThenElse"]
   MultiWayIf {}  -> Skips "NOT covered: a guard that reads the ledger (RECALL) can depend on the trace; the generator's IF has a condition that is constant at check time (its one RECALL is in a duty's PROVIDED), and a guard over givens only picks one of the shapes written"
   Regulative {}  -> writes "a duty (PARTY …) or a group (EVERY …)" ["Regulative"]
-  Ended {}       -> Skips "NOT covered: UNTIL and EXPIRES are read and checked, and nothing runs them yet (UNTIL-SPEC §8)"
+  Ended {}       -> Skips "NOT covered here: EndingsSpec holds UNTIL and EXPIRES to the answers of a second program (golden/endings-cases.l4)"
   Consider {}    -> Skips "NOT covered: a pattern over the ledger (RECALL) can depend on the trace, as for MultiWayIf; one over givens only picks one of the shapes written"
   Lit {}         -> NotContract "a literal"
   Percent {}     -> NotContract "a NUMBER"
@@ -366,6 +366,7 @@ coverExpr = \ case
 -- | The two compounds.
 coverRBinOp :: RBinOp -> Cover
 coverRBinOp = \ case
+  ValRUntil -> Skips "NOT covered here: EndingsSpec holds UNTIL and EXPIRES to the answers of a second program (golden/endings-cases.l4)"
   ValRAnd -> writes "RAND" ["RAnd"]
   ValROr  -> writes "ROR" ["ROr"]
 

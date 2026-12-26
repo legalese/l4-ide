@@ -4664,11 +4664,11 @@ noteEnded closing part left now = do
         ValObligation _ party act _ due followup lest
           | isCount lest || isLate followup -> pure []
           | otherwise -> do
-          who <- either (pure . prettyLayout) (fmap prettyLayout . peekNF) party
-          let by = case due of
-                Right (ValNumber n) -> ", due by " <> inst (now + n)
-                _                   -> ""
-          pure [("PARTY " <> who <> " " <> Text.strip (prettyLayout act) <> by)]
+              who <- either (pure . prettyLayout) (fmap prettyLayout . peekNF) party
+              let by = case due of
+                    Right (ValNumber n) -> ", due by " <> inst (now + n)
+                    _                   -> ""
+              pure [(act.modal `elem` [DMust, DDo], "PARTY " <> who <> " " <> Text.strip (prettyLayout act) <> by)]
         ValHeld _ whole   -> described whole
         ValROp _ ValRUntil l _ -> side l
         ValROp _ _ l r    -> (<>) <$> side l <*> side r
@@ -4677,10 +4677,11 @@ noteEnded closing part left now = do
       side = either (const (pure [])) described
   every <- described part
   kept <- maybe (pure []) described left
-  let dropped = filter (`notElem` kept) every
-  unless (null dropped && null kept) $ tellNote $ (if isJust (lastDayOf closing.how) then "The last day, " <> inst now <> ", is over." else "The contract was ended at " <> inst now <> ".")
+  -- a ban or a permission that stops has nothing unfinished in it
+  let dropped = [ d | duty@(True, d) <- every, duty `notElem` kept ]
+  unless (null dropped && null kept) $ tellNote $ (if isJust (lastDayOf closing.how) then "The last day, " <> inst now <> ", is over." else "The part under UNTIL ended at " <> inst now <> ".")
     <> (if null dropped then "" else " Ended unfinished: " <> Text.intercalate "; " dropped <> ".")
-    <> (if null kept then "" else " Still owed, for an earlier failure: " <> Text.intercalate "; " kept <> ".")
+    <> (if null kept then "" else " Kept, for an earlier failure: " <> Text.intercalate "; " (map snd kept) <> ".")
 
 -- | An in-step compound with a side that waits, and nothing decided: the next
 -- turn, or the next cell of the stream.

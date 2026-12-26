@@ -12,13 +12,14 @@
 module L4.EvaluateLazy.Endings
   ( -- * Writing it
     endingLines
-  , untilRef, anyoneRef, nobodyRef
+  , untilRef, anyoneRef, nobodyRef, isAnyone
     -- * Reading it
   , endsPart
   , CountKind (..), countKind, isCount
   , isNotice
   , isLate
   , EndingView (..), WithdrawalView (..), viewEndings
+  , canBeEnded
   ) where
 
 import Base
@@ -36,6 +37,13 @@ lastDayRef    = endingName 5 "the last day is over"
 noticedDayRef = endingName 6 "the last day of a notice is over"
 noticesRef    = endingName 7 "another notice"
 lateRef       = endingName 8 "too late to withdraw"
+
+-- | @ANY PARTY@, as a running ending line holds it.
+isAnyone :: Either RExpr (Value a) -> Bool
+isAnyone = \ case
+  Left (App _ r [])              -> r `is` anyoneRef
+  Right (ValConstructor r [])    -> r `is` anyoneRef
+  _                              -> False
 
 endingName :: Int -> Text -> Resolved
 endingName n t = Def (MkUnique 'u' n (toNormalizedUri (Uri "jl4:endings"))) (MkName emptyAnno (NormalName t))
@@ -112,6 +120,23 @@ isLate :: RExpr -> Bool
 isLate = \ case
   App _ f [] -> f `is` lateRef
   _          -> False
+
+-- | Does this contract, as it stands, have a part that a line of its own can end?
+-- What a name leads to is seen once it has begun.
+canBeEnded :: Value a -> Bool
+canBeEnded = \ case
+  ValROp _ ValRUntil _ _ -> True
+  ValROp _ _ l r -> side l || side r
+  ValHeld answer whole -> canBeEnded answer || canBeEnded whole
+  _ -> False
+  where
+    side = either written canBeEnded
+    written = \ case
+      Ended {}   -> True
+      RAnd _ a b -> written a || written b
+      ROr _ a b  -> written a || written b
+      Regulative _ d -> isJust d.until
+      _          -> False
 
 -- * Reading it back
 

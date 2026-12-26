@@ -1862,11 +1862,13 @@ printEnded
   -> Doc ann
 printEnded _ _ _ (Left _) (Left whole) = printWithLayout whole
 printEnded styled window dayLeft part closings = vsep $
-  concatMap (printEnding (not alone) styled window dayLeft) endings
-    <> [ indent 2 (either printWithLayout styled part) ]
+  headings
+    <> [ indent (if length headings > 1 then 4 else 2) (either printWithLayout styled part) ]
     <> [ d | alone, e <- endings, d <- endingFollows e ]
   where
     endings = viewEndings closings
+    -- further right than what stands under an ending line
+    headings = concatMap (printEnding (not alone) styled window dayLeft) endings
     -- what follows the only line stands in line with it
     alone = length endings == 1
 

@@ -73,6 +73,7 @@ module L4.Lts.Marking
   , placementText
     -- * The pieces
   , LiveNorm (..)
+  , EndingRole (..)
   , Bearer (..)
   , Countdown (..)
   , Opens (..)
@@ -102,6 +103,7 @@ import Base.Text (textShow)
 import L4.Annotation (HasSrcRange (..))
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy.DeonticStep
+import L4.EvaluateLazy.Endings (endsPart, isAnyone, isCount, isLate, isNotice)
 import L4.EvaluateLazy.Machine (joinCheckpointName, pattern ValFulfilled)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Print (LayoutPrinter, docText, prettyLayout, printActionPattern)
@@ -161,7 +163,16 @@ data LiveNorm = MkLiveNorm
   , lnLest   :: !(Maybe Text)
   , lnMember :: !(Maybe Family)
     -- ^ which @EVERY@ family this belongs to, when the context knows
+  , lnEnding :: !(Maybe EndingRole)
+    -- ^ what it is of a line that ends a part
   }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass NFData
+
+-- | What an ending line of a contract holds against the events
+-- ("L4.EvaluateLazy.Endings"): acts that somebody may do, and a last day, which is
+-- nobody's to do.
+data EndingRole = EndsThePart | SetsTheLastDay | LastDayCounts | WithdrawsNotice
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
 
@@ -382,13 +393,13 @@ markingOf ctx v0 = places <> joins
       ValFulfilled -> ([], [])
       ValBreached r -> ([Violated (blameOf r)], [])
       ValObligation env party act opens due hence lest ->
-        let raw = MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest}
+        let raw = MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest, roEnding = endingRole hence lest}
             live = renderLive ctx raw
             barrier
               | Just f <- live.lnMember, isBarrier f.faJoin = [(f.faJoinSite, live.lnMember)]
               | isCheckpoint hence                          = [(rangeOf act, Nothing)]
               | otherwise                                   = []
-        in ([InEffect live], barrier)
+        in if isLate hence then ([], []) else ([InEffect live], barrier)
       ValROp _ op l r -> operand op l <> operand op r
       ValHeld answer _ -> go answer
       ValGroup shown _ -> go shown
@@ -427,7 +438,7 @@ markingOf ctx v0 = places <> joins
 renderLive :: LayoutPrinter a => MarkingContext -> RawObligation a -> LiveNorm
 renderLive ctx raw = MkLiveNorm
   { lnSite   = rangeOf raw.roAction
-  , lnBearer = either (UnforcedParty . prettyLayout) (KnownParty . prettyLayout) raw.roParty
+  , lnBearer = if isAnyone raw.roParty then KnownParty "any party" else either (UnforcedParty . prettyLayout) (KnownParty . prettyLayout) raw.roParty
   , lnModal  = raw.roAction.modal
     -- the deontic call-site printer, not the generic 'Pattern' one: a
     -- pinned name prints bare unless the source wrote EXACTLY (#407 §6)
@@ -437,6 +448,7 @@ renderLive ctx raw = MkLiveNorm
   , lnHence  = prettyLayout raw.roHence
   , lnLest   = prettyLayout <$> raw.roLest
   , lnMember = Map.lookup (rangeOf raw.roAction) ctx.mcCasts
+  , lnEnding = raw.roEnding
   }
   where
     countdown = \ case
@@ -468,13 +480,28 @@ data RawObligation a = MkRawObligation
   , roDue    :: !(Either (Maybe (Deadline Resolved)) (Value a))
   , roHence  :: !RExpr
   , roLest   :: !(Maybe RExpr)
+  , roEnding :: !(Maybe EndingRole)
   }
+
+-- | What an obligation is of an ending line, read off what it leads to.
+endingRole :: RExpr -> Maybe RExpr -> Maybe EndingRole
+endingRole hence lest
+  | isCount lest                      = Just LastDayCounts
+  | isNotice hence                    = Just SetsTheLastDay
+  | isJust (endsPart hence)           = Just (if maybe False leadsToLate lest then WithdrawsNotice else EndsThePart)
+  | otherwise                         = Nothing
+  where
+    leadsToLate = \ case
+      Regulative _ d -> maybe False isLate d.hence
+      _              -> False
 
 -- | The obligations in force, in marking order.
 liveObligations :: Value a -> [RawObligation a]
 liveObligations = \ case
+  -- a withdrawal that is too late is waited for only to be noted
+  ValObligation _ _ _ _ _ hence _ | isLate hence -> []
   ValObligation env party act opens due hence lest ->
-    [MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest}]
+    [MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest, roEnding = endingRole hence lest}]
   ValROp _ _ l r -> operand l <> operand r
   ValHeld answer _ -> liveObligations answer
   ValGroup shown _ -> liveObligations shown

@@ -3,26 +3,34 @@
 
 -- | The lines that end a running part of a contract, @UNTIL@ and @EXPIRES@
 -- (specs/todo/UNTIL-SPEC.md): what is read and what is refused, that what is read
--- is written back as it was, and what the checker says of it. Running them is not
--- tested here.
+-- is written back as it was, what the checker says of it, and what becomes of a
+-- contract that has one.
 module EndingsSpec (spec) where
 
 import Base
 
+import qualified Data.ByteString as BS
+import Data.Char (isDigit)
 import qualified Data.Text as T
+import Data.Text.Encoding (decodeUtf8)
+import Data.Time (UTCTime (..), fromGregorian)
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
+import L4.EvaluateLazy (EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalModuleWithEnv, prettyEvalDirectiveResult, resolveEvalConfig)
+import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.ExactPrint (exactprint)
 import L4.Export.Document (buildDocument, defaultExportConfig)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Lint.Endings (EndingNotice (..))
 import L4.Parser (PError (..), execProgramParser)
 import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
-import L4.Print (prettyLayout)
+import L4.Print (prettyLayout, prettyNFText)
 import qualified L4.StateGraph as SG
 import L4.Syntax
+import L4.TracePolicy (apiDefaultPolicy)
 import L4.TypeCheck (prettyCheckErrorWithContext)
 import L4.TypeCheck.Types (CheckError (..), CheckErrorWithContext (..), CheckWarning (..), checkErrorCode, severity, Severity (..))
 import qualified Optics
+import System.Directory (doesFileExist)
 import Test.Hspec
 
 spec :: Spec
@@ -135,6 +143,60 @@ spec = do
       kinds ["EXPIRES ON 90", "  PARTY Seller MUST deliver LEST BREACH BY Seller"] `shouldReturn` ["lint/lest-without-deadline" | False]
       kinds ["EXPIRES ON 90", "  undated"] `shouldReturn` []
 
+  describe "what becomes of it" $ do
+    it "is what a second program says, for the contracts in golden/endings-cases.l4, in one call and in two" $ do
+      src <- readCases
+      results <- ran src
+      let wanted = expectations (T.lines src)
+      length results `shouldBe` length wanted
+      length wanted `shouldSatisfy` (> 250)
+      [ (n, want, text) | (n, want, text) <- zip3 [1 :: Int ..] wanted (map fst results), not (agrees want text) ] `shouldBe` []
+    it "is over when the act comes, and what follows starts then" $
+      answers ["UNTIL PARTY Buyer DOES terminate", "  sale", "HENCE deposit"] ["PARTY Buyer DOES terminate AT 4"]
+        `shouldReturn` ("PARTY Seller MUST pay WITHIN 30 HENCE FULFILLED", ["The part under UNTIL ended at 4. Ended unfinished: PARTY Seller MUST deliver, due by 10."])
+    it "runs only what follows the ending that came" $ do
+      fst <$> answers several ["PARTY Seller DOES terminate AT 4"] `shouldReturn` "FULFILLED"
+      fst <$> answers several ["PARTY Seller DOES pay AT 5", "(WAITUNTIL 91)"] `shouldReturn` "PARTY Buyer MUST pay WITHIN 29 HENCE FULFILLED"
+    it "keeps what an earlier failure left owing, and says so" $
+      answers ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10 LEST deposit"] ["PARTY Buyer DOES terminate AT 12"]
+        `shouldReturn` ("PARTY Seller MUST pay WITHIN 28 HENCE FULFILLED", ["The part under UNTIL ended at 12. Kept, for an earlier failure: PARTY Seller MUST pay, due by 40."])
+    it "has done nothing if all was done before the act, and says so" $
+      answers ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10", "HENCE deposit"] ["PARTY Seller DOES deliver AT 2", "PARTY Buyer DOES terminate AT 12"]
+        `shouldReturn` ("FULFILLED", ["All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start."])
+    it "says that a withdrawal came too late" $ do
+      (text, notes) <- answers notice ["PARTY Buyer DOES `give notice` 60 AT 10", "PARTY Buyer DOES `withdraw` 60 AT 20"]
+      notes `shouldBe` ["The withdrawal at 20 came after the time for it was over, so it does nothing."]
+      text `shouldSatisfy` ("EXPIRES AFTER 40" `T.isInfixOf`)
+    it "is as if no notice had been given when it is withdrawn in time" $ do
+      (text, notes) <- answers notice ["PARTY Buyer DOES `give notice` 60 AT 10", "PARTY Buyer DOES `withdraw` 60 AT 14", "(WAITUNTIL 61)"]
+      notes `shouldBe` []
+      text `shouldNotSatisfy` ("EXPIRES AFTER" `T.isInfixOf`)
+    it "ends nothing by a notice of a day that is over, or one that fails its condition, and says so" $ do
+      snd <$> answers notice ["PARTY Buyer DOES `give notice` 3 AT 10"]
+        `shouldReturn` ["A notice given at 10 names 3 as the last day, which is over: it ends nothing."]
+      snd <$> answers ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end PROVIDED end AT LEAST 40", "    undated"] ["PARTY Buyer DOES `give notice` 30 AT 10"]
+        `shouldReturn` ["The notice at 10 did not meet its condition, so it ends nothing."]
+    it "starts nothing when the last day was over before the part began, not even a record" $
+      answers
+        [ "PARTY Buyer MUST pay WITHIN 20 HENCE late", "", "#GIVETH A DEONTIC Party Act", "#late MEANS"
+        , "EXPIRES ON 5", "  RECORD `begun` IS 1 HENCE undated", "HENCE deposit" ]
+        ["PARTY Buyer DOES pay AT 8"]
+        `shouldReturn` ("FULFILLED", ["The last day, 5, was over before this part began at 8: nothing in it is owed."])
+    it "prints, while it runs, as its ending lines over what is left of the part" $ do
+      fst <$> answers ["UNTIL PARTY Buyer DOES terminate WITHIN 30", "  sale", "HENCE deposit"] ["PARTY Seller DOES deliver AT 4"]
+        `shouldReturn` T.intercalate "\n"
+          [ "UNTIL PARTY Buyer DOES terminate WITHIN 26"
+          , "  PARTY Buyer MUST pay WITHIN 30 HENCE FULFILLED"
+          , "HENCE deposit" ]
+      fst <$> answers (notice <> ["RAND PARTY Seller SHANT leak WITHIN 90"]) ["PARTY Buyer DOES `give notice` 60 AT 10", "(WAITUNTIL 12)"]
+        `shouldReturn` T.intercalate "\n"
+          [ "(EXPIRES AFTER 48"
+          , "  UNLESS PARTY Buyer DOES withdraw end WITHIN 3"
+          , "EXPIRES ON end"
+          , "  WHEN PARTY Buyer DOES `give notice` end"
+          , "  UNLESS PARTY Buyer DOES withdraw end WITHIN 5"
+          , "    PARTY Seller MUST deliver HENCE FULFILLED LEST (BREACH BY Seller)) RAND PARTY Seller MUST NOT leak WITHIN 78 HENCE FULFILLED" ]
+
   describe "what the other tools make of it" $ do
     it "is drawn with a way out of the part for each act or day, to what follows it" $ do
       g <- graphOf several
@@ -185,7 +247,15 @@ several =
   , "EXPIRES ON 90 HENCE (PARTY Buyer MUST pay WITHIN 30)"
   , "  deposit" ]
 
--- | A module with the rule @c@ written so.
+notice :: [Text]
+notice =
+  [ "EXPIRES ON end"
+  , "  WHEN PARTY Buyer DOES `give notice` end"
+  , "  UNLESS PARTY Buyer DOES `withdraw` end WITHIN 5"
+  , "    undated" ]
+
+-- | A module with the rule @c@ written so. A line that starts with @#@ is not of the
+-- rule, and stands at the left.
 source :: [Text] -> Text
 source body = T.unlines $
   [ "DECLARE Party IS ONE OF Buyer, Seller"
@@ -215,7 +285,7 @@ source body = T.unlines $
   , "undated MEANS PARTY Seller MUST deliver LEST BREACH BY Seller"
   , ""
   , "GIVETH A DEONTIC Party Act"
-  , "c MEANS" ] <> map ("  " <>) body
+  , "c MEANS" ] <> [ maybe ("  " <> l) (\ own -> if "TRACE" `T.isPrefixOf` own then l else own) (T.stripPrefix "#" l) | l <- body ]
 
 -- | The line of the first line of the rule @c@'s body, counting from 1.
 bodyLine :: Int
@@ -234,6 +304,48 @@ checkedText :: Text -> IO TypeCheckWithDepsResult
 checkedText src = case checkWithImports (vfsFromList []) src of
   Left errs -> fail ("does not check: " <> show errs)
   Right r   -> pure r
+
+-- | What a rule @c@ has become after these events, and the notes of the run.
+answers :: [Text] -> [Text] -> IO (Text, [Text])
+answers body events = do
+  results <- ran (source (body <> ["", "#TRACE c AT 0 WITH"]) <> T.unlines (map ("  " <>) events))
+  case results of
+    [r] -> pure r
+    rs  -> fail ("expected one answer, got " <> show (length rs))
+
+-- | Each answer of a module, as it prints, and its notes.
+ran :: Text -> IO [(Text, [Text])]
+ran src = do
+  r <- checkedText src
+  cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 31) 0)) apiDefaultPolicy
+  (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+  for results \ res -> case res.result of
+    Reduction (Reduced nf) -> pure (prettyNFText nf, res.notes)
+    other                  -> fail (T.unpack (prettyEvalDirectiveResult res) <> show other)
+
+readCases :: IO Text
+readCases = do
+  here <- doesFileExist "test/golden/endings-cases.l4"
+  decodeUtf8 <$> BS.readFile (if here then "test/golden/endings-cases.l4" else "jl4-core/test/golden/endings-cases.l4")
+
+-- | What is wanted of each #EVAL of the cases: the comment above it.
+expectations :: [Text] -> [Text]
+expectations = go ""
+  where
+    go _ [] = []
+    go want (l : ls)
+      | Just w <- T.stripPrefix "-- " l = go w ls
+      | "#EVAL " `T.isPrefixOf` l       = want : go want ls
+      | otherwise                       = go want ls
+
+agrees :: Text -> Text -> Bool
+agrees want text = case T.words want of
+  ["FULFILLED"]   -> text == "FULFILLED"
+  ["BREACH", day] -> "DEONTIC BREACHED" `T.isPrefixOf` text && any (onDay day) ["AT ", "which was at ", "violation was at "]
+  _               -> text /= "FULFILLED" && not ("DEONTIC BREACHED" `T.isPrefixOf` text)
+  where
+    onDay day said = or [ T.takeWhile isDigit (T.drop (T.length said) rest) == day | (_, rest) <- T.breakOnAll said flat ]
+    flat = T.unwords (T.words text)
 
 -- | No error. What is only said is for the tests of what is said.
 clean :: [Text] -> IO ()
