@@ -143,6 +143,7 @@ serverSurface = Surface
       "no-coalesce-atoms" -> "coalesceAtoms: false"
       "all" -> "all: true"
       "decision" -> "decisions"
+      "fail-on-may-refuse" -> "failOnMayRefuse: true"
       "solver" -> "the solver"
       other -> other
   , helpHint = Nothing

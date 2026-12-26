@@ -1015,6 +1015,38 @@ verifyUnfoldRulesFixture     = fixtureDir </> "verify-unfold-rules.l4"
 verifyUnfoldRecursiveFixture = fixtureDir </> "verify-unfold-recursive.l4"
 verifyUnfoldNamedCallsFixture = fixtureDir </> "verify-unfold-named-calls.l4"
 
+-- A rule that may refuse is analysed as any other and MARKED, never listed
+-- clean. One file per way a refusal can be in reach of a rule, and the
+-- controls: the rule itself, a refusal on one path or in a local definition, a
+-- rule that only reads a rule that refuses, a refusal reached through an import,
+-- the prelude's TBD, which ruling R7 sets apart (not marked, and warned of,
+-- unless another refusal is in reach), a TBD of a file's own, which it does not,
+-- a date written with YMD, no refusal at all, and a marked rule beside a real
+-- finding. The mixed ones carry the finding's reworded form.
+verifyRefuseFixture, verifyRefuseOnePathFixture, verifyRefuseCallsFixture :: FilePath
+verifyRefuseImportsFixture, verifyRefuseLibFixture, verifyRefuseNoneFixture, verifyRefuseMixedFixture :: FilePath
+verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture, verifyRefuseOwnTbdFixture :: FilePath
+verifyRefuseClausesFixture, verifyRefuseTbdFixture, verifyRefuseTbdLibFixture, verifyRefuseTbdOnlyFixture :: FilePath
+verifyRefuseContradictionFixture, verifyRefuseYmdFixture, verifyRefuseRedundantFixture :: FilePath
+verifyRefuseFixture         = fixtureDir </> "verify-refuse.l4"
+verifyRefuseOnePathFixture  = fixtureDir </> "verify-refuse-one-path.l4"
+verifyRefuseCallsFixture    = fixtureDir </> "verify-refuse-calls.l4"
+verifyRefuseImportsFixture  = fixtureDir </> "verify-refuse-imports.l4"
+verifyRefuseLibFixture      = fixtureDir </> "verify-refuse-lib.l4"
+verifyRefuseNoneFixture     = fixtureDir </> "verify-refuse-none.l4"
+verifyRefuseMixedFixture    = fixtureDir </> "verify-refuse-mixed.l4"
+verifyRefuseMidFixture      = fixtureDir </> "verify-refuse-mid.l4"
+verifyRefuseTwoHopFixture   = fixtureDir </> "verify-refuse-twohop.l4"
+verifyRefuseQuotedFixture   = fixtureDir </> "verify-refuse-quoted.l4"
+verifyRefuseOwnTbdFixture   = fixtureDir </> "verify-refuse-own-tbd.l4"
+verifyRefuseClausesFixture  = fixtureDir </> "verify-refuse-clauses.l4"
+verifyRefuseTbdFixture      = fixtureDir </> "verify-refuse-tbd.l4"
+verifyRefuseTbdLibFixture   = fixtureDir </> "verify-refuse-tbd-lib.l4"
+verifyRefuseTbdOnlyFixture  = fixtureDir </> "verify-refuse-tbd-only.l4"
+verifyRefuseContradictionFixture = fixtureDir </> "verify-refuse-contradiction.l4"
+verifyRefuseYmdFixture      = fixtureDir </> "verify-refuse-ymd.l4"
+verifyRefuseRedundantFixture = fixtureDir </> "verify-refuse-redundant.l4"
+
 -- The `l4 nlg` differential pair. These goldens are written by
 -- jl4-test's `jl4NlgAnnotationsGolden`, and `l4 nlg` must reproduce them BYTE
 -- FOR BYTE — that equality is the whole reason the orchestrator's p7-tnr leg
@@ -1475,6 +1507,11 @@ coreFixtures =
   , verifyRecursiveLocalCopiesFixture, verifyLedgerReadsFixture, verifyFieldReadsFixture
   , verifyUnfoldCallsFixture, verifyUnfoldNamedCallsFixture, verifyUnfoldImportsFixture, verifyUnfoldRulesFixture
   , verifyUnfoldRecursiveFixture
+  , verifyRefuseFixture, verifyRefuseOnePathFixture, verifyRefuseCallsFixture
+  , verifyRefuseImportsFixture, verifyRefuseLibFixture, verifyRefuseNoneFixture, verifyRefuseMixedFixture
+  , verifyRefuseMidFixture, verifyRefuseTwoHopFixture, verifyRefuseQuotedFixture, verifyRefuseOwnTbdFixture
+  , verifyRefuseClausesFixture, verifyRefuseTbdFixture, verifyRefuseTbdLibFixture, verifyRefuseTbdOnlyFixture
+  , verifyRefuseContradictionFixture, verifyRefuseYmdFixture, verifyRefuseRedundantFixture
   , nlgRegcfSource, nlgRegcfGolden, nlgWizardSource, nlgWizardGolden
   , nlgPromissorySource, nlgPromissoryGolden, nlgShowcaseSource, nlgShowcaseGolden
   , traceOverflowFixture, traceLoopFixture, langTagCaseFixture, bilingualFramesRegionFixture
@@ -11367,6 +11404,353 @@ spec bin = do
         Just (Number n) -> n `shouldBe` 5
         other -> expectationFailure ("expected summary.nestedNotVisited, got " ++ show other)
 
+    -- A rule that may refuse is analysed as any other, and MARKED. `l4 verify`
+    -- reads a REFUSE as one opaque leaf, so `combo`, which can only refuse or be
+    -- FALSE, used to be listed with "no propositional findings", as a rule with
+    -- nothing wrong with it would be. It is now listed as one that may refuse,
+    -- with the reason, and counted in summary.mayRefuse. `eligible`, which `combo`
+    -- calls and which has no refusal in reach, is the control. The marked rule
+    -- leaves the exit status alone unless --fail-on-may-refuse is given (REFUSES,
+    -- option D, accepted by Meng 2026-12-26; the option's name is decided by
+    -- Claude 2026-12-26, pending Meng's review).
+    it "marks a rule that can only refuse or be FALSE, and does not list it as clean" $ do
+      Output code text0 serr <- runL4 bin ["verify", verifyRefuseFixture]
+      let text = filter (/= '\r') text0
+      unless (code == ExitSuccess) $
+        expectationFailure ("expected exit 0, got " ++ show code ++ "\n" ++ text ++ serr)
+      text `shouldSatisfy` ("combo  (2 atoms, 4 ladder nodes, 1 call(s) read through) \8212 MAY REFUSE; no propositional findings where it answers\n    may refuse with: \"minors are not modelled\"\n" `isInfixOf`)
+      text `shouldSatisfy` (not . ("combo  (2 atoms, 4 ladder nodes, 1 call(s) read through) \8212 no propositional findings" `isInfixOf`))
+      text `shouldSatisfy` ("eligible  (1 atoms, 1 ladder nodes) \8212 no propositional findings\n" `isInfixOf`)
+      text `shouldSatisfy` ("2 decision(s) analysed, 0 skipped, 0 finding(s).\n  1 of the analysed decision(s) may refuse: each is marked above with its reasons, and none is reported as clean.\n" `isInfixOf`)
+      env <- jsonEnvelope bin ["verify", verifyRefuseFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe` [("combo", ["minors are not modelled"])]
+      case [d | (nm, d) <- decisionObjects env, nm == "combo"] of
+        [d] -> do
+          objField d "analysed" `shouldBe` Just (Bool True)
+          objField d "mayRefuse" `shouldBe` Just (Bool True)
+          objField d "findings" `shouldBe` Just (Array mempty)
+        other -> expectationFailure ("expected one entry for combo, got " ++ show (length other))
+      [isJust (objField d "mayRefuse") | (nm, d) <- decisionObjects env, nm == "eligible"] `shouldBe` [False]
+      objField env "ok" `shouldBe` Just (Bool True)
+      objField env "failOnMayRefuse" `shouldBe` Just (Bool False)
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "decisions" `shouldBe` Just (Number 2)
+          objField summ "analysed" `shouldBe` Just (Number 2)
+          objField summ "skipped" `shouldBe` Just (Number 0)
+          objField summ "findings" `shouldBe` Just (Number 0)
+          objField summ "mayRefuse" `shouldBe` Just (Number 1)
+        Nothing -> expectationFailure "expected a summary"
+      -- `--decision` picks which rules are looked at, marked ones included.
+      only <- jsonEnvelope bin ["verify", verifyRefuseFixture, "--format", "json", "--decision", "eligible"]
+      mayRefuseByDecision only `shouldBe` []
+      (objField only "summary" >>= (`objField` "mayRefuse")) `shouldBe` Just (Number 0)
+
+    -- The switch makes a rule that may refuse fail the run, as a finding does:
+    -- exit 1, and ok false. Where nothing may refuse it changes nothing.
+    it "fails on a rule that may refuse, with --fail-on-may-refuse, and only then" $ do
+      Output code text0 _ <- runL4 bin ["verify", "--fail-on-may-refuse", verifyRefuseFixture]
+      code `shouldBe` ExitFailure 1
+      filter (/= '\r') text0 `shouldSatisfy`
+        ("none is reported as clean. --fail-on-may-refuse is set, so the run fails.\n" `isInfixOf`)
+      env <- jsonEnvelope bin ["verify", "--fail-on-may-refuse", verifyRefuseFixture, "--format", "json"]
+      objField env "ok" `shouldBe` Just (Bool False)
+      objField env "failOnMayRefuse" `shouldBe` Just (Bool True)
+      -- the findings are what they were: a rule that may refuse is a mark, not a finding
+      (objField env "summary" >>= (`objField` "findings")) `shouldBe` Just (Number 0)
+      Output cleanCode cleanText _ <- runL4 bin ["verify", "--fail-on-may-refuse", verifyCleanFixture]
+      cleanCode `shouldBe` ExitSuccess
+      filter (/= '\r') cleanText `shouldSatisfy` (not . ("is set, so the run fails" `isInfixOf`))
+      -- a TBD-only rule is no rule that may refuse
+      Output tbdCode _ _ <- runL4 bin ["verify", "--fail-on-may-refuse", verifyRefuseTbdOnlyFixture]
+      tbdCode `shouldBe` ExitSuccess
+
+    -- The reasons are those of every REFUSE that evaluating the rule may reach:
+    -- one on one path only, one in a local definition, in a BRANCH or a LET, and
+    -- two of them, each listed. The rule is analysed, so a finding in it, were
+    -- there one, would be reported.
+    it "marks a rule that refuses on one path only, in a BRANCH, in a WHERE or a LET, or twice" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseOnePathFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe`
+        [ ("`refuses on one path`", ["the rule does not say what happens when y is false"])
+        , ("`refuses in a local definition`", ["the rest is not modelled"])
+        , ("`refuses twice`", ["the first reason", "the second reason"])
+        , ("`refuses in a BRANCH`", ["no row of the branch applies"])
+        , ("`refuses in a LET`", ["the rest is not modelled, in a LET"])
+        ]
+      Output _ text0 _ <- runL4 bin ["verify", verifyRefuseOnePathFixture]
+      filter (/= '\r') text0 `shouldSatisfy`
+        ("    may refuse with: \"the first reason\"\n    may refuse with: \"the second reason\"\n" `isInfixOf`)
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "analysed" `shouldBe` Just (Number 5)
+          objField summ "skipped" `shouldBe` Just (Number 0)
+          objField summ "mayRefuse" `shouldBe` Just (Number 5)
+        Nothing -> expectationFailure "expected a summary"
+
+    -- A rule that only READS a rule that refuses has no REFUSE written in it,
+    -- but evaluating it forces the one that does, so it may refuse too, with
+    -- that reason; and so does a rule that reads that one.
+    it "marks a rule that only reads a rule that refuses, however many steps away" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseCallsFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe`
+        [ ("`the exception is modelled`", ["the exception is not modelled yet"])
+        , ("`reads the refusal`", ["the exception is not modelled yet"])
+        , ("`reads the rule that reads the refusal`", ["the exception is not modelled yet"])
+        ]
+      (objField env "summary" >>= (`objField` "analysed")) `shouldBe` Just (Number 3)
+
+    -- The refusal may be in another file. A call to an imported rule with no
+    -- refusal in reach is not marked. The prelude's TBD, which refuses, is set
+    -- apart by ruling R7: a rule whose only refusal in reach is TBD is not
+    -- marked, and is warned of; one with another refusal in reach is marked, and
+    -- its reasons do not list TBD.
+    it "marks a rule whose refusal is reached through an import, and sets the prelude's TBD apart (R7)" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseImportsFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe`
+        [ ("`reads an imported refusal`", ["the age limit is not modelled"])
+        , ("`reads TBD and a refusal`", ["the age limit is not modelled"])
+        ]
+      lookup "`reads a plain import`" (findingsByDecision env) `shouldBe` Just []
+      lookup "`reads TBD`" (findingsByDecision env) `shouldBe` Just []
+      -- Both rules that reach TBD are warned of, the marked one too.
+      placeholdersByDecision env `shouldBe`
+        [ ("`reads TBD`", [tbdReason]), ("`reads TBD and a refusal`", [tbdReason]) ]
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "analysed" `shouldBe` Just (Number 4)
+          objField summ "mayRefuse" `shouldBe` Just (Number 2)
+          objField summ "placeholders" `shouldBe` Just (Number 2)
+        Nothing -> expectationFailure "expected a summary"
+      -- The text warns separately, and counts the warnings in the summary.
+      Output _ text0 _ <- runL4 bin ["verify", verifyRefuseImportsFixture]
+      let text = filter (/= '\r') text0
+      length (filter ("    warning: reaches a placeholder (TBD), which refuses with \"TBD: this rule has not been written yet\"" `isInfixOf`) (lines text))
+        `shouldBe` 2
+      text `shouldSatisfy`
+        ("TBD, the placeholder for a rule not yet written, is reached by 2 of the decision(s) above; each is named there." `isInfixOf`)
+      text `shouldSatisfy` ("`reads TBD`  (2 atoms, 3 ladder nodes) \8212 no propositional findings\n    warning:" `isInfixOf`)
+
+    -- R7 sets apart the prelude's TBD, found by where it is defined: a TBD of the
+    -- file's own, and a REFUSE that says what the prelude's TBD says, are
+    -- refusals like any other, and the rules that reach them are marked.
+    it "marks a rule that reaches a TBD of the file's own, or a REFUSE worded like the prelude's" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseOwnTbdFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe`
+        [ ("TBD", ["this TBD is the file's own"])
+        , ("`reads its own TBD`", ["this TBD is the file's own"])
+        , ("`says what the prelude's TBD says`", ["TBD: this rule has not been written yet"])
+        ]
+      placeholdersByDecision env `shouldBe` []
+      (objField env "summary" >>= (`objField` "placeholders")) `shouldBe` Just (Number 0)
+
+    -- Ruling R7 warns of the prelude's TBD on every decision that reaches it,
+    -- whatever becomes of the decision: analysed, through an import or through a
+    -- helper in the file; skipped, here a rule that does not return a boolean; or
+    -- marked for another refusal, whose reason is then the only one listed.
+    it "warns of TBD on every decision that reaches it: analysed, skipped or marked" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseTbdFixture, "--format", "json"]
+      placeholdersByDecision env `shouldBe`
+        [ ("`reads TBD through an import`", [tbdReason])
+        , ("`the helper`", [tbdReason])
+        , ("`reads TBD through a helper`", [tbdReason])
+        , ("`a number that reads TBD`", [tbdReason])
+        , ("`reads TBD and a refusal in numbers`", [tbdReason])
+        ]
+      mayRefuseByDecision env `shouldBe` [("`reads TBD and a refusal in numbers`", ["the lib number is not modelled"])]
+      case [d | (nm, d) <- decisionObjects env, nm == "`a number that reads TBD`"] of
+        [d] -> do
+          objField d "analysed" `shouldBe` Just (Bool False)
+          objField d "mayRefuse" `shouldBe` Nothing
+        other -> expectationFailure ("expected one entry for the number rule, got " ++ show (length other))
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "decisions" `shouldBe` Just (Number 5)
+          objField summ "analysed" `shouldBe` Just (Number 4)
+          objField summ "skipped" `shouldBe` Just (Number 1)
+          objField summ "mayRefuse" `shouldBe` Just (Number 1)
+          objField summ "placeholders" `shouldBe` Just (Number 5)
+        Nothing -> expectationFailure "expected a summary"
+      Output _ text0 _ <- runL4 bin ["verify", verifyRefuseTbdFixture]
+      let text = filter (/= '\r') text0
+      length (filter ("    warning: reaches a placeholder (TBD)" `isInfixOf`) (lines text)) `shouldBe` 5
+
+    -- TBD is the prelude's when `l4` reads the prelude built into it, or one in a
+    -- checkout's jl4-core/libraries; a prelude it loads from another directory is
+    -- not recognised, so its TBD is an ordinary refusal and the rule is marked,
+    -- with TBD's reason, and not warned of as a placeholder. The same file under
+    -- the built-in prelude is the control.
+    it "does not recognise a prelude loaded from another directory: its TBD is an ordinary refusal" $
+      withSystemTempDirectory "l4-verify-libcopy" \dir -> do
+        absDir <- makeAbsolute dir
+        let libcopy = absDir </> "libcopy"
+        createDirectoryIfMissing True libcopy
+        copyFile (".." </> "jl4-core" </> "libraries" </> "prelude.l4") (libcopy </> "prelude.l4")
+        copyFile verifyRefuseTbdOnlyFixture (absDir </> "tbd-only.l4")
+        parentEnv <- getEnvironment
+        let copyEnv = ("JL4_LIBRARY_PATH", libcopy) : filter ((/= "JL4_LIBRARY_PATH") . fst) parentEnv
+            builtInEnv = filter ((/= "JL4_LIBRARY_PATH") . fst) parentEnv
+            decode out = case eitherDecode (BSL8.fromStrict (TE.encodeUtf8 (T.pack out))) of
+              Right v -> pure v
+              Left err -> expectationFailure ("JSON parse failed: " ++ err ++ "\nstdout:\n" ++ out) >> error "unreachable"
+        Output _ copied _ <- runL4WithEnv (Just copyEnv) bin ["verify", absDir </> "tbd-only.l4", "--format", "json"]
+        envCopy <- decode copied
+        mayRefuseByDecision envCopy `shouldBe` [("`reads TBD`", [tbdReason])]
+        placeholdersByDecision envCopy `shouldBe` []
+        Output _ builtIn _ <- runL4WithEnv (Just builtInEnv) bin ["verify", absDir </> "tbd-only.l4", "--format", "json"]
+        envBuiltIn <- decode builtIn
+        mayRefuseByDecision envBuiltIn `shouldBe` []
+        placeholdersByDecision envBuiltIn `shouldBe` [("`reads TBD`", [tbdReason])]
+        lookup "`reads TBD`" (findingsByDecision envBuiltIn) `shouldBe` Just []
+
+    -- A rule that is not analysed is not marked, though it may refuse: it is
+    -- listed with the reason it was not, which is no clean bill either. One too
+    -- large for --max-nodes keeps that reason, and so does a clause group the
+    -- ladder cannot break down.
+    it "keeps the reason a rule that may refuse could not be analysed for, and does not mark it" $ do
+      let reasonOf nm env = case [d | (n, d) <- decisionObjects env, n == nm] of
+            [d] -> case objField d "reason" of
+              Just (String t) -> (objField d "analysed", objField d "mayRefuse", T.unpack t)
+              _ -> (objField d "analysed", objField d "mayRefuse", "")
+            _ -> (Nothing, Nothing, "")
+      big <- jsonEnvelope bin ["verify", verifyRefuseFixture, "--format", "json", "--max-nodes", "3"]
+      mayRefuseByDecision big `shouldBe` []
+      let (bigAnalysed, bigMarked, bigReason) = reasonOf "combo" big
+      (bigAnalysed, bigMarked) `shouldBe` (Just (Bool False), Nothing)
+      bigReason `shouldSatisfy` ("exceeds --max-nodes=3" `isInfixOf`)
+      clauses <- jsonEnvelope bin ["verify", verifyRefuseClausesFixture, "--format", "json"]
+      mayRefuseByDecision clauses `shouldBe` []
+      let (clAnalysed, clMarked, clReason) = reasonOf "`flag is set`" clauses
+      (clAnalysed, clMarked) `shouldBe` (Just (Bool False), Nothing)
+      clReason `shouldSatisfy` ("not broken down into questions" `isInfixOf`)
+
+    -- A refusal two imports away. The file imports `verify-refuse-mid`, which
+    -- imports `verify-refuse-lib`, where the REFUSE is: no module the file imports
+    -- writes one, so a rule is marked only if the modules read are every module
+    -- reached, and not only the ones imported directly.
+    it "marks a rule whose refusal is two imports away" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseTwoHopFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe`
+        [ ("`reads the age limit, two imports away`", ["the age limit is not modelled"]) ]
+      lookup "`reads the plain rule, two imports away`" (findingsByDecision env) `shouldBe` Just []
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "analysed" `shouldBe` Just (Number 2)
+          objField summ "mayRefuse" `shouldBe` Just (Number 1)
+        Nothing -> expectationFailure "expected a summary"
+
+    -- A message with a double quote, a backslash and a line break is shown in the
+    -- text the way a string literal is written, so the line stays one line; the
+    -- JSON `refusals` hold it as it is.
+    it "shows a refusal message that holds a quote or a line break as a string literal" $ do
+      Output _ text0 _ <- runL4 bin ["verify", verifyRefuseQuotedFixture]
+      filter (/= '\r') text0 `shouldSatisfy`
+        ("    may refuse with: \"say \\\"no\\\" to 5\\\\6\\nthen stop\"\n" `isInfixOf`)
+      env <- jsonEnvelope bin ["verify", verifyRefuseQuotedFixture, "--format", "json"]
+      let message = T.unpack (T.intercalate (T.singleton '\n') [T.pack "say \"no\" to 5\\6", T.pack "then stop"])
+      mayRefuseByDecision env `shouldBe` [("`a message with a quote`", [message])]
+
+    -- The control: no refusal in the file, so nothing is marked, the report says
+    -- nothing of refusing, and the finding on the contradiction is still reported
+    -- with its exit code. It reads the same before this change and after.
+    it "marks nothing, and reports as before, where no refusal is in reach" $ do
+      Output code text0 _ <- runL4 bin ["verify", verifyRefuseNoneFixture]
+      code `shouldBe` ExitFailure 1
+      -- The report, not the bound printed under it, which says what the mark is.
+      let report = unlines (takeWhile (not . ("WHAT A CLEAN RUN PROVES" `isPrefixOf`)) (lines (filter (/= '\r') text0)))
+      report `shouldSatisfy` (not . ("may refuse" `isInfixOf`))
+      report `shouldSatisfy` (not . ("MAY REFUSE" `isInfixOf`))
+      env <- jsonEnvelope bin ["verify", verifyRefuseNoneFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe` []
+      lookup "`a requirement nobody can meet`" (findingsByDecision env) `shouldBe` Just ["unsat"]
+      lookup "`a rule with nothing wrong`" (findingsByDecision env) `shouldBe` Just []
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "analysed" `shouldBe` Just (Number 2)
+          objField summ "skipped" `shouldBe` Just (Number 0)
+          objField summ "mayRefuse" `shouldBe` Just (Number 0)
+        Nothing -> expectationFailure "expected a summary"
+
+    -- A marked rule does not hide the findings of the rules beside it, and the
+    -- exit code is theirs alone. A rule that is not analysed for another reason,
+    -- here one that does not return a boolean, keeps that reason.
+    it "keeps the findings of the rules beside a marked one, and exits on those alone" $ do
+      Output code _ _ <- runL4 bin ["verify", verifyRefuseMixedFixture]
+      code `shouldBe` ExitFailure 1
+      env <- jsonEnvelope bin ["verify", verifyRefuseMixedFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe` [("`may refuse`", ["this is not modelled"])]
+      lookup "`nobody can meet this`" (findingsByDecision env) `shouldBe` Just ["unsat"]
+      lookup "`may refuse`" (findingsByDecision env) `shouldBe` Just []
+      case [d | (nm, d) <- decisionObjects env, nm == "`a number that may refuse`"] of
+        [d] -> do
+          objField d "analysed" `shouldBe` Just (Bool False)
+          objField d "mayRefuse" `shouldBe` Nothing
+          objField d "reason" `shouldSatisfy` \r -> case r of
+            Just (String t) -> "returns a boolean" `T.isInfixOf` t
+            _ -> False
+        other -> expectationFailure ("expected one entry for the number rule, got " ++ show (length other))
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "decisions" `shouldBe` Just (Number 3)
+          objField summ "analysed" `shouldBe` Just (Number 2)
+          objField summ "skipped" `shouldBe` Just (Number 1)
+          objField summ "mayRefuse" `shouldBe` Just (Number 1)
+          objField summ "findings" `shouldBe` Just (Number 1)
+        Nothing -> expectationFailure "expected a summary"
+
+    -- A finding in a rule that may refuse is reported exactly as it would be
+    -- anywhere, and the rule is marked as well. The same contradiction in a rule
+    -- with nothing to refuse is reported and not marked.
+    it "reports a finding in a rule that may refuse, and marks the rule" $ do
+      Output code text0 _ <- runL4 bin ["verify", verifyRefuseContradictionFixture]
+      code `shouldBe` ExitFailure 1
+      let text = filter (/= '\r') text0
+      text `shouldSatisfy` ("`needs y and not y`  (3 atoms, 7 ladder nodes) \8212 MAY REFUSE; 1 finding(s)\n    may refuse with: \"z is not modelled\"\n    [unsat] at body\n" `isInfixOf`)
+      text `shouldSatisfy` ("`needs y and not y, no refusal`  (2 atoms, 5 ladder nodes) \8212 1 finding(s)\n    [unsat] at body\n" `isInfixOf`)
+      env <- jsonEnvelope bin ["verify", verifyRefuseContradictionFixture, "--format", "json"]
+      lookup "`needs y and not y`" (findingsByDecision env) `shouldBe` Just ["unsat"]
+      lookup "`needs y and not y, no refusal`" (findingsByDecision env) `shouldBe` Just ["unsat"]
+      mayRefuseByDecision env `shouldBe` [("`needs y and not y`", ["z is not modelled"])]
+      objField env "ok" `shouldBe` Just (Bool False)
+
+    -- A rule that writes a date with YMD may refuse, even where the date is
+    -- valid, because daydate's YMD refuses an out-of-range month or day and this
+    -- reads what is written. It is still analysed (the contradiction in the
+    -- second rule is found) and marked; a rule with no date is not.
+    it "analyses and marks a rule that writes a date with YMD, valid or not" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseYmdFixture, "--format", "json"]
+      mayRefuseByDecision env `shouldBe`
+        [ ("dated", ["YMD refused an out-of-range month or day"])
+        , ("`dated and contradictory`", ["YMD refused an out-of-range month or day"])
+        ]
+      lookup "dated" (findingsByDecision env) `shouldBe` Just []
+      lookup "`dated and contradictory`" (findingsByDecision env) `shouldBe` Just ["unsat"]
+      lookup "`without a date`" (findingsByDecision env) `shouldBe` Just []
+      case objField env "summary" of
+        Just summ -> do
+          objField summ "analysed" `shouldBe` Just (Number 3)
+          objField summ "skipped" `shouldBe` Just (Number 0)
+          objField summ "mayRefuse" `shouldBe` Just (Number 2)
+        Nothing -> expectationFailure "expected a summary"
+
+    -- Removing a condition can change when a rule that may refuse refuses, so
+    -- the finding that a condition adds nothing holds "where the rule answers".
+    -- The control, the same condition in a rule that cannot refuse, keeps the
+    -- wording it had.
+    it "says where the rule answers of a condition that adds nothing, in a rule that may refuse" $ do
+      env <- jsonEnvelope bin ["verify", verifyRefuseRedundantFixture, "--format", "json"]
+      let messages nm =
+            [ T.unpack m
+            | (n, d) <- decisionObjects env, n == nm
+            , Just (Array fs) <- [objField d "findings"]
+            , f <- toList fs
+            , Just (String m) <- [objField f "message"]
+            ]
+      messages "redundant"
+        `shouldBe` ["this condition is already entailed by the ones it is conjoined with, so it excludes nothing."]
+      messages "`redundant, may refuse`"
+        `shouldBe` ["where the rule answers, this condition is already entailed by the ones it is conjoined with, so it excludes nothing."]
+
     it "fails on a module that does not typecheck" $
       expectFail bin ["verify", errorFixture]
 
@@ -11461,6 +11845,38 @@ tooLongCalleeSource = unlines $
     <> [ "DECIDE bigrule m k IS FALSE", ""
        , "GIVEN p IS A MAYBE NUMBER", "      q IS A MAYBE NUMBER", "      f IS A BOOLEAN", "GIVETH A BOOLEAN"
        , "DECIDE caller p q f IS bigrule p q OR f" ]
+
+-- | The reason of the prelude's @TBD@.
+tbdReason :: String
+tbdReason = "TBD: this rule has not been written yet"
+
+-- | Each decision object in an @l4 verify@ JSON envelope, with its name, in
+-- report order.
+decisionObjects :: Value -> [(String, Value)]
+decisionObjects env =
+  [ (T.unpack nm, d)
+  | Just (Array ds) <- [objField env "decisions"]
+  , d <- toList ds
+  , Just (String nm) <- [objField d "name"]
+  ]
+
+-- | Each decision of an @l4 verify@ JSON envelope that reaches a placeholder
+-- (ruling R7), with the reasons of the placeholders, in report order.
+placeholdersByDecision :: Value -> [(String, [String])]
+placeholdersByDecision env =
+  [ (nm, [T.unpack r | Array rs <- [fromMaybe Null (objField d "placeholders")], String r <- toList rs])
+  | (nm, d) <- decisionObjects env
+  , isJust (objField d "placeholders")
+  ]
+
+-- | Each decision an @l4 verify@ marked as one that may refuse, with the reasons
+-- it may refuse with, in report order.
+mayRefuseByDecision :: Value -> [(String, [String])]
+mayRefuseByDecision env =
+  [ (nm, [T.unpack r | Array rs <- [fromMaybe Null (objField d "refusals")], String r <- toList rs])
+  | (nm, d) <- decisionObjects env
+  , objField d "mayRefuse" == Just (Bool True)
+  ]
 
 -- | Each decision in an @l4 verify@ JSON envelope, with the kinds of its
 -- findings, in report order. A decision that was not analysed has none.

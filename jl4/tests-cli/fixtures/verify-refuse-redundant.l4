@@ -1,0 +1,15 @@
+-- The finding that a condition adds nothing holds of a rule that always
+-- answers. For a rule that may refuse it holds where the rule answers: deleting
+-- a condition can change when the rule refuses. `redundant` is the control and
+-- keeps its wording; `redundant, may refuse` has the same redundant condition
+-- and a REFUSE, and says "where the rule answers".
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `redundant` a b IF a AND (a OR b)
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `redundant, may refuse` a b IF a AND (a OR b) AND REFUSE "the rest is not modelled"

@@ -65,6 +65,8 @@ module LSP.L4.Analysis.Verify
   , verifyModule
   , unknownDecisions
   , findingCount
+  , mayRefuseCount
+  , verifyFails
   , verifyJson
   , verifyText
   , propositionalBound
@@ -92,8 +94,10 @@ import qualified LSP.L4.Viz.Ladder as LadderViz
 import qualified LSP.L4.Viz.QueryPlan as VizQP
 import qualified LSP.L4.Viz.VizExpr as VizExpr
 
+import L4.Cycles (libraryFile)
 import L4.Parser.SrcSpan (SrcPos (..), prettySrcPos)
 import L4.Print (prettyLayout)
+import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasonsApart)
 import L4.Syntax
 
 import LSP.L4.Analysis.Report (Surface (..))
@@ -110,6 +114,9 @@ data VerifyConfig = VerifyConfig
     -- ^ whether two occurrences of one leaf are one atom
   , maxNodes      :: Int
     -- ^ a decision whose ladder has more nodes is skipped
+  , failOnMayRefuse :: Bool
+    -- ^ whether a rule that may refuse fails the run, as a finding does; by
+    -- default it does not (decided by Claude 2026-12-26, pending Meng's review)
   , surface       :: Surface
     -- ^ where the report is shown, which says how it names an option
   }
@@ -119,6 +126,7 @@ defaultVerifyConfig s = VerifyConfig
   { decisions = []
   , coalesceAtoms = True
   , maxNodes = 4096
+  , failOnMayRefuse = False
   , surface = s
   }
 
@@ -149,6 +157,15 @@ unknownDecisions cfg tc =
 
 findingCount :: VerifyReport -> Int
 findingCount vr = length (concatMap reportFindings vr.decisionReports)
+
+-- | How many analysed decisions may refuse ('drMayRefuse').
+mayRefuseCount :: VerifyReport -> Int
+mayRefuseCount vr = length [() | r <- vr.decisionReports, Right _ <- [r.drResult], not (null r.drMayRefuse)]
+
+-- | Whether the run fails: a finding fails it, and so does a rule that may
+-- refuse where 'failOnMayRefuse' is set. The command's exit status is 1 then.
+verifyFails :: VerifyReport -> Bool
+verifyFails vr = findingCount vr > 0 || (vr.config.failOnMayRefuse && mayRefuseCount vr > 0)
 
 ----------------------------------------------------------------------------
 -- The honest bound
@@ -187,6 +204,40 @@ propositionalBound =
     , "  treats as a leaf is a leaf here too. A DECIDE that does not return"
     , "  BOOLEAN is not analysed, and is reported as skipped rather than as"
     , "  clean."
+    , ""
+    , "  A BOOLEAN DECIDE that MAY REFUSE is analysed exactly as any other, and"
+    , "  its findings are reported, but it is MARKED and never reported clean:"
+    , "  its line says MAY REFUSE, names each reason it may refuse with, and"
+    , "  says \"no propositional findings\" only \"where it answers\"; the JSON"
+    , "  entry has mayRefuse and a refusals list, and summary.mayRefuse counts"
+    , "  these rules. A refusal is not a value this analysis models: it is read"
+    , "  as one more opaque leaf, so a rule that can only refuse or be FALSE has"
+    , "  no finding, and without the mark would read as one with nothing wrong"
+    , "  with it. A rule may refuse if a REFUSE is written in it, or in a rule it"
+    , "  calls, in this file or one it imports. That is read off what is"
+    , "  written, so a REFUSE that no input reaches still marks the rule."
+    , "  Removing a condition can change when such a rule refuses, so a finding"
+    , "  that a condition adds nothing, admits nothing new, or can be deleted"
+    , "  holds \"where the rule answers\" and nowhere else."
+    , "  By default a rule that may refuse leaves the exit status alone, and"
+    , "  --fail-on-may-refuse makes it fail, as a finding does."
+    , "  A rule that writes a date with YMD from the daydate library may refuse,"
+    , "  even where the date is valid, as `YMD 2026 5 1' is, because YMD refuses"
+    , "  an out-of-range month or day and this reads what is written. It is"
+    , "  analysed and marked like any other."
+    , "  The prelude's TBD, a placeholder for a rule not yet written, is set"
+    , "  apart (ruling R7): a rule whose only refusal in reach is TBD is not"
+    , "  marked, and is analysed with TBD as one more opaque leaf. Every"
+    , "  decision that reaches TBD, analysed or not, gets a warning that names"
+    , "  it, counted in summary.placeholders. A rule with another refusal in"
+    , "  reach is marked, and its reasons do not list TBD. TBD is the prelude's"
+    , "  only when the prelude is the copy built into l4, or one under the"
+    , "  jl4-core/libraries directory of a checkout of the L4 source. A copy of"
+    , "  the prelude that l4 loads from another directory, such as one"
+    , "  JL4_LIBRARY_PATH names, is not recognised: its TBD counts as an"
+    , "  ordinary refusal, and the rule that reaches it is marked. A TBD of a"
+    , "  file's own, or a REFUSE worded like the prelude's, is a refusal like"
+    , "  any other."
     , ""
     , "  A DECIDE whose body is the literal TRUE or FALSE, as written, with no"
     , "  WHERE or LET, is a CONSTANT: it is listed as one and counted"
@@ -352,6 +403,20 @@ data DecisionReport = DecisionReport
   -- a decision this command cannot read is a hole in what a clean run means.
   , drUnfolding :: Unfolding
   -- ^ Whether calls to other rules were read through, or left as leaves.
+  , drMayRefuse :: [Text]
+  -- ^ For an analysed decision, the reasons it may refuse with, in alphabetical
+  -- order: the messages of the @REFUSE@s that evaluating it may reach
+  -- ('refusalReasonsApart'), the prelude's @TBD@ excluded. Non-empty marks the
+  -- decision as one that MAY REFUSE: it is analysed as any other, but never
+  -- reported clean (decided by Claude 2026-12-26, pending Meng's review; REFUSES
+  -- D, accepted by Meng 2026-12-26). Empty for a decision that was not analysed:
+  -- its own reason is the report of it.
+  , drPlaceholders :: [Text]
+  -- ^ The reasons of the placeholders the decision reaches, which ruling R7 sets
+  -- apart from its refusals: the prelude's @TBD@ ('placeholderDefinitions').
+  -- Whatever became of the decision, analysed or not, it carries the warning
+  -- (decided by Claude 2026-12-26, pending Meng's review). Empty for nearly
+  -- every decision.
   }
 
 -- | What happened to a decision's calls to other rules. See 'callMeanings' and
@@ -370,11 +435,12 @@ noUnfolding = Unfolding 0 []
 instance Aeson.ToJSON DecisionReport where
   toJSON d = case d.drResult of
     Left reason ->
-      Aeson.object
+      Aeson.object $
         [ "name" .= d.drName
         , "analysed" .= False
         , "reason" .= reason
         ]
+          <> placeholdersField
     Right a ->
       Aeson.object $
         [ "name" .= d.drName
@@ -389,9 +455,24 @@ instance Aeson.ToJSON DecisionReport where
           -- Present only on a constant, and a string, so that a reader testing
           -- the field for truth is not told a constant FALSE is no constant.
           <> ["constant" .= literalText b | Just b <- [a.anConstant]]
+          -- Present only on a decision that may refuse, with the reasons it may
+          -- refuse with, so that a reader testing the field for truth is not
+          -- told that a decision that cannot refuse may (decided by Claude
+          -- 2026-12-26, pending Meng's review).
+          <> concat [["mayRefuse" .= True, "refusals" .= d.drMayRefuse] | not (null d.drMayRefuse)]
+          <> placeholdersField
+    where
+      -- Present only on a decision that reaches a placeholder, and a list of its
+      -- reasons, as "refusals" is on one that may refuse.
+      placeholdersField = ["placeholders" .= d.drPlaceholders | not (null d.drPlaceholders)]
 
 reportFindings :: DecisionReport -> [Finding]
 reportFindings d = either (const []) (.anFindings) d.drResult
+
+-- | How many decisions reach a placeholder ('drPlaceholders'), whatever became
+-- of them.
+placeholderCount :: [DecisionReport] -> Int
+placeholderCount reports = length [() | r <- reports, not (null r.drPlaceholders)]
 
 
 ----------------------------------------------------------------------------
@@ -400,7 +481,7 @@ reportFindings d = either (const []) (.anFindings) d.drResult
 
 analyseModule :: VerifyConfig -> LSP.Uri -> Rules.TypeCheckResult -> [DecisionReport]
 analyseModule opts uri tc =
-  [ analyseDecide opts callees cfg decide
+  [ analyseDecide opts callees cfg (refusalsOf decide) decide
   | decide <- topLevelDecides tc
   -- Filter on the name as written BEFORE analysing: a report's name comes out of
   -- the analysis, so filtering on it analysed every decision just to discard
@@ -409,6 +490,14 @@ analyseModule opts uri tc =
   ]
   where
     callees = unfoldableRules tc
+    -- Whether a decision may refuse is read off what is written in it and in
+    -- what it calls, in this file or any module it imports, directly or not
+    -- ('refusalReasonsApart' is given every module reached, which its Haddock
+    -- asks for). The prelude's TBD is set apart, as ruling R7 says
+    -- (specs/todo/IMPLICIT-PROPS-DESIGN.md section 11.9). Applied once, it
+    -- builds its map of the definitions once for the whole file.
+    mods = map (.module') (Map.elems (modulesReached tc))
+    refusalsOf = refusalReasonsApart (placeholderDefinitions libraryFile mods) mods
     -- ONE config for the whole file. It carries the key environment, which walks
     -- the module, so a config made per decision (or per call a decision reads
     -- through) paid for that walk each time: quadratic in the size of the file.
@@ -421,6 +510,18 @@ analyseModule opts uri tc =
 
 topLevelDecides :: Rules.TypeCheckResult -> [Decide Resolved]
 topLevelDecides tc = foldTopLevelDecides (\d -> [d]) tc.module'
+
+-- | The module and every module it imports, directly or not, by URI.
+modulesReached :: Rules.TypeCheckResult -> Map LSP.NormalizedUri Rules.TypeCheckResult
+modulesReached tc0 = collect Map.empty [tc0]
+  where
+    collect acc [] = acc
+    collect acc (m : ms)
+      | moduleUri m `Map.member` acc = collect acc ms
+      | otherwise = collect (Map.insert (moduleUri m) m acc) (m.dependencies ++ ms)
+
+moduleUri :: Rules.TypeCheckResult -> LSP.NormalizedUri
+moduleUri m = case m.module' of MkModule _ uri _ -> uri
 
 -- | How many decisions this command never looked at.
 --
@@ -512,15 +613,26 @@ asConstant a = case a.anConstant of
 -- callee's own internal structure — a limb that is dead only in THIS caller's
 -- context, say — is not reported here. The callee has its own entry in the report,
 -- where its structure is its own text. See specs/todo/WHERE-INLINING-SPEC.md §9.
+--
+-- 'Refusals' says what the decision may refuse with, and is read lazily. A
+-- decision that may refuse is analysed exactly as one that cannot, and its
+-- findings are reported; it is marked ('drMayRefuse'), because a refusal is
+-- not a value this analysis models, so that "no findings" of such a rule
+-- would otherwise read as a clean bill. A decision that is not analysed is not
+-- marked: it is reported with the reason it was not, and is no clean bill. What
+-- it reaches of the placeholders R7 sets apart is no refusal here: it goes on
+-- the report of every decision that reaches one ('drPlaceholders').
 analyseDecide
-  :: VerifyConfig -> Callees -> LadderViz.VizConfig -> Decide Resolved -> DecisionReport
-analyseDecide opts callees cfg decide0 =
+  :: VerifyConfig -> Callees -> LadderViz.VizConfig -> Refusals -> Decide Resolved -> DecisionReport
+analyseDecide opts callees cfg refusals decide0 =
   case LadderViz.doVisualize decide cfg of
     Left err ->
       DecisionReport
         { drName = decideName decide
         , drResult = Left (LadderViz.prettyPrintVizError err)
         , drUnfolding = noUnfolding
+        , drMayRefuse = []
+        , drPlaceholders = placeholders
         }
     -- A rule written as clauses whose whole ladder is one box holding the
     -- CONSIDER the clauses compile to: the ladder could not break it down (a
@@ -535,6 +647,8 @@ analyseDecide opts callees cfg decide0 =
             { drName = ladderInfo.funDecl.fnName.label
             , drResult = Left notBrokenDown
             , drUnfolding = noUnfolding
+            , drMayRefuse = []
+            , drPlaceholders = placeholders
             }
     Right (ladderInfo, vizState) ->
       let fnName = ladderInfo.funDecl.fnName.label
@@ -549,6 +663,8 @@ analyseDecide opts callees cfg decide0 =
                         <> Text.pack (show opts.maxNodes)
                         <> "; the AND/OR normal form is exponential in the width of a disjunction of conjunctions, so this is refused rather than attempted"
                 , drUnfolding = noUnfolding
+                , drMayRefuse = []
+                , drPlaceholders = placeholders
                 }
             else
               let (boolExpr, labels, order) = VizQP.vizExprToBoolExpr ladderInfo.funDecl.body
@@ -574,11 +690,15 @@ analyseDecide opts callees cfg decide0 =
                             , anAtomClasses = length order'
                             , anLadderNodes = nodes
                             , anFindings =
-                                analyseBody labels' analysisOrder meanings.cmDefs meanings.cmListed expr' written
+                                analyseBody (not (null mayRefuse)) labels' analysisOrder meanings.cmDefs meanings.cmListed expr' written
                             }
                     , drUnfolding = Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque
+                    , drMayRefuse = mayRefuse
+                    , drPlaceholders = placeholders
                     }
   where
+    mayRefuse = Set.toList refusals.reasons
+    placeholders = Set.toList refusals.apart
     -- Local bindings put in before analysis, a rule written as clauses read as
     -- its CONSIDER first ('Transform.inlineLocalBindingsForDrawing'). A rule
     -- written as clauses too long to read through is left as written, and the
@@ -830,15 +950,7 @@ unfoldableRules tc0 =
       Nothing -> rhs
 
     modules :: Map LSP.NormalizedUri Rules.TypeCheckResult
-    modules = collect Map.empty [tc0]
-
-    collect acc [] = acc
-    collect acc (m : ms)
-      | moduleUri m `Map.member` acc = collect acc ms
-      | otherwise = collect (Map.insert (moduleUri m) m acc) (m.dependencies ++ ms)
-
-    moduleUri :: Rules.TypeCheckResult -> LSP.NormalizedUri
-    moduleUri m = case m.module' of MkModule _ uri _ -> uri
+    modules = modulesReached tc0
 
     fromModule m =
       [ (u, (unf, m))
@@ -1124,9 +1236,11 @@ data Pass
   -- already cover, and only that.
   deriving stock Eq
 
+-- | The findings of one rule. Whether it may refuse changes the wording of the
+-- findings that say a condition adds nothing ('answering'), and nothing else.
 analyseBody
-  :: Map Int Text -> [Int] -> Map Int (BDQ.BoolExpr Int) -> Set Int -> BDQ.BoolExpr Int -> Maybe Written -> [Finding]
-analyseBody labels order defs listed body written
+  :: Bool -> Map Int Text -> [Int] -> Map Int (BDQ.BoolExpr Int) -> Set Int -> BDQ.BoolExpr Int -> Maybe Written -> [Finding]
+analyseBody mayRefuse labels order defs listed body written
   | not (sat [] body) =
       [ Finding
           { findingKind = "unsat"
@@ -1153,6 +1267,19 @@ analyseBody labels order defs listed body written
     -- widened by the analysis's to cover both.
     deadLimbs = [(f.findingSite, e) | (f, e) <- normal, f.findingKind == "dead-branch"]
     sat = satisfiable order defs
+    -- A finding that says a condition adds nothing says it of a rule that
+    -- always answers: it reads the rule as if deleting the condition left what
+    -- it answers as it was. A rule that may refuse can refuse for some inputs
+    -- and answer for others, and deleting a condition can change which, so for
+    -- such a rule the finding holds where the rule answers. This covers
+    -- "excludes nothing", "admits nothing new", "reads identically with it
+    -- deleted", "adds nothing" and "do not affect the answer". REFUSES, option D,
+    -- accepted by Meng 2026-12-26 (condition 2); the wording is decided by Claude
+    -- 2026-12-26, pending Meng's review.
+    answering :: Text -> Text
+    answering msg
+      | mayRefuse = "where the rule answers, " <> msg
+      | otherwise = msg
     atomLabels labs e = [label labs u | u <- nubOrd (varsOf e)]
     label labs u = stripBackticks (Map.findWithDefault (Text.pack (show u)) u labs)
 
@@ -1213,7 +1340,7 @@ analyseBody labels order defs listed body written
               , findingSite = "body"
               , findingAtoms = atomLabels labels body
               , findingMessage =
-                  "the decision is TRUE for every assignment of its atoms, so its FALSE outcome is unreachable and the atoms it names do not affect the answer."
+                  answering "the decision is TRUE for every assignment of its atoms, so its FALSE outcome is unreachable and the atoms it names do not affect the answer."
                     <> readsThroughConstants True labels body
               , findingWrittenAt = Nothing
               }
@@ -1324,7 +1451,7 @@ analyseBody labels order defs listed body written
                   , let ctx' = ctx <> [ej | (j, ej) <- zip [(0 :: Int) ..] es, j /= i]
                   , let entailed =
                           [ finding "vacuous-guard" True arm ei
-                              "this condition is already entailed by the ones it is conjoined with, so it excludes nothing."
+                              (answering "this condition is already entailed by the ones it is conjoined with, so it excludes nothing.")
                           | not normalised
                             -- Only a node drawn from source has a place in it.
                             -- The ones without are a guarded chain's copies
@@ -1349,7 +1476,7 @@ analyseBody labels order defs listed body written
                 if interesting ei && not (sat' ctx ei)
                   then
                     [ finding "dead-branch" False arm ei
-                        "this limb cannot hold in the context that reaches it; the rule reads identically with it deleted."
+                        (answering "this limb cannot hold in the context that reaches it; the rule reads identically with it deleted.")
                     | normalised
                     ]
                   -- Into the alternative with the context of the OR, and
@@ -1381,7 +1508,7 @@ analyseBody labels order defs listed body written
                 -- is not said again here.
               , let covered =
                       [ finding "vacuous-guard" False arm ei
-                          "this alternative is already covered by the ones it is joined with, so it admits nothing new."
+                          (answering "this alternative is already covered by the ones it is joined with, so it admits nothing new.")
                       | not normalised
                       , Map.member arm starts
                       , interesting ei
@@ -1409,7 +1536,7 @@ analyseBody labels order defs listed body written
                     -- always holds, so that a constant in the scope is read
                     -- the other way round, as there ('readsThroughConstants').
                   , [ finding "unreachable-outcome" True site (BDQ.BImplies scope req)
-                        "the scope already entails the requirement, so nothing within scope can breach it and the requirement adds nothing."
+                        (answering "the scope already entails the requirement, so nothing within scope can breach it and the requirement adds nothing.")
                     | normalised
                     , interesting req
                     , contingent req
@@ -1445,8 +1572,9 @@ verifyJson :: Text -> VerifyReport -> Aeson.Value
 verifyJson file vr =
   Aeson.object
     [ "file" .= file
-    , "ok" .= (total == 0)
+    , "ok" .= not (verifyFails vr)
     , "coalesceAtoms" .= opts.coalesceAtoms
+    , "failOnMayRefuse" .= opts.failOnMayRefuse
     , "bound" .= boundOneLine
     , "decisions" .= reports
     , "summary"
@@ -1455,6 +1583,13 @@ verifyJson file vr =
           , "analysed" .= length analysed
           , "skipped" .= (length reports - length analysed)
           , "findings" .= total
+          , -- Analysed decisions that may refuse: marked, with the reasons they
+            -- may refuse with, and never reported clean. Not a finding, and so
+            -- not counted in "findings" (decided by Claude 2026-12-26, pending
+            -- Meng's review).
+            "mayRefuse" .= mayRefuseCount vr
+          , -- Decisions that reach a placeholder (R7): the prelude's TBD.
+            "placeholders" .= placeholderCount reports
           , "byKind" .= Map.fromListWith (+) [(f.findingKind, 1 :: Int) | f <- allFindings]
           , "mergedAtomOccurrences" .= sum [a.anAtoms - a.anAtomClasses | a <- analysed]
           , -- Call atoms read through to the rules they call, and those left
@@ -1509,7 +1644,14 @@ verifyText file vr =
     total = findingCount vr
     analysed = [a | r <- reports, Right a <- [r.drResult]]
 
-    one r = case r.drResult of
+    -- A decision's lines, then a warning for each placeholder it reaches
+    -- (ruling R7), whatever became of the decision.
+    one r =
+      decisionLines r
+        <> [ "    warning: reaches a placeholder (TBD), which refuses with " <> shownAsLiteral why
+           | why <- r.drPlaceholders ]
+
+    decisionLines r = case r.drResult of
       Left reason -> [r.drName <> "  — NOT ANALYSED: " <> reason]
       Right a ->
         [ r.drName
@@ -1531,12 +1673,21 @@ verifyText file vr =
             <> ( case a.anConstant of
                    Just b -> "a constant: its body is the literal " <> literalText b <> ", so there is nothing to check"
                    Nothing
-                     | null a.anFindings -> "no propositional findings"
-                     | otherwise -> Text.pack (show (length a.anFindings)) <> " finding(s)"
+                     -- Silence is what a rule that may refuse must not be read
+                     -- as clean by, so it is silence "where it answers".
+                     | not (null r.drMayRefuse) ->
+                         "MAY REFUSE; "
+                           <> (if null a.anFindings then "no propositional findings where it answers" else findingsOf a)
+                     | otherwise -> findingsOf a
                )
         ]
+          <> [ "    may refuse with: " <> shownAsLiteral why | why <- r.drMayRefuse ]
           <> [ "    call left as a leaf: " <> why | why <- r.drUnfolding.leftOpaque ]
           <> concatMap finding a.anFindings
+
+    findingsOf a
+      | null a.anFindings = "no propositional findings"
+      | otherwise = Text.pack (show (length a.anFindings)) <> " finding(s)"
 
     finding f =
       [ "    [" <> f.findingKind <> "] at " <> f.findingSite
@@ -1576,16 +1727,52 @@ verifyText file vr =
                   <> " of the analysed decision(s) are constants: a body that is\n  \
                      \the literal TRUE or FALSE, with nothing in it to check."
            )
+        <> ( if mayRefuse == 0
+              then ""
+              else
+                "\n  "
+                  <> Text.pack (show mayRefuse)
+                  <> " of the analysed decision(s) may refuse: each is marked above with its reasons, and none is reported as clean."
+                  <> ( if opts.failOnMayRefuse
+                        then " " <> opts.surface.option "fail-on-may-refuse" <> " is set, so the run fails."
+                        else ""
+                     )
+           )
+        <> ( if placeholders == 0
+              then ""
+              else
+                "\n  TBD, the placeholder for a rule not yet written, is reached by "
+                  <> Text.pack (show placeholders)
+                  <> " of the decision(s) above; each is named there."
+           )
     opaque = sum [length r.drUnfolding.leftOpaque | r <- reports]
     constants = length [() | a <- analysed, isJust a.anConstant]
+    mayRefuse = mayRefuseCount vr
+    placeholders = placeholderCount reports
+
+-- | A refusal message shown the way a string literal is written, so that a quote
+-- or a line break in it cannot run into the sentence round it.
+shownAsLiteral :: Text -> Text
+shownAsLiteral r = "\"" <> Text.concatMap escape r <> "\""
+  where
+    escape = \case
+      '"' -> "\\\""
+      '\\' -> "\\\\"
+      '\n' -> "\\n"
+      '\r' -> "\\r"
+      '\t' -> "\\t"
+      c -> Text.singleton c
 
 -- | The bound, as a reader of this surface is to read it: the options it names
 -- are spelled as that surface spells them.
 boundLines :: Surface -> [Text]
 boundLines s =
-  [ Text.replace "--no-coalesce-atoms" (s.option "no-coalesce-atoms") (Text.replace "--max-nodes" (s.option "max-nodes" ) (Text.pack l))
-  | l <- lines propositionalBound
-  ]
+  [ spelt (Text.pack l) | l <- lines propositionalBound ]
+ where
+  spelt =
+    Text.replace "--no-coalesce-atoms" (s.option "no-coalesce-atoms")
+      . Text.replace "--max-nodes" (s.option "max-nodes")
+      . Text.replace "--fail-on-may-refuse" (s.option "fail-on-may-refuse")
 
 -- | Strip the backticks L4 uses to quote identifiers containing spaces. The
 -- wizard's JSON does the same thing for the same reason.

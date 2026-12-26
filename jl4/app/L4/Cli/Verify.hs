@@ -66,6 +66,11 @@ data VerifyOptions = VerifyOptions
   , verifyDecisions :: [Text]
   , verifyCoalesce  :: Bool
   , verifyMaxNodes  :: Int
+  , verifyFailOnMayRefuse :: Bool
+  -- ^ @--fail-on-may-refuse@: a rule that may refuse fails the run, with exit
+  -- status 1, as a finding does (the option's name decided by Claude 2026-12-26,
+  -- pending Meng's review; that there is a switch is REFUSES D, accepted by Meng
+  -- 2026-12-26)
   , verifyFixedNow  :: FixedNowOpt
   , verifyLimits    :: EvalLimits
   }
@@ -113,6 +118,10 @@ verifyOptionsParser = VerifyOptions
        <> showDefault
        <> help "Skip a decision whose ladder exceeds N nodes. The AND/OR normal form is exponential in the width of a disjunction of conjunctions, so this is a refusal, not a tuning knob"
         )
+  <*> switch
+        ( long "fail-on-may-refuse"
+       <> help "Exit 1 if any analysed rule may refuse (a REFUSE is in reach of it), as for a finding. By default a rule that may refuse is analysed, marked in the report, and leaves the exit status alone"
+        )
   <*> fixedNowParser
   <*> evalLimitsParser
 
@@ -145,6 +154,7 @@ verifyWith opts evalConfig = do
             { decisions = opts.verifyDecisions
             , coalesceAtoms = opts.verifyCoalesce
             , maxNodes = opts.verifyMaxNodes
+            , failOnMayRefuse = opts.verifyFailOnMayRefuse
             , surface = cliSurface
             }
       -- A --decision that names no decision of the file is an error, as in
@@ -160,7 +170,7 @@ verifyWith opts evalConfig = do
       emit opts case opts.verifyFormat of
         VfJson -> Left (Aeson.encode (verifyJson file report))
         VfText -> Right (verifyText file report)
-      if findingCount report > 0 then exitWith (ExitFailure 1) else exitSuccess
+      if verifyFails report then exitWith (ExitFailure 1) else exitSuccess
 
 emit :: VerifyOptions -> Either BSL8.ByteString Text -> IO ()
 emit opts = \case

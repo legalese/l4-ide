@@ -344,12 +344,12 @@ verifyFixtures = do
 
 -- | Ask @l4/verify@ for a file that is open under its own path, so that what it
 -- imports is found where the command finds it.
-verifyAt :: Server -> Uri -> Int -> IO ()
-verifyAt server uri n = send server $ object
+verifyAt :: Server -> Uri -> Int -> [(Aeson.Key, Value)] -> IO ()
+verifyAt server uri n params = send server $ object
   [ "jsonrpc" .= ("2.0" :: Text)
   , "id" .= n
   , "method" .= ("l4/verify" :: Text)
-  , "params" .= object ["textDocument" .= object ["uri" .= uri]]
+  , "params" .= object (("textDocument" .= object ["uri" .= uri]) : params)
   ]
 
 openAt :: Server -> Uri -> Text -> IO ()
@@ -713,10 +713,34 @@ spec = describe "the analysis requests" do
       withClientUsing (\_ -> pure ([], [])) (object []) \server -> do
         let uri = filePathToUri path
         openAt server uri source
-        verifyAt server uri 2
+        verifyAt server uri 2 []
         answer <- maybe (fail "no answer to l4/verify within 120 s") (pure . snd) =<< nextAnswer server 120
         case Aeson.decodeStrict (Text.encodeUtf8 (Text.pack out)) of
           Just cli -> fmap readPast (reportOf answer) `shouldBe` Just (readPast cli)
           -- the command printed no report: it will not analyse the file, and
           -- the request refuses it as well
           Nothing -> errorCode answer `shouldSatisfy` (/= Nothing)
+
+  -- A rule that may refuse is marked in the report, and fails the run only where
+  -- the request asks it to, as the command does with --fail-on-may-refuse
+  -- (decided by Claude 2026-12-26, pending Meng's review: the parameter's name).
+  describe "l4/verify, for a rule that may refuse" do
+    let reportAfter extra = do
+          path <- makeAbsolute ("tests-cli" </> "fixtures" </> "verify-refuse.l4")
+          source <- Text.readFile path
+          withClientUsing (\_ -> pure ([], [])) (object []) \server -> do
+            let uri = filePathToUri path
+            openAt server uri source
+            verifyAt server uri 2 extra
+            maybe (fail "no answer to l4/verify within 120 s") (pure . snd) =<< nextAnswer server 120
+        field name = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "report") >>= (.: name)) :: Value -> Maybe Value
+    it "marks it, and leaves the report as passing" do
+      answer <- reportAfter []
+      field "ok" answer `shouldBe` Just (Bool True)
+      (field "summary" answer >>= parseMaybe (Aeson.withObject "summary" (.: "mayRefuse"))) `shouldBe` Just (Number 1)
+      reportText answer `shouldSatisfy` maybe False ("MAY REFUSE; no propositional findings where it answers" `Text.isInfixOf`)
+    it "fails it, with failOnMayRefuse" do
+      answer <- reportAfter ["failOnMayRefuse" .= True]
+      field "ok" answer `shouldBe` Just (Bool False)
+      field "failOnMayRefuse" answer `shouldBe` Just (Bool True)
+      reportText answer `shouldSatisfy` maybe False ("failOnMayRefuse: true is set, so the run fails." `Text.isInfixOf`)

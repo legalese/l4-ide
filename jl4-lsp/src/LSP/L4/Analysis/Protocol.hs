@@ -65,11 +65,15 @@ data VerifyParams = VerifyParams
     -- ^ @--max-nodes@
   , coalesceAtoms :: Maybe Bool
     -- ^ 'False' for @--no-coalesce-atoms@
+  , failOnMayRefuse :: Maybe Bool
+    -- ^ 'True' for @--fail-on-may-refuse@: the report's @ok@ is false, as the
+    -- command's exit status is 1, where an analysed rule may refuse (the name is
+    -- decided by Claude 2026-12-26, pending Meng's review)
   }
 
 instance Aeson.FromJSON VerifyParams where
   parseJSON = Aeson.withObject "VerifyParams" \o ->
-    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "coalesceAtoms"
+    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "coalesceAtoms" <*> o .:? "failOnMayRefuse"
 
 -- | @l4/coverage@: as @l4 coverage@.
 data CoverageParams = CoverageParams
@@ -124,6 +128,7 @@ verifyConfigFrom p = do
     { decisions = fromMaybe [] p.decisions
     , coalesceAtoms = fromMaybe def.coalesceAtoms p.coalesceAtoms
     , maxNodes = nodes
+    , failOnMayRefuse = fromMaybe def.failOnMayRefuse p.failOnMayRefuse
     , surface = def.surface
     }
 
