@@ -1,6 +1,6 @@
-§ `Burden of Proof in L4`
-
 IMPORT prelude
+
+§ `Burden of Proof in L4`
 
 -- The burden-of-proof construct of `L4.Proleg.Burden`, written in L4 itself.
 --

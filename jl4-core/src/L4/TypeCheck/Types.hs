@@ -577,6 +577,14 @@ data CheckError =
     -- input, a section heading or its inputs, a directive, an import, a
     -- timezone), the second names it when it has a name. Only a definition can
     -- carry a reason for its recursion to end.
+  | ImportUnderHeading Text (Maybe SrcRange) (Maybe SrcRange)
+    -- ^ An @IMPORT@ stands below a @§@ heading. Imports are read only from the
+    -- top of the file, before the first heading, so this one is not read: the
+    -- module it names is not looked for and none of its names come in, and,
+    -- until this error, nothing said so (smucclaw\/l4-ide#1136,
+    -- legalese\/l4-ide#1437). Carries the module's name, the range of the
+    -- @IMPORT@ and the range of the file's first heading. Decided by Claude
+    -- 2026-12-26, pending Meng's review.
   | EndsBecauseNeedsReason (Maybe Text) (Maybe SrcRange)
     -- ^ An @\@ends-because@ with nothing after it, or only spaces. The text
     -- names the definition it is above, when there is one in sight. The reason
@@ -1447,6 +1455,8 @@ checkErrorCode = \ case
   EndsBecauseOnNonDefinition {}   -> "check/ends-because-on-non-definition"
   EndsBecauseNeedsReason {}       -> "check/ends-because-needs-reason"
   EndsBecauseNoted {}             -> "lint/ends-because-noted"
+  -- legalese/l4-ide#1437 (code decided by Claude 2026-12-26, pending Meng's review)
+  ImportUnderHeading {}           -> "import/under-heading"
   -- smucclaw/l4-ide#1078 (codes decided by Claude 2026-11-22, pending Meng's review)
   JsonDecodeAtTypeParameter {}       -> "check/jsondecode-at-type-parameter"
   JsonDecodePassedAtTypeParameter {} -> "check/jsondecode-passed-at-type-parameter"
@@ -1608,6 +1618,7 @@ instance HasSrcRange CheckError where
   rangeOf (NonassertableOnNonDefinition _ _ mr) = mr
   rangeOf (EndsBecauseOnNonDefinition _ _ mr) = mr
   rangeOf (EndsBecauseNeedsReason _ mr) = mr
+  rangeOf (ImportUnderHeading _ mr _) = mr
   rangeOf (EndsBecauseNoted n) = n.at
   rangeOf (FixityReassociationClash mr _ _) = mr
   rangeOf (CheckWarning (FixityIgnoredNonBinary _ mr)) = mr

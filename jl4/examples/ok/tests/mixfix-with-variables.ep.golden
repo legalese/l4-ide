@@ -1,11 +1,11 @@
+IMPORT prelude
+
 § `Mixfix Operators With Variables`
 
 -- Regression tests ensuring mixfix operators (beyond pure postfix) accept bare
 -- variables as operands, both at top level and within LET...IN blocks.
 --
 -- These tests complement postfix coverage in postfix-with-variables.l4.
-
-IMPORT prelude
 
 -- Simple binary mixfix operator.
 GIVEN left IS A NUMBER, right IS A NUMBER
